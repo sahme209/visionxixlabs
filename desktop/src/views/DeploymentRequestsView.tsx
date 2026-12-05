@@ -955,9 +955,9 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-semibold text-white">Workflow execution evidence</p>
-                <p className="mt-0.5 text-[11px] text-zinc-500" title="These runs are not verified as evidence for a particular release; artifact delivery, application health and recovery remain unverified.">What GitHub reported for recent runs. Not proof that a release is healthy.</p>
+                <p className="mt-0.5 text-[12px] text-zinc-500" title="These runs are not verified as evidence for a particular release; artifact delivery, application health and recovery remain unverified.">What GitHub reported for recent runs. Not proof that a release is healthy.</p>
               </div>
-              <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Latest {Math.min(executions.length, 5)}</span>
+              <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500">Latest {Math.min(executions.length, 5)}</span>
             </div>
             <details className="mt-3" open={runEvidenceOpen} onToggle={event => setRunEvidenceOpen(event.currentTarget.open)}><summary data-help-id="releases.workspace.workflow-runs" className="cursor-pointer py-1 text-xs text-zinc-400">Browse recorded workflow runs</summary><div className="mt-3 space-y-2">
               {[...executions.slice(0, 5), ...executions.slice(5).filter(execution => execution.id === openedRunId)].map((execution) => (
@@ -967,17 +967,17 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                       {execution.repositoryFullName}{execution.sourceRef ? `@${execution.sourceRef}` : ""}
                     </p>
                     {execution.sourceCommitSha && (
-                      <p className="mt-1 font-mono text-[10px] text-zinc-400">
+                      <p className="mt-1 font-mono text-[12px] text-zinc-400">
                         {execution.sourceKind ?? "ref"} · {execution.sourceCommitSha.slice(0, 12)}
                         {execution.branchPolicyId ? " · policy enforced" : ""}
                       </p>
                     )}
                     <DeploymentWorkflowEvidence execution={execution} />
-                    <p className="mt-1 text-[10px] text-zinc-500">{new Date(execution.createdAt).toLocaleString()}</p>
+                    <p className="mt-1 text-[12px] text-zinc-500">{new Date(execution.createdAt).toLocaleString()}</p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1.5">
                     {execution.workflowUrl && (
-                      <ExternalLink href={execution.workflowUrl} className="text-[11px] font-medium text-zinc-300 hover:text-white">
+                      <ExternalLink href={execution.workflowUrl} className="text-[12px] font-medium text-zinc-300 hover:text-white">
                         Open workflow run ↗
                       </ExternalLink>
                     )}
@@ -1088,7 +1088,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
             const closureVersionChanged = closingRequest?.id === request.id && closingRequest.version !== request.version;
             const closureCheckRequired = closureNotice?.kind === "unconfirmed" && closureDraft?.busy !== "record";
             return (
-              <div key={request.id} className="release-request-card glass-card p-5">
+              <div key={request.id} className="release-request-card glass-card p-4">
                 <div className="studio-release-inspector-toolbar">
                   {closeButton}
                   <header className="studio-release-detail-header">
@@ -1097,7 +1097,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                       <span className="studio-release-detail-version">Version {request.version}</span>
                       <span className="capitalize">{request.status.replaceAll("_", " ")}</span>
                     </div>
-                    <details className="mt-2 text-[11px] text-zinc-400">
+                    <details className="mt-2 text-[12px] text-zinc-400">
                       <summary data-help-id="releases.workspace.request-identifiers" className="cursor-pointer hover:text-zinc-300">Request identifiers</summary>
                       <p className="mt-2 break-all font-mono">Request {request.id}</p>
                       <p className="mt-1 break-all font-mono">Correlation {request.correlationId}</p>
@@ -1240,11 +1240,11 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                         <ol className="mt-3 space-y-2">
                           {revisionHistory[evidenceKey].map((entry) => (
                             <li key={`${request.id}-${entry.version}`} className="rounded-md border border-white/5 bg-black/10 px-2.5 py-2">
-                              <p className="text-[11px] font-medium text-zinc-200">
+                              <p className="text-[12px] font-medium text-zinc-200">
                                 Version {entry.version} · {entry.author}
                                 <span className="font-normal text-zinc-500"> · <RecordedUtcTime value={entry.createdAt}/></span>
                               </p>
-                              <p className="mt-1 text-[10px] leading-4 text-zinc-400">{entry.changes.join(" · ")}</p>
+                              <p className="mt-1 text-[12px] leading-4 text-zinc-400">{entry.changes.join(" · ")}</p>
                             </li>
                           ))}
                         </ol>
@@ -1267,15 +1267,15 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                           Ledger entries are not bound to release version {request.version} or to a workflow attempt. Release dispatches, approvals and attempts are verified separately in Evidence and Logs.
                         </p>
                         {operationLedger[evidenceKey].length === 0 ? (
-                          <p className="mt-3 text-[11px] text-zinc-400">This request has no entries in the operation ledger. That does not show whether a release dispatch, approval or attempt occurred.</p>
+                          <p className="mt-3 text-[12px] text-zinc-400">This request has no entries in the operation ledger. That does not show whether a release dispatch, approval or attempt occurred.</p>
                         ) : (
                           <ol className="mt-3 space-y-2">
                             {operationLedger[evidenceKey].map((operation, index) => (
                               <li key={`${request.id}-${operation.kind}-${operation.createdAt}-${index}`} className="rounded-md border border-white/5 bg-black/10 px-2.5 py-2">
-                                <p className="text-[11px] font-medium text-zinc-200">
+                                <p className="text-[12px] font-medium text-zinc-200">
                                   {operation.kind.replaceAll("_", " ")} · {operation.status.replaceAll("_", " ")}
                                 </p>
-                                <p className="mt-1 text-[10px] leading-4 text-zinc-500">
+                                <p className="mt-1 text-[12px] leading-4 text-zinc-500">
                                   Recorded <RecordedUtcTime value={operation.createdAt}/> · {operation.attemptCount} attempt{operation.attemptCount === 1 ? "" : "s"}
                                   {operation.lastReconciledAt ? <> · reconciled <RecordedUtcTime value={operation.lastReconciledAt}/></> : ""}
                                   {operation.externallyReferenced ? " · external outcome reference recorded" : ""}
@@ -1380,7 +1380,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                       if (!closureDraftStore.getSnapshot().has(evidenceKey)) {
                         closureDraftStore.set(evidenceKey, {reference: "", summary: ""});
                       }
-                    }} className="mt-3 text-[11px] font-medium text-zinc-400 transition hover:text-white disabled:opacity-50">
+                    }} className="mt-3 text-[12px] font-medium text-zinc-400 transition hover:text-white disabled:opacity-50">
                     {closureDrafts.has(evidenceKey) ? "Resume closure draft" : "Record external outcome and close request →"}
                   </button>
                 )}
@@ -1391,12 +1391,12 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                         ? `Previous playbook v${request.latestPlaybook.version} was superseded by a request revision.`
                         : `Latest persisted playbook: v${request.latestPlaybook.version} · ${request.latestPlaybook.status.replaceAll("_", " ")}`}
                     </p>
-                    <p className="text-[10px] font-mono text-zinc-500 mt-1 break-all">
+                    <p className="text-[12px] font-mono text-zinc-500 mt-1 break-all">
                       SHA-256 {request.latestPlaybook.contentHash} · stored <RecordedUtcTime value={request.latestPlaybook.createdAt}/>
                     </p>
                     <button data-help-id="releases.workspace.playbook-read"
                       type="button"
-                      className="mt-2 text-[11px] font-medium text-zinc-200 transition hover:text-white disabled:opacity-50"
+                      className="mt-2 text-[12px] font-medium text-zinc-200 transition hover:text-white disabled:opacity-50"
                       disabled={playbookBusy}
                       onClick={() => void openPlaybook(request, "read")}
                     >
@@ -1421,14 +1421,14 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                       <p className="text-sm font-semibold text-emerald-100">
                         Playbook v{playbook.version} {playbook.status === "superseded" ? "· superseded" : "persisted"}
                       </p>
-                      <span className="text-[10px] font-mono text-emerald-300">
+                      <span className="text-[12px] font-mono text-emerald-300">
                         {playbook.stepCount} steps
                       </span>
                     </div>
                     <p className="text-xs text-zinc-400 mt-1">
                       {playbook.scope}
                     </p>
-                    <p className="text-[10px] font-mono text-zinc-500 mt-2 break-all">
+                    <p className="text-[12px] font-mono text-zinc-500 mt-2 break-all">
                       SHA-256 {playbook.contentHash}
                     </p>
                     <ol className="mt-3 space-y-2">
@@ -1828,7 +1828,7 @@ function ReleaseContext({ request, journey, stale, workflow, recordedChange, pro
           <div><dt>Backup evidence</dt><dd>{stale ? "Unavailable" : context.recovery.backupRequired ? "Required" : "Not required"}</dd></div>
           <div><dt>Post-release observation</dt><dd>Not connected</dd></div>
         </dl>
-        <p className="mt-2 rounded-lg border border-white/5 bg-white/1.5 px-3 py-2 text-[10px] leading-4 text-zinc-500">
+        <p className="mt-2 rounded-lg border border-white/5 bg-white/1.5 px-3 py-2 text-[12px] leading-4 text-zinc-500">
           Release decisions require exact review and current authority. This overview records evidence, and production health is unavailable.
         </p>
         <OpenGovernance />
@@ -1901,25 +1901,25 @@ function GitHubEvidenceCard({ evidence }: { evidence: GitHubReleaseEvidence }) {
   return (
     <div className="mt-3 rounded-lg border border-white/15 bg-white/5 px-3 py-3">
       <p className="text-xs font-medium text-zinc-100">GitHub release evidence</p>
-      <p className="mt-1 text-[10px] leading-4 text-zinc-500">
+      <p className="mt-1 text-[12px] leading-4 text-zinc-500">
         Read-only signals from the repositories and pull requests already recorded on this request. No workflow, pull request, deployment, or approval was changed.
       </p>
       <ul className="mt-3 space-y-2">
         {evidence.repositories.map((repository) => (
-          <li key={repository.repository} className="rounded-md border border-white/5 bg-black/10 px-2.5 py-2 text-[11px] text-zinc-300">
+          <li key={repository.repository} className="rounded-md border border-white/5 bg-black/10 px-2.5 py-2 text-[12px] text-zinc-300">
             <span className="font-medium text-zinc-100">{repository.repository}</span>
             <span className="text-zinc-500"> · {repository.state === "observed" ? "read" : "not available"} · branch {repository.branchProtection.replaceAll("_", " ")} · workflow {repository.latestWorkflow.replaceAll("_", " ")}</span>
           </li>
         ))}
         {evidence.pullRequests.map((pullRequest) => (
-          <li key={`${pullRequest.repository}-${pullRequest.number}`} className="rounded-md border border-white/5 bg-black/10 px-2.5 py-2 text-[11px] text-zinc-300">
+          <li key={`${pullRequest.repository}-${pullRequest.number}`} className="rounded-md border border-white/5 bg-black/10 px-2.5 py-2 text-[12px] text-zinc-300">
             <span className="font-medium text-zinc-100">{pullRequest.repository} · PR #{pullRequest.number}</span>
             <span className="text-zinc-500"> · {pullRequest.pullRequestState.replaceAll("_", " ")} · checks {pullRequest.checks.replaceAll("_", " ")}</span>
           </li>
         ))}
       </ul>
       {evidence.pullRequests.length === 0 && (
-        <p className="mt-3 text-[11px] text-zinc-500">No matching production pull request was recorded for this request.</p>
+        <p className="mt-3 text-[12px] text-zinc-500">No matching production pull request was recorded for this request.</p>
       )}
     </div>
   );
@@ -2115,7 +2115,7 @@ export function DeploymentIntakeForm({ onCreated, revision, ownerEmail }: { onCr
   const parsedSource = changeDraftSourceSchema.safeParse(revision?.intake.sourceTicket);
   const source = parsedSource.success ? parsedSource.data : undefined;
   return (
-    <form onSubmit={(event) => void submit(event)} aria-busy={submitting} className="glass-card p-5 space-y-5">
+    <form onSubmit={(event) => void submit(event)} aria-busy={submitting} className="glass-card p-4 space-y-5">
       {submitting && <p role="status" className="text-sm text-zinc-300">Saving release details. Editing is paused. Leaving does not cancel this save; check saved requests before starting another.</p>}
       <fieldset disabled={submitting} aria-label="Release intake fields" className="min-w-0 space-y-5 border-0 p-0">
       {revision?.intake.kind === "resolution_draft" && <aside className="rounded-lg border border-white/10 p-3 text-xs text-zinc-300"><p className="font-semibold">Original ticket request</p>{source && <p className="mt-1">{source.provider === "jira" ? "Jira" : "ServiceNow"} · {source.reference}</p>}<p className="mt-1 whitespace-pre-wrap">{textValue(revision.intake.requestDetails)}</p>{textValue(revision.intake.ticketUrl) && <p className="mt-1 break-all">{textValue(revision.intake.ticketUrl)}</p>}<p className="mt-2 text-zinc-500">The original draft remains in the immutable record. Complete every required release control before submission.</p></aside>}
@@ -2126,11 +2126,11 @@ export function DeploymentIntakeForm({ onCreated, revision, ownerEmail }: { onCr
             {!revision && <p className="mt-1 text-xs text-zinc-400">For a release that needs a change window, named owners, validation steps and a rollback plan. To ship a change now, use Deploy instead.</p>}
             <p ref={stepHeading} tabIndex={-1} className="mt-1 text-xs text-zinc-500">Step {step + 1} of {INTAKE_STEPS.length} · {INTAKE_STEPS[step]}</p>
           </div>
-          <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Complete each step before submitting</span>
+          <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500">Complete each step before submitting</span>
         </div>
         <div className="mt-4 grid grid-cols-5 gap-2" aria-label="Intake progress">
           {INTAKE_STEPS.map((label, index) => (
-            <button data-help-id="releases.workspace.intake-step" key={label} type="button" disabled={index > step || submitting} aria-current={index === step ? "step" : undefined} onClick={() => { if (index <= step) { setStep(index); setError(undefined); } }} className={`rounded-lg border px-2 py-2 text-[10px] font-mono transition-colors ${index === step ? "border-white/40 bg-white/10 text-zinc-200" : index < step ? "border-emerald-500/20 bg-emerald-500/5 text-emerald-300" : "cursor-default border-white/5 text-zinc-600"}`}>
+            <button data-help-id="releases.workspace.intake-step" key={label} type="button" disabled={index > step || submitting} aria-current={index === step ? "step" : undefined} onClick={() => { if (index <= step) { setStep(index); setError(undefined); } }} className={`rounded-lg border px-2 py-2 text-[12px] font-mono transition-colors ${index === step ? "border-white/40 bg-white/10 text-zinc-200" : index < step ? "border-emerald-500/20 bg-emerald-500/5 text-emerald-300" : "cursor-default border-white/5 text-zinc-600"}`}>
               {index + 1}. {label}
             </button>
           ))}
@@ -2281,7 +2281,7 @@ function TargetEnvironmentField({ value, onChange }: { value: string; onChange: 
   if (state.status === "unavailable" || (state.status === "ready" && state.environments.length === 0)) {
     return <div className="space-y-1">
       <Field label="Target environment" value={value} onChange={onChange} required />
-      <p className="text-[11px] text-zinc-500">{state.status === "ready" ? "This workspace has no environments set up yet. Add them in Environments, or type the exact name." : "Workspace environments couldn't be loaded. Type the exact environment name."}</p>
+      <p className="text-[12px] text-zinc-500">{state.status === "ready" ? "This workspace has no environments set up yet. Add them in Environments, or type the exact name." : "Workspace environments couldn't be loaded. Type the exact environment name."}</p>
     </div>;
   }
   const environments = state.status === "ready" ? state.environments : [];
@@ -2361,7 +2361,7 @@ function StateCard({ children, tone = "normal" }: {
   children: React.ReactNode; tone?: "normal" | "error";
 }) {
   return (
-    <div className={`glass-card p-5 text-sm border ${tone === "error" ? "text-rose-300 border-rose-500/20" : "text-zinc-400 border-white/5"}`}>
+    <div className={`glass-card p-4 text-sm border ${tone === "error" ? "text-rose-300 border-rose-500/20" : "text-zinc-400 border-white/5"}`}>
       {children}
     </div>
   );

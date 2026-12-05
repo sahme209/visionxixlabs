@@ -48,17 +48,17 @@ export function RunControl({ execution, onDone }: { execution: DeploymentExecuti
     <div className="flex flex-col items-end gap-1 text-right">
       {confirming ? (
         <span className="flex gap-1.5">
-          <button type="button" disabled={busy} onClick={() => void go()} className="rounded border border-white/15 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-white/10 disabled:opacity-50">
+          <button type="button" disabled={busy} onClick={() => void go()} className="rounded border border-white/15 px-2 py-0.5 text-[12px] font-medium text-white hover:bg-white/10 disabled:opacity-50">
             {busy ? "Working…" : action === "cancel" ? "Stop this deployment" : "Retry failed jobs"}
           </button>
-          <button type="button" onClick={() => setConfirming(false)} className="px-1.5 py-0.5 text-[11px] text-zinc-400 hover:text-white">Keep</button>
+          <button type="button" onClick={() => setConfirming(false)} className="px-1.5 py-0.5 text-[12px] text-zinc-400 hover:text-white">Keep</button>
         </span>
       ) : (
-        <button type="button" onClick={() => setConfirming(true)} className="text-[11px] font-medium text-zinc-300 hover:text-white">
+        <button type="button" onClick={() => setConfirming(true)} className="text-[12px] font-medium text-zinc-300 hover:text-white">
           {action === "cancel" ? "Cancel deployment" : "Retry"}
         </button>
       )}
-      {message && <p role="status" className="max-w-56 text-[10px] text-zinc-400">{message}</p>}
+      {message && <p role="status" className="max-w-56 text-[12px] text-zinc-400">{message}</p>}
     </div>
   );
 }
@@ -83,17 +83,17 @@ export function RollbackControl({ execution, onDone, label = "Roll back to this"
     <div className="flex flex-col items-end gap-1 text-right">
       {stage === "confirm" ? (
         <span className="flex gap-1.5">
-          <button type="button" onClick={() => void run()} className="rounded border border-white/15 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-white/10">
+          <button type="button" onClick={() => void run()} className="rounded border border-white/15 px-2 py-0.5 text-[12px] font-medium text-white hover:bg-white/10">
             Redeploy {execution.sourceCommitSha?.slice(0, 7)}
           </button>
-          <button type="button" onClick={() => setStage("idle")} className="px-1.5 py-0.5 text-[11px] text-zinc-400 hover:text-white">Cancel</button>
+          <button type="button" onClick={() => setStage("idle")} className="px-1.5 py-0.5 text-[12px] text-zinc-400 hover:text-white">Cancel</button>
         </span>
       ) : (
-        <button type="button" disabled={stage === "running"} onClick={() => setStage("confirm")} className="text-[11px] font-medium text-zinc-300 hover:text-white disabled:opacity-50">
+        <button type="button" disabled={stage === "running"} onClick={() => setStage("confirm")} className="text-[12px] font-medium text-zinc-300 hover:text-white disabled:opacity-50">
           {stage === "running" ? "Rolling back…" : label}
         </button>
       )}
-      {message && <p role="status" className="max-w-56 text-[10px] text-zinc-400">{message}</p>}
+      {message && <p role="status" className="max-w-56 text-[12px] text-zinc-400">{message}</p>}
     </div>
   );
 }

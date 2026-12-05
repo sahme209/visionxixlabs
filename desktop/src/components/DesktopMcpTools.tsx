@@ -35,7 +35,7 @@ export function DesktopMcpTools({enabled}: {enabled: boolean}) {
     } catch { if (owns()) setNotice("The documentation request could not be verified. Check workspace installation and service availability, then try again."); }
     finally { pending.current = false; if (mounted.current) setBusy(null); }
   }
-  return <section aria-label="Microsoft Learn MCP tools" className="mt-6 rounded-xl border border-white/8 bg-white/[0.018] p-5">
+  return <section aria-label="Microsoft Learn MCP tools" className="mt-6 rounded-xl border border-white/8 bg-white/[0.018] p-4">
     <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-sm font-medium text-zinc-100">Microsoft Learn MCP</h2><p className="mt-1 text-xs text-zinc-500">Reviewed public documentation server · {enabled ? "Enabled in workspace" : "Install and enable below to search"}</p></div><button type="button" disabled={busy !== null} onClick={() => void run("check")} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 disabled:opacity-40">{busy === "check" ? "Checking…" : "Check connection"}</button></div>
     <form onSubmit={event => {event.preventDefault(); void run("search");}} className="mt-4">
       <label htmlFor="desktop-docs-topic" className="text-xs text-zinc-300">Documentation topic</label>

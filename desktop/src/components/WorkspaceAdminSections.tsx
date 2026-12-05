@@ -140,7 +140,7 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
       {created && (
         <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-xs text-emerald-100" aria-live="polite">
           <p><strong>{created.name}</strong> was created. Copy the secret now: V19 never shows it again.</p>
-          <code className="mt-2 block break-all rounded bg-black/40 p-2 font-mono text-[11px]">{created.plaintext}</code>
+          <code className="mt-2 block break-all rounded bg-black/40 p-2 font-mono text-[12px]">{created.plaintext}</code>
           <div className="mt-2 flex gap-2"><button type="button" className={button} onClick={() => void copy()}>{copied ? "Copied" : "Copy secret"}</button><button type="button" className={button} onClick={() => { setCreated(null); setCopied(false); }}>I&apos;ve stored it</button></div>
         </div>
       )}
@@ -159,7 +159,7 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
                 return (
                   <div key={k.id} className="flex flex-wrap items-center gap-4 border-b border-white/4.5 px-4 py-3 last:border-b-0">
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm text-zinc-200">{k.name} <span className="font-mono text-xs text-zinc-500">{k.prefix}…</span>{k.env === "test" && <span className="ml-2 rounded border border-white/10 px-1.5 text-[11px] text-zinc-400">test</span>}</p>
+                      <p className="text-sm text-zinc-200">{k.name} <span className="font-mono text-xs text-zinc-500">{k.prefix}…</span>{k.env === "test" && <span className="ml-2 rounded border border-white/10 px-1.5 text-[12px] text-zinc-400">test</span>}</p>
                       <p className="mt-1 text-xs text-zinc-500"><span title={k.scopes.map((id) => `${id}: ${SCOPE_LABEL.get(id) ?? id}`).join("\n")}>{k.scopes.length === 1 ? k.scopes[0] : `${k.scopes.length} permissions`}</span> · created by {k.createdBy} · {k.lastUsedAt ? `last used ${when(k.lastUsedAt)}` : "never used"} · <span className={expiry.tone}>{expiry.text}</span>{k.allowedCidrs.length ? ` · only from ${k.allowedCidrs.join(", ")}` : ""}</p>
                     </div>
                     {confirmRevoke === k.id
@@ -168,7 +168,7 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
                   </div>
                 );
               })}
-              {ended.length > 0 && <p className="border-t border-white/4.5 px-4 py-2 text-[11px] text-zinc-500">{ended.length} revoked or expired {ended.length === 1 ? "key is" : "keys are"} kept for the audit trail.</p>}
+              {ended.length > 0 && <p className="border-t border-white/4.5 px-4 py-2 text-[12px] text-zinc-500">{ended.length} revoked or expired {ended.length === 1 ? "key is" : "keys are"} kept for the audit trail.</p>}
             </div>
           )}
         </div>

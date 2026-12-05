@@ -55,10 +55,10 @@ export function AuditStreamsPanel() {
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-zinc-100">{s.name}</span>
           <span className="text-zinc-400">{s.label ?? s.kind}</span>
-          {s.verification === "preview" && <span className="rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-amber-200" title={kinds[s.kind]?.note}>Preview</span>}
+          {s.verification === "preview" && <span className="rounded-full border border-white/10 px-2 py-0.5 text-[12px] text-amber-200" title={kinds[s.kind]?.note}>Preview</span>}
           <span className={s.enabled ? (s.consecutiveFailures ? "text-amber-300" : "text-emerald-300") : "text-zinc-500"}>{!s.enabled ? "Off" : s.consecutiveFailures ? `Failing (${s.lastError ?? "error"}), retrying` : "Delivering"}</span>
         </div>
-        <p className="mt-1 break-all font-mono text-[11px] text-zinc-500">{s.kind === "datadog" ? `Datadog ${s.site}` : s.url}</p>
+        <p className="mt-1 break-all font-mono text-[12px] text-zinc-500">{s.kind === "datadog" ? `Datadog ${s.site}` : s.url}</p>
         <p className="mt-1 text-zinc-400">{s.deliveredCount.toLocaleString()} events delivered · through {when(s.deliveredThrough)} · last send {when(s.lastDeliveredAt)}</p>
         {s.subject && <p className="mt-1 text-zinc-400">Trust V19&apos;s issuer <span className="font-mono">{s.issuer}</span> for subject <span className="font-mono">{s.subject}</span> in your cloud.</p>}
         <div className="mt-2 flex flex-wrap gap-2">
@@ -89,7 +89,7 @@ export function AuditStreamsPanel() {
         {f.key === "site"
           ? <select className={input} value={values.site ?? ""} onChange={(e) => setValues({ ...values, site: e.target.value })}><option value="">Choose a site</option>{listing.datadogSites.map((site) => <option key={site} value={site}>{site}</option>)}</select>
           : <input className={input} type={f.secret ? "password" : "text"} autoComplete="off" spellCheck={false} value={values[f.key] ?? ""} placeholder={f.placeholder} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} />}
-        {f.hint && <span className="mt-1 block text-[11px] text-zinc-500">{f.hint}</span>}
+        {f.hint && <span className="mt-1 block text-[12px] text-zinc-500">{f.hint}</span>}
       </label>)}
       <label className="text-xs text-zinc-400">Also send past events
         <select className={input} value={backfill} onChange={(e) => setBackfill(Number(e.target.value))}><option value={0}>No, new events only</option><option value={1}>Last day</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option></select>

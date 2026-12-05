@@ -16,7 +16,7 @@ export function FileDiff({ before, after, label = "Proposed file diff", unchange
   }
   return (
     <div>
-      <p className="mb-2 text-[11px]"><span className="text-emerald-400">+{additions}</span><span className="ml-2 text-rose-400">−{removals}</span></p>
+      <p className="mb-2 text-[12px]"><span className="text-emerald-400">+{additions}</span><span className="ml-2 text-rose-400">−{removals}</span></p>
       {lines.length > 2000 && <div className="mb-2 space-y-2 text-xs text-amber-300">
         <p role="status">Diff display limited to 2,000 rows per page. Page {currentPage + 1} of {pageCount}; review every page before saving or approving.</p>
         <div className="flex gap-2">
@@ -24,7 +24,7 @@ export function FileDiff({ before, after, label = "Proposed file diff", unchange
           <button data-help-id="shared.file-diff-next" type="button" aria-label="Next diff page" disabled={currentPage === pageCount - 1} onClick={() => setPage(currentPage + 1)} className="btn-secondary disabled:opacity-40">Next</button>
         </div>
       </div>}
-      <div tabIndex={0} aria-label={label} className="max-h-80 overflow-auto rounded-lg border border-white/6 bg-black/30 font-mono text-[11px] leading-5">
+      <div tabIndex={0} aria-label={label} className="max-h-80 overflow-auto rounded-lg border border-white/6 bg-black/30 font-mono text-[12px] leading-5">
         {lines.slice(currentPage * 2000, (currentPage + 1) * 2000).map((line, index) => <DiffRow key={`${index}:${line.kind}:${line.oldLine ?? ""}:${line.newLine ?? ""}`} line={line} />)}
       </div>
     </div>

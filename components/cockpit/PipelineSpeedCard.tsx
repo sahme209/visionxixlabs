@@ -27,7 +27,7 @@ const m = formatSpeedMinutes;
 const p90 = (s: SpeedStat | null) => (s ? `p90 ${m(s.p90)}` : "No finished runs yet");
 
 function Stat({ label, value, note }: { label: string; value: string; note: string }) {
-  return <div className="rounded-lg border border-white/8 bg-[#111] p-3"><dt className="text-xs text-zinc-400">{label}</dt><dd className="mt-1 text-xl tabular-nums text-zinc-100">{value}</dd><dd className="mt-0.5 text-[11px] text-zinc-400">{note}</dd></div>;
+  return <div className="rounded-lg border border-white/8 bg-[#111] p-3"><dt className="text-xs text-zinc-400">{label}</dt><dd className="mt-1 text-xl tabular-nums text-zinc-100">{value}</dd><dd className="mt-0.5 text-[12px] text-zinc-400">{note}</dd></div>;
 }
 
 export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
@@ -143,7 +143,7 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
                     {f.snippet && (
                       <details className="mt-2 text-xs text-zinc-400">
                         <summary className="cursor-pointer text-zinc-300">Show the YAML{f.workflowPath ? ` for ${f.workflowPath}` : ""}</summary>
-                        <pre className="mt-2 overflow-x-auto rounded-md bg-black/40 p-3 font-mono text-[11px] text-zinc-200"><code>{f.snippet}</code></pre>
+                        <pre className="mt-2 overflow-x-auto rounded-md bg-black/40 p-3 font-mono text-[12px] text-zinc-200"><code>{f.snippet}</code></pre>
                       </details>
                     )}
                     {f.workflowPath && data?.repository && <a className="mt-2 inline-block text-xs text-zinc-300 underline underline-offset-2 hover:text-white" href={`https://github.com/${data.repository}/blob/HEAD/${f.workflowPath}`} target="_blank" rel="noreferrer">Open {f.workflowPath} on GitHub</a>}
@@ -155,9 +155,9 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
           {!(report.advice ?? []).some((f) => f.kind === "add_concurrency") && <details className="text-xs text-zinc-400">
             <summary className="cursor-pointer text-zinc-300">Stop replaced runs in the workflow itself</summary>
             <p className="mt-2">Add this to each workflow: a newer push to a pull request cancels the older run, and the default branch keeps every run.</p>
-            <pre className="mt-2 overflow-x-auto rounded-md bg-black/40 p-3 font-mono text-[11px] text-zinc-200"><code>{CONCURRENCY_SNIPPET}</code></pre>
+            <pre className="mt-2 overflow-x-auto rounded-md bg-black/40 p-3 font-mono text-[12px] text-zinc-200"><code>{CONCURRENCY_SNIPPET}</code></pre>
           </details>}
-          <p className="text-[11px] text-zinc-500">
+          <p className="text-[12px] text-zinc-500">
             Measured from GitHub&apos;s timestamps for {s.runsMeasured} of {s.runsSeen} runs{formatSpanNote(s)}{report.truncated ? " (older runs in the window were not read)" : ""}. Waiting to start covers a free runner and GitHub environment reviews. A default-branch run already in progress is never cancelled.
           </p>
         </div>

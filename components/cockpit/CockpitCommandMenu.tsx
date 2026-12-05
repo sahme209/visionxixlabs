@@ -251,7 +251,7 @@ export function CockpitCommandMenu({ onSignOut, openRequest = 0, review = [] }: 
       }}>
         <div className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
           <input ref={field} role="combobox" aria-label="Search cockpit commands" aria-expanded="true" aria-controls="cockpit-command-results" aria-autocomplete="list" aria-activedescendant={active ? `cockpit-command-${active.key}` : undefined} value={query} onChange={event => { setQuery(event.target.value); setSelected(0); }} placeholder="Go to a page or run a command" className="min-w-0 flex-1 bg-transparent text-sm text-zinc-100 outline-hidden placeholder:text-zinc-400" autoComplete="off" spellCheck={false} />
-          <button type="button" onClick={closeMenu} aria-label="Close commands" className="rounded-sm border border-white/15 px-1.5 py-0.5 text-[11px] text-zinc-300 hover:bg-white/5">Esc</button>
+          <button type="button" onClick={closeMenu} aria-label="Close commands" className="rounded-sm border border-white/15 px-1.5 py-0.5 text-[12px] text-zinc-300 hover:bg-white/5">Esc</button>
         </div>
         {results.length ? <div id="cockpit-command-results" role="listbox" aria-label="Cockpit destinations and actions" className="max-h-80 overflow-y-auto p-2">
           {COMMAND_GROUPS.map(group => {
@@ -266,12 +266,12 @@ export function CockpitCommandMenu({ onSignOut, openRequest = 0, review = [] }: 
             </div>;
           })}
         </div> : <p id="cockpit-command-results" role="status" className="px-5 py-6 text-sm text-zinc-400">No matching commands.</p>}
-        {runs === null && <p role="status" className="border-t border-white/10 px-4 py-2 text-[11px] text-zinc-400">Runs could not be loaded. Pages and actions still work.</p>}
-        <p aria-hidden="true" className="border-t border-white/10 px-4 py-2 text-[11px] text-zinc-400">↑ ↓ move · Enter open · Esc close · ? all shortcuts</p>
+        {runs === null && <p role="status" className="border-t border-white/10 px-4 py-2 text-[12px] text-zinc-400">Runs could not be loaded. Pages and actions still work.</p>}
+        <p aria-hidden="true" className="border-t border-white/10 px-4 py-2 text-[12px] text-zinc-400">↑ ↓ move · Enter open · Esc close · ? all shortcuts</p>
       </div>
     </div>}
     {sheetOpen && <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-[10vh]" onMouseDown={event => { if (event.target === event.currentTarget) closeSheet(); }}>
-      <div ref={sheet} role="dialog" aria-modal="true" aria-labelledby="cockpit-shortcuts-title" className="w-full max-w-lg rounded-xl border border-white/15 bg-[#151517] p-5 shadow-2xl" onKeyDown={event => {
+      <div ref={sheet} role="dialog" aria-modal="true" aria-labelledby="cockpit-shortcuts-title" className="w-full max-w-lg rounded-xl border border-white/15 bg-[#151517] p-4 shadow-2xl" onKeyDown={event => {
         if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeSheet(); }
         else trapTab(event, sheet.current);
       }}>

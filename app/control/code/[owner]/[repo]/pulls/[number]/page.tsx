@@ -92,7 +92,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
     : <Pill tone="emerald"><GitPullRequest aria-hidden className="h-3 w-3" />Open</Pill>;
   const tabLink = (id: "conversation" | "commits" | "files", label: string, icon: ReactNode, count?: number) => (
     <Link href={codePullPath(owner, repo, number, id === "conversation" ? undefined : id)} aria-current={tab === id ? "page" : undefined} className={`inline-flex items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-[13px] ${tab === id ? "border-zinc-100 text-zinc-100" : "border-transparent text-zinc-400 hover:text-white"}`}>
-      {icon}{label}{count !== undefined && <span className="rounded-full bg-white/10 px-1.5 text-[11px] text-zinc-200">{count}</span>}
+      {icon}{label}{count !== undefined && <span className="rounded-full bg-white/10 px-1.5 text-[12px] text-zinc-200">{count}</span>}
     </Link>
   );
 
@@ -245,12 +245,12 @@ export default async function CodePullPage({ params, searchParams }: { params: P
                     <li key={finding.flag} className="text-[12px]">
                       <Pill tone={finding.flag === "possible_secret" ? "rose" : "amber"}>{FLAG_LABEL[finding.flag]}</Pill>
                       <p className="mt-1 text-zinc-300">{finding.text}</p>
-                      {finding.where.length > 0 && <p className="mt-0.5 truncate font-mono text-[11px] text-zinc-500" title={finding.where.join(", ")}>{finding.where.join(", ")}</p>}
+                      {finding.where.length > 0 && <p className="mt-0.5 truncate font-mono text-[12px] text-zinc-500" title={finding.where.join(", ")}>{finding.where.join(", ")}</p>}
                     </li>
                   ))}
                 </ul>
               )}
-              <p className="mt-3 text-[11px] text-zinc-500">Worked out by V19 from the changed files, the same way every time.</p>
+              <p className="mt-3 text-[12px] text-zinc-500">Worked out by V19 from the changed files, the same way every time.</p>
             </Card>
 
             <Card title="AI review summary" icon={<Sparkles aria-hidden className="h-4 w-4 text-violet-300" />}>

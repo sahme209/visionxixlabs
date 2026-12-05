@@ -42,7 +42,7 @@ export function BranchDeleteButton({ repository, branch, sha, blockedReason }: {
   }
   return (
     <span className="inline-flex items-center gap-2">
-      {state.kind === "error" && <span role="alert" className="text-[11px] text-amber-200">{state.text}</span>}
+      {state.kind === "error" && <span role="alert" className="text-[12px] text-amber-200">{state.text}</span>}
       <button
         type="button"
         disabled={blockedReason !== null || state.kind === "busy"}
@@ -114,7 +114,7 @@ export function NewBranchForm({ repository, branches, tags, defaultFrom }: { rep
     >
       <h2 className="text-[13px] font-medium text-zinc-100">Create a branch</h2>
       <label className="block text-[12px] text-zinc-400">Name<input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="feature/new-thing" className={`${FIELD} mt-1 font-mono`} aria-invalid={problem ? true : undefined} /></label>
-      {problem && <p className="text-[11px] text-amber-200">{problem}</p>}
+      {problem && <p className="text-[12px] text-amber-200">{problem}</p>}
       <RefSelect label="From" value={from} onChange={setFrom} branches={branches} tags={tags} />
       {state.kind === "error" && <p role="alert" className="text-[12px] text-amber-200">{state.text}</p>}
       <div className="flex justify-end gap-2">
@@ -150,7 +150,7 @@ export function NewTagForm({ repository, branches, tags, defaultTarget }: { repo
     >
       <h2 className="text-[13px] font-medium text-zinc-100">Create a tag</h2>
       <label className="block text-[12px] text-zinc-400">Tag<input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="v1.2.0" className={`${FIELD} mt-1 font-mono`} aria-invalid={problem ? true : undefined} /></label>
-      {problem && <p className="text-[11px] text-amber-200">{problem}</p>}
+      {problem && <p className="text-[12px] text-amber-200">{problem}</p>}
       <RefSelect label="At" value={target} onChange={setTarget} branches={branches} tags={[]} />
       <label className="block text-[12px] text-zinc-400">Message (optional; makes an annotated tag)<textarea value={message} onChange={(event) => setMessage(event.target.value)} rows={3} className={`${FIELD} mt-1`} /></label>
       {state.kind === "error" && <p role="alert" className="text-[12px] text-amber-200">{state.text}</p>}
@@ -201,7 +201,7 @@ export function ReleaseForm({ repository, branches, tags, defaultBranch, release
           </label>
           {existing ? <p className="self-end pb-2 text-[12px] text-zinc-400">Existing tag: the release uses it as it is.</p> : <RefSelect label={cleanTag ? "New tag at the tip of" : "Target branch"} value={target} onChange={setTarget} branches={branches} tags={[]} />}
         </div>
-        {problem && <p className="text-[11px] text-amber-200">{problem}</p>}
+        {problem && <p className="text-[12px] text-amber-200">{problem}</p>}
         <label className="block text-[12px] text-zinc-400">Title<input value={title} onChange={(event) => setTitle(event.target.value)} placeholder={cleanTag || "Release title"} className={`${FIELD} mt-1`} /></label>
         <div>
           <div className="flex items-center justify-between text-[12px] text-zinc-400">
@@ -209,15 +209,15 @@ export function ReleaseForm({ repository, branches, tags, defaultBranch, release
             <button type="button" onClick={() => void generate()} disabled={!cleanTag || problem !== null || busy} className="inline-flex items-center gap-1 rounded-md border border-white/12 px-2 py-0.5 text-zinc-200 hover:bg-white/5 disabled:opacity-40"><Sparkles aria-hidden className="h-3.5 w-3.5" />{state.kind === "notes" ? "Writing…" : "Generate release notes"}</button>
           </div>
           <textarea id="v19-release-notes" value={body} onChange={(event) => setBody(event.target.value)} rows={14} className={`${FIELD} mt-1 font-mono text-[12px]`} />
-          {state.kind === "noted" && <p className="mt-1 text-[11px] text-zinc-500">{state.previous ? `Pull requests merged into ${target} since ${state.previous}.` : "No earlier release, so this lists everything merged."} Edit before publishing.</p>}
+          {state.kind === "noted" && <p className="mt-1 text-[12px] text-zinc-500">{state.previous ? `Pull requests merged into ${target} since ${state.previous}.` : "No earlier release, so this lists everything merged."} Edit before publishing.</p>}
         </div>
         {state.kind === "error" && <p role="alert" className="text-[12px] text-amber-200">{state.text}</p>}
       </div>
       <aside className="space-y-3">
-        <label className="flex items-start gap-2 text-[13px] text-zinc-200"><input type="checkbox" checked={prerelease} onChange={(event) => setPrerelease(event.target.checked)} className="mt-0.5 accent-amber-400" /><span>Pre-release<span className="block text-[11px] text-zinc-500">Not ready for production; never marked Latest.</span></span></label>
+        <label className="flex items-start gap-2 text-[13px] text-zinc-200"><input type="checkbox" checked={prerelease} onChange={(event) => setPrerelease(event.target.checked)} className="mt-0.5 accent-amber-400" /><span>Pre-release<span className="block text-[12px] text-zinc-500">Not ready for production; never marked Latest.</span></span></label>
         <button type="submit" disabled={!cleanTag || problem !== null || busy} className="w-full rounded-lg bg-emerald-500/90 px-3 py-2 text-[13px] font-medium text-black disabled:opacity-40">{state.kind === "busy" ? "Saving…" : "Publish release"}</button>
         <button type="button" onClick={() => void save(true)} disabled={!cleanTag || problem !== null || busy} className="w-full rounded-lg border border-white/12 px-3 py-2 text-[13px] text-zinc-200 hover:bg-white/5 disabled:opacity-40">Save draft</button>
-        <p className="text-[11px] text-zinc-500">{existing ? "" : "A new tag is created at the commit the target points to when you publish. "}Both are recorded in the audit trail.</p>
+        <p className="text-[12px] text-zinc-500">{existing ? "" : "A new tag is created at the commit the target points to when you publish. "}Both are recorded in the audit trail.</p>
       </aside>
     </form>
   );

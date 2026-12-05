@@ -87,7 +87,7 @@ export default async function CodeSearchPage({ searchParams }: { searchParams: P
           </p>
           {data.results.length > 0 && <CodeResults results={data.results} />}
           {(data.unreachable.length > 0 || data.tooLarge.length > 0 || data.partial.length > 0) && (
-            <p className="text-[11px] text-amber-200/80">
+            <p className="text-[12px] text-amber-200/80">
               {data.unreachable.length > 0 && <>The server didn&apos;t answer for {data.unreachable.join(", ")}. </>}
               {data.tooLarge.length > 0 && <>{data.tooLarge.join(", ")} {data.tooLarge.length === 1 ? "is" : "are"} too large to search here (over 25 MB compressed). </>}
               {data.partial.length > 0 && <>Only the first 20,000 files of {data.partial.join(", ")} were searched.</>}

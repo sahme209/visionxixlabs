@@ -127,7 +127,7 @@ export function AccessReviewsBoard({ api = "/api/control/access-reviews" }: { ap
               {detail.campaign.progress.pending > 0 && <p className="self-center text-xs text-zinc-400">{detail.campaign.progress.pending} still to decide.</p>}
             </div>
           )}
-          {detail.campaign.digest && <p className="mt-3 break-all text-[11px] text-zinc-500">SHA-256 {detail.campaign.digest}{detail.campaign.signed ? " · signed with V19's published key (the JSON report says where to verify it)" : ""}</p>}
+          {detail.campaign.digest && <p className="mt-3 break-all text-[12px] text-zinc-500">SHA-256 {detail.campaign.digest}{detail.campaign.signed ? " · signed with V19's published key (the JSON report says where to verify it)" : ""}</p>}
         </section>
       )}
       <p aria-live="polite" className={`text-sm ${message?.tone === "warn" ? "text-amber-300" : "text-zinc-300"}`}>{message?.text ?? ""}</p>

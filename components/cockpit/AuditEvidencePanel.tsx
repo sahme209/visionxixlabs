@@ -35,7 +35,7 @@ export function AuditEvidencePanel({ records }: { records: AuditEvidenceRecord[]
   const visible = filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
   const buttonClass = "h-8 rounded-lg border border-white/10 px-3 text-xs text-zinc-300 hover:bg-white/5 disabled:opacity-40";
 
-  return <section className="mt-6 rounded-xl border border-white/8 bg-white/1.5 p-5" aria-labelledby="audit-events-heading">
+  return <section className="mt-6 rounded-xl border border-white/8 bg-white/1.5 p-4" aria-labelledby="audit-events-heading">
     <h2 id="audit-events-heading" className="text-sm font-medium text-zinc-100">Recent audit evidence</h2>
     <p className="mt-2 text-xs leading-5 text-zinc-500">Latest 100 workspace records. Filters apply to these loaded records. Times shown in UTC.</p>
     <div className="mt-4 flex flex-wrap items-end gap-3">
@@ -57,13 +57,13 @@ export function AuditEvidencePanel({ records }: { records: AuditEvidenceRecord[]
             <span className="break-all text-zinc-200">{record.action}</span>
             {record.errorCode && <span className="break-all text-rose-300">{record.errorCode}</span>}
           </div>
-          <time dateTime={record.occurredAt} className="text-[11px] text-zinc-500">{timestamp(record.occurredAt)}</time>
+          <time dateTime={record.occurredAt} className="text-[12px] text-zinc-500">{timestamp(record.occurredAt)}</time>
         </div>
         <details className="mt-2 text-xs text-zinc-500">
           <summary className="cursor-pointer text-zinc-400">Evidence details</summary>
           <dl className="mt-2 grid gap-2 rounded-lg bg-white/2.5 p-3 sm:grid-cols-[105px_minmax(0,1fr)]">
             <dt>Reference</dt><dd className="break-all text-zinc-300">{record.entityRef ?? "Organization"}</dd>
-            <dt>Correlation ID</dt><dd className="break-all font-mono text-[11px] text-zinc-300">{record.correlationId}</dd>
+            <dt>Correlation ID</dt><dd className="break-all font-mono text-[12px] text-zinc-300">{record.correlationId}</dd>
             <dt>Actor</dt><dd className="break-all text-zinc-300">{record.actorKind}{record.actorUserId ? ` · ${record.actorUserId}` : ""}</dd>
             <dt>Source</dt><dd className="break-all text-zinc-300">{record.source}</dd>
           </dl>

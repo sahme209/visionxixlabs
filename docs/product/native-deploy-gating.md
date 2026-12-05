@@ -2,13 +2,13 @@
 
 V19 already decides GitHub environment deployments natively (the V19 GitHub App is a
 custom deployment protection rule). This page covers deployments that run in other
-CI/CD systems. Status on 2026-12-05:
+CI/CD systems. Status on 2026-12-06:
 
 | System | How V19 holds the deployment | State |
 |---|---|---|
 | GitHub Actions | Custom deployment protection rule (V19 GitHub App) | Shipped |
-| Azure DevOps | Environment check "Invoke REST API", callback mode | Shipped (this page) |
-| GitLab | Protected environment approval by the V19 bot user | Next |
+| Azure DevOps | Environment check "Invoke REST API", callback mode | Shipped |
+| GitLab | Protected environment approval by the V19 approver user | Shipped |
 | Harness, Octopus Deploy | Their approval webhooks | Later |
 
 ## Azure DevOps
@@ -56,6 +56,45 @@ connection password) or a Bearer header and needs `governance:request`.
 **Limits.** V19 decides whether the stage may start; it does not see inside the Azure
 job. Azure's own approvals on the environment still apply in addition. A check that is
 removed in Azure is no longer enforced; that is an Azure project permission matter.
+
+## GitLab
+
+**What happens.** The protected environment requires one approval from a GitLab user that
+V19 acts as (for example `v19-approver`). When a deployment job reaches the environment,
+GitLab blocks it and sends a Deployment webhook with status `blocked` to
+`POST /api/v1/gates/gitlab` (V19 API key with `governance:request` as the webhook's Secret
+token, sent as `X-Gitlab-Token`). V19 reads the deployment back from GitLab's API (status
+must be `blocked` and the environment must match) so people approve what GitLab will run,
+not what a webhook body claims, then opens an ordinary deploy request (agent `gitlab`) for
+the V19 environment with the same name (or `?environment=` on the webhook URL). When the
+request settles, V19 calls `POST /api/v4/projects/:id/deployments/:deployment_id/approval`
+with `approved` or `rejected` and a comment naming the V19 request.
+
+**Same rules and reporting** as Azure DevOps above (decision hook, every-minute sweep,
+retries, audit). A deployment that GitLab finishes, fails or cancels first closes its gate
+(`external_gate.closed`). V19 stops trying after 72 hours.
+
+**Requirements.** GitLab Premium or Ultimate (deployment approvals). GitLab's own rule that
+the person who started the pipeline can't approve it still applies to people; V19's user
+never starts pipelines. Jobs blocked only for a manual action (`when: manual`) are not
+approvals; V19's approval call fails for those and the gate stops after its retries.
+
+**Safety.** The approver token is checked with `GET /api/v4/user` when connected and stored
+encrypted (bound to the workspace and GitLab address). Only https addresses that resolve to
+public IPs are accepted, checked again before every call; redirects are not followed. One
+GitLab deployment maps to one gate; another workspace's is refused. Owners and admins
+connect and disconnect (Control → Agent gateway); every change is audited.
+
+**Setup.** Control → Agent gateway → Set up GitLab.
+
+1. Create a GitLab user for V19, add it to the project (Developer or higher), create a
+   personal access token with the `api` scope, and connect it in V19.
+2. Settings → CI/CD → Protected environments: require 1 approval from that user.
+3. Settings → Webhooks: `https://<your V19 address>/api/v1/gates/gitlab`, Secret token = a
+   V19 key with `governance:request`, trigger Deployment events.
+
+Code: `lib/externalGates/gitlabDeployment.ts` (pure), table `ExternalGateConnection`
+(migration `20261206010000_external_gate_connections`).
 
 Code: `lib/externalGates/azureDevOpsCheck.ts` (pure), `lib/externalGates/externalGateService.ts`
 (IO), table `ExternalDeployGate` (migration `20261206000000_external_deploy_gates`).
