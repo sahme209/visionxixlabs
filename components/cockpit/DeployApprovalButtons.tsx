@@ -18,8 +18,8 @@ export function DeployApprovalButtons({ id, isRequester, kind = "deploy" }: { id
   return (
     <span className="flex flex-wrap items-center gap-2">
       <input aria-label="Reason for your decision" value={note} onChange={(e) => setNote(e.target.value)} placeholder={bypass ? "Why this emergency is justified" : "Why you approve or reject"} className="w-56 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-xs text-zinc-100" />
-      <button type="button" disabled={state.kind === "busy" || note.trim().length < 3} onClick={() => void decide("approve")} className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-950 disabled:opacity-50">{bypass ? "Agree to bypass" : "Approve"}</button>
-      <button type="button" disabled={state.kind === "busy" || note.trim().length < 3} title={note.trim().length < 3 ? "Say why you reject it; the requester sees your reason." : undefined} onClick={() => void decide("reject")} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-200 disabled:opacity-50">Reject</button>
+      <button type="button" disabled={state.kind === "busy" || note.trim().length < 3} onClick={() => void decide("approve")} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{bypass ? "Agree to bypass" : "Approve"}</button>
+      <button type="button" disabled={state.kind === "busy" || note.trim().length < 3} title={note.trim().length < 3 ? "Say why you reject it; the requester sees your reason." : undefined} onClick={() => void decide("reject")} className="cockpit-btn cockpit-btn-sm disabled:opacity-50">Reject</button>
       {state.kind === "error" && <span role="alert" className="text-xs text-amber-300">{state.text}</span>}
     </span>
   );

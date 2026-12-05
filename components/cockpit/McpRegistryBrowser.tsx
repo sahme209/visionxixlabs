@@ -36,9 +36,9 @@ export function McpRegistryBrowser({ onAdd, added, canAdd = false }: { onAdd?: (
       <form className="mt-4 flex max-w-xl gap-2" role="search" onSubmit={(e) => { e.preventDefault(); setServers(null); void load(query, null); }}>
         <label className="sr-only" htmlFor="mcp-registry-search">Search MCP servers</label>
         <input id="mcp-registry-search" value={query} onChange={(e) => setQuery(e.target.value)} maxLength={100} placeholder="Search, for example postgres, jira or kubernetes" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100" />
-        <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-white/5 px-4 text-sm text-zinc-200 hover:bg-white/10">Search</button>
+        <button type="submit" className="cockpit-btn">Search</button>
       </form>
-      <div className="mt-3 flex flex-wrap gap-2" aria-label="Popular topics">{TOPICS.map((t) => <button key={t} type="button" onClick={() => { setQuery(t); setServers(null); void load(t, null); }} className="min-h-8 rounded-full border border-white/10 px-3 text-xs text-zinc-300 hover:bg-white/5">{t}</button>)}</div>
+      <div className="mt-3 flex flex-wrap gap-2" aria-label="Popular topics">{TOPICS.map((t) => <button key={t} type="button" onClick={() => { setQuery(t); setServers(null); void load(t, null); }} className="cockpit-btn">{t}</button>)}</div>
       <div aria-live="polite">
         {state === "error" && <p role="alert" className="mt-4 text-sm text-amber-300">The registry could not be reached. Try again.</p>}
         {servers === null && state === "busy" && <p className="mt-4 text-sm text-zinc-400">Loading servers…</p>}
@@ -56,7 +56,7 @@ export function McpRegistryBrowser({ onAdd, added, canAdd = false }: { onAdd?: (
             {(s.repositoryUrl || s.websiteUrl) && <a href={(s.repositoryUrl ?? s.websiteUrl)!} target="_blank" rel="noopener noreferrer nofollow" className="underline underline-offset-2">Publisher page</a>}
           </p>
         </li>))}</ul>}
-      {cursor && servers && <button type="button" disabled={state === "busy"} onClick={() => void load(query, cursor)} className="mt-4 inline-flex min-h-9 items-center rounded-full bg-white/5 px-4 text-sm text-zinc-200 hover:bg-white/10 disabled:opacity-50">{state === "busy" ? "Loading…" : "Show more"}</button>}
+      {cursor && servers && <button type="button" disabled={state === "busy"} onClick={() => void load(query, cursor)} className="cockpit-btn mt-4 disabled:opacity-50">{state === "busy" ? "Loading…" : "Show more"}</button>}
     </section>
   );
 }

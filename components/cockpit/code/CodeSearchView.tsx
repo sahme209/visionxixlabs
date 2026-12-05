@@ -49,7 +49,7 @@ export function CodeResults({ results }: { results: CodeResult[] }) {
                 ))}
               </pre>
             )}
-            {result.totalHits > result.hits.length && <Link href={blobLine(result, result.hits.at(-1)?.line)} className="block border-t border-white/[0.06] px-3 py-1.5 text-[12px] text-zinc-400 hover:text-white">{result.totalHits - result.hits.length} more in this file</Link>}
+            {result.totalHits > result.hits.length && <Link href={blobLine(result, result.hits.at(-1)?.line)} className="cockpit-btn block">{result.totalHits - result.hits.length} more in this file</Link>}
           </li>
         );
       })}

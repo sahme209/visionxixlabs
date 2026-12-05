@@ -65,7 +65,7 @@ export function RunWorkflowButton({ repository, workflows, branches, defaultBran
           </label>
           <p className="text-[12px] text-zinc-500">The workflow must have <code className="font-mono">on: workflow_dispatch</code>. Starting it is recorded in the audit log.</p>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => void run()} disabled={busy || !workflow || !ref} className="rounded-lg bg-emerald-500 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-400 disabled:opacity-50">{busy ? "Starting…" : "Run"}</button>
+            <button type="button" onClick={() => void run()} disabled={busy || !workflow || !ref} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{busy ? "Starting…" : "Run"}</button>
             <button type="button" onClick={() => setOpen(false)} className="text-xs text-zinc-400 hover:text-white">Cancel</button>
           </div>
           <p aria-live="polite" className={`text-[12px] ${status?.tone === "error" ? "text-amber-200" : "text-emerald-200"}`}>{status?.text ?? ""}</p>

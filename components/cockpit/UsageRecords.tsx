@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { UsageChart } from './UsageChart';
 import type { UsageRecordsPage } from '@/lib/cockpit/usageRecords';
-const button = 'inline-flex min-h-8 items-center rounded-full border border-white/15 px-3.5 text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-40';
+const button = 'cockpit-btn';
 const field = 'min-h-8 rounded-lg border border-white/10 bg-[#171717] px-3 text-[13px] text-zinc-200';
 export function UsageRecords() {
   const [month, setMonth] = useState('');

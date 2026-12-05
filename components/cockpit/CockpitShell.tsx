@@ -98,7 +98,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
                   {!workspaceOptions.some(option => option.id === currentWorkspace) && <option value={currentWorkspace} disabled>Workspace access unavailable</option>}
                   {workspaceOptions.map(option => <option key={option.id} value={option.id}>{option.label} · {option.role}</option>)}
                 </select>
-                <button type="submit" className="rounded-sm border border-white/10 px-2 py-1 text-[12px] text-zinc-300 hover:bg-white/5">Open workspace</button>
+                <button type="submit" className="cockpit-btn cockpit-btn-sm">Open workspace</button>
               </form> : <p className="truncate text-xs font-medium">{workspace || "Workspace"}</p>}
               <p className="mt-2 text-[12px] text-zinc-400">Your role: {roles.length ? roles.join(", ") : "Role unavailable"}</p>
             </div>
@@ -116,7 +116,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
             <div className={menuPanel} role="group" aria-label="Waiting for review">
               <p className="mb-2 text-xs font-semibold text-white">Waiting for review</p>
               {review.length === 0 ? <p className="text-xs leading-5 text-zinc-400">Nothing is waiting. Deploy approvals, agent actions and policy changes for this workspace show here.</p>
-                : <ul className="grid gap-1">{review.map(item => <li key={item.key}><Link href={item.href} className="flex items-center gap-2.5 rounded-lg bg-white/3 px-2.5 py-2 text-[13px] text-zinc-200 hover:bg-white/8"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-amber-300" /><span className="flex-1">{item.label[0].toUpperCase() + item.label.slice(1)}</span><span className="text-[12px] text-zinc-400">Review</span></Link></li>)}</ul>}
+                : <ul className="grid gap-1">{review.map(item => <li key={item.key}><Link href={item.href} className="cockpit-btn gap-2.5"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-amber-300" /><span className="flex-1">{item.label[0].toUpperCase() + item.label.slice(1)}</span><span className="text-[12px] text-zinc-400">Review</span></Link></li>)}</ul>}
             </div>
           </details>}
           <Link href="/account/help" aria-label="Help" title="Help" aria-current={active("/account/help") ? "page" : undefined} className={iconButton}><CircleHelp aria-hidden size={15} /></Link>

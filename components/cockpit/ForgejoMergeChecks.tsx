@@ -100,7 +100,7 @@ export function ForgejoMergeChecks() {
           </p>
         </div>
         <button type="button" disabled={busy} onClick={run}
-          className="rounded-md border border-white/15 bg-white/5 px-3 py-1.5 text-[12px] text-zinc-100 hover:bg-white/10 disabled:opacity-50">
+          className="cockpit-btn disabled:opacity-50">
           {busy ? "Checking…" : "Check now"}
         </button>
       </div>
@@ -134,7 +134,7 @@ export function ForgejoMergeChecks() {
                       {(outcome.verdict.reasons?.includes("approval_missing") || outcome.verdict.reasons?.includes("approval_from_contributor")) && (
                         <span className="mt-1 block">
                           <button type="button" disabled={asked[`${repo.repository}#${outcome.number}`] === "Asking…"} onClick={() => void askForApproval(repo.repository, outcome.number)}
-                            className="rounded-md border border-white/15 px-2 py-0.5 text-[12px] text-zinc-200 hover:bg-white/10 disabled:opacity-50">
+                            className="cockpit-btn cockpit-btn-sm disabled:opacity-50">
                             Ask for approval in V19
                           </button>
                           {asked[`${repo.repository}#${outcome.number}`] && <span role="status" className="ml-2 text-zinc-400">{asked[`${repo.repository}#${outcome.number}`]}</span>}
