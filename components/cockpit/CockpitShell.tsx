@@ -153,6 +153,6 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
       </div>
     </div>
     <main id="cockpit-content" className="cockpit-content w-full min-w-0 px-5 py-5 sm:px-8 [&_h1]:text-lg [&_h1]:font-medium [&_h1]:tracking-[-0.035em] [&_h1]:leading-tight [&_h2]:tracking-tight"><div key={pathname} className="cockpit-page-in">{children}</div></main>
-    <CockpitCommandMenu onSignOut={endSession} openRequest={commandRequest} />
+    <CockpitCommandMenu onSignOut={endSession} openRequest={commandRequest} review={review} />
   </div>;
 }

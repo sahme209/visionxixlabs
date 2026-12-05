@@ -93,3 +93,16 @@ it('keeps destinations working when releases cannot be loaded', async () => {
   expect(screen.getByRole('option', {name: 'Open Deployments'})).toBeTruthy();
   vi.restoreAllMocks();
 });
+
+it('lists what needs you first and opens the exact filtered list', async () => {
+  const {takeNavigationIntent} = await import('../../../desktop/src/lib/navigationIntent');
+  const navigate = vi.fn(), change = vi.fn();
+  render(createElement(WorkspaceCommands, {open: true, onOpenChange: change, onNavigate: navigate, needsYou: {approvals: 2, failedRuns: 1, tickets: 0, items: []}}));
+  const options = screen.getAllByRole('option');
+  expect(options[0].getAttribute('aria-label')).toBe('1 failed deploy in the last day');
+  expect(options[1].getAttribute('aria-label')).toBe('2 approvals waiting on you');
+  expect(screen.queryByRole('option', {name: /ticket assigned/})).toBeNull();
+  fireEvent.click(options[1]);
+  expect(navigate).toHaveBeenCalledWith('deployment-requests');
+  expect(takeNavigationIntent("deployment-requests")).toEqual({view: 'deployment-requests', filter: 'approvals_waiting'});
+});

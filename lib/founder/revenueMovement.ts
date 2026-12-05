@@ -31,7 +31,7 @@ export interface RevenueMovement {
 }
 
 /** Net money per workspace per month, refunds taken off the month of the payment. */
-function byOrgMonth(payments: readonly Payment[]): Map<string, Map<string, number>> {
+export function byOrgMonth(payments: readonly Payment[]): Map<string, Map<string, number>> {
   const out = new Map<string, Map<string, number>>();
   for (const p of payments) {
     if (!p.org || !Number.isFinite(Date.parse(p.at)) || p.cents <= 0) continue;

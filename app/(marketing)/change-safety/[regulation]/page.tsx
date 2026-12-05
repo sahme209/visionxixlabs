@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ReadinessCheck } from "./ReadinessCheck";
+import { SAMPLE_ORGANIZATION, describeException, samplePack } from "@/lib/marketing/samplePack";
 import {
+  READINESS_QUESTIONS,
   REGULATION_PAGES,
   REGULATION_PAGES_LAST_REVIEWED,
   regulationControlRows,
@@ -29,6 +32,8 @@ export default async function RegulationPage({ params }: Params) {
   if (!p) notFound();
   const rows = regulationControlRows(p);
   const others = REGULATION_PAGES.filter((o) => o.slug !== p.slug);
+  const sample = samplePack(p.framework);
+  const readiness = rows.map((r) => ({ key: r.key, name: r.name, reference: r.reference, question: READINESS_QUESTIONS[r.key], v19: r.v19 }));
   return (
     <main className="relative isolate overflow-hidden">
       <section className="mx-auto max-w-[1080px] px-5 pb-12 pt-16 sm:px-8 sm:pt-24">
@@ -40,6 +45,7 @@ export default async function RegulationPage({ params }: Params) {
         <div className="mt-8 flex flex-wrap gap-3">
           <Link href={signInTo("/control/insights")} className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 hover:bg-white">Start free</Link>
           <a href="#controls" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">See the control mapping</a>
+          <a href="#readiness" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">Check your readiness</a>
         </div>
       </section>
 
@@ -87,6 +93,41 @@ export default async function RegulationPage({ params }: Params) {
             </table>
           </div>
           <p className="mt-4 max-w-3xl text-xs leading-5 text-zinc-500">{p.referenceNote}</p>
+        </div>
+      </section>
+
+      <section id="readiness" aria-labelledby="reg-readiness" className="mx-auto max-w-[1080px] scroll-mt-24 px-5 py-16 sm:px-8">
+        <h2 id="reg-readiness" className="text-xl font-medium tracking-tight text-zinc-100">Two-minute readiness check</h2>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">Seven questions an auditor will ask about your change process under {p.short}. Answer for how your team works today.</p>
+        <div className="mt-6 max-w-3xl"><ReadinessCheck short={p.short} controls={readiness} /></div>
+      </section>
+
+      <section id="sample-pack" aria-labelledby="reg-sample" className="scroll-mt-24 border-y border-white/8 bg-[var(--public-surface)]">
+        <div className="mx-auto max-w-[1080px] px-5 py-16 sm:px-8">
+          <p className="text-xs font-mono uppercase tracking-wider text-amber-200/80">Sample data</p>
+          <h2 id="reg-sample" className="mt-2 text-xl font-medium tracking-tight text-zinc-100">What the {p.short} pack looks like</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">
+            Built by V19&apos;s own pack builder from one fictional month at {SAMPLE_ORGANIZATION}: {sample.population.productionDeployments} production deployments, {sample.population.productionGovernedChanges} governed changes, an AI agent action and {sample.population.unexplainedChanges} changes seen only in cloud audit logs. Exceptions are named, never hidden.
+          </p>
+          <ul className="mt-6 space-y-4" aria-label={`Sample ${p.short} control coverage`}>
+            {sample.controls.map((c) => {
+              const name = rows.find((r) => r.key === c.key)?.name ?? c.key;
+              return (
+                <li key={c.key} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] sm:gap-6">
+                  <div>
+                    <span className="flex items-baseline gap-2 text-sm"><span className="text-zinc-200">{name}</span>{c.reference && <span className="font-mono text-xs text-zinc-500">{c.reference}</span>}<span className="ml-auto tabular-nums text-zinc-300">{c.population ? `${c.covered} of ${c.population}` : "No changes in scope"}</span></span>
+                    <span aria-hidden="true" className="mt-2 block h-1.5 overflow-hidden rounded-full bg-white/8"><span className="block h-full rounded-full bg-zinc-300" style={{ width: `${c.percent ?? 0}%` }} /></span>
+                  </div>
+                  <p className="text-sm leading-6 text-zinc-400">{c.exceptions.length === 0 ? "No exceptions." : `Exceptions: ${c.exceptions.map(describeException).join("; ")}.`}</p>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-6 break-all font-mono text-xs text-zinc-500">SHA-256 {sample.digest}</p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <a href={`/change-safety/${p.slug}/sample-pack.csv`} className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">Download the sample CSV</a>
+          </div>
+          <p className="mt-4 max-w-3xl text-xs leading-5 text-zinc-500">Sample data only; no real organization or audit. Your own pack is built the same way from the changes V19 records for your workspace.</p>
         </div>
       </section>
 

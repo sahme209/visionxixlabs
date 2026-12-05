@@ -6,6 +6,7 @@
  * and humans see identical state.
  */
 
+import { StatusSubscribe } from "@/components/status/StatusSubscribe";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Navigation } from "@/components/Navigation";
@@ -205,7 +206,12 @@ export default async function StatusPage() {
 
         <section aria-labelledby="status-subscribe" className="mb-12">
           <h2 id="status-subscribe" className="text-xl font-medium mb-4">Subscribe and embed</h2>
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="rounded-2xl border border-white/8 p-5">
+              <h3 className="text-[15px] font-medium text-white">Incident emails</h3>
+              <p className="mt-1 text-sm leading-6 text-zinc-400">One email when an incident opens, when it&apos;s updated and when it&apos;s resolved. You confirm first, and every email has a one-click unsubscribe.</p>
+              <StatusSubscribe />
+            </div>
             <div className="rounded-2xl border border-white/8 p-5">
               <h3 className="text-[15px] font-medium text-white">Incident feed</h3>
               <p className="mt-1 text-sm leading-6 text-zinc-400">Every incident and update, newest first, for a feed reader or a Slack or Teams feed app.</p>

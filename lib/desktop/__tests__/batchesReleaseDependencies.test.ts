@@ -43,6 +43,9 @@ it("loads only on explicit view entry and opens the exact release while retainin
   load();
   expect(await screen.findByRole("heading", {name: "Fixture rollout"})).toBeTruthy();
   expect(screen.queryByText("No selections")).toBeNull();
+  const pulse = within(screen.getByLabelText("Loaded batch summary"));
+  expect(pulse.getByText("Releases with Airflow runs").nextElementSibling?.textContent).toBe("1");
+  expect(pulse.getByRole("button", {name: "Open the release with the most declared runs"})).toBeTruthy();
   fireEvent.click(screen.getByRole("button", {name: "Open release Fixture rollout"}));
   expect(onOpenRelease).toHaveBeenCalledExactlyOnceWith({id: "fixture-release", version: 3});
   fireEvent.click(screen.getByRole("button", {name: "Airflow automation"}));
