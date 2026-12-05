@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { approvalWait, measureRun, stat, summarizePipelineSpeed, type SpeedSample } from "../pipelineSpeed";
-import { formatSpeedMinutes } from "../pipelineSpeedWording";
+import { formatGiveBack, formatSpanNote, formatSpeedMinutes } from "../pipelineSpeedWording";
 
 const T0 = Date.parse("2026-12-05T10:00:00Z");
 const at = (min: number) => new Date(T0 + min * 60_000).toISOString();
@@ -66,7 +66,10 @@ describe("summarizePipelineSpeed", () => {
       sample(3, { created: 0, branch: "feat", event: "pull_request", sha: "abc", path: ".github/workflows/other.yml", jobs: [[1, 3]] }),
     ] });
     expect(s.repeatBuilds).toEqual({ runs: 1, runnerMinutes: 6 });
-    expect(s.recoverableRunnerMinutesPerDay).toBe(3);
+    // The runs cover 7 minutes of a 2-day window: the total is not spread over 2 days (3 a day would understate).
+    expect(s.recoverableRunnerMinutes).toBe(6);
+    expect(s.recoverableRunnerMinutesPerDay).toBe(6);
+    expect(s.measuredSpanHours).toBe(0.1);
   });
   it("offers to cancel only replaced runs that are still active, never a default-branch run in progress", () => {
     const s = summarizePipelineSpeed({ windowDays: 1, defaultBranch: "main", samples: [
@@ -143,5 +146,29 @@ describe("autoCancelTargets", () => {
     expect(autoCancelTargets({ trigger, defaultBranch: "main", activeRuns: [run(1, { created: 1, status: "in_progress" }), run(2, { created: 2, status: "queued" })] }).map((r) => r.id)).toEqual([2]);
     const sched = run(20, { created: 20, status: "queued", event: "schedule" });
     expect(autoCancelTargets({ trigger: sched, defaultBranch: "main", activeRuns: [run(1, { created: 1, status: "queued", event: "schedule" })] })).toEqual([]);
+  });
+});
+
+describe("measured span", () => {
+  it("divides by the days the measured runs cover once they cover more than a day", () => {
+    const day = 24 * 60;
+    const s = summarizePipelineSpeed({ windowDays: 7, defaultBranch: "main", samples: [
+      sample(1, { created: 0, jobs: [[0, 10]] }),
+      sample(2, { created: 1, jobs: [[10, 20]] }), // replaced by run 3 before it started: 10 runner-min
+      sample(3, { created: 5, jobs: [[20, 30]] }),
+      sample(4, { created: 4 * day - 30, jobs: [[4 * day - 30, 4 * day]] }),
+    ] });
+    expect(s.measuredSpanHours).toBe(96);
+    expect(s.recoverableRunnerMinutes).toBe(10);
+    expect(s.recoverableRunnerMinutesPerDay).toBe(2.5);
+    expect(formatGiveBack(s)).toBe("3 runner-min a day");
+    expect(formatSpanNote(s)).toBe("");
+  });
+  it("words a short span as a total for those hours, never as a day", () => {
+    expect(formatGiveBack({ recoverableRunnerMinutes: 120, recoverableRunnerMinutesPerDay: 120, measuredSpanHours: 2.5 })).toBe("120 runner-min in the last 2.5 hours");
+    expect(formatGiveBack({ recoverableRunnerMinutes: 4, recoverableRunnerMinutesPerDay: 4, measuredSpanHours: 0.4 })).toBe("4 runner-min in the last 24 min");
+    expect(formatSpanNote({ measuredSpanHours: 18 })).toBe(", covering the last 18 hours");
+    // Reports from before this field existed keep the old wording.
+    expect(formatGiveBack({ recoverableRunnerMinutesPerDay: 9 })).toBe("9 runner-min a day");
   });
 });

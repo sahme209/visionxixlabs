@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { CodeOwnersEvidence, MergeCheckVerdict } from "./mergeCheck";
 import type { PullRiskResult } from "./pullRisk";
+import type { ChangeRecordSignature, ChangeRecordSigner } from "./changeRecordSigning";
 
 /**
  * A change record for one pull request: everything an auditor asks about a
@@ -10,10 +11,18 @@ import type { PullRiskResult } from "./pullRisk";
  * logged against it. Pure; the evidence route gathers the data.
  *
  * The SHA-256 digest covers the JSON body, so a copy kept in a ticket or a
- * shared drive can be checked against a fresh download later.
+ * shared drive can be checked against a fresh download later. When the
+ * workspace's audit signing key is set, V19 also signs the JSON body with
+ * Ed25519 (changeRecordSigning.ts), so the record can be checked offline
+ * with the published public key, by anyone, without V19.
+ *
+ * Version 2 adds the separation-of-duties section: who wrote or committed the
+ * change, whose approvals counted, whose didn't and why.
  */
 
-export const CHANGE_RECORD_VERSION = 1;
+export const CHANGE_RECORD_VERSION = 2;
+
+const SEPARATION_RULE = "An approval counts only from someone other than the author and everyone who wrote or committed a commit in the change, on the exact head commit.";
 
 export interface ChangeEvidenceInput {
   server: string;
@@ -30,6 +39,8 @@ export interface ChangeEvidenceInput {
   environments: readonly string[];
   verdict: MergeCheckVerdict | null;
   codeOwners: CodeOwnersEvidence | null;
+  /** Commit authors and committers (server logins), when V19 read them. */
+  contributors?: { complete: boolean; logins: readonly string[] } | null;
   risk: PullRiskResult;
   approvals: ReadonlyArray<{ environment: string; status: string; requestedBy: string; approvals: ReadonlyArray<{ name: string; note: string }>; requiredApprovals: number; createdAt: string }>;
   activity: ReadonlyArray<{ at: string; kind: string; summary: string; actor: string | null }>;
@@ -42,6 +53,8 @@ export interface ChangeRecord {
   markdown: string;
   digest: string;
   fileName: string;
+  /** Ed25519 signature over the exact bytes of `json`; null when no signing key is set. */
+  signature: ChangeRecordSignature | null;
 }
 
 const REVIEW_TEXT: Record<string, string> = { APPROVED: "approved", REQUEST_CHANGES: "requested changes", COMMENT: "commented" };
@@ -58,7 +71,29 @@ function reviewsAtHead(input: ChangeEvidenceInput) {
     }));
 }
 
-export function buildChangeRecord(input: ChangeEvidenceInput): ChangeRecord {
+function separationOfDuties(input: ChangeEvidenceInput, reviews: ReturnType<typeof reviewsAtHead>) {
+  const author = input.pull.authorLogin.toLowerCase();
+  const writers = new Set([author, ...(input.contributors?.logins ?? []).map((login) => login.toLowerCase())]);
+  const approvedAtHead = [...new Set(reviews.filter((review) => review.atHead && review.decision === "approved").map((review) => review.reviewer))];
+  const independent = approvedAtHead.filter((login) => !writers.has(login.toLowerCase()));
+  const ignored = approvedAtHead.filter((login) => writers.has(login.toLowerCase()));
+  const v19Approvers = [...new Set(input.approvals.filter((approval) => approval.status === "approved").flatMap((approval) => approval.approvals.map((row) => row.name)))];
+  const mergedBy = input.pull.mergedBy;
+  return {
+    rule: SEPARATION_RULE,
+    author: input.pull.authorLogin,
+    writers: input.contributors ? [...new Set(input.contributors.logins)].sort() : null,
+    writersComplete: input.contributors ? input.contributors.complete : null,
+    independentApprovers: independent,
+    ignoredApprovals: ignored,
+    v19Approvers,
+    mergedBy,
+    mergedByWriter: mergedBy ? writers.has(mergedBy.toLowerCase()) : null,
+    met: (independent.length > 0 || v19Approvers.length > 0) && (input.contributors?.complete ?? true),
+  };
+}
+
+export function buildChangeRecord(input: ChangeEvidenceInput, signer: ChangeRecordSigner | null = null): ChangeRecord {
   const reviews = reviewsAtHead(input);
   const body = {
     kind: "v19.change_record",
@@ -86,6 +121,7 @@ export function buildChangeRecord(input: ChangeEvidenceInput): ChangeRecord {
     commits: input.commits.map((commit) => ({ sha: commit.sha, author: commit.authorName, date: commit.date, message: commit.message.split("\n")[0].slice(0, 200) })),
     files: input.files.map((file) => ({ path: file.path, status: file.status, additions: file.additions, deletions: file.deletions, owners: [...(input.codeOwners?.files.find((owned) => owned.path === file.path)?.owners ?? [])] })),
     reviews,
+    separationOfDuties: separationOfDuties(input, reviews),
     mergeCheck: input.verdict
       ? { state: input.verdict.state, summary: input.verdict.description, environments: input.verdict.environments, reasons: input.verdict.reasons, approvedIn: input.verdict.approvedIn ?? null, filesWaitingForOwners: [...(input.verdict.filesWaitingForOwners ?? [])] }
       : { state: input.pull.state === "open" ? "not_evaluated" : "closed", summary: input.pull.state === "open" ? "V19 couldn't evaluate this pull request." : "The pull request is no longer open; the check was taken when it merged or closed.", environments: [...input.environments], reasons: [], approvedIn: null, filesWaitingForOwners: [] },
@@ -98,7 +134,10 @@ export function buildChangeRecord(input: ChangeEvidenceInput): ChangeRecord {
   const json = JSON.stringify(body, null, 2);
   const digest = createHash("sha256").update(json).digest("hex");
   const base = `${input.repository.owner}-${input.repository.name}-pr${input.pull.number}-${input.pull.headSha.slice(0, 7)}`.replace(/[^A-Za-z0-9._-]/g, "_");
-  return { json, digest, markdown: renderMarkdown(body, digest), fileName: `change-record-${base}` };
+  const signature: ChangeRecordSignature | null = signer
+    ? { alg: "Ed25519", keyId: signer.keyId, publicKey: signer.publicKey, value: signer.sign(json) }
+    : null;
+  return { json, digest, signature, markdown: renderMarkdown(body, digest, signature), fileName: `change-record-${base}` };
 }
 
 const cell = (value: unknown) => String(value ?? "—").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
@@ -109,12 +148,13 @@ function renderMarkdown(body: {
   commits: Array<{ sha: string; author: string; date: string | null; message: string }>;
   files: Array<{ path: string; status: string; additions: number; deletions: number; owners: string[] }>;
   reviews: Array<{ reviewer: string; decision: string; commit: string | null; atHead: boolean; submittedAt: string | null }>;
+  separationOfDuties: ReturnType<typeof separationOfDuties>;
   mergeCheck: { state: string; summary: string; environments: string[]; reasons: unknown[]; approvedIn: "server" | "v19" | null; filesWaitingForOwners: string[] };
   risk: { level: string; score: number; findings: Array<{ flag: string; text: string; where: string[] }> };
   checks: Array<{ context: string; state: string; description: string }>;
   v19Approvals: Array<{ environment: string; status: string; requestedBy: string; required: number; approvers: Array<{ name: string; note: string }>; requestedAt: string }>;
   activity: Array<{ at: string; kind: string; summary: string; actor: string | null }>;
-}, digest: string): string {
+}, digest: string, signature: ChangeRecordSignature | null): string {
   const pr = body.pullRequest;
   const lines: string[] = [];
   lines.push(`# Change record: ${body.repository}#${pr.number}`, "");
@@ -135,6 +175,16 @@ function renderMarkdown(body: {
   if (body.mergeCheck.environments.length) lines.push(`Environments this branch feeds: ${body.mergeCheck.environments.join(", ")}`, "");
   if (body.mergeCheck.approvedIn) lines.push(`The required approval was given ${body.mergeCheck.approvedIn === "v19" ? "in V19" : "on the server"}.`, "");
   if (body.mergeCheck.filesWaitingForOwners.length) lines.push(`Waiting for a code owner: ${body.mergeCheck.filesWaitingForOwners.map((path) => `\`${cell(path)}\``).join(", ")}`, "");
+
+  const duties = body.separationOfDuties;
+  lines.push("## Separation of duties", "");
+  lines.push(`**${duties.met ? "Met" : "Not met"}.** ${duties.rule}`, "");
+  lines.push("| | |", "|---|---|");
+  lines.push(`| Wrote or committed the change | ${duties.writers ? cell([...new Set([duties.author, ...duties.writers])].join(", ")) : `${cell(duties.author)} (commits not read)`}${duties.writersComplete === false ? " — incomplete, too many commits to read" : ""} |`);
+  lines.push(`| Approvals that counted | ${duties.independentApprovers.length ? cell(duties.independentApprovers.join(", ")) : "none on the server"}${duties.v19Approvers.length ? `; in V19: ${cell(duties.v19Approvers.join(", "))}` : ""} |`);
+  if (duties.ignoredApprovals.length) lines.push(`| Approvals that didn't count | ${cell(duties.ignoredApprovals.join(", "))} (wrote or committed part of the change) |`);
+  if (duties.mergedBy) lines.push(`| Merged by | ${cell(duties.mergedBy)}${duties.mergedByWriter ? " (also wrote or committed part of it)" : ""} |`);
+  lines.push("");
 
   lines.push("## Reviews", "");
   if (body.reviews.length === 0) lines.push("No reviews.", "");
@@ -177,5 +227,10 @@ function renderMarkdown(body: {
 
   lines.push("---", "");
   lines.push(`Generated ${body.generatedAt} by ${cell(body.generatedBy)} with V19. SHA-256 of the JSON record: \`${digest}\`.`);
+  if (signature) {
+    lines.push("", `V19 signs the JSON form of this record with ${signature.alg} key \`${signature.keyId}\` (public key \`${signature.publicKey}\`, published at /api/trust/change-record-key). Download the signed record to check it offline, without V19.`);
+  } else {
+    lines.push("", "Not signed: this V19 server has no audit signing key set.");
+  }
   return `${lines.join("\n")}\n`;
 }

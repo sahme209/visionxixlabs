@@ -31,12 +31,15 @@ function abs(origin: string, href: string): string {
   return /^https?:\/\//.test(href) ? href : `${origin}${href}`;
 }
 
+/** The newest review date across every part of the Trust Center: what the page and profile both show. */
+export const TRUST_LAST_REVIEWED = latest(TRUST_CENTER_LAST_REVIEWED, CONTROL_LIBRARY_LAST_REVIEWED, DOCUMENT_LIBRARY_LAST_REVIEWED, QUESTIONNAIRE_LAST_REVIEWED);
+
 export function trustProfile(origin = "https://visionxixlabs.com") {
   const counts = controlCounts();
   const vendor = (label: string) => VENDOR_PROFILE.find((v) => v.label === label)?.detail ?? null;
   return {
     schema: TRUST_PROFILE_SCHEMA,
-    lastReviewed: latest(TRUST_CENTER_LAST_REVIEWED, CONTROL_LIBRARY_LAST_REVIEWED, DOCUMENT_LIBRARY_LAST_REVIEWED, QUESTIONNAIRE_LAST_REVIEWED),
+    lastReviewed: TRUST_LAST_REVIEWED,
     trustCenterUrl: `${origin}/trust`,
     company: {
       legalName: vendor("Legal name"),

@@ -383,3 +383,28 @@ html:not([data-theme="light"]) #studio-workspace-content .workspace-view.studio-
   border: 1px solid var(--craft-line); border-radius: 10px;
   background: var(--craft-surface); color: var(--craft-ink); font-size: 12.5px;
 }
+
+/* ── Read notice: a value we could not check. Calm, never an orange glare. */
+.read-notice {
+  display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 14px;
+  border: 1px solid var(--craft-line); border-radius: 10px; background: var(--craft-surface);
+  color: var(--craft-ink); font-size: 12.5px; line-height: 1.45;
+}
+.read-notice p { flex: 1; min-width: 0; margin: 0; }
+.read-notice-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--status-amber); }
+.read-notice-retry {
+  flex: none; padding: 5px 11px; border-radius: 7px; border: 1px solid var(--craft-line);
+  background: transparent; color: var(--craft-ink); font-size: 12px; font-weight: 550;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.read-notice-retry:not(:disabled):hover { background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .18); }
+html[data-theme='light'] .read-notice-retry:not(:disabled):hover { background: rgb(0 0 0 / .05); border-color: rgb(0 0 0 / .18); }
+.read-notice-retry:disabled { opacity: .5; cursor: progress; }
+/* ── Warnings without glare ──
+   A warning sentence reads in normal ink with a small amber dot as its colour key, never as amber text or a tinted box. */
+#studio-workspace-content p:is([role="alert"], [role="status"]):is([class*="text-amber-"], [class*="text-orange-"]) { max-width: none; color: var(--craft-ink-2); }
+#studio-workspace-content p:is([role="alert"], [role="status"]):is([class*="text-amber-"], [class*="text-orange-"]):not(:empty)::before {
+  content: ""; display: inline-block; flex: none; width: 7px; height: 7px; margin-inline-end: 8px; border-radius: 50%; background: var(--status-amber); vertical-align: 1px;
+}
+#studio-workspace-content .btn-secondary.btn-danger { color: var(--status-red); }
+#studio-workspace-content .btn-secondary.btn-danger:not(:disabled):hover { border-color: color-mix(in srgb, var(--status-red) 45%, transparent); }

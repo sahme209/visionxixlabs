@@ -142,9 +142,10 @@ export default async function StatusPage() {
             </h1>
             {headline.note && <p className="mt-2 text-sm text-zinc-300">{headline.note}</p>}
             <p className="text-xs text-zinc-400 mt-3 tabular-nums">
-              Last checked <time dateTime={report.generatedAt}>{new Date(report.generatedAt).toLocaleString()}</time>
+              Last checked <time dateTime={report.generatedAt}>{utc(new Date(report.generatedAt))}</time> · refreshed every minute
             </p>
           </div>
+          <a href="#status-subscribe" className="public-feature-action ml-auto !mt-0 hidden shrink-0 sm:inline-flex">Get incident updates</a>
         </div>
 
         <section aria-labelledby="status-components">
@@ -230,7 +231,7 @@ export default async function StatusPage() {
         </section>
 
         <section aria-labelledby="status-subscribe" className="mb-12">
-          <h2 id="status-subscribe" className="text-xl font-medium mb-4">Subscribe and embed</h2>
+          <h2 id="status-subscribe" className="scroll-mt-24 text-xl font-medium mb-4">Subscribe and embed</h2>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="min-w-0 rounded-2xl border border-white/8 p-5">
               <h3 className="text-[15px] font-medium text-white">Incident emails</h3>

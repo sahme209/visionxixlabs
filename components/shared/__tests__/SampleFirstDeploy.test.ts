@@ -24,13 +24,16 @@ describe("SampleFirstDeploy", () => {
     click(/Request production/);
     await screen.findByText(/Step 3 of 6$/);
     click(/Approve my own request/);
-    await screen.findByText(/Refused: You requested this deploy/);
+    await waitFor(() => expect(screen.getAllByRole("status").some((n) => /Refused\. You requested this deploy/.test(n.textContent ?? ""))).toBe(true));
     expect(screen.getByText(/Step 4 of 6$/)).toBeTruthy();
     click(/Approve as Priya Shah/);
     await runTicks();
     await screen.findByText(/Step 6 of 6$/);
 
     await screen.findByRole("heading", { name: "Receipt" });
+    // The payoff is one click away and takes focus, so it is never lost below the fold.
+    click(/See the receipt/);
+    expect(document.activeElement?.id).toBe("sample-receipt");
     await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
     expect(onComplete.mock.calls[0][0]).toMatch(/^[0-9a-f]{64}$/);
     expect(screen.getByText(/Nothing was deployed/)).toBeTruthy();

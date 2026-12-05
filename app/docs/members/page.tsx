@@ -10,7 +10,8 @@ export default function MembersDocsPage() {
  return <>
   <DocHeader kicker="Workspace · People" title="Invite people and manage roles."
    summary="Owners and admins manage members on Control → Members. Every change is recorded in the audit log." />
-  <DocFigure src="/docs/cockpit/members.webp" alt="The Members page in the V19 cockpit in a browser" caption="Members in the cockpit (browser), shown for a new sample workspace. Your workspace shows its own records and the controls your role allows." width={1600} height={1000} />
+  <p>Members has two tabs. <em>People</em> holds the second-admin prompt, pending invitations (with a count on the tab), the member list and the invite form. <em>Roles</em> holds custom roles, role templates and what each role allows.</p>
+  <DocFigure src="/docs/whats-new/2026-12-05/cockpit-members-tabs.webp" alt="The Members page in the V19 cockpit on the People tab" caption="Members → People for the Northwind Bank sample workspace: Alex Rivera (owner), Priya Shah, Sam Okafor and Jordan Lee." width={1600} height={1000} />
   <DocSection id="roles" kicker="01" title="Roles">
    <p><strong>Owner</strong>: full control, one per workspace; ownership moves only through an explicit handoff. <strong>Admin</strong>: manages members, billing, integrations and every engineer setting. <strong>Operator</strong>: runs deployments that are already approved, opens branches and pull requests, and runs scans; approves deploys only when named in an approver group; cannot manage billing or members. <strong>Security reviewer</strong>: reads findings, approvals and the audit trail, and can vote on approvals but not start engineer actions. <strong>Finance viewer</strong>: reads cost recommendations and panels, with no write access. <strong>Read-only</strong>: reads dashboards; no vote, run or manage.</p>
   </DocSection>

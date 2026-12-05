@@ -28,6 +28,20 @@ describe("GET /api/dashboard/forgejo-code/evidence", () => {
     expect(response.headers.get("content-type")).toContain("application/json");
     expect(await response.text()).toBe("{\"a\":1}");
   });
+  it("serves the signed record as one file holding the exact JSON and its signature", async () => {
+    const signature = { alg: "Ed25519", keyId: "1".repeat(16), publicKey: "pk", value: "sig" };
+    m.exportRecord.mockResolvedValueOnce({ ok: true, record: { json: "{\"a\":1}", markdown: "#", digest: "d".repeat(64), fileName: "change-record-x", signature } });
+    const response = await GET(req("repository=acme/api&number=7&format=signed"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-disposition")).toBe('attachment; filename="change-record-x.signed.json"');
+    expect(response.headers.get("x-v19-record-signature")).toBe("sig");
+    expect(JSON.parse(await response.text())).toEqual({ format: "v19.signed_change_record", sha256: "d".repeat(64), signature, record: "{\"a\":1}" });
+  });
+  it("says so when the server can't sign", async () => {
+    const response = await GET(req("repository=acme/api&number=7&format=signed"));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ ok: false, error: "signing_key_not_set" });
+  });
   it("needs a session, a valid repository and number, and maps errors", async () => {
     m.ctx.mockResolvedValueOnce({ isAuthenticated: false });
     expect((await GET(req("repository=acme/api&number=7"))).status).toBe(401);
