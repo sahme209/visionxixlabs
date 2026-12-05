@@ -399,7 +399,7 @@ export function SavedBotTaskWorkspace({headerActionsTarget,draftBlockedReason,re
      <p>{conflict ? "Your edits stay in the editor while you review saved versions." : "Recorded draft versions."}</p>
      <button data-help-id="bot.workspace.history-open" type="button" className="btn-secondary" aria-disabled={historyLocked}
       onClick={()=>{if(!historyLocked)void loadHistory()}}>{history?"Refresh history":historyError?"Retry history":"History"}</button>
-     {busy==="history"&&<p role="status">Loading saved history…</p>}
+     {busy==="history"&&<p role="status" className="craft-loading">Loading saved history…</p>}
      {historyError&&<p role="alert" className="text-rose-300">{historyError}</p>}
      {history?.events.length===0&&<p>No saved versions were returned.</p>}
      {history?.events.map(event=><details key={event.version} className="studio-task-version" data-saved-task-version={event.version}>
@@ -494,7 +494,7 @@ function SavedTaskRunHistory({taskId,version,loadSignal=0}:{taskId:string;versio
   <h2>Recorded runs</h2>
   <p>AI tasks, readiness runs and pull request evidence recorded for this task, newest first.</p>
   <button data-help-id="bot.workspace.runs-open" type="button" className="btn-secondary" aria-disabled={state.busy} onClick={()=>{if(!state.busy)void load()}}>{state.runs?"Refresh runs":state.error?"Retry runs":"Show runs"}</button>
-  {state.busy&&<p role="status">Loading recorded runs…</p>}
+  {state.busy&&<p role="status" className="craft-loading">Loading recorded runs…</p>}
   {state.error&&<p role="alert">{plainError(state.error)}</p>}
   {state.runs?.length===0&&<p role="status">No runs are recorded for this task.</p>}
   {state.runs&&state.runs.length>0&&<RunHealthStrip runs={state.runs}/>}

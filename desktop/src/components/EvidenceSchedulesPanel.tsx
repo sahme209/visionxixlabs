@@ -53,7 +53,7 @@ export function EvidenceSchedulesPanel({ canManage }: { canManage: boolean }) {
   return <section aria-labelledby="desktop-evidence-schedules" className="rounded-xl border border-white/8 p-4">
     <h3 id="desktop-evidence-schedules" className="text-sm font-medium text-zinc-100">Scheduled evidence delivery</h3>
     <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">Build the regulator evidence pack for every finished month, quarter or year. Each pack is signed with V19&apos;s published key, kept here and, if you pick a bucket audit stream, written to your own S3, Azure Blob or Google Cloud Storage bucket. Coverage is measured, not certified.</p>
-    {!loaded && <p className="mt-2 text-xs text-zinc-500">Loading schedules…</p>}
+    {!loaded && <p role="status" className="craft-loading mt-2">Loading schedules…</p>}
     {loaded && !loaded.ok && <p role="alert" className="mt-2 text-xs text-rose-300">{loaded.error === "audit_access_required" ? "Only people who can read audit evidence can see evidence schedules." : "Evidence schedules couldn't be loaded. Try again."}</p>}
     {loaded?.ok && <>
       {loaded.data.schedules.length === 0 && <p className="mt-3 text-xs text-zinc-500">No schedules yet.</p>}

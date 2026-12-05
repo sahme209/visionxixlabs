@@ -228,3 +228,18 @@ p.cockpit-empty[data-tone="amber"]::before { background: #fbbf24; }
 .cockpit-btn.cockpit-btn-sm { min-height: 28px; padding: 0 10px; font-size: 12px; }
 .cockpit-btn.cockpit-btn-danger { color: #fda4af; }
 .cockpit-btn:is(:disabled, [aria-disabled="true"]) { opacity: .5; cursor: not-allowed; }
+
+/* ── Loading state: one calm pattern ──────────────────────────────────────
+   The sentence stays (for screen readers and tests) and three soft bars under it show the
+   shape of the content that is coming (docs/product/design-tokens.md, rule 11). */
+p.cockpit-loading { display: flex; flex-direction: column; gap: 12px; max-width: none; font-size: 12px; line-height: 16px; color: #a1a1aa; }
+p.cockpit-loading::after {
+  content: ""; display: block; height: 40px; width: min(100%, 520px); border-radius: 4px;
+  background:
+    linear-gradient(rgb(255 255 255 / .08), rgb(255 255 255 / .08)) 0 0 / 100% 8px no-repeat,
+    linear-gradient(rgb(255 255 255 / .08), rgb(255 255 255 / .08)) 0 16px / 82% 8px no-repeat,
+    linear-gradient(rgb(255 255 255 / .08), rgb(255 255 255 / .08)) 0 32px / 58% 8px no-repeat;
+  animation: cockpit-loading-pulse 1.4s ease-in-out infinite;
+}
+@keyframes cockpit-loading-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { p.cockpit-loading::after { animation: none; } }

@@ -59,7 +59,7 @@ export function JiraTicketDiscovery({owner,readCurrentOwner,lifecycle}:{owner:Ji
  return <section aria-label="Jira ticket discovery" className="space-y-3 rounded-lg border border-white/10 p-3">
   <div><h3 className="flex items-center gap-2 text-sm font-semibold text-white"><ProviderLogo provider="jira"/>Explore a Jira ticket form</h3><p className="mt-1 text-xs text-zinc-400">Read-only preview. Publishing is unavailable; this does not create or link a ticket.</p></div>
   <button type="button" className="btn-secondary" disabled={busy} onClick={loadConnections}>{stopped?'Reload connection status':'Load Jira connections'}</button>
-  {busy&&<p role="status" className="text-xs text-zinc-400">Loading Jira choices…</p>}
+  {busy&&<p role="status" className="craft-loading">Loading Jira choices…</p>}
   {error&&<p role="alert" className="text-xs text-amber-300">{error}</p>}
   {summary&&summary.connections.length===0&&<p className="text-xs text-zinc-400">No connection with recorded read validation is available for your consenting account. Setup remains in account integrations.</p>}
   {summary&&summary.connections.length>0&&<fieldset disabled={busy||stopped} className="space-y-3">

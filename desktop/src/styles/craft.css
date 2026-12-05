@@ -429,3 +429,18 @@ html[data-theme='light'] .read-notice-retry:not(:disabled):hover { background: r
    one primary action stands out (docs/product/design-tokens.md, rule 6). */
 #studio-workspace-content .btn-secondary.btn-quiet { color: var(--craft-ink-2); background: transparent; border-color: transparent; box-shadow: none; }
 #studio-workspace-content .btn-secondary.btn-quiet:not(:disabled, [aria-disabled="true"]):hover { color: var(--craft-ink); background: color-mix(in srgb, var(--craft-ink) 7%, transparent); border-color: transparent; }
+
+/* ── Loading state: one calm pattern ──────────────────────────────────────
+   The sentence stays (for screen readers and tests) and three soft bars under it show the
+   shape of the content that is coming (docs/product/design-tokens.md, rule 11). */
+#studio-workspace-content p.craft-loading { display: flex; flex-direction: column; gap: 12px; max-width: none; font-size: 12px; line-height: 16px; color: var(--craft-ink-3); }
+#studio-workspace-content p.craft-loading::after {
+  content: ""; display: block; height: 40px; width: min(100%, 520px); border-radius: 4px;
+  background:
+    linear-gradient(color-mix(in srgb, var(--craft-ink) 8%, transparent), color-mix(in srgb, var(--craft-ink) 8%, transparent)) 0 0 / 100% 8px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--craft-ink) 8%, transparent), color-mix(in srgb, var(--craft-ink) 8%, transparent)) 0 16px / 82% 8px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--craft-ink) 8%, transparent), color-mix(in srgb, var(--craft-ink) 8%, transparent)) 0 32px / 58% 8px no-repeat;
+  animation: craft-loading-pulse 1.4s ease-in-out infinite;
+}
+@keyframes craft-loading-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #studio-workspace-content p.craft-loading::after { animation: none; } }

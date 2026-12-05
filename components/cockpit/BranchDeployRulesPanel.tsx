@@ -82,7 +82,7 @@ export function BranchDeployRulesPanel() {
   }
 
   if (loadFailed) return <p className="mt-3 text-sm text-amber-300">Branch deploy rules could not be read. <button type="button" onClick={() => void load()} className="underline">Try again</button></p>;
-  if (!board) return <p className="mt-3 text-sm text-zinc-500" aria-live="polite">Loading branch deploy rules…</p>;
+  if (!board) return <p role="status" className="cockpit-loading mt-3" aria-live="polite">Loading branch deploy rules…</p>;
 
   // Production deploys of a repository are refused until it has an enabled rule for that production environment.
   const gaps = board.environments.filter((e) => e.tier === "prod").flatMap((e) => board.repositories

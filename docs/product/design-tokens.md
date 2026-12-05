@@ -27,3 +27,4 @@ The short finding: they use very few values and use them everywhere.
   under 12 px, a radius other than 6 or 12 px, or a transition time other than .12s, .18s or .24s.
 - The Agent tab files are owned by the agent thread and are outside the guard until they adopt the tokens.
 - Cockpit: `components/cockpit/cockpit.css` sets the same radius variables on `.cockpit-shell`; the guard covers `components/cockpit`, `components/auth` and `app/control` too.
+- Loading: one pattern. A `<p role="status">` sentence with class `craft-loading` (desktop) or `cockpit-loading` (cockpit); CSS draws three soft bars under it. No bare "Loading…" lines.

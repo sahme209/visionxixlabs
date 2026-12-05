@@ -88,7 +88,7 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
           </div>
         )}
         <DeployGroup label="Environments">
-          {environments === null && !error && <p className="px-4 py-3 text-[12px] text-zinc-500">Loading environments…</p>}
+          {environments === null && !error && <p role="status" className="craft-loading px-4 py-3">Loading environments…</p>}
           {environments !== null && live.length === 0 && <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"><p className="text-[12px] text-zinc-500">No environments yet. Create development, staging and production first, then deploy here.</p>{onOpenEnvironments && <button type="button" className="btn-secondary" onClick={onOpenEnvironments}>Create environments</button>}</div>}
           {live.length > 0 && (
             <div role="radiogroup" aria-label="Environment to deploy to" className="flex flex-wrap gap-2 px-4 py-3">

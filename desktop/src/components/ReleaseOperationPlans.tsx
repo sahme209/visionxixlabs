@@ -74,7 +74,7 @@ function OperationPlansSession({requestId,version,refreshEpoch}:{requestId:strin
   <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-medium text-zinc-100">Saved operation plans</h3><button type="button" className="btn-secondary" disabled={busy} onClick={()=>void load()}>Load saved plans</button></div>
   <p className="text-xs leading-5 text-zinc-500">Save an exact pull-request snapshot and record an independent review. Advisory review does not authorize a merge.</p>
   <p className="text-xs leading-5 text-zinc-400">Saving or reviewing a plan does not authorize execution. Load its separate execution controls to check current access, approval and recovery requirements.</p>
-  {busy&&<p role="status" className="text-xs text-zinc-400">Checking the selected plan…</p>}{error&&<p role="alert" className="text-xs text-zinc-300">{error}</p>}
+  {busy&&<p role="status" className="craft-loading">Checking the selected plan…</p>}{error&&<p role="alert" className="text-xs text-zinc-300">{error}</p>}
   {uncertain&&<p className="text-xs text-zinc-400">Reload saved plans to confirm the stored outcome before another change.</p>}
   {list&&!list.enabled&&<p className="text-xs text-zinc-400">Saved plans are not enabled on this service yet.</p>}
   {list&&<>{list.plans.length===0&&<p className="text-xs text-zinc-500">No saved operation plans yet.</p>}{!list.canManage&&list.enabled&&<p className="text-xs text-zinc-400">Your access permits history and any eligible independent reviews shown below. Execution requires separate authority.</p>}

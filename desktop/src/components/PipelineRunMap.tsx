@@ -489,7 +489,7 @@ function StepLog({ job, step, runId, repository }: { job: PipelineJob; step: Pip
     const timer = setInterval(() => { if (document.visibilityState === "visible") load(); }, POLL_MS);
     return () => { alive = false; clearInterval(timer); };
   }, [repository, runId, job.id, step.number, running, step.completedAt]);
-  if (log.kind === "loading") return <p className="sub run-map-log-note">Reading this step's log from GitHub…</p>;
+  if (log.kind === "loading") return <p role="status" className="craft-loading">Reading this step's log from GitHub…</p>;
   if (log.kind === "error") return <p role="alert" className="sub run-map-log-note">{log.error === "log_unavailable" && running ? "GitHub has not published this step's output yet. V19 checks again every 5 seconds." : ERRORS[log.error] ?? "The log could not be read."}</p>;
   return <LogView data={log.data} step={step} running={running} jobUrl={job.url} />;
 }

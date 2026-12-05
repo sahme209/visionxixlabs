@@ -686,7 +686,7 @@ function StepLog({ job, step, runId, repository }: { job: RunJob; step: RunStep;
     const timer = setInterval(() => { if (document.visibilityState === "visible") load(); }, POLL_MS);
     return () => { alive = false; clearInterval(timer); };
   }, [runId, job.id, repository, step.number, running, step.completedAt]);
-  if (log.kind === "loading") return <p className="ml-7 py-1 text-[12px] text-zinc-500">Reading this step&apos;s log from GitHub…</p>;
+  if (log.kind === "loading") return <p role="status" className="cockpit-loading ml-7 py-1">Reading this step&apos;s log from GitHub…</p>;
   if (log.kind === "error") {
     const text = log.error === "log_unavailable" && running ? "GitHub has not published this step's output yet. V19 checks again every 5 seconds." : ERRORS[log.error] ?? "The log could not be read.";
     return <p role="alert" className="ml-7 py-1 text-[12px] text-zinc-400">{text}</p>;

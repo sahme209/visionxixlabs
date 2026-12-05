@@ -1223,7 +1223,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                     }}/>}
                   {!reviewUnavailable && <>
                     {(loadingHistory[evidenceKey] || loadingOperations[evidenceKey]) &&
-                      <p role="status">Loading recorded release history…</p>}
+                      <p role="status" className="craft-loading">Loading recorded release history…</p>}
                     {historyErrors[evidenceKey] && (
                       <div className="mt-3">
                         <p role="alert" className="mb-2 text-xs text-rose-300">{historyErrors[evidenceKey]}</p>
