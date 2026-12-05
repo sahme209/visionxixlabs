@@ -949,6 +949,13 @@ describe("runDecisionLoop Build mode", () => {
     const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "Start" }], operationMode: "build", maxDecisionSteps: 2, executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck, executeDevWrite });
     expect(result.kind).toBe("final");
     expect(result.kind === "final" && result.message).toContain("Done: Create v19/x");
+    expect(result).toMatchObject({ continuable: true });
+  });
+
+  it("does not mark an ordinary answer as continuable", async () => {
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async () => ({ action: "respond", message: "Done." })));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "Hi" }], operationMode: "build", executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck, executeDevWrite: vi.fn() });
+    expect(result).not.toHaveProperty("continuable");
   });
 
   it("gives Build mode the largest step budget", () => {

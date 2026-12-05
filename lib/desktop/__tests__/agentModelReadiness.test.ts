@@ -1489,3 +1489,24 @@ it("uses a recorded response timestamp and omits an invalid one", async () => {
   expect(time?.hasAttribute("aria-label")).toBe(false);
   expect(screen.getByText("Undated response").closest('[role="group"]')?.querySelector("time")).toBeNull();
 });
+
+it("keeps a Build-mode task going on its own when only the step budget ran out, up to the limit", async () => {
+  const { AUTO_CONTINUE_INSTRUCTION, MAX_AUTO_CONTINUES } = await import("../../../desktop/src/views/AgentChatView");
+  m.client.sendAgentMessage.mockResolvedValue({ ok: true, data: { reply: "I used this request's step budget.", proposal: null, usage: { decisionSteps: 12, inputTokens: 1, outputTokens: 1, totalTokens: 2 }, continuable: true } });
+  render(createElement(AgentChatView)); await draft();
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(m.client.sendAgentMessage).toHaveBeenCalledTimes(1 + MAX_AUTO_CONTINUES));
+  expect(m.client.sendAgentMessage.mock.calls[0][1]).toBe("Keep this unsent request");
+  expect(m.client.sendAgentMessage.mock.calls.slice(1).every(call => call[1] === AUTO_CONTINUE_INSTRUCTION)).toBe(true);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(m.client.sendAgentMessage).toHaveBeenCalledTimes(1 + MAX_AUTO_CONTINUES);
+});
+it("does not continue on its own outside Build mode", async () => {
+  m.client.sendAgentMessage.mockResolvedValue({ ok: true, data: { reply: "Out of steps", proposal: null, usage: { decisionSteps: 4, inputTokens: 1, outputTokens: 1, totalTokens: 2 }, continuable: true } });
+  render(createElement(AgentChatView)); await draft();
+  fireEvent.click(screen.getByRole("button", { name: "Engineer" }));
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await screen.findByText("Out of steps");
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(m.client.sendAgentMessage).toHaveBeenCalledTimes(1);
+});

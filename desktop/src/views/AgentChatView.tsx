@@ -42,11 +42,17 @@ import { plainError } from "../lib/errorMessages";
  * Approval records the review only; requester execution is separate.
  */
 
+/** Automatic continuations per request in Build mode (each is one more step budget). */
+export const MAX_AUTO_CONTINUES = 5;
+export const AUTO_CONTINUE_INSTRUCTION = "Continue from where you stopped.";
+
 interface QueuedAgentMessage {
   id: number;
   conversationId: string;
   instruction: string;
   requestKey: string;
+  /** Sent by the app to keep a Build-mode task going, not typed by the person. */
+  auto?: true;
 }
 
 interface ChatTurn {
@@ -328,6 +334,8 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   const [queuedMessages, setQueuedMessages] = useState<QueuedAgentMessage[]>([]);
   const [queuePaused, setQueuePaused] = useState(false);
   const nextQueueId = useRef(0);
+  /** Automatic "continue" rounds since the person last sent something themselves. */
+  const autoContinues = useRef(0);
   const [newMessageBehavior, setNewMessageBehavior] = useState<"queue" | "interrupt">("queue");
   const [toolActivity, setToolActivity] = useState<AgentToolActivity[]>([]);
   useEffect(() => { if (!sending) setToolActivity([]); }, [sending, transportContext]);
@@ -1019,6 +1027,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       setError("Recovery draft capacity reached. Dismiss a retained copy or shorten this request before sending. Your draft has been kept.");
       return;
     }
+    if (!queued?.auto) autoContinues.current = 0;
     if (queued) {
       setQueuedMessages(current => current.filter(message => message.id !== queued.id));
     } else {
@@ -1073,6 +1082,13 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
         setRestartActions(refreshed.data.actions.filter((action) => action.toolName === "trigger_aws_deploy"));
         setGithubActions(refreshed.data.actions.filter(isGithubReceiptAction)); setBuildActions(refreshed.data.actions.filter(isBuildWorkspaceAction));
         setApprovedActions(refreshed.data.actions.filter(action => action.status === "approved"));
+        // Build mode never stops in dev just because a long task used its step
+        // budget: queue a "continue" (bounded per request) the way an IDE
+        // agent keeps going. Stop, a proposal or any issue ends the chain.
+        if (queueContinuationVerified && result.data.continuable === true && operationMode === "build" && autoContinues.current < MAX_AUTO_CONTINUES) {
+          autoContinues.current += 1;
+          setQueuedMessages(current => [{ id: ++nextQueueId.current, conversationId: ownerConversation, instruction: AUTO_CONTINUE_INSTRUCTION, requestKey, auto: true }, ...current]);
+        }
       }
       setConversations((current) => {
         const selected = current.find((conversation) => conversation.id === conversationId);
@@ -1411,7 +1427,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
               {queuePaused && <button data-help-id="agent.workspace.resume-queue" type="button" disabled={sending || needsRecovery || loadingConversation || Boolean(pendingProposal) || !queuedConfigurationMatches} onClick={() => setQueuePaused(false)} className="text-zinc-200 underline disabled:opacity-40">Resume queue</button>}
             </div>
             {(queuePaused || !queuedConfigurationMatches) && <p role="status" className="mb-2 text-[11px] text-zinc-500">{!queuedConfigurationMatches ? "Request configuration changed. Restore it or edit the queued message into a new draft." : "Review the saved result and resolve any pending approval or recovery before resuming."}</p>}
-            <ol className="space-y-2">{currentQueue.map(message => <li key={message.id} className="flex items-start justify-between gap-3"><p className="min-w-0 wrap-break-word whitespace-pre-wrap text-zinc-400">{message.instruction}</p><div className="flex shrink-0 gap-3">
+            <ol className="space-y-2">{currentQueue.map(message => <li key={message.id} className="flex items-start justify-between gap-3"><p className="min-w-0 wrap-break-word whitespace-pre-wrap text-zinc-400">{message.auto ? `Keeping going automatically (round ${autoContinues.current} of ${MAX_AUTO_CONTINUES})` : message.instruction}</p><div className="flex shrink-0 gap-3">
               <button data-help-id="agent.workspace.edit-queued-message" type="button" aria-label="Edit queued message" onClick={() => { if (input.trim()) { setError("Keep or clear the current draft before editing queued work."); return; } setQueuePaused(true); setInput(message.instruction); setQueuedMessages(current => current.filter(item => item.id !== message.id)); }} className="text-zinc-400 hover:text-white">Edit</button>
               <button data-help-id="agent.workspace.remove-queued-message" type="button" aria-label="Remove queued message" onClick={() => { setQueuePaused(true); setQueuedMessages(current => current.filter(item => item.id !== message.id)); }} className="text-zinc-400 hover:text-white">Remove</button>
             </div></li>)}</ol>

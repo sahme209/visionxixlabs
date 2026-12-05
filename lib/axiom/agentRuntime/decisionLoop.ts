@@ -101,7 +101,7 @@ function normalizedOperationMode(mode: AgentOperationMode | undefined): "build" 
 }
 
 export type DecisionLoopOutcome =
-  | { kind: "final"; message: string; usage?: AgentUsageReceipt }
+  | { kind: "final"; message: string; usage?: AgentUsageReceipt; /** Build mode ran out of steps mid-task after real writes; the client may send "continue". */ continuable?: true }
   | { kind: "proposal"; message: string; toolName: string; args: Record<string, unknown>; riskLevel: ToolRiskLevel; usage?: AgentUsageReceipt }
   | { kind: "error"; error: GovernedAiCallError | "workspace_agent_disabled" | "workspace_agent_policy_unavailable" | "agent_tool_not_allowed" | "decision_malformed" | "tool_execution_failed" | "invalid_decision_limit" | "max_iterations_exceeded"; detail?: string; usage?: AgentUsageReceipt };
 
@@ -514,7 +514,7 @@ export async function runDecisionLoop(input: {
   }
 
   if (completedDevWrites.length > 0) {
-    return withUsage({ kind: "final", message: `I used this request's step budget. Here is what already happened on your v19/ branch:\n\n${completedDevWrites.map(line => `- ${line}`).join("\n")}\n\nSend "continue" and I'll pick up from here.` });
+    return withUsage({ kind: "final", message: `I used this request's step budget. Here is what already happened on your v19/ branch:\n\n${completedDevWrites.map(line => `- ${line}`).join("\n")}\n\nSend "continue" and I'll pick up from here.`, continuable: true });
   }
   return withUsage({ kind: "error", error: "max_iterations_exceeded" });
 }
