@@ -33,7 +33,7 @@ function MakeItReal({ steps }: { steps: FirstDeployStep[] | null }) {
         </span>
         <div>
           <h4 className="text-sm font-medium text-zinc-100">Now do it for real</h4>
-          <p className="text-xs text-zinc-400">{steps ? `${done} of ${total} done in this workspace.` : "Progress could not be read just now."}</p>
+          <p className="text-xs text-zinc-400">{steps ? `${done} of ${total} done in this workspace.` : "Progress could not be read just now."} <Link href="/control/setup" className="text-zinc-300 underline underline-offset-4">Open the setup guide</Link></p>
         </div>
       </div>
       {steps ? (
