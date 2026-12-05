@@ -59,8 +59,8 @@ export function useNativeMenuActions(setActiveView: (v: CustomerView) => void): 
         const fn = await listen<string>("menu://action", (event) => {
           if (cancelled) return;
           const payload = event.payload;
-          // App menu → Check for Updates…: the app-wide update notice runs the check and shows the result in place.
-          if (payload === "check_updates") { requestUpdateCheck(); return; }
+          // Check for Updates… is handled by useUpdateMenuCheck, which listens on every screen, signed in or not.
+          if (payload === "check_updates") return;
           const view = customerViewForMenuAction(payload);
           if (view) navigate(view);
         });
@@ -78,5 +78,21 @@ export function useNativeMenuActions(setActiveView: (v: CustomerView) => void): 
       cancelled = true;
       if (unlisten) unlisten();
     };
+  }, []);
+}
+
+/**
+ * App menu → Check for Updates…, on every screen (sign-in, boot and access screens included), not only inside the
+ * workspace: the update notice then runs the check and always shows its result.
+ */
+export function useUpdateMenuCheck(): void {
+  useEffect(() => {
+    if (!isTauri()) return;
+    let unlisten: (() => void) | null = null;
+    let cancelled = false;
+    void listen<string>("menu://action", (event) => {
+      if (!cancelled && event.payload === "check_updates") requestUpdateCheck();
+    }).then((fn) => { if (cancelled) fn(); else unlisten = fn; }).catch(() => { /* event API not available */ });
+    return () => { cancelled = true; if (unlisten) unlisten(); };
   }, []);
 }

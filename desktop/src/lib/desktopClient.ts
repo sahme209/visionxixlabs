@@ -1875,7 +1875,7 @@ export class DesktopClient {
     return () => { this.workspaceRenameListeners.delete(listener); };
   };
 
-  listRepositories(): Promise<ApiResult<{ generatedAt: string; repositories: Array<{ id: string; provider: "github" | "gitlab" | "azuredevops" | "other"; displayName: string; remoteUrl: string; defaultBranch: string; protectionStrength: "strong" | "weak" | "none"; flavorBadge: string | null; openPrCount: number; recentTagCount: number; lastWorkflow: { name: string; state: "queued" | "in_progress" | "completed"; conclusion: string | null; startedAtIso: string | null; commitSha?: string | null; syncedAtIso?: string | null } | null }>; summary: { total: number; byProvider: Record<string, number>; weakProtection: number } }>> {
+  listRepositories(): Promise<ApiResult<{ generatedAt: string; repositories: Array<{ id: string; provider: "github" | "gitlab" | "azuredevops" | "other"; displayName: string; remoteUrl: string; defaultBranch: string; protectionStrength: "strong" | "weak" | "none"; flavorBadge: string | null; openPrCount: number; recentTagCount: number; lastWorkflow: { name: string; state: "queued" | "in_progress" | "completed"; conclusion: string | null; startedAtIso: string | null; commitSha?: string | null; syncedAtIso?: string | null } | null; totalWorkflowRuns?: number; openPrCountCapped?: boolean; signals?: Record<"workflow" | "pullRequests" | "protection", { status: "live" | "recorded" } | { status: "unavailable"; reason: string; fix: string }> }>; summary: { total: number; byProvider: Record<string, number>; weakProtection: number } }>> {
     return this.get("/api/desktop/repositories");
   }
 
@@ -2983,6 +2983,8 @@ export interface PipelineSpeedReport {
   truncated: boolean;
   approvalWait: PipelineSpeedStat | null;
   cancelledByV19: number;
+  /** Measured fixes for the workflow files (older servers omit it). */
+  advice?: PipelineAdvice[];
   summary: {
     windowDays: number; runsSeen: number; runsMeasured: number;
     toResult: PipelineSpeedStat | null; waitingToStart: PipelineSpeedStat | null; running: PipelineSpeedStat | null; waitingShare: number | null;
@@ -2990,6 +2992,10 @@ export interface PipelineSpeedReport {
     workflows: Array<{ workflowName: string; runs: number; toResultMedian: number; waitingMedian: number; runningMedian: number }>;
     cancelCandidates: Array<{ runId: number; runNumber: number | null; workflowName: string; branch: string | null; status: string; replacedByRunId: number; url: string | null }>;
   };
+}
+export interface PipelineAdvice {
+  kind: "add_concurrency" | "cache_dependencies" | "limit_push_trigger" | "slow_runner_start";
+  workflowName: string; workflowPath: string | null; title: string; measured: string; fix: string; snippet: string | null; minutes: number;
 }
 export interface PipelineSpeedData { repositories: string[]; repository: string | null; report: PipelineSpeedReport | null; autoCancel?: boolean }
 

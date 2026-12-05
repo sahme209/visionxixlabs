@@ -1,6 +1,8 @@
 import { productUsage } from "../productUsage";
 import { describe, expect, it } from "vitest";
-import { channelAdvice, nextMoves, type MovesInput } from "../nextMoves";
+import { aiMoves, channelAdvice, feedbackMoves, nextMoves, type MovesInput } from "../nextMoves";
+import { aiEconomics } from "../aiEconomics";
+import { feedbackReview } from "../feedbackReview";
 import { channelQuality } from "../channelQuality";
 import { funnelReport, workspaceTrends, type WorkspaceFacts } from "../funnelStages";
 
@@ -81,5 +83,37 @@ describe("channelAdvice", () => {
     expect(ids).toEqual(expect.arrayContaining(["deploy-failures", "servers-quiet", "rollout-failures", "deployers-dropping"]));
     expect(ids[0]).toBe("deploy-failures");
     expect(nextMoves({ ...base, usage: null }).you.map((x) => x.id)).not.toContain("deploy-failures");
+  });
+  it("flags workspaces losing money on AI, unbilled calls and cost growing faster than billing", () => {
+    const now = new Date("2026-12-05T12:00:00Z");
+    const ev = (org: string, day: string, cost: number, billed: number, status = "settled") => ({ org, model: "m", at: `${day}T10:00:00Z`, costCents: cost, billedCents: billed, status, tokens: 1_000 });
+    const ai = aiEconomics([
+      ev("org_prev", "2026-10-20", 1_000, 2_000),
+      ev("org_big", "2026-12-01", 900, 300), ev("org_big", "2026-12-02", 900, 300), ev("org_ok", "2026-12-03", 300, 900),
+      ...Array.from({ length: 5 }, () => ev("org_ok", "2026-12-04", 20, 0, "failed")),
+    ], now);
+    const moves = aiMoves(ai);
+    expect(moves.map((m) => m.id)).toEqual(["ai-losing-workspaces", "ai-unbilled", "ai-cost-outpacing"]);
+    expect(moves[0].title).toBe("1 workspace cost more in AI than it paid");
+    expect(moves[0].href).toBe("/founder/workspaces/org_big");
+    expect(moves[0].detail).toContain("$12.00 lost");
+    expect(aiMoves(aiEconomics([ev("a", "2026-12-01", 100, 300)], now))).toEqual([]);
+    expect(aiMoves(null)).toEqual([]);
+  });
+  it("flags rising frustration and a repeated complaint, and reaches nextMoves", () => {
+    const now = new Date("2026-12-05T12:00:00Z");
+    let n = 0;
+    const fb = (day: string, sentiment: string, message = "great") => ({ id: `f${n++}`, org: "o", email: null, sentiment, page: "/x", message, at: `${day}T10:00:00Z` });
+    const rows = [
+      ...Array.from({ length: 6 }, () => fb("2026-10-20", "happy")),
+      ...Array.from({ length: 4 }, () => fb("2026-11-25", "frustrated", "The deploy log is slow")), fb("2026-11-26", "happy"), fb("2026-11-27", "neutral"),
+    ];
+    const moves = feedbackMoves(feedbackReview(rows, now, "all", 0));
+    expect(moves.map((m) => m.id)).toEqual(["frustration-rising", "feedback-theme"]);
+    expect(moves[0].title).toBe("Frustrated feedback rose to 67% from 0%");
+    expect(moves[1].title).toContain('"deploy"');
+    const base = { funnel: null, channels: null, revenue: null, aiMarginPct: null, atRisk: [], topUnanswered: [], negativeByPage: [], openIncidents: 0, trends: null, remindersOn: true };
+    expect(nextMoves({ ...base, feedback: feedbackReview(rows, now, "all", 0) }).you.map((x) => x.id)).toContain("feedback-theme");
+    expect(feedbackMoves(feedbackReview(rows.slice(0, 6), now))).toEqual([]);
   });
 });

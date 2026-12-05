@@ -72,6 +72,19 @@ repository, over the last 7 days (`lib/pipelineRuns/pipelineSpeed.ts`, pure; rea
   workflow, branch and event (`autoCancelTargets`), acting as the person who turned it on. It only
   acts for workspaces whose installation sent the delivery, and pauses with a
   `pipeline_speed.auto_cancel_paused` audit entry if that person is no longer an owner or admin.
+- What to fix (`lib/pipelineRuns/pipelineAdvisor.ts`, pure): V19 reads up to 8 workflow files
+  (the ones with the most measured runner time, from the default branch) and lists a change only
+  when the measurement shows a cost. Up to 8 findings, ordered by minutes:
+  - `add_concurrency`: no top-level `concurrency` and replaced runs of that workflow still ran.
+  - `cache_dependencies`: no dependency cache (actions/cache, setup-* `cache:`, setup-go,
+    bundler-cache) and install steps took a median of 1 min or more over at least 3 jobs. The YAML
+    names the cache line for the setup action the file already uses.
+  - `limit_push_trigger`: the workflow runs on pushes to any branch and on pull requests, and the
+    same commit was built by both.
+  - `slow_runner_start`: a GitHub-hosted runner label whose jobs waited a median of 5 min or more
+    for a runner (from job created to started, over at least 3 jobs). Self-hosted labels are left out.
+  V19 shows the YAML and a link to the file; it does not commit workflow changes (the V19 GitHub App
+  has no `workflows` permission).
 
 Honesty rules: every number says how many runs it measured; runs without readable jobs are
 counted as seen, never estimated. No website claim of "faster than GitHub" until we have a
