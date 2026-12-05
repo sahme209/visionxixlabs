@@ -3,6 +3,7 @@ import Link from "next/link";
 import { DeploymentFreezePanel } from "@/components/cockpit/DeploymentFreezePanel";
 import { FirstDeployChecklist } from "@/components/cockpit/FirstDeployChecklist";
 import { firstDeploySteps, showFirstDeploySteps } from "@/lib/onboarding/firstDeploySteps";
+import { readFirstDeployFacts } from "@/lib/onboarding/firstDeployFacts.server";
 import { sampleDeployDone } from "@/lib/onboarding/sampleDeployRecord";
 import type { AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { RecentDeploymentsPanel, type RecentDeployment, type FlowEnvironment } from "@/components/cockpit/RecentDeploymentsPanel";
@@ -86,7 +87,7 @@ export default async function ControlOverviewPage() {
   if (!context.isAuthenticated || !context.organizationId) redirect("/auth/signin?callbackUrl=/control");
   if (!context.roles.length) return <p role="alert" className="text-sm text-zinc-300">A current workspace membership is required. Refresh to verify access.</p>;
   const organizationId = String(context.organizationId);
-  const [overview, billing, allowance, attention, stability, deployments, sampleDone] = await Promise.all([
+  const [overview, billing, allowance, attention, stability, deployments, sampleDone, setupFacts] = await Promise.all([
     readOverview(organizationId),
     readBillingPlanWithAvailability(organizationId).catch(() => null),
     withIsolatedWorkspaceScope(context, "read", () => readCurrentAIAllowance(prisma, organizationId)).catch(() => ({ available: false } as const)),
@@ -94,6 +95,7 @@ export default async function ControlOverviewPage() {
     readStabilityWarning(prisma as unknown as StabilityRepo, organizationId, new Date()),
     readRecentDeployments(organizationId),
     sampleDeployDone(prisma as unknown as AuditEventRepo, organizationId),
+    readFirstDeployFacts(organizationId),
   ]);
   const plan = billing?.available ? billing.plan : null;
   // Same plan name as Usage & billing, so the two pages never disagree (for example "14-day trial" beside "Free · no plan").
@@ -101,7 +103,7 @@ export default async function ControlOverviewPage() {
   const desktopAccess = plan ? decideDesktopCommercialAccess(plan) : null;
   const money = (cents: number) => new Intl.NumberFormat("en-US", {style:"currency",currency:"USD"}).format(cents / 100);
   // Shown only when every input was read; a failed read never shows steps as undone.
-  const onboarding = overview && deployments ? firstDeploySteps({ activeIntegrations: overview.activeIntegrations, environments: overview.environments, deployments: deployments.rows.length, members: overview.members }) : null;
+  const onboarding = setupFacts ? firstDeploySteps(setupFacts) : null;
 
   return (
     <div className="w-full min-w-0">

@@ -8,7 +8,7 @@ export function GuidedFirstDeploy() {
   return (
     <SampleFirstDeploy
       allowDownload
-      storageKey="v19-first-deploy-public-v1"
+      storageKey="v19-first-deploy-public-v2"
       next={
         <div>
           <h4 className="text-sm font-medium text-zinc-100">Do it with your own services</h4>
