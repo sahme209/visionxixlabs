@@ -195,7 +195,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08",
+      "sourceSha256": "89cc188450d547865c20d3a4034eeea2de5e40d9aace75e47357a1f1f2bbf923",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -653,7 +653,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6",
+      "sourceSha256": "0e7d9200f812b3fa89dc2f434047f09c82925cfcde7a6b55d49c21d8227170de",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",

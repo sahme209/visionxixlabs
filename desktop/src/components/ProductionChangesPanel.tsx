@@ -10,6 +10,7 @@ import { ExternalLink } from "lucide-react";
 import { desktopClient, type ObservedChangeView, type ProductionChangesData } from "../lib/desktopClient";
 import { openCockpitPage } from "../lib/cockpitLinks";
 import { PageTabPanel, PageTabs } from "./PageTabs";
+import { BlastField } from "./BlastField";
 import { GroundTruth } from "./GroundTruth";
 import { ACKNOWLEDGE_NOTE_MIN, CHANGE_PROVIDER_LABEL, GOVERNED_CHANGE_STATUS_LABEL, changesErrorText, needsReview } from "../../../lib/changes/changesShared";
 
@@ -120,11 +121,11 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
 
       <PageTabPanel tabsPrefix="production-changes" id="governed" current={section}>
         {data.changes.length === 0 ? <p role="status" className="text-xs text-zinc-400">No governed changes yet. Your automation submits them with POST /api/v1/changes before applying them.</p>
-          : <ul className="space-y-2" aria-label="Governed changes">{data.changes.map(g => <li key={g.id} className="rounded-lg border border-white/10 p-3 text-xs">
+          : <><div className="mb-3"><BlastField changes={data.changes} /></div><ul className="space-y-2" aria-label="Governed changes">{data.changes.map(g => <li key={g.id} className="rounded-lg border border-white/10 p-3 text-xs">
             <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="font-medium text-zinc-100">{g.kind.replaceAll("_", " ")} · {g.target}</span><span className="text-zinc-500">{g.environment} · {when(g.createdAt)}</span></div>
             <p className="mt-1 text-zinc-300">{g.summary}</p>
             <p className="mt-1"><span className="status-text" data-tone={RISK_TONE[g.risk]}>{g.risk} risk</span> · {g.blastRadiusPercent}% of the fleet · {GOVERNED_CHANGE_STATUS_LABEL[g.status] ?? g.status}{g.blockedReason ? ` (${g.blockedReason.replaceAll("_", " ")})` : ""}{g.emergency ? " · emergency" : ""}{g.agentId ? ` · AI agent ${g.agentId}` : ""}</p>
-          </li>)}</ul>}
+          </li>)}</ul></>}
       </PageTabPanel>
 
       <PageTabPanel tabsPrefix="production-changes" id="watches" current={section}>

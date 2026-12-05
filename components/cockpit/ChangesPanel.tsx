@@ -1,9 +1,10 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { BlastField } from "@/components/cockpit/BlastField";
 import { GroundTruth } from "@/components/cockpit/GroundTruth";
 import { CHANGE_PROVIDER_LABEL, GOVERNED_CHANGE_STATUS_LABEL, changesErrorText } from "@/lib/changes/changesShared";
 
-interface Governed { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; riskReasons: unknown; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string; appliedAt?: string | null }
+interface Governed { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; riskReasons: unknown; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string; appliedAt?: string | null; rollout?: string | null; stagePolicy?: { staged: boolean; firstStageMaxPercent: number; bakeMinutes: number } | null }
 interface Observed { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; explainedById?: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
 interface Watch { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
 interface Data { canAcknowledge: boolean; workspaceId?: string; counts: { unexplained30d: number; observed30d: number; halted30d: number; blocked30d: number; watchedEnvironments: number }; watches?: Watch[]; changes: Governed[]; observed: Observed[] }
@@ -93,6 +94,7 @@ export function ChangesPanel() {
 
       <div>
         <h2 className="text-lg font-semibold">Governed changes</h2>
+        {data.changes.length > 0 && <div className="mt-3"><BlastField changes={data.changes} /></div>}
         {data.changes.length === 0 ? <p className="mt-2 text-sm text-zinc-500">No changes submitted yet. Your automation submits them with <code>POST /api/v1/changes</code> before applying them.</p> : (
           <ul className="mt-3 space-y-2">
             {data.changes.map((g) => (
