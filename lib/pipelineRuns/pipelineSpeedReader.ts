@@ -15,6 +15,7 @@ import { authorizedForOrganization } from "@/lib/axiom/workspaceAuthority";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { approvalWait, autoCancelTargets, summarizePipelineSpeed, type PipelineSpeedSummary, type SpeedSample, type SpeedStat } from "./pipelineSpeed";
 import { controlRun } from "./runControl";
+import { adviseFromRuns, workflowPathsToRead, type AdvisorFinding } from "./pipelineAdvisor";
 import type { ProviderJob, ProviderRun } from "./runGraph";
 
 export const SPEED_WINDOW_DAYS = 7;
@@ -32,6 +33,8 @@ export interface PipelineSpeedReport {
   approvalWait: SpeedStat | null;
   /** Replaced runs V19 cancelled in this window (from the audit trail). */
   cancelledByV19: number;
+  /** What to change in the workflow files, each with its measured cost (empty when nothing stands out). */
+  advice: AdvisorFinding[];
 }
 
 const cache = new Map<string, { at: number; report: PipelineSpeedReport }>();
@@ -44,6 +47,22 @@ async function getJson<T>(path: string, token: string): Promise<T | null> {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     return res.ok ? await res.json() as T : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A workflow file from the default branch as text; null when unreadable or over 512 KB. */
+async function getWorkflowText(repoPath: string, path: string, token: string): Promise<string | null> {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${repoPath}/contents/${path.split("/").map(encodeURIComponent).join("/")}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github.raw+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "v19-pipeline-speed/1.0" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) return null;
+    const text = await res.text();
+    return text.length <= 512 * 1024 ? text : null;
   } catch {
     return null;
   }
@@ -96,7 +115,11 @@ export async function readPipelineSpeed(organizationId: string, repository: stri
   const jobsByRun = new Map<number, ProviderJob[] | null>(jobs);
   // Only runs whose jobs were read count as measured; the rest still count for replaced-run checks.
   const samples: SpeedSample[] = runs.map((run) => ({ run, jobs: jobsByRun.get(run.id) ?? null }));
-  const summary = summarizePipelineSpeed({ samples, windowDays: SPEED_WINDOW_DAYS, defaultBranch: await defaultBranchOf(organizationId, repository) });
+  const defaultBranch = await defaultBranchOf(organizationId, repository);
+  const summary = summarizePipelineSpeed({ samples, windowDays: SPEED_WINDOW_DAYS, defaultBranch });
+  const paths = workflowPathsToRead(samples);
+  const texts = await Promise.all(paths.map((path) => getWorkflowText(token.path, path, token.token)));
+  const advice = adviseFromRuns({ samples, windowDays: SPEED_WINDOW_DAYS, defaultBranch, workflowFiles: Object.fromEntries(paths.map((p, i) => [p, texts[i]])) });
 
   const [approvals, cancelled] = await Promise.all([
     prisma.agentGatewayRequest.findMany({
@@ -116,6 +139,7 @@ export async function readPipelineSpeed(organizationId: string, repository: stri
     truncated: total > runs.length,
     approvalWait: approvalWait(approvals),
     cancelledByV19: cancelled,
+    advice,
   };
   if (cache.size > 200) cache.delete(cache.keys().next().value as string);
   cache.set(key, { at: now.getTime(), report });

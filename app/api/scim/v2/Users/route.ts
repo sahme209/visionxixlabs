@@ -21,5 +21,5 @@ export async function POST(req: NextRequest) {
   const a = await scimAuth(req, "POST /api/scim/v2/Users");
   if (!a.ok) return a.response;
   const body = await readJson(req);
-  return scimResponse(await inTransaction((db) => createUser(db, a.ctx, body)));
+  return scimResponse(await inTransaction((db) => createUser(db, a.ctx, body), a.ctx));
 }

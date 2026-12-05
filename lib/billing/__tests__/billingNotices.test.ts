@@ -27,6 +27,10 @@ describe("planBillingNotices", () => {
     expect(planBillingNotices([p], one, NOW)).toEqual([]);
     const oneOld = [{ ...one[0], sentAt: new Date(NOW.getTime() - 3 * D) }];
     expect(planBillingNotices([p], oneOld, NOW)[0].subject).toMatch(/^Reminder/);
+    const two = [0, 1].map((i) => ({ ...one[0], sentAt: new Date(NOW.getTime() - (4 + i * 3) * D) }));
+    const [last] = planBillingNotices([p], two, NOW);
+    expect(last.subject).toMatch(/^Last reminder/);
+    expect(last.body).toContain("last automatic reminder");
     const three = [0, 1, 2].map((i) => ({ ...one[0], sentAt: new Date(NOW.getTime() - (10 + i * 3) * D) }));
     expect(planBillingNotices([p], three, NOW)).toEqual([]);
   });
@@ -36,6 +40,39 @@ describe("planBillingNotices", () => {
     expect(n).toMatchObject({ kind: "cancellation_scheduled", key: "cancel:2026-12-15" });
     expect(n.body).toContain("You keep full access until then");
     expect(planBillingNotices([{ ...p, status: "canceled" }], [], NOW)).toEqual([]);
+  });
+  it("links each email to the page that can act on it", () => {
+    const [trial, failed, cancel] = planBillingNotices([
+      plan({ organizationId: "a", status: "trialing", trialEndsAt: new Date(NOW.getTime() + D) }),
+      plan({ organizationId: "b", status: "past_due" }),
+      plan({ organizationId: "c", cancelAtPeriodEnd: true, currentPeriodEndsAt: new Date(NOW.getTime() + 9 * D) }),
+    ], [], NOW);
+    expect(trial.body).toContain("https://visionxixlabs.com/control/plans");
+    expect(failed.body).toContain("https://visionxixlabs.com/control/usage-billing?tab=invoices");
+    expect(cancel.body).toContain("https://visionxixlabs.com/control/usage-billing?tab=invoices");
+    expect(failed.body).not.toContain("/control/plans");
+  });
+  it("confirms once when a failed payment recovers", () => {
+    const failed: SentNotice = { organizationId: "org1", kind: "payment_failed", key: "past_due:2026-12-20", sentAt: new Date(NOW.getTime() - 5 * D) };
+    const [n] = planBillingNotices([plan({ status: "active" })], [failed], NOW);
+    expect(n).toMatchObject({ kind: "payment_recovered", key: "recovered:past_due:2026-12-20", subject: "Your V19 payment went through" });
+    expect(forbiddenClaims(n.body)).toEqual([]);
+    const done: SentNotice = { organizationId: "org1", kind: "payment_recovered", key: n.key, sentAt: NOW };
+    expect(planBillingNotices([plan({ status: "active" })], [failed, done], NOW)).toEqual([]);
+  });
+  it("only confirms recovery for an active plan with a recent failed-payment email", () => {
+    const failed: SentNotice = { organizationId: "org1", kind: "payment_failed", key: "past_due:2026-12-20", sentAt: new Date(NOW.getTime() - 5 * D) };
+    expect(planBillingNotices([plan({ status: "active" })], [], NOW)).toEqual([]);
+    expect(planBillingNotices([plan({ status: "canceled" })], [failed], NOW)).toEqual([]);
+    expect(planBillingNotices([plan({ status: "trialing" })], [failed], NOW)).toEqual([]);
+    expect(planBillingNotices([plan({ status: "active" })], [{ ...failed, sentAt: new Date(NOW.getTime() - 40 * D) }], NOW)).toEqual([]);
+    expect(planBillingNotices([plan({ status: "active", organizationId: "other" })], [failed], NOW)).toEqual([]);
+  });
+  it("confirms the latest failed period when there were several", () => {
+    const older: SentNotice = { organizationId: "org1", kind: "payment_failed", key: "past_due:2026-11-20", sentAt: new Date(NOW.getTime() - 30 * D) };
+    const newer: SentNotice = { ...older, key: "past_due:2026-12-20", sentAt: new Date(NOW.getTime() - 2 * D) };
+    const recoveredOlder: SentNotice = { organizationId: "org1", kind: "payment_recovered", key: "recovered:past_due:2026-11-20", sentAt: new Date(NOW.getTime() - 20 * D) };
+    expect(planBillingNotices([plan({ status: "active" })], [older, recoveredOlder, newer], NOW)[0].key).toBe("recovered:past_due:2026-12-20");
   });
   it("never makes a forbidden claim", () => {
     const all = planBillingNotices([
@@ -48,6 +85,7 @@ describe("planBillingNotices", () => {
   });
   it("parses only well-formed audit metadata", () => {
     expect(parseSentNotice({ organizationId: "o", kind: "trial_ending", key: "k" }, NOW)).toEqual({ organizationId: "o", kind: "trial_ending", key: "k", sentAt: NOW });
+    expect(parseSentNotice({ organizationId: "o", kind: "payment_recovered", key: "k" }, NOW)?.kind).toBe("payment_recovered");
     expect(parseSentNotice({ organizationId: "o", kind: "other", key: "k" }, NOW)).toBeNull();
     expect(parseSentNotice(null, NOW)).toBeNull();
   });

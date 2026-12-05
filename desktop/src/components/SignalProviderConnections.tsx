@@ -35,15 +35,19 @@ function SignalCard({ provider }: { provider: (typeof SIGNAL_PROVIDER_FORMS)[num
   const [state, setState] = useState<SignalConnectionState | null>(null);
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(provider.fields.filter((f) => f.options).map((f) => [f.name, f.options![0].value])));
   const [busy, setBusy] = useState(false); const [notice, setNotice] = useState<string | null>(null);
+  /** "checking" until the first read answers; "unknown" when it can't, so a failed read never reads as "Not connected". */
+  const [read, setRead] = useState<"checking" | "done" | "unknown">("checking");
   const acted = useRef(false);
   useEffect(() => {
     let cancelled = false;
     void Promise.resolve().then(() => desktopClient.signalConnection(provider.id)).then((r) => {
-      if (cancelled || acted.current || !r.ok) return;
+      if (cancelled || acted.current) return;
+      if (!r.ok) { setRead("unknown"); return; }
+      setRead("done");
       setState(r.data);
       const saved = r.data.settings ?? {};
       setValues((v) => ({ ...v, ...Object.fromEntries(Object.entries(saved).filter(([k]) => provider.fields.some((f) => f.name === k && !f.secret)).map(([k, val]) => [k, String(val === "de" ? "eu" : val)])) }));
-    }).catch(() => { /* shown as not connected */ });
+    }).catch(() => { if (!cancelled && !acted.current) setRead("unknown"); });
     return () => { cancelled = true; };
   }, [provider]);
   const complete = provider.fields.every((f) => f.optional || (values[f.name] ?? "").trim().length > 0);
@@ -52,14 +56,14 @@ function SignalCard({ provider }: { provider: (typeof SIGNAL_PROVIDER_FORMS)[num
     acted.current = true; setBusy(true); setNotice(null);
     try {
       const r = await desktopClient.saveSignalConnection(provider.id, Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim()])));
-      if (r.ok) { setState(r.data); setNotice(`Connected. ${r.data.inventoryCount ?? 0} found on the first read.`); } else setNotice(`Could not connect (${r.error ?? "error"}).`);
+      if (r.ok) { setRead("done"); setState(r.data); setNotice(`Connected. ${r.data.inventoryCount ?? 0} found on the first read.`); } else setNotice(`Could not connect (${r.error ?? "error"}).`);
     } finally { clearSecrets(); setBusy(false); }
   }
   async function disconnect() {
     acted.current = true; setBusy(true); setNotice(null);
     try {
       const r = await desktopClient.disconnectSignalConnection(provider.id);
-      if (r.ok) { setState({ provider: provider.id, status: "revoked", connected: false, authority: "observation_only" }); setNotice("Disconnected."); } else setNotice(`Could not disconnect (${r.error ?? "error"}).`);
+      if (r.ok) { setRead("done"); setState({ provider: provider.id, status: "revoked", connected: false, authority: "observation_only" }); setNotice("Disconnected."); } else setNotice(`Could not disconnect (${r.error ?? "error"}).`);
     } finally { setBusy(false); }
   }
   const id = `signal-${provider.id}`;
@@ -67,7 +71,7 @@ function SignalCard({ provider }: { provider: (typeof SIGNAL_PROVIDER_FORMS)[num
     <article aria-labelledby={`${id}-title`} className="rounded-xl border border-white/[0.07] p-4">
       <div className="flex items-baseline justify-between gap-2">
         <h4 id={`${id}-title`} className="text-sm font-medium text-zinc-100">{provider.label}</h4>
-        <span className={`text-xs ${state?.connected ? "text-emerald-300" : "text-zinc-500"}`}>{state?.connected ? "Connected · read-only" : "Not connected"}</span>
+        <span className={`text-xs ${state?.connected ? "text-emerald-300" : read === "unknown" ? "text-amber-300" : "text-zinc-500"}`}>{state?.connected ? "Connected · read-only" : read === "checking" ? "Checking…" : read === "unknown" ? "Couldn't check" : "Not connected"}</span>
       </div>
       <p className="mt-1 text-xs text-zinc-500">{provider.purpose}</p>
       {provider.note && <p className="mt-2 text-xs leading-5 text-zinc-400">{provider.note}</p>}

@@ -62,3 +62,15 @@ if (new URLSearchParams(location.search).has("empty")) {
   base.listAgentConversations = () => ok({ conversations: [{ id: "c2", title: null, turnCount: 0, createdAt: t(9), updatedAt: t(9) }] });
   base.getAgentConversation = () => ok({ id: "c2", title: null, turns: [], actions: [] });
 }
+// ?details=1: an answer that used web research and repository evidence, to check the side panel.
+if (new URLSearchParams(location.search).has("details")) {
+  const research = [
+    { id: "w1", toolName: "search_web", argsJson: { query: "redis token bucket rate limiter express 2026" }, riskLevel: "low", status: "executed", resultJson: { kind: "web_search", query: "redis token bucket rate limiter express 2026", results: [
+      { url: "https://redis.io/docs/latest/develop/use-cases/rate-limiter/", title: "Rate limiting with Redis" },
+      { url: "https://expressjs.com/en/advanced/best-practice-security.html", title: "Express security best practices" },
+      { url: "https://datatracker.ietf.org/doc/html/rfc6585#section-4", title: "RFC 6585: 429 Too Many Requests" } ] }, errorMessage: null, createdAt: t(2) },
+    { id: "w2", toolName: "read_web_page", argsJson: { url: "https://redis.io/docs/latest/develop/use-cases/rate-limiter/" }, riskLevel: "low", status: "executed", resultJson: { kind: "web_page", url: "https://redis.io/docs/latest/develop/use-cases/rate-limiter/", title: "Rate limiting with Redis" }, errorMessage: null, createdAt: t(2) },
+    { id: "e1", toolName: "read_github_file", argsJson: { repositoryFullName: repo, branch: "main", path: "src/app.ts" }, riskLevel: "low", status: "executed", resultJson: { path: "src/app.ts", content: "import express from 'express';\nexport const app = express();\n" }, errorMessage: null, createdAt: t(3) },
+  ];
+  base.getAgentConversation = () => ok({ ...conversation, turns: conversation.turns.slice(0, 2), actions: research });
+}
