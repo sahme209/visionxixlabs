@@ -31,7 +31,7 @@ it("selecting a group shows its sub-tabs and opens its first section",()=>{
   fireEvent.click(groups().getByRole("tab",{name:"AI"}));
   expect(selected("AI")).toBe("true");
   const sub=within(screen.getByRole("tablist",{name:"AI sections"}));
-  expect(sub.getAllByRole("tab").map(tab=>tab.textContent)).toEqual(["Agents","Models"]);
+  expect(sub.getAllByRole("tab").map(tab=>tab.textContent)).toEqual(["Agents","Models","AI calls"]);
   expect(selected("Agents")).toBe("true");
   expect(screen.getByRole("heading",{name:"Agents"})).toBeTruthy();
   expect(screen.queryByRole("tablist",{name:"Account sections"})).toBeNull();

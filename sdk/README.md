@@ -791,6 +791,30 @@ could not collect them. V19 reads them and records `failed` with
 The response includes `migrations` (counts) and `findings` (file, line, rule,
 advice). The SQL itself is not stored.
 
+## V19 Hosting folder deploys: `/api/v1/hosting/apps/{app}/deployments`
+
+Deploy a local folder (no Git push) to its own HTTPS address on the app's preview server, like a preview: the
+app's earliest environment variables, `V19_PREVIEW=1`, `V19_DEPLOY_SOURCE=cli`, never secrets or database URLs.
+The newest 5 per app keep running. The key needs the explicit `deploy:request` scope; production still goes
+through Git and its gates. The app must build on the server (Dockerfile or Automatic) and have a preview server.
+
+```bash
+vxl host deploy . --app web -m "try new header"   # packs the folder, uploads, follows the build, prints the URL
+vxl host deploy site --app web --no-wait --json   # returns at once with the deployment id
+```
+
+The CLI leaves out `.git`, `node_modules`, build caches, `.env*` (except `.env.example`), `*.pem` and `*.key`,
+plus anything in `.v19ignore` (or `.gitignore` when there is none). Limits: 50 MB compressed, 200 MB unpacked.
+Exit 0 when live, 1 when the build or health check failed (or `--timeout` passed), 3 on an API error.
+
+| Call | Body | Returns |
+|------|------|---------|
+| `POST /api/v1/hosting/apps/{app slug or id}/deployments` | gzip'd tar (`Content-Type: application/gzip`), optional `X-V19-Message` header | `202 { ok, data: { id, slot, status, url, sha256, label, … } }` |
+| `GET /api/v1/hosting/deployments/{id}?after=<seq>` | — | `{ ok, data: { deployment, logs: [{ seq, stream, message, at }] } }` |
+
+SDKs: `deployHostingFolder(app, archive, message?)` / `getHostingDeployment(id, after?)` (TypeScript, Swift),
+`deploy_hosting_folder` / `get_hosting_deployment` (Python), `DeployHostingFolder` / `GetHostingDeployment` (Go).
+
 ## Webhook signature verification
 
 When you register a webhook endpoint, the platform returns a `secret`
@@ -899,6 +923,7 @@ vxl outcome <requestId> succeeded --detail "deployed v2"
 vxl deploy --repo acme/api --env production --ref main --idempotency-key "ci-$RUN_ID" --wait   # governed deploy; exit 3 on a gate refusal
 vxl runbook run --key db-failover --env production --reason "Primary DB unreachable" --source pagerduty:INC-42   # waits for a person's approval
 vxl runbook list                           # latest runbook runs and their approvals
+vxl host deploy ./site --app web -m "try new header"   # V19 Hosting: deploy a folder to its own HTTPS address
 ```
 
 `vxl deploy` runs the deployment through V19 itself (every gate, acting as the key's owner), instead of asking first and deploying from your script. A refusal exits 3 with the gate's code, for example `deploy_approval_required`; rerun with the same `--idempotency-key` after people approve.

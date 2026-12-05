@@ -56,7 +56,7 @@ const ALERT_TITLE: Record<string, string> = { down: "Down", error_rate: "High er
 const alertTitle = (a: AlertRow) => `${ALERT_TITLE[a.kind] ?? a.kind}${a.environmentName ? ` · ${a.environmentName}` : ""}`;
 const RUN: Record<string, { label: string; tone: Tone }> = { requested: { label: "Queued", tone: "busy" }, running: { label: "Running", tone: "busy" }, succeeded: { label: "Succeeded", tone: "ok" }, failed: { label: "Failed", tone: "bad" } };
 
-function Panel({ title, note, actions, children }: { title: string; note?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+export function Panel({ title, note, actions, children }: { title: string; note?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   return (
     <section className="hosting-card p-5">
       <div className="flex flex-wrap items-start gap-3"><div className="min-w-0"><h2 className="text-sm font-medium">{title}</h2>{note && <p className="mt-1 text-xs text-zinc-400">{note}</p>}</div>{actions && <div className="ml-auto flex flex-wrap gap-2">{actions}</div>}</div>
@@ -247,7 +247,7 @@ function AlertHistory({ alerts }: { alerts: AlertRow[] }) {
   );
 }
 
-function Kpi({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: Tone }) {
+export function Kpi({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: Tone }) {
   return <div className="hosting-card hosting-kpi-card p-4"><p className="hosting-eyebrow flex items-center gap-1.5">{tone && <StatusDot tone={tone} />}{label}</p><p className="hosting-kpi mt-2">{value}</p>{sub && <p className="mt-1 truncate text-xs text-zinc-400">{sub}</p>}</div>;
 }
 

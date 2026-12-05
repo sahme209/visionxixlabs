@@ -9,6 +9,7 @@ import { DESKTOP_PRODUCT_NAME } from "../lib/desktopMetadata";
 import {GovernanceWorkspacePreview} from './GovernanceWorkspacePreview';
 import {OutlookIntegrationCard} from '../components/OutlookIntegrationCard';
 import { SignalProviderConnections } from "../components/SignalProviderConnections";
+import { AiCallLogView } from "./AiCallLogView";
 import { activeFreezeLabel, authorityFor, windowStatusText, type EnvironmentListItem } from "../components/deploy/deployShared";
 import {ProviderLogo,ProviderLogoGroup,type CatalogProvider} from "../components/CatalogIcon";
 import { browserNavigationIntentPath, parseBrowserNavigationIntent } from "../../../lib/desktop/browserNavigationIntent";
@@ -33,6 +34,7 @@ import { openCockpitPage } from "../lib/cockpitLinks";
 import { COCKPIT_ONLY_PAGES, COCKPIT_SETUP_PAGES } from "../lib/cockpitParity";
 import { invoke } from "@tauri-apps/api/core";
 import {
+  Activity,
   Bot,
   Check,
   ChevronRight,
@@ -107,6 +109,7 @@ type Section =
   | "plan"
   | "agents"
   | "models"
+  | "ai-calls"
   | "permissions"
   | "git"
   | "worktrees"
@@ -127,6 +130,7 @@ const sectionKeywords: Record<Section, string> = {
   plan: "billing subscription tokens cost usage",
   agents: "chat keyboard enter conversation queue interrupt approvals key check credentials secrets cloud keys claude code cursor hook guard connect agent",
   models: "AI providers gateway approved models",
+  "ai-calls": "AI call log provider calls latency tokens errors timeouts circuit breaker engines",
   permissions: "roles members organization access governance",
   git: "source control branches attribution pull requests",
   worktrees: "isolated workspace cleanup storage",
@@ -161,6 +165,7 @@ const sections: Array<{ id: Section; label: string; icon: typeof CircleUserRound
   { id: "api-keys", group: "team", label: "API keys", icon: KeyRound },
   { id: "agents", group: "ai", label: "Agents", icon: Bot },
   { id: "models", group: "ai", label: "Models", icon: Code2 },
+  { id: "ai-calls", group: "ai", label: "AI calls", icon: Activity },
   { id: "environments", group: "delivery", label: "Environments", icon: Server },
   { id: "checks", group: "delivery", label: "Checks", icon: ShieldCheck },
   { id: "tenants", group: "delivery", label: "Tenants", icon: Server },
@@ -398,6 +403,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           {active === "plan" && (desktopUsage ? <PlanSection identity={identity} read={desktopUsage} /> : <StandalonePlanSection identity={identity} />)}
           {active === "agents" && <AgentsSection {...preferenceControls} />}
           {active === "models" && <ModelsSection />}
+          {active === "ai-calls" && <AiCallLogView embedded />}
           {active === "permissions" && <PermissionsSection identity={identity} />}
             {active === "git" && <GitSection />}
           {active === "environments" && <EnvironmentsSection identity={identity} onOpenDeployments={onOpenDeployments} />}

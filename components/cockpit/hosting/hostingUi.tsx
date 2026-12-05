@@ -32,6 +32,23 @@ export const DNS_STATE: Record<string, { label: string; tone: Tone }> = {
 };
 
 export const HOSTING_ERRORS: Record<string, string> = {
+  name_invalid: "Use letters, numbers, spaces, dots, dashes or underscores (up to 48), starting with a letter or number.",
+  kind_invalid: "Choose Postgres or Redis.",
+  server_invalid: "Choose a server.",
+  environment_invalid: "That environment isn't in this workspace.",
+  apps_invalid: "Choose up to 20 apps from this workspace.",
+  env_var_invalid: "Use an uppercase variable name like DATABASE_URL. PORT, PATH, HOME and V19_ names are reserved.",
+  backup_hour_invalid: "Backup hour must be 0 to 23 (UTC).",
+  backup_keep_invalid: "Keep between 1 and 30 backups.",
+  too_many_databases: "This workspace has reached its database limit (20).",
+  database_not_found: "That database no longer exists.",
+  database_not_running: "The database isn't running yet. Wait until it shows Running.",
+  restore_in_progress: "A restore is already running for this database.",
+  backup_not_found: "That backup is no longer on the server.",
+  confirm_name_mismatch: "Type the database name exactly to confirm.",
+  encryption_unavailable: "Encryption isn't configured, so V19 can't store the password safely.",
+  no_preview_server: "Choose a preview server for this app under Settings first.",
+  uploads_need_server_builds: "Folder deploys need an app that builds on your server (Dockerfile or automatic build).",
   workspace_admin_required: "Only workspace owners and admins can change hosting.",
   workspace_membership_required: "Your membership in this workspace couldn't be confirmed.",
   deploy_permission_required: "Your role in this workspace doesn't include deploying.",
