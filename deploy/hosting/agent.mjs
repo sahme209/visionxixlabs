@@ -345,25 +345,32 @@ const TO_RE = /^(?:\/[A-Za-z0-9._~\/%-]{0,300}|https:\/\/[A-Za-z0-9.-]{1,253}(?:
 const HEADER_NAME_RE = /^[A-Za-z0-9-]{1,64}$/;
 const HEADER_VALUE_RE = /^[\x20-\x21\x23-\x5b\x5d-\x7a\x7c\x7e]{1,512}$/;
 const BCRYPT_RE = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
+const IP_RE = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?:\/(?:3[0-2]|[12]?\d))?|[0-9a-f:]{2,39}(?:\/(?:12[0-8]|1[01]\d|\d?\d))?)$/;
 function cleanRouting(r) {
   const redirects = Array.isArray(r?.redirects) ? r.redirects.filter((x) => x && FROM_RE.test(x.from) && TO_RE.test(x.to) && [301, 302, 307, 308].includes(x.status) && (!x.to.endsWith("*") || x.from.endsWith("*"))).slice(0, 50) : [];
   const headers = Array.isArray(r?.headers) ? r.headers.filter((x) => x && FROM_RE.test(x.path) && HEADER_NAME_RE.test(x.name) && HEADER_VALUE_RE.test(x.value)).slice(0, 20) : [];
   const auth = r?.basicAuth && /^[a-z0-9]{1,32}$/.test(r.basicAuth.user) && BCRYPT_RE.test(r.basicAuth.hash) ? { user: r.basicAuth.user, hash: r.basicAuth.hash } : null;
-  return { redirects, headers, basicAuth: auth };
+  const ips = (list) => Array.isArray(list) ? list.filter((x) => typeof x === "string" && IP_RE.test(x)).slice(0, 100) : [];
+  return { redirects, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps) };
 }
 const escapeRe = (s) => s.replace(/[.+?^$()[\]{}|\\]/g, "\\$&");
+/** Matchers at site level, then one `route` so the firewall answers first and everything runs in the order written. */
 function routingLines(routing) {
   const r = cleanRouting(routing);
-  const lines = [];
-  if (r.basicAuth) lines.push(`  basic_auth {\n    ${r.basicAuth.user} ${r.basicAuth.hash}\n  }`);
+  const matchers = [];
+  const handlers = [];
+  if (r.blockIps.length) { matchers.push(`  @v19blocked remote_ip ${r.blockIps.join(" ")}`); handlers.push('    respond @v19blocked "Forbidden" 403'); }
+  if (r.allowIps.length) { matchers.push(`  @v19notallowed not remote_ip ${r.allowIps.join(" ")}`); handlers.push('    respond @v19notallowed "Forbidden" 403'); }
+  if (r.basicAuth) handlers.push(`    basic_auth {\n      ${r.basicAuth.user} ${r.basicAuth.hash}\n    }`);
   r.redirects.forEach((x, i) => {
     if (x.from.endsWith("*")) {
       const re = `^${escapeRe(x.from.slice(0, -1))}(.*)$`;
-      lines.push(`  @redir${i} path_regexp redir${i} ${re}`, `  redir @redir${i} ${x.to.endsWith("*") ? `${x.to.slice(0, -1)}{re.redir${i}.1}` : x.to} ${x.status}`);
-    } else lines.push(`  redir ${x.from} ${x.to} ${x.status}`);
+      matchers.push(`  @redir${i} path_regexp redir${i} ${re}`);
+      handlers.push(`    redir @redir${i} ${x.to.endsWith("*") ? `${x.to.slice(0, -1)}{re.redir${i}.1}` : x.to} ${x.status}`);
+    } else handlers.push(`    redir ${x.from} ${x.to} ${x.status}`);
   });
-  for (const h of r.headers) lines.push(`  header ${h.path} >${h.name} "${h.value}"`);
-  return lines;
+  for (const h of r.headers) handlers.push(`    header ${h.path} >${h.name} "${h.value}"`);
+  return handlers.length ? [...matchers, "  route {", ...handlers, "  }"] : matchers;
 }
 let lastCaddyfile = "";
 let lastTlsCheck = 0;

@@ -55,7 +55,7 @@ async function withTimeout(url: string, init: RequestInit): Promise<boolean> {
 }
 
 /** A webhook host must resolve only to public addresses (checked at send time, not just when saved). */
-async function publicHost(url: string): Promise<boolean> {
+export async function publicHost(url: string): Promise<boolean> {
   if (!webhookUrlOk(url)) return false;
   try {
     const addrs = await lookup(new URL(url).hostname, { all: true });

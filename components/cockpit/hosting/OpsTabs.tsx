@@ -27,10 +27,12 @@ export interface Ops {
   variables: Record<string, Record<string, string>>; canEdit: boolean;
   alerts: { settings: AlertSettingsView; recent: AlertRow[] };
   routing?: RoutingView;
+  logDrain?: LogDrainView;
 }
+export interface LogDrainView { url: string | null; streams: Array<"build" | "deploy" | "app">; lastOk: boolean | null; lastError: string | null; lastAt: string | null }
 export interface RoutingView {
   redirects: Array<{ from: string; to: string; status: number }>; headers: Array<{ path: string; name: string; value: string }>;
-  protect: "previews" | "non_production"; passwordSet: boolean;
+  protect: "previews" | "non_production"; passwordSet: boolean; firewall: { blockIps: string[]; allowIps: string[] };
 }
 export interface AlertSettingsView {
   email: boolean; environments: "all" | "not_dev" | "production"; slack: string | null; webhook: string | null;
@@ -543,17 +545,20 @@ type RedirectRow = { from: string; to: string; status: string };
 type HeaderRow = { path: string; name: string; value: string };
 
 /** Redirects, response headers and password protection. Servers apply them within a minute, without a redeploy. */
+const ipList = (text: string) => text.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
+
 export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
   const saved = ops?.routing;
-  const [form, setForm] = useState<{ redirects: RedirectRow[]; headers: HeaderRow[]; protect: RoutingView["protect"]; password: string } | null>(null);
+  const [form, setForm] = useState<{ redirects: RedirectRow[]; headers: HeaderRow[]; protect: RoutingView["protect"]; password: string; blockIps: string; allowIps: string } | null>(null);
   if (!ops || !saved) return null;
-  const f = form ?? { redirects: saved.redirects.map((r) => ({ ...r, status: String(r.status) })), headers: saved.headers.map((h) => ({ ...h })), protect: saved.protect, password: "" };
+  const f = form ?? { redirects: saved.redirects.map((r) => ({ ...r, status: String(r.status) })), headers: saved.headers.map((h) => ({ ...h })), protect: saved.protect, password: "", blockIps: saved.firewall.blockIps.join("\n"), allowIps: saved.firewall.allowIps.join("\n") };
   const set = (patch: Partial<typeof f>) => setForm({ ...f, ...patch });
   const dis = busy || !ops.canEdit;
   const payload = (extra: Record<string, unknown> = {}) => ({
     action: "routing", protect: f.protect,
     redirects: f.redirects.filter((r) => r.from.trim() || r.to.trim()).map((r) => ({ from: r.from.trim(), to: r.to.trim(), status: Number(r.status) })),
     headers: f.headers.filter((h) => h.name.trim() || h.value.trim()).map((h) => ({ path: h.path.trim() || "/*", name: h.name.trim(), value: h.value.trim() })),
+    firewall: { blockIps: ipList(f.blockIps), allowIps: ipList(f.allowIps) },
     ...(f.password ? { password: f.password } : {}), ...extra,
   });
   const save = async () => { const r = await act(payload(), "Routing saved. Servers apply it within a minute."); if (r.ok) setForm(null); };
@@ -571,6 +576,14 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
               <option value="previews">Pull-request previews</option><option value="non_production">Previews and non-production environments</option>
             </select>
             {saved.passwordSet && ops.canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={() => void act(payload({ password: null }), "Password protection removed.").then((r) => { if (r.ok) setForm(null); })}>Remove password</button>}
+          </div>
+        </div>
+        <div>
+          <p className="hosting-eyebrow">Firewall</p>
+          <p className="mt-1 text-xs text-zinc-400">One address or range per line, like <span className="hosting-mono">203.0.113.7</span>, <span className="hosting-mono">10.0.0.0/8</span> or <span className="hosting-mono">2001:db8::/32</span>. Refused visitors get 403 before anything else runs. Leave “Only allow” empty to let everyone else in.</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <label className="text-xs text-zinc-400">Block<textarea className="hosting-input hosting-mono h-20" disabled={dis} value={f.blockIps} placeholder="203.0.113.7" onChange={(e) => set({ blockIps: e.target.value })} /></label>
+            <label className="text-xs text-zinc-400">Only allow<textarea className="hosting-input hosting-mono h-20" disabled={dis} value={f.allowIps} placeholder="Everyone (empty)" onChange={(e) => set({ allowIps: e.target.value })} /></label>
           </div>
         </div>
         <div>
@@ -607,6 +620,45 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
         </div>
       </div>
       {ops.canEdit && <div className="mt-4 flex gap-2"><button type="button" className="hosting-btn hosting-btn-primary" disabled={busy || !form} onClick={() => void save()}>Save routing</button>{form && <button type="button" className="hosting-btn hosting-btn-quiet" onClick={() => setForm(null)}>Cancel</button>}</div>}
+    </Panel>
+  );
+}
+
+const DRAIN_STREAMS: Array<{ id: "build" | "deploy" | "app"; label: string }> = [{ id: "build", label: "Build" }, { id: "deploy", label: "Deploy" }, { id: "app", label: "App output" }];
+
+export function LogDrainPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
+  const saved = ops?.logDrain;
+  const [form, setForm] = useState<{ url: string; streams: LogDrainView["streams"] } | null>(null);
+  const [secret, setSecret] = useState<string | null>(null);
+  const [tested, setTested] = useState<string | null>(null);
+  if (!ops || !saved) return null;
+  const f = form ?? { url: "", streams: saved.streams };
+  const dis = busy || !ops.canEdit;
+  const keep = (r: { ok: boolean; data?: Record<string, unknown> }) => { if (r.ok) { setForm(null); setTested(null); if (typeof r.data?.secret === "string") setSecret(r.data.secret); } };
+  const save = async () => keep(await act({ action: "log_drain", streams: f.streams, ...(f.url.trim() ? { url: f.url.trim() } : {}) }, "Log drain saved. New lines are forwarded as servers send them."));
+  const status = saved.lastOk === null ? null : saved.lastOk ? "Last delivery worked." : `Last delivery failed: ${saved.lastError ?? "unknown reason"}`;
+  return (
+    <Panel title="Log drain" note="Forward this app's build, deploy and runtime logs to your own endpoint or a log service's HTTPS intake, as NDJSON signed with an X-V19-Signature header (HMAC-SHA256 of the body)."
+      actions={saved.url && ops.canEdit && <button type="button" className="hosting-btn" disabled={busy} onClick={async () => { const r = await act({ action: "log_drain_test" }, "Test line sent."); if (r.ok) setTested(r.data?.drainDelivered ? "Delivered." : `Not delivered: ${String(r.data?.drainError ?? "unknown reason")}`); }}>Send test line</button>}>
+      <div className="space-y-3">
+        <p className="text-xs text-zinc-400">{saved.url ? <>Sending to <span className="hosting-mono">{saved.url}</span>. {status}</> : "Off."}{tested && <> Test: {tested}</>}</p>
+        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+          <input className="hosting-input hosting-mono mt-0" disabled={dis} value={f.url} placeholder={saved.url ? "New https:// address (leave empty to keep)" : "https://logs.example.com/intake"} onChange={(e) => setForm({ ...f, url: e.target.value })} aria-label="Log drain address" />
+          {saved.url && ops.canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={async () => keep(await act({ action: "log_drain", url: null }, "Log drain removed."))}>Remove</button>}
+        </div>
+        <div className="flex flex-wrap gap-3">
+          {DRAIN_STREAMS.map((s) => (
+            <label key={s.id} className="flex items-center gap-2 text-sm text-zinc-200"><input type="checkbox" disabled={dis} checked={f.streams.includes(s.id)} onChange={(e) => setForm({ ...f, streams: e.target.checked ? DRAIN_STREAMS.map((x) => x.id).filter((id) => id === s.id || f.streams.includes(id)) : f.streams.filter((x) => x !== s.id) })} />{s.label}</label>
+          ))}
+        </div>
+        {secret && (
+          <div className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-xs text-amber-100">
+            <p>Signing secret. Copy it now; V19 can&apos;t show it again.</p>
+            <div className="mt-2 flex gap-2"><input readOnly className="hosting-input hosting-mono mt-0" value={secret} aria-label="Log drain signing secret" onFocus={(e) => e.currentTarget.select()} /><button type="button" className="hosting-btn" onClick={() => void navigator.clipboard?.writeText(secret)}>Copy</button></div>
+          </div>
+        )}
+      </div>
+      {ops.canEdit && <div className="mt-4 flex gap-2"><button type="button" className="hosting-btn hosting-btn-primary" disabled={busy || !form || !f.streams.length || (!saved.url && !f.url.trim())} onClick={() => void save()}>Save log drain</button>{form && <button type="button" className="hosting-btn hosting-btn-quiet" onClick={() => setForm(null)}>Cancel</button>}</div>}
     </Panel>
   );
 }

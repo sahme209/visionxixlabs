@@ -12,7 +12,7 @@ import { durationLabel } from "@/lib/hosting/hostingDisplay";
 import { LogViewer } from "./LogViewer";
 import { api, DNS_STATE, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import type { OverviewServer } from "./HostingOverview";
-import { AlertsPanel, RoutingPanel, AppVariablesPanel, AutomationPanel, FiringAlerts, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
+import { AlertsPanel, LogDrainPanel, RoutingPanel, AppVariablesPanel, AutomationPanel, FiringAlerts, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
 
 interface Rollout {
   id: string; kind: string; environmentId: string | null; slot: string; status: string; reason: string | null; commitSha: string; branch: string | null; buildMode: string; builtImageId: string | null; image: string;
@@ -208,7 +208,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         {tab === "domains" && <Domains data={data} busy={busy} save={settings} />}
         {tab === "environment" && <Environment key={data.app.secretNames.join()} data={data} busy={busy} save={settings} extra={<AppVariablesPanel ops={ops} act={opsAction} busy={busy} environments={data.environments} />} />}
         {tab === "metrics" && <MetricsTab data={data} />}
-        {tab === "settings" && <Settings key={JSON.stringify(data.app)} data={data} servers={servers} busy={busy} save={settings} automation={<><RoutingPanel ops={ops} act={opsAction} busy={busy} /><AlertsPanel ops={ops} act={opsAction} busy={busy} /><AutomationPanel ops={ops} act={opsAction} busy={busy} /></>} onDeleted={() => router.push("/control/hosting")} />}
+        {tab === "settings" && <Settings key={JSON.stringify(data.app)} data={data} servers={servers} busy={busy} save={settings} automation={<><RoutingPanel ops={ops} act={opsAction} busy={busy} /><AlertsPanel ops={ops} act={opsAction} busy={busy} /><LogDrainPanel ops={ops} act={opsAction} busy={busy} /><AutomationPanel ops={ops} act={opsAction} busy={busy} /></>} onDeleted={() => router.push("/control/hosting")} />}
       </div>
 
       {deploy && (

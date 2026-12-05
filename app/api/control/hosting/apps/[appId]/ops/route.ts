@@ -22,6 +22,7 @@ import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { resolveCockpitDeployActor } from "@/lib/hosting/cockpitDeployAuthority";
 import { saveAlertSettings, sendTestAlert } from "@/lib/hosting/hostingAlertsStore";
 import { saveRouting } from "@/lib/hosting/hostingRoutingStore";
+import { saveLogDrain, testLogDrain } from "@/lib/hosting/hostingLogDrainStore";
 import { appOperations, createDeployHook, deleteDeployHook, RANGES, requestJobRun, setAutoDeploy, setJobs, setRunJobs, setVariables, updateScale, type Range } from "@/lib/hosting/hostingOpsStore";
 
 export const dynamic = "force-dynamic";
@@ -50,8 +51,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
 }
 
-type Result = { ok: true; url?: string; runId?: string; webhookSecret?: string; delivered?: string[] } | { ok: false; error: string; key?: string; index?: number };
-const STATUS: Record<string, number> = { no_alert_destinations: 409, target_not_found: 404, app_not_found: 404, job_not_found: 404, jobs_not_placed: 409, nothing_running: 409, job_already_running: 409 };
+type Result = { ok: true; url?: string; runId?: string; webhookSecret?: string; delivered?: string[]; secret?: string; drainDelivered?: boolean; drainError?: string | null } | { ok: false; error: string; key?: string; index?: number };
+const STATUS: Record<string, number> = { no_alert_destinations: 409, no_log_drain: 409, target_not_found: 404, app_not_found: 404, job_not_found: 404, jobs_not_placed: 409, nothing_running: 409, job_already_running: 409 };
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ appId: string }> }) {
   if (!isSameOriginRequest(request)) return fail("cross_origin_refused", 403);
@@ -76,6 +77,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       case "alerts": result = await saveAlertSettings(ctx, appId, body); break;
       case "alerts_test": result = await sendTestAlert(ctx, appId); break;
       case "routing": result = await saveRouting(ctx, appId, body); break;
+      case "log_drain": result = await saveLogDrain(ctx, appId, body); break;
+      case "log_drain_test": result = await testLogDrain(ctx, appId); break;
       case "run_job": {
         const actor = await resolveCockpitDeployActor(ctx.organizationId, ctx.userId);
         if (!actor.ok) return fail(actor.error, actor.status);
@@ -85,7 +88,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       default: return fail("invalid_action", 400);
     }
     if (!result.ok) return fail(result.error, STATUS[result.error] ?? 422, { ...(result.key ? { key: result.key } : {}), ...(result.index !== undefined ? { index: result.index } : {}) });
-    return NextResponse.json({ ok: true, data: { ...(result.url ? { url: result.url } : {}), ...(result.runId ? { runId: result.runId } : {}), ...(result.webhookSecret ? { webhookSecret: result.webhookSecret } : {}), ...(result.delivered ? { delivered: result.delivered } : {}) } }, { headers: noStore });
+    return NextResponse.json({ ok: true, data: { ...(result.url ? { url: result.url } : {}), ...(result.runId ? { runId: result.runId } : {}), ...(result.webhookSecret ? { webhookSecret: result.webhookSecret } : {}), ...(result.delivered ? { delivered: result.delivered } : {}), ...(result.secret ? { secret: result.secret } : {}), ...(result.drainDelivered !== undefined ? { drainDelivered: result.drainDelivered, drainError: result.drainError ?? null } : {}) } }, { headers: noStore });
   } catch {
     return fail("hosting_unavailable", 503);
   }

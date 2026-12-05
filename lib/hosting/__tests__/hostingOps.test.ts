@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bucketTraffic, cronMatches, deployHookTokenShapeOk, describeCron, describeLimits, limitsLabel, mergeConfig, mergeTopPaths, nextCronRun, parseCron, parseEvents, parseJobResults, parseTraffic,
-  pushDecision, summarizeTraffic, validateJobs, validateScale, validateVariables, validBranch, variablesOf,
+  pushDecision, pushTouchesRoot, summarizeTraffic, validateJobs, validateScale, validateVariables, validBranch, variablesOf,
 } from "../hostingOps";
 
 const sha = "a".repeat(40);
@@ -151,5 +151,23 @@ describe("describeLimits", () => {
     expect(describeLimits("cpu=none;mem=512")).toBe("no CPU limit, 512 MB memory");
     expect(describeLimits("cpu=none;mem=none")).toBe("No CPU or memory limit");
     expect(describeLimits("odd")).toBe("odd");
+  });
+});
+
+describe("skip unchanged monorepo apps", () => {
+  const commit = (files: string[]) => ({ added: [], removed: [], modified: files });
+  it("deploys when the app's folder or a top-level file changed", () => {
+    expect(pushTouchesRoot({ commits: [commit(["apps/web/page.tsx"])] }, "apps/web")).toBe("yes");
+    expect(pushTouchesRoot({ commits: [commit(["apps/api/x.ts"]), commit(["package-lock.json"])] }, "apps/web")).toBe("yes");
+    expect(pushTouchesRoot({ commits: [commit(["apps/api/x.ts"])] }, "")).toBe("yes");
+  });
+  it("skips only when every listed file is elsewhere", () => {
+    expect(pushTouchesRoot({ commits: [commit(["apps/api/x.ts", "apps/webx/y.ts"])] }, "apps/web/")).toBe("no");
+  });
+  it("is unsure when GitHub's list may be incomplete", () => {
+    expect(pushTouchesRoot({ commits: Array.from({ length: 20 }, () => commit(["apps/api/x.ts"])) }, "apps/web")).toBe("unknown");
+    expect(pushTouchesRoot({ forced: true, commits: [commit(["apps/api/x.ts"])] }, "apps/web")).toBe("unknown");
+    expect(pushTouchesRoot({ commits: [{ modified: ["apps/api/x.ts"] }] }, "apps/web")).toBe("unknown");
+    expect(pushTouchesRoot({}, "apps/web")).toBe("unknown");
   });
 });
