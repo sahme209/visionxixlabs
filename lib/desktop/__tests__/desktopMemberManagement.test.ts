@@ -59,7 +59,7 @@ it("shows the service refusal when removal is refused", async () => {
 it("hides member management controls without members:manage", async () => {
   m.list.mockResolvedValue(membersRead({ currentRole: "read_only", capabilities: ["workspace:read"], pendingInvites: [] }));
   show();
-  await screen.findByText("Your role: read only");
+  await screen.findByText("Your role: Read only");
   expect(screen.queryByRole("button", { name: /from workspace$/ })).toBeNull();
   expect(screen.queryByText("Pending invitations")).toBeNull();
 });
