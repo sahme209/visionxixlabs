@@ -6,77 +6,84 @@
    "title": "Connect your coding agent",
    "text": "A workspace owner or admin creates a key on Control → API keys with governance:read and governance:request . Add https://visionxixlabs.com/api/v1/mcp to the agent as a remote MCP server with the header Authorization: Bearer vxlk_live_… . The agent then sees five tools: axiom_check_policy , axiom_request_approval , axiom_get_approval , axiom_record_outcome and axiom_get_credentials (see cloud access without stored keys ). The same operations exist as REST endpoints under /api/v1/governance and in the SDKs.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "6aa034dd981d65356c76f9b2a20eb94644ed764922443dce972246f3ac77f759"
+   "sourceSha256": "04d85900a48baa406a8d71551984bb8541c103ba372a6a210c1acd33c1a2d0d5"
   },
   {
    "href": "/docs/agent-gateway#decisions",
    "title": "How requests are decided",
    "text": "Allowed Low-risk work such as reading code, editing a branch, opening a pull request or changing a feature flag in development or staging. Needs approval Production feature flag changes ( flag_change ), merges, dependency changes, infrastructure, deploys (unless release autopilot covers them), data migrations, commands and anything in production or an unknown environment. A change whose files touch migrations, CI, auth, infrastructure or secrets also needs approval. Denied Reading production secrets and deleting production resources. These are never approvable through the gateway. While a production environment is frozen, production deploys, merges, infrastructure changes, data migrations and feature flag changes are denied too, with the freeze's reason. The same applies to any other frozen environment the agent names. Environments An agent can name a generic class ( development , staging , production ) or one of your workspace's own environments by slug or name, such as prod-eu . V19 applies the rules for that environment's tier and its freezes. A name V19 doesn't recognize is treated as unknown, which raises the risk.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "6aa034dd981d65356c76f9b2a20eb94644ed764922443dce972246f3ac77f759"
+   "sourceSha256": "04d85900a48baa406a8d71551984bb8541c103ba372a6a210c1acd33c1a2d0d5"
   },
   {
    "href": "/docs/agent-gateway#approve",
    "title": "Approve or reject",
    "text": "Pending requests appear on Control → Agent gateway , with optional webhook alerts ( agent_gateway.request_pending ). An owner or admin who did not create the agent's key decides, with a reason of at least a few words. If the environment has an approver group, only its members decide, and the environment's approval level applies: level 2 needs two people, and a level above 2 must go through a governed change. Approval covers the exact action and file list, and expires after 24 hours. Revoking the agent's key rejects its pending and approved, unreported requests. Asking again for the same action returns the request already waiting, and one key can have at most 20 requests waiting for a person; the 21st is refused with too_many_pending_requests (HTTP 429), so an agent can't flood approvers into approving without reading. The agent proceeds only when mayProceed is true, then reports succeeded , failed or abandoned . An approved request is checked again each time the agent asks: if a freeze has started since, mayProceed is false with the reason deployment_freeze_active . Each agent gets a scorecard; its trust level is evidence only and never changes what policy allows.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "6aa034dd981d65356c76f9b2a20eb94644ed764922443dce972246f3ac77f759"
+   "sourceSha256": "04d85900a48baa406a8d71551984bb8541c103ba372a6a210c1acd33c1a2d0d5"
   },
   {
    "href": "/docs/agent-gateway#ci",
    "title": "Gate a CI deploy",
    "text": "Without MCP, use the CLI: vxl ask deploy --target owner/repo --env production --summary \"Ship v2\" --wait 1800 && ./deploy.sh . It exits 0 only when the action is allowed or approved.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "6aa034dd981d65356c76f9b2a20eb94644ed764922443dce972246f3ac77f759"
+   "sourceSha256": "04d85900a48baa406a8d71551984bb8541c103ba372a6a210c1acd33c1a2d0d5"
   },
   {
    "href": "/docs/agent-gateway#firewall",
    "title": "Agent firewall",
    "text": "The top of Control → Agent gateway lists the rules V19 always enforces for agents. Agents never receive stored provider credentials: their keys can only ask. After a person approves, V19 runs the action with its own short-lived token, or, where your cloud trusts the agent subject, gives the agent one short-lived token for that action. Writes and deployments run only after a person approves that exact action. An approved Agent deployment faces the same change window, freezes, deployment checks and rings as a person's, with no emergency bypass. Production secret reads and deletes are always refused. Below the rules, V19 lists anything in your workspace that weakens them, each with the fix: API keys that can start pipelines without the gateway, agent keys that never expire, production environments without an approval policy, and production environments without a change window.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "6aa034dd981d65356c76f9b2a20eb94644ed764922443dce972246f3ac77f759"
+   "sourceSha256": "04d85900a48baa406a8d71551984bb8541c103ba372a6a210c1acd33c1a2d0d5"
   },
   {
    "href": "/docs/agent-gateway#passport",
    "title": "Change passport",
    "text": "Who can decide. The person who created an agent's or pipeline's API key cannot decide its requests while the workspace has another owner or admin, so one person can't both ask and approve. In a workspace with a single owner or admin there is no one else; that person can decide, and the decision is marked in the request's note and the audit log. Add a second admin to restore full separation of duties. What agents can't do. An agent name that looks like a person (an email address, or words such as human, reviewer, approver, admin or owner) is refused, as is text with invisible or direction-changing characters. A summary that tries to steer the approver, such as pre-approved by the CISO, approve immediately , always needs a person's approval, and the request's reasons say why. A decision is refused with session_expired_by_policy when the approver's session is past the workspace's idle or session limit. Every agent request carries a change passport, recorded when the request arrives: which agent made it, the model it reports (V19 never guesses one), the tools it used, and the person accountable for it. For an external agent, that person is whoever created its API key; for V19's own Agent, it is the person who asked. Agents can send model and tools with a request. The passport is shown on each request with who decided it, and a digest lets you check it later. These facts are not part of what is approved, so they never change an approval. When an Agent proposal deploys to an enviro",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "6aa034dd981d65356c76f9b2a20eb94644ed764922443dce972246f3ac77f759"
+   "sourceSha256": "04d85900a48baa406a8d71551984bb8541c103ba372a6a210c1acd33c1a2d0d5"
   },
   {
    "href": "/docs/agent-gateway#triage",
    "title": "Review lanes by blast radius",
    "text": "Each request is sorted into a review lane the moment it arrives, with a one-line reason. Allowed by policy needs no review. Quick look is a contained change outside production. Careful review is a production change, a high-risk action or a moderate blast radius. Two approvers is a production change that touches many areas, touches migrations, auth, secrets, CI or infrastructure, or is a data migration, infrastructure change or delete. In that lane the first approval is recorded and the request stays pending until a different admin approves too. Lanes only ever add review; they never remove what policy requires.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "6aa034dd981d65356c76f9b2a20eb94644ed764922443dce972246f3ac77f759"
+   "sourceSha256": "04d85900a48baa406a8d71551984bb8541c103ba372a6a210c1acd33c1a2d0d5"
   },
   {
    "href": "/docs/agent-gateway#release-autopilot",
    "title": "Release autopilot",
    "text": "A workspace can let agents deploy small, contained changes to development or staging without waiting for a person. Add an autopilot section to the policy file, for example {`\"autopilot\": { \"deploy\": }`} , and propose it from Governance → Policy as code. Turning autopilot on or widening it is marked as loosening governance, and a different owner or admin must approve it before it applies. A policy file without the section turns autopilot off. An agent deploy is then allowed only when all of these hold: the environment is one the rule names, the agent listed the changed files, there are no more than maxFiles of them, the blast radius is contained, and no file touches migrations, CI, auth, infrastructure or secrets. Otherwise it waits for review as before. Production is never covered: the policy file refuses it. If the rule cannot be read, deploys wait for review. Each request records the reason it was allowed, and agents still report the outcome.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "6aa034dd981d65356c76f9b2a20eb94644ed764922443dce972246f3ac77f759"
+   "sourceSha256": "04d85900a48baa406a8d71551984bb8541c103ba372a6a210c1acd33c1a2d0d5"
   },
   {
    "href": "/docs/agent-gateway#cloud-access",
    "title": "Cloud access without stored keys",
    "text": "An agent that changes infrastructure, migrates data or runs a command often needs cloud access. Instead of keeping a long-lived key on the machine, it asks V19 for one after approval. V19 is an OpenID Connect issuer at https://visionxixlabs.com/oidc , so your cloud can trust tokens it signs. In AWS, add an OpenID Connect identity provider with that URL and the audience sts.amazonaws.com . Create a role for agents with only the permissions they need. Its trust policy requires the subject org:WORKSPACE_ID:env:ENVIRONMENT_SLUG:agent , with your workspace ID and the environment's slug. Your workspace ID is in Control → Settings → Security. The agent requests approval naming that environment, for example prod-eu . After a person approves, it calls axiom_get_credentials (or POST /api/v1/governance/requests/REQUEST_ID/credentials ) and exchanges the token with aws sts assume-role-with-web-identity . Azure and Google Cloud accept the same token. Pass the audience your cloud expects when you ask for it. Azure: on the agent's app registration in Microsoft Entra, add a federated credential with issuer https://visionxixlabs.com/oidc , the same :agent subject and audience api://AzureADTokenExchange . Ask V19 for a token with that audience, then sign in with az login --service-principal -u CLIENT_ID --tenant TENANT_ID --federated-token TOKEN . Google Cloud: create a workload identity pool with an OpenID Connect provider for that issuer, map google.subject to assertion.sub , and let the :ag",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "6aa034dd981d65356c76f9b2a20eb94644ed764922443dce972246f3ac77f759"
+   "sourceSha256": "04d85900a48baa406a8d71551984bb8541c103ba372a6a210c1acd33c1a2d0d5"
   },
   {
    "href": "/docs/agent-gateway#key-check",
    "title": "Key check on your computer",
    "text": "Short-lived access only helps if the agent has no other way in. In the desktop app, open Settings → Agents and choose Check this computer . The key check looks for long-lived keys an agent running there could read: AWS access keys that start with AKIA in ~/.aws/credentials or the environment. Temporary keys are skipped. Azure client secrets saved by the Azure CLI or set as AZURE_CLIENT_SECRET . Google Cloud service account key files. Database URLs with a password and PostgreSQL password files. The same keys in .env files of repositories in V19's repository folder. For each one it shows where it is and what to use instead. It only reads: it never shows the key, changes a file or sends anything to V19. Keys kept elsewhere, such as in a shell profile or another folder, aren't found, so treat an empty result as a check of those places only.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "6aa034dd981d65356c76f9b2a20eb94644ed764922443dce972246f3ac77f759"
+   "sourceSha256": "04d85900a48baa406a8d71551984bb8541c103ba372a6a210c1acd33c1a2d0d5"
   },
   {
    "href": "/docs/agent-gateway#guard-hook",
    "title": "Guard Claude Code, Cursor and GitHub Copilot",
    "text": "A coding agent on your laptop runs shell commands with your access. The V19 guard is a hook that checks each command before it runs. Install the vxl command-line tool, set VXL_API_KEY to a key with governance:read and governance:request , then print the settings for your agent: Claude Code: vxl guard config --for claude-code , and add the printed hooks block to .claude/settings.json in the repository or ~/.claude/settings.json for every project. Cursor: vxl guard config --for cursor , saved as .cursor/hooks.json in the repository or ~/.cursor/hooks.json . GitHub Copilot: vxl guard config --for copilot , saved as .github/hooks/v19-guard.json in the repository or ~/.copilot/hooks/v19-guard.json for every project. It runs as a preToolUse hook on Copilot's shell tool in Copilot CLI and in Copilot agent sessions in VS Code, which share the same hook settings. Start a new session after saving. The guard runs on macOS and Linux; Windows is not supported yet. For GitHub Copilot it covers Copilot CLI and Copilot agent sessions in VS Code, and does not cover Copilot cloud agent on github.com: that agent runs in GitHub's sandbox, which by default can't reach V19 and has neither the vxl tool nor your key. Copilot also reads a repository's .claude/settings.json ; use the Copilot settings above rather than relying on that file. Ordinary commands such as builds, tests, git status or terraform plan go straight to the agent's own permission rules. Commands that apply infrastructure, deploy, p",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "6aa034dd981d65356c76f9b2a20eb94644ed764922443dce972246f3ac77f759"
+   "sourceSha256": "04d85900a48baa406a8d71551984bb8541c103ba372a6a210c1acd33c1a2d0d5"
+  },
+  {
+   "href": "/docs/agent-gateway#other-ci-cd",
+   "title": "Deployments in other CI/CD tools",
+   "text": "Azure DevOps, GitLab, Harness and Octopus Deploy deployments can wait on V19 before the deployment job starts, the way GitHub environments protected by the V19 App already do. Each deployment becomes an ordinary deploy request on Control → Agent gateway for the V19 environment with the same name, decided by the same rules: the environment's approver group and approval level, two people where required, separation of duties, freezes and the 24-hour expiry. V19 then lets the deployment go ahead or stops it in the tool itself. Each tool needs a key with governance:request ; setup steps for each are under Deployments in other CI/CD tools on that page. Azure DevOps : an environment check (Invoke REST API, callback mode) calls /api/v1/gates/azure-devops . V19 answers within Azure's 3 seconds, keeps the job token encrypted, and reports the decision back to the pipeline, including when a freeze ends or a request expires. GitLab (Premium or Ultimate): the protected environment requires one approval from a GitLab user V19 acts as, whose api token an owner or admin connects on the page. A Deployment webhook to /api/v1/gates/gitlab starts the request. V19 reads the deployment back from GitLab before asking anyone, so people approve what GitLab will run, then approves or rejects it in GitLab with a comment naming the V19 request. Harness : an HTTP step posts the execution to /api/v1/gates/harness , and the next step is an Approval step whose only approver is the V19 service account. Octopu",
+   "source": "app/docs/agent-gateway/page.tsx",
+   "sourceSha256": "04d85900a48baa406a8d71551984bb8541c103ba372a6a210c1acd33c1a2d0d5"
   },
   {
    "href": "/docs/api-keys#create",
@@ -622,56 +629,56 @@
    "title": "Who can decide",
    "text": "Owners, admins, operators and security reviewers can record an approval. Nobody can approve their own proposal: another authorized reviewer must. The person who proposed an action can always cancel it.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "a023623d3aae9cbe493c45806e2f7db13f35fd7683f2fd13d37215b036eb8ce3"
+   "sourceSha256": "35ee7fc40b7763ca364b3bf5b3a4c0a267ee0c995299581240652a6733269899"
   },
   {
    "href": "/docs/governance-approvals#review",
    "title": "Review an action",
    "text": "Each pending action shows its tool, risk level and when it was created. Branch, file-commit and pull-request proposals include their exact changes, for example Review file changes or Review pull request . Read them before deciding. For reviewed branch, file, pull-request and AWS restart proposals, approving records your decision only. The requester runs the action separately, and the page says so.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "a023623d3aae9cbe493c45806e2f7db13f35fd7683f2fd13d37215b036eb8ce3"
+   "sourceSha256": "35ee7fc40b7763ca364b3bf5b3a4c0a267ee0c995299581240652a6733269899"
   },
   {
    "href": "/docs/governance-approvals#rules",
    "title": "Approval rules",
    "text": "An approval is bound to the exact action, expires after 24 hours and is used once before the action runs. An expired proposal, or one without an integrity binding, cannot be approved: ask for a fresh proposal, because an old approval cannot restore it. Reject means nothing was executed. Environment approval rules. Under Environment approvals , choose how many people (one to five, never the person deploying) must approve a deployment to each environment, and who may approve: owners and admins, or an approver group such as a change advisory board. Groups are managed under Approver groups : owners and admins create them and add people (any role); only owners remove people or delete a group, and only owners change which group an environment uses. An approval stops counting if any of its approvers leaves the group or the workspace, or if the environment switches to other approvers; asking again then starts a fresh request. An approval serves only the person who asked for it. Approving needs a reason, recorded with the approver's name, email and time like a signature; each approver's reason is kept with their approval, and an admin can't add themselves to an approver group (an owner can). Admins can add or raise a rule; only owners can lower or remove one. When someone deploys to that environment from the desktop app without an approval, V19 refuses and offers Request approval with a reason. The request covers one exact commit of one repository and appears under Deployments waiting",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "a023623d3aae9cbe493c45806e2f7db13f35fd7683f2fd13d37215b036eb8ce3"
+   "sourceSha256": "35ee7fc40b7763ca364b3bf5b3a4c0a267ee0c995299581240652a6733269899"
   },
   {
    "href": "/docs/governance-approvals#limits",
    "title": "What this page shows",
    "text": "The inbox shows up to 20 pending actions. It is not a complete approval or outcome history; use the audit log for that.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "a023623d3aae9cbe493c45806e2f7db13f35fd7683f2fd13d37215b036eb8ce3"
+   "sourceSha256": "35ee7fc40b7763ca364b3bf5b3a4c0a267ee0c995299581240652a6733269899"
   },
   {
    "href": "/docs/governance-approvals#scope",
    "title": "Workspace and platform approvals are different",
    "text": "This inbox is for your workspace's Agent proposals. Release, ticket and connected-app reviews belong to their own exact workflows; a decision in one does not authorize an action in another. A workspace owner or reviewer is not automatically a V19 platform administrator. V19's own deployment and issuer controls require separate platform authority. The prepared platform-control workflow remains local development work, not a control available from this inbox or proof of complete Governance enforcement.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "a023623d3aae9cbe493c45806e2f7db13f35fd7683f2fd13d37215b036eb8ce3"
+   "sourceSha256": "35ee7fc40b7763ca364b3bf5b3a4c0a267ee0c995299581240652a6733269899"
   },
   {
    "href": "/docs/governance-approvals#outcomes",
    "title": "Read the result before trying again",
    "text": "Approval means a decision was recorded; it does not prove an action ran or succeeded. When execution is separate, the original requester must use the exact approved action and the service checks current permissions again. If the result is unknown or a response is lost, retain the original action or request reference and inspect its saved history. Do not automatically resend it, create a replacement, or assume that an expired review means nothing happened. A later observation can add evidence without erasing the original attempt. A provider accepting a command is not proof a deployment is healthy. A recorded issuer drain is not proof existing credentials were revoked or expired. Read the exact workflow's outcome and limitations; a historical record does not grant new permission.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "a023623d3aae9cbe493c45806e2f7db13f35fd7683f2fd13d37215b036eb8ce3"
+   "sourceSha256": "35ee7fc40b7763ca364b3bf5b3a4c0a267ee0c995299581240652a6733269899"
   },
   {
    "href": "/docs/governance-approvals#policy-as-code",
    "title": "Keep policy rules in Git",
    "text": "Owners and admins can choose Download policy file under Policy as code on the Governance page. The file lists this workspace's policy rules in a stable, sorted JSON format, so it can be reviewed and versioned like code. Paste a changed file and choose Preview changes to see added, changed and removed rules. Changes that weaken governance are listed under Loosens governance : a rule that no longer blocks releases, is disabled, newly allows exceptions, no longer requires evidence, or is removed. A preview never changes a rule. The preview also backtests the file. It replays the policy violations recorded on releases in the last 90 days, once under the current rules and once under the proposed file. It then shows how many releases were blocked before and would be blocked now, which releases would newly be blocked or no longer be blocked, and which rules cause the difference. A rule the file adds has no recorded history, so its effect is shown as unknown rather than zero. To apply a file, choose Request this change . The request records the diff and a fingerprint of the current rules, and appears under Change requests with what it adds, changes and disables. A different owner or admin must choose Approve and apply ; the person who requested it cannot. Approval applies the whole file in one step, and only if the rules still match the fingerprint; if anything changed since the request, it is marked stale and nothing is applied. Rules removed from the file are disabled rather than d",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "a023623d3aae9cbe493c45806e2f7db13f35fd7683f2fd13d37215b036eb8ce3"
+   "sourceSha256": "35ee7fc40b7763ca364b3bf5b3a4c0a267ee0c995299581240652a6733269899"
   },
   {
    "href": "/docs/governance-approvals#lifecycles",
    "title": "Promotion lifecycles",
    "text": "Branch policies. In the desktop app under Settings, a branch policy for a repository and environment can require a merged pull request, passing repository tests, a release tag, CODEOWNERS approval, a change ticket, promotion from an earlier environment and a signed commit . With the signed-commit requirement, V19 asks GitHub before every deploy whether it verified the commit's signature (GPG, SSH or S/MIME, or a commit GitHub made itself) and refuses unsigned or unverified commits; if GitHub can't answer, the deploy is refused rather than allowed. Under Promotion lifecycles , Governance shows for each repository the order releases move through environments. The order comes from enabled branch policies that require promotion from an earlier environment; environments in the same box have no order between them. Warnings point out gaps: a production environment that can receive a release never deployed to an earlier environment, promotion from the same or a later stage, promotion from an environment that no longer exists, and environments that require promotion from each other. Deployment checks enforce the policies; this view does not change them.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "a023623d3aae9cbe493c45806e2f7db13f35fd7683f2fd13d37215b036eb8ce3"
+   "sourceSha256": "35ee7fc40b7763ca364b3bf5b3a4c0a267ee0c995299581240652a6733269899"
   },
   {
    "href": "/docs/integration-setup#shared",
@@ -1689,53 +1696,60 @@
    "sourceSha256": "b85635dde0e0a2aca0e65428b484dffc04619c77e661fa300dcab2af859a1915"
   },
   {
+   "href": "/docs/whats-new#2026-12-06-overnight",
+   "title": "Several agents at once, deploy gating in other CI/CD tools and an honest way out",
+   "text": "Up to eight agents can be open at once. The Agents bar above the chat shows each one with a state dot and counts (\"1 needs you · 2 working\"). Choose Agents for the dashboard: agents that need you come first, then working ones with what each is doing, then idle ones with the first line of their last answer. Its task box starts a new agent in Build mode in its own chat. Leaving the Agent tab or switching to another agent no longer stops a running request; the result is there when you come back. A working agent can't be closed until it is stopped, and closing keeps the conversation in history. While App control is operating the app, switching agents is turned off. In Build mode the Agent can now take a change from a v19/ branch to a live app: pull request, checks, a governed merge and a deploy with V19 Hosting. An owner or admin turns on List hosted apps , Merge a pull request and Deploy a hosted app in Cockpit → AI & Agents (workspaces already set up see Let the Agent ship ). A merge needs green checks on the exact commit and a person's approval of that commit; a new push needs a new approval. Dev and test deploys start straight away; UAT, staging and production always wait for a person, and every freeze, policy and check of a normal deploy applies. The Agent files the request and says who decides; it never approves. In a workspace whose only member is its owner, the owner can approve their own request from the desktop app after a sign-in in the last 12 hours, if nobody joined ",
+   "source": "app/docs/whats-new/page.tsx",
+   "sourceSha256": "bcf3a79c85955834157566da845bbd838c2343757d5165928af055f40adbc554"
+  },
+  {
    "href": "/docs/whats-new#2026-12-05-night",
    "title": "Run the plan, recurring access reviews and honest pipeline numbers",
    "text": "After Create plan , Run the plan goes through the steps in order by itself: change request, checks, approval request, deploy and watch. It stops wherever a person is needed: while approval is pending it shows \"Waiting for approvers\" and checks again every 15 seconds, deploying once approved; it waits for a closed change window; it stops on any refusal with Run the plan again ; and a rollback always waits for a person to confirm. Stop halts it at any time. The checks result now gives the risk reasons and says when build provenance was verified (SLSA or a signed attestation). Closing a plan that is still working asks first, and anything already started stays in Deployments. Deploy in window now opens Deploy with the change request's environment selected and the request linked, with a short note naming both (or saying the environment isn't one of yours, so you pick one). Nothing is dispatched: checking readiness and dispatching stay with you. The Submitted summary card opens Change requests already filtered to Submitted. Recurring reviews opens an access review on its own every month, quarter, half year or year, at 14:00 UTC on the first day of the period, with the same member snapshot, rules and signed report as one you start by hand. You set how many days each review has (3 to 60) and when unused access is flagged. If the last review is still open, V19 waits rather than opening a second one, and records that in the audit log. When a review runs past its due date, owners and ad",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "3e1cc8116e4be6dbc6cfc4a9605b744824fe7c6a49c2b91c374018a78d71ec74"
+   "sourceSha256": "bcf3a79c85955834157566da845bbd838c2343757d5165928af055f40adbc554"
   },
   {
    "href": "/docs/whats-new#2026-12-05-evening",
    "title": "Plans that run, change requests in Tickets, App control and cleaner screens",
    "text": "Type a goal such as \"Ship the checkout fix to production from main\" and choose Create plan . For Ship a change or Roll back , V19 builds the steps from the goal (repository and environment from the chips or the goal; a named version becomes a tag, otherwise main) and nothing runs until you press a step. Each step calls the same server routes as Deployments: record a change request (staging and production only), run deployment checks, get approval when the policy needs it, deploy (off until checks pass and approval is clear; a closed window waits for it to open), watch the run, and hand off to the Agent. Viewers see the plan with the run steps turned off. Plan a release and saved releases now live under Tickets → Change requests , because a release plan is a change being raised. Saved-release links, ⌘K and Needs you open it there. Deployments now has Deploy , Runs and Scheduled : Scheduled lists submitted change requests whose window hasn't ended, soonest first, with each one's readiness. Deploy in window is on only while the window is open. The menu now holds your workspace and role, Workspace admin shortcuts that open the exact Settings section (Team & permissions, Environments, Approval checks, Privileged access, Audit, API keys, Integrations, Plan & usage), In the web cockpit links for pages that live only in the browser (Governance, Insights, Services, Hosting, Import pipelines, Trust tools), and Help. Live rollouts moved to Deployments → Runs → Live rollouts ; Settings →",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "3e1cc8116e4be6dbc6cfc4a9605b744824fe7c6a49c2b91c374018a78d71ec74"
+   "sourceSha256": "bcf3a79c85955834157566da845bbd838c2343757d5165928af055f40adbc554"
   },
   {
    "href": "/docs/whats-new#2026-12-05-later",
    "title": "Settings, repositories, the Agent and pipelines",
    "text": "Settings now opens over the page you were on instead of replacing it. Search and every section sit in a left column; the X, Escape or a click outside takes you straight back. API keys list active keys first, with how many of the 20 allowed are in use, a permission count, last use and an expiry that turns amber inside a week; New key offers presets for a coding agent, a CI pipeline or a SIEM export, and Revoke asks once before ending a key. Owners and admins can Resend a pending invitation from Settings → Permissions, which sends a fresh 7-day link for the same role. Integrations is split into Apps & chat, Release signals and Cloud accounts. If V19 can't reach the service to check a connection, each card says Couldn't check with one Try again , rather than a false \"Not connected\". Full guide: Find your way around the desktop Settings window . Each GitHub repository now shows its latest workflow run and total run count, open pull requests and default-branch protection, read live through your workspace's V19 GitHub App with a token for that one repository. Results are reused for up to a minute. When GitHub can't provide something, for example because the app can't see the repository, the cell says Unavailable and a note above the table explains why and how to fix it. It never shows 0 or \"none\" for something it couldn't read. Inspect opens the details for one repository. Web sources, the evidence the Agent used and the latest AI usage receipt now sit in a Details panel beside the",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "3e1cc8116e4be6dbc6cfc4a9605b744824fe7c6a49c2b91c374018a78d71ec74"
+   "sourceSha256": "bcf3a79c85955834157566da845bbd838c2343757d5165928af055f40adbc554"
   },
   {
    "href": "/docs/whats-new#2026-12-05",
    "title": "Daily work in the desktop app",
    "text": "Changes seen in your cloud audit logs that no V19 deploy explains now appear next to your tickets, with the 30-day counts: unexplained, seen in audit logs, refused at a gate and halted by a health check. Write what you found, for example the approved hotfix, and choose Mark reviewed . The review is recorded in the audit log; the change still counts as unexplained, because a review is not a deploy. Watched accounts warns when an account has sent nothing recently, since a silent watch looks just like a safe account. Set-up and the rules for what counts as explained: Find production changes made outside V19 . Type any words in any order, such as \"payments failure\". Places you opened from the menu before show first under Recent (kept on this device, at most five). Recent runs lists the newest deployment runs with their result and age; choosing one opens that exact run. If runs can't be read, the menu says so and every destination still works. Home shows the first deploy that had a commit, with Download evidence pack : the same release evidence pack as the cockpit, covering who asked and who approved, checks and artifact digests, the change ticket and audit events, the audit seal and an offline verifier. Every AI provider call V19 made for the workspace: engine, model, result, time taken and tokens in and out, with success rate and p50/p95 latency per engine. Filter by engine to find the one that timed out. The cockpit shows the same log. Check for updates asks right away instead ",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "3e1cc8116e4be6dbc6cfc4a9605b744824fe7c6a49c2b91c374018a78d71ec74"
+   "sourceSha256": "bcf3a79c85955834157566da845bbd838c2343757d5165928af055f40adbc554"
   },
   {
    "href": "/docs/whats-new#2026-12-05-access",
    "title": "Access, audit and evidence",
    "text": "Ask for a higher role for 15 to 240 minutes with a reason and, if the policy says so, a ticket. Another owner or admin approves it (only an owner can approve admin access) and it ends on its own. Break-glass starts access at once for up to 60 minutes during an incident, without an approver, and is flagged for review afterwards. Full rules: Just-in-time privileged access . Keep everything (the default) or 1 to 10 years. Shortening waits 7 days so one compromised owner can't remove history the same day. Removals go in whole sealed windows, are signed, and never touch anything under an active legal hold. Details: Retention and legal holds . Pick DORA, SOX, SOC 2, PCI DSS, ISO 27001, HIPAA or HITRUST and monthly, quarterly or yearly. One hour into each new period V19 builds the pack for the one that ended, signs its digest, keeps a copy and can write it to your own S3, Azure Blob or Google Cloud Storage bucket. Details: Deliver evidence packs on a schedule . V19's SCIM 2.0 service now accepts the request shapes Okta and Entra ID document sending, including Entra's URN paths, path-less replaces and lowercase operation keys, which were refused before. Set-up: Set up company sign-in .",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "3e1cc8116e4be6dbc6cfc4a9605b744824fe7c6a49c2b91c374018a78d71ec74"
+   "sourceSha256": "bcf3a79c85955834157566da845bbd838c2343757d5165928af055f40adbc554"
   },
   {
    "href": "/docs/whats-new#2026-12-05-trust",
    "title": "Trust Center and status page",
    "text": "Enter the date of your last vendor review to see every security update, subprocessor change and document revision since, with a CSV for your file. See the Trust Center guide . Paste your questionnaire to match each question to a published answer, download every document in one ZIP with a SHA-256 manifest, or import the whole Trust Center as JSON at /trust/profile.json . Nothing new is claimed: no certifications, and self-assessments are marked as not audited. See the Trust Center guide . Change who approved a deploy, delete an event, or rewrite a seal, and see which hourly seal stops verifying. Try it on the Security page . Subscribe with double opt-in, choose which components you hear about, and get maintenance notices before, at the start and at the end of each window. Workspaces can route the same events to their own endpoints with status.incident_updated and status.maintenance_updated . See Status page notifications .",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "3e1cc8116e4be6dbc6cfc4a9605b744824fe7c6a49c2b91c374018a78d71ec74"
+   "sourceSha256": "bcf3a79c85955834157566da845bbd838c2343757d5165928af055f40adbc554"
   },
   {
    "href": "/docs/whats-new#2026-12-05-delivery",
    "title": "Delivery, APIs and AI",
    "text": "The Pipeline speed card shows how long your GitHub Actions runs wait for a runner compared with how long they run. Turn on Cancel replaced runs automatically per repository and V19 cancels older queued or running runs of the same workflow, branch and event when a newer one starts. Schedules and manual runs never count, and a default-branch run already in progress is never cancelled. Setup that only the desktop app could do now also works in the browser, through the same server checks. Production rules still need a merged pull request, passing tests and promotion from an earlier environment. Release signals connect any of 26 read-only monitoring, incident, error, flag, GitOps and CI tools; secrets are never shown again after saving. Pull AI usage per call (provider, model, tokens, settled cost) or the month's totals by day and model into your cost tools, as JSON or CSV. See Usage and billing . The Agent can research the web and shows its sources beside the answer. The mic falls back to recording a clip and transcribing it through the AI Gateway when the system speech service isn't available; the text lands in the message box for you to review and nothing is sent on its own. Each clip is one governed AI call under your workspace's AI policy and is never stored. See Product surfaces . Deploy a folder from the command line with vxl host deploy . --app web (secrets files and build caches are left out), add Postgres 17 or Redis 7 on the server's private network with one click, and ",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "3e1cc8116e4be6dbc6cfc4a9605b744824fe7c6a49c2b91c374018a78d71ec74"
+   "sourceSha256": "bcf3a79c85955834157566da845bbd838c2343757d5165928af055f40adbc554"
   },
   {
    "href": "/docs/workspaces#choose",

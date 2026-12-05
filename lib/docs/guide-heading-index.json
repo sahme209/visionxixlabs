@@ -17,11 +17,12 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "3e1cc8116e4be6dbc6cfc4a9605b744824fe7c6a49c2b91c374018a78d71ec74",
+      "sourceSha256": "bcf3a79c85955834157566da845bbd838c2343757d5165928af055f40adbc554",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
         "About the pictures",
+        "Several agents at once, deploy gating in other CI/CD tools and an honest way out",
         "Run the plan, recurring access reviews and honest pipeline numbers",
         "Plans that run, change requests in Tickets, App control and cleaner screens",
         "Settings, repositories, the Agent and pipelines",
@@ -379,7 +380,7 @@
     {
       "href": "/docs/agent-gateway",
       "source": "app/docs/agent-gateway/page.tsx",
-      "sourceSha256": "6aa034dd981d65356c76f9b2a20eb94644ed764922443dce972246f3ac77f759",
+      "sourceSha256": "04d85900a48baa406a8d71551984bb8541c103ba372a6a210c1acd33c1a2d0d5",
       "fields": [
         "Govern any AI agent.",
         "Agents ask V19 before a consequential action. A person approves the exact change, and the outcome is recorded.",
@@ -396,7 +397,9 @@
         "What this does and doesn&apos;t do",
         "Key check on your computer",
         "Guard Claude Code, Cursor and GitHub Copilot",
-        "When V19 can&apos;t be reached"
+        "When V19 can&apos;t be reached",
+        "Deployments in other CI/CD tools",
+        "Harness and Octopus Deploy"
       ]
     },
     {
@@ -586,7 +589,7 @@
     {
       "href": "/docs/governance-approvals",
       "source": "app/docs/governance-approvals/page.tsx",
-      "sourceSha256": "a023623d3aae9cbe493c45806e2f7db13f35fd7683f2fd13d37215b036eb8ce3",
+      "sourceSha256": "35ee7fc40b7763ca364b3bf5b3a4c0a267ee0c995299581240652a6733269899",
       "fields": [
         "Decide pending Agent actions.",
         "Control → Governance lists Agent actions waiting for a decision, your workspace's roles and each environment's approval policy.",
