@@ -28,6 +28,8 @@ import { readWorkspaceNames } from "@/lib/workspace/workspaceNames";
 import { sessionEndedByPolicy } from "@/lib/auth/sessionPolicy";
 import { sessionNeedsCompanySignIn } from "@/lib/identity/companySignInSession";
 import { readElevatedRole } from "@/lib/iam/privilegedAccessService";
+import { headers } from "next/headers";
+import { clientIp } from "@/lib/http/clientIp";
 
 export interface CurrentContext {
   isAuthenticated: boolean;
@@ -47,6 +49,8 @@ export interface CurrentContext {
   companySignInRequired?: boolean;
   /** How this browser session was signed in ("sso-ticket" for company sign-in), when known. */
   signInMethod?: string;
+  /** The selected workspace only allows its network allow list, and this request came from elsewhere. */
+  networkBlocked?: { workspaceId: string; ip: string | null };
 }
 
 /**
@@ -80,6 +84,18 @@ export async function currentContext(): Promise<CurrentContext> {
   // A workspace that requires company sign-in refuses a session that didn't come through its identity provider.
   if (roles.length && await sessionNeedsCompanySignIn(session, { organizationId: String(orgId), email: userEmail, role: roles[0] })) {
     return { isAuthenticated: false, roles: [], companySignInRequired: true };
+  }
+  // Workspace IP allow list: from outside it, the person keeps their sign-in but gets no workspace access.
+  if (roles.length) {
+    const ip = await Promise.resolve().then(async () => clientIp({ headers: await headers() })).catch(() => null);
+    const allowed = await import("@/lib/security/networkPolicyServer").then(({ networkPolicy }) => networkPolicy.check(String(orgId), String(sessionUserId ?? userId), ip, "browser")).catch(() => true);
+    if (!allowed) return {
+      isAuthenticated: true, userId,
+      ...(sessionUserId ? { sessionUserId: id.user(sessionUserId) } : {}),
+      email: userEmail, displayName: session.user.name ?? userEmail,
+      workspaceLabel: "Not available from this network", roles: [],
+      networkBlocked: { workspaceId: String(orgId), ip },
+    };
   }
   // A preference is never tenant authority. Withhold the selected scope when
   // membership was revoked/pending/unverifiable, including read-only routes.
