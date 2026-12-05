@@ -72,7 +72,10 @@ export function buildRegulatorPack(input: {
   const unexplained = observed.filter((o) => !o.explained);
   // AI-agent actions on production are changes too: recorded, and authorized by a person or by policy.
   const agents = [...(input.agentRequests ?? [])].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
-  const agentActed = agents.filter((a) => a.outcome !== null || a.status === "approved");
+  // Releases let through while V19 was unreachable (outage fallback) acted too: they are emergency changes,
+  // authorized and reviewed only once an owner or admin reviewed them afterwards.
+  const outageEmergencies = agents.filter((a) => a.policyDecision === "outage_fallback");
+  const agentActed = agents.filter((a) => a.outcome !== null || a.status === "approved" || a.policyDecision === "outage_fallback");
   const agentUnauthorized = agentActed.filter((a) => a.policyDecision !== "allow" && !a.decidedBy).map((a) => `agent:${a.id}`);
   const agentUnreviewed = agentActed.filter((a) => !a.decidedBy).map((a) => `agent:${a.id}`);
   // A production governed change is reviewed when someone other than its requester approved it.
@@ -87,10 +90,11 @@ export function buildRegulatorPack(input: {
   ];
   const untested = prodDeploys.filter((r) => r.checks === "failed" || r.checks === "missing").map((r) => `deployment:${r.id}`);
   const unreviewed = prodDeploys.filter((r) => has(r, "no_review_evidence") && !input.approvedExecutionIds.has(r.id)).map((r) => `deployment:${r.id}`);
-  const emergencies = [...prodDeploys.filter((r) => r.emergencyBypass), ...prodGoverned.filter((g) => g.emergency)];
+  const emergencies = [...prodDeploys.filter((r) => r.emergencyBypass), ...prodGoverned.filter((g) => g.emergency), ...outageEmergencies];
   const undocumentedEmergencies = [
     ...prodDeploys.filter((r) => r.emergencyBypass && !r.bypassApprovedBy).map((r) => `deployment:${r.id}`),
     ...prodGoverned.filter((g) => g.emergency && !g.approved).map((g) => `change:${g.id}`),
+    ...outageEmergencies.filter((a) => a.status !== "emergency_reviewed" || !a.decidedBy).map((a) => `agent:${a.id}`),
   ];
   const failedDeploys = prodDeploys.filter((r) => has(r, "deployment_failed"));
   const noWayBack = [

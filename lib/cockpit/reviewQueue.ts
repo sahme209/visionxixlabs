@@ -12,7 +12,8 @@ export async function readReviewQueue(organizationId: string, now = new Date()):
   const [deployApprovals, agentActions, gatewayRequests, policyChanges] = await Promise.all([
     count(() => prisma.deployApprovalRequest.count({ where: { organizationId, status: "pending", expiresAt: { gt: now } } })),
     count(() => prisma.agentActionProposal.count({ where: { organizationId, status: "proposed" } })),
-    count(() => prisma.agentGatewayRequest.count({ where: { organizationId, status: "pending" } })),
+    // Emergency changes made while V19 was unreachable wait here for their after-the-fact review too.
+    count(() => prisma.agentGatewayRequest.count({ where: { organizationId, status: { in: ["pending", "emergency_unreviewed"] } } })),
     count(() => prisma.policyChangeRequest.count({ where: { organizationId, status: "pending" } })),
   ]);
   return { deployApprovals, agentActions, gatewayRequests, policyChanges };

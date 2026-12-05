@@ -1,12 +1,12 @@
 {
   "format": "axiom.public-guide-headings/1",
   "scope": "Literal summaries and headings only; no body, private knowledge or answers",
-  "navigationSha256": "35add0b90973f9ea24867a597da8268428c5fb0215a24f03999ebbcf52949d97",
+  "navigationSha256": "2eea676e0ef88cdd5a1a3f3a7a955f484983d6eb0a1a3ded1e2ea25eb6c69994",
   "guides": [
     {
       "href": "/docs",
       "source": "app/docs/page.tsx",
-      "sourceSha256": "02ee19d97c908f510032d9d0d7b8a283d5e6b3ff24c8f224785d64d638114ceb",
+      "sourceSha256": "4a779a8faa36977e9d8a774901013722658ab0ea7b43b07975fc57d38d52a9fb",
       "fields": [
         "Find your next step.",
         "Set up, follow a task, check a control or investigate an outcome. Pick the guide for the work in front of you.",
@@ -650,7 +650,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "4e6536f72a91dc065759764d7962ad56af456345a5bb0c0dd8ea799ab50c61d7",
+      "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -671,6 +671,22 @@
         "Retention and legal holds",
         "What retention removes",
         "Deliver evidence packs on a schedule"
+      ]
+    },
+    {
+      "href": "/docs/break-glass",
+      "source": "app/docs/break-glass/page.tsx",
+      "sourceSha256": "bc3e72ebeddec8d2d5272cf18514569534d4149c3e1c3e3bb75eec221c5299a3",
+      "fields": [
+        "Ship safely when V19 is down.",
+        "What protected releases do when V19 can't answer, the owner-set fallback rule, the one-page break-glass steps, and how every release made that way stays on the record.",
+        "By default, nothing ships without V19",
+        "Optional: the owner-set fallback rule",
+        "What counts as V19 being down",
+        "Break-glass steps",
+        "Removing V19's protection is flagged",
+        "What the regulator pack shows",
+        "What this is not"
       ]
     },
     {

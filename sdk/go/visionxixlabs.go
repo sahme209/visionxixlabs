@@ -1376,7 +1376,7 @@ func (c *Client) RecordChangeOutcome(ctx context.Context, id, outcome string, si
 
 // ObservedChangesInput delivers native audit-log records for bypass detection.
 type ObservedChangesInput struct {
-	Provider string `json:"provider"` // aws_cloudtrail, azure_activity, gcp_audit, kubernetes_audit, launchdarkly_audit, cloudflare_audit
+	Provider string `json:"provider"` // aws_cloudtrail, azure_activity, gcp_audit, kubernetes_audit, launchdarkly_audit, cloudflare_audit, github_audit
 	Records  []any  `json:"records"`
 	Cluster  string `json:"cluster,omitempty"` // kubernetes_audit only
 }
@@ -1553,6 +1553,24 @@ func (c *Client) RecordAgentOutcome(ctx context.Context, id, outcome, detail str
 	}
 	var out AgentRequestResponse
 	if err := c.do(ctx, "POST", "/api/v1/governance/requests/"+url.PathEscape(id)+"/outcome", body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// EmergencyChangeResponse — the emergency change V19 recorded, and any misuse flags.
+type EmergencyChangeResponse struct {
+	OK        bool     `json:"ok"`
+	ID        string   `json:"id"`
+	Duplicate bool     `json:"duplicate"`
+	Flags     []string `json:"flags"`
+}
+
+// ReportEmergencyChange — POST /api/v1/governance/emergency-changes. Reports a release let through under the
+// outage fallback rule while V19 could not be reached (the record scripts/v19-gate/gate.sh writes). Scope: governance:request.
+func (c *Client) ReportEmergencyChange(ctx context.Context, report map[string]any) (*EmergencyChangeResponse, error) {
+	var out EmergencyChangeResponse
+	if err := c.do(ctx, "POST", "/api/v1/governance/emergency-changes", report, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

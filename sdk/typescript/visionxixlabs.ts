@@ -248,7 +248,7 @@ export interface ChangeHealthSignals {
 export type ChangeOutcomeResponse = { ok: true; data: { id: string; status: string; verification?: { verdict: string; reasons: string[] } } };
 
 export interface ObservedChangesInput {
-  provider: "aws_cloudtrail" | "azure_activity" | "gcp_audit" | "kubernetes_audit" | "launchdarkly_audit" | "cloudflare_audit";
+  provider: "aws_cloudtrail" | "azure_activity" | "gcp_audit" | "kubernetes_audit" | "launchdarkly_audit" | "cloudflare_audit" | "github_audit";
   /** Native audit-log records, up to 500. */
   records: unknown[];
   /** Kubernetes only: the cluster name used in the environment's `cloud:k8s-<cluster>` tag. */
@@ -823,6 +823,15 @@ export class VisionXIXLabs {
   /** POST /api/v1/governance/requests/{id}/outcome — report what happened. Scope: governance:request. */
   recordAgentOutcome(id: string, outcome: "succeeded" | "failed" | "abandoned", detail?: string): Promise<AgentRequestResponse> {
     return this.post<AgentRequestResponse>(`/api/v1/governance/requests/${encodeURIComponent(id)}/outcome`, { outcome, ...(detail ? { detail } : {}) });
+  }
+
+  /**
+   * POST /api/v1/governance/emergency-changes — report a release your gate let through under the workspace's
+   * outage fallback rule while V19 could not be reached (the record `scripts/v19-gate/gate.sh` writes). V19
+   * checks the signed rule and records an emergency change for an owner or admin to review. Scope: governance:request.
+   */
+  reportEmergencyChange(report: { rule: string; repository: string; environment: "development" | "staging" | "production"; job: string; commit: string; ref?: string; actor?: string; runUrl: string; requestId?: string | null; unreachableSince: string; allowedAt: string; lastError?: string; outcome?: "succeeded" | "failed" | "abandoned" | null; detail?: string | null }): Promise<{ ok: true; id: string; duplicate: boolean; flags: string[] }> {
+    return this.post<{ ok: true; id: string; duplicate: boolean; flags: string[] }>("/api/v1/governance/emergency-changes", report);
   }
 
   /**

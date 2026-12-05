@@ -113,6 +113,7 @@ export const DOC_SECTIONS: DocSection[] = [
     items: [
       { href: "/docs/troubleshooting", label: "Troubleshooting", icon: WrenchScrewdriverIcon },
       { href: "/docs/audit-logs", label: "Audit evidence", icon: BookOpenIcon },
+      { href: "/docs/break-glass", label: "Break-glass runbook", icon: WrenchScrewdriverIcon },
       { href: "/docs/status-notifications", label: "Status page notifications", icon: BookOpenIcon },
       { href: "/docs/faq", label: "FAQ", icon: QuestionMarkCircleIcon },
       { href: "/docs/glossary", label: "Glossary", icon: BookOpenIcon },

@@ -6,6 +6,11 @@ vi.mock("@/lib/auth/currentContext", () => ({ currentContext: async () => ({ isA
 vi.mock("@/lib/agentGateway/gatewayService", () => ({ listGatewayRequests: m.requests, listAgentScorecards: async () => [] }));
 vi.mock("@/components/portal/ModuleIntro", () => ({ ModuleIntro: () => null }));
 vi.mock("@/components/agentGateway/AgentGatewayDecision", () => ({ AgentGatewayDecision: () => null }));
+vi.mock("@/lib/governance/outageFallbackService", () => ({ listFallbackRules: async () => ({ ok: true, rules: [], trustedKey: null, awaitingReview: 1 }) }));
+vi.mock("@/components/governance/OutageFallbackPanel", async () => {
+  const { createElement } = await import("react");
+  return { OutageFallbackPanel: (p: { awaitingReview: number }) => createElement("p", null, `Fallback panel, ${p.awaitingReview} to review`), EmergencyChangeReview: () => createElement("button", { type: "button" }, "Mark reviewed") };
+});
 vi.mock("@/lib/externalGates/externalGateService", () => ({ listExternalGates: m.gates, listGateConnections: async () => [{ id: "c1", provider: "gitlab", baseUrl: "https://gitlab.com", accountName: "v19-approver" }, { id: "c2", provider: "octopus", baseUrl: "https://octo.acme.example", accountName: "v19-service" }] }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn(), useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/db", () => ({ prisma: { apiKey: { findMany: m.keys }, environment: { findMany: m.envs }, user: { findMany: m.users } } }));
@@ -41,6 +46,14 @@ it("shows the review lane and when a second approver is needed", async () => {
   render(await Page());
   expect(screen.getByText("Two approvers")).toBeTruthy();
   expect(screen.getByText(/a different admin must approve too/)).toBeTruthy();
+});
+
+it("shows the outage fallback and asks for a review of each emergency change", async () => {
+  m.requests.mockResolvedValueOnce([{ id: "e1", agentName: "deploy-api", actionKind: "deploy", environment: "production", target: "acme/api@abc", summary: "Emergency change under the outage fallback rule", status: "emergency_unreviewed", riskLevel: "high", policyDecision: "outage_fallback", decidedByUserId: null, passport: null }]);
+  render(await Page());
+  expect(screen.getByText("Fallback panel, 1 to review")).toBeTruthy();
+  expect(screen.getByText("emergency, needs review")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Mark reviewed" })).toBeTruthy();
 });
 
 it("shows Azure DevOps and GitLab deployments waiting on V19 and how to set them up", async () => {

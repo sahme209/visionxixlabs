@@ -14,6 +14,7 @@ const DOC_PAGES = [
   "aws-setup",
   "azure-setup",
   "batch-providers",
+  "break-glass",
   "desktop-install",
   "enterprise-deployment",
   "execution-plans",
