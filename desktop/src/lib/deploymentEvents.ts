@@ -12,3 +12,22 @@ export type DeploySection = "deploy" | "approvals" | "rings";
 export function openDeploySection(section: DeploySection) {
   try { window.dispatchEvent(new CustomEvent<DeploySection>(DEPLOY_SECTION_EVENT, { detail: section })); } catch { /* best-effort */ }
 }
+
+/**
+ * Fired on window when a scheduled change request's window is open and someone chooses Deploy in
+ * window: Deploy opens with the request's environment selected and the request linked. Nothing is
+ * dispatched; the person still checks readiness and dispatches.
+ */
+export const DEPLOY_CHANGE_EVENT = "v19:deploy-change";
+export interface DeployChangeTarget { requestId: string; requestTitle: string; environment: string | null }
+
+export function openDeployForChange(target: DeployChangeTarget) {
+  try { window.dispatchEvent(new CustomEvent<DeployChangeTarget>(DEPLOY_CHANGE_EVENT, { detail: target })); } catch { /* best-effort */ }
+}
+
+/** Matches a change request's target environment (as typed on the request) to a listed environment. */
+export function matchEnvironment<T extends { id: string; slug: string; name: string }>(environments: readonly T[], wanted: string | null): T | undefined {
+  const key = wanted?.trim().toLowerCase();
+  if (!key) return undefined;
+  return environments.find((e) => e.id === wanted) ?? environments.find((e) => e.slug.toLowerCase() === key || e.name.toLowerCase() === key);
+}
