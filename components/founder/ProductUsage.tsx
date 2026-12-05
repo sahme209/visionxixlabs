@@ -20,7 +20,7 @@ export function ProductUsageView({ data }: { data: { usage: ProductUsage; capped
         <p className="mt-1 max-w-3xl text-sm text-zinc-400">How much customers actually use V19 across every workspace: governed deployments and V19 Hosting, the last 30 days against the 30 before. Read-only.</p>
       </div>
       {data === null ? (
-        <p role="status" className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-5 text-sm text-amber-100">Usage records could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
+        <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-sm text-zinc-100">Usage records could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
       ) : <Body u={data.usage} capped={data.capped} />}
     </div>
   );
@@ -30,7 +30,7 @@ function Body({ u, capped }: { u: ProductUsage; capped: boolean }) {
   const max = Math.max(1, ...u.daily.map((d) => d.count));
   return (
     <>
-      {capped && <p role="note" className="rounded-xl border border-amber-300/20 bg-amber-300/5 px-4 py-2 text-sm text-amber-100">Only the first 50,000 records of a kind were read, so some counts may be low.</p>}
+      {capped && <p role="note" className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-sm text-zinc-100">Only the first 50,000 records of a kind were read, so some counts may be low.</p>}
       <section aria-labelledby="usage-deploy-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
         <h2 id="usage-deploy-heading" className="text-base font-medium text-zinc-50">Governed deployments</h2>
         <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -116,5 +116,5 @@ function Periods({ last, prev }: { last: PeriodStats; prev: PeriodStats }) {
 }
 
 function Stat({ label, value, note, warn }: { label: string; value: string; note: string; warn?: boolean }) {
-  return <div><dt className="text-xs text-zinc-500">{label}</dt><dd className={`mt-0.5 text-2xl font-semibold tabular-nums ${warn ? "text-amber-100" : ""}`}>{value}</dd><dd className="text-[11px] text-zinc-500">{note}</dd></div>;
+  return <div><dt className="text-xs text-zinc-500">{label}</dt><dd className={`mt-0.5 text-2xl font-semibold tabular-nums ${warn ? "text-zinc-100" : ""}`}>{value}</dd><dd className="text-[11px] text-zinc-500">{note}</dd></div>;
 }

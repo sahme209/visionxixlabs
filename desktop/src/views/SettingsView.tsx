@@ -405,28 +405,13 @@ export function SettingsView({ identity, initialSection, onClose, onOpenDeployme
           {active === "appearance" && <AppearanceSection {...preferenceControls} />}
           {active === "plan" && (desktopUsage ? <PlanSection identity={identity} read={desktopUsage} /> : <StandalonePlanSection identity={identity} />)}
           {active === "agents" && <AgentsSection {...preferenceControls} />}
-          {active === "models" && <ModelsSection />}
+          {active === "models" && <ModelsSection canAdminister={identity.kind === "api_key" || !identity.role || identity.role === "owner" || identity.role === "admin"} />}
           {active === "ai-calls" && <AiCallLogView embedded />}
           {active === "permissions" && <PermissionsSection identity={identity} />}
             {active === "git" && <GitSection />}
           {active === "environments" && <EnvironmentsSection identity={identity} onOpenDeployments={onOpenDeployments} />}
           {active === "identity" && <IdentityPages identity={identity} />}
-          {active === "audit" && <section aria-label="Audit" className="space-y-5">
-            <SectionHeading title="Audit" detail="Every deploy, approval, rollback and settings change is recorded. Review it in the browser, export it for an auditor, download a signed evidence pack per release, schedule regulator packs, stream it to your SIEM, set how long it is kept, or place a legal hold." />
-            <div className="flex flex-wrap items-start gap-3">
-              <button type="button" className="btn-secondary" aria-describedby="settings-audit-scope" onClick={() => void openAuditLog()}>
-                <FileText size={15} strokeWidth={1.75} aria-hidden="true" />View audit log
-              </button>
-              <AuditLogExport canExport={identity.role === "owner" || identity.role === "admin" || identity.role === "security_reviewer" || identity.role === "read_only"} />
-            </div>
-            <span id="settings-audit-scope" className="sr-only">Opens Audit &amp; Security for the workspace selected in your browser. Access requires a workspace owner, administrator, security reviewer or read-only member.</span>
-            {auditLogOpenFailed && <div className="studio-settings-audit-error" role="alert">The audit log could not be opened. Try again.</div>}
-            <AuditIntegrityPanel />
-            <AuditRetentionPanel role={identity.role} />
-            <EvidencePackForm />
-            <EvidenceSchedulesPanel canManage={identity.role === "owner" || identity.role === "admin"} />
-            <AuditStreamsPanel canManage={identity.role === "owner" || identity.role === "admin"} />
-          </section>}
+          {active === "audit" && <AuditSection identity={identity} onOpenAuditLog={() => void openAuditLog()} openFailed={auditLogOpenFailed} />}
           {active === "access" && <section aria-label="Privileged access" className="space-y-5">
             <SectionHeading title="Privileged access" detail="Ask for a higher role for a limited time with a reason; another owner or admin approves it and it ends on its own. Owners and admins also review break-glass use and run access reviews. Same rules as the cockpit; API keys never get an elevation." />
             <PrivilegedAccessPanel />
@@ -1063,6 +1048,45 @@ const ROLE_SUMMARIES: Record<WorkspaceMember["role"], string> = {
   read_only: "Read workspace and repository context and the audit log; no changes or execution.",
 };
 
+type AuditPage = "log" | "evidence" | "retention" | "streams";
+const auditPages: ReadonlyArray<{ id: AuditPage; label: string; hint: string }> = [
+  { id: "log", label: "Log and export", hint: "Open the audit log, export it and check that it hasn't been changed" },
+  { id: "evidence", label: "Evidence packs", hint: "Signed evidence per release, and scheduled packs for regulators" },
+  { id: "retention", label: "Retention and holds", hint: "How long records are kept, and legal holds" },
+  { id: "streams", label: "SIEM streams", hint: "Send audit events to your security tools" },
+];
+
+/** Settings → Audit: one job per page instead of one long scroll through six panels. */
+function AuditSection({ identity, onOpenAuditLog, openFailed }: { identity: VerifiedDesktopIdentity; onOpenAuditLog: () => void; openFailed: boolean }) {
+  const [page, setPage] = useState<AuditPage>("log");
+  const manager = identity.role === "owner" || identity.role === "admin";
+  return <section aria-label="Audit" className="space-y-5">
+    <SectionHeading title="Audit" detail="Every deploy, approval, rollback and settings change is recorded. Review and export it, download signed evidence for a release, keep it as long as you need, and stream it to your SIEM." />
+    <PageTabs idPrefix="settings-audit" label="Audit pages" tabs={auditPages} current={page} onChange={setPage} className="studio-settings-page-tabs" />
+    <PageTabPanel tabsPrefix="settings-audit" id="log" current={page} className="studio-settings-section-panel space-y-5">
+      <div className="flex flex-wrap items-start gap-3">
+        <button type="button" className="btn-secondary" aria-describedby="settings-audit-scope" onClick={onOpenAuditLog}>
+          <FileText size={15} strokeWidth={1.75} aria-hidden="true" />View audit log
+        </button>
+        <AuditLogExport canExport={manager || identity.role === "security_reviewer" || identity.role === "read_only"} />
+      </div>
+      <span id="settings-audit-scope" className="sr-only">Opens Audit &amp; Security for the workspace selected in your browser. Access requires a workspace owner, administrator, security reviewer or read-only member.</span>
+      {openFailed && <div role="alert"><ActionRow title="Couldn't open the audit log" detail="Your browser didn't open. Nothing changed." action={<button type="button" className="btn-secondary" onClick={onOpenAuditLog}>Try again</button>} /></div>}
+      <AuditIntegrityPanel />
+    </PageTabPanel>
+    <PageTabPanel tabsPrefix="settings-audit" id="evidence" current={page} className="studio-settings-section-panel space-y-5">
+      <EvidencePackForm />
+      <EvidenceSchedulesPanel canManage={manager} />
+    </PageTabPanel>
+    <PageTabPanel tabsPrefix="settings-audit" id="retention" current={page} className="studio-settings-section-panel">
+      <AuditRetentionPanel role={identity.role} />
+    </PageTabPanel>
+    <PageTabPanel tabsPrefix="settings-audit" id="streams" current={page} className="studio-settings-section-panel">
+      <AuditStreamsPanel canManage={manager} />
+    </PageTabPanel>
+  </section>;
+}
+
 type PermissionPage = "people" | "roles";
 const permissionPages: ReadonlyArray<{ id: PermissionPage; label: string }> = [
   { id: "people", label: "People" },
@@ -1339,7 +1363,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   xai: "xAI",
 };
 
-function ModelsSection() {
+function ModelsSection({ canAdminister = true }: { canAdminister?: boolean }) {
   const [installationMode, setInstallationMode] = useState<string | undefined>(undefined);
   const [providers, setProviders] = useState<ProviderModels[] | null>(null);
   const [policy, setPolicy] = useState<ModelPolicy | null>(null);
@@ -1348,6 +1372,8 @@ function ModelsSection() {
   const [catalogPage, setCatalogPage] = useState(0);
   const [savingModel, setSavingModel] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** "load": the catalog couldn't be read (nothing to show). "save": a change didn't go through (the list stays). */
+  const [errorKind, setErrorKind] = useState<"load" | "save">("load");
   const [attempt, setAttempt] = useState(0);
   const policyContext = useRef<typeof desktopClient.config | null>(null);
 
@@ -1356,6 +1382,7 @@ function ModelsSection() {
     policyContext.current = null;
     setSavingModel(null);
     setLoadError(null);
+    setErrorKind("load");
     setProviders(null);
     setPolicy(null);
     setInstallationMode(undefined);
@@ -1379,12 +1406,12 @@ function ModelsSection() {
           setLoadError(
             result.error === "desktop_session_required"
               ? "Your sign-in needs to refresh. Try signing out and back in."
-              : "Could not load provider availability. Try again later.",
+              : "The service didn't answer. Your model settings are unchanged.",
           );
         }
       })
       .catch(() => {
-        if (!cancelled && context === desktopClient.config) setLoadError("Could not load provider availability. Try again later.");
+        if (!cancelled && context === desktopClient.config) setLoadError("The service didn't answer. Your model settings are unchanged.");
       });
     return () => { cancelled = true; policyContext.current = null; };
   }, [attempt]);
@@ -1406,6 +1433,8 @@ function ModelsSection() {
   const catalogOffset = safeCatalogPage * 50;
   const gatewayCatalog = providers?.find(provider => provider.provider === "vercel_gateway")?.models.map(model => model.id) ?? [];
   const gatewayApprovals = policy?.gatewaySelection?.approvedModelIds ?? (policy?.enabled && policy.allowedProviders.includes("vercel_gateway") && policy.modelSelections.vercel_gateway ? [policy.modelSelections.vercel_gateway] : []);
+  const catalogCount = (providers ?? []).reduce((total, provider) => total + provider.models.length, 0);
+  const approvedCount = policy ? (providers ?? []).reduce((total, provider) => total + provider.models.filter(model => isModelApproved(policy, provider.provider, model.id)).length, 0) : 0;
   const unavailableApprovalCount = gatewayApprovals.filter(id => isConcreteGatewayModelId(id) && !gatewayCatalog.includes(id)).length;
   async function removeUnavailable() {
     if (!policy || savingModel || providers === null || loadError !== null) return;
@@ -1416,7 +1445,7 @@ function ModelsSection() {
   async function toggleModel(provider: string, modelId: string) {
     if (!policy || savingModel) return;
     const nextPolicy = toggleApprovedModel(policy, provider, modelId);
-    if (!nextPolicy) { setLoadError("Approve up to 32 concrete Gateway models. Your previous policy is unchanged."); return; }
+    if (!nextPolicy) { setErrorKind("save"); setLoadError("Approve up to 32 concrete Gateway models. Your previous policy is unchanged."); return; }
     await saveModelPolicy(nextPolicy, `${provider}:${modelId}`);
   }
   async function makeDefault(modelId: string) {
@@ -1426,7 +1455,7 @@ function ModelsSection() {
   }
   async function saveModelPolicy(nextPolicy: ModelPolicy, key: string) {
     const context = policyContext.current;
-    const clearStalePolicy = () => { policyContext.current = null; setPolicy(null); setProviders([]); setSavingModel(null); setLoadError("Your workspace changed. Reload model settings before saving."); };
+    const clearStalePolicy = () => { policyContext.current = null; setPolicy(null); setProviders([]); setSavingModel(null); setErrorKind("load"); setLoadError("Your workspace changed. Check the models again before changing them."); };
     if (!context || context !== desktopClient.config) { clearStalePolicy(); return; }
     setSavingModel(key);
     setLoadError(null);
@@ -1439,34 +1468,37 @@ function ModelsSection() {
       if (result.ok) {
         const status = normalizeAiProviderStatus({ providers: providers ?? [], policy: result.data.policy });
         if (status) setPolicy(status.policy);
-        else setLoadError("The service returned an unsupported model configuration. Your previous selection is unchanged.");
+        else { setErrorKind("save"); setLoadError("The service returned an unsupported model configuration. Your previous selection is unchanged."); }
       } else {
-        setLoadError(result.error === "workspace_admin_required" ? "Only a workspace administrator can change model availability." : result.error);
+        setErrorKind("save");
+        setLoadError(result.error === "workspace_admin_required" ? "Only a workspace owner or admin can change which models the Agent may use." : plainError(result.error, "The change didn't go through. Your previous selection is unchanged."));
       }
     } catch {
       if (context !== desktopClient.config || policyContext.current !== context) {
         if (policyContext.current === context) clearStalePolicy();
         return;
       }
-      setLoadError("Could not save model availability. Try again later.");
+      setErrorKind("save");
+      setLoadError("The change didn't go through. Your previous selection is unchanged.");
     } finally {
       if (policyContext.current === context) setSavingModel(null);
     }
   }
 
   return <div>
-    <SectionHeading title="Models" detail="Choose which service-configured models the Agent may use. Turning a model on updates the workspace policy immediately." />
+    <SectionHeading title="Models" detail="Choose which models the Agent may use in this workspace. Turning a model on or off takes effect right away for everyone." />
+    {!canAdminister && <p role="note" className="mt-4 rounded-md border border-white/10 px-3 py-2 text-[12px] text-zinc-300">You can see which models are approved. Only workspace owners and admins can turn models on or off or change the default.</p>}
     <div className="mt-6 overflow-hidden rounded-xl border border-white/[0.07] bg-white/2">
       <div className="border-b border-white/6 p-4">
         <label htmlFor="model-search" className="sr-only">Search models</label>
-        <input data-help-id="settings.workspace.model-search" id="model-search" maxLength={200} value={query} onChange={(event) => { setQuery(event.target.value); setCatalogPage(0); }} placeholder="Add or search model" className="w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2.5 text-sm text-zinc-100 outline-hidden placeholder:text-zinc-400 focus:border-white/25" />
-        <div className="mt-3 flex gap-2" role="group" aria-label="Model catalog filters">{[false, true].map(approved => <button data-help-id="settings.workspace.model-filter" key={String(approved)} type="button" aria-pressed={approvedOnly === approved} onClick={() => { setApprovedOnly(approved); setCatalogPage(0); }} className={`rounded-md px-2.5 py-1.5 text-[12px] ${approvedOnly === approved ? "bg-white/10 text-zinc-200" : "text-zinc-500 hover:text-zinc-300"}`}>{approved ? "Approved models" : "All models"}</button>)}</div>
+        <input data-help-id="settings.workspace.model-search" id="model-search" maxLength={200} value={query} onChange={(event) => { setQuery(event.target.value); setCatalogPage(0); }} placeholder="Search models by name or ID" className="w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2.5 text-sm text-zinc-100 outline-hidden placeholder:text-zinc-400 focus:border-white/25" />
+        <div className="mt-3 flex gap-2" role="group" aria-label="Model catalog filters">{[false, true].map(approved => <button data-help-id="settings.workspace.model-filter" key={String(approved)} type="button" aria-pressed={approvedOnly === approved} aria-label={approved ? "Approved models" : "All models"} onClick={() => { setApprovedOnly(approved); setCatalogPage(0); }} className={`rounded-md px-2.5 py-1.5 text-[12px] ${approvedOnly === approved ? "bg-white/10 text-zinc-200" : "text-zinc-500 hover:text-zinc-300"}`}>{approved ? "Approved" : "All models"}{providers !== null && <span className="ml-1.5 tabular-nums text-zinc-500">{approved ? approvedCount : catalogCount}</span>}</button>)}</div>
         <p className="mt-2 text-[12px] text-zinc-400">{installationMode === "offline" ? "The deployment operator manages the local server and token cap. Choose one accepted model; missing or expired verification blocks calls. No cloud fallback." : "Gateway supports up to 32 approved models. Agent chat starts with the workspace default; choose another approved model in the composer. Search a model name or catalog ID, including Grok. Other providers retain one active model."}</p>
       </div>
-      {installationMode === "offline" && policy?.enabled && <div className="flex justify-end border-b border-white/6 px-4 py-3"><button data-help-id="settings.workspace.model-disable-workspace-ai" type="button" disabled={Boolean(savingModel)} onClick={() => void saveModelPolicy({enabled:false,allowedProviders:[],modelSelections:{},fallbackOrder:[]}, "customer_hosted:disable")} className="text-xs text-zinc-300 underline underline-offset-2 disabled:opacity-45">Disable workspace AI</button></div>}
-      {providers !== null && loadError === null && unavailableApprovalCount > 0 && <div className="flex items-center justify-between gap-3 border-b border-white/6 p-4 text-xs text-zinc-400"><p>{unavailableApprovalCount} approved Gateway model{unavailableApprovalCount === 1 ? " is" : "s are"} unavailable in the current catalog.</p><button data-help-id="settings.workspace.model-remove-unavailable" type="button" disabled={Boolean(savingModel)} onClick={() => void removeUnavailable()} className="shrink-0 text-zinc-200 underline disabled:opacity-40">Remove unavailable approvals</button></div>}
-      {providers === null && loadError === null && <p className="p-4 text-sm text-zinc-500">Checking service-configured models…</p>}
-      {loadError !== null && <div role="alert" className="flex items-center justify-between gap-4 p-4 text-sm text-rose-300"><p>{loadError}</p><button data-help-id="settings.workspace.model-retry" type="button" onClick={() => setAttempt((current) => current + 1)} className="shrink-0 text-xs text-zinc-300 underline underline-offset-2">Retry models</button></div>}
+      {canAdminister && installationMode === "offline" && policy?.enabled && <div className="flex justify-end border-b border-white/6 px-4 py-3"><button data-help-id="settings.workspace.model-disable-workspace-ai" type="button" disabled={Boolean(savingModel)} onClick={() => void saveModelPolicy({enabled:false,allowedProviders:[],modelSelections:{},fallbackOrder:[]}, "customer_hosted:disable")} className="text-xs text-zinc-300 underline underline-offset-2 disabled:opacity-45">Disable workspace AI</button></div>}
+      {canAdminister && providers !== null && loadError === null && unavailableApprovalCount > 0 && <div className="flex items-center justify-between gap-3 border-b border-white/6 p-4 text-xs text-zinc-400"><p>{unavailableApprovalCount} approved Gateway model{unavailableApprovalCount === 1 ? " is" : "s are"} unavailable in the current catalog.</p><button data-help-id="settings.workspace.model-remove-unavailable" type="button" disabled={Boolean(savingModel)} onClick={() => void removeUnavailable()} className="shrink-0 text-zinc-200 underline disabled:opacity-40">Remove unavailable approvals</button></div>}
+      {providers === null && loadError === null && <p role="status" className="p-4 text-sm text-zinc-500">Checking which models are available…</p>}
+      {loadError !== null && <div role="alert" className="border-b border-white/6"><ActionRow title={errorKind === "save" ? "That change didn't go through" : "Couldn't check models"} detail={loadError} action={<button data-help-id="settings.workspace.model-retry" type="button" className="btn-secondary shrink-0" onClick={() => setAttempt((current) => current + 1)}>Try again</button>} /></div>}
       {providers !== null && loadError === null && rows.length === 0 && <p className="p-4 text-sm text-zinc-500">{providers.every((provider) => provider.models.length === 0) ? installationMode === "offline" ? "No accepted local models are available. Ask the deployment operator to review verification and the workspace token budget." : "No AI model is available on this service yet." : "No configured model matches this search."}</p>}
       {rows.slice(catalogOffset, catalogOffset + 50).map((model) => {
         const enabled = Boolean(policy && isModelApproved(policy, model.provider, model.id));
@@ -1475,8 +1507,8 @@ function ModelsSection() {
         return <div key={key} className="flex items-center justify-between gap-4 border-b border-white/5.5 px-4 py-3.5 last:border-b-0">
           <div className="min-w-0"><p className="text-sm text-zinc-200">{model.label}{gatewayDefault && <span className="ml-2 text-[12px] text-zinc-300">Workspace default</span>}</p><p className="mt-0.5 text-[12px] text-zinc-400">{modelProviderLabel(model.provider, model.id)} · {model.provider === "customer_hosted" ? "Operator-reviewed limits" : model.managed ? "Service-managed legacy route" : model.tier}</p></div>
           <div className="flex shrink-0 items-center gap-3">
-            {model.provider === "vercel_gateway" && model.available && enabled && !gatewayDefault && <button data-help-id="settings.workspace.model-make-default" type="button" aria-label={`Make ${model.label} workspace default`} disabled={Boolean(savingModel)} onClick={() => void makeDefault(model.id)} className="text-xs text-zinc-300 underline underline-offset-2 disabled:opacity-45">Make default</button>}
-          <button data-help-id="settings.workspace.model-approval-toggle" type="button" role="switch" aria-checked={enabled} aria-label={model.available || model.managed ? `${enabled ? "Disable" : "Enable"} ${model.label}` : `Remove unavailable approval ${model.id}`} disabled={!policy || Boolean(savingModel) || model.provider === "vercel_gateway" && !isConcreteGatewayModelId(model.id) && !enabled} onClick={() => void toggleModel(model.provider, model.id)} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-45 ${enabled ? "bg-emerald-500" : "bg-zinc-700"}`}>
+            {canAdminister && model.provider === "vercel_gateway" && model.available && enabled && !gatewayDefault && <button data-help-id="settings.workspace.model-make-default" type="button" aria-label={`Make ${model.label} workspace default`} disabled={Boolean(savingModel)} onClick={() => void makeDefault(model.id)} className="text-xs text-zinc-300 underline underline-offset-2 disabled:opacity-45">Make default</button>}
+          <button data-help-id="settings.workspace.model-approval-toggle" type="button" role="switch" aria-checked={enabled} aria-label={model.available || model.managed ? `${enabled ? "Disable" : "Enable"} ${model.label}` : `Remove unavailable approval ${model.id}`} disabled={!canAdminister || !policy || Boolean(savingModel) || model.provider === "vercel_gateway" && !isConcreteGatewayModelId(model.id) && !enabled} onClick={() => void toggleModel(model.provider, model.id)} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-45 ${enabled ? "bg-emerald-500" : "bg-zinc-700"}`}>
             <span aria-hidden className={`absolute left-0 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${enabled ? "translate-x-5" : "translate-x-0.5"}`} />
           </button>
           </div>

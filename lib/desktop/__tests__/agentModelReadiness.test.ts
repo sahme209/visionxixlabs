@@ -141,7 +141,7 @@ it.each([{ ok: false, error: "provider_policy_unavailable" }, { ok: true, data: 
   await screen.findByRole("heading", { name: "Models" });
   await screen.findByRole("alert");
   expect(screen.queryByText(/No AI model is available on this service yet/)).toBeNull();
-  fireEvent.click(await screen.findByRole("button", { name: "Retry models" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
   await screen.findByRole("switch", { name: "Disable Fixture model" });
   fireEvent.click(screen.getByRole("button", { name: "Back to workspace" })); await screen.findByRole("option", { name: "Fixture model" });
   expect(m.client.sendAgentMessage).not.toHaveBeenCalled(); expect(m.client.createAgentConversation).not.toHaveBeenCalled();

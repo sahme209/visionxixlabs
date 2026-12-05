@@ -17,11 +17,12 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "59b9f8078ac051cd7e6a80e0f6d4947bea76c8616d05f462c23d5ba107747165",
+      "sourceSha256": "69a46566d0ed53372541ebba196a51ffc679e535ba15082d6f8157ba8bd1b421",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
         "About the pictures",
+        "Plans that run, change requests in Tickets, App control and cleaner screens",
         "Settings, repositories, the Agent and pipelines",
         "Daily work in the desktop app",
         "Access, audit and evidence",
@@ -42,7 +43,7 @@
     {
       "href": "/docs/getting-started",
       "source": "app/docs/getting-started/page.tsx",
-      "sourceSha256": "133d9e7080ce1358733b269b2a05cc9636be66307da9b6545cd8fdf9b9dbe2f2",
+      "sourceSha256": "7d3b7c118ce0f9249b15f1b0a8d0d7e7d11ed9941f1df6b320d40d0b2c1d61a3",
       "fields": [
         "Getting started with V19",
         "Download the desktop application, verify the installer, complete browser-assisted desktop authentication, and configure only the integrations your workflow needs.",
@@ -76,7 +77,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "faf480b1378a3960654b1e4388b6f9344d79f0276461c40995e28721f1e040e7",
+      "sourceSha256": "0fba57c5231a7e5ea874e663191cd27e57e4f2a5efd8b63f81ddab407e2064ef",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -362,7 +363,7 @@
     {
       "href": "/docs/trust-center",
       "source": "app/docs/trust-center/page.tsx",
-      "sourceSha256": "0911b3de55ac6a6438a460a3bced446e7f8fc0c674753921fd9afeeb7971c94e",
+      "sourceSha256": "49d3887e46307b83ee5a874385c770d93d9dfe43c73c4fc0497a1f211db5fd27",
       "fields": [
         "Review V19 as a vendor.",
         "The Trust Center publishes V19's controls, questionnaire answers, policies, subprocessors and security updates. These tools help a security or procurement reviewer get through a first review or a yearly re-review without waiting on anyone.",
@@ -548,7 +549,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "29a63c179d13de5638062d7605012c0c1e32a1d4a0750900852508a547f9a602",
+      "sourceSha256": "c47f56f7b42ac9107392d492655243a2ae17cb1983401a425fe1717a2bc6459f",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",
@@ -584,7 +585,7 @@
     {
       "href": "/docs/governance-approvals",
       "source": "app/docs/governance-approvals/page.tsx",
-      "sourceSha256": "7a0732c90e29594a1085b6128bf36e0733aa043cc483d7bcbbc7b80b165fdd1d",
+      "sourceSha256": "a023623d3aae9cbe493c45806e2f7db13f35fd7683f2fd13d37215b036eb8ce3",
       "fields": [
         "Decide pending Agent actions.",
         "Control → Governance lists Agent actions waiting for a decision, your workspace's roles and each environment's approval policy.",
@@ -616,7 +617,7 @@
     {
       "href": "/docs/settings",
       "source": "app/docs/settings/page.tsx",
-      "sourceSha256": "ae54cec6772982e17a00b68b8f38ccda181c71d0c9f5367a59b651c5b508485d",
+      "sourceSha256": "44ee8af4f658ef6181773c1eed562678985cbf9a6c26d7b31fc75c4f347daabf",
       "fields": [
         "Keep your profile and devices under control.",
         "Control → Settings & sessions contains Profile, Security and Sessions. Browser sign-in, workspace membership and paired desktop access are distinct.",
@@ -648,7 +649,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "04ee68391729d6592e85b6c1c7cec38d1bf329057eabbbfce00f13eecd0e7873",
+      "sourceSha256": "8bce711a73ae455724296a35d1dc2756b46ea4f98deb0fc0ec417f26e9c45489",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -674,14 +675,14 @@
     {
       "href": "/docs/status-notifications",
       "source": "app/docs/status-notifications/page.tsx",
-      "sourceSha256": "873561cfbe752d9c18dcc835307ede6ff128b2a71f3802845573137b6b1e4902",
+      "sourceSha256": "4d7ca5f34262744c21fc29e2182e4f62cd13544e169290bf79d1c6b8041dd5e5",
       "fields": [
         "Hear about V19's own status.",
         "The status page at /status shows V19's components, the last 90 days and past incidents. Incidents open, update and resolve on their own from an hourly check, and maintenance windows start and finish on schedule. You can follow both by email, webhook, feed or badge.",
         "Get incident and maintenance emails",
         "Choose which components you hear about",
         "Send status events to your pager or chat",
-        "Follow with a feed, JSON or a badge",
+        "Follow with a feed, JSON, a spreadsheet or a badge",
         "No uptime promise"
       ]
     },

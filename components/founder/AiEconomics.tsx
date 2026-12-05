@@ -3,7 +3,7 @@ import type { AiEconomics, AiPeriod, AiWorkspaceRow } from "@/lib/founder/aiEcon
 
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: cents !== 0 && Math.abs(cents) < 10_000 ? 2 : 0, maximumFractionDigits: cents !== 0 && Math.abs(cents) < 10_000 ? 2 : 0 }).format(cents / 100);
 const margin = (m: number | null) => (m === null ? "Not charged" : `${m}%`);
-const marginTone = (m: number | null) => (m === null ? "text-zinc-500" : m < 0 ? "text-rose-200" : m < 20 ? "text-amber-100" : "text-zinc-200");
+const marginTone = (m: number | null) => (m === null ? "text-zinc-500" : m < 0 ? "text-rose-200" : m < 20 ? "text-zinc-100" : "text-zinc-200");
 
 function change(now: number, before: number): string {
   if (before === 0) return now === 0 ? "No change" : "New in the last 30 days";
@@ -20,7 +20,7 @@ export function AiEconomicsView({ data }: { data: { ai: AiEconomics; capped: boo
         <p className="mt-1 max-w-3xl text-sm text-zinc-400">What AI calls cost V19 at the model provider, what customers were charged for them, and the margin, the last 30 days against the 30 before. Read-only; prices change only in billing settings.</p>
       </div>
       {data === null ? (
-        <p role="status" className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-5 text-sm text-amber-100">AI usage records could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
+        <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-sm text-zinc-100">AI usage records could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
       ) : <Body ai={data.ai} capped={data.capped} />}
     </div>
   );
@@ -30,7 +30,7 @@ function Body({ ai, capped }: { ai: AiEconomics; capped: boolean }) {
   const l = ai.last30, max = Math.max(1, ...ai.daily.map((d) => Math.max(d.costCents, d.billedCents)));
   return (
     <>
-      {capped && <p role="note" className="rounded-xl border border-amber-300/20 bg-amber-300/5 px-4 py-2 text-sm text-amber-100">Only the latest 100,000 records were read, so older totals may be low.</p>}
+      {capped && <p role="note" className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-sm text-zinc-100">Only the latest 100,000 records were read, so older totals may be low.</p>}
       <section aria-labelledby="ai-totals-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
         <h2 id="ai-totals-heading" className="text-base font-medium text-zinc-50">Last 30 days</h2>
         <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">

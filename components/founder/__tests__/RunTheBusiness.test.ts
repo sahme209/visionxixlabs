@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-import { RunTheBusiness, rolloutText } from "../RunTheBusiness";
+import { RunTheBusiness, rolloutText, stripeEventText } from "../RunTheBusiness";
 import type { FounderOperations } from "@/lib/founder/founderOperations";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -132,5 +132,12 @@ describe("in-app update rollout line", () => {
     expect(rolloutText({ "0.1.34": { ...base, status: "live", percent: 10, nextStepAt: "2026-12-05T12:00:00Z", nextStepPercent: 50 } }, "0.1.34")).toBe("10% of installs, 50% from Dec 5");
     expect(rolloutText({ "0.1.34": { ...base, status: "paused", percent: 0, reason: "crash on launch" } }, "0.1.34")).toBe("Paused: crash on launch");
     expect(rolloutText({ "0.1.34": { ...base, status: "pulled", percent: 0 } }, "0.1.34")).toBe("Withdrawn");
+  });
+  it("names Stripe events in plain words", () => {
+    expect(stripeEventText("invoice.paid")).toBe("invoices paid");
+    expect(stripeEventText("customer.subscription.deleted")).toBe("plans ended");
+    expect(stripeEventText("payout.created")).toBe("payout created");
+    render(createElement(RunTheBusiness, { data }));
+    expect(screen.getByText("Stripe this week: invoices paid 9")).toBeTruthy();
   });
 });
