@@ -17,6 +17,7 @@
 import "server-only";
 import {CONVERSATION_PROMPT_LIMITS,boundedConversationPrompt,currentConversationRequestWithinBudget,CurrentToolEvidenceLimitError} from "./conversationPromptBudget";
 import type { AgentMessageExecutionStream, AgentToolActivity } from "@/lib/desktop/agentMessageStreamProtocol";
+import { AGENT_TOOL_ACTIVITY_LABELS, MAX_AGENT_ACTIVITY_STEPS } from "@/lib/desktop/agentMessageStreamProtocol";
 import { resolveAgentProfile, profileToolNames, type AgentProfileId } from "./agentProfiles";
 import { isBoundedAwsObservation } from "./cloudObservationPolicy";
 import { classifyDevSandboxWrite, DEV_SANDBOX_REFUSAL_TEXT } from "./devSandbox";
@@ -100,7 +101,7 @@ function normalizedOperationMode(mode: AgentOperationMode | undefined): "build" 
 }
 
 export type DecisionLoopOutcome =
-  | { kind: "final"; message: string; usage?: AgentUsageReceipt }
+  | { kind: "final"; message: string; usage?: AgentUsageReceipt; /** Build mode ran out of steps mid-task after real writes; the client may send "continue". */ continuable?: true }
   | { kind: "proposal"; message: string; toolName: string; args: Record<string, unknown>; riskLevel: ToolRiskLevel; usage?: AgentUsageReceipt }
   | { kind: "error"; error: GovernedAiCallError | "workspace_agent_disabled" | "workspace_agent_policy_unavailable" | "agent_tool_not_allowed" | "decision_malformed" | "tool_execution_failed" | "invalid_decision_limit" | "max_iterations_exceeded"; detail?: string; usage?: AgentUsageReceipt };
 
@@ -145,7 +146,7 @@ function parseRawDecision(value: unknown): RawDecision | null {
 }
 
 function systemFraming(allowedTools: readonly string[]): string {
-  const discoveryTools = ["list_integrations", "list_environments", "inspect_github_repository", "search_github_code", "list_github_files", "read_github_file", "check_deploy_status"]
+  const discoveryTools = ["list_integrations", "list_environments", "inspect_github_repository", "search_github_code", "list_github_files", "read_github_file", "read_github_checks", "check_deploy_status"]
     .filter(tool => allowedTools.includes(tool));
   const discoveryGuidance = discoveryTools.length
     ? `Prefer calling ${discoveryTools.join(", ")} when you need evidence those available tools can obtain, rather than guessing.`
@@ -175,6 +176,9 @@ Hard rules you must always follow:
 - Outside Build mode's v19/* branch work, a write-tool decision with action "call_tool" only prepares an unexecuted proposal for review; it does not apply files or commit anything. When the user requests a code proposal, the target is clear, and the affected existing files have been inspected, return the write-tool decision with complete file contents in args. Do not substitute code blocks in a "respond" message or ask permission merely to prepare that requested proposal. Execution still requires separate human approval. Inspect mode and tool permissions remain binding.
 - When calling a write tool, your "message" must explain in plain English exactly what will happen — name the repository, branch, and environment involved.
 - For code changes in Build mode, work on a new branch named v19/<short-description> created from the selected branch, commit complete file contents there, and open a pull request when the change is ready. Never try to commit to the default branch or merge.
+- For a task with three or more steps, call update_plan first with your to-do list, then call it again as each step starts and finishes, so the person can follow along.
+- When the request mentions a repository file as @path (for example @src/app.ts), read that file with read_github_file on the selected branch before answering about it or changing it.
+- After committing in Build mode, call read_github_checks on your v19/ branch. If a check failed, read its summary and annotations, read the files involved, commit a fix to the same branch and check again. If checks are still pending, say so and say what you will check next instead of claiming tests passed. Never claim tests passed without a successful read_github_checks result.
 - Never claim an action has happened unless a tool result shows it did. "Proposed" and "done" are different states — always use the correct one.
 - If the user's request is ambiguous (e.g. which repository, which environment), ask a clarifying question instead of guessing — respond, don't call a tool.
 
@@ -334,15 +338,21 @@ export async function runDecisionLoop(input: {
   };
 
   let activityStep = 0;
-  const startActivity = (toolName: string): AgentToolActivity => {
-    const activity: AgentToolActivity = {step: ++activityStep, toolName, state: "running"};
+  // Progress events follow the wire contract that shipped desktop clients
+  // validate: labelled read tools only, at most MAX_AGENT_ACTIVITY_STEPS.
+  // Other tools (Build-mode writes, longer turns) still run; they just
+  // don't stream a progress row, so an older client never sees an event it
+  // would reject.
+  const startActivity = (toolName: string): AgentToolActivity | null => {
     input.streaming?.abortSignal.throwIfAborted();
+    if (!Object.prototype.hasOwnProperty.call(AGENT_TOOL_ACTIVITY_LABELS, toolName) || activityStep >= MAX_AGENT_ACTIVITY_STEPS) return null;
+    const activity: AgentToolActivity = {step: ++activityStep, toolName, state: "running"};
     input.streaming?.onActivity?.(activity);
     return activity;
   };
-  const finishActivity = (activity: AgentToolActivity, ok: boolean) => {
+  const finishActivity = (activity: AgentToolActivity | null, ok: boolean) => {
     input.streaming?.abortSignal.throwIfAborted();
-    input.streaming?.onActivity?.({...activity, state: ok ? "completed" : "failed"});
+    if (activity) input.streaming?.onActivity?.({...activity, state: ok ? "completed" : "failed"});
   };
   const transcript = [...input.transcript];
   /** Build-mode writes that already ran this turn; reported even if the step budget runs out. */
@@ -507,7 +517,7 @@ export async function runDecisionLoop(input: {
   }
 
   if (completedDevWrites.length > 0) {
-    return withUsage({ kind: "final", message: `I used this request's step budget. Here is what already happened on your v19/ branch:\n\n${completedDevWrites.map(line => `- ${line}`).join("\n")}\n\nSend "continue" and I'll pick up from here.` });
+    return withUsage({ kind: "final", message: `I used this request's step budget. Here is what already happened on your v19/ branch:\n\n${completedDevWrites.map(line => `- ${line}`).join("\n")}\n\nSend "continue" and I'll pick up from here.`, continuable: true });
   }
   return withUsage({ kind: "error", error: "max_iterations_exceeded" });
 }
