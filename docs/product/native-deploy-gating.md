@@ -127,3 +127,20 @@ Code: `lib/externalGates/gitlabDeployment.ts` (pure), table `ExternalGateConnect
 
 Code: `lib/externalGates/azureDevOpsCheck.ts` (pure), `lib/externalGates/externalGateService.ts`
 (IO), table `ExternalDeployGate` (migration `20261206000000_external_deploy_gates`).
+
+## Live test status (December 5, 2026)
+
+Manual workflow `.github/workflows/external-gates-live.yml` runs V19's own request builders against
+real tools (`scripts/live-gates/`). Results so far:
+
+- **Octopus Deploy:** a real Octopus Server (Linux container on a GitHub runner) accepted V19's
+  `X-Octopus-ApiKey` and the `/api/users/me` identity read. An unlicensed server refuses to create
+  a project, so the deployment, manual intervention, take-responsibility and Proceed/Abort part
+  waits for a free or trial license (`LIVE_SECRET_OCTOPUS_LICENSE`).
+- **Azure DevOps:** the existing test token only reads (starting a run returns 401). The run that
+  sends V19's TaskCompleted request waits for a token with Build read & execute
+  (`LIVE_SECRET_AZURE_GATES`).
+- **GitLab, Harness:** need test accounts (GitLab's approval step needs a Premium/Ultimate trial).
+
+Until a tool's live test passes, it is described as built and unit-tested, never as proven, and
+it does not appear in marketing.

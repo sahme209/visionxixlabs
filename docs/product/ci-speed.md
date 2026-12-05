@@ -110,8 +110,24 @@ repository, over the last 7 days (`lib/pipelineRuns/pipelineSpeed.ts`, pure; rea
     limit (GitHub Free: 20 jobs at once, 5 macOS) and names the workflows with the most runner time
     and their jobs per run. Otherwise it says the queue is likely other repositories on the account
     or GitHub's shared pool, never the repository's job count.
+  - `flaky_job`: a job that failed and then passed when the same run was re-run (same commit, no
+    code change) in at least 2 runs. Runs re-run in the window are read with every attempt
+    (`filter=all`). It names the step that failed most often, the runner minutes the failed attempts
+    used, and how much later the result came (median, from the first failed attempt's end to the
+    passing attempt's end). A job that only failed because another job of the same attempt had
+    already failed (a summary or `needs` job) is not counted. V19 then reads the failed attempts'
+    logs (up to 3 per finding, 9 in all) and lists the test names the test runner itself printed
+    (Vitest, Jest, pytest, Go, RSpec, Maven/JUnit). The fix never suggests skipping the test.
   V19 shows the YAML and a link to the file; it does not commit workflow changes (the V19 GitHub App
   has no `workflows` permission).
+
+Round 6 (flaky jobs), measured on this repository Dec 3-5: 20 runs were re-run in about 2.4
+days. "Vitest (3/3)" in Test failed and then passed on the same commit 4 times (29 runner-min of
+failed attempts, results a median 14 min later); 3 of those logs named the same test,
+`WorkspaceAIUsageBudgetPanel > withholds edits on a stale revision...`, which checked focus before
+the effect that moves it had run. Fixed in the same PR by waiting for the focus, as the sibling
+test in that file already did. The required "Typecheck + Vitest" summary job failed with it each
+time; the advisor correctly does not call that job flaky.
 
 Rates use the time the measured runs actually cover. V19 reads jobs for the newest 120 finished
 runs; on a busy repository those can cover a few hours, not the whole 7 days. Under a day, the

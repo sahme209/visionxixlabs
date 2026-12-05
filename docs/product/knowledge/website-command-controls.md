@@ -38,7 +38,6 @@ Hints and labels are navigation metadata, not proof of shipped integration suppo
 | docs | Documentation | Resources | `/docs` | Internal router |
 | blog | Blog | Resources | `/blog` | Internal router |
 | changelog | Changelog | Resources | `/changelog` | Internal router |
-| insights | Insights | Resources | `/insights` | Internal router |
 | casestudies | Case studies | Resources | `/case-studies` | Internal router |
 | design | Design system | Resources | `/design` | Internal router |
 | manifesto | Manifesto | Company | `/manifesto` | Internal router |
