@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { smallSonnetPayload } from "./smallSonnetRequest";
 import { denyIsolatedExternalIO } from "./isolatedApplication/runtime";
 import { applyMargin } from "./aiBillingMargin";
+import { AGENT_IMAGE_ESTIMATED_TOKENS, MAX_AGENT_IMAGES, agentImagesDigest, type AgentImage } from "@/lib/ai/agentImages";
 import { publicBillingPolicyEnabled } from "./publicBillingConfig";
 
 export const SMALL_SONNET_55_MODEL = "anthropic/claude-sonnet-5.5";
@@ -24,8 +25,11 @@ const dispatches = new WeakMap<object, Quote>();
 function deny(): never { throw Error("small_sonnet55_request_unavailable"); }
 
 export const smallSonnet55Payload = smallSonnetPayload;
-function digest(model: string, prompt: string, system: string, maxTokens: number): string {
-  return createHash("sha256").update(JSON.stringify([model, prompt, system, maxTokens])).digest("hex");
+function digest(model: string, prompt: string, system: string, maxTokens: number, images: readonly AgentImage[] = []): string {
+  // No images keeps the original digest, so existing text-only quotes are unchanged.
+  const parts: unknown[] = [model, prompt, system, maxTokens];
+  if (images.length) parts.push(agentImagesDigest(images));
+  return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 function live(quote: Quote): boolean {
   const age = Date.now() - quote.createdAt;
@@ -69,12 +73,14 @@ function prices(value: unknown, required: boolean): { input: bigint; output: big
  * Conservative estimated reservation, NOT a guaranteed provider-cost cap.
  * Existing settlement caps customer debits and retains platform overrun cost.
  * Every step needs its own ordinary durable reservation and dispatch claim. */
-export async function prepareSmallSonnet55Request(scope: Scope, request: { model: string; text: string; schemaHint: string }, abortSignal?: AbortSignal): Promise<SmallSonnet55Request | undefined> {
+export async function prepareSmallSonnet55Request(scope: Scope, request: { model: string; text: string; schemaHint: string; images?: readonly AgentImage[] }, abortSignal?: AbortSignal): Promise<SmallSonnet55Request | undefined> {
   assertOnlineAIDispatch();
   if (request.model !== SMALL_SONNET_55_MODEL || !publicBillingPolicyEnabled() || process.env.AXIOM_AI_MAX_REQUEST_CREDITS_CENTS?.trim()) return undefined;
   const payload = smallSonnet55Payload(request.text, request.schemaHint);
   const payloadBytes = Buffer.byteLength(payload.prompt) + Buffer.byteLength(payload.system);
   if (payloadBytes > SMALL_SONNET_55_BYTES) return undefined;
+  const images = request.images ?? [];
+  if (images.length > MAX_AGENT_IMAGES) return undefined;
   // Round upward; price the whole bucket, including the redacted system schema.
   const maximumPayloadBytes = [8192, 16384, SMALL_SONNET_55_BYTES].find(bytes => payloadBytes <= bytes)!;
   try {
@@ -105,7 +111,8 @@ export async function prepareSmallSonnet55Request(scope: Scope, request: { model
     if (input <= BigInt(0) || output <= BigInt(0)) return undefined;
     // The immutable digest binds this quote to the complete observed payload.
     // Four tokens/byte for its whole bucket plus8192 overhead remains conservative.
-    const estimatedInputTokens = maximumPayloadBytes * 4 + 8192;
+    // Each image is priced at a conservative fixed token count (see agentImages.ts).
+    const estimatedInputTokens = maximumPayloadBytes * 4 + 8192 + images.length * AGENT_IMAGE_ESTIMATED_TOKENS;
     const nanoDollars = BigInt(estimatedInputTokens) * input + BigInt(OUTPUT_TOKENS) * output;
     const providerCents = Number((nanoDollars + BigInt(9_999_999)) / BigInt(10_000_000));
     if (!Number.isSafeInteger(providerCents)) return undefined;
@@ -115,7 +122,7 @@ export async function prepareSmallSonnet55Request(scope: Scope, request: { model
     const createdAt = Date.now();
     const evidence: Evidence = Object.freeze({ policy: "small_sonnet55_anthropic_messages_v1", maximumPayloadBytes, maximumOutputTokens: OUTPUT_TOKENS, estimatedInputTokens, estimatedProviderCents: providerCents, estimatedHoldCents: estimatedHold, reservedCents: estimatedHold,
       pricingDigest: createHash("sha256").update(JSON.stringify([SMALL_SONNET_55_MODEL, "anthropic", input.toString(), output.toString()])).digest("hex"), quotedAt: new Date(createdAt).toISOString() });
-    quotes.set(handle, Object.freeze({ scope: Object.freeze({ ...scope }), digest: digest(request.model, payload.prompt, payload.system, OUTPUT_TOKENS), createdAt, reservedCents: estimatedHold, evidence }));
+    quotes.set(handle, Object.freeze({ scope: Object.freeze({ ...scope }), digest: digest(request.model, payload.prompt, payload.system, OUTPUT_TOKENS, images), createdAt, reservedCents: estimatedHold, evidence }));
     return handle;
   } catch { return undefined; }
 }
@@ -135,11 +142,11 @@ export function smallSonnet55ReservationEvidence(request: SmallSonnet55Request, 
 }
 
 /** Called only when consuming the existing admission after its durable claim. */
-export function authorizeSmallSonnet55Dispatch(request: SmallSonnet55Request, binding: Scope & { model?: string; maxTokens?: number; text: string; schemaHint: string }): SmallSonnet55Dispatch {
+export function authorizeSmallSonnet55Dispatch(request: SmallSonnet55Request, binding: Scope & { model?: string; maxTokens?: number; text: string; schemaHint: string; images?: readonly AgentImage[] }): SmallSonnet55Dispatch {
   const quote = quotes.get(request);
   quotes.delete(request);
   const payload = smallSonnet55Payload(binding.text, binding.schemaHint);
-  if (!quote || !live(quote) || !scopeMatches(quote.scope, binding) || binding.model !== SMALL_SONNET_55_MODEL || binding.maxTokens !== OUTPUT_TOKENS || quote.digest !== digest(binding.model, payload.prompt, payload.system, binding.maxTokens)) deny();
+  if (!quote || !live(quote) || !scopeMatches(quote.scope, binding) || binding.model !== SMALL_SONNET_55_MODEL || binding.maxTokens !== OUTPUT_TOKENS || quote.digest !== digest(binding.model, payload.prompt, payload.system, binding.maxTokens, binding.images ?? [])) deny();
   const dispatch = Object.freeze({}) as SmallSonnet55Dispatch;
   dispatches.set(dispatch, quote);
   return dispatch;
@@ -148,10 +155,10 @@ export function authorizeSmallSonnet55Dispatch(request: SmallSonnet55Request, bi
 /** Dedicated raw Anthropic Messages boundary only; never SDK providerOptions.
  * Final boundary: a copied, forged, changed or reused request cannot use
  * the cheaper admission or silently change its model/routing/output contract. */
-export function consumeSmallSonnet55Dispatch(dispatch: SmallSonnet55Dispatch, binding: { organizationId?: string; correlationId?: string; model: string; prompt: string; system?: string; maxTokens?: number }) {
+export function consumeSmallSonnet55Dispatch(dispatch: SmallSonnet55Dispatch, binding: { organizationId?: string; correlationId?: string; model: string; prompt: string; system?: string; maxTokens?: number; images?: readonly AgentImage[] }) {
   const quote = dispatches.get(dispatch);
   dispatches.delete(dispatch);
-  if (!quote || !live(quote) || binding.organizationId !== quote.scope.organizationId || binding.correlationId !== quote.scope.correlationId || binding.model !== SMALL_SONNET_55_MODEL || binding.maxTokens !== OUTPUT_TOKENS || binding.system === undefined || quote.digest !== digest(binding.model, binding.prompt, binding.system, binding.maxTokens)) deny();
+  if (!quote || !live(quote) || binding.organizationId !== quote.scope.organizationId || binding.correlationId !== quote.scope.correlationId || binding.model !== SMALL_SONNET_55_MODEL || binding.maxTokens !== OUTPUT_TOKENS || binding.system === undefined || quote.digest !== digest(binding.model, binding.prompt, binding.system, binding.maxTokens, binding.images ?? [])) deny();
   return Object.freeze({
     wireContract: "anthropic_messages_v1" as const,
     model: SMALL_SONNET_55_MODEL,
