@@ -79,40 +79,50 @@ export async function unsubscribe(token: unknown, now = new Date()): Promise<Tok
   return "done";
 }
 
+type Fanout = { sent: number; failed: number; skipped: number };
+
 /**
- * Emails every confirmed subscriber about the incident's latest update. Best-effort: a failed
- * send is counted, never thrown; addresses left when the time budget runs out are counted as skipped. Audited as status_subscribers_notified.
+ * Sends one composed email to every confirmed subscriber, each with its own one-click
+ * unsubscribe. Best-effort: a failed send is counted, never thrown; addresses left when the
+ * time budget runs out are counted as skipped. Honours STATUS_EMAILS=off.
  */
-export async function notifyStatusSubscribers(incidentId: string, kind: IncidentEmailKind, now = new Date(), budgetMs = NOTIFY_TIME_BUDGET_MS): Promise<{ sent: number; failed: number; skipped: number }> {
-  const out = { sent: 0, failed: 0, skipped: 0 };
+export async function emailActiveSubscribers(compose: (unsubscribeUrl: string) => { subject: string; text: string }, now = new Date(), budgetMs = NOTIFY_TIME_BUDGET_MS): Promise<Fanout> {
+  const out: Fanout = { sent: 0, failed: 0, skipped: 0 };
   const started = Date.now();
   if (process.env.STATUS_EMAILS === "off") return out;
   const secret = supportTokenSecret();
   if (!secret) return out;
+  const rows = await prisma.lead.findMany({ where: { source: STATUS_SUBSCRIBER_SOURCE }, select: { email: true, fullPayload: true }, orderBy: { createdAt: "asc" }, take: 20_000 });
+  const emails = [...new Set(rows.filter((r) => isActive(readSubscriber(r.fullPayload))).map((r) => r.email))].slice(0, NOTIFY_BATCH_MAX);
+  for (const email of emails) {
+    // Stay inside the function's time limit; the rest are counted and get the next notice.
+    if (Date.now() - started > budgetMs) { out.skipped++; continue; }
+    const unsub = unsubscribeLinks(secret, email, now);
+    const msg = compose(unsub.page);
+    const ok = await sendSupportEmail({ to: email, subject: msg.subject, text: msg.text, headers: unsubscribeHeaders(unsub.oneClick) });
+    if (ok) out.sent++; else out.failed++;
+  }
+  return out;
+}
+
+/** Emails every confirmed subscriber about the incident's latest update. Audited as status_subscribers_notified. */
+export async function notifyStatusSubscribers(incidentId: string, kind: IncidentEmailKind, now = new Date(), budgetMs = NOTIFY_TIME_BUDGET_MS): Promise<Fanout> {
+  if (process.env.STATUS_EMAILS === "off" || !supportTokenSecret()) return { sent: 0, failed: 0, skipped: 0 };
   const incident = await prisma.statusIncident.findUnique({
     where: { id: incidentId },
     select: { id: true, title: true, impact: true, status: true, startedAt: true, updates: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true, body: true, createdAt: true } } },
   });
   const update = incident?.updates[0];
-  if (!incident || !update) return out;
-  const rows = await prisma.lead.findMany({ where: { source: STATUS_SUBSCRIBER_SOURCE }, select: { email: true, fullPayload: true }, orderBy: { createdAt: "asc" }, take: 20_000 });
-  const emails = [...new Set(rows.filter((r) => isActive(readSubscriber(r.fullPayload))).map((r) => r.email))].slice(0, NOTIFY_BATCH_MAX);
-  for (const email of emails) {
-    // Stay inside the function's time limit; the rest are counted and get the next update.
-    if (Date.now() - started > budgetMs) { out.skipped++; continue; }
-    const unsub = unsubscribeLinks(secret, email, now);
-    const msg = incidentEmail({
-      kind,
-      incident: { id: incident.id, title: incident.title, impact: incident.impact, status: incident.status, startedAt: incident.startedAt.toISOString() },
-      update: { status: update.status, body: update.body, at: update.createdAt.toISOString() },
-      siteUrl: SITE,
-      unsubscribeUrl: unsub.page,
-    });
-    const ok = await sendSupportEmail({ to: email, subject: msg.subject, text: msg.text, headers: unsubscribeHeaders(unsub.oneClick) });
-    if (ok) out.sent++; else out.failed++;
-  }
-  if (emails.length) {
-    try { await logAudit({ action: "status_subscribers_notified", actor: "system", metadata: { incidentId, kind, sent: out.sent, failed: out.failed, skipped: out.skipped } }); } catch { /* best-effort */ }
+  if (!incident || !update) return { sent: 0, failed: 0, skipped: 0 };
+  const out = await emailActiveSubscribers((unsubscribeUrl) => incidentEmail({
+    kind,
+    incident: { id: incident.id, title: incident.title, impact: incident.impact, status: incident.status, startedAt: incident.startedAt.toISOString() },
+    update: { status: update.status, body: update.body, at: update.createdAt.toISOString() },
+    siteUrl: SITE,
+    unsubscribeUrl,
+  }), now, budgetMs);
+  if (out.sent + out.failed + out.skipped > 0) {
+    try { await logAudit({ action: "status_subscribers_notified", actor: "system", metadata: { incidentId, kind, ...out } }); } catch { /* best-effort */ }
   }
   return out;
 }

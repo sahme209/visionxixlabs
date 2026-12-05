@@ -6855,6 +6855,28 @@ model StatusIncidentUpdate {
   @@index([incidentId, createdAt])
 }
 
+/// Scheduled maintenance announced on /status. Starts, completes and emails subscribers on
+/// its own (lib/status/maintenance.ts); `notices` lists the subscriber emails already sent.
+model StatusMaintenance {
+  id              String    @id @default(cuid())
+  title           String
+  body            String    @db.Text
+  /// Public component ids affected.
+  components      Json
+  /// "scheduled" | "in_progress" | "completed" | "cancelled".
+  status          String    @default("scheduled")
+  scheduledFor    DateTime
+  scheduledUntil  DateTime
+  startedAt       DateTime?
+  completedAt     DateTime?
+  notices         Json      @default("[]")
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([status, scheduledFor])
+}
+
 /// Shared attempt counters for sign-in, sign-up and verification email limits, so a limit holds
 /// across every server instance. `key` is a SHA-256 hash; no email address or IP is stored.
 model AuthRateLimitBucket {
