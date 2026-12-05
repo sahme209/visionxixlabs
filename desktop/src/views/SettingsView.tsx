@@ -2762,7 +2762,7 @@ function RepositoriesPanel() {
 }
 
 function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: string } = {}) {
-  const [policies, setPolicies] = useState<Array<{ id: string; repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireTestsPassing: boolean; requireSignedCommits?: boolean; requireIndependentApprover?: boolean; requiredCheckNames?: string[]; requirePromotionFromEnvironmentId: string | null }> | null>(null);
+  const [policies, setPolicies] = useState<Array<{ id: string; repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireTestsPassing: boolean; requireSignedCommits?: boolean; requireIndependentApprover?: boolean; requireHumanReviewForAgentChanges?: boolean; requiredCheckNames?: string[]; requirePromotionFromEnvironmentId: string | null }> | null>(null);
   const [repositories, setRepositories] = useState<Array<{ id: string; displayName: string }>>([]);
   const [environments, setEnvironments] = useState<Array<{ id: string; name: string; tier: string }>>([]);
   const [repositoryId, setRepositoryId] = useState("");
@@ -2775,6 +2775,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
   const [requireTestsPassing, setRequireTestsPassing] = useState(true);
   const [requireSignedCommits, setRequireSignedCommits] = useState(false);
   const [requireIndependentApprover, setRequireIndependentApprover] = useState(false);
+  const [requireHumanReviewForAgentChanges, setRequireHumanReviewForAgentChanges] = useState(false);
   const [requiredChecksText, setRequiredChecksText] = useState("");
   const [requirePromotionFromEnvironmentId, setRequirePromotionFromEnvironmentId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -2826,6 +2827,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
         requireTestsPassing,
         requireSignedCommits,
         requireIndependentApprover,
+        requireHumanReviewForAgentChanges,
         requiredCheckNames: requiredChecksText.split(",").map((n) => n.trim()).filter(Boolean),
         ...(requirePromotionFromEnvironmentId ? { requirePromotionFromEnvironmentId } : {}),
       });
@@ -2854,7 +2856,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
       {shownPolicies.map((p) => (
         <ActionRow key={p.id}
           title={`${p.branchPattern} → ${environments.find((e) => e.id === p.environmentId)?.name ?? "unknown environment"} · ${repositories.find((r) => r.id === p.repositoryId)?.displayName ?? "unknown repository"}`}
-          detail={[p.requirePrLink && "merged PR", p.requireTestsPassing && (p.requiredCheckNames?.length ? `checks passing: ${p.requiredCheckNames.join(", ")}` : "tests passing"), p.requireSignedCommits && "signed commits", p.requireIndependentApprover && "approver who didn't write the change", p.requireReleaseTag && "release tag", p.requireCodeowners && "codeowners", p.requireChangeTicket && "change ticket", p.requirePromotionFromEnvironmentId && `promotion from ${environments.find((e) => e.id === p.requirePromotionFromEnvironmentId)?.name ?? "an earlier environment"}`].filter(Boolean).join(", ") || "no requirements set"}
+          detail={[p.requirePrLink && "merged PR", p.requireTestsPassing && (p.requiredCheckNames?.length ? `checks passing: ${p.requiredCheckNames.join(", ")}` : "tests passing"), p.requireSignedCommits && "signed commits", p.requireIndependentApprover && "approver who didn't write the change", p.requireHumanReviewForAgentChanges && "AI agent changes reviewed by someone who didn't work on them", p.requireReleaseTag && "release tag", p.requireCodeowners && "codeowners", p.requireChangeTicket && "change ticket", p.requirePromotionFromEnvironmentId && `promotion from ${environments.find((e) => e.id === p.requirePromotionFromEnvironmentId)?.name ?? "an earlier environment"}`].filter(Boolean).join(", ") || "no requirements set"}
           action={<button data-help-id="settings.workspace.branch-policy-remove" type="button" disabled={busy} onClick={() => void remove(p.id)} className="btn-secondary btn-sm">Remove</button>} />
       ))}
       <div className="px-4 py-3.5 space-y-3 border-t border-white/4">
@@ -2881,6 +2883,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
             { label: "Require repository tests to pass", checked: requireTestsPassing, set: setRequireTestsPassing, locked: isProductionPolicy },
             { label: "Require a signed commit (verified by GitHub)", checked: requireSignedCommits, set: setRequireSignedCommits },
             { label: "Require an approver who didn't write, commit or open the change", checked: requireIndependentApprover, set: setRequireIndependentApprover },
+            { label: "Changes written by AI coding agents need an approver who didn't direct or write them", checked: requireHumanReviewForAgentChanges, set: setRequireHumanReviewForAgentChanges },
             { label: "Require a release tag", checked: requireReleaseTag, set: setRequireReleaseTag },
             { label: "Require CODEOWNERS enforcement and approval", checked: requireCodeowners, set: setRequireCodeowners },
             { label: "Require a CHG, INC, or REQ ticket in the PR", checked: requireChangeTicket, set: setRequireChangeTicket },
