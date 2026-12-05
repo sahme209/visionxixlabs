@@ -9,7 +9,7 @@ import { CodeMarkdown } from "@/components/cockpit/code/CodeMarkdown";
 import { batchableSuggestions, commentAuthor, DiffFileCard, fileAnchor, ThreadView, type ThreadContext } from "@/components/cockpit/code/CodeViews";
 import { SuggestionBatch } from "@/components/cockpit/code/CodeReviewBits";
 import { relativeTime, shortSha } from "@/components/cockpit/code/codeFormat";
-import { codeBlobPath, codeChangeRecordPath, codePullPath, codePullsPath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
+import { codeBlobPath, codeChangeRecordPath, v19RunPathForTarget, codePullPath, codePullsPath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
 import { loadPullReview } from "@/lib/integrations/forgejo/forgejoCode";
 import { requirementsFor, type Requirement } from "@/lib/integrations/forgejo/mergeRequirements";
 import { describePullRisk, FLAG_LABEL, RISK_LABEL } from "@/lib/integrations/forgejo/pullRisk";
@@ -273,7 +273,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
                   {data.statuses.map((status) => (
                     <li key={status.context} className="flex gap-2 text-[12px]">
                       <StateIcon state={status.state === "success" ? "ok" : status.state === "failure" || status.state === "error" ? "failed" : "waiting"} />
-                      <span className="min-w-0"><span className="font-medium text-zinc-200">{status.context}</span>{status.description && <span className="block truncate text-zinc-500" title={status.description}>{status.description}</span>}</span>
+                      <span className="min-w-0">{(() => { const v19 = v19RunPathForTarget(status.targetUrl, new URL(data.repository.remoteUrl).origin, owner, repo); return v19 ? <Link href={v19} className="font-medium text-zinc-200 hover:text-sky-200 hover:underline">{status.context}</Link> : <span className="font-medium text-zinc-200">{status.context}</span>; })()}{status.description && <span className="block truncate text-zinc-500" title={status.description}>{status.description}</span>}</span>
                     </li>
                   ))}
                 </ul>

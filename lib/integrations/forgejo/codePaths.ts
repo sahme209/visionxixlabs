@@ -82,3 +82,39 @@ export function codeInsightsPath(owner: string, name: string): string {
 export function codeChangeRecordPath(owner: string, name: string, number: number, format: "md" | "json" = "md"): string {
   return `/api/dashboard/forgejo-code/evidence?${new URLSearchParams({ repository: `${owner}/${name}`, number: String(number), format }).toString()}`;
 }
+
+export function codeActionsPath(owner: string, name: string, filter: { workflow?: string; branch?: string; status?: string; page?: number } = {}): string {
+  const query = new URLSearchParams();
+  if (filter.workflow) query.set("workflow", filter.workflow);
+  if (filter.branch) query.set("branch", filter.branch);
+  if (filter.status) query.set("status", filter.status);
+  if (filter.page && filter.page > 1) query.set("page", String(filter.page));
+  const text = query.toString();
+  return `${codeRepoPath(owner, name)}/actions${text ? `?${text}` : ""}`;
+}
+
+export function codeRunPath(owner: string, name: string, run: number, job?: number): string {
+  return `${codeRepoPath(owner, name)}/actions/runs/${run}${job ? `?job=${job}` : ""}`;
+}
+
+export function codeJobLogPath(owner: string, name: string, job: number): string {
+  return `/api/dashboard/forgejo-code/actions?${new URLSearchParams({ repository: `${owner}/${name}`, job: String(job) }).toString()}`;
+}
+
+/**
+ * A check's link on the server (…/{owner}/{repo}/actions/runs/{n}[/jobs/{i}]) as the
+ * V19 run page, so checks open inside V19. Null for anything else.
+ */
+export function v19RunPathForTarget(targetUrl: string | null, serverOrigin: string, owner: string, name: string): string | null {
+  if (!targetUrl) return null;
+  try {
+    const url = new URL(targetUrl);
+    if (url.origin !== serverOrigin) return null;
+    const match = /^\/([^/]+)\/([^/]+)\/actions\/runs\/(\d+)(?:\/jobs\/\d+)?\/?$/.exec(url.pathname);
+    if (!match || match[1].toLowerCase() !== owner.toLowerCase() || match[2].toLowerCase() !== name.toLowerCase()) return null;
+    // The server's link carries the run's number, not its id; the run page resolves it.
+    return `${codeRepoPath(owner, name)}/actions/runs/${Number(match[3])}?by=number`;
+  } catch {
+    return null;
+  }
+}

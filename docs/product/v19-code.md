@@ -22,7 +22,7 @@ are existing deployment tools).
 | Repos, branches, tags, forks, LFS, web editor, blame, signed commits | Forgejo | 1–2 |
 | Pull requests, review, suggested changes, CODEOWNERS, rulesets, required checks | Forgejo + V19 approval on protected merges; review, risk, AI summary and merge in Cockpit → Code | 2 |
 | Orgs, teams, audit log, IP allow list, REST API, webhooks | Forgejo + V19 roles, audit and API | 2 |
-| Actions, reusable workflows, artifacts, caches | Forgejo Actions (GitHub-compatible YAML), build once and deploy that digest | 3 |
+| Actions, reusable workflows, artifacts, caches | Forgejo Actions (GitHub-compatible YAML), build once and deploy that digest; runs, step-by-step job logs, artifacts and Run workflow in Cockpit → Code → Actions | 3 |
 | Hosted / self-hosted runners | V19 Runner (reuses the Homeport pull agent) | 3 |
 | Merge queue | Build; also waits on change windows and error budgets | 4 |
 | Packages and container registry | Forgejo packages; only signed, scanned artifacts promote | 4 |
@@ -230,6 +230,30 @@ Samir: "take things to the very next advanced, powerful level". First big step f
   evidence an auditor asks for in a change review; GitHub has no equivalent export.
 - **Insights**, **Go to file** and the **board across repositories** (table above).
 
+- **Actions** tab per repository (`/control/code/{owner}/{repo}/actions`): runs newest first with
+  result, workflow, number, trigger, actor, branch, commit, age and duration; filters by result
+  (server-side), workflow and branch; a workflow list on the left. A run page
+  (`…/actions/runs/{id}`) shows its jobs and opens the first failed one. The job log is parsed
+  (`actionLog.ts`, pure) into *Set up job*, one section per step and *Complete job*, with each step's
+  status and time; errors and warnings are listed at the top with links to their lines; search filters
+  every step; runner bookkeeping is hidden unless asked; **Raw log** downloads the exact text
+  (`GET /api/dashboard/forgejo-code/actions?repository=&job=`). Artifacts are listed with sizes.
+  **Run workflow** (owners/admins: `POST /api/dashboard/forgejo-code/actions`) starts a workflow that
+  has `on: workflow_dispatch` on a chosen branch with `name=value` inputs. It accepts only workflows
+  the server lists or that exist in `.forgejo/workflows`, `.gitea/workflows` or `.github/workflows`
+  on that branch (the server lists only the default branch's), only existing branches, and is
+  audited as `forgejo.workflow_dispatched`. Check links on a pull request open the V19 run page.
+  Needs Gitea 1.25+ or Forgejo 16+ for jobs and logs; older servers list runs (from their task list)
+  and link to the server for logs. Re-run and cancel aren't in the server's API yet, so they stay on
+  the server.
+
 Live-tested against the CarPilot rehearsal server: five open pull requests sorted (all *Checks failing*,
 which matched their cancelled CI), 242 files indexed on main, an unknown branch refused, the change
 record for #2 exported and audited, and the cross-repository board placed all five issues.
+
+Actions live test (December 5, 2026, Gitea 1.25.5 with an act_runner): 25 runs listed with the
+right totals; *Failed* returned only run 22 and *Succeeded* runs 21, 20, 19; run 22's log put the
+warning and the error under its *Prepare* step and marked it failed; a run found by its number from a
+check link; a missing run refused; *Run workflow* started `v19-integration.yml` (only on
+`actions-demo`) with `suite=refunds`, recorded in the audit log, while an unknown workflow and branch
+were refused.
