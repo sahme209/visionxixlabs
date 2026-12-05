@@ -32,7 +32,7 @@ export function FirstDeployChecklist({ steps, sampleDone = null }: { steps: read
           </li>
         ))}
       </ol>
-      <h3 className="mt-5 text-xs font-normal text-zinc-400">Or start with what matters most to you</h3>
+      <h3 className="mt-4 text-xs font-normal text-zinc-400">Or start with what matters most to you</h3>
       <ul aria-label="Starting points" className="mt-2 grid gap-3 md:grid-cols-3">
         {STARTING_POINTS.map((p) => (
           <li key={p.id} className="rounded-xl bg-white/[0.03] p-4">

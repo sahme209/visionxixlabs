@@ -41,7 +41,7 @@ export default async function CodeIssuesPage({ params, searchParams }: { params:
       return `${base}${text ? `?${text}` : ""}`;
     };
     return (
-      <div className="space-y-5">
+      <div className="space-y-4">
         <CodeRepoHeader owner={owner} name={repo} repo={meta} active="issues" />
         <div className="overflow-hidden rounded-xl border border-white/10">
           <div className="flex flex-wrap items-center gap-3 border-b border-white/10 bg-white/[0.03] px-4 py-2.5">
@@ -94,7 +94,7 @@ export default async function CodeIssuesPage({ params, searchParams }: { params:
                 {issue.comments > 0 && <span className="inline-flex shrink-0 items-start gap-1 text-[12px] text-zinc-500"><MessageSquare aria-hidden className="mt-0.5 h-3.5 w-3.5" />{issue.comments}</span>}
               </li>
             ))}
-            {issues.length === 0 && <li className="px-4 py-10 text-center text-[13px] text-zinc-500">{q || label || milestone || assignee ? "No issues match." : state === "open" ? "No open issues." : "No closed issues yet."}</li>}
+            {issues.length === 0 && <li className="px-4 py-8 text-center text-[13px] text-zinc-500">{q || label || milestone || assignee ? "No issues match." : state === "open" ? "No open issues." : "No closed issues yet."}</li>}
           </ul>
         </div>
         {(page > 1 || issues.length === ISSUES_PER_PAGE) && (

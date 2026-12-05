@@ -40,7 +40,7 @@ export default async function CodeComparePage({ params, searchParams }: { params
   ].filter((item): item is string => item !== null);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <CodeRepoHeader owner={owner} name={repo} repo={data.meta} active="pulls" trail={[{ label: "Pull requests", href: codePullsPath(owner, repo) }, { label: "New" }]} />
       <div>
         <h1 className="text-2xl font-medium tracking-tight text-zinc-100">{bothBranches ? "Open a pull request" : "Compare changes"}</h1>
@@ -67,7 +67,7 @@ export default async function CodeComparePage({ params, searchParams }: { params
       ) : compare.totalCommits === 0 ? (
         <p className="rounded-xl border border-white/10 px-4 py-6 text-center text-[13px] text-zinc-500"><span className="font-mono">{head}</span> has nothing that isn&apos;t already on <span className="font-mono">{base}</span>.</p>
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="min-w-0 space-y-4">
             {bothBranches && <OpenPullForm repository={repository} base={base} head={head} defaultTitle={defaultTitle} needsTicket={plan.changeTicket} pullHrefPrefix={`${codePullsPath(owner, repo)}/`} />}
             <section>

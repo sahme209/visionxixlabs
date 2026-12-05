@@ -13,7 +13,7 @@ export function StateGrid({ label, items, square = 14 }: { label: string; items:
   const counts = new Map<StatusTone, number>();
   for (const i of items) counts.set(toneFor(i.state), (counts.get(toneFor(i.state)) ?? 0) + 1);
   return (
-    <figure aria-label={label} className="mt-5">
+    <figure aria-label={label} className="mt-4">
       <ul className="flex flex-wrap gap-1">{items.map((item) => {
         const tone = toneFor(item.state);
         const title = `${item.label}: ${stateLabel(item.state ?? 'none')}`;

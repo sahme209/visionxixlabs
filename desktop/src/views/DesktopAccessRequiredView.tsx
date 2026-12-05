@@ -87,7 +87,7 @@ export function DesktopAccessRequiredView({
   }
 
   return (
-    <main className="desktop-entry h-screen w-full bg-axiom-bg text-white flex flex-col px-6 py-10 relative overflow-y-auto">
+    <main className="desktop-entry h-screen w-full bg-axiom-bg text-white flex flex-col px-6 py-8 relative overflow-y-auto">
       <div className="desktop-entry-panel relative m-auto w-full max-w-lg shrink-0 rounded-2xl border border-white/8 bg-axiom-surface p-8 shadow-2xl">
         <div className="flex items-start gap-4">
           <img src="/brand/v19-mark.svg" alt="V19" className="h-10 w-10 shrink-0 object-contain" />
@@ -97,21 +97,21 @@ export function DesktopAccessRequiredView({
           </div>
         </div>
         <p className="mt-6 text-sm leading-6 text-zinc-300">{identity.access.message}</p>
-        <div className="mt-5 rounded-xl border border-white/8 bg-black/25 px-4 py-3 text-xs text-zinc-400">
+        <div className="mt-4 rounded-xl border border-white/8 bg-black/25 px-4 py-3 text-xs text-zinc-400">
           <div className="flex justify-between gap-4"><span>Workspace</span><span className="font-mono text-zinc-200">{identity.organizationId}</span></div>
           <div className="mt-2 flex justify-between gap-4"><span>Access status</span><span className="font-mono text-zinc-200">{identity.access.billingStatus.replaceAll("_", " ")}</span></div>
         </div>
         {error && <div role="alert" className="mt-4 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-200">{error}</div>}
         {identity.access.code === "payment_past_due" || identity.access.code === "access_canceled" ? (
-          <button type="button" disabled={openingBilling} onClick={() => void openBillingPortal()} className="mt-6 w-full rounded-full bg-white px-5 py-3 text-sm font-semibold text-black hover:bg-zinc-100 disabled:opacity-60">
+          <button type="button" disabled={openingBilling} onClick={() => void openBillingPortal()} className="mt-6 w-full rounded-full bg-white px-4 py-3 text-sm font-semibold text-black hover:bg-zinc-100 disabled:opacity-60">
             {openingBilling ? "Opening billing…" : "Manage billing"}
           </button>
         ) : (
-          <button type="button" onClick={() => void open(`${WEB_BASE}${identity.access.accessRequestPath}`)} className="mt-6 w-full rounded-full bg-white px-5 py-3 text-sm font-semibold text-black hover:bg-zinc-100">
+          <button type="button" onClick={() => void open(`${WEB_BASE}${identity.access.accessRequestPath}`)} className="mt-6 w-full rounded-full bg-white px-4 py-3 text-sm font-semibold text-black hover:bg-zinc-100">
             Request pilot access
           </button>
         )}
-        <button type="button" onClick={() => void checkAgain()} disabled={checking || signingOut} className="mt-3 w-full rounded-full border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold hover:bg-white/10 disabled:opacity-60">
+        <button type="button" onClick={() => void checkAgain()} disabled={checking || signingOut} className="mt-3 w-full rounded-full border border-white/15 bg-white/5 px-4 py-3 text-sm font-semibold hover:bg-white/10 disabled:opacity-60">
           {checking ? "Checking access…" : "Check access again"}
         </button>
         <div className="mt-4 flex items-center justify-center gap-4 text-xs">

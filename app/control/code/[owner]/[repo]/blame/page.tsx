@@ -36,7 +36,7 @@ export default async function CodeBlamePage({ params, searchParams }: { params: 
     const hrefFor = Object.fromEntries(branches.map((branch) => [branch.name, codeBlamePath(owner, repo, branch.name, path)]));
     const authors = blame ? new Set(blame.lines.map((row) => row.commit?.authorName).filter(Boolean)).size : 0;
     return (
-      <div className="space-y-5">
+      <div className="space-y-4">
         <CodeRepoHeader owner={owner} name={repo} repo={meta} active="code" trail={trail} />
         <div className="flex flex-wrap items-center gap-2">
           <BranchPicker branches={branches} current={ref} hrefFor={hrefFor} />

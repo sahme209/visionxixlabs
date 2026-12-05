@@ -31,7 +31,7 @@ export function AuditorEvidenceSections({ canReviewAccess }: { canReviewAccess: 
         </form>
       </section>
 
-      <section aria-labelledby="evidence-change-report" className="mt-10">
+      <section aria-labelledby="evidence-change-report" className="mt-8">
         <h2 id="evidence-change-report" className="text-base font-medium">Change-management report</h2>
         <p className="mt-2 max-w-2xl text-sm text-zinc-400">Every recorded deployment in a period with who triggered it, the branch policy, review evidence, blocking checks, any emergency bypass and the outcome, plus a SHA-256 digest. Missing evidence is flagged as an exception, so an auditor sees the gaps as well as the controls. Up to 366 days.</p>
         <form method="get" action="/api/control/compliance/change-report" className="mt-4 flex max-w-2xl flex-wrap items-end gap-3">
@@ -48,7 +48,7 @@ export function AuditorEvidenceSections({ canReviewAccess }: { canReviewAccess: 
         </form>
       </section>
 
-      <section aria-labelledby="evidence-regulator-pack" className="mt-10">
+      <section aria-labelledby="evidence-regulator-pack" className="mt-8">
         <h2 id="evidence-regulator-pack" className="text-base font-medium">Regulator evidence pack</h2>
         <p className="mt-2 max-w-2xl text-sm text-zinc-400">The same period mapped to one framework&apos;s change-management controls: recorded, authorized, tested, independently reviewed, emergency changes agreed, a way back, and changes made outside V19. Each control shows its coverage and the exact deployments or changes that are exceptions. Includes config, flag, database and access changes and AI agent requests, not only code. Coverage is measured, not certified; your auditor decides.</p>
         <form method="get" action="/api/control/compliance/regulator-pack" className="mt-4 flex max-w-2xl flex-wrap items-end gap-3">
@@ -72,7 +72,7 @@ export function AuditorEvidenceSections({ canReviewAccess }: { canReviewAccess: 
 
       <EvidenceSchedulesPanel />
 
-      {canReviewAccess && <section aria-labelledby="evidence-access-review" className="mt-10">
+      {canReviewAccess && <section aria-labelledby="evidence-access-review" className="mt-8">
         <h2 id="evidence-access-review" className="text-base font-medium">User access review</h2>
         <p className="mt-2 max-w-2xl text-sm text-zinc-400">Every member of this workspace with their role, when access was granted and their latest recorded activity, with a keep, revoke or investigate suggestion for the periodic access review auditors ask for. Activity means an action recorded in the audit log or a desktop app check-in; browsing in the web app is not recorded. Suggestions are for a person to decide; nothing is changed. Owners and admins only. For signed review campaigns, use <Link href="/control/access" className="underline underline-offset-4">Privileged access → Access reviews</Link>.</p>
         <form method="get" action="/api/control/access-review" className="mt-4 flex max-w-2xl flex-wrap items-end gap-3">

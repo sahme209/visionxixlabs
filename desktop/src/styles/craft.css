@@ -341,7 +341,7 @@ p.craft-state::before {
 .studio-tickets .studio-ticket-reference { color: var(--craft-ink-3); letter-spacing: .01em; }
 
 /* ── 13. Batches and Runbooks join the shared canvas and page frame ── */
-html:not([data-theme="light"]) #studio-workspace-content :is(.studio-batches-workspace, .studio-batches-airflow > .workspace-view, .studio-batches-dependencies, .bot-workspace) { background: var(--craft-canvas); }
+#studio-workspace-content :is(.studio-batches-workspace, .studio-batches-airflow > .workspace-view, .studio-batches-dependencies, .bot-workspace) { background: var(--craft-canvas); }
 #studio-workspace-content .studio-batches-switcher {
   align-self: flex-start; gap: 2px; margin: 20px var(--craft-inline) 0; padding: 3px;
   border: 1px solid var(--craft-line); border-radius: 12px; background: var(--craft-sunken);
@@ -383,7 +383,7 @@ html:not([data-theme="light"]) #studio-workspace-content .bot-workspace :is(.stu
 #studio-workspace-content .studio-batches-heading h1 { font-size: 18px; line-height: 28px; font-weight: 600; letter-spacing: -.015em; }
 
 /* ── 14. Apps & Skills on the shared canvas and frame ── */
-html:not([data-theme="light"]) #studio-workspace-content .workspace-view.studio-capabilities { --studio-catalog-canvas: var(--craft-canvas); }
+#studio-workspace-content .workspace-view.studio-capabilities { --studio-catalog-canvas: var(--craft-canvas); }
 #studio-workspace-content .studio-capabilities .workspace-content { max-width: none; padding-inline: var(--craft-inline); }
 #studio-workspace-content .studio-capabilities .workspace-content > p[role="alert"] {
   display: flex; align-items: center; gap: 10px; max-width: none; padding: 10px 14px;
@@ -454,3 +454,9 @@ html[data-theme='light'] .read-notice-retry:not(:disabled):hover { background: r
   content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 8px; border-radius: 50%;
   border: 1.5px solid currentColor; opacity: .7; vertical-align: 1px;
 }
+
+/* Light theme: every page sits on the same canvas (no lighter or darker bands between
+   the header, tab strip and body). */
+html[data-theme="light"] #studio-workspace-content .workspace-view.bg-axiom-bg { background: var(--craft-canvas); }
+html[data-theme="light"] #studio-workspace-content .workspace-view.studio-capabilities { --studio-catalog-canvas: var(--craft-canvas); }
+html[data-theme="light"] #studio-workspace-content .btn-secondary.btn-quiet { box-shadow: none; }

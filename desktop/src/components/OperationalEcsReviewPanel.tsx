@@ -33,7 +33,7 @@ export function OperationalEcsReviewPanel({actionId,currentUserId,canApprove,cli
  }
  if(revision!==owner.revision||!owns())return <p role="status">Account or action changed. Reopen the exact saved review.</p>;
  const m=preview?.manifest;
- return <section aria-label="Exact ECS review" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-4 space-y-5">
+ return <section aria-label="Exact ECS review" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-4 space-y-4">
   <header><p className="text-xs uppercase tracking-wider text-zinc-400">Platform deployment · prepared locally</p><h2 className="mt-2 text-xl font-medium">Review one exact ECS change</h2><p className="mt-2 text-sm text-zinc-400">Check the deployment target and original workflow run. Approval does not deploy, delegate a workload or issue credentials.</p></header>
   <button type="button" className="btn-secondary" disabled={busy} onClick={()=>void run('load')}>Load exact ECS proposal</button>
   {m&&preview&&<>

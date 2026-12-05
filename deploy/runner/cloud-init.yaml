@@ -6,7 +6,7 @@
 # It only prepares the machine: deploy user (SSH key only), Docker, swap, log rotation and nightly
 # security updates. No ports are opened: a runner only makes outbound connections to fetch jobs.
 # The runner itself (V19's own pull agent in CI-only mode) is installed once over SSH by
-# deploy/runner/install-runner.sh with a one-time V19 token.
+# deploy/hosting/install.sh --runner-only (no Caddy, no open ports) with a one-time V19 token.
 users:
   - default
   - name: deploy

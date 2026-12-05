@@ -28,7 +28,7 @@ export default async function CodeWorkspaceBoardPage({ searchParams }: { searchP
   if (!board) return <div className="space-y-6">{header}<CodeUnavailable title="Connect your V19 Code server" message="Connect a Forgejo or Gitea server to see its issues here." action={canManage ? { href: "/control/integrations/forgejo", label: "Connect a server" } : undefined} /></div>;
   const chip = (active: boolean) => `rounded-full border px-2.5 py-0.5 text-[12px] ${active ? "border-sky-400/50 text-sky-100" : "border-white/10 text-zinc-300 hover:bg-white/5"}`;
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {header}
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[12px] text-zinc-400">Repositories</span>

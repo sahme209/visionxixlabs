@@ -114,7 +114,7 @@ export default async function InsightsPage() {
       </section>
 
       {byRepo && byRepo.repositories.length > 0 && (
-        <section aria-labelledby="insights-by-repo" className="mt-10">
+        <section aria-labelledby="insights-by-repo" className="mt-8">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <h2 id="insights-by-repo" className="text-base font-medium">By repository · last {OUTCOME_WINDOW_DAYS} days</h2>
             <a href={`/api/control/insights/delivery.csv?windowDays=${OUTCOME_WINDOW_DAYS}`} className="text-xs text-zinc-300 underline underline-offset-4 hover:text-white">Download CSV</a>
@@ -138,7 +138,7 @@ export default async function InsightsPage() {
         </section>
       )}
 
-      <section aria-labelledby="insights-slo" className="mt-10">
+      <section aria-labelledby="insights-slo" className="mt-8">
         <h2 id="insights-slo" className="text-base font-medium">Error budgets</h2>
         {slo === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Environments could not be read. Nothing is shown rather than an estimate.</p>
           : slo.environments.length === 0 ? <p className="mt-3 max-w-2xl text-sm text-zinc-400">No environment has a service-level objective. Tag one <code className="text-zinc-300">slo:99.9</code> and have your monitoring send hourly request counts to <code className="text-zinc-300">POST /api/v1/slo/samples</code>; an exhausted budget then holds production deploys.</p>
@@ -166,7 +166,7 @@ export default async function InsightsPage() {
           </div>}
       </section>
 
-      <section aria-labelledby="insights-recovery" className="mt-10">
+      <section aria-labelledby="insights-recovery" className="mt-8">
         <h2 id="insights-recovery" className="text-base font-medium">Recovery · incidents reported in the last {INCIDENT_WINDOW_DAYS} days</h2>
         {!recovery ? <p role="status" className="mt-3 text-sm text-zinc-400">Incident records could not be read. Nothing is shown rather than an estimate.</p> : <dl className="mt-4 grid gap-3 sm:grid-cols-3">
           <Metric label="Open incidents" value={recovery.open.toLocaleString()} />
@@ -175,7 +175,7 @@ export default async function InsightsPage() {
         </dl>}
       </section>
 
-      <section aria-labelledby="insights-change-failure" className="mt-10">
+      <section aria-labelledby="insights-change-failure" className="mt-8">
         <h2 id="insights-change-failure" className="text-base font-medium">Change failure rate · releases finished in the last {INCIDENT_WINDOW_DAYS} days</h2>
         {changes === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Release records could not be read. Nothing is shown rather than an estimate.</p>
           : changes.ratePercent === null ? <p className="cockpit-empty-line mt-3">No release finished in this window yet.</p>
@@ -186,13 +186,13 @@ export default async function InsightsPage() {
             </dl>}
       </section>
 
-      <section aria-labelledby="insights-stability" className="mt-10">
+      <section aria-labelledby="insights-stability" className="mt-8">
         <h2 id="insights-stability" className="text-base font-medium">Stability early warning · last 7 days against the 90 before</h2>
         {stability === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Release records could not be read. Nothing is shown rather than an estimate.</p>
           : <p className={`mt-3 max-w-2xl text-sm ${stability.level === "elevated" ? "text-amber-200" : "text-zinc-300"}`}>{stability.level === "elevated" ? "Elevated: " : stability.level === "steady" ? "Steady: " : ""}{stability.message}{stability.level === "elevated" ? " Production deployments ask for a reason until the rate settles." : ""}</p>}
       </section>
 
-      <section aria-labelledby="insights-agents" className="mt-10">
+      <section aria-labelledby="insights-agents" className="mt-8">
         <h2 id="insights-agents" className="text-base font-medium">AI agent requests · last {OUTCOME_WINDOW_DAYS} days</h2>
         {agents === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Agent requests could not be read. Nothing is shown rather than an estimate.</p>
           : agents.total === 0 ? <p className="cockpit-empty-line mt-3">No AI agent asked for anything in this window.</p>
@@ -205,14 +205,14 @@ export default async function InsightsPage() {
             {agents.byLane.length > 0 && <p className="mt-3 text-xs text-zinc-400">By review lane: {agents.byLane.map((l) => `${l.label} ${l.count}`).join(" · ")}</p>}</>}
       </section>
 
-      <section aria-labelledby="insights-gate-refusals" className="mt-10">
+      <section aria-labelledby="insights-gate-refusals" className="mt-8">
         <h2 id="insights-gate-refusals" className="text-base font-medium">Deployments refused by release gates · last {OUTCOME_WINDOW_DAYS} days</h2>
         {refusals === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Refusals could not be read. Nothing is shown rather than an estimate.</p>
           : refusals.total === 0 ? <p className="cockpit-empty-line mt-3">No deployment was refused by a release gate in this window.</p>
           : <dl className="mt-4 grid gap-3 sm:grid-cols-3">{refusals.byReason.map((r) => <Metric key={r.reason} label={r.label} value={r.count.toLocaleString()} />)}</dl>}
       </section>
 
-      <section aria-labelledby="insights-freezes" className="mt-10">
+      <section aria-labelledby="insights-freezes" className="mt-8">
         <h2 id="insights-freezes" className="text-base font-medium">Deployment freezes · last {OUTCOME_WINDOW_DAYS} days</h2>
         {freezes === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Freezes could not be read. Nothing is shown rather than an estimate.</p>
           : freezes.started === 0 && freezes.ended === 0 ? <p className="mt-3 text-sm text-zinc-400">No workspace freeze was started in this window. Freeze production from the <Link href="/control" className="underline underline-offset-4">Overview</Link> during an incident.</p>
@@ -221,7 +221,7 @@ export default async function InsightsPage() {
               <li key={`${f.at}-${f.kind}`}><span className="text-zinc-400">{new Date(f.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span> · {f.kind === "started" ? "Froze" : "Ended freeze on"} {f.environments.join(", ") || "environments"}{f.kind === "started" && f.endsAt ? ` until ${new Date(f.endsAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : ""}: {f.reason}{f.source === "api_key" ? " · by an API key" : f.source === "cockpit" ? " · from the cockpit" : ""}</li>))}</ul></>}
       </section>
 
-      <section aria-labelledby="insights-ai-cost" className="mt-10">
+      <section aria-labelledby="insights-ai-cost" className="mt-8">
         <h2 id="insights-ai-cost" className="text-base font-medium">AI cost by task · last {OUTCOME_WINDOW_DAYS} days</h2>
         {aiCost === null ? <p role="status" className="mt-3 text-sm text-zinc-400">AI usage could not be read. Nothing is shown rather than an estimate.</p>
           : aiCost.calls === 0 ? <p className="cockpit-empty-line mt-3">No AI usage was recorded in this window.</p>
@@ -236,7 +236,7 @@ export default async function InsightsPage() {
             <p className="mt-3 text-xs text-zinc-500">Blue is settled cost; amber is awaiting settlement. Cost is what V19 billed for each recorded call.</p></>}
       </section>
 
-      <section aria-labelledby="insights-checks" className="mt-10">
+      <section aria-labelledby="insights-checks" className="mt-8">
         <h2 id="insights-checks" className="text-base font-medium">Deployment check evidence · last {OUTCOME_WINDOW_DAYS} days</h2>
         {coverage === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Check evidence could not be read. Nothing is shown rather than an estimate.</p>
           : "none" in coverage ? <p className="mt-3 text-sm text-zinc-400">No blocking deployment checks are configured. <Link href="/control/checks" className="underline underline-offset-4">Add checks</Link> to see how many deployments had passing evidence.</p>
@@ -248,13 +248,13 @@ export default async function InsightsPage() {
             <p className="mt-3 max-w-2xl text-xs leading-5 text-zinc-400">Counts recorded workflow runs against today&apos;s blocking checks, by commit.</p></>}
       </section>
 
-      <section aria-labelledby="insights-evidence-moved" className="mt-10 rounded-xl border border-white/8 bg-[#111111] p-4">
+      <section aria-labelledby="insights-evidence-moved" className="mt-8 rounded-xl border border-white/8 bg-[#111111] p-4">
         <h2 id="insights-evidence-moved" className="text-base font-medium">Evidence for your auditor</h2>
         <p className="mt-2 max-w-2xl text-sm text-zinc-400">These charts show how delivery is going. The files an auditor asks for (release evidence, the change-management report, regulator packs, scheduled delivery, the auditor room and the user access review) are together in Audit &amp; security.</p>
         <Link href="/control/audit-security#evidence-release" className="cockpit-btn mt-4 inline-flex">Open evidence for auditors</Link>
       </section>
 
-      <section aria-labelledby="insights-downtime-avoided" className="mt-10">
+      <section aria-labelledby="insights-downtime-avoided" className="mt-8">
         <h2 id="insights-downtime-avoided" className="text-base font-medium">Downtime avoided</h2>
         <p className="mt-2 max-w-2xl text-sm text-zinc-400">What the gates saved in a period, in your own numbers. Changes a gate stopped and that never shipped are valued at your change failure rate; a regression halted at a small stage is valued by the share of the fleet it never reached. Both use your recovery time and your cost of an hour of downtime. Recovery time and failure rate come from your own history unless you enter them. Refused deployments are counted, not valued, because they usually ship once the gate clears. An estimate, not a guarantee; the arithmetic is in the file.</p>
         <form method="get" action="/api/control/insights/downtime-avoided" className="mt-4 flex max-w-2xl flex-wrap items-end gap-3">
@@ -277,7 +277,7 @@ export default async function InsightsPage() {
         </form>
       </section>
 
-      <p className="mt-10 max-w-2xl text-xs leading-5 text-zinc-400">These are workflow and incident records, not DORA certification: a workflow failure is not always a failed change, and lead time covers only runs with a recorded commit time. See <Link className="underline underline-offset-4" href="/docs/releaseops">Release operations</Link>.</p>
+      <p className="mt-8 max-w-2xl text-xs leading-5 text-zinc-400">These are workflow and incident records, not DORA certification: a workflow failure is not always a failed change, and lead time covers only runs with a recorded commit time. See <Link className="underline underline-offset-4" href="/docs/releaseops">Release operations</Link>.</p>
     </div>
   );
 }
