@@ -620,12 +620,14 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     });
     return () => { cancelled = true; };
   }, [modelAttempt, preferenceKey]);
+  // Model choices refresh on focus only while this chat is on screen; work running off-screen keeps the
+  // model it started with and makes no background reads.
   useEffect(() => {
-    if (!active) return;
+    if (!shownActive) return;
     const refresh = () => setModelAttempt(attempt => attempt + 1);
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
-  }, [active]);
+  }, [shownActive]);
 
   useEffect(() => {
     if (!active) return;
