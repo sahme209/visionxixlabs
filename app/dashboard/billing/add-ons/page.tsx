@@ -39,6 +39,7 @@ const CATEGORY_META: Record<AddOnCategory, { label: string; icon: typeof BoltIco
   ai_credits: { label: "AI credits",  icon: BoltIcon,         tone: "text-orange-300" },
   seats:      { label: "Seats",       icon: UserGroupIcon,    tone: "text-emerald-300" },
   connectors: { label: "Connectors",  icon: CircleStackIcon,  tone: "text-zinc-300" },
+  services:   { label: "Services",    icon: CircleStackIcon,  tone: "text-zinc-300" },
 };
 
 const STATUS_TONE: Record<string, string> = {

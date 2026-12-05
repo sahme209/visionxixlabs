@@ -268,6 +268,24 @@ export const TOOL_REGISTRY: readonly ToolDefinition[] = [
     riskLevel: "medium",
   },
   {
+    name: "list_hosting_apps",
+    description: "List the workspace's V19 Hosting apps with their environments, live URLs, server health and last deploy, plus the hosting servers. Use it before deploy_hosting_app to find the app and environment ids. Read only.",
+    argsSchemaHint: "{}",
+    riskLevel: "low",
+  },
+  {
+    name: "merge_github_pull_request",
+    description: "Merge an open pull request on a tenant-connected GitHub repository through V19's governed path: checks on the exact head commit must have passed, and a person must approve that exact commit in V19 (Deployments → Approvals). The first call asks for the approval and returns waitingForApproval; call it again once it is approved. A new push needs a new approval. You never approve your own request.",
+    argsSchemaHint: '{ "repositoryFullName": "owner/repo", "pullRequestNumber": 12, "mergeMethod": "squash|merge|rebase (optional, default squash)", "reason": "optional, why this change should ship" }',
+    riskLevel: "medium",
+  },
+  {
+    name: "deploy_hosting_app",
+    description: "Deploy a branch or tag of a V19 Hosting app to one of its environments through V19's governed deploy (freezes, policies, checks and audit all apply). Dev and test environments deploy straight away. UAT, staging and production need a person's approval of the exact commit: the first call asks for it and returns waitingForApproval; call again once it is approved. Returns the deployment id and the live URL.",
+    argsSchemaHint: '{ "appId": "from list_hosting_apps", "environmentId": "from list_hosting_apps", "ref": "main or v1.2.3", "refKind": "branch|tag (optional, default branch)", "reason": "optional, why" }',
+    riskLevel: "medium",
+  },
+  {
     name: "trigger_aws_deploy",
     description: "Request the configured high-risk ECS service restart workflow. The bundled workflow restarts the existing task definition; it does not build or release the selected source artifact. Branch/tag policy checks do not prove running code. Installed workflow contents and application health/image rollback remain unverified. Artifact promotion is unavailable for this legacy capability. Existing approval and production controls still apply.",
     argsSchemaHint: '{ "repositoryFullName": "owner/repo", "environmentId": "the environment\'s id, from list_environments", "sourceRef": "main or v1.2.3", "sourceKind": "branch|tag", "pullRequestNumber": 123, "promotedFromExecutionId": "unsupported for this legacy restart capability; any supplied value is rejected" }',

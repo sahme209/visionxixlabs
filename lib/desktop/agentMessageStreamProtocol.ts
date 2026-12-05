@@ -32,6 +32,7 @@ export const AGENT_TOOL_ACTIVITY_LABELS: Readonly<Record<string, string>> = {
   check_deploy_status: "Reading deployment status",
   list_deployment_executions: "Reading deployment history",
   list_github_files: "Listing repository files",
+  list_hosting_apps: "Checking hosted apps",
   inspect_github_repository: "Inspecting repository",
   search_github_code: "Searching repository code",
   read_github_file: "Reading repository file",

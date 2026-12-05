@@ -12,6 +12,7 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { APPROVAL_VALID_HOURS, BYPASS_VALID_MINUTES, COMMIT_SHA, approvalsOf, approverGroupFor, findUsableApproval } from "@/lib/releaseops/deployApprovals";
 import { deployApprovalsRequired } from "@/lib/releaseops/deployRisk";
 import { BYPASS_REASON_MIN_LENGTH } from "@/lib/releaseops/bypassReason";
+import { soloSelfApprovalStillValid } from "@/lib/releaseops/soloSelfApproval";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -25,6 +26,9 @@ const view = (r: { id: string; environmentId: string; repositoryFullName: string
     requiredApprovals: r.requiredApprovals, approvals: approvals.length, createdAt: r.createdAt.toISOString(), expiresAt: r.expiresAt.toISOString(),
     // Whether the person reading already approved: a second vote is refused, so the app shows it as done.
     ...(viewerId ? { youApproved: approvals.some((a) => a.userId === viewerId) } : {}),
+    // The reader's own request, shown to the owner of a one-person workspace to approve themselves.
+    ...(viewerId && r.requestedBy === viewerId ? { yours: true } : {}),
+    ...(approvals.some((a) => a.self === true) ? { selfApproved: true } : {}),
     // The requester sees why a request was rejected.
     ...(r.status === "rejected" && r.decidedNote ? { decidedNote: r.decidedNote } : {}),
   };
@@ -37,9 +41,15 @@ export async function GET(request: NextRequest): Promise<Response> {
   // request's approver group, or owners and admins when it has none (the decision re-checks this).
   const forMe = request.nextUrl.searchParams.get("for") === "me";
   const organizationId = String(session.organizationId); const userId = String(session.userId);
+  // The owner of a one-person workspace decides their own requests (never an emergency bypass), so they
+  // are listed for them too. The decision re-checks the safeguards (lib/releaseops/soloSelfApproval.ts).
+  const members = forMe ? await prisma.orgMembership.findMany({ where: { organizationId, acceptedAt: { not: null } }, select: { userId: true, role: true }, take: 3 }).catch(() => []) : [];
+  const solo = soloSelfApprovalStillValid(members, userId);
   let rows = await prisma.deployApprovalRequest.findMany({
     where: forMe
-      ? { organizationId, status: "pending", requestedBy: { not: userId }, expiresAt: { gt: new Date() } }
+      ? solo
+        ? { organizationId, status: "pending", expiresAt: { gt: new Date() }, OR: [{ requestedBy: { not: userId } }, { requestedBy: userId, kind: { not: "bypass" } }] }
+        : { organizationId, status: "pending", requestedBy: { not: userId }, expiresAt: { gt: new Date() } }
       : { organizationId, requestedBy: userId },
     orderBy: { createdAt: "desc" }, take: forMe ? 50 : 20,
   });

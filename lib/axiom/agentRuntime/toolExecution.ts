@@ -154,6 +154,10 @@ export async function executeReadOnlyTool(
     if (!parsed.ok) return parsed;
     return (research?.fetchPage ?? fetchPublicWebPage)(parsed.url);
   }
+  if (toolName === "list_hosting_apps") {
+    const { listHostingAppsForAgent } = await import("./agentShipping");
+    return listHostingAppsForAgent(organizationId);
+  }
   if (toolName === "update_plan") {
     const steps = parseAgentPlan(args);
     return steps ? { ok: true, result: { kind: "agent_plan", steps } } : { ok: false, error: "invalid_plan" };

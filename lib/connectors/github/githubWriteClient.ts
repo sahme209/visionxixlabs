@@ -535,6 +535,45 @@ export async function createPullRequest(
   return { ok: true, data: { number: result.data.number, htmlUrl: result.data.html_url } };
 }
 
+export type PullRequestForMerge = { number: number; state: "open" | "closed"; merged: boolean; draft: boolean; headSha: string; headRef: string; headRepository: string; baseRef: string; title: string; htmlUrl: string };
+
+/** Read-only: the facts a governed merge needs about one pull request. */
+export async function getPullRequestForMerge(input: { owner: string; repo: string; pullRequestNumber: number; installationToken: string; signal?: AbortSignal }): Promise<GithubWriteResult<PullRequestForMerge>> {
+  if (!Number.isSafeInteger(input.pullRequestNumber) || input.pullRequestNumber < 1) return { ok: false, error: "invalid_pull_request_number" };
+  const result = await gh<{ number?: number; state?: string; merged?: boolean; draft?: boolean; title?: string; html_url?: string; head?: { ref?: string; sha?: string; repo?: { full_name?: string } | null }; base?: { ref?: string } }>(
+    `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/pulls/${input.pullRequestNumber}`,
+    input.installationToken,
+    { signal: input.signal },
+  );
+  if (!result.ok) return { ok: false, error: result.error.startsWith("github_404") ? "pull_request_not_found" : result.error };
+  const d = result.data;
+  if (typeof d?.head?.sha !== "string" || !/^[a-f0-9]{40}$/.test(d.head.sha) || typeof d.base?.ref !== "string" || (d.state !== "open" && d.state !== "closed")) return { ok: false, error: "pull_request_unavailable" };
+  return { ok: true, data: { number: input.pullRequestNumber, state: d.state, merged: d.merged === true, draft: d.draft === true, headSha: d.head.sha, headRef: d.head.ref ?? "", headRepository: d.head.repo?.full_name ?? "", baseRef: d.base.ref, title: typeof d.title === "string" ? d.title : "", htmlUrl: typeof d.html_url === "string" ? d.html_url : "" } };
+}
+
+/**
+ * Merges a pull request only if its head is still exactly the approved commit
+ * (GitHub's `sha` precondition refuses the merge when the head moved).
+ */
+export async function mergePullRequest(input: { owner: string; repo: string; pullRequestNumber: number; expectedHeadSha: string; method: "merge" | "squash" | "rebase"; installationToken: string; beforeWrite: () => Promise<void>; signal?: AbortSignal }): Promise<GithubWriteResult<{ sha: string }>> {
+  if (typeof input.beforeWrite !== "function") return { ok: false, error: "github_write_authority_unavailable" };
+  if (!/^[a-f0-9]{40}$/.test(input.expectedHeadSha) || !Number.isSafeInteger(input.pullRequestNumber) || input.pullRequestNumber < 1) return { ok: false, error: "invalid_merge_request" };
+  if (!["merge", "squash", "rebase"].includes(input.method)) return { ok: false, error: "invalid_merge_method" };
+  const result = await gh<{ merged?: boolean; sha?: string }>(
+    `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/pulls/${input.pullRequestNumber}/merge`,
+    input.installationToken,
+    { method: "PUT", beforeWrite: input.beforeWrite, signal: input.signal, body: { sha: input.expectedHeadSha, merge_method: input.method } },
+  );
+  if (!result.ok) {
+    if (result.error === "action_outcome_unknown" || result.error === "github_write_authority_unavailable") return { ok: false, error: result.error };
+    if (result.error.startsWith("github_409")) return { ok: false, error: "pull_request_head_changed" };
+    if (result.error.startsWith("github_405")) return { ok: false, error: `pull_request_not_mergeable: ${result.error.slice(11, 200)}` };
+    return { ok: false, error: `pull_request_merge_failed: ${result.error}` };
+  }
+  if (result.data?.merged !== true || typeof result.data.sha !== "string" || !/^[a-f0-9]{40}$/.test(result.data.sha)) return { ok: false, error: "action_outcome_unknown" };
+  return { ok: true, data: { sha: result.data.sha } };
+}
+
 export type GitReferenceKind = "branch" | "tag";
 
 /** Resolves the exact commit behind a branch or tag using the repo-scoped token. */
