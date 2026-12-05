@@ -196,9 +196,13 @@ export async function deleteApp(ctx: Ctx, appId: string): Promise<boolean> {
   if (!app) return false;
   await prisma.$transaction([
     prisma.hostingTarget.deleteMany({ where: { appId: app.id, organizationId: ctx.organizationId } }),
-    prisma.hostingRollout.updateMany({ where: { appId: app.id, organizationId: ctx.organizationId, kind: "preview", removedAt: null }, data: { removedAt: new Date() } }),
+    prisma.hostingRollout.updateMany({ where: { appId: app.id, organizationId: ctx.organizationId, kind: { in: ["preview", "upload"] }, removedAt: null }, data: { removedAt: new Date() } }),
+    prisma.hostingUpload.deleteMany({ where: { appId: app.id, organizationId: ctx.organizationId } }),
     prisma.hostingApp.delete({ where: { id: app.id } }),
   ]);
+  // Databases linked to the app stay (they may hold data); the app is unlinked from them.
+  const linked = await prisma.hostingDatabase.findMany({ where: { organizationId: ctx.organizationId, appIds: { has: app.id } }, select: { id: true, appIds: true } }).catch(() => []);
+  for (const db of linked) await prisma.hostingDatabase.update({ where: { id: db.id }, data: { appIds: db.appIds.filter((id) => id !== app.id) } }).catch(() => undefined);
   await audit(ctx, "hosting.app_deleted", app.id, `Deleted hosted app ${app.name}; its servers stop routing it. Deployment history is kept.`);
   return true;
 }
@@ -260,7 +264,12 @@ export async function appDetail(organizationId: string, appId: string, now = new
     const host = defaultHost(r.slot, serverById.get(r.serverId)?.facts.publicIp);
     return { ...rolloutView(r), url: host && !r.removedAt ? `https://${host}` : null, serverName: serverById.get(r.serverId)?.name ?? "" };
   });
-  const slots = new Set([...targets.map((t) => t.slot), ...previews.filter((p) => !p.removedAt).map((p) => p.slot)]);
+  // Folder deployments from `vxl host deploy`: each has its own address until a newer one retires it.
+  const uploads = rollouts.filter((r) => r.kind === "upload").slice(0, 20).map((r) => {
+    const host = defaultHost(r.slot, serverById.get(r.serverId)?.facts.publicIp);
+    return { ...rolloutView(r), url: host && !r.removedAt ? `https://${host}` : null, serverName: serverById.get(r.serverId)?.name ?? "" };
+  });
+  const slots = new Set([...targets.map((t) => t.slot), ...previews.filter((p) => !p.removedAt).map((p) => p.slot), ...uploads.filter((u) => !u.removedAt).map((u) => u.slot)]);
   const metrics = servers.map((s) => {
     const series = samples.filter((m) => m.serverId === s.id);
     return { serverId: s.id, serverName: s.name,
@@ -274,6 +283,7 @@ export async function appDetail(organizationId: string, appId: string, now = new
     environments: environmentsView,
     releases: rollouts.filter((r) => r.kind === "release").map(rolloutView),
     previews,
+    uploads,
     metrics,
     availableSecrets: secretNames,
     allEnvironments: environments,
@@ -294,6 +304,18 @@ export async function watchRolloutLogs(organizationId: string, rolloutId: string
   if (!ID_RE.test(rolloutId)) return false;
   const moved = await prisma.hostingRollout.updateMany({ where: { id: rolloutId, organizationId, status: "healthy", removedAt: null }, data: { logsWatchedUntil: new Date(Date.now() + LOG_WATCH_MS) } });
   return moved.count === 1;
+}
+
+/**
+ * Plain variables a preview or folder deployment runs with: those of the app's earliest environment (dev before
+ * staging before production). Never secrets.
+ */
+export async function devVariables(app: { id: string; organizationId: string }): Promise<Array<[string, string]>> {
+  const envIds = (await prisma.hostingTarget.findMany({ where: { appId: app.id, organizationId: app.organizationId }, select: { environmentId: true } })).map((t) => t.environmentId);
+  const tiers = envIds.length ? await prisma.environment.findMany({ where: { organizationId: app.organizationId, id: { in: envIds } }, select: { id: true, tier: true } }) : [];
+  const devEnv = [...tiers].sort((a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier))[0];
+  const variables = devEnv ? await resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId: app.organizationId, environmentId: devEnv.id }).catch(() => []) : [];
+  return variables.map((v) => [v.key, v.value] as [string, string]);
 }
 
 /**
@@ -327,11 +349,7 @@ export async function handleHostingPreviewDelivery(eventKind: string, payload: u
     if (!server) { results.push({ appId: app.id, outcome: "no_preview_server" }); continue; }
     const existing = await prisma.hostingRollout.findFirst({ where: { appId: app.id, kind: "preview", pullRequestNumber: decision.number, commitSha: decision.commitSha, removedAt: null }, select: { id: true } });
     if (existing) { results.push({ appId: app.id, outcome: "already_building" }); continue; }
-    const envIds = (await prisma.hostingTarget.findMany({ where: { appId: app.id, organizationId: app.organizationId }, select: { environmentId: true } })).map((t) => t.environmentId);
-    const tiers = envIds.length ? await prisma.environment.findMany({ where: { organizationId: app.organizationId, id: { in: envIds } }, select: { id: true, tier: true } }) : [];
-    const devEnv = [...tiers].sort((a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier))[0];
-    const variables = devEnv ? await resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId: app.organizationId, environmentId: devEnv.id }).catch(() => []) : [];
-    const config: Array<[string, string]> = [...variables.map((v) => [v.key, v.value] as [string, string]), ["V19_PREVIEW", "1"], ["V19_PULL_REQUEST", String(decision.number)]];
+    const config: Array<[string, string]> = [...await devVariables(app), ["V19_PREVIEW", "1"], ["V19_PULL_REQUEST", String(decision.number)]];
     const preview = await prisma.hostingRollout.create({ data: {
       organizationId: app.organizationId, appId: app.id, serverId: server.id, repositoryFullName: app.repositoryFullName, slot, kind: "preview",
       pullRequestNumber: decision.number, pullRequestTitle: decision.title, branch: decision.branch, commitSha: decision.commitSha,

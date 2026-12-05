@@ -26,7 +26,7 @@ export const COCKPIT_PAGE_PLACEMENT = {
   "/control/checks": { placement: "both", desktop: "Settings → Checks" },
   "/control/runbooks": { placement: "both", desktop: "Runbooks" },
   "/control/tenants": { placement: "both", desktop: "Settings → Tenants" },
-  "/control/ai-agents": { placement: "both", desktop: "Settings → Agents and Models" },
+  "/control/ai-agents": { placement: "both", desktop: "Settings → Agents, Models and AI calls" },
   "/control/agent-gateway": { placement: "both", title: "Agent gateway", desktop: "Deployments → Approvals (decide agent requests)", cockpitOnly: "Agent firewall findings and agent scorecards" },
   "/control/trust-tools": { placement: "cockpit", title: "Trust tools", detail: "Seal and verify the audit log, replay a draft rule against past deploys, and preview a change." },
   "/control/airflow": { placement: "both", desktop: "Batches" },

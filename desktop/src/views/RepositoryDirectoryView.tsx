@@ -91,13 +91,19 @@ function RecordedWorkflow({workflow, directory = false}: {workflow: Repository["
   </div>;
 }
 
+const protectionTones = { strong: "green", weak: "amber", none: "muted" } as const;
+
+function ProtectionPill({strength}: {strength: Repository["protectionStrength"]}) {
+  return <span className="craft-pill" data-tone={protectionTones[strength]}>{strength}</span>;
+}
+
 const directoryColumns = [
   { id: "branch", title: "Default branch", cell: (row: Repository) => row.defaultBranch
     ? <code className="studio-repository-branch">{row.defaultBranch}</code> : "Unavailable" },
   { id: "commit", title: "Workflow commit", cell: (row: Repository) => <WorkflowCommit workflow={row.lastWorkflow}/> },
   { id: "workflow", title: "Last recorded workflow", cell: (row: Repository) => <RecordedWorkflow workflow={row.lastWorkflow} directory/> },
   { id: "provider", title: "Provider", cell: (row: Repository) => providers[row.provider] },
-  { id: "protection", title: "Recorded protection", cell: (row: Repository) => row.protectionStrength },
+  { id: "protection", title: "Recorded protection", cell: (row: Repository) => <ProtectionPill strength={row.protectionStrength}/> },
   { id: "pull-requests", title: "Open PRs", cell: (row: Repository) => row.openPrCount },
   { id: "synced", title: "Workflow synced", cell: (row: Repository) => <WorkflowSync workflow={row.lastWorkflow}/> },
 ] as const;
@@ -312,7 +318,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
         <button type="button" className="btn-secondary" aria-label="Dismiss review note" onClick={() => setReviewNote(false)}>Dismiss</button>
       </div>}
       {directory.state === "loading" && <SkeletonRows rows={6} label="Loading repositories…" />}
-      {directory.state === "unavailable" && <p role="alert">Repository directory is unavailable. Refresh to try again.</p>}
+      {directory.state === "unavailable" && <p role="alert" className="craft-state" data-tone="amber">Repository directory is unavailable. Refresh to try again.</p>}
       {directory.state === "ready" && <>
         {layout === "grid" && <ul className="studio-repository-grid" aria-label="Loaded repository cards">{visible.map(row => <li key={row.id}>
           <div className="studio-repository-name"><GitBranch aria-hidden="true" size={16}/><div>
@@ -366,7 +372,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
       <dl className="studio-repository-inspector-facts">
         <div><dt>Provider</dt><dd>{providers[inspected.provider]}</dd></div>
         <div><dt>Default branch</dt><dd>{inspected.defaultBranch ? <code className="studio-repository-branch">{inspected.defaultBranch}</code> : "Unavailable"}</dd></div>
-        <div><dt>Recorded protection</dt><dd>{inspected.protectionStrength}</dd></div>
+        <div><dt>Recorded protection</dt><dd><ProtectionPill strength={inspected.protectionStrength}/></dd></div>
         <div><dt>Open PRs</dt><dd>{inspected.openPrCount}</dd></div>
       </dl>
       <section className="studio-repository-inspector-workflow" aria-label="Last recorded workflow">
