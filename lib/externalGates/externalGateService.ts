@@ -8,6 +8,8 @@ import {
   AZURE_TOKEN_LIFETIME_MS, azureCompletionRequest, azureExternalKey, gateResultFor, parseAzureCheckHeaders, retryDelayMs,
   type AzureCheckCallback, type GateResult,
 } from "./azureDevOpsCheck";
+import { GITLAB_GATE_LIFETIME_MS, GITLAB_TERMINAL, gitlabApprovalRequest, gitlabExternalKey, gitlabOrigin, parseGitlabDeploymentEvent, type GitlabCallback } from "./gitlabDeployment";
+import { checkWebhookDestination } from "@/lib/webhooks/selectDeliveriesForEvent";
 
 /**
  * IO boundary for native deploy gating in other CI/CD systems. A deployment
@@ -18,12 +20,39 @@ import {
  */
 
 const PROVIDER = "azure_devops" as const;
+const PROVIDER_LABEL: Record<string, string> = { azure_devops: "Azure DevOps", gitlab: "GitLab" };
 const MAX_ATTEMPTS = 12;
 const LEASE_MS = 2 * 60_000;
 
 type GateRow = NonNullable<Awaited<ReturnType<typeof prisma.externalDeployGate.findFirst>>>;
 
-const vaultContext = (organizationId: string, externalKey: string) => `external-deploy-gate:${organizationId}:${PROVIDER}:${externalKey}`;
+const vaultContext = (organizationId: string, externalKey: string, provider: string = PROVIDER) => `external-deploy-gate:${organizationId}:${provider}:${externalKey}`;
+export const connectionVaultContext = (organizationId: string, provider: string, baseUrl: string) => `external-gate-connection:${organizationId}:${provider}:${baseUrl}`;
+
+/** Sends the decision to the provider. "unreadable" when the stored callback or token can't be used. */
+async function sendReport(gate: GateRow, result: GateResult, reason: string, fetchImpl: typeof fetch): Promise<{ error: string | null } | "unreadable"> {
+  let url: string; let init: RequestInit;
+  try {
+    const plain = decryptScopedCredential(gate.callbackEncrypted, vaultContext(gate.organizationId, gate.externalKey, gate.provider));
+    if (gate.provider === "gitlab") {
+      const cb = JSON.parse(plain) as GitlabCallback;
+      const conn = await prisma.externalGateConnection.findFirst({ where: { id: cb.connectionId, organizationId: gate.organizationId, provider: "gitlab", revokedAt: null } });
+      if (!conn || conn.baseUrl !== cb.origin) return "unreadable";
+      const token = decryptScopedCredential(conn.tokenEncrypted, connectionVaultContext(gate.organizationId, "gitlab", conn.baseUrl));
+      const comment = result === "succeeded" ? `Approved in V19 (request ${gate.gatewayRequestId}).` : `Not approved in V19: ${reason.replace(/_/g, " ")} (request ${gate.gatewayRequestId}).`;
+      ({ url, init } = gitlabApprovalRequest(cb, token, result, comment));
+      // The name could point somewhere private by now; check again before sending the token.
+      const destination = await checkWebhookDestination(url);
+      if (!destination.ok) return { error: `gitlab_address_${destination.reason ?? "refused"}` };
+    } else {
+      ({ url, init } = azureCompletionRequest(JSON.parse(plain) as AzureCheckCallback, result));
+    }
+  } catch { return "unreadable"; }
+  try {
+    const res = await fetchImpl(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(10_000) });
+    return { error: res.ok ? null : `${gate.provider}_http_${res.status}` };
+  } catch { return { error: `${gate.provider}_unreachable` }; }
+}
 
 async function audit(organizationId: string, kind: string, subjectId: string, summary: string) {
   try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind, subjectKind: "external_deploy_gate", subjectId, summary, actorUserId: null }); } catch { /* best-effort */ }
@@ -81,7 +110,7 @@ export type SettleOutcome = "waiting" | "reported" | "retry" | "gave_up" | "skip
 
 async function giveUp(gate: GateRow, now: Date, reason: string): Promise<SettleOutcome> {
   await prisma.externalDeployGate.updateMany({ where: { id: gate.id, state: "waiting" }, data: { state: "gave_up", lastError: reason, updatedAt: now } });
-  await audit(gate.organizationId, "external_gate.gave_up", gate.id, `stopped reporting to Azure DevOps (${reason}); the check fails on its own timeout (${gate.label})`);
+  await audit(gate.organizationId, "external_gate.gave_up", gate.id, `stopped reporting to ${PROVIDER_LABEL[gate.provider] ?? gate.provider} (${reason}); the deployment stays held there until it times out or someone acts (${gate.label})`);
   return "gave_up";
 }
 
@@ -101,20 +130,12 @@ export async function settleGate(gate: GateRow, now = new Date(), fetchImpl: typ
   const claimed = await prisma.externalDeployGate.updateMany({ where: { id: gate.id, state: "waiting", nextAttemptAt: { lte: now } }, data: { nextAttemptAt: new Date(now.getTime() + LEASE_MS) } });
   if (claimed.count !== 1) return "skipped";
 
-  let cb: AzureCheckCallback;
-  try { cb = JSON.parse(decryptScopedCredential(gate.callbackEncrypted, vaultContext(gate.organizationId, gate.externalKey))) as AzureCheckCallback; }
-  catch { return giveUp(gate, now, "callback_unreadable"); }
-
-  const { url, init } = azureCompletionRequest(cb, result);
-  let error: string | null = null;
-  try {
-    const res = await fetchImpl(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(10_000) });
-    if (!res.ok) error = `azure_http_${res.status}`;
-  } catch { error = "azure_unreachable"; }
-
+  const sent = await sendReport(gate, result, view?.reason ?? "request_not_found", fetchImpl);
+  if (sent === "unreadable") return giveUp(gate, now, "callback_unreadable");
+  const error = sent.error;
   if (!error) {
     await prisma.externalDeployGate.update({ where: { id: gate.id }, data: { state: "reported", result, reportedAt: now, attempts: { increment: 1 }, lastError: null } });
-    await audit(gate.organizationId, "external_gate.reported", gate.id, `told Azure DevOps the deployment check ${result === "succeeded" ? "passed" : "failed"} (${gate.label})`);
+    await audit(gate.organizationId, "external_gate.reported", gate.id, `told ${PROVIDER_LABEL[gate.provider] ?? gate.provider} the deployment ${result === "succeeded" ? "may go ahead" : "may not go ahead"} (${gate.label})`);
     return "reported";
   }
   const attempts = gate.attempts + 1;
@@ -152,4 +173,112 @@ export async function listExternalGates(organizationId: string) {
 export function settleGatesAfterResponse(organizationId: string, gatewayRequestId: string) {
   const run = () => settleGatesForRequest(organizationId, gatewayRequestId);
   try { after(run); } catch { void run(); }
+}
+
+/**
+ * GitLab sent a Deployment webhook. A blocked deployment becomes a V19 request
+ * (once per deployment); a deployment that finished or was cancelled in GitLab
+ * stops any waiting gate. The V19 environment is the GitLab environment's name
+ * unless the webhook URL names one with ?environment=.
+ */
+async function readGitlabDeployment(organizationId: string, connection: { baseUrl: string; tokenEncrypted: string }, projectId: number, deploymentId: number, fetchImpl: typeof fetch): Promise<{ ok: true; status: string; environment: string; sha: string | null } | { ok: false; error: string }> {
+  try {
+    const token = decryptScopedCredential(connection.tokenEncrypted, connectionVaultContext(organizationId, "gitlab", connection.baseUrl));
+    const destination = await checkWebhookDestination(connection.baseUrl);
+    if (!destination.ok) return { ok: false, error: `gitlab_address_${destination.reason ?? "refused"}` };
+    const res = await fetchImpl(`${connection.baseUrl}/api/v4/projects/${projectId}/deployments/${deploymentId}`, { headers: { "PRIVATE-TOKEN": token }, redirect: "manual", signal: AbortSignal.timeout(5_000) });
+    if (!res.ok) return { ok: false, error: `gitlab_http_${res.status}` };
+    const body = await res.json() as { status?: unknown; sha?: unknown; environment?: { name?: unknown } };
+    if (typeof body.status !== "string" || typeof body.environment?.name !== "string") return { ok: false, error: "gitlab_deployment_unreadable" };
+    return { ok: true, status: body.status, environment: body.environment.name, sha: typeof body.sha === "string" && /^[0-9a-f]{7,64}$/i.test(body.sha) ? body.sha.toLowerCase() : null };
+  } catch { return { ok: false, error: "gitlab_unreachable" }; }
+}
+
+export async function receiveGitlabDeployment(caller: GatewayCaller, rawBody: unknown, query: { environment?: string | null }, now = new Date(), fetchImpl: typeof fetch = fetch) {
+  const parsed = parseGitlabDeploymentEvent(rawBody);
+  if (!parsed.ok) return parsed.error === "not_a_deployment_event" ? { ok: true as const, ignored: "not_a_deployment_event" } : { ok: false as const, error: parsed.error, status: 400 };
+  const d = parsed.value;
+  const externalKey = gitlabExternalKey(d);
+  const existing = await prisma.externalDeployGate.findUnique({ where: { provider_externalKey: { provider: "gitlab", externalKey } } });
+  if (existing && existing.organizationId !== caller.organizationId) return { ok: false as const, error: "deployment_belongs_to_another_workspace", status: 409 };
+
+  if (GITLAB_TERMINAL.has(d.status)) {
+    if (existing?.state === "waiting") {
+      await prisma.externalDeployGate.updateMany({ where: { id: existing.id, state: "waiting" }, data: { state: "gave_up", lastError: `deployment_${d.status}_in_gitlab` } });
+      await audit(caller.organizationId, "external_gate.closed", existing.id, `GitLab deployment ${d.status} before V19 reported (${existing.label})`);
+    }
+    return { ok: true as const, ignored: `deployment_${d.status}` };
+  }
+  if (d.status !== "blocked") return { ok: true as const, ignored: `deployment_${d.status}` };
+  if (existing) return { ok: true as const, gate: existing, created: false };
+
+  const connection = await prisma.externalGateConnection.findFirst({ where: { organizationId: caller.organizationId, provider: "gitlab", baseUrl: d.origin, revokedAt: null }, select: { id: true, baseUrl: true, tokenEncrypted: true } });
+  if (!connection) return { ok: false as const, error: "gitlab_not_connected", status: 409 };
+  // Don't trust the webhook body for what people approve: read the deployment from GitLab itself.
+  const verified = await readGitlabDeployment(caller.organizationId, connection, d.projectId, d.deploymentId, fetchImpl);
+  if (!verified.ok) return { ok: false as const, error: verified.error, status: 502 };
+  if (verified.status !== "blocked" || verified.environment !== d.environment) return { ok: false as const, error: "deployment_not_blocked_in_gitlab", status: 409 };
+  if (verified.sha) d.sha = verified.sha;
+
+  const environment = text(query.environment, 80) ?? d.environment.slice(0, 80);
+  const target = `${d.projectPath}${d.sha ? `@${d.sha.slice(0, 12)}` : ""} → ${d.environment}`.slice(0, 300);
+  const summary = `GitLab deployment ${d.deploymentId} of ${d.projectPath} to ${d.environment}${d.commitTitle ? `: ${d.commitTitle}` : ""}${d.triggeredBy ? ` (started by ${d.triggeredBy} in GitLab)` : ""}. The job waits for its protected environment approval until V19 decides.`;
+  const request = await createGatewayRequest(caller, { agentName: "gitlab", actionKind: "deploy", environment, target, summary }, now);
+  if (!request.ok) return { ok: false as const, error: request.error, status: request.error === "too_many_pending_requests" ? 429 : 400 };
+
+  const cb: GitlabCallback = { origin: d.origin, projectId: d.projectId, deploymentId: d.deploymentId, connectionId: connection.id };
+  const label = `${d.projectPath} · ${d.environment} · deployment ${d.deploymentId}`.slice(0, 200);
+  try {
+    const gate = await prisma.externalDeployGate.create({ data: {
+      organizationId: caller.organizationId, apiKeyId: caller.apiKeyId, gatewayRequestId: request.request.id, provider: "gitlab", externalKey,
+      callbackEncrypted: encryptScopedCredential(JSON.stringify(cb), vaultContext(caller.organizationId, externalKey, "gitlab")),
+      label, expiresAt: new Date(now.getTime() + GITLAB_GATE_LIFETIME_MS),
+    } });
+    await audit(caller.organizationId, "external_gate.opened", gate.id, `GitLab deployment to ${d.environment} is waiting on V19 (${label})`);
+    return { ok: true as const, gate, created: true };
+  } catch {
+    const raced = await prisma.externalDeployGate.findUnique({ where: { provider_externalKey: { provider: "gitlab", externalKey } } });
+    if (raced && raced.organizationId === caller.organizationId) return { ok: true as const, gate: raced, created: false };
+    return { ok: false as const, error: "gate_not_saved", status: 500 };
+  }
+}
+
+/** The workspace's GitLab approver connections, without tokens. */
+export async function listGateConnections(organizationId: string) {
+  return prisma.externalGateConnection.findMany({ where: { organizationId, revokedAt: null }, orderBy: { createdAt: "asc" }, select: { id: true, provider: true, baseUrl: true, accountName: true, createdAt: true } });
+}
+
+/**
+ * Connects a GitLab instance: checks the address is public, checks the token
+ * against GitLab (GET /api/v4/user) and stores it encrypted. Owner/admin only (the route checks).
+ */
+export async function connectGitlab(input: { organizationId: string; userId: string; baseUrl: unknown; token: unknown }, deps: { fetchImpl?: typeof fetch; checkDestination?: (url: string) => Promise<{ ok: boolean; reason?: string }> } = {}) {
+  const origin = gitlabOrigin(input.baseUrl);
+  if (!origin) return { ok: false as const, error: "invalid_gitlab_address" };
+  if (typeof input.token !== "string" || !/^[!-~]{8,500}$/.test(input.token)) return { ok: false as const, error: "invalid_token" };
+  const destination = await (deps.checkDestination ?? ((u: string) => checkWebhookDestination(u, { requireResolvable: true })))(origin);
+  if (!destination.ok) return { ok: false as const, error: `gitlab_address_${destination.reason ?? "refused"}` };
+  let accountName: string;
+  try {
+    const res = await (deps.fetchImpl ?? fetch)(`${origin}/api/v4/user`, { headers: { "PRIVATE-TOKEN": input.token }, redirect: "manual", signal: AbortSignal.timeout(8_000) });
+    if (!res.ok) return { ok: false as const, error: res.status === 401 ? "gitlab_token_rejected" : `gitlab_http_${res.status}` };
+    const user = await res.json().catch(() => null) as { username?: unknown } | null;
+    if (typeof user?.username !== "string" || !user.username) return { ok: false as const, error: "gitlab_user_unreadable" };
+    accountName = user.username.slice(0, 80);
+  } catch { return { ok: false as const, error: "gitlab_unreachable" }; }
+  const tokenEncrypted = encryptScopedCredential(input.token, connectionVaultContext(input.organizationId, "gitlab", origin));
+  const row = await prisma.externalGateConnection.upsert({
+    where: { organizationId_provider_baseUrl: { organizationId: input.organizationId, provider: "gitlab", baseUrl: origin } },
+    create: { organizationId: input.organizationId, provider: "gitlab", baseUrl: origin, tokenEncrypted, accountName, createdByUserId: input.userId },
+    update: { tokenEncrypted, accountName, createdByUserId: input.userId, revokedAt: null },
+    select: { id: true, provider: true, baseUrl: true, accountName: true, createdAt: true },
+  });
+  await audit(input.organizationId, "external_gate.connected", row.id, `connected GitLab ${origin} as approver ${accountName}`);
+  return { ok: true as const, connection: row };
+}
+
+export async function disconnectGitlab(organizationId: string, id: string) {
+  const r = await prisma.externalGateConnection.updateMany({ where: { id, organizationId, revokedAt: null }, data: { revokedAt: new Date() } });
+  if (r.count === 1) await audit(organizationId, "external_gate.disconnected", id, "disconnected a GitLab approver connection");
+  return r.count === 1;
 }
