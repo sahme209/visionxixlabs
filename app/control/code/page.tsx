@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { BookMarked, GitPullRequest, Lock, RefreshCw, Star } from "lucide-react";
+import { BookMarked, GitPullRequest, KanbanSquare, Lock, RefreshCw, Star } from "lucide-react";
 import { CockpitPageHeader } from "@/components/cockpit/CockpitPageHeader";
 import { CodeUnavailable, Pill } from "@/components/cockpit/code/CodeChrome";
+import { CodeQueuePanel } from "@/components/cockpit/code/CodeQueue";
 import { relativeTime } from "@/components/cockpit/code/codeFormat";
 import { codePullsPath, codeRepoPath } from "@/lib/integrations/forgejo/codePaths";
 import { loadCodeWorkspace } from "@/lib/integrations/forgejo/forgejoCode";
 import { createForgejoCodeClient, type CodeRepository } from "@/lib/integrations/forgejo/forgejoCodeClient";
+import { loadWorkspaceQueue } from "@/lib/integrations/forgejo/forgejoWorkspace";
 import { codePageContext } from "./codeAccess";
 
 export const dynamic = "force-dynamic";
@@ -20,10 +22,11 @@ export default async function CodeHomePage() {
   const header = (
     <CockpitPageHeader
       title="Code"
-      description="Browse, edit, rename and blame files, open pull requests, review them line by line or across a range of lines with V19's risk check and AI summary, suggest and apply changes, approve in V19 and merge, and track issues with templates, assignees, milestones and a board, all on your own V19 Code server."
+      description="See every open pull request across your repositories sorted by what it needs next, browse, find, edit, rename and blame files, open pull requests, review them line by line or across a range of lines with V19's risk check and AI summary, suggest and apply changes, approve in V19 and merge, download an audit-ready change record for any pull request, see how fast changes land in each repository's insights, and track issues with templates, assignees, milestones and boards per repository or across all of them, all on your own V19 Code server."
       howItWorks={<>
         <p>V19 Code is your own Git server (Forgejo). V19 reads it with the token you connected; nothing here needs a GitHub account.</p>
         <p>Every pull request shows V19&apos;s merge check live: the same deploy rules that gate your environments decide whether it can merge. Merging from V19 runs that check again on the exact commit you reviewed, and the server&apos;s own branch protection still applies.</p>
+        <p>Needs attention reads the open pull requests of every registered repository and sorts each into one group: ready to merge, checks failing, waiting for a V19 approval, blocked by a rule, going stale, waiting for checks, or draft.</p>
         <p>GitHub stays connected as before. Repositories you keep on GitHub keep working the way they do today.</p>
       </>}
     />
@@ -31,18 +34,25 @@ export default async function CodeHomePage() {
   if (!workspace) {
     return <div className="space-y-6">{header}<CodeUnavailable title="Connect your V19 Code server" message="Connect a Forgejo or Gitea server to browse its repositories and review pull requests here. GitHub stays connected as before." action={canManage ? { href: "/control/integrations/forgejo", label: "Connect a server" } : undefined} /></div>;
   }
-  const repos = await Promise.all(workspace.repositories.slice(0, 60).map(async (repository) => {
-    const client = createForgejoCodeClient(workspace.credential, { owner: repository.owner, name: repository.name });
-    const meta: CodeRepository | null = await client.getRepository().catch(() => null);
-    return { repository, meta };
-  }));
+  const [repos, queue] = await Promise.all([
+    Promise.all(workspace.repositories.slice(0, 60).map(async (repository) => {
+      const client = createForgejoCodeClient(workspace.credential, { owner: repository.owner, name: repository.name });
+      const meta: CodeRepository | null = await client.getRepository().catch(() => null);
+      return { repository, meta };
+    })),
+    workspace.repositories.length > 0 ? loadWorkspaceQueue(organizationId).catch(() => null) : Promise.resolve(null),
+  ]);
   return (
     <div className="space-y-6">
       {header}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-zinc-500">Server: <span className="font-mono text-zinc-300">{workspace.credential.baseUrl}</span> · {repos.length} repositor{repos.length === 1 ? "y" : "ies"} registered</p>
-        {canManage && <Link href="/control/integrations/forgejo" className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Server settings</Link>}
+        <span className="flex flex-wrap gap-2">
+          {repos.length > 0 && <Link href="/control/code/board" className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5"><KanbanSquare aria-hidden className="h-3.5 w-3.5" />Board across repositories</Link>}
+          {canManage && <Link href="/control/integrations/forgejo" className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Server settings</Link>}
+        </span>
       </div>
+      {queue && <CodeQueuePanel data={queue} />}
       {repos.length === 0 ? (
         <CodeUnavailable title="No repositories registered yet" message="Register a repository from your V19 Code server so V19 can show it here, check its pull requests and deploy it." action={canManage ? { href: "/control/integrations/forgejo", label: "Open server settings" } : undefined} />
       ) : (

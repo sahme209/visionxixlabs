@@ -70,3 +70,15 @@ export function codeBlamePath(owner: string, name: string, ref: string, path: st
 export function codeBoardPath(owner: string, name: string, milestone?: string): string {
   return `${codeRepoPath(owner, name)}/board${milestone ? `?${new URLSearchParams({ milestone }).toString()}` : ""}`;
 }
+
+export function codeFindPath(owner: string, name: string, ref?: string): string {
+  return `${codeRepoPath(owner, name)}/find${ref ? `?${new URLSearchParams({ ref }).toString()}` : ""}`;
+}
+
+export function codeInsightsPath(owner: string, name: string): string {
+  return `${codeRepoPath(owner, name)}/insights`;
+}
+
+export function codeChangeRecordPath(owner: string, name: string, number: number, format: "md" | "json" = "md"): string {
+  return `/api/dashboard/forgejo-code/evidence?${new URLSearchParams({ repository: `${owner}/${name}`, number: String(number), format }).toString()}`;
+}

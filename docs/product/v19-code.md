@@ -128,7 +128,10 @@ covers every repository registered in V19.
 
 | Page | What it does |
 | --- | --- |
-| `/control/code` | Registered repositories with description, open pull requests, default branch, last update, private and standby-copy badges. |
+| `/control/code` | **Needs attention** first: every open pull request across the registered repositories (up to 25, page 1 of each), each in one group: *Ready to merge* (V19's merge check and every other check passed), *Checks failing*, *Needs approval in V19* (a pending V19 merge approval on the exact head commit), *Blocked by rules*, *Going stale* (7+ days quiet), *Waiting for checks*, *Drafts*, with a one-line reason; repositories the server didn't answer for are named, not silently dropped. Then the registered repositories with description, open pull requests, default branch, last update, private and standby-copy badges, and **Board across repositories**. |
+| `/control/code/board` (`?repo=owner/name` to narrow) | One issue board over every registered repository (up to 25). Each card names its repository; moving it sets the `status/…` label (or closes / reopens it) in that issue's own repository, exactly like the repository board. |
+| `…/find?ref=` | **Go to file** (press `t` on a repository or file page): every path on the branch (up to 5,000, resolved to one commit first), fuzzy-matched in the browser as you type: letters in order, file-name and word-start matches first; ↑ ↓ Enter to open. |
+| `…/insights` | **Insights** tab: merges in the last 30 days and per week (8 weeks), median and 90th-percentile time to merge, median time to first review by someone other than the author (over the 30 most recently updated pull requests), share of merged pull requests that had a review, size of merged changes (S/M/L/XL, same thresholds as the list), open pull requests by age with the oldest linked, top authors. Read from up to 75 closed and 50 open pull requests. |
 | `/control/code/{owner}/{repo}` | Branch picker, folder listing (folders first), latest commit, rendered README, About and recent commits; links to open a pull request for the branch and to **Deploy this branch with V19 Hosting** (`/control/hosting/new?repo=&ref=`). |
 | `…/blob?ref=&path=` | One file with light syntax highlighting, line links (`#L12`), copy, Markdown preview/source; binary and >512 KB files are described, not shown. **Blame** and, on a branch, **Edit** and **Delete**. |
 | `…/blame?ref=&path=` | Each line with the commit that last changed it, who and when, and an age bar (newer lines brighter). Computed from the file's last 30 versions, **following renames** (up to 5): a line written before the file was moved keeps its original commit, and the page lists each rename with a link to its commit. Lines older than the versions read are marked as older, with a link to the server's full blame. |
@@ -210,3 +213,23 @@ Moving it for real, once the free Oracle server is up:
    (Step 2 of the desktop-release plan); the workflow is checked job by job before switching.
 5. Rollback at any step: GitHub has every commit, so switching back is `git remote set-url` and
    removing the push mirror.
+
+## Advanced level (December 5, 2026)
+
+Samir: "take things to the very next advanced, powerful level". First big step for V19 Code:
+
+- **Needs attention** across every repository on the Code home (see the table above). The pure decision
+  is `lib/integrations/forgejo/codeQueue.ts`; the loader is `loadWorkspaceQueue` in `forgejoWorkspace.ts`.
+- **Change record** per pull request: the **Change record** button (or
+  `GET /api/dashboard/forgejo-code/evidence?repository=&number=&format=md|json`, any workspace member)
+  downloads one file with the pull request's identity, base/head, commits, every review and whether it
+  was on the head commit, V19's merge check and its reasons, code owners per file, risk flags, checks,
+  V19 approvals with notes, and every `forgejo.*` V19 action on it, ending with a SHA-256 of the JSON
+  body so a stored copy can be checked against a fresh download. Each download is audited as
+  `forgejo.change_record_exported` with the digest. Built by `changeEvidence.ts` (pure). This is the
+  evidence an auditor asks for in a change review; GitHub has no equivalent export.
+- **Insights**, **Go to file** and the **board across repositories** (table above).
+
+Live-tested against the CarPilot rehearsal server: five open pull requests sorted (all *Checks failing*,
+which matched their cancelled CI), 242 files indexed on main, an unknown branch refused, the change
+record for #2 exported and audited, and the cross-repository board placed all five issues.

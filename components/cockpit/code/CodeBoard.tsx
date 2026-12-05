@@ -14,6 +14,8 @@ import { labelStyle } from "./codeFormat";
  */
 
 export interface BoardCardView {
+  /** "owner/name", for boards that span repositories; defaults to the board's repository. */
+  repository?: string;
   number: number;
   title: string;
   href: string;
@@ -30,32 +32,37 @@ const MOVE_ERROR: Record<string, string> = {
   issue_not_found: "That issue is gone. Reload the board.",
 };
 
-export function IssueBoard({ repository, cards: initial, columnHints = true }: { repository: string; cards: BoardCardView[]; columnHints?: boolean }) {
+const cardId = (card: BoardCardView, fallback: string) => `${card.repository ?? fallback}#${card.number}`;
+
+export function IssueBoard({ repository, cards: initial, columnHints = true, showRepository = false }: { repository: string; cards: BoardCardView[]; columnHints?: boolean; showRepository?: boolean }) {
   const router = useRouter();
   const [cards, setCards] = useState(initial);
-  const [dragging, setDragging] = useState<number | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<BoardColumn | null>(null);
   const [status, setStatus] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
-  async function move(number: number, column: BoardColumn) {
-    const card = cards.find((row) => row.number === number);
+  async function move(id: string, column: BoardColumn) {
+    const card = cards.find((row) => cardId(row, repository) === id);
     if (!card || card.column === column) return;
+    const number = card.number;
+    const target = card.repository ?? repository;
+    const label = showRepository ? `${target}#${number}` : `#${number}`;
     const before = cards;
-    setCards((rows) => rows.map((row) => (row.number === number ? { ...row, column, automatic: false } : row)));
+    setCards((rows) => rows.map((row) => (cardId(row, repository) === id ? { ...row, column, automatic: false } : row)));
     const title = BOARD_COLUMNS.find((row) => row.id === column)?.title ?? column;
-    setStatus({ tone: "ok", text: `Moving #${number} to ${title}…` });
-    const response = await fetch("/api/dashboard/forgejo-code/issues", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "move", repository, number, column }) }).catch(() => null);
+    setStatus({ tone: "ok", text: `Moving ${label} to ${title}…` });
+    const response = await fetch("/api/dashboard/forgejo-code/issues", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "move", repository: target, number, column }) }).catch(() => null);
     const body = response ? await response.json().catch(() => null) : null;
-    if (response?.ok && body?.ok) { setStatus({ tone: "ok", text: `Moved #${number} to ${title}.` }); router.refresh(); return; }
+    if (response?.ok && body?.ok) { setStatus({ tone: "ok", text: `Moved ${label} to ${title}.` }); router.refresh(); return; }
     setCards(before);
-    setStatus({ tone: "error", text: MOVE_ERROR[body?.error] ?? `#${number} wasn't moved. Try again.` });
+    setStatus({ tone: "error", text: MOVE_ERROR[body?.error] ?? `${label} wasn't moved. Try again.` });
   }
 
   const drop = (column: BoardColumn) => (event: DragEvent) => {
     event.preventDefault();
     setOver(null);
-    const number = Number(event.dataTransfer.getData("text/plain"));
-    if (Number.isInteger(number) && number > 0) void move(number, column);
+    const id = event.dataTransfer.getData("text/plain");
+    if (id) void move(id, column);
   };
 
   return (
@@ -80,12 +87,13 @@ export function IssueBoard({ repository, cards: initial, columnHints = true }: {
               <ul className="flex-1 space-y-2 p-2">
                 {inColumn.map((card) => (
                   <li
-                    key={card.number}
+                    key={cardId(card, repository)}
                     draggable
-                    onDragStart={(event) => { event.dataTransfer.setData("text/plain", String(card.number)); event.dataTransfer.effectAllowed = "move"; setDragging(card.number); }}
+                    onDragStart={(event) => { event.dataTransfer.setData("text/plain", cardId(card, repository)); event.dataTransfer.effectAllowed = "move"; setDragging(cardId(card, repository)); }}
                     onDragEnd={() => setDragging(null)}
-                    className={`cursor-grab rounded-lg border border-white/10 bg-[#161616] p-2.5 active:cursor-grabbing ${dragging === card.number ? "opacity-50" : ""}`}
+                    className={`cursor-grab rounded-lg border border-white/10 bg-[#161616] p-2.5 active:cursor-grabbing ${dragging === cardId(card, repository) ? "opacity-50" : ""}`}
                   >
+                    {showRepository && <p className="mb-0.5 truncate font-mono text-[10px] text-zinc-500">{card.repository ?? repository}</p>}
                     <Link href={card.href} className="block text-[13px] leading-5 text-zinc-100 hover:text-sky-200"><span className="text-zinc-500">#{card.number}</span> {card.title}</Link>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1">
                       {card.labels.filter((label) => !label.name.toLowerCase().startsWith(STATUS_PREFIX)).map((label) => <span key={label.name} className="rounded-full border px-1.5 text-[10px]" style={labelStyle(label.color)}>{label.name}</span>)}
@@ -100,8 +108,8 @@ export function IssueBoard({ repository, cards: initial, columnHints = true }: {
                       {card.assignees.length > 0 && <span className="flex items-center gap-1"><User aria-hidden className="h-3 w-3" />{card.assignees.join(", ")}</span>}
                       {card.automatic && card.column !== "todo" && <span className="flex items-center gap-1 text-violet-200/80" title="V19 placed it here because a pull request mentions it. Move it to pin it."><Sparkles aria-hidden className="h-3 w-3" />Moved by V19</span>}
                       <label className="ml-auto flex items-center gap-1">
-                        <span className="sr-only">Move #{card.number} to</span>
-                        <select value={card.column} onChange={(event) => void move(card.number, event.target.value as BoardColumn)} className="rounded-md border border-white/10 bg-black/40 px-1 py-0.5 text-[11px] text-zinc-200">
+                        <span className="sr-only">Move {showRepository ? `${card.repository ?? repository}#${card.number}` : `#${card.number}`} to</span>
+                        <select value={card.column} onChange={(event) => void move(cardId(card, repository), event.target.value as BoardColumn)} className="rounded-md border border-white/10 bg-black/40 px-1 py-0.5 text-[11px] text-zinc-200">
                           {BOARD_COLUMNS.map((target) => <option key={target.id} value={target.id}>{target.title}</option>)}
                         </select>
                       </label>

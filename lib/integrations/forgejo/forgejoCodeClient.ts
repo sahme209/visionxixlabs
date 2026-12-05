@@ -17,6 +17,9 @@ import { COMMIT_SHA, createForgejoApi, SEGMENT, type ForgejoApiOptions } from ".
 export const MAX_FILE_BYTES = 512 * 1024;
 export const MAX_DIFF_BYTES = 3 * 1024 * 1024;
 export const PULLS_PER_PAGE = 25;
+/** Most paths "Go to file" indexes, and the page size it reads them in. */
+export const MAX_FILE_INDEX = 5000;
+const FILE_INDEX_PAGE = 1000;
 
 const userSchema = z.object({ login: z.string().min(1).max(255), email: z.string().max(320).nullish(), full_name: z.string().max(255).nullish(), avatar_url: z.string().max(2048).nullish() }).passthrough();
 
@@ -211,6 +214,11 @@ export const MAX_LINE_COMMENT_REVIEWS = 30;
 export const ISSUES_PER_PAGE = 25;
 export const MAX_COMPARE_COMMITS = 250;
 
+const treeSchema = z.object({
+  tree: z.array(z.object({ path: z.string().max(4096), type: z.string().max(20) })).max(2000),
+  truncated: z.boolean().optional().nullable(),
+  total_count: z.number().int().nonnegative().optional().nullable(),
+});
 const combinedSchema = z.object({
   state: z.string().max(40).nullish(),
   statuses: z.array(z.object({
@@ -520,6 +528,31 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       return rows
         .map((row) => ({ name: row.name, path: row.path, kind: (kinds.has(row.type) ? row.type : "file") as CodeTreeEntry["kind"], size: row.size ?? null }))
         .sort((a, b) => (a.kind === "dir" ? 0 : 1) - (b.kind === "dir" ? 0 : 1) || a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
+    },
+
+    /**
+     * Every file path on `ref` (blobs only, recursive), for "Go to file".
+     * Reads at most MAX_FILE_INDEX paths; `truncated` says when there were more.
+     * Null when the ref doesn't exist.
+     */
+    async listAllFiles(ref: string): Promise<{ paths: string[]; truncated: boolean } | null> {
+      const safeRef = cleanRef(ref);
+      if (!safeRef) return null;
+      // Resolve the ref first: the tree endpoint answers 400, not 404, for an unknown ref.
+      const head = await api.getJson(`${repoPath}/commits`, { sha: safeRef, limit: "1", page: "1", stat: "false", verification: "false", files: "false" }, z.array(commitSchema).max(5), { allowMissing: true });
+      const sha = head?.[0]?.sha;
+      if (!sha || !COMMIT_SHA.test(sha)) return null;
+      const paths: string[] = [];
+      let truncated = false;
+      for (let page = 1; page <= Math.ceil(MAX_FILE_INDEX / FILE_INDEX_PAGE); page += 1) {
+        const row = await api.getJson(`${repoPath}/git/trees/${sha}`, { recursive: "true", per_page: String(FILE_INDEX_PAGE), page: String(page) }, treeSchema, { allowMissing: true, limit: 4 * 1024 * 1024 });
+        if (!row) return page === 1 ? null : { paths, truncated: true };
+        for (const entry of row.tree) if (entry.type === "blob" && cleanRepoPath(entry.path)) paths.push(entry.path);
+        const total = row.total_count ?? 0;
+        if (row.tree.length < FILE_INDEX_PAGE || page * FILE_INDEX_PAGE >= total) { truncated = Boolean(row.truncated); break; }
+        if (page * FILE_INDEX_PAGE >= MAX_FILE_INDEX) { truncated = true; break; }
+      }
+      return { paths: paths.slice(0, MAX_FILE_INDEX), truncated: truncated || paths.length > MAX_FILE_INDEX };
     },
 
     /** One file on `ref`; null when it doesn't exist. Large and binary files are described, not returned. */

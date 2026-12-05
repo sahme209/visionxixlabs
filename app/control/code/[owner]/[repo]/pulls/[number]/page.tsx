@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckCircle2, CircleDashed, ExternalLink, FileDiff, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, MessageSquare, Rocket, ShieldAlert, ShieldCheck, Sparkles, Users, XCircle } from "lucide-react";
+import { CheckCircle2, CircleDashed, Download, ExternalLink, FileDiff, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, MessageSquare, Rocket, ShieldAlert, ShieldCheck, Sparkles, Users, XCircle } from "lucide-react";
 import { DeployApprovalButtons } from "@/components/cockpit/DeployApprovalButtons";
 import { AiSummaryPanel, AskApprovalButton, CommentForm, MergeBox } from "@/components/cockpit/code/CodeClientBits";
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT, Pill } from "@/components/cockpit/code/CodeChrome";
@@ -9,7 +9,7 @@ import { CodeMarkdown } from "@/components/cockpit/code/CodeMarkdown";
 import { batchableSuggestions, commentAuthor, DiffFileCard, fileAnchor, ThreadView, type ThreadContext } from "@/components/cockpit/code/CodeViews";
 import { SuggestionBatch } from "@/components/cockpit/code/CodeReviewBits";
 import { relativeTime, shortSha } from "@/components/cockpit/code/codeFormat";
-import { codeBlobPath, codePullPath, codePullsPath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
+import { codeBlobPath, codeChangeRecordPath, codePullPath, codePullsPath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
 import { loadPullReview } from "@/lib/integrations/forgejo/forgejoCode";
 import { requirementsFor, type Requirement } from "@/lib/integrations/forgejo/mergeRequirements";
 import { describePullRisk, FLAG_LABEL, RISK_LABEL } from "@/lib/integrations/forgejo/pullRisk";
@@ -95,6 +95,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
           <span><span className="font-medium text-zinc-200">{pull.authorLogin}</span> {pull.state === "merged" ? `merged ${relativeTime(pull.mergedAt)}` : `wants to merge ${data.commits.length} commit${data.commits.length === 1 ? "" : "s"}`} into <code className="rounded bg-sky-400/10 px-1.5 py-px font-mono text-[12px] text-sky-200">{pull.baseRef}</code> from <code className="rounded bg-sky-400/10 px-1.5 py-px font-mono text-[12px] text-sky-200">{pull.headRef}</code></span>
           <span className="text-emerald-300">+{risk.totals.additions}</span><span className="text-rose-300">−{risk.totals.deletions}</span>
           <span className="ml-auto flex items-center gap-2">
+            <a href={codeChangeRecordPath(owner, repo, pull.number)} download title="Who wrote it, which commits, who reviewed which commit, the merge check, owners, risk, V19 approvals and every V19 action, with a SHA-256 digest" className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><Download aria-hidden className="h-3.5 w-3.5" />Change record</a>
             <Link href={hostingDeployPath(owner, repo, pull.headRef)} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><Rocket aria-hidden className="h-3.5 w-3.5" />Deploy this branch</Link>
             <a href={pull.htmlUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5">On server<ExternalLink aria-hidden className="h-3 w-3" /></a>
           </span>

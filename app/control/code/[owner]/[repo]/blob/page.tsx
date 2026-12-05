@@ -1,11 +1,12 @@
 import { notFound } from "next/navigation";
-import { ExternalLink, History, Pencil, ScanText, Trash2 } from "lucide-react";
+import { ExternalLink, FileSearch, History, Pencil, ScanText, Trash2 } from "lucide-react";
 import { BranchPicker, CopyText } from "@/components/cockpit/code/CodeClientBits";
+import { GoToFileShortcut } from "@/components/cockpit/code/CodeFinder";
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT } from "@/components/cockpit/code/CodeChrome";
 import { CodeMarkdown } from "@/components/cockpit/code/CodeMarkdown";
 import { FileLines } from "@/components/cockpit/code/CodeViews";
 import { formatBytes, languageOf, relativeTime, shortSha } from "@/components/cockpit/code/codeFormat";
-import { codeBlamePath, codeBlobPath, codeDeletePath, codeEditPath, codeTreePath } from "@/lib/integrations/forgejo/codePaths";
+import { codeBlamePath, codeBlobPath, codeFindPath, codeDeletePath, codeEditPath, codeTreePath } from "@/lib/integrations/forgejo/codePaths";
 import { openCodeRepository } from "@/lib/integrations/forgejo/forgejoCode";
 import { forgejoErrorCode } from "@/lib/integrations/forgejo/forgejoApi";
 import { cleanRef, cleanRepoPath } from "@/lib/integrations/forgejo/forgejoCodeClient";
@@ -44,6 +45,7 @@ export default async function CodeBlobPage({ params, searchParams }: { params: P
     return (
       <div className="space-y-5">
         <CodeRepoHeader owner={owner} name={repo} repo={meta} active="code" trail={crumbs} />
+        <GoToFileShortcut href={codeFindPath(owner, repo, ref)} />
         <div className="flex flex-wrap items-center gap-2">
           <BranchPicker branches={branches} current={ref} hrefFor={hrefFor} />
           {last && <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-zinc-400"><History aria-hidden className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{last.authorName}: {last.title}</span><span className="font-mono text-zinc-500">{shortSha(last.sha)}</span><span>{relativeTime(last.date)}</span></span>}
@@ -59,6 +61,7 @@ export default async function CodeBlobPage({ params, searchParams }: { params: P
               {file.kind === "text" && <span>{file.text.split("\n").length.toLocaleString("en-US")} lines</span>}
               <span className="ml-auto flex items-center gap-2">
                 {/\.(md|markdown|mdx)$/i.test(path) && <a href={`${codeBlobPath(owner, repo, ref, path)}${isMarkdown ? "&plain=1" : ""}`} className="rounded-lg border border-white/12 px-2 py-0.5 text-[11px] text-zinc-200 hover:bg-white/5">{isMarkdown ? "Source" : "Preview"}</a>}
+                <a href={codeFindPath(owner, repo, ref)} className="inline-flex items-center gap-1 rounded-lg border border-white/12 px-2 py-0.5 text-[11px] text-zinc-200 hover:bg-white/5"><FileSearch aria-hidden className="h-3 w-3" />Go to file</a>
                 {file.kind === "text" && <a href={codeBlamePath(owner, repo, ref, path)} className="inline-flex items-center gap-1 rounded-lg border border-white/12 px-2 py-0.5 text-[11px] text-zinc-200 hover:bg-white/5"><ScanText aria-hidden className="h-3 w-3" />Blame</a>}
                 {file.kind === "text" && branches.some((branch) => branch.name === ref) && <a href={codeEditPath(owner, repo, ref, path)} className="inline-flex items-center gap-1 rounded-lg border border-white/12 px-2 py-0.5 text-[11px] text-zinc-200 hover:bg-white/5"><Pencil aria-hidden className="h-3 w-3" />Edit</a>}
                 {branches.some((branch) => branch.name === ref) && <a href={codeDeletePath(owner, repo, ref, path)} aria-label={`Delete ${path}`} className="inline-flex items-center gap-1 rounded-lg border border-rose-400/25 px-2 py-0.5 text-[11px] text-rose-200 hover:bg-rose-400/10"><Trash2 aria-hidden className="h-3 w-3" />Delete</a>}

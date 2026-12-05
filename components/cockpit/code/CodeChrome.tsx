@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Archive, BookMarked, CircleDot, Copy, ExternalLink, GitPullRequest, Code2, KanbanSquare, Lock, RefreshCw } from "lucide-react";
-import { codeBoardPath, codeIssuesPath, codePullsPath, codeRepoPath } from "@/lib/integrations/forgejo/codePaths";
+import { Archive, BarChart3, BookMarked, CircleDot, Copy, ExternalLink, GitPullRequest, Code2, KanbanSquare, Lock, RefreshCw } from "lucide-react";
+import { codeBoardPath, codeInsightsPath, codeIssuesPath, codePullsPath, codeRepoPath } from "@/lib/integrations/forgejo/codePaths";
 import type { CodeRepository } from "@/lib/integrations/forgejo/forgejoCodeClient";
 import { CopyText } from "./CodeClientBits";
 
@@ -59,8 +59,8 @@ export function CodeBreadcrumb({ owner, name, trail = [] }: { owner: string; nam
   );
 }
 
-export function CodeRepoHeader({ owner, name, repo, active, trail }: { owner: string; name: string; repo: CodeRepository | null; active: "code" | "issues" | "pulls" | "board"; trail?: Array<{ label: string; href?: string }> }) {
-  const tab = (id: "code" | "issues" | "pulls" | "board", href: string, label: string, icon: ReactNode, count?: number) => (
+export function CodeRepoHeader({ owner, name, repo, active, trail }: { owner: string; name: string; repo: CodeRepository | null; active: "code" | "issues" | "pulls" | "board" | "insights"; trail?: Array<{ label: string; href?: string }> }) {
+  const tab = (id: "code" | "issues" | "pulls" | "board" | "insights", href: string, label: string, icon: ReactNode, count?: number) => (
     <Link href={href} aria-current={active === id ? "page" : undefined} className={`inline-flex items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-[13px] transition ${active === id ? "border-orange-400 text-zinc-100" : "border-transparent text-zinc-400 hover:border-white/20 hover:text-white"}`}>
       {icon}{label}{count !== undefined && count > 0 && <span className="rounded-full bg-white/10 px-1.5 text-[11px] text-zinc-200">{count}</span>}
     </Link>
@@ -90,6 +90,7 @@ export function CodeRepoHeader({ owner, name, repo, active, trail }: { owner: st
         {tab("issues", codeIssuesPath(owner, name), "Issues", <CircleDot aria-hidden className="h-4 w-4" />, repo?.openIssues)}
         {tab("pulls", codePullsPath(owner, name), "Pull requests", <GitPullRequest aria-hidden className="h-4 w-4" />, repo?.openPullRequests)}
         {tab("board", codeBoardPath(owner, name), "Board", <KanbanSquare aria-hidden className="h-4 w-4" />)}
+        {tab("insights", codeInsightsPath(owner, name), "Insights", <BarChart3 aria-hidden className="h-4 w-4" />)}
       </div>
     </header>
   );
