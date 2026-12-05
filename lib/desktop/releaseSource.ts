@@ -51,11 +51,13 @@ export function resolveReleaseSource(env: Record<string, string | undefined> = p
 
 const path = (s: ReleaseSource) => `${encodeURIComponent(s.owner)}/${encodeURIComponent(s.repo)}`;
 
-/** List of releases, newest first, bounded to 30. */
-export function releasesListUrl(s: ReleaseSource): string {
-  return s.kind === "github"
-    ? `${s.apiBase}/repos/${path(s)}/releases?per_page=30`
-    : `${s.apiBase}/repos/${path(s)}/releases?limit=30`;
+/**
+ * List of releases, newest first, bounded to 30. `pageQuery: false` keeps the bare GitHub URL the
+ * download manifest has always used (GitHub's default page is also 30).
+ */
+export function releasesListUrl(s: ReleaseSource, pageQuery = true): string {
+  if (s.kind === "github") return `${s.apiBase}/repos/${path(s)}/releases${pageQuery ? "?per_page=30" : ""}`;
+  return `${s.apiBase}/repos/${path(s)}/releases?limit=30`;
 }
 
 /** Raw contents of a file on the repository's default branch. */

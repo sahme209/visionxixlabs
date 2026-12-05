@@ -10,6 +10,8 @@ describe("desktop release source", () => {
     const s = resolveReleaseSource({});
     expect(s).toMatchObject({ kind: "github", owner: "sahme209", repo: "axiom-releases" });
     expect(releasesListUrl(s)).toBe("https://api.github.com/repos/sahme209/axiom-releases/releases?per_page=30");
+    // The download manifest keeps its original bare URL (the compiled journey gate matches it exactly).
+    expect(releasesListUrl(s, false)).toBe("https://api.github.com/repos/sahme209/axiom-releases/releases");
     expect(rawFileUrl(s, "rollout/desktop-updates.json")).toBe("https://api.github.com/repos/sahme209/axiom-releases/contents/rollout/desktop-updates.json");
     expect(assetDownloadPrefix(s)).toBe("https://github.com/sahme209/axiom-releases/releases/download/");
     expect(releaseApiHeaders(s, "ua", "t", true)).toEqual({ "User-Agent": "ua", Accept: "application/vnd.github.raw+json", Authorization: "Bearer t" });
@@ -19,6 +21,7 @@ describe("desktop release source", () => {
     const s = resolveReleaseSource({ V19_DESKTOP_RELEASE_HOST: "https://code.visionxixlabs.com/", AXIOM_DESKTOP_REPO_OWNER: "v19", AXIOM_DESKTOP_REPO_NAME: "releases" });
     expect(s).toMatchObject({ kind: "forgejo", apiBase: "https://code.visionxixlabs.com/api/v1", webBase: "https://code.visionxixlabs.com" });
     expect(releasesListUrl(s)).toBe("https://code.visionxixlabs.com/api/v1/repos/v19/releases/releases?limit=30");
+    expect(releasesListUrl(s, false)).toBe("https://code.visionxixlabs.com/api/v1/repos/v19/releases/releases?limit=30");
     expect(rawFileUrl(s, "rollout/desktop-updates.json")).toBe("https://code.visionxixlabs.com/api/v1/repos/v19/releases/raw/rollout/desktop-updates.json");
     expect(releasePageUrl(s, "desktop-v1.2.3")).toBe("https://code.visionxixlabs.com/v19/releases/releases/tag/desktop-v1.2.3");
     expect(assetDownloadPrefix(s)).toBe("https://code.visionxixlabs.com/v19/releases/releases/download/");

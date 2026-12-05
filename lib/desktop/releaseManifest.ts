@@ -161,7 +161,7 @@ async function fetchLatestRelease(): Promise<DesktopReleaseManifest> {
     return emptyManifest(`Release host setting is invalid (${err instanceof Error ? err.message : "invalid"}).`);
   }
   const host = releaseHostLabel(source);
-  const url = releasesListUrl(source);
+  const url = releasesListUrl(source, false);
   let res: Response;
   try {
     res = await fetch(url, {
