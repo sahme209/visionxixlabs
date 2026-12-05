@@ -31,7 +31,7 @@ import { AgentGithubReceipts, isGithubReceiptAction } from "../components/AgentG
 import { AgentWebSources, isWebResearchAction } from "../components/AgentWebSources";
 import { AgentRestartReceipts } from "../components/AgentRestartReceipts";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Check, Copy, Image as ImageIcon, Loader2, Pencil, RotateCcw, X } from "lucide-react";
+import { ArrowUp, Check, Copy, Image as ImageIcon, Loader2, PanelRightClose, PanelRightOpen, Pencil, RotateCcw, X } from "lucide-react";
 import { Badge, riskToneFor } from "../components/Primitives";
 import { desktopClient, type AgentSkillCatalogItem, type DeploymentWindowNow, type VerifiedDesktopIdentity } from "../lib/desktopClient";
 import { normalizeAiProviderStatus } from "../lib/aiProviderStatus";
@@ -197,6 +197,8 @@ function describeArgs(toolName: string, args: unknown): string {
   }
 }
 
+const DETAILS_PANEL_KEY = "axiom.agent.details-panel.v1";
+
 function describeEvidenceResult(action: Proposal): string {
   if (action.status === "failed") return action.errorMessage || "The evidence check failed.";
   if (typeof action.resultJson !== "object" || action.resultJson === null) return "Verified by the service.";
@@ -299,6 +301,9 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   /** Build-mode writes already run on the Agent's own branch: drives the IDE-style workspace. */
   const [buildActions, setBuildActions] = useState<Proposal[]>([]);
   const [buildWorkspaceHidden, setBuildWorkspaceHidden] = useState(false);
+  // Sources, evidence and AI usage live in a side panel so answers read without scrolling past them.
+  const [detailsOpen, setDetailsOpen] = useState(() => { try { const saved = window.localStorage.getItem(DETAILS_PANEL_KEY); if (saved) return saved === "open"; } catch { /* preference only */ } return window.innerWidth >= 1280; });
+  const toggleDetails = (open: boolean) => { setDetailsOpen(open); try { window.localStorage.setItem(DETAILS_PANEL_KEY, open ? "open" : "closed"); } catch { /* preference only */ } };
   const [buildFocus, setBuildFocus] = useState<{ path: string; nonce: number } | null>(null);
   const [planActions, setPlanActions] = useState<Array<{ id: string; toolName: string; status: string; resultJson?: unknown }>>([]);
   const [approvedActions, setApprovedActions] = useState<Proposal[]>([]);
@@ -1028,6 +1033,9 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   const latestPlan = useMemo(() => latestAgentPlan(planActions), [planActions]);
   const chatTimeline = useMemo(() => interleaveWrites(turns, buildWriteEvents(buildActions)), [turns, buildActions]);
   const showBuildWorkspace = operationMode === "build" && !compact && !buildWorkspaceHidden && (buildFileCount > 0 || (sending && buildActions.length > 0));
+  const evidenceUsed = evidenceActions.filter(action => !isPlanAction(action) && !isWebResearchAction(action)).slice(-8);
+  const webDetail = evidenceActions.some(isWebResearchAction) ? 1 : 0;
+  const detailCount = webDetail + evidenceUsed.length + (latestUsage ? 1 : 0);
   // Opening the workspace narrows the chat; keep the latest message in view.
   useEffect(() => {
     if (!showBuildWorkspace) return;
@@ -1432,8 +1440,8 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
           <button data-help-id="agent.workspace.connection-retry" type="button" disabled={repositoriesLoading || environmentsLoading} onClick={retryContextCatalogs} className="text-xs text-zinc-300 underline underline-offset-4 disabled:opacity-40">Retry connections</button>
         </div>
       </section>}
-      <div className="agent-transcript-frame relative min-h-0 flex-1">
-      <div ref={scrollRef} role="region" aria-label="Agent conversation messages" tabIndex={0} onScroll={event => {const pane = event.currentTarget; followsLatest.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 96; if (followsLatest.current) setNewActivity(false);}} className="h-full overflow-y-auto px-5 py-5">
+      <div className="agent-transcript-frame relative flex min-h-0 flex-1">
+      <div ref={scrollRef} role="region" aria-label="Agent conversation messages" tabIndex={0} onScroll={event => {const pane = event.currentTarget; followsLatest.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 96; if (followsLatest.current) setNewActivity(false);}} className="h-full min-w-0 flex-1 overflow-y-auto px-5 py-5">
         <div className="max-w-3xl mx-auto space-y-5">
           {turns.length === 0 && (
             <div className="agent-empty-state text-center">
@@ -1488,8 +1496,6 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
           />
           <AgentGithubReceipts key={`github-${conversationId}`} actions={githubActions} />
           <AgentRestartReceipts key={conversationId} conversationId={conversationId} actions={restartActions} />
-          <AgentWebSources key={`web-${conversationId}`} actions={evidenceActions} />
-          {evidenceActions.some(action => !isPlanAction(action) && !isWebResearchAction(action)) && <EvidencePanel actions={evidenceActions.filter(action => !isPlanAction(action) && !isWebResearchAction(action)).slice(-8)} />}
           {latestIssue && latestIssue.conversationId === conversationId && <section aria-label="Agent request needs attention" className="rounded-xl border border-amber-300/20 bg-amber-300/3 p-4">
             <p className="text-xs font-medium text-amber-200">Request needs attention</p>
             <p className="mt-2 text-xs leading-5 text-zinc-400">The service reported a request failure. Queued work is paused; no automatic retry is scheduled. Review recorded activity before trying again.</p>
@@ -1498,7 +1504,6 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
               {onOpenSettings && <button data-help-id="agent.workspace.issue-settings" type="button" onClick={() => onOpenSettings(latestIssue.code.includes("credit") ? "plan" : latestIssue.code.startsWith("workspace_ai_") || latestIssue.code === "decision_malformed" ? "models" : "agents")} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-zinc-300">{latestIssue.code.includes("credit") ? "Review plan & usage" : latestIssue.code.startsWith("workspace_ai_") || latestIssue.code === "decision_malformed" ? "Review model settings" : "Review Agent settings"}</button>}
             </div>
           </section>}
-          {latestUsage && <UsageReceipt usage={latestUsage} />}
           {pendingProposal && (
             <div>
               <ProposalCard onReviewLocally={onReviewLocalEdit} proposal={pendingProposal} deciding={loadingConversation || decidingId === pendingProposal.id} onApprove={() => void decide(true)} onReject={() => void decide(false)} />
@@ -1517,7 +1522,19 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
           )}
         </div>
       </div>
-      {newActivity && <button data-help-id="agent.workspace.jump-latest" type="button" onClick={jumpToLatest} className="absolute bottom-3 right-5 rounded-full border border-white/15 bg-axiom-surface-2 px-3 py-2 text-xs text-zinc-200 shadow-lg">Jump to latest</button>}
+      {newActivity && <button data-help-id="agent.workspace.jump-latest" type="button" onClick={jumpToLatest} className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-white/15 bg-axiom-surface-2 px-3 py-2 text-xs text-zinc-200 shadow-lg">Jump to latest</button>}
+      {detailCount > 0 && !detailsOpen && <button data-help-id="agent.workspace.details-open" type="button" onClick={() => toggleDetails(true)} aria-expanded={false} aria-controls="agent-details-panel" className="absolute right-4 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-axiom-surface-2 px-3 py-1.5 text-xs text-zinc-300 shadow-lg hover:text-white"><PanelRightOpen size={13} aria-hidden="true" />Details · {detailCount}</button>}
+      {detailCount > 0 && detailsOpen && <aside id="agent-details-panel" aria-label="Agent details" className={`agent-details-panel absolute inset-y-0 right-0 z-10 flex w-80 max-w-[85%] flex-col border-l border-white/10 bg-axiom-surface-2 shadow-xl ${showBuildWorkspace ? "" : "xl:static xl:max-w-none xl:shadow-none"}`}>
+        <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
+          <p className="text-xs font-medium text-zinc-200">Details</p>
+          <button data-help-id="agent.workspace.details-close" type="button" onClick={() => toggleDetails(false)} aria-label="Hide details" aria-expanded={true} aria-controls="agent-details-panel" className="rounded-md p-1 text-zinc-400 hover:bg-white/6 hover:text-white"><PanelRightClose size={14} aria-hidden="true" /></button>
+        </div>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+          <AgentWebSources key={`web-${conversationId}`} actions={evidenceActions} />
+          {evidenceUsed.length > 0 && <EvidencePanel actions={evidenceUsed} />}
+          {latestUsage && <UsageReceipt usage={latestUsage} />}
+        </div>
+      </aside>}
       </div>
       <div role="group" aria-label="Agent composer" className="agent-composer min-h-0 max-h-[45vh] shrink overflow-y-auto px-5 py-4">
         <div className="max-w-3xl mx-auto">

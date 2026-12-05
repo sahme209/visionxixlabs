@@ -827,6 +827,28 @@ Exit 0 when live, 1 when the build or health check failed (or `--timeout` passed
 SDKs: `deployHostingFolder(app, archive, message?)` / `getHostingDeployment(id, after?)` (TypeScript, Swift),
 `deploy_hosting_folder` / `get_hosting_deployment` (Python), `DeployHostingFolder` / `GetHostingDeployment` (Go).
 
+## V19 Hosting gradual rollouts: `/api/v1/hosting/apps/{app}/canary`
+
+When an environment has gradual rollout on (cockpit → Hosting → app → Scaling), a new release starts on a share
+of the traffic and moves through its steps on a timer or by hand. Read where each environment stands, or act on
+the release rolling out. The key needs `deploy:request` (explicitly, to act) and its owner must be able to deploy;
+every action is audited with the key's owner.
+
+```bash
+vxl host canary --app web                               # each environment: setting, share, errors and p95 per version
+vxl host canary advance --app web --env staging         # next step
+vxl host canary promote --app web --env production      # all traffic to the new version
+vxl host canary rollback --app web --env production     # all traffic back to the live version
+```
+
+| Call | Body | Returns |
+|------|------|---------|
+| `GET /api/v1/hosting/apps/{app slug or id}/canary` | — | `{ ok, data: { app, environments: [{ environment, gradualRollout: { steps, stepMinutes, autoRollback }, canary: null \| { rolloutId, commitSha, percent, step, steps, stepEndsAt, summary: { canary, stable, minutes, servedShare } } }] } }` |
+| `POST /api/v1/hosting/apps/{app slug or id}/canary` | `{ environment, action: "advance" \| "promote" \| "rollback" }` | `{ ok, data: { rolloutId, state, percent } }`; `409 canary_not_running`, `409 canary_last_step`, `409 canary_changed` |
+
+SDKs: `getHostingCanary(app)` / `actOnHostingCanary(app, environment, action)` (TypeScript, Swift),
+`get_hosting_canary` / `act_on_hosting_canary` (Python), `GetHostingCanary` / `ActOnHostingCanary` (Go).
+
 ## Webhook signature verification
 
 When you register a webhook endpoint, the platform returns a `secret`
@@ -1123,6 +1145,7 @@ certificate.expiring               certificate.expired         slo.budget_reset
 access.elevation_requested         access.elevation_activated  access.break_glass
 access.review_completed            audit.retention_purged      audit.legal_hold_placed
 audit.legal_hold_released          evidence.pack_delivered     evidence.delivery_failed
+identity.scim_provisioned          identity.scim_deprovisioned identity.scim_reactivated
 status.incident_updated            status.maintenance_updated
 ```
 
@@ -1223,6 +1246,12 @@ and stored, and written to your bucket when the schedule has one. `evidence.deli
 fires when the pack couldn't be built, or was kept in V19 because the bucket refused it. Payload:
 `{ deliveryId, scheduleId, name, framework, period, from, to, status, digest, signed, objectKey,
 error, downloadPath }`.
+
+`identity.scim_provisioned`, `identity.scim_deprovisioned` and `identity.scim_reactivated` fire after
+your identity provider's SCIM change is saved (never for a change that was rolled back):
+`{ identityId, externalId, userName, active }`. Deprovisioning adds `{ sessionsRevoked,
+membershipSuspended, keysRevoked }`; a user brought back after a delete adds `restoredAfterDelete`.
+Reactivation never restores access by itself; an owner or admin re-admits the person.
 
 `pipeline.stage_decision_recorded` fires once per vote on a paused
 awaiting_approval stage — terminal or partial. Payload includes

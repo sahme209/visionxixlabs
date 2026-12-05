@@ -2954,7 +2954,8 @@ export interface ReleaseSignalsDto {
   unavailable: string[];
   verification: { verdict: "healthy" | "investigate" | "unhealthy" | "no_signals"; reasons: string[]; missing: string[] };
 }
-export type SignalProviderId = "argo_cd" | "flux" | "pagerduty" | "opsgenie" | "sentry" | "datadog" | "launchdarkly" | "unleash" | "jenkins" | "prometheus" | "incidentio" | "rootly" | "dynatrace" | "newrelic" | "honeycomb" | "splunk_observability" | "checkly" | "elastic" | "aws_cloudwatch" | "azure_monitor" | "splunk_oncall" | "firehydrant" | "grafana_oncall" | "circleci" | "buildkite" | "azure_pipelines";
+import type { SignalProviderId } from "./signalProviderForms";
+export type { SignalProviderId };
 export interface SignalConnectionState { provider: SignalProviderId; label?: string; connected?: boolean; status: string; settings?: Record<string, string | number>; inventoryCount?: number | null; lastValidatedAt?: string | null; authority: "observation_only" }
 export interface BatchConnectionState { provider: BatchProviderId; label?: string; connected?: boolean; status: string; baseUrl?: string | null; namespace?: string | null; inventoryCount?: number | null; lastValidatedAt?: string | null; authority: "observation_only" }
 
@@ -2983,6 +2984,8 @@ export interface PipelineSpeedReport {
   truncated: boolean;
   approvalWait: PipelineSpeedStat | null;
   cancelledByV19: number;
+  /** Measured fixes for the workflow files (older servers omit it). */
+  advice?: PipelineAdvice[];
   summary: {
     windowDays: number; runsSeen: number; runsMeasured: number;
     toResult: PipelineSpeedStat | null; waitingToStart: PipelineSpeedStat | null; running: PipelineSpeedStat | null; waitingShare: number | null;
@@ -2990,6 +2993,10 @@ export interface PipelineSpeedReport {
     workflows: Array<{ workflowName: string; runs: number; toResultMedian: number; waitingMedian: number; runningMedian: number }>;
     cancelCandidates: Array<{ runId: number; runNumber: number | null; workflowName: string; branch: string | null; status: string; replacedByRunId: number; url: string | null }>;
   };
+}
+export interface PipelineAdvice {
+  kind: "add_concurrency" | "cache_dependencies" | "limit_push_trigger" | "slow_runner_start";
+  workflowName: string; workflowPath: string | null; title: string; measured: string; fix: string; snippet: string | null; minutes: number;
 }
 export interface PipelineSpeedData { repositories: string[]; repository: string | null; report: PipelineSpeedReport | null; autoCancel?: boolean }
 

@@ -376,3 +376,20 @@ it("keeps explicit saved-title Enter search and Escape dismissal outside composi
   expect(screen.queryByRole("searchbox", { name: "Search conversations" })).toBeNull();
   expect(wire.messages()).toHaveLength(0);
 });
+
+it("keeps AI usage out of the conversation in a side panel that can be hidden and remembered", async () => {
+  window.localStorage.removeItem("axiom.agent.details-panel.v1");
+  const wire = fixture(false, "http"); await compose("chat");
+  await act(async () => { wire.completion.release(); });
+  await screen.findByText(data.reply);
+  // Narrow windows (jsdom is 1024px) start with the panel closed so it never covers the answer.
+  expect(screen.queryByRole("complementary", { name: "Agent details" })).toBeNull();
+  expect(screen.getByRole("region", { name: "Agent conversation messages" }).textContent).not.toContain("Latest governed AI usage");
+  fireEvent.click(await screen.findByRole("button", { name: /Details · 1/ }));
+  const panel = screen.getByRole("complementary", { name: "Agent details" });
+  expect(panel.textContent).toContain("Latest governed AI usage");
+  expect(window.localStorage.getItem("axiom.agent.details-panel.v1")).toBe("open");
+  fireEvent.click(screen.getByRole("button", { name: "Hide details" }));
+  expect(screen.queryByRole("complementary", { name: "Agent details" })).toBeNull();
+  expect(window.localStorage.getItem("axiom.agent.details-panel.v1")).toBe("closed");
+});

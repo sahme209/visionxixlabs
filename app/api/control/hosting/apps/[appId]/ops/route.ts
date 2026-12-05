@@ -3,6 +3,7 @@
  *                                                             deploy hook, scheduled jobs and runs, app variables.
  * POST /api/control/hosting/apps/<appId>/ops   { action, ... }
  *   scale               { targetId, instances, cpuLimit?, memoryLimitMb? }   (owners and admins)
+ *   gradual_rollout     { targetId, steps: [10, 50] | [], stepMinutes | null, autoRollback } (owners and admins)
  *   auto_deploy         { targetId, branch | null }                          (owners and admins)
  *   deploy_hook_create  { targetId, branch }  -> the secret URL, shown once (owners and admins)
  *   deploy_hook_delete  { targetId }                                         (owners and admins)
@@ -23,7 +24,7 @@ import { resolveCockpitDeployActor } from "@/lib/hosting/cockpitDeployAuthority"
 import { saveAlertSettings, sendTestAlert } from "@/lib/hosting/hostingAlertsStore";
 import { saveRouting } from "@/lib/hosting/hostingRoutingStore";
 import { saveLogDrain, testLogDrain } from "@/lib/hosting/hostingLogDrainStore";
-import { appOperations, createDeployHook, deleteDeployHook, RANGES, requestJobRun, setAutoDeploy, setJobs, setRunJobs, setVariables, updateScale, type Range } from "@/lib/hosting/hostingOpsStore";
+import { appOperations, setGradualRollout, createDeployHook, deleteDeployHook, RANGES, requestJobRun, setAutoDeploy, setJobs, setRunJobs, setVariables, updateScale, type Range } from "@/lib/hosting/hostingOpsStore";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -68,6 +69,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     let result: Result;
     switch (body.action) {
       case "scale": result = await updateScale(ctx, appId, body.targetId, body); break;
+      case "gradual_rollout": result = await setGradualRollout(ctx, appId, body.targetId, body); break;
       case "auto_deploy": result = await setAutoDeploy(ctx, appId, body.targetId, body.branch ?? null); break;
       case "deploy_hook_create": result = await createDeployHook(ctx, appId, body.targetId, body.branch, request.nextUrl.origin); break;
       case "deploy_hook_delete": result = await deleteDeployHook(ctx, appId, body.targetId); break;
