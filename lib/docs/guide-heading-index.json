@@ -638,7 +638,7 @@
     {
       "href": "/docs/troubleshooting",
       "source": "app/docs/troubleshooting/page.tsx",
-      "sourceSha256": "dc4f0ab98412b1bf46f581a9a5f902b8000fcc0ea7ce2f90ee69af0e105cf9d2",
+      "sourceSha256": "a17cc12acf8966a41821244682a8f07e4517f0c3162680a643df2845929ccb0c",
       "fields": [
         "Troubleshooting",
         "Start with the visible problem. Installation, connection readiness, approval, and execution are separate checks.",
@@ -653,7 +653,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6",
+      "sourceSha256": "8b15c8b01f31014ec7f77d8721e3c3bdc53a283c852bcacb89bf55edb7eb0fdf",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",

@@ -24,7 +24,7 @@ const secondaryLinks = [
 const mobileLinks = [
   ...primaryLinks,
   ...secondaryLinks,
-  { href: "/support", label: "Founding Supporters" },
+  { href: "/supporters", label: "Founding Supporters" },
 ];
 
 export function Navigation() {

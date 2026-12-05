@@ -29,12 +29,12 @@ describe("pricing navigation and explicit plan selection", () => {
     const mobile = within(screen.getByRole("dialog", { name: "Site navigation" }));
     expect(mobile.getAllByRole("link", { name: "Get started" })).toHaveLength(1);
     expect(mobile.getByRole("link", { name: "Get started" }).getAttribute("href")).toBe("/plans");
-    expect(mobile.getByRole("link", { name: "Founding Supporters" }).getAttribute("href")).toBe("/support");
+    expect(mobile.getByRole("link", { name: "Founding Supporters" }).getAttribute("href")).toBe("/supporters");
     nav.unmount(); render(createElement(Footer));
     expect(screen.getByRole("link", { name: "Access and pricing" }).getAttribute("href")).toBe("/plans");
     const supporters = screen.getAllByRole("link", { name: /Founding Supporters/ });
     expect(supporters.length).toBeGreaterThan(0);
-    for (const link of supporters) expect(link.getAttribute("href")).toBe("/support");
+    for (const link of supporters) expect(link.getAttribute("href")).toBe("/supporters");
   });
   it.each([{plan:"other",interval:"annual"},{plan:"pro",interval:"weekly"},{plan:["pro"],interval:"annual"},{plan:"enterprise",interval:["annual"]},{plan:"https://evil.test",interval:"monthly"},{}])("rejects unsupported query selection %j", (query) => {
     expect(parsePublicPlanSelection(query)).toBeNull();

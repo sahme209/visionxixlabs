@@ -202,98 +202,98 @@
    "title": "View the audit log from desktop Settings",
    "text": "In desktop versions with this shortcut, open Settings → View audit log . V19 opens the website’s Audit & Security page for the workspace selected in the browser. A current workspace owner, administrator, security reviewer or read-only member can review organization audit evidence. Check the browser workspace before reviewing records. Desktop and browser sign-in are separate. If the shortcut is unavailable in your installed version, sign in to the website and open the Audit & Security directly. If the browser fails to open from Settings, retry from the same button or use the website.",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6"
+   "sourceSha256": "8b15c8b01f31014ec7f77d8721e3c3bdc53a283c852bcacb89bf55edb7eb0fdf"
   },
   {
    "href": "/docs/audit-logs#record",
    "title": "Review the original record",
    "text": "Open the saved request or task using the history and details controls available in that workflow. Keep its original identifier and version. Compare the displayed source, target, proposed change, actor, review decision and timestamps where those fields are available. Saved metadata is a limited record kept by V19, not the provider's complete history. A familiar target name, screenshot or status label alone cannot establish which exact change occurred. Understand execution plans before interpreting their records.",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6"
+   "sourceSha256": "8b15c8b01f31014ec7f77d8721e3c3bdc53a283c852bcacb89bf55edb7eb0fdf"
   },
   {
    "href": "/docs/audit-logs#effects",
    "title": "Separate decisions from effects",
    "text": "Review evidence Who reviewed which exact saved proposal. Approval is not proof that execution was attempted or succeeded. Attempt evidence Whether the supported path recorded a claim or submission and its known result. A completed HTTP request is not by itself an external outcome. Outcome evidence The actual provider observation or readback, its target and observation time. A deployment dispatch does not prove rollback, service health or later availability. Record which evidence is missing. An audit entry is not an independent attestation that an organization is compliant. Hash or export utilities, where available, do not establish complete coverage or independent verification.",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6"
+   "sourceSha256": "8b15c8b01f31014ec7f77d8721e3c3bdc53a283c852bcacb89bf55edb7eb0fdf"
   },
   {
    "href": "/docs/audit-logs#uncertain",
    "title": "Handle an uncertain result",
    "text": "A timeout does not prove that nothing happened. Do not resend an uncertain or consumed action, edit its history or treat an expired review as current permission. Use supported read-only history or recovery controls first. Keep the difference between refusal before a write, known failure, confirmed result and unknown outcome. Do not infer absence from a blank field or missing response. Recovery is workflow-specific. Reading the result back from the provider can confirm what happened there, but it does not give you permission to act again. Any further action still needs the current checks and a real approval. Troubleshoot an uncertain operation for the next safe inspection step.",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6"
+   "sourceSha256": "8b15c8b01f31014ec7f77d8721e3c3bdc53a283c852bcacb89bf55edb7eb0fdf"
   },
   {
    "href": "/docs/audit-logs#share",
    "title": "Share evidence safely",
    "text": "Use only the approved support or export path available to your organization. Do not publish tokens, credentials, customer source, private operation identifiers or unredacted screenshots in public URLs or issue comments. Check the target audience and access before sharing. Account help (sign-in required) and the security model and limitations explain adjacent boundaries; neither grants an exception to a consumed attempt. Owners, admins, security reviewers and read-only members (the Approver and Auditor role templates) can read the audit log and download it from Export audit log on the Audit & Security page; revoking desktop sessions stays with owners and admins. Choose the last 24 hours, 7, 30 or 90 days and CSV (for spreadsheets) or NDJSON (for log and security tools). The file lists time, action, outcome, actor, subject, correlation ID and source, newest first, up to 10,000 records; it does not include record details. Spreadsheet formulas in a cell are neutralised with a leading apostrophe. Each export is itself recorded in the audit log.",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6"
+   "sourceSha256": "8b15c8b01f31014ec7f77d8721e3c3bdc53a283c852bcacb89bf55edb7eb0fdf"
   },
   {
    "href": "/docs/audit-logs#siem",
    "title": "Send the audit log to your SIEM",
    "text": "Splunk, Microsoft Sentinel, Datadog, Elastic and other SIEM tools can read the audit log continuously. Create an API key with the read-only audit:read scope under API keys, then point your tool's HTTP polling input at GET https://visionxixlabs.com/api/v1/audit/events with the key as a bearer token. Events come back oldest first, up to 1,000 per call ( limit ). Each response includes nextCursor : store it and send it back as cursor on the next poll, and you will get every event exactly once, even when many share a timestamp. For a first backfill, pass since with an ISO time. Send Accept: application/x-ndjson for one JSON event per line, which Splunk and Datadog ingest directly; the cursor is then in the X-Next-Cursor header and X-Has-More says whether to poll again straight away. The fields match the export on the Audit & Security page, and detail payloads are never included. The key reads only its own workspace and cannot change anything. Or have V19 push the log instead. Owners and admins add an audit stream on the Audit & Security page, in the desktop app under Settings → Audit , or with PUT /api/v1/audit/streams . Destinations: Splunk HEC, Datadog Logs, Elasticsearch (bulk API with an API key), syslog over TLS carrying CEF records (for QRadar, ArcSight, Sentinel or any syslog collector), any HTTPS endpoint (NDJSON), and your own Amazon S3, Azure Blob or Google Cloud Storage bucket without a stored cloud key. Events arrive in order within about five minutes, and a failed se",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6"
+   "sourceSha256": "8b15c8b01f31014ec7f77d8721e3c3bdc53a283c852bcacb89bf55edb7eb0fdf"
   },
   {
    "href": "/docs/audit-logs#change-report",
    "title": "Give auditors a change-management report",
    "text": "Auditors testing change controls (for example SOC 2 CC8.1) first ask for the full list of production changes in the period. In the web cockpit, open Insights and use Change-management report with a start and end date (up to 366 days). The CSV or JSON lists every recorded deployment with who triggered it, whether a branch policy was enforced, the pull request used as review evidence, the result of each blocking check, any emergency bypass and who authorized it, and the outcome. Missing evidence is listed as an exception rather than hidden: no_review_evidence , no_branch_policy , blocking_check_failed , blocking_check_missing , emergency_bypass and deployment_failed . Blocking checks are those configured when you download the report. The file carries a SHA-256 digest of its rows so the auditor can confirm it was not edited. GRC tools can pull the same report with an audit:read key: The report shows what V19 recorded. It does not certify that a control operated effectively; that is the auditor's judgement.",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6"
+   "sourceSha256": "8b15c8b01f31014ec7f77d8721e3c3bdc53a283c852bcacb89bf55edb7eb0fdf"
   },
   {
    "href": "/docs/audit-logs#access-review",
    "title": "Run a user access review",
    "text": "Periodic access reviews (for example SOC 2 CC6.2 and CC6.3) ask whether everyone still needs the access they hold. Workspace owners and admins open Insights and use User access review . The CSV or JSON lists every member with their role, any custom role, when access was granted, their latest recorded activity and a suggestion: keep , revoke (no activity for the chosen number of days, 30 to 365) or investigate (never active since access was granted that long ago). Activity means an action recorded in the audit log or a desktop app check-in for this workspace. Browsing in the web app is not recorded, so someone who only reads in the browser shows no activity. The suggestions change nothing: a person decides, then removes access on the Members page. Each download is itself recorded in the audit log.",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6"
+   "sourceSha256": "8b15c8b01f31014ec7f77d8721e3c3bdc53a283c852bcacb89bf55edb7eb0fdf"
   },
   {
    "href": "/docs/audit-logs#workspace-export",
    "title": "Download all workspace data",
    "text": "Workspace owners can download everything V19 holds for the workspace from Control → Audit & Security → Data & documents. Download everything (ZIP) has no row limit: rows are read in pages and streamed, so a large workspace exports in full. The ZIP holds one newline-delimited JSON file per table under tables/ (members, environments, approval rules, deployment targets, repositories, checks and their results, deployments, approval requests, agent requests, change tickets, runbook runs, imports, purchases, invoices, webhooks, API keys, session rules, audit records and workflow events), a README.md , a manifest.json with each table's row count, and MANIFEST.sha256 so you can check with sha256sum -c MANIFEST.sha256 that no file was changed. The audit log records when a download starts and when it completes, with the manifest's SHA-256. The Quick JSON summary is one file with up to 5,000 rows per table (it lists any table that reached that limit), and carries its SHA-256 in X-V19-Export-SHA256 . Neither export includes webhook signing secrets, API key hashes, connector credentials, AI provider keys, identity provider secrets or incident webhook secrets. For everything that happens when you stop using V19, see If you leave V19 . Audit records are kept for as long as the workspace exists unless an owner sets a retention period (see Retention and legal holds ). To delete a workspace and its data, contact support from the workspace owner's account.",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6"
+   "sourceSha256": "8b15c8b01f31014ec7f77d8721e3c3bdc53a283c852bcacb89bf55edb7eb0fdf"
   },
   {
    "href": "/docs/audit-logs#signatures",
    "title": "Approvals recorded like signatures",
    "text": "Approvals are recorded like signatures: who approved, when, and the reason they gave, which is required. An emergency bypass agreement is recorded as such ( release.production_bypass_agreed ), and the change-management report names both the person who used the bypass ( bypassUsedBy ) and the second person who agreed ( bypassApprovedBy ).",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6"
+   "sourceSha256": "8b15c8b01f31014ec7f77d8721e3c3bdc53a283c852bcacb89bf55edb7eb0fdf"
   },
   {
    "href": "/docs/audit-logs#changes-outside-v19",
    "title": "Find production changes made outside V19",
    "text": "Many costly outages came from a change that never went through a pipeline: a console edit, a permission change or a pipeline run by hand. V19 can flag these when you send it your cloud or cluster audit log. It sees only the records you deliver; it cannot see changes in systems that do not send their logs. First tag each production environment with the account it owns: cloud:aws-ACCOUNT_ID , cloud:azure-SUBSCRIPTION_ID , cloud:gcp-PROJECT_ID , cloud:k8s-CLUSTER_NAME , cloud:cf-CLOUDFLARE_ACCOUNT_ID or cloud:ld-PROJECT_KEY-ENVIRONMENT_KEY (LaunchDarkly). Then name the identities your deployments use with deployer:ROLE_NAME tags. Create an API key with the change:observe scope. AWS, no code: deploy the V19 change watch CloudFormation template in each Region you use, including us-east-1 (where IAM reports). It creates an EventBridge rule that sends every successful AWS API call that changes something straight to V19, using your key. AWS only sends these events when the account has a CloudTrail trail that is logging management events; most companies already have one (often an organization trail). If yours doesn't, set the template's CreateTrail option to Yes in one Region; it adds a multi-Region trail and a private bucket whose logs expire after 90 days. On the Changes page, Watched accounts shows any watched account that has sent nothing yet, so a broken feed doesn't look like a quiet account, and a daily check sends a change.watch_silent webhook (and audit entry) when a watched ",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6"
+   "sourceSha256": "8b15c8b01f31014ec7f77d8721e3c3bdc53a283c852bcacb89bf55edb7eb0fdf"
   },
   {
    "href": "/docs/audit-logs#regulator-pack",
    "title": "Map changes to a regulation",
-   "text": "The regulator evidence pack takes the same period and maps it to one framework's change-management controls: recorded, authorized, tested, reviewed by someone else, emergency changes agreed, a way back, and changes made outside V19. It covers deployments, governed non-code changes, AI agent requests and unexplained cloud changes. Each control shows its coverage and the exact changes that are exceptions, and the file carries a SHA-256 digest. In the web cockpit open Insights , use Regulator evidence pack , and choose DORA, SOX, SOC 2, PCI DSS, ISO 27001, HIPAA or HITRUST with a date range of up to 366 days. GRC tools can call GET /api/v1/compliance/regulator-pack?framework=dora&from=2026-10-01&to=2026-12-31 with an audit:read key. How each control maps is explained per regulation: SOX , PCI DSS , HIPAA , DORA and SOC 2 . Coverage is measured, not certified. The mapping is V19's reading of each framework, and your auditor decides whether each control is effective. Auditor room (paid add-on, not available yet). Under the pack, an owner or admin can open a read-only room for the auditor: one framework and period, open 90 days after a one-time card payment, with no renewal. The price is on the button before you pay, and downloading the pack stays free. The auditor needs no V19 account. They see the controls and population, type a sample size and a seed, and V19 draws the same random sample every time for that size and seed, with who asked, who approved, the review, checks, change ",
+   "text": "The regulator evidence pack takes the same period and maps it to one framework's change-management controls: recorded, authorized, tested, reviewed by someone else, emergency changes agreed, a way back, and changes made outside V19. It covers deployments, governed non-code changes, AI agent requests and unexplained cloud changes. Each control shows its coverage and the exact changes that are exceptions, and the file carries a SHA-256 digest. In the web cockpit open Insights , use Regulator evidence pack , and choose DORA, SOX, SOC 2, PCI DSS, ISO 27001, HIPAA or HITRUST with a date range of up to 366 days. GRC tools can call GET /api/v1/compliance/regulator-pack?framework=dora&from=2026-10-01&to=2026-12-31 with an audit:read key. How each control maps is explained per regulation: SOX , PCI DSS , HIPAA , DORA and SOC 2 . Coverage is measured, not certified. The mapping is V19's reading of each framework, and your auditor decides whether each control is effective. Auditor room (paid add-on). Under the pack, an owner or admin can open a read-only room for the auditor: one framework and period, open 90 days after a one-time card payment, with no renewal. The price is on the button before you pay, and downloading the pack stays free. The auditor needs no V19 account. They see the controls and population, type a sample size and a seed, and V19 draws the same random sample every time for that size and seed, with who asked, who approved, the review, checks, change ticket, outcome and",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6"
+   "sourceSha256": "8b15c8b01f31014ec7f77d8721e3c3bdc53a283c852bcacb89bf55edb7eb0fdf"
   },
   {
    "href": "/docs/audit-logs#retention",
    "title": "Retention and legal holds",
    "text": "By default V19 keeps every audit event and workforce record for as long as the workspace exists. A workspace owner can set a retention period of 1 to 10 years under Control → Audit & Security or in the desktop app under Settings → Audit. Choosing a longer period applies at once. Choosing a shorter one, or turning retention on, waits 7 days first, so a single compromised owner account can't remove history the same day; any owner can cancel it before then by choosing a longer period. The hourly seal job then removes history older than the period, oldest first, in whole sealed windows. A window is removed only when no active legal hold covers it, an audit stream has already delivered it (owners can turn this check off), it still matches its seal, and the audit signing key is set. The seal itself is kept and marked with a purge signature, so Check again under audit integrity still passes. If someone deletes history without that signature, verification shows purge_unverified or events_changed and sends audit.integrity_failed . A window that no longer matches its seal is never removed; it is kept as evidence. Owners and admins place a legal hold with a name, a reason, an optional matter or ticket and an optional date range. A hold with no end date also keeps history recorded after it was placed. Only an owner can release a hold, and must say why. Every retention change, hold and removal is in the audit log and sends a webhook ( audit.retention_purged , audit.legal_hold_placed , aud",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6"
+   "sourceSha256": "8b15c8b01f31014ec7f77d8721e3c3bdc53a283c852bcacb89bf55edb7eb0fdf"
   },
   {
    "href": "/docs/audit-logs#evidence-schedules",
    "title": "Deliver evidence packs on a schedule",
    "text": "A schedule builds the regulator evidence pack for every finished month, quarter or year (UTC) without anyone remembering to. One hour into each new period V19 builds the pack for the period that just ended, signs its SHA-256 digest with V19's published key (audience v19:evidence-delivery , verifiable at the issuer's JWKS) and keeps a copy you can download at any time. Owners and admins add schedules in the web cockpit under Insights → Scheduled evidence delivery or in the desktop app under Settings → Audit . Pick a framework, how often, and optionally one of your S3, Azure Blob or Google Cloud Storage audit streams : the pack is then also written to a v19-evidence/ folder (one per workspace and framework) in that bucket with the stream's short-lived federated identity, so your GRC team finds it where the rest of your evidence lives. If the bucket refuses the upload the pack is kept in V19 and evidence.delivery_failed fires; a delivered pack fires evidence.pack_delivered . Pausing and resuming never back-fills missed periods; use Deliver last period now for one. Removing a schedule keeps the packs it already delivered. GRC tools can list schedules and download packs with GET /api/v1/compliance/evidence-schedules and an audit:read key. Coverage is measured, not certified; your auditor decides.",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6"
+   "sourceSha256": "8b15c8b01f31014ec7f77d8721e3c3bdc53a283c852bcacb89bf55edb7eb0fdf"
   },
   {
    "href": "/docs/aws-setup#prepare",
@@ -1553,35 +1553,35 @@
    "title": "Install or sign in",
    "text": "Check the selected release and installer on the download page. Choose the package for your operating system and architecture, then follow the installation guide. Desktop sign-in uses browser-approved pairing; return to the installed app to continue. Availability and verification depend on the selected release. Check the download page for each installer's signing status. Follow your organization’s software policy and platform protections. Check downloads · Install and sign in",
    "source": "app/docs/troubleshooting/page.tsx",
-   "sourceSha256": "dc4f0ab98412b1bf46f581a9a5f902b8000fcc0ea7ce2f90ee69af0e105cf9d2"
+   "sourceSha256": "a17cc12acf8966a41821244682a8f07e4517f0c3162680a643df2845929ccb0c"
   },
   {
    "href": "/docs/troubleshooting#connections",
    "title": "A connection is not ready",
    "text": "Start from Connect in the installed app’s Integrations area, not a callback URL. Setup required needs the service operator; awaiting validation means consent alone is incomplete. Revalidate a failed or stale connection before relying on it for evidence, where that control is available in your installed version and surface. Read access that validates doesn't mean V19 can make changes. Installing the app does not make a connection ready, and workspace users cannot supply missing production registration or secrets in the desktop app. Understand connection states · Operator setup",
    "source": "app/docs/troubleshooting/page.tsx",
-   "sourceSha256": "dc4f0ab98412b1bf46f581a9a5f902b8000fcc0ea7ce2f90ee69af0e105cf9d2"
+   "sourceSha256": "a17cc12acf8966a41821244682a8f07e4517f0c3162680a643df2845929ccb0c"
   },
   {
    "href": "/docs/troubleshooting#reviews",
    "title": "A review is stale, expired, or unavailable",
    "text": "Check the current proposal, target, permissions, and installed-version guidance. Approval is a review record; it does not prove execution or success. An expired or changed review cannot be treated as current authority. Use the normal proposal and independent-review process for current details only after checking whether an original operation already exists. Do not reuse expired approval or work around disabled controls, missing authority, baseline restrictions, or unavailable evidence. Running an approved Agent proposal yourself, as the requester, is still a preview and not turned on in production yet, so your app may not show an Execute button. Recovery controls depend on the installed version and surface; this article does not enable them or grant execution authority. Approval permission and execution permission remain separate. Approval and execution boundaries · Readiness guidance",
    "source": "app/docs/troubleshooting/page.tsx",
-   "sourceSha256": "dc4f0ab98412b1bf46f581a9a5f902b8000fcc0ea7ce2f90ee69af0e105cf9d2"
+   "sourceSha256": "a17cc12acf8966a41821244682a8f07e4517f0c3162680a643df2845929ccb0c"
   },
   {
    "href": "/docs/troubleshooting#original-operation",
    "title": "The original operation is uncertain or consumed",
    "text": "Read the original saved operation and available outcome evidence using the controls supported by your installed version. Saved metadata is a limited record, not the provider's complete history. A consumed operation cannot be repeated through a replacement request, and waiting for a lease does not restore permission. Any provider reconciliation must be read-only and authorized; no automatic reconciliation service is implied. If the result remains uncertain, seek help with a sanitized summary. Execution and recovery · Audit evidence guide",
    "source": "app/docs/troubleshooting/page.tsx",
-   "sourceSha256": "dc4f0ab98412b1bf46f581a9a5f902b8000fcc0ea7ce2f90ee69af0e105cf9d2"
+   "sourceSha256": "a17cc12acf8966a41821244682a8f07e4517f0c3162680a643df2845929ccb0c"
   },
   {
    "href": "/docs/troubleshooting#safe-help",
    "title": "Get help safely",
    "text": "Account help (sign-in required) · Service status · Contact Share your app version, operating system, affected task, approximate time, visible status, and a sanitized error summary. Omit passwords, tokens, client secrets, authorization codes, callback state, tenant secrets, and sensitive repository or customer content. Keep original operation IDs private and share them only through an approved support channel; do not put them in public posts or URLs. Review what you share yourself; this guide does not promise automatic redaction or a response time. Founding Supporters funds development; it is separate from technical support.",
    "source": "app/docs/troubleshooting/page.tsx",
-   "sourceSha256": "dc4f0ab98412b1bf46f581a9a5f902b8000fcc0ea7ce2f90ee69af0e105cf9d2"
+   "sourceSha256": "a17cc12acf8966a41821244682a8f07e4517f0c3162680a643df2845929ccb0c"
   },
   {
    "href": "/docs/trust-center#changes",

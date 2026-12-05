@@ -64,7 +64,7 @@ export default async function RivalComparisonPage({ params }: Params) {
             </tbody>
           </table>
         </div>
-        <p className="mt-4 max-w-3xl text-xs leading-5 text-zinc-500">{c.audit.summary} Statements about {c.rival} come from its public documentation; check its current pages for pricing and features. Something wrong here? Tell us through <Link href="/support" className="underline">support</Link> and we will correct it.</p>
+        <p className="mt-4 max-w-3xl text-xs leading-5 text-zinc-500">{c.audit.summary} Statements about {c.rival} come from its public documentation; check its current pages for pricing and features. Something wrong here? Tell us through <Link href="/contact" className="underline">the contact form</Link> and we will correct it.</p>
       </section>
 
       <section aria-labelledby="other-comparisons" className="mx-auto max-w-[1080px] px-5 pb-24 sm:px-8">

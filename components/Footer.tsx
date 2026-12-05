@@ -46,7 +46,7 @@ const columns = [
   },
   {
     title: "Company",
-    links: [["Founding Supporters", "/support"]],
+    links: [["Founding Supporters", "/supporters"]],
   },
   {
     title: "Trust",
@@ -71,7 +71,7 @@ export function Footer({showCta = true}: {showCta?: boolean} = {}) {
             </div>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
               <Link href="/product" prefetch={false} className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-4 text-sm font-semibold text-zinc-950 hover:bg-white">Explore V19</Link>
-              <Link href="/support" prefetch={false} className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-zinc-300 hover:text-white hover:underline">Founding Supporters</Link>
+              <Link href="/supporters" prefetch={false} className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-zinc-300 hover:text-white hover:underline">Founding Supporters</Link>
             </div>
           </div>
         </section>

@@ -255,7 +255,7 @@ export function DownloadContent({ cockpit = false }: { cockpit?: boolean }) {
               <Link href="/docs/approval-workflow" className="text-zinc-200 underline underline-offset-4 hover:text-white">Approval workflow</Link>
             </div>
             <p className="mt-5 text-sm leading-6 text-zinc-400">Need more help? <Link href="/account/help" className="text-zinc-200 underline underline-offset-4 hover:text-white">Account help</Link> if you’re signed in, or <Link href="/contact" className="text-zinc-200 underline underline-offset-4 hover:text-white">contact us</Link>.</p>
-            <p className="mt-3 text-xs leading-5 text-zinc-400"><Link href="/support" className="text-zinc-300 underline underline-offset-4 hover:text-white">Founding Supporters</Link> is a separate way to support V19’s development.</p>
+            <p className="mt-3 text-xs leading-5 text-zinc-400"><Link href="/supporters" className="text-zinc-300 underline underline-offset-4 hover:text-white">Founding Supporters</Link> is a separate way to support V19’s development.</p>
           </div>
         </section>}
 
