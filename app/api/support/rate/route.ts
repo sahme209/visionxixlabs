@@ -26,7 +26,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const r = await rateConversation({ token: parsed.data.token, value: parsed.data.value, comment: parsed.data.comment ?? "" });
     if (r.kind === "invalid" || r.kind === "needs_comment") return NextResponse.json({ ok: false, error: r.kind }, { status: r.kind === "invalid" ? 400 : 422, headers: noStore });
     if (r.kind === "unavailable") return NextResponse.json({ ok: false, error: "unavailable" }, { status: 503, headers: noStore });
-    return NextResponse.json({ ok: true, result: r.kind }, { headers: noStore });
+    // Chat shows the new answer in place; email customers get it by email as well.
+    const extra = r.kind === "reopened" ? { reply: r.reply, ratingToken: r.ratingToken } : r.kind === "escalated" ? { reply: r.reply } : {};
+    return NextResponse.json({ ok: true, result: r.kind, ...extra }, { headers: noStore });
   } catch {
     return NextResponse.json({ ok: false, error: "unavailable" }, { status: 503, headers: noStore });
   }

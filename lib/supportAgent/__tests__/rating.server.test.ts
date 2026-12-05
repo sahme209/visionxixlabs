@@ -73,7 +73,7 @@ describe("rateConversation", () => {
     expect(replies).toBe(2);
 
     const second = await rateConversation({ token: tokenFor("l1", 2), value: "not_solved", comment: "That still did not help at all" }, d);
-    expect(second).toEqual({ kind: "escalated" });
+    expect(second).toMatchObject({ kind: "escalated" });
     expect(d.notifyFounder).toHaveBeenCalledWith(expect.objectContaining({ reason: "customer_unsatisfied", leadId: "l1" }));
     expect(support("l1")).toMatchObject({ status: "escalated", escalation: "customer_unsatisfied" });
     expect(leads.get("l1")!.status).toBe("support_escalated");

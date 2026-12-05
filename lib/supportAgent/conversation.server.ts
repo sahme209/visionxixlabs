@@ -45,8 +45,8 @@ const readGaps = (raw: unknown) => (Array.isArray(raw) ? raw : []).flatMap((g) =
 
 /** Rating link for the reply at 1-based position `reply`, or null when no signing secret is configured. */
 export function ratingUrl(leadId: string, reply: number, now = new Date()): string | null {
-  const secret = supportTokenSecret();
-  return secret ? `${SITE}/support/rate?t=${encodeURIComponent(issueRatingToken(secret, { leadId, reply }, now))}` : null;
+  const token = ratingToken(leadId, reply, now);
+  return token ? `${SITE}/support/rate?t=${encodeURIComponent(token)}` : null;
 }
 
 export function readSupportPayload(raw: unknown, channel: SupportChannel): SupportPayload {
@@ -81,7 +81,19 @@ export interface HandleSupportMessageInput {
   messageId?: string | null;
 }
 
-export interface HandledSupportMessage { leadId: string; result: SupportTurnResult; delivered: boolean | null }
+export interface HandledSupportMessage {
+  leadId: string; result: SupportTurnResult; delivered: boolean | null;
+  /** Signed "Did this solve it?" token for this reply (answered replies only; null otherwise). */
+  ratingToken: string | null;
+}
+
+/** Only an answer is worth rating: not a request for more detail, a hand-off or a "you're welcome". */
+const rateable = (r: SupportTurnResult) => r.status === "resolved" && r.outcome !== "thanks" && Boolean(r.reply);
+
+function ratingToken(leadId: string, reply: number, now = new Date()): string | null {
+  const secret = supportTokenSecret();
+  return secret ? issueRatingToken(secret, { leadId, reply }, now) : null;
+}
 
 export async function handleSupportMessage(input: HandleSupportMessageInput, deps: SupportDeps = liveSupportDeps()): Promise<HandledSupportMessage> {
   const email = input.fromEmail.trim().toLowerCase();
@@ -108,11 +120,12 @@ export async function handleSupportMessage(input: HandleSupportMessageInput, dep
   if (result.reply) messages.push({ role: "v19_support", text: result.reply, at: now, status: result.status });
 
   let delivered: boolean | null = null;
+  const replyNo = messages.filter((m) => m.role === "v19_support").length;
+  const token = rateable(result) ? ratingToken(lead.id, replyNo) : null;
   if (result.reply && input.channel !== "chat") {
     const subject = input.channel === "email" && input.subject ? (/^re:/i.test(input.subject) ? input.subject : `Re: ${input.subject}`) : result.subject ?? "V19 Support";
     // Answered emails carry one "Did this solve it?" link for this exact reply.
-    const replyNo = messages.filter((m) => m.role === "v19_support").length;
-    const rate = result.status === "resolved" && result.outcome !== "thanks" ? ratingUrl(lead.id, replyNo) : null;
+    const rate = token ? `${SITE}/support/rate?t=${encodeURIComponent(token)}` : null;
     const text = rate ? `${result.reply}\n\n${ratingFooter(rate)}` : result.reply;
     delivered = await sendSupportEmail({ to: email, subject, text, inReplyTo: input.messageId ?? payload.lastMessageId ?? null });
   }
@@ -134,7 +147,7 @@ export async function handleSupportMessage(input: HandleSupportMessageInput, dep
     },
   });
   await logAudit({ leadId: lead.id, action: "support_turn", actor: "system", metadata: { channel: input.channel, intent: result.intent, status: result.status, outcome: result.outcome, escalation: result.escalation, actions: result.actions, delivered, aiReworded: result.aiReworded } });
-  return { leadId: lead.id, result, delivered };
+  return { leadId: lead.id, result, delivered, ratingToken: token };
 }
 
 // ---------------------------------------------------------------------------
@@ -147,8 +160,9 @@ export type RateResult =
   | { kind: "needs_comment" }
   | { kind: "unchanged"; value: "solved" | "not_solved" }
   | { kind: "thanks" }
-  | { kind: "reopened"; delivered: boolean | null }
-  | { kind: "escalated" };
+  /** `reply` is the new answer (shown in chat; also emailed on other channels). */
+  | { kind: "reopened"; delivered: boolean | null; reply: string | null; ratingToken: string | null }
+  | { kind: "escalated"; reply: string };
 
 /** Reads a rating link without changing anything (for the page that shows the two choices). */
 export async function describeRatingToken(token: unknown): Promise<{ ok: true; alreadyRated: "solved" | "not_solved" | null } | { ok: false }> {
@@ -208,7 +222,7 @@ export async function rateConversation(input: { token: unknown; value: unknown; 
   if (decision.kind === "reopen") {
     await save({ ...payload, ratings: nextRatings });
     const handled = await handleSupportMessage({ channel, fromEmail: lead.email, fromName: lead.name, subject: "Still not solved", text: comment, leadId: lead.id }, deps);
-    return { kind: "reopened", delivered: handled.delivered };
+    return { kind: "reopened", delivered: handled.delivered, reply: handled.result.reply, ratingToken: handled.ratingToken };
   }
 
   // escalate
@@ -219,5 +233,5 @@ export async function rateConversation(input: { token: unknown; value: unknown; 
   const messages: SupportMessageRecord[] = [...payload.messages, { role: "customer" as const, text: comment, at: now, intent: payload.intent ?? undefined }, { role: "v19_support" as const, text: reply, at: now, status: "escalated" }].slice(-MAX_MESSAGES);
   await save({ ...payload, ratings: nextRatings, messages, status: "escalated", escalation: "customer_unsatisfied", lastActions: ["Customer rated a second answer as not solved.", "Passed to the founder: customer_unsatisfied."] }, "support_escalated");
   await logAudit({ leadId: lead.id, action: "support_turn", actor: "system", metadata: { channel, intent: payload.intent, status: "escalated", outcome: "escalated", escalation: "customer_unsatisfied", actions: ["rating escalation"], delivered, aiReworded: false } });
-  return { kind: "escalated" };
+  return { kind: "escalated", reply };
 }
