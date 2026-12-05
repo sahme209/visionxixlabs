@@ -35,14 +35,15 @@ export const CUSTOMER_NAVIGATION = [
  * destination; a test keeps both lists identical.
  */
 export const DESKTOP_VIEW_SHORTCUTS = {
-  agent: "1",
-  "deployment-requests": "2",
-  "repository-workspace": "3",
-  docs: "4",
-  "axiom-bot": "5",
+  // ⌘1–⌘7 follow the tab row left to right; ⌘8 is Documentation, which sits after the tabs; Settings is ⌘, as on every Mac app.
+  "deployment-requests": "1",
+  tickets: "2",
+  agent: "3",
+  "axiom-bot": "4",
+  "repository-workspace": "5",
   "airflow-automation": "6",
   "plugins-skills": "7",
-  tickets: "8",
+  docs: "8",
   settings: ",",
 } as const;
 
