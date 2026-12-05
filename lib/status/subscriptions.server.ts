@@ -10,14 +10,17 @@ import { SITE } from "@/lib/supportAgent/replies";
 import { issueStatusToken, supportTokenSecret, verifyStatusToken } from "@/lib/supportAgent/tokens";
 import { sendSupportEmail } from "@/lib/supportAgent/tools.server";
 import {
-  confirmEmail, decideSubscribe, incidentEmail, isActive, normalizeEmail, readSubscriber, unsubscribeHeaders,
+  confirmEmail, decideSubscribe, incidentEmail, isActive, normalizeEmail, readComponentChoice, readSubscriber, unsubscribeHeaders, wantsNotice,
   NOTIFY_BATCH_MAX, NOTIFY_TIME_BUDGET_MS, STATUS_SUBSCRIBER_SOURCE, type IncidentEmailKind, type SubscriberState,
 } from "./subscriptions";
 
-/** The page link (shows a button) and the RFC 8058 one-click POST target, from one token. */
+/**
+ * The settings page link (choose components or unsubscribe) and the RFC 8058 one-click POST
+ * target, from one long-lived token that only ever reached the subscriber's own inbox.
+ */
 export function unsubscribeLinks(secret: string, email: string, now = new Date()): { page: string; oneClick: string } {
   const t = encodeURIComponent(issueStatusToken(secret, "unsubscribe", email, now));
-  return { page: `${SITE}/status/subscription?unsubscribe=${t}`, oneClick: `${SITE}/api/status/unsubscribe?token=${t}` };
+  return { page: `${SITE}/status/subscription?manage=${t}`, oneClick: `${SITE}/api/status/unsubscribe?token=${t}` };
 }
 
 async function findSubscriber(email: string) {
@@ -26,7 +29,7 @@ async function findSubscriber(email: string) {
 
 async function saveState(id: string | null, email: string, patch: Partial<SubscriberState>) {
   if (!id) {
-    await prisma.lead.create({ data: { email, source: STATUS_SUBSCRIBER_SOURCE, status: "created", fullPayload: { statusSubscription: { confirmedAt: null, unsubscribedAt: null, confirmSentAt: null, ...patch } } } });
+    await prisma.lead.create({ data: { email, source: STATUS_SUBSCRIBER_SOURCE, status: "created", fullPayload: { statusSubscription: { confirmedAt: null, unsubscribedAt: null, confirmSentAt: null, components: null, ...patch } } } });
     return;
   }
   const row = await prisma.lead.findUnique({ where: { id }, select: { fullPayload: true } });
@@ -79,21 +82,50 @@ export async function unsubscribe(token: unknown, now = new Date()): Promise<Tok
   return "done";
 }
 
+export type PreferencesResult = { ok: true; subscribed: boolean; components: string[] | null } | { ok: false; error: "invalid" | "unavailable" };
+
+/** What the settings page shows for the address in a manage/unsubscribe link. Reading changes nothing. */
+export async function readPreferences(token: unknown, now = new Date()): Promise<PreferencesResult> {
+  const secret = supportTokenSecret();
+  if (!secret) return { ok: false, error: "unavailable" };
+  const email = verifyStatusToken(secret, "unsubscribe", token, now);
+  if (!email) return { ok: false, error: "invalid" };
+  const row = await findSubscriber(email);
+  const state = row ? readSubscriber(row.fullPayload) : null;
+  return { ok: true, subscribed: state ? isActive(state) : false, components: state?.components ?? null };
+}
+
+/** Saves which components an active subscriber hears about. Unknown ids are dropped; none or all means every one. */
+export async function savePreferences(token: unknown, rawComponents: unknown, now = new Date()): Promise<TokenResult> {
+  const secret = supportTokenSecret();
+  if (!secret) return "unavailable";
+  const email = verifyStatusToken(secret, "unsubscribe", token, now);
+  if (!email) return "invalid";
+  const row = await findSubscriber(email);
+  // Choosing components never re-subscribes an address that left; that needs a fresh confirm.
+  if (!row || !isActive(readSubscriber(row.fullPayload))) return "invalid";
+  const components = readComponentChoice(rawComponents);
+  await saveState(row.id, email, { components });
+  try { await logAudit({ action: "status_subscription_preferences", actor: "system", metadata: { subscriberId: row.id, components } }); } catch { /* best-effort */ }
+  return "done";
+}
+
 type Fanout = { sent: number; failed: number; skipped: number };
 
 /**
- * Sends one composed email to every confirmed subscriber, each with its own one-click
+ * Sends one composed email to every confirmed subscriber who wants notices about `affected`
+ * (see wantsNotice), each with its own one-click
  * unsubscribe. Best-effort: a failed send is counted, never thrown; addresses left when the
  * time budget runs out are counted as skipped. Honours STATUS_EMAILS=off.
  */
-export async function emailActiveSubscribers(compose: (unsubscribeUrl: string) => { subject: string; text: string }, now = new Date(), budgetMs = NOTIFY_TIME_BUDGET_MS): Promise<Fanout> {
+export async function emailActiveSubscribers(compose: (unsubscribeUrl: string) => { subject: string; text: string }, now = new Date(), budgetMs = NOTIFY_TIME_BUDGET_MS, affected: readonly string[] = []): Promise<Fanout> {
   const out: Fanout = { sent: 0, failed: 0, skipped: 0 };
   const started = Date.now();
   if (process.env.STATUS_EMAILS === "off") return out;
   const secret = supportTokenSecret();
   if (!secret) return out;
   const rows = await prisma.lead.findMany({ where: { source: STATUS_SUBSCRIBER_SOURCE }, select: { email: true, fullPayload: true }, orderBy: { createdAt: "asc" }, take: 20_000 });
-  const emails = [...new Set(rows.filter((r) => isActive(readSubscriber(r.fullPayload))).map((r) => r.email))].slice(0, NOTIFY_BATCH_MAX);
+  const emails = [...new Set(rows.filter((r) => { const st = readSubscriber(r.fullPayload); return isActive(st) && wantsNotice(st, affected); }).map((r) => r.email))].slice(0, NOTIFY_BATCH_MAX);
   for (const email of emails) {
     // Stay inside the function's time limit; the rest are counted and get the next notice.
     if (Date.now() - started > budgetMs) { out.skipped++; continue; }
@@ -110,7 +142,7 @@ export async function notifyStatusSubscribers(incidentId: string, kind: Incident
   if (process.env.STATUS_EMAILS === "off" || !supportTokenSecret()) return { sent: 0, failed: 0, skipped: 0 };
   const incident = await prisma.statusIncident.findUnique({
     where: { id: incidentId },
-    select: { id: true, title: true, impact: true, status: true, startedAt: true, updates: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true, body: true, createdAt: true } } },
+    select: { id: true, title: true, impact: true, status: true, startedAt: true, components: true, updates: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true, body: true, createdAt: true } } },
   });
   const update = incident?.updates[0];
   if (!incident || !update) return { sent: 0, failed: 0, skipped: 0 };
@@ -120,7 +152,7 @@ export async function notifyStatusSubscribers(incidentId: string, kind: Incident
     update: { status: update.status, body: update.body, at: update.createdAt.toISOString() },
     siteUrl: SITE,
     unsubscribeUrl,
-  }), now, budgetMs);
+  }), now, budgetMs, Array.isArray(incident.components) ? incident.components.filter((c): c is string => typeof c === "string") : []);
   if (out.sent + out.failed + out.skipped > 0) {
     try { await logAudit({ action: "status_subscribers_notified", actor: "system", metadata: { incidentId, kind, ...out } }); } catch { /* best-effort */ }
   }

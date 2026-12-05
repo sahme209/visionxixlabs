@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  CONFIRM_RESEND_MS, confirmEmail, decideSubscribe, incidentEmail, isActive, normalizeEmail, readSubscriber, unsubscribeHeaders,
+  CONFIRM_RESEND_MS, confirmEmail, decideSubscribe, incidentEmail, isActive, normalizeEmail, readComponentChoice, readSubscriber, unsubscribeHeaders, wantsNotice,
 } from "../subscriptions";
 import { issueStatusToken, verifyStatusToken } from "@/lib/supportAgent/tokens";
 
@@ -16,22 +16,22 @@ describe("status subscriptions (pure)", () => {
   });
 
   it("reads stored state defensively", () => {
-    expect(readSubscriber(null)).toEqual({ confirmedAt: null, unsubscribedAt: null, confirmSentAt: null });
-    expect(readSubscriber({ statusSubscription: { confirmedAt: "nope", unsubscribedAt: 3 } })).toEqual({ confirmedAt: null, unsubscribedAt: null, confirmSentAt: null });
+    expect(readSubscriber(null)).toEqual({ confirmedAt: null, unsubscribedAt: null, confirmSentAt: null, components: null });
+    expect(readSubscriber({ statusSubscription: { confirmedAt: "nope", unsubscribedAt: 3 } })).toEqual({ confirmedAt: null, unsubscribedAt: null, confirmSentAt: null, components: null });
   });
 
   it("is active only when the latest confirm follows the latest unsubscribe", () => {
-    expect(isActive({ confirmedAt: null, unsubscribedAt: null, confirmSentAt: null })).toBe(false);
-    expect(isActive({ confirmedAt: "2026-12-01T00:00:00.000Z", unsubscribedAt: null, confirmSentAt: null })).toBe(true);
-    expect(isActive({ confirmedAt: "2026-12-01T00:00:00.000Z", unsubscribedAt: "2026-12-02T00:00:00.000Z", confirmSentAt: null })).toBe(false);
-    expect(isActive({ confirmedAt: "2026-12-03T00:00:00.000Z", unsubscribedAt: "2026-12-02T00:00:00.000Z", confirmSentAt: null })).toBe(true);
+    expect(isActive({ confirmedAt: null, unsubscribedAt: null, confirmSentAt: null, components: null })).toBe(false);
+    expect(isActive({ confirmedAt: "2026-12-01T00:00:00.000Z", unsubscribedAt: null, confirmSentAt: null, components: null })).toBe(true);
+    expect(isActive({ confirmedAt: "2026-12-01T00:00:00.000Z", unsubscribedAt: "2026-12-02T00:00:00.000Z", confirmSentAt: null, components: null })).toBe(false);
+    expect(isActive({ confirmedAt: "2026-12-03T00:00:00.000Z", unsubscribedAt: "2026-12-02T00:00:00.000Z", confirmSentAt: null, components: null })).toBe(true);
   });
 
   it("sends at most one confirm per address per window and none to active subscribers", () => {
     expect(decideSubscribe(null, now)).toBe("send_confirm");
-    expect(decideSubscribe({ confirmedAt: null, unsubscribedAt: null, confirmSentAt: new Date(now.getTime() - 60_000).toISOString() }, now)).toBe("recently_sent");
-    expect(decideSubscribe({ confirmedAt: null, unsubscribedAt: null, confirmSentAt: new Date(now.getTime() - CONFIRM_RESEND_MS - 1).toISOString() }, now)).toBe("send_confirm");
-    expect(decideSubscribe({ confirmedAt: "2026-12-01T00:00:00.000Z", unsubscribedAt: null, confirmSentAt: null }, now)).toBe("already_subscribed");
+    expect(decideSubscribe({ confirmedAt: null, unsubscribedAt: null, confirmSentAt: new Date(now.getTime() - 60_000).toISOString(), components: null }, now)).toBe("recently_sent");
+    expect(decideSubscribe({ confirmedAt: null, unsubscribedAt: null, confirmSentAt: new Date(now.getTime() - CONFIRM_RESEND_MS - 1).toISOString(), components: null }, now)).toBe("send_confirm");
+    expect(decideSubscribe({ confirmedAt: "2026-12-01T00:00:00.000Z", unsubscribedAt: null, confirmSentAt: null, components: null }, now)).toBe("already_subscribed");
   });
 
   it("writes a confirm email that says nothing is sent without the click", () => {
@@ -73,5 +73,24 @@ describe("status tokens", () => {
     const later = new Date(now.getTime() + 8 * 86_400_000);
     expect(verifyStatusToken(secret, "confirm", issueStatusToken(secret, "confirm", "d@a.test", now), later)).toBeNull();
     expect(verifyStatusToken(secret, "unsubscribe", issueStatusToken(secret, "unsubscribe", "d@a.test", now), later)).toBe("d@a.test");
+  });
+});
+
+describe("component choice", () => {
+  it("keeps known ids in page order and treats none, all or junk as every component", () => {
+    expect(readComponentChoice(["billing_plane", "nope", "outbound_channel", "billing_plane"])).toEqual(["outbound_channel", "billing_plane"]);
+    expect(readComponentChoice([])).toBeNull();
+    expect(readComponentChoice("billing_plane")).toBeNull();
+    expect(readComponentChoice(["outbound_channel", "billing_plane", "cron_self_heal", "agi_spine", "ai_provider", "autonomy_loop"])).toBeNull();
+    expect(readSubscriber({ statusSubscription: { components: ["ai_provider"] } }).components).toEqual(["ai_provider"]);
+  });
+
+  it("sends only matching notices, but general notices to everyone", () => {
+    const billing = { components: ["billing_plane"] };
+    expect(wantsNotice(billing, ["billing_plane", "ai_provider"])).toBe(true);
+    expect(wantsNotice(billing, ["ai_provider"])).toBe(false);
+    expect(wantsNotice(billing, [])).toBe(true);
+    expect(wantsNotice(billing, ["unknown_component"])).toBe(true);
+    expect(wantsNotice({ components: null }, ["ai_provider"])).toBe(true);
   });
 });

@@ -207,3 +207,109 @@ describe("SCIM /Schemas", () => {
     expect(body.Resources[1].meta.location).toBe("https://visionxixlabs.com/api/scim/v2/Schemas/urn:ietf:params:scim:schemas:core:2.0:Group");
   });
 });
+
+/**
+ * Requests as Okta and Microsoft Entra ID send them (Okta SCIM 2.0 guide; Entra SCIM API reference;
+ * WorkOS's comparison of both). Each must succeed against V19 without special configuration.
+ */
+describe("SCIM user requests as Okta and Entra send them", () => {
+  const oktaCreate = {
+    schemas: ["urn:ietf:params:scim:schemas:core:2.0:User"], userName: "alex@example.com", name: { givenName: "Alex", familyName: "Rivera" },
+    emails: [{ primary: true, value: "alex@example.com", type: "work" }], displayName: "Alex Rivera", locale: "en-US", externalId: "00u1abcd", groups: [], password: "placeholder-not-stored", active: true,
+  };
+
+  it("Okta: startup page, existence check, create, deactivate by path-less PATCH, then an empty match", async () => {
+    const { db, rows, memberships } = memoryDb();
+    expect((await listUsers(db, ctx, { filter: null, startIndex: "1", count: "2" })).body).toMatchObject({ totalResults: 0, startIndex: 1, itemsPerPage: 0, Resources: [] });
+    expect((await listUsers(db, ctx, { filter: 'userName eq "alex@example.com"', startIndex: "1", count: "100" })).body).toMatchObject({ totalResults: 0 });
+    const created = await createUser(db, ctx, oktaCreate);
+    expect(created.status).toBe(201);
+    expect(rows[0]).not.toHaveProperty("password");
+    const id = (created.body as { id: string }).id;
+    const off = await patchUser(db, ctx, id, { schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], Operations: [{ op: "replace", value: { active: false } }] });
+    expect(off.status).toBe(200);
+    expect(off.body).toMatchObject({ active: false });
+    expect(memberships.find((m) => m.organizationId === "org_a")!.acceptedAt).toBeNull();
+    const list = (await listUsers(db, ctx, { filter: null, startIndex: "1", count: "100" })).body as { totalResults: number; startIndex: number; itemsPerPage: number };
+    expect([typeof list.totalResults, typeof list.startIndex, typeof list.itemsPerPage]).toEqual(["number", "number", "number"]);
+  });
+
+  it("Okta: profile update by PUT with the full user object", async () => {
+    const { db } = memoryDb();
+    const id = ((await createUser(db, ctx, oktaCreate)).body as { id: string }).id;
+    const r = await replaceUser(db, ctx, id, { ...oktaCreate, id, name: { givenName: "Alexandra", familyName: "Rivera" } });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ name: { givenName: "Alexandra" } });
+  });
+
+  it("Entra: capitalized ops, \"False\" string, emails filter paths, URN-prefixed core paths and extensions", async () => {
+    const { db } = memoryDb();
+    const id = ((await createUser(db, ctx, entraUser)).body as { id: string }).id;
+    const ops = (Operations: unknown[]) => patchUser(db, ctx, id, { schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], Operations });
+    expect((await ops([{ op: "Replace", path: "displayName", value: "Alex R" }])).status).toBe(200);
+    expect((await ops([{ op: "Add", path: 'emails[type eq "work"].value', value: "alex.r@example.com" }])).body).toMatchObject({ userName: "alex.r@example.com" });
+    expect((await ops([{ op: "replace", path: 'emails[type eq "work" and primary eq true].value', value: "alex@example.com" }])).body).toMatchObject({ userName: "alex@example.com" });
+    expect((await ops([{ op: "replace", path: "urn:ietf:params:scim:schemas:core:2.0:User:name", value: { familyName: "Rivera", givenName: "Alex" } }])).body).toMatchObject({ name: { givenName: "Alex", familyName: "Rivera" } });
+    expect((await ops([{ op: "replace", path: "urn:ietf:params:scim:schemas:core:2.0:User:addresses", value: [{ type: "work", locality: "Atlanta" }] }])).status).toBe(200);
+    expect((await ops([{ op: "replace", path: "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:manager", value: { value: "mgr-1" } }])).status).toBe(200);
+    expect((await ops([{ op: "Add", path: "manager", value: [{ $ref: null, value: "mgr-1" }] }])).status).toBe(200);
+    expect((await ops([{ op: "add", path: "urn:ietf:params:scim:schemas:extension:Microsoft:Entra:2.0:CustomSecurityAttributes:Project.ProjectName", value: "Hub" }])).status).toBe(200);
+    expect((await ops([{ op: "Remove", path: "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:manager" }])).status).toBe(200);
+    const off = await ops([{ op: "Replace", path: "active", value: "False" }]);
+    expect(off.body).toMatchObject({ active: false });
+  });
+
+  it("Entra: one path-less replace with dotted and URN keys (the aadOptscim062020 flag)", async () => {
+    const { db } = memoryDb();
+    const id = ((await createUser(db, ctx, entraUser)).body as { id: string }).id;
+    const r = await patchUser(db, ctx, id, { schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], Operations: [{ op: "replace", value: {
+      displayName: "Alex Rivera", "name.givenName": "Alex", "name.familyName": "Rivera", "urn:ietf:params:scim:schemas:core:2.0:User:title": "Engineer",
+      "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:department": "Platform", active: false,
+    } }] });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ displayName: "Alex Rivera", name: { givenName: "Alex", familyName: "Rivera" }, active: false });
+  });
+
+  it("accepts the lowercase \"operations\" key (SCIM attribute names are case-insensitive)", async () => {
+    const { db } = memoryDb();
+    const id = ((await createUser(db, ctx, entraUser)).body as { id: string }).id;
+    expect((await patchUser(db, ctx, id, { schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], operations: [{ op: "replace", path: "displayName", value: "Alex" }] })).status).toBe(200);
+  });
+
+  it("still refuses what V19 cannot honor: removing userName or externalId, unknown attributes, a remove with no path", async () => {
+    const { db } = memoryDb();
+    const id = ((await createUser(db, ctx, entraUser)).body as { id: string }).id;
+    const ops = (Operations: unknown[]) => patchUser(db, ctx, id, { Operations });
+    expect((await ops([{ op: "remove", path: "userName" }])).status).toBe(400);
+    expect((await ops([{ op: "remove", path: "externalId" }])).status).toBe(400);
+    expect((await ops([{ op: "remove" }])).body).toMatchObject({ scimType: "noTarget" });
+    expect((await ops([{ op: "replace", path: "favoriteColor", value: "blue" }])).body).toMatchObject({ scimType: "invalidPath" });
+    expect((await ops([{ op: "replace", path: "active", value: "maybe" }])).body).toMatchObject({ scimType: "invalidValue" });
+  });
+
+  it("Entra lookups: id eq, active eq, and attributes / excludedAttributes projection", async () => {
+    const { db } = memoryDb();
+    const id = ((await createUser(db, ctx, { ...entraUser, name: { givenName: "Alex", familyName: "Rivera" } })).body as { id: string }).id;
+    await createUser(db, ctx, { ...entraUser, externalId: "e-2", userName: "sam@example.com", emails: undefined, active: false });
+    expect((await listUsers(db, ctx, { filter: `id eq "${id}"`, startIndex: null, count: null })).body).toMatchObject({ totalResults: 1 });
+    expect((await listUsers(db, ctx, { filter: 'id eq "not/valid"', startIndex: null, count: null })).body).toMatchObject({ totalResults: 0 });
+    expect((await listUsers(db, ctx, { filter: "active eq true", startIndex: null, count: null })).body).toMatchObject({ totalResults: 1 });
+    expect((await listUsers(db, ctx, { filter: "active eq false", startIndex: null, count: null })).body).toMatchObject({ totalResults: 1 });
+    const only = (await getUser(db, ctx, id, { attributes: "displayName,userName" })).body!;
+    expect(Object.keys(only).sort()).toEqual(["displayName", "id", "schemas", "userName"]);
+    const withName = (await listUsers(db, ctx, { filter: `id eq "${id}"`, startIndex: null, count: null, attributes: "name.familyName,displayName" })).body as { Resources: Array<Record<string, unknown>> };
+    expect(withName.Resources[0]).toHaveProperty("name");
+    expect(withName.Resources[0]).not.toHaveProperty("emails");
+    const without = (await getUser(db, ctx, id, { excludedAttributes: "name.familyName,displayName" })).body!;
+    expect(without).not.toHaveProperty("displayName");
+    expect(without.name).toEqual({ givenName: "Alex", formatted: "Alex Rivera" });
+    expect(without).toHaveProperty("userName");
+  });
+
+  it("returns 404 with the SCIM error schema for an unknown or deleted user", async () => {
+    const { db } = memoryDb();
+    const id = ((await createUser(db, ctx, entraUser)).body as { id: string }).id;
+    await deleteUser(db, ctx, id);
+    expect(await getUser(db, ctx, id)).toEqual({ status: 404, body: { schemas: ["urn:ietf:params:scim:api:messages:2.0:Error"], status: "404", detail: "User not found." } });
+  });
+});

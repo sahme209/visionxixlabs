@@ -1,6 +1,6 @@
 import { reportedTokenText } from "../lib/aiUsageText";
 import { SkeletonRows } from "../components/SkeletonRows";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ViewShell } from "../components/Primitives";
 import { desktopClient } from "../lib/desktopClient";
 
@@ -86,12 +86,17 @@ const ENGINE_LABEL: Record<string, string> = {
   ad_hoc:                "Ad-hoc",
 };
 
-export function AiCallLogView() {
+/** `embedded` renders inside Settings → AI → AI calls without its own page frame. */
+export function AiCallLogView({ embedded = false }: { embedded?: boolean } = {}) {
   const revision = useSyncExternalStore(desktopClient.subscribeContext, desktopClient.getContextRevision, desktopClient.getContextRevision);
-  return <ScopedAiCallLog key={revision} revision={revision} />;
+  return <ScopedAiCallLog key={revision} revision={revision} embedded={embedded} />;
 }
 
-function ScopedAiCallLog({ revision }: { revision: number }) {
+function Frame({ embedded, children }: { embedded: boolean; children: ReactNode }) {
+  return embedded ? <section aria-labelledby="ai-call-log-title" className="space-y-6">{children}</section> : <ViewShell>{children}</ViewShell>;
+}
+
+function ScopedAiCallLog({ revision, embedded }: { revision: number; embedded: boolean }) {
   const [resp, setResp] = useState<Body | null>(null);
   const [loading, setLoading] = useState(true);
   const [networkError, setNetworkError] = useState<string | null>(null);
@@ -131,10 +136,11 @@ function ScopedAiCallLog({ revision }: { revision: number }) {
     [data],
   );
 
+  const Heading = embedded ? "h2" : "h1";
   return (
-    <ViewShell>
+    <Frame embedded={embedded}>
       <div>
-        <h1 className="text-xl font-bold tracking-tight">AI call log</h1>
+        <Heading id="ai-call-log-title" className="text-xl font-bold tracking-tight">AI call log</Heading>
         <p className="text-sm text-zinc-500 mt-0.5">
           Every provider call · circuit breaker · p50/p95 latency · token usage{data ? ` · ${data.summary.total} calls · ${overallSuccessRate}% success` : ""}
         </p>
@@ -244,7 +250,7 @@ function ScopedAiCallLog({ revision }: { revision: number }) {
           </div>
         </div>
       )}
-    </ViewShell>
+    </Frame>
   );
 }
 

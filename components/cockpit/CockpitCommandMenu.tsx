@@ -15,14 +15,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { COCKPIT_NAV_ITEMS, type CockpitNavItem } from "./cockpitNavigation";
 import type { CockpitReviewItem } from "@/lib/cockpit/reviewQueueItems";
+import type { RunListItem } from "@/lib/pipelineRuns/runGraph";
 
 export const SINGLE_KEY_STORAGE_KEY = "v19.cockpit.singleKeyShortcuts";
+export const RECENT_COMMANDS_STORAGE_KEY = "v19.cockpit.commands.recent";
 const GO_WINDOW_MS = 1500;
+const RECENT_LIMIT = 5;
+const COMMAND_GROUPS = ["Needs you", "Recent", "Do", "Go to", "Runs", "Account"] as const;
 
-type CommandGroup = "Needs you" | "Do" | "Go to" | "Account";
+type CommandGroup = typeof COMMAND_GROUPS[number];
+type RunTone = "ok" | "bad" | "live" | "wait" | "idle";
 type Command =
   | { kind: "navigate"; group: CommandGroup; key: string; label: string; description: string; item: CockpitNavItem }
-  | { kind: "open"; group: CommandGroup; key: string; label: string; description: string; href: string; keywords?: string }
+  | { kind: "open"; group: CommandGroup; key: string; label: string; description: string; href: string; keywords?: string; tone?: RunTone }
   | { kind: "action"; group: CommandGroup; key: string; label: string; description: string; run: "shortcuts" | "signout" };
 
 /** Where each waiting item is decided, so ⌘K lands on the exact section, not just the page. */
@@ -60,7 +65,60 @@ export function readSingleKeyShortcuts(): boolean {
   try { return window.localStorage.getItem(SINGLE_KEY_STORAGE_KEY) !== "off"; } catch { return true; }
 }
 
-export function cockpitCommands(review: CockpitReviewItem[] = []): Command[] {
+/** Places opened from ⌘K before, newest first. Only command keys are kept, on this browser. */
+export function readRecentCommands(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(RECENT_COMMANDS_STORAGE_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((key): key is string => typeof key === "string" && key.length > 0 && key.length <= 200).slice(0, RECENT_LIMIT) : [];
+  } catch { return []; }
+}
+
+function rememberCommand(key: string) {
+  try { window.localStorage.setItem(RECENT_COMMANDS_STORAGE_KEY, JSON.stringify([key, ...readRecentCommands().filter(existing => existing !== key)].slice(0, RECENT_LIMIT))); } catch { /* recents stay for this page only */ }
+}
+
+function runTone(status: RunListItem["status"]): RunTone {
+  if (status === "success") return "ok";
+  if (status === "failed") return "bad";
+  if (status === "running") return "live";
+  if (status === "waiting" || status === "queued") return "wait";
+  return "idle";
+}
+
+const RUN_STATUS_WORD: Record<RunTone, string> = { ok: "Succeeded", bad: "Failed", live: "Running", wait: "Waiting", idle: "Skipped or cancelled" };
+
+function runAge(iso: string | null, now = Date.now()): string {
+  const at = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(at)) return "";
+  const s = Math.max(0, Math.round((now - at) / 1000));
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} d ago`;
+}
+
+/** Workflow runs as commands; each opens the exact run on the Runs page. */
+export function runCommands(repository: string | null, runs: RunListItem[]): Command[] {
+  if (!repository) return [];
+  return runs.map(run => {
+    const tone = runTone(run.status);
+    return {
+      kind: "open" as const, group: "Runs" as const, key: `run-${repository}-${run.id}`, tone,
+      label: `${run.workflowName} #${run.runNumber}${run.branch ? ` · ${run.branch}` : ""}`,
+      description: [RUN_STATUS_WORD[tone], runAge(run.createdAt)].filter(Boolean).join(" · "),
+      href: `/control/runs?repository=${encodeURIComponent(repository)}&run=${run.id}`,
+      keywords: `run pipeline workflow ${run.title} ${repository} ${run.event} ${RUN_STATUS_WORD[tone]}`,
+    };
+  });
+}
+
+export function cockpitCommands(review: CockpitReviewItem[] = [], recent: string[] = []): Command[] {
+  const base = cockpitBaseCommands(review);
+  const recentCommands = recent.flatMap(key => base.filter(command => command.key === key && (command.group === "Do" || command.group === "Go to")).map(command => ({ ...command, group: "Recent" as const })));
+  return [...recentCommands, ...base.filter(command => !recentCommands.some(item => item.key === command.key))];
+}
+
+function cockpitBaseCommands(review: CockpitReviewItem[]): Command[] {
   return [
     ...review.map(item => ({ kind: "open" as const, group: "Needs you" as const, key: `review-${item.key}`, label: item.label, description: "Review now", href: REVIEW_TARGET[item.key], keywords: "approve review waiting pending" })),
     ...QUICK_ACTIONS.map(action => ({ kind: "open" as const, group: "Do" as const, ...action })),
@@ -92,6 +150,8 @@ export function CockpitCommandMenu({ onSignOut, openRequest = 0, review = [] }: 
   const [singleKey, setSingleKey] = useState(true);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
+  const [recent, setRecent] = useState<string[]>([]);
+  const [runs, setRuns] = useState<Command[] | null | undefined>();
   const field = useRef<HTMLInputElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -102,13 +162,27 @@ export function CockpitCommandMenu({ onSignOut, openRequest = 0, review = [] }: 
 
   const remember = () => { if (document.activeElement instanceof HTMLElement && !document.activeElement.closest('[aria-modal="true"]')) returnFocus.current = document.activeElement; };
   const restore = () => { const previous = returnFocus.current; returnFocus.current = null; if (previous?.isConnected) previous.focus(); };
-  const openMenu = useCallback(() => { remember(); setSheetOpen(false); setQuery(""); setSelected(0); setMenuOpen(true); }, []);
+  const openMenu = useCallback(() => { remember(); setSheetOpen(false); setQuery(""); setSelected(0); setRecent(readRecentCommands()); setMenuOpen(true); }, []);
   const closeMenu = useCallback(() => { setMenuOpen(false); restore(); }, []);
   const openSheet = useCallback(() => { if (!document.activeElement?.closest('[aria-modal="true"]')) remember(); setMenuOpen(false); setSheetOpen(true); }, []);
   const closeSheet = useCallback(() => { setSheetOpen(false); restore(); }, []);
 
   useEffect(() => { if (openRequest > 0) openMenu(); }, [openRequest, openMenu]);
   useEffect(() => { if (menuOpen) field.current?.focus(); }, [menuOpen]);
+  // Recent workflow runs load each time the menu opens, so a run can be opened by name.
+  useEffect(() => {
+    if (!menuOpen) return;
+    let live = true;
+    setRuns(undefined);
+    fetch("/api/control/pipeline-runs", { cache: "no-store" })
+      .then(res => res.json())
+      .then((body: { ok?: boolean; data?: { repository?: string | null; runs?: RunListItem[] } }) => {
+        if (!live) return;
+        setRuns(body?.ok && Array.isArray(body.data?.runs) ? runCommands(body.data?.repository ?? null, body.data!.runs!) : null);
+      })
+      .catch(() => { if (live) setRuns(null); });
+    return () => { live = false; };
+  }, [menuOpen]);
   useEffect(() => { if (sheetOpen) sheet.current?.querySelector<HTMLElement>("button, input")?.focus(); }, [sheetOpen]);
 
   useEffect(() => {
@@ -137,12 +211,24 @@ export function CockpitCommandMenu({ onSignOut, openRequest = 0, review = [] }: 
   }, [menuOpen, sheetOpen, singleKey, openMenu, closeMenu, openSheet, router]);
 
   const needle = query.trim().toLowerCase();
-  const results = cockpitCommands(review).filter(command => matches(command, needle)); // already in group order
+  const all = cockpitCommands(review, needle ? [] : recent);
+  const runHits = (runs ?? []).filter(command => matches(command, needle)).slice(0, needle ? 6 : 3);
+  const listed = all.filter(command => matches(command, needle));
+  // Group order: runs sit after destinations and before account actions.
+  const results = COMMAND_GROUPS.flatMap(group => group === "Runs" ? runHits : listed.filter(command => command.group === group));
   const active = results[Math.min(selected, Math.max(0, results.length - 1))];
 
   function choose(command: Command | undefined) {
     if (!command) return;
-    if (command.kind === "navigate" || command.kind === "open") { setMenuOpen(false); returnFocus.current = null; router.push(command.kind === "navigate" ? command.item.href : command.href); return; }
+    if (command.kind === "navigate" || command.kind === "open") {
+      setMenuOpen(false); returnFocus.current = null;
+      if (command.group === "Do" || command.group === "Go to" || command.group === "Recent") rememberCommand(command.key);
+      const href = command.kind === "navigate" ? command.item.href : command.href;
+      // The Runs page reads its run from the address once, so a different run on the same page needs a full load.
+      if (command.group === "Runs" && window.location.pathname === "/control/runs") window.location.assign(href);
+      else router.push(href);
+      return;
+    }
     if (command.run === "shortcuts") { setMenuOpen(false); setSheetOpen(true); return; }
     setMenuOpen(false); onSignOut();
   }
@@ -168,18 +254,19 @@ export function CockpitCommandMenu({ onSignOut, openRequest = 0, review = [] }: 
           <button type="button" onClick={closeMenu} aria-label="Close commands" className="rounded-sm border border-white/15 px-1.5 py-0.5 text-[11px] text-zinc-300 hover:bg-white/5">Esc</button>
         </div>
         {results.length ? <div id="cockpit-command-results" role="listbox" aria-label="Cockpit destinations and actions" className="max-h-80 overflow-y-auto p-2">
-          {(["Needs you", "Do", "Go to", "Account"] as const).map(group => {
+          {COMMAND_GROUPS.map(group => {
             const inGroup = results.filter(command => command.group === group);
             if (!inGroup.length) return null;
             return <div key={group} role="group" aria-labelledby={`cockpit-command-group-${group.replace(/\s+/g, "-")}`} className="cockpit-command-group">
-              <p id={`cockpit-command-group-${group.replace(/\s+/g, "-")}`} role="presentation" className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-500">{group}</p>
+              <p id={`cockpit-command-group-${group.replace(/\s+/g, "-")}`} role="presentation" className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-500">{group === "Runs" && !needle ? "Recent runs" : group}</p>
               {inGroup.map(command => <button key={command.key} id={`cockpit-command-${command.key}`} type="button" role="option" aria-selected={command === active} tabIndex={-1} onMouseMove={() => setSelected(results.indexOf(command))} onClick={() => choose(command)} className={`cockpit-command-option flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-sm ${command === active ? "bg-white/10 text-white" : "text-zinc-300"}`}>
-                <span className="flex min-w-0 items-center gap-2.5">{group === "Needs you" && <span aria-hidden="true" className="cockpit-command-dot" />}<span className="truncate">{command.label}</span></span>
+                <span className="flex min-w-0 items-center gap-2.5">{group === "Needs you" && <span aria-hidden="true" className="cockpit-command-dot" />}{command.kind === "open" && command.tone && <span aria-hidden="true" className="cockpit-command-run" data-tone={command.tone} />}<span className="truncate">{command.label}</span></span>
                 <span className="shrink-0 text-xs text-zinc-400">{command.description}</span>
               </button>)}
             </div>;
           })}
         </div> : <p id="cockpit-command-results" role="status" className="px-5 py-6 text-sm text-zinc-400">No matching commands.</p>}
+        {runs === null && <p role="status" className="border-t border-white/10 px-4 py-2 text-[11px] text-zinc-400">Runs could not be loaded. Pages and actions still work.</p>}
         <p aria-hidden="true" className="border-t border-white/10 px-4 py-2 text-[11px] text-zinc-400">↑ ↓ move · Enter open · Esc close · ? all shortcuts</p>
       </div>
     </div>}

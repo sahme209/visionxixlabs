@@ -6,6 +6,7 @@
 export type NavigationIntent =
   | { view: "tickets"; filter: "assigned_to_me" }
   | { view: "deployment-requests"; filter: "approvals_waiting" | "failed_runs" | "runs" | "releases" }
+  | { view: "deployment-requests"; filter: "run"; runId: string }
   | { view: "repository-workspace"; filter: "review_requested" };
 
 type Listener = () => void;

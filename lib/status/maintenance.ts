@@ -136,7 +136,7 @@ export function maintenanceEmail(i: MaintenanceEmailInput): { subject: string; t
     "",
     `Details: ${i.siteUrl}/status/maintenance/${encodeURIComponent(m.id)}`,
     "",
-    `You get these because you subscribed on ${i.siteUrl}/status. Unsubscribe in one click: ${i.unsubscribeUrl}`,
+    `You get these because you subscribed on ${i.siteUrl}/status. Choose which components you hear about, or unsubscribe in one click: ${i.unsubscribeUrl}`,
   ];
   return { subject: `[V19 status] ${prefix}: ${m.title}`.slice(0, 200), text: lines.join("\n") };
 }

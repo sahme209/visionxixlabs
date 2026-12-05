@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import {createElement} from "react";
-import {act, cleanup, fireEvent, render, screen, within} from "@testing-library/react";
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 import {RepositoryDirectoryView} from "../../../desktop/src/views/RepositoryDirectoryView";
 import {desktopClient} from "../../../desktop/src/lib/desktopClient";
@@ -276,7 +276,8 @@ it("applies the review_requested hint by narrowing to repositories with open pul
   await screen.findByRole("button", {name: "Inspect fixture/gallery"});
   expect(screen.queryByRole("button", {name: "Inspect fixture/quiet"})).toBeNull();
   const note = screen.getByText(/Looking for pull requests waiting for your review/).parentElement!;
-  expect(document.activeElement).toBe(note);
+  // The note takes focus in an effect after the rows render; wait for it rather than racing it.
+  await waitFor(() => expect(document.activeElement).toBe(note));
   expect(screen.getByRole("button", {name: "With open pull requests"}).getAttribute("aria-pressed")).toBe("true");
   // Dismissing the note keeps the filter; the toggle is still there to clear it.
   fireEvent.click(within(note).getByRole("button", {name: "Dismiss review note"}));

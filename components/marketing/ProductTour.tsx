@@ -43,7 +43,7 @@ export function ProductTour({ heading = "See V19 in motion" }: { heading?: strin
   return (
     <section ref={section} className="product-tour" aria-labelledby={`${id}-title`} data-reveal-skip>
       <div className="product-tour-head">
-        <p>// Walkthroughs</p>
+        <p>Walkthroughs</p>
         <h2 id={`${id}-title`}>{heading}</h2>
         <p className="product-tour-note">Recorded in a browser preview of the current desktop source with sample data. Some views arrive with the next desktop release; check your installed version.</p>
       </div>
