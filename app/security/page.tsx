@@ -10,6 +10,7 @@ import { DataBoundaryDiagram } from "@/components/docs/DataBoundaryDiagram";
 import { SECURITY_ASSESSMENT_STAGES } from "@/lib/marketing/securityAssessmentModel";
 import { PublicFeaturePanel } from "@/components/marketing/PublicFeaturePanel";
 import { PageHero } from "@/components/marketing/PageHero";
+import { PageSectionNav } from "@/components/marketing/PageSectionNav";
 import { SecurityScreens } from "@/components/marketing/ProductBento";
 import { TamperDemo } from "@/components/marketing/TamperDemo";
 
@@ -35,10 +36,11 @@ export default function SecurityPage(){
   <main className="public-reading-marketing-page">
    <PageHero eyebrow="V19 · Security" title="Know the boundary." muted="Verify the workflow." lead="See who can do what, what gets reviewed and what gets recorded, for every governed action." note="This page describes how V19's controls work and their known limits. It is not an independent security assessment; the Trust page has the self-assessment and vendor-review documents." />
    <DemoStage className="v19-stage-inline" caption={<>See a boundary hold: the Agent builds freely on its own branch, then production waits for a second person. Sample data; nothing is deployed.</>}><HeroAppDemo /></DemoStage>
+   <PageSectionNav items={[{href:"#action-assessment",label:"Five checks"},{href:"#tamper-test",label:"Audit trail test"},{href:"#data-flow",label:"Where data goes"},{href:"#control-areas",label:"Control areas"},{href:"#ai-data-boundary",label:"Data and AI"},{href:"#current-security-limits",label:"Current limits"}]} />
    <section aria-labelledby="action-assessment"><h2 id="action-assessment" className="text-xl font-medium tracking-tight">How to assess an action</h2><p className="mt-3 max-w-3xl text-[15px] leading-7 text-zinc-400">One action moves through five checks. Each one confirms something specific and passes it to the next. If a check fails, the action stops there.</p><div className="mt-6"><PipeFlow stages={SECURITY_ASSESSMENT_STAGES} label="How to assess an action" /></div></section>
    <SecurityScreens />
    <section aria-labelledby="tamper-test" className="v19-tamper-section"><div className="public-section-intro"><p>Try it</p><h2 id="tamper-test">Try to edit the audit trail.</h2><p className="mt-3 max-w-2xl text-sm leading-7 text-zinc-400">V19 seals each hour of audit events and links every seal to the one before it. Pick a change below and watch where the chain stops verifying.</p></div><TamperDemo /></section>
-   <section aria-label="Where your data goes"><DataBoundaryDiagram /></section>
+   <section id="data-flow" aria-label="Where your data goes"><DataBoundaryDiagram /></section>
    <section aria-labelledby="control-areas" className="public-security-controls"><div className="public-section-intro"><p>Control boundaries</p><h2 id="control-areas">Inspect a specific control.</h2><p className="mt-3 max-w-2xl text-sm leading-7 text-zinc-400">Each area links to the guide that explains it in detail.</p></div>{AREAS.map((area,index)=><PublicFeaturePanel key={area.title} eyebrow={`0${index+1} / Control area`} title={area.title} copy={area.detail} reverse={index%2===1} visualLabel="Control boundary · explanatory diagram" action={{href:area.href,label:area.label}} visual={<ol className="public-security-boundary" aria-label={`${area.title} boundary`}>{[
      ["Browser sign-in", "Scoped desktop session", "Current roles and actions"],
      ["Connector-specific custody", "Scopes and revocation", "Separate recovery verification"],
