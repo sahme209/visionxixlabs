@@ -87,6 +87,15 @@ vxl guard config --for cursor        # save as .cursor/hooks.json
 vxl guard config --for copilot       # save as .github/hooks/v19-guard.json or ~/.copilot/hooks/v19-guard.json
 ```
 
+## Hold Azure DevOps deployments for a V19 decision: `/api/v1/gates/azure-devops`
+
+Azure DevOps calls this endpoint itself from an environment check ("Invoke REST API",
+completion event Callback), so there is no SDK method. Point a Generic service connection
+at it with a `governance:request` key as the password and send
+`{"environment": "<V19 environment>"}` as the body. The deployment becomes an agent gateway
+request decided by that environment's rules; V19 then passes or fails the check in Azure
+DevOps. Setup and limits: `docs/product/native-deploy-gating.md`.
+
 ## Governed deploys from CI: `/api/v1/deployments`
 
 Start a deployment from any CI system or script and get exactly the gates a person

@@ -58,7 +58,7 @@ it('keeps Home focused on the approved static hero, feature panels and one media
  expect(screen.queryByRole('heading',{name:'How a governed deployment moves through V19'})).toBeNull();
  expect(screen.queryByRole('list',{name:'Conceptual workflow'})).toBeNull();
  expect(screen.getByRole('link',{name:'Inspect deployment scenarios and stages'}).getAttribute('href')).toBe('/product#deployment-model');
- for(const text of ['Every request, fully framed.','Every revision, kept.','Green is not the same as validated.','Policy stays in charge','Sign in through your browser','History survives reconnects'])expect(screen.getByRole('heading',{name:text})).toBeTruthy();
+ for(const text of ['Every request, fully framed.','Every revision, kept.','Green is not the same as validated.','One gate for every change','The changes nobody approved','Evidence your auditor can check'])expect(screen.getByRole('heading',{name:text})).toBeTruthy();
 });
 
 it('server renders a complete ordered no-JavaScript reading of every record and boundary',()=>{

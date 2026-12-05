@@ -6,6 +6,7 @@ const columns = [
     title: "Product",
     links: [
       ["Explore V19", "/product"],
+      ["Why V19", "/why"],
       ["Integrations", "/integrations"],
       ["Apps & Skills guide", "/docs/plugins"],
       ["Access and pricing", "/plans"],

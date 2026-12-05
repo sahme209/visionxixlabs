@@ -19,6 +19,9 @@ import { passportLine } from "@/lib/agentGateway/changePassport";
 import { LANE_LABEL } from "@/lib/agentGateway/reviewTriage";
 import { listFallbackRules } from "@/lib/governance/outageFallbackService";
 import { EmergencyChangeReview, OutageFallbackPanel } from "@/components/governance/OutageFallbackPanel";
+import { listExternalGates } from "@/lib/externalGates/externalGateService";
+import { ExternalDeployGates } from "@/components/externalGates/ExternalDeployGates";
+import { loadAppEnv } from "@/lib/config/env";
 
 /** Firewall findings from workspace configuration; null when it cannot be read (nothing is guessed). */
 async function readFirewallFindings(organizationId: string): Promise<FirewallFinding[] | null> {
@@ -45,7 +48,8 @@ export default async function AgentGatewayPage() {
   const ctx = await currentContext();
   if (!ctx.isAuthenticated || !ctx.organizationId) redirect("/auth/signin?callbackUrl=%2Fcontrol%2Fagent-gateway");
   const organizationId = String(ctx.organizationId);
-  const [requests0, scorecards, firewall, fallback] = await Promise.all([listGatewayRequests(organizationId).catch(() => null), listAgentScorecards(organizationId).catch(() => []), readFirewallFindings(organizationId), listFallbackRules(organizationId).catch(() => null)]);
+  const [requests0, scorecards, firewall, gates, fallback] = await Promise.all([listGatewayRequests(organizationId).catch(() => null), listAgentScorecards(organizationId).catch(() => []), readFirewallFindings(organizationId), listExternalGates(organizationId).catch(() => null), listFallbackRules(organizationId).catch(() => null)]);
+  const gateEndpoint = `${loadAppEnv().appUrl.replace(/\/$/, "")}/api/v1/gates/azure-devops`;
   const requests = requests0;
   // Names for passport owners and approvers; a lookup failure only shows a generic label.
   const userIds = [...new Set((requests ?? []).flatMap((r) => [r.passport?.ownerUserId, r.decidedByUserId]).filter((v): v is string => typeof v === "string"))];
@@ -69,6 +73,7 @@ export default async function AgentGatewayPage() {
             </li>))}</ul>}
       </section>
       <OutageFallbackPanel organizationId={organizationId} isOwner={(ctx.roles ?? []).includes("owner")} rules={fallback?.ok ? fallback.rules : null} trustedKey={fallback?.ok ? fallback.trustedKey : null} awaitingReview={fallback?.ok ? fallback.awaitingReview : 0} />
+      <ExternalDeployGates gates={gates} endpoint={gateEndpoint} />
       {scorecards.length > 0 && <section aria-label="Agent scorecards" className="mt-6">
         <h2 className="text-base font-medium text-zinc-100">Agents</h2>
         <p className="mt-1 text-sm text-zinc-400">Last 90 days. Trust is a summary of evidence and never changes what policy allows.</p>

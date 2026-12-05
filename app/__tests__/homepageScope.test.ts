@@ -7,8 +7,8 @@ vi.mock("next-auth", () => ({ getServerSession: async () => null }));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 
 vi.mock("@heroicons/react/24/outline", () => ({
-  ArrowRightIcon: () => null, ClockIcon: () => null, CpuChipIcon: () => null,
-  FingerPrintIcon: () => null, LinkIcon: () => null, ScaleIcon: () => null, ShieldCheckIcon: () => null,
+  ArrowRightIcon: () => null, ClockIcon: () => null, DocumentCheckIcon: () => null, EyeIcon: () => null,
+  FingerPrintIcon: () => null, LinkIcon: () => null, ShieldCheckIcon: () => null,
 }));
 vi.mock("@/components/Navigation", () => ({ Navigation: () => null }));
 vi.mock("@/components/Footer", () => ({ Footer: () => null }));

@@ -3,7 +3,7 @@ import { STAGE_LABEL, type FunnelFilter, type FunnelReport } from "@/lib/founder
 import type { TrendSeries } from "@/lib/founder/trends";
 import { TrendCards } from "./TrendCards";
 
-const AUTO_CLS: Record<string, string> = { reminded: "text-emerald-200", due: "text-emerald-200", scheduled: "text-zinc-300", past: "text-amber-200", none: "text-zinc-400" };
+const AUTO_CLS: Record<string, string> = { reminded: "text-emerald-200", due: "text-emerald-200", scheduled: "text-zinc-300", past: "text-zinc-300", none: "text-zinc-400" };
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "Never");
 
 function href(f: FunnelFilter) {
@@ -23,7 +23,7 @@ export function FunnelView({ report, trends, filter }: { report: FunnelReport | 
         <p className="mt-1 max-w-3xl text-sm text-zinc-400">Every workspace in the one stage it is in now, how long it has been there, and what happens next. Click a stage or a channel to see the accounts behind the number.</p>
       </div>
       {report === null ? (
-        <p role="status" className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-5 text-sm text-amber-100">The funnel could not be read right now. Nothing is shown rather than a partial count; reload to try again.</p>
+        <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-sm text-zinc-100">The funnel could not be read right now. Nothing is shown rather than a partial count; reload to try again.</p>
       ) : report.total === 0 ? (
         <p className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5 text-sm text-zinc-400">No workspaces yet. The funnel fills in as soon as the first one is created.</p>
       ) : <Body r={report} trends={trends} filter={filter} />}

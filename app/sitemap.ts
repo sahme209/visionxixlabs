@@ -60,6 +60,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     page("/download", "weekly", 0.95),
     page("/plans", "monthly", 0.9),
     page("/switch", "monthly", 0.85),
+    page("/why", "monthly", 0.85),
     page("/change-safety", "monthly", 0.85),
     page("/change-safety/crosswalk", "monthly", 0.8),
     ...REGULATION_PAGES.map((r) => page(`/change-safety/${r.slug}`, "monthly", 0.8)),
