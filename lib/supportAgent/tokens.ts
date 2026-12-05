@@ -9,11 +9,13 @@
  *   makes a second use a no-op.
  * - Rating link: names one conversation and the reply being rated. Anyone holding the
  *   email can rate it, which is what a rating link is for; it changes no account.
+ * - Status subscriptions: a confirm link (7 days) proves the address belongs to the person
+ *   subscribing; an unsubscribe link (no practical expiry) sits in every incident email.
  * - Webhook signatures for inbound email follow the Svix scheme used by Resend.
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
-type Purpose = "password_reset" | "refund_confirm" | "rating";
+type Purpose = "password_reset" | "refund_confirm" | "rating" | "status_confirm" | "status_unsubscribe";
 
 export function supportTokenSecret(env: Record<string, string | undefined> = process.env): string | null {
   const s = env.SUPPORT_TOKEN_SECRET?.trim() || env.NEXTAUTH_SECRET?.trim() || env.AUTH_SECRET?.trim();
@@ -99,6 +101,19 @@ export function verifyRatingToken(secret: string, token: unknown, now = new Date
   if (!p) return null;
   if (typeof p.l !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(p.l) || typeof p.r !== "number" || !Number.isSafeInteger(p.r) || p.r < 1 || p.r > 1_000) return null;
   return { leadId: p.l, reply: p.r };
+}
+
+export const STATUS_CONFIRM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const STATUS_UNSUBSCRIBE_TTL_MS = 10 * 365 * 24 * 60 * 60 * 1000;
+
+export function issueStatusToken(secret: string, kind: "confirm" | "unsubscribe", email: string, now = new Date()): string {
+  return sign(secret, kind === "confirm" ? "status_confirm" : "status_unsubscribe", { e: email, exp: now.getTime() + (kind === "confirm" ? STATUS_CONFIRM_TTL_MS : STATUS_UNSUBSCRIBE_TTL_MS) });
+}
+
+/** The subscriber's email when the token is authentic and unexpired. */
+export function verifyStatusToken(secret: string, kind: "confirm" | "unsubscribe", token: unknown, now = new Date()): string | null {
+  const p = open(secret, kind === "confirm" ? "status_confirm" : "status_unsubscribe", token, now);
+  return p && typeof p.e === "string" && p.e.length <= 254 ? p.e : null;
 }
 
 /**

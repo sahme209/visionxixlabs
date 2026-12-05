@@ -1,7 +1,8 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { canUpdate, incidentUpdateSchema } from "@/lib/status/statusHistory";
 import { statusAdmin } from "@/lib/status/statusAdmin";
+import { notifyStatusSubscribers } from "@/lib/status/subscriptions.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,5 +22,6 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     prisma.statusIncidentUpdate.create({ data: { incidentId: id, status, body, createdByUserId: admin.userId } }),
     prisma.statusIncident.update({ where: { id }, data: { status, ...(status === "resolved" ? { resolvedAt: new Date() } : {}) } }),
   ]);
+  after(() => notifyStatusSubscribers(id, status === "resolved" ? "resolved" : "updated").catch(() => undefined));
   return NextResponse.json({ ok: true }, { status: 201 });
 }
