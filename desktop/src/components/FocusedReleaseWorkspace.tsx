@@ -1,7 +1,8 @@
 import { AlertTriangle, ArrowLeft, ArrowRight, Box, Search, X } from "lucide-react";
 import { StatusBadge, releaseRequestTone } from "./StatusBadge";
-import { useEffectEvent, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useEffectEvent, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
+import { RELEASE_FILTER_EVENT, takePendingReleaseFilter, type ReleaseStatusFilter } from "../lib/deploymentEvents";
 import { orderActionFirst, releaseRequestStage } from "../../../lib/ui/actionFirst";
 
 export interface ReleaseWorkspaceItem {
@@ -60,7 +61,13 @@ export function FocusedReleaseWorkspace({ items, children, directoryContext, req
   const prefix = useId();
   const [selected, setSelected] = useState<Pick<ReleaseWorkspaceItem, "id" | "version">>();
   const [detailsClosed, setDetailsClosed] = useState(false);
-  const [status, setStatus] = useState<(typeof filters)[number]["id"]>("all");
+  // The summary's "Open submitted change requests" asks for a filter before this list mounts, or while it is shown.
+  const [status, setStatus] = useState<(typeof filters)[number]["id"]>(() => takePendingReleaseFilter() ?? "all");
+  useEffect(() => {
+    const apply = (event: Event) => { takePendingReleaseFilter(); setStatus((event as CustomEvent<ReleaseStatusFilter>).detail); setPage(0); };
+    window.addEventListener(RELEASE_FILTER_EVENT, apply);
+    return () => window.removeEventListener(RELEASE_FILTER_EVENT, apply);
+  }, []);
   const [search, setSearch] = useState("");
   const [environment, setEnvironment] = useState("");
   const [page, setPage] = useState<number>();

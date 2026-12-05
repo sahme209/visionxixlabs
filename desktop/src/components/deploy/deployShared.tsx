@@ -123,7 +123,7 @@ export function SbomChangeNote({ change }: { change: SbomChange }) {
 export function DatabaseChangesNote({ evidence }: { evidence: DatabaseChangeEvidence }) {
   const short = (sha: string) => sha.slice(0, 12);
   if (evidence.status === "detected") return (
-    <div className="mt-3 rounded-lg border border-amber-500/25 bg-amber-500/5 p-3 text-[12px] text-amber-200" aria-label="Database changes">
+    <div className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] p-3 text-[12px] text-amber-200" aria-label="Database changes">
       <p>This commit changes database migrations since the last successful deployment here (<span className="font-mono">{short(evidence.since)}</span>). Review the migration and its rollback before dispatching.</p>
       <ul className="mt-2 space-y-0.5 font-mono text-[11px] text-amber-100/90">{evidence.paths.slice(0, 10).map((p) => <li key={p}>{p}</li>)}{evidence.paths.length > 10 && <li>…and {evidence.paths.length - 10} more</li>}</ul>
       {evidence.truncated && <p className="mt-1 text-[11px] text-amber-200/80">The comparison lists at most 300 files, so more may have changed.</p>}

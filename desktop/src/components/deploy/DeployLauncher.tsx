@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { PageTabPanel, PageTabs } from "../PageTabs";
-import { DEPLOY_SECTION_EVENT, type DeploySection } from "../../lib/deploymentEvents";
+import { DEPLOY_ENVIRONMENT_EVENT, DEPLOY_SECTION_EVENT, matchEnvironment, takePendingDeployEnvironment, type DeploySection } from "../../lib/deploymentEvents";
 import { readRememberedTab, writeRememberedTab } from "../../lib/rememberedTab";
 import { desktopClient, type DeploymentExecution, type VerifiedDesktopIdentity } from "../../lib/desktopClient";
 import { plainError } from "../../lib/errorMessages";
@@ -34,9 +34,28 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string>("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const pendingTarget = useRef<string | null>(null);
+  const environmentsRef = useRef<EnvironmentListItem[] | null>(null);
+  environmentsRef.current = environments;
+  useEffect(() => {
+    const choose = (event: Event) => {
+      const target = takePendingDeployEnvironment() ?? (event as CustomEvent<string | null>).detail;
+      const match = matchEnvironment((environmentsRef.current ?? []).filter((e) => !e.archivedTenant), target);
+      if (match) setSelectedId(match.id); else pendingTarget.current = target;
+    };
+    window.addEventListener(DEPLOY_ENVIRONMENT_EVENT, choose);
+    return () => window.removeEventListener(DEPLOY_ENVIRONMENT_EVENT, choose);
+  }, []);
   const load = useCallback(() => {
     void Promise.resolve().then(() => desktopClient.listEnvironments()).then((r) => {
-      if (r.ok) { setEnvironments(r.data.environments); setError(null); setSelectedId((current) => current || r.data.environments.find((e) => !(e as EnvironmentListItem).archivedTenant)?.id || ""); }
+      if (r.ok) {
+        setEnvironments(r.data.environments); setError(null);
+        const usable = r.data.environments.filter((e) => !(e as EnvironmentListItem).archivedTenant);
+        // Asked to open on one environment (Scheduled → Deploy in window): choose it once the list is here.
+        const asked = matchEnvironment(usable, pendingTarget.current ?? takePendingDeployEnvironment());
+        pendingTarget.current = null;
+        setSelectedId((current) => asked?.id || current || usable[0]?.id || "");
+      }
       else setError(plainError(r.error, "Environments couldn't be loaded. Try again shortly."));
     }, () => setError("Environments couldn't be loaded. Try again shortly."));
     void Promise.resolve().then(() => desktopClient.listDeploymentExecutions()).then((r) => { if (r.ok) setExecutions(r.data.executions); }, () => undefined);
@@ -78,7 +97,7 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
                 return (
                   <button key={e.id} type="button" role="radio" aria-checked={e.id === selectedId} onClick={() => setSelectedId(e.id)} className={`rounded-lg border px-3 py-1.5 text-left text-[12px] ${e.id === selectedId ? "border-white/40 bg-white/10 text-white" : "border-white/10 text-zinc-300 hover:bg-white/6"}`}>
                     {e.name} <span className="text-zinc-500">({e.tier})</span>
-                    {frozen && <span className="ml-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-200">{frozen}</span>}
+                    {frozen && <span className="ml-2 rounded-full border border-white/10 bg-white/[0.03] px-1.5 py-0.5 text-[10px] text-amber-200">{frozen}</span>}
                   </button>);
               })}
             </div>

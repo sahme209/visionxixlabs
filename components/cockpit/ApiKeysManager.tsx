@@ -49,7 +49,7 @@ export function ApiKeysManager() {
         <p id="key-ips-help" className="mt-1 text-xs text-zinc-500">Leave empty to allow any address. With ranges, requests from anywhere else are refused and logged.</p>
         <button type="button" disabled={busy || !name.trim() || scopes.length === 0} onClick={() => void create()} className="mt-4 rounded-md bg-zinc-100 px-4 py-2 text-sm font-medium text-zinc-950 disabled:opacity-50">Create key</button>
         {error && <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}
-        {secret && <div role="status" className="mt-4 rounded-md border border-amber-300/30 bg-amber-300/5 p-3"><p className="text-xs text-amber-200">Copy this key now. It will not be shown again.</p><code className="mt-2 block break-all font-mono text-xs text-zinc-100">{secret}</code></div>}
+        {secret && <div role="status" className="mt-4 rounded-md border border-white/10 bg-white/[0.03] p-3"><p className="text-xs text-amber-200">Copy this key now. It will not be shown again.</p><code className="mt-2 block break-all font-mono text-xs text-zinc-100">{secret}</code></div>}
       </section>
       <section aria-label="Workspace API keys" className="rounded-xl border border-white/8 p-5">
         <h2 className="text-sm font-medium text-zinc-100">Keys</h2>

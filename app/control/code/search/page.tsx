@@ -76,7 +76,7 @@ export default async function CodeSearchPage({ searchParams }: { searchParams: P
     if (!found || (!found.ok && found.error === "forgejo_not_connected")) {
       body = <CodeUnavailable title="Connect your V19 Code server" message="Connect a Forgejo or Gitea server to search its code." action={canManage ? { href: "/control/integrations/forgejo", label: "Connect a server" } : undefined} />;
     } else if (!found.ok) {
-      body = <p role="alert" className="rounded-xl border border-amber-400/25 px-4 py-3 text-[13px] text-amber-100">{SEARCH_ERROR_TEXT[found.error] ?? "That search didn't work."}</p>;
+      body = <p role="alert" className="rounded-xl border border-white/10 px-4 py-3 text-[13px] text-amber-100">{SEARCH_ERROR_TEXT[found.error] ?? "That search didn't work."}</p>;
     } else {
       const data = found.data;
       body = (
@@ -101,7 +101,7 @@ export default async function CodeSearchPage({ searchParams }: { searchParams: P
     if (!found || (!found.ok && found.error === "forgejo_not_connected")) {
       body = <CodeUnavailable title="Connect your V19 Code server" message="Connect a Forgejo or Gitea server to search its pull requests and issues." action={canManage ? { href: "/control/integrations/forgejo", label: "Connect a server" } : undefined} />;
     } else if (!found.ok) {
-      body = <p role="alert" className="rounded-xl border border-amber-400/25 px-4 py-3 text-[13px] text-amber-100">The server didn&apos;t answer the search. Try again in a moment.</p>;
+      body = <p role="alert" className="rounded-xl border border-white/10 px-4 py-3 text-[13px] text-amber-100">The server didn&apos;t answer the search. Try again in a moment.</p>;
     } else if (found.data.hits.length === 0) {
       body = <p className="rounded-xl border border-white/10 px-4 py-10 text-center text-[13px] text-zinc-400">No {state === "all" ? "" : `${state} `}{kind === "pulls" ? "pull requests" : "issues"} match.</p>;
     } else {

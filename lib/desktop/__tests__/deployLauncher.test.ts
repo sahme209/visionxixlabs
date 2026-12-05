@@ -125,7 +125,7 @@ describe("deploying one environment", () => {
     expect(await screen.findByRole("option", { name: /Staging · acme\/web · aaaaaaaaaaaa/ })).toBeTruthy();
     await waitFor(() => expect((screen.getByRole("button", { name: "Check readiness" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Check readiness" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Dispatch workflow" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Deploy to / }));
     expect(await screen.findByText(/needs approval from its approvers/)).toBeTruthy();
     const mod = await import("../../../desktop/src/lib/desktopClient");
     (mod.desktopClient as unknown as { requestDeployApproval: unknown }).requestDeployApproval = vi.fn(async () => ({ ok: true, data: { request: { id: "r", status: "pending", requiredApprovals: 1, approvals: 0, expiresAt: "" }, existing: false } }));

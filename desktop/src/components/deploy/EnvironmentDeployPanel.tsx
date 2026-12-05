@@ -6,6 +6,7 @@
  * enforced by the server.
  */
 import { useEffect, useRef, useState } from "react";
+import { Check, Rocket } from "lucide-react";
 import { announceDeploymentStarted } from "../../lib/deploymentEvents";
 import { open } from "@tauri-apps/plugin-shell";
 import { desktopClient, type DeploymentExecution, type VerifiedDesktopIdentity } from "../../lib/desktopClient";
@@ -47,7 +48,7 @@ export function RollbackCard({ target, resolvedCommit, active, onPrepare, onRoll
         ? <span className="ml-2 inline-flex gap-1.5"><button type="button" onClick={() => void rollBackExactly(target.to.id)} className="mt-2 rounded-md border border-white/15 px-2.5 py-1 text-[11px] text-white">Redeploy {target.to.sourceCommitSha!.slice(0, 7)}</button><button type="button" onClick={() => setExact({ kind: "idle" })} className="mt-2 px-2 py-1 text-[11px] text-zinc-400">Cancel</button></span>
         : <button type="button" disabled={exact.kind === "running"} onClick={() => setExact({ kind: "confirm" })} className="ml-2 mt-2 rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{exact.kind === "running" ? "Rolling back…" : "Roll back to this exact commit"}</button>)}
       {(exact.kind === "done" || exact.kind === "error") && <p role="status" className={`mt-2 ${exact.kind === "error" ? "text-amber-300" : "text-zinc-300"}`}>{exact.message}</p>}
-      {active && <p aria-live="polite" className={`mt-2 ${matches === false ? "text-amber-300" : "text-zinc-400"}`}>{matches === null ? "Rollback prepared. Check readiness to confirm the commit before dispatching." : matches ? "Readiness resolved the same commit, so dispatching redeploys the last good version." : `Readiness resolved ${resolvedCommit!.slice(0, 12)}, not the last good commit: the branch has moved. Use a tag for that commit instead.`}</p>}
+      {active && <p aria-live="polite" className={`mt-2 ${matches === false ? "text-amber-300" : "text-zinc-400"}`}>{matches === null ? "Rollback prepared. Check readiness to confirm the commit before deploying." : matches ? "Readiness resolved the same commit, so Deploy redeploys the last good version." : `Readiness resolved ${resolvedCommit!.slice(0, 12)}, not the last good commit: the branch has moved. Use a tag for that commit instead.`}</p>}
     </div>);
 }
 
@@ -301,13 +302,13 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
         </label>
       )}
       {environment.tier === "prod" && identity.capabilities?.includes("deploy:production_bypass") && (
-        <div className="rounded-lg border border-amber-500/20 bg-amber-500/4 p-3">
+        <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3">
           <label className="flex items-start gap-2 text-xs text-amber-200">
             <input data-help-id="deployments.deploy.emergency-bypass" type="checkbox" checked={emergencyBypass} onChange={(event) => { setEmergencyBypass(event.target.checked); setReadiness(null); }} className="mt-0.5" />
             <span><strong>Emergency production bypass</strong><br /><span className="text-amber-200/70">Skips normal promotion evidence. Admin-only, reason required, and permanently audited.</span></span>
           </label>
           {emergencyBypass && <>
-            <textarea data-help-id="deployments.deploy.bypass-reason" aria-label="Emergency bypass reason" value={bypassReason} onChange={(event) => { setBypassReason(event.target.value); setReadiness(null); }} placeholder={`Explain the incident and why the normal release path cannot be used (at least ${BYPASS_REASON_MIN_LENGTH} characters).`} className="mt-3 min-h-20 w-full rounded-lg border border-amber-500/20 bg-black/30 px-3 py-2 text-xs text-zinc-200 outline-hidden" />
+            <textarea data-help-id="deployments.deploy.bypass-reason" aria-label="Emergency bypass reason" value={bypassReason} onChange={(event) => { setBypassReason(event.target.value); setReadiness(null); }} placeholder={`Explain the incident and why the normal release path cannot be used (at least ${BYPASS_REASON_MIN_LENGTH} characters).`} className="mt-3 min-h-20 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-zinc-200 outline-hidden" />
             <p aria-live="polite" className={`mt-1 text-[11px] ${bypassReasonShort ? "text-amber-300" : "text-zinc-500"}`}>{bypassReason.trim().length} of at least {BYPASS_REASON_MIN_LENGTH} characters{bypassReasonShort ? ". Dispatch stays disabled until the reason is long enough." : "."}</p>
           </>}
         </div>
@@ -323,14 +324,20 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       {ticketRequired && <label className="block text-xs text-zinc-400">{ticketRequired === "servicenow" ? "ServiceNow change number (for example CHG0012345)" : ticketRequired === "jira" ? "Jira change ticket (for example OPS-123)" : "Change ticket"}. It must be approved in your change system for this environment.
         <input data-help-id="deployments.deploy.change-ticket" value={changeTicket} onChange={(event) => setChangeTicket(event.target.value)} spellCheck={false} className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-xs text-zinc-200 outline-hidden" />
       </label>}
-      {stabilityRequired && <textarea aria-label="Reason to deploy during the stability warning" value={stabilityReason} onChange={(event) => setStabilityReason(event.target.value)} placeholder="Why this production deployment should go out now (at least 10 characters). It is recorded in the audit log." className="min-h-16 w-full rounded-lg border border-amber-500/20 bg-black/30 px-3 py-2 text-xs text-zinc-200 outline-hidden" />}
-      <div className="flex flex-wrap gap-2">
-        <button data-help-id="deployments.deploy.readiness" type="button" aria-describedby={deployAuthority.canDeploy ? undefined : `deploy-blocked-${environment.id}`} onClick={() => void checkReadiness()} disabled={!deployAuthority.canDeploy || checkingReadiness || deploying || !deployRepo || !sourceRef.trim() || bypassReasonShort} className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
-          {checkingReadiness ? "Checking…" : "Check readiness"}
-        </button>
-        <button data-help-id="deployments.deploy.dispatch" type="button" aria-describedby={deployAuthority.canDeploy ? undefined : `deploy-blocked-${environment.id}`} onClick={() => void triggerDeploy()} disabled={!deployAuthority.canDeploy || deploying || !deployRepo.includes("/") || !sourceRef.trim() || !readiness || bypassReasonShort} title={readiness ? "Dispatch the policy-checked workflow" : "Check readiness before dispatch"} className="inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/8 px-3 py-2 text-xs text-emerald-200 hover:bg-emerald-500/[0.14] disabled:opacity-50">
-          {deploying ? "Dispatching…" : "Dispatch workflow"}
-        </button>
+      {stabilityRequired && <textarea aria-label="Reason to deploy during the stability warning" value={stabilityReason} onChange={(event) => setStabilityReason(event.target.value)} placeholder="Why this production deployment should go out now (at least 10 characters). It is recorded in the audit log." className="min-h-16 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-zinc-200 outline-hidden" />}
+      <div className="deploy-action-bar">
+        <ol className="deploy-action-steps" aria-label="Deploy steps">
+          <li data-state={readiness ? "done" : "current"}><span aria-hidden="true">{readiness ? <Check size={12} /> : "1"}</span>Check readiness</li>
+          <li data-state={readiness ? "current" : "next"}><span aria-hidden="true">2</span>Deploy</li>
+        </ol>
+        <div className="deploy-action-buttons">
+          <button data-help-id="deployments.deploy.readiness" type="button" aria-describedby={deployAuthority.canDeploy ? undefined : `deploy-blocked-${environment.id}`} onClick={() => void checkReadiness()} disabled={!deployAuthority.canDeploy || checkingReadiness || deploying || !deployRepo || !sourceRef.trim() || bypassReasonShort} className="btn-secondary">
+            {checkingReadiness ? "Checking…" : readiness ? "Check again" : "Check readiness"}
+          </button>
+          <button data-help-id="deployments.deploy.dispatch" type="button" aria-describedby={deployAuthority.canDeploy ? undefined : `deploy-blocked-${environment.id}`} onClick={() => void triggerDeploy()} disabled={!deployAuthority.canDeploy || deploying || !deployRepo.includes("/") || !sourceRef.trim() || !readiness || bypassReasonShort} title={readiness ? `Run the policy-checked workflow on ${environment.name}` : "Check readiness first"} className="deploy-primary-button">
+            <Rocket size={14} aria-hidden="true" />{deploying ? "Deploying…" : `Deploy to ${environment.name}`}
+          </button>
+        </div>
       </div>
       {deployAuthority.canDeploy && deployRepo && rollbackTarget && <RollbackCard target={rollbackTarget} resolvedCommit={readiness?.sourceCommitSha ?? null} active={rollbackPrepared} onPrepare={prepareRollback} onRolledBack={onDeployed} />}
       <BlockingChecksNote checks={blockingChecks} commit={readiness?.sourceCommitSha ?? null} bypass={emergencyBypass} />
@@ -341,7 +348,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       {readinessError && <p role="alert" className="text-[12px] text-rose-300">{readinessError}</p>}
       {readiness?.risk && <p aria-label="Deployment risk" className={`text-[12px] ${readiness.risk.level === "critical" || readiness.risk.level === "high" ? "text-amber-200" : "text-zinc-400"}`}>Risk: <span className="font-medium capitalize">{readiness.risk.level}</span>{readiness.risk.reasons.length > 0 ? ` (${readiness.risk.reasons.join("; ")})` : ""}</p>}
       {readiness?.blockers && readiness.blockers.length > 0 && (
-        <ul aria-label="What still blocks this deployment" className="space-y-1 rounded-lg border border-amber-500/20 bg-amber-500/6 px-3 py-2 text-[12px] text-amber-200">
+        <ul aria-label="What still blocks this deployment" className="space-y-1 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[12px] text-amber-200">
           {readiness.blockers.map((b) => <li key={b.error}>{b.error === "deploy_approval_required" ? (b.message ?? `Needs ${b.requiredApprovals ?? 1} approval${(b.requiredApprovals ?? 1) === 1 ? "" : "s"} from owners or admins other than you. Request approval below.`) : b.error === "stability_reason_required" ? "Recent releases are failing more than usual; you'll be asked for a reason when you deploy." : b.message ?? humanError(b.error, "This deployment is blocked by a workspace rule.")}</li>)}
         </ul>
       )}
@@ -372,7 +379,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
           : `A second owner or admin agreed to this bypass for this commit${readiness.bypassAgreed.expiresAt ? `; the agreement can be used until ${new Date(readiness.bypassAgreed.expiresAt).toLocaleString()}` : ""}. Deploy to use it.`}</p>
       )}
       {bypassAgreementNeeded && (
-        <div className="space-y-2 rounded-md border border-amber-500/20 p-3">
+        <div className="space-y-2 rounded-md border border-white/10 p-3">
           <p className="text-[12px] text-zinc-300">An emergency bypass needs a second owner or admin to agree. Your reason above goes with the request.</p>
           <button type="button" className="rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/10 disabled:opacity-50" disabled={bypassReason.trim().length < BYPASS_REASON_MIN_LENGTH} onClick={() => void requestBypassAgreement()}>Ask a second owner or admin</button>
           {bypassNote && <p role="status" className="text-[12px] text-zinc-300">{bypassNote}</p>}

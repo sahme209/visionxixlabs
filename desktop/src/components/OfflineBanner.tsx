@@ -14,7 +14,7 @@ export function OfflineBanner() {
     ? saved.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })
     : null;
   return (
-    <div role="status" aria-live="polite" className="shrink-0 border-b border-amber-500/20 bg-amber-500/8 px-4 py-2 text-[12px] leading-5 text-amber-200">
+    <div role="status" aria-live="polite" className="shrink-0 border-b border-white/10 bg-white/[0.03] px-4 py-2 text-[12px] leading-5 text-amber-200">
       <p>
         <strong className="font-medium">{reason === "device" ? "You're offline." : "V19 can't reach its service right now."}</strong>{" "}
         {savedLabel ? <>Showing data saved on this device at <time dateTime={showingSavedDataFrom ?? undefined}>{savedLabel}</time>, so it may be out of date. </> : "Lists may be out of date. "}

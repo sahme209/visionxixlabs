@@ -1747,7 +1747,7 @@ export function EnvironmentChangeWindowEditor({ environment, onSaved, now: fixed
       <p className="text-zinc-300">Change window</p>
       <p className="mt-1 text-zinc-400" aria-live="polite">{windowStatusText(environment.changeWindowRule ?? null, now)}</p>
       {activeFreezeReasons.length > 0 && (
-        <div className="mt-2 rounded-md border border-amber-500/20 bg-amber-500/5 p-2">
+        <div className="mt-2 rounded-md border border-white/10 bg-white/[0.03] p-2">
           <label className="block text-zinc-300">Why end this freeze early? (a new reason, at least {FREEZE_END_WHY_MIN_LENGTH} characters, recorded in the audit log)
             <input data-help-id="settings.workspace.freeze-end-reason" value={endWhy} onChange={(e) => { setEndWhy(e.target.value); setEndState({ kind: "idle" }); }} maxLength={FREEZE_END_WHY_MAX_LENGTH} className="mt-1 w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200" />
           </label>
@@ -2164,7 +2164,7 @@ function identityProviderStatus(p: IdentityProviderListItem): { label: string; c
   if (p.revokedAt || p.status === "revoked") return { label: "Revoked", className: "bg-zinc-500/15 text-zinc-400" };
   if (p.status === "active") return { label: "Active", className: "bg-emerald-500/15 text-emerald-300" };
   if (p.status === "needs_attention") return { label: "Needs attention", className: "bg-rose-500/15 text-rose-300" };
-  if (p.status === "pending") return { label: "Setup not finished", className: "bg-amber-500/15 text-amber-300" };
+  if (p.status === "pending") return { label: "Setup not finished", className: "bg-white/[0.03] text-amber-300" };
   return { label: p.status.replaceAll("_", " "), className: "bg-sky-500/15 text-sky-300" };
 }
 
@@ -3055,7 +3055,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
 
   return <div>
     <SectionHeading title="Integration Center" detail="Connect the systems that already run your releases. Each connection shows as connected only after V19 checks it on the server." />
-    {refreshNote && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-xs text-amber-100"><span>{refreshNote}</span><button data-help-id="settings.workspace.connections-retry" type="button" disabled={refreshing} onClick={() => void loadCloudConnections()} className="btn-secondary">{refreshing ? "Checking…" : "Try again"}</button></div>}
+    {refreshNote && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-amber-100"><span>{refreshNote}</span><button data-help-id="settings.workspace.connections-retry" type="button" disabled={refreshing} onClick={() => void loadCloudConnections()} className="btn-secondary">{refreshing ? "Checking…" : "Try again"}</button></div>}
     <PageTabs idPrefix="settings-integrations" label="Integration pages" tabs={integrationPages} current={integrationPage} onChange={setIntegrationPage} className="studio-settings-page-tabs" />
     <PageTabPanel tabsPrefix="settings-integrations" id="connections" current={integrationPage} className="studio-settings-section-panel">
     <p className="mb-4 text-xs leading-5 text-zinc-500">Connect in your browser, then come back: status refreshes when this window is focused again.</p>
@@ -3152,7 +3152,7 @@ const formatConnectorState = connectionStatusLabel;
 function IntegrationRow({ name, group, detail, state, action, tone }: { name: string; group: string; detail: string; state: string; action?: ReactNode; tone?: "attention" }) {
   const connected = isVerifiedIntegrationStatus(state);
   const stateClass = tone === "attention"
-    ? "border-amber-500/25 bg-amber-500/10 text-amber-200"
+    ? "border-white/10 bg-white/[0.03] text-amber-200"
     : connected ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-200" : "border-white/20 bg-white/10 text-zinc-200";
   const provider = ({GitHub:"github",Slack:"slack","Microsoft Teams":"teams",Linear:"linear"} as Record<string,CatalogProvider>)[name];
   const cloudGroup=name==="AWS, Azure & Google Cloud";

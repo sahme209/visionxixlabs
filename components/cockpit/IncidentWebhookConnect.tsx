@@ -58,7 +58,7 @@ export function IncidentWebhookConnect({ onChanged }: { onChanged?: () => void }
         </div>
       ))}
       {created && (
-        <div role="status" className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-zinc-200">
+        <div role="status" className="rounded-lg border border-white/10 bg-white/[0.03] p-3 text-zinc-200">
           <p>In {LABEL[created.provider]}, add a webhook to this URL:</p>
           <p className="mt-1 break-all font-mono text-zinc-100 select-all">{created.url}</p>
           {created.secret ? <><p className="mt-2">Signing secret (shown once). Configure your tool to sign each delivery with HMAC-SHA256 using it:</p><p className="mt-1 break-all font-mono text-zinc-100 select-all">{created.secret}</p></> : <p className="mt-2">V19 will verify deliveries with the signing secret you pasted.</p>}

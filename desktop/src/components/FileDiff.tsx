@@ -12,7 +12,7 @@ export function FileDiff({ before, after, label = "Proposed file diff", unchange
   const additions = lines.filter((line) => line.kind === "add").length;
   const removals = lines.filter((line) => line.kind === "remove").length;
   if (additions === 0 && removals === 0) {
-    return <p className="rounded-lg border border-amber-400/20 bg-amber-400/6 px-3 py-2 text-xs text-amber-200">{unchangedMessage}</p>;
+    return <p className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-amber-200">{unchangedMessage}</p>;
   }
   return (
     <div>

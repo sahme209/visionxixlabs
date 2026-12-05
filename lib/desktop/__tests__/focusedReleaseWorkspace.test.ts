@@ -248,3 +248,14 @@ it('lists releases that need someone first, then drafts, with closed releases la
  expect(order).toEqual(['Submitted older','Draft blocked','Draft newest','Closed newest','Closed older']);
  expect(screen.getByRole('button',{name:/Submitted older/}).getAttribute('aria-current')).toBe('true');
 });
+it('opens already filtered when the summary asks for submitted change requests, before or after it mounts',async()=>{
+ const {requestReleaseFilter}=await import('../../../desktop/src/lib/deploymentEvents');
+ const {act}=await import('@testing-library/react');
+ requestReleaseFilter('submitted');
+ render(h(FocusedReleaseWorkspace,{items,children:item=>h(Draft,{name:item.title})}));
+ expect(screen.getByRole('button',{name:'Submitted'}).getAttribute('aria-pressed')).toBe('true');
+ expect(screen.queryByRole('button',{name:/Release Beta/})).toBeNull();
+ act(()=>requestReleaseFilter('all'));
+ expect(screen.getByRole('button',{name:/^All releases/}).getAttribute('aria-pressed')).toBe('true');
+ expect(screen.getByRole('button',{name:/Release Beta/})).toBeTruthy();
+});

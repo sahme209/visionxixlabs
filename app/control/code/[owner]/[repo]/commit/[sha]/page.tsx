@@ -69,7 +69,7 @@ export default async function CodeCommitPage({ params, searchParams }: { params:
         <p className="inline-flex items-center gap-2 text-[13px] text-zinc-300"><GitCommitHorizontal aria-hidden className="h-4 w-4 text-zinc-500" />{commit.files.length} file{commit.files.length === 1 ? "" : "s"} changed <span className="text-emerald-300">+{commit.additions}</span> <span className="text-rose-300">−{commit.deletions}</span></p>
         <span className="ml-auto"><DiffLayoutToggle layout={layout} /></span>
       </div>
-      {diff === null ? <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.06] px-4 py-3 text-[13px] text-amber-100">This commit&apos;s diff is too large to show here. The file list above is complete; open it on the server to read it.</p> : (
+      {diff === null ? <p className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-[13px] text-amber-100">This commit&apos;s diff is too large to show here. The file list above is complete; open it on the server to read it.</p> : (
         <div className="space-y-3">
           {diff.files.length > 1 && (
             <nav aria-label="Files in this commit" className="flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
