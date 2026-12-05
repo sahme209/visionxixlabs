@@ -81,6 +81,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
         <article className="flex flex-col rounded-xl border border-white/9 bg-[#181818] p-6">
           <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">V19</p>
           <h2 className="mt-2 text-xl font-medium tracking-[-0.03em] text-zinc-100">Free to explore</h2>
+          <p className="public-plan-price">$0<span>unlimited users</span></p>
           <ul className="mt-5 space-y-3 text-sm leading-6 text-zinc-300">
             <li>No V19 monthly cap on deployments through your own runner</li>
             <li>Approval gates, audit history and recovery included</li>
@@ -93,9 +94,10 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
           </div>
         </article>
 
-        <article className="flex flex-col rounded-xl border border-white/15 bg-brand-ink-card p-6">
+        <article className="public-plan-featured flex flex-col rounded-xl border border-white/15 bg-brand-ink-card p-6">
           <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">AI usage</p>
           <h2 className="mt-2 text-xl font-medium tracking-[-0.03em] text-zinc-100">Prepaid credits, no seats</h2>
+          <p className="public-plan-price">{usd(AI_RATE_CARD.minimumTopUpCents).replace(/\.00$/, "")}<span>minimum top-up</span></p>
           <figure className="mt-5 rounded-lg border border-white/8 bg-black/30 p-4" aria-label="Example credit meter">
             <figcaption className="text-[11px] uppercase tracking-[0.14em] text-zinc-400">Example credit meter</figcaption>
             <div className="mt-3 flex items-baseline justify-between text-sm text-zinc-300"><span>Prepaid balance</span><span className="tabular-nums text-zinc-100">{usd(AI_RATE_CARD.minimumTopUpCents)}</span></div>
@@ -121,6 +123,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
         <article className="flex flex-col rounded-xl border border-white/9 bg-[#181818] p-6">
           <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">Companies</p>
           <h2 className="mt-2 text-xl font-medium tracking-[-0.03em] text-zinc-100">Annual commitment, self-serve</h2>
+          <p className="public-plan-price">$5,000<span>a year, from</span></p>
           <ul className="mt-5 space-y-3 text-sm leading-6 text-zinc-300">
             <li>$5,000, $25,000 (+10% bonus) or $100,000 (+20% bonus) a year, bought with a click</li>
             <li>Every dollar is credit for AI and production services, never a fee</li>
