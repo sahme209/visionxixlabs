@@ -228,16 +228,20 @@ async function build(rollout) {
   emit(rollout.rolloutId, "build", `Downloading source of commit ${rollout.commitSha.slice(0, 12)} from V19`);
   const tar = await v19("GET", sourcePath, undefined, CRED, { raw: true, timeoutMs: 120_000 });
   emit(rollout.rolloutId, "build", `Building with ${dockerfile} (${Math.max(1, Math.round(tar.length / 1024))} KB of source)`);
-  let imageId = null; let error = null;
+  let imageId = null; let error = null; let lastOutput = "";
   const query = `t=${encodeURIComponent(tag)}&dockerfile=${encodeURIComponent(dockerfile)}&rm=1&forcerm=1&labels=${encodeURIComponent(JSON.stringify({ "v19.hosting.commit": rollout.commitSha }))}`;
   const res = await docker("POST", `/build?${query}`, tar, { timeoutMs: BUILD_TIMEOUT_MS, onLine: (line) => {
     let m = null; try { m = JSON.parse(line); } catch { emit(rollout.rolloutId, "build", line); return; }
-    if (m.stream) emit(rollout.rolloutId, "build", m.stream);
+    if (m.stream) { emit(rollout.rolloutId, "build", m.stream); const t = m.stream.replace(/\u001b\[[0-9;]*m/g, "").trim(); if (t && !/^(---> |Step \d+\/\d+ :)/.test(t)) lastOutput = t; }
     if (m.status) emit(rollout.rolloutId, "build", `${m.status}${m.progress ? ` ${m.progress}` : ""}`);
     if (m.aux?.ID) imageId = m.aux.ID;
     if (m.error) { error = m.error; emit(rollout.rolloutId, "build", `ERROR: ${m.error}`); }
   } });
-  if (res.status !== 200 || error) throw new Error(`build failed: ${error ?? `status ${res.status}`}`.slice(0, 280));
+  if (res.status !== 200 || error) {
+    // "The command '<whole RUN line>' returned a non-zero code: 1" says little; the step's last output line says why.
+    const step = /^The command '[\s\S]*' returned a non-zero code: (\d+)$/.exec(String(error ?? ""));
+    throw new Error((step && lastOutput ? `build failed (a step exited with code ${step[1]}): ${lastOutput}` : `build failed: ${error ?? `status ${res.status}`}`).slice(0, 280));
+  }
   if (!imageId) { const inspect = await docker("GET", `/images/${encodeURIComponent(tag)}/json`); imageId = inspect.json?.Id; }
   if (!IMAGE_ID_RE.test(String(imageId))) throw new Error("build finished without an image");
   emit(rollout.rolloutId, "build", `Built image ${imageId.slice(0, 19)}`);
@@ -332,7 +336,42 @@ async function logTail(name) {
 
 // ---------- routing and HTTPS ----------
 
-const running = new Map(); // slot -> { containers: [name], port, healthPath, domains, rolloutId }
+const running = new Map(); // slot -> { containers: [name], port, healthPath, domains, rolloutId, routing }
+
+// Routing rules from V19 (redirects, response headers, password protection). Each value is checked again here
+// against the same patterns V19 uses, so nothing can break out of the Caddy configuration.
+const FROM_RE = /^\/[A-Za-z0-9._~\/-]{0,200}(\*)?$/;
+const TO_RE = /^(?:\/[A-Za-z0-9._~\/%-]{0,300}|https:\/\/[A-Za-z0-9.-]{1,253}(?::\d{1,5})?(?:\/[A-Za-z0-9._~\/%-]{0,300})?)(\*)?$/;
+const HEADER_NAME_RE = /^[A-Za-z0-9-]{1,64}$/;
+const HEADER_VALUE_RE = /^[\x20-\x21\x23-\x5b\x5d-\x7a\x7c\x7e]{1,512}$/;
+const BCRYPT_RE = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
+const IP_RE = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?:\/(?:3[0-2]|[12]?\d))?|[0-9a-f:]{2,39}(?:\/(?:12[0-8]|1[01]\d|\d?\d))?)$/;
+function cleanRouting(r) {
+  const redirects = Array.isArray(r?.redirects) ? r.redirects.filter((x) => x && FROM_RE.test(x.from) && TO_RE.test(x.to) && [301, 302, 307, 308].includes(x.status) && (!x.to.endsWith("*") || x.from.endsWith("*"))).slice(0, 50) : [];
+  const headers = Array.isArray(r?.headers) ? r.headers.filter((x) => x && FROM_RE.test(x.path) && HEADER_NAME_RE.test(x.name) && HEADER_VALUE_RE.test(x.value)).slice(0, 20) : [];
+  const auth = r?.basicAuth && /^[a-z0-9]{1,32}$/.test(r.basicAuth.user) && BCRYPT_RE.test(r.basicAuth.hash) ? { user: r.basicAuth.user, hash: r.basicAuth.hash } : null;
+  const ips = (list) => Array.isArray(list) ? list.filter((x) => typeof x === "string" && IP_RE.test(x)).slice(0, 100) : [];
+  return { redirects, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps) };
+}
+const escapeRe = (s) => s.replace(/[.+?^$()[\]{}|\\]/g, "\\$&");
+/** Matchers at site level, then one `route` so the firewall answers first and everything runs in the order written. */
+function routingLines(routing) {
+  const r = cleanRouting(routing);
+  const matchers = [];
+  const handlers = [];
+  if (r.blockIps.length) { matchers.push(`  @v19blocked remote_ip ${r.blockIps.join(" ")}`); handlers.push('    respond @v19blocked "Forbidden" 403'); }
+  if (r.allowIps.length) { matchers.push(`  @v19notallowed not remote_ip ${r.allowIps.join(" ")}`); handlers.push('    respond @v19notallowed "Forbidden" 403'); }
+  if (r.basicAuth) handlers.push(`    basic_auth {\n      ${r.basicAuth.user} ${r.basicAuth.hash}\n    }`);
+  r.redirects.forEach((x, i) => {
+    if (x.from.endsWith("*")) {
+      const re = `^${escapeRe(x.from.slice(0, -1))}(.*)$`;
+      matchers.push(`  @redir${i} path_regexp redir${i} ${re}`);
+      handlers.push(`    redir @redir${i} ${x.to.endsWith("*") ? `${x.to.slice(0, -1)}{re.redir${i}.1}` : x.to} ${x.status}`);
+    } else handlers.push(`    redir ${x.from} ${x.to} ${x.status}`);
+  });
+  for (const h of r.headers) handlers.push(`    header ${h.path} >${h.name} "${h.value}"`);
+  return handlers.length ? [...matchers, "  route {", ...handlers, "  }"] : matchers;
+}
 let lastCaddyfile = "";
 let lastTlsCheck = 0;
 let routeLock = Promise.resolve();
@@ -343,7 +382,7 @@ function routeCaddy() {
     const local = process.env.V19_HOSTING_TLS === "internal" ? "\n  local_certs" : "";
     // One site per slot: every healthy copy is an upstream; Caddy's JSON access log feeds V19's traffic charts.
     const blocks = [...running.entries()].filter(([, r]) => r.domains.length && r.containers.length).sort(([a], [b]) => a.localeCompare(b)).map(([slot, r]) => [
-      `${r.domains.join(", ")} {`, "  encode zstd gzip",
+      `${r.domains.join(", ")} {`, "  encode zstd gzip", ...routingLines(r.routing),
       `  log {\n    output file /data/v19-access/${slot}.log {\n      roll_size 10MiB\n      roll_keep 2\n    }\n    format json\n  }`,
       `  reverse_proxy ${[...r.containers].sort().map((c) => `${c}:${r.port}`).join(" ")} {\n    lb_policy round_robin\n    lb_try_duration 5s\n    fail_duration 30s\n  }`,
       "}",
@@ -421,7 +460,7 @@ async function apply(slot, next) {
     return fail(count > 1 ? `copy ${bad + 1}: ${results[bad].reason}` : results[bad].reason, tail);
   }
   emit(id, "deploy", `Health check passed (HTTP ${results[0].status}); switching traffic`);
-  running.set(slot, { containers: names, port: next.port, healthPath: next.healthPath, domains: next.domains, rolloutId: id });
+  running.set(slot, { containers: names, port: next.port, healthPath: next.healthPath, domains: next.domains, rolloutId: id, routing: next.routing });
   liveRollout.set(slot, id);
   try { await routeCaddy(); } catch (e) { log(`routing failed: ${e.message}`); }
   if (next.domains.length) emit(id, "deploy", `Serving at ${next.domains.map((d) => `https://${d}`).join(", ")}`);
@@ -466,16 +505,19 @@ async function reconcile(slot, current) {
   if (liveRollout.has(slot) && liveRollout.get(slot) !== current.rolloutId) return;
   const count = instancesOf(current), limits = limitsOf(current);
   const all = (await slotContainers(slot)).filter((c) => c.Labels?.["v19.hosting.rollout"] === current.rolloutId);
-  const copies = all.map((c) => ({ id: c.Id, name: (c.Names?.[0] ?? "").replace(/^\//, ""), index: Number(c.Labels?.["v19.hosting.index"] ?? 0) || 0, limits: c.Labels?.["v19.hosting.limits"] ?? NO_LIMITS, up: c.State === "running" || c.State === "restarting" }));
+  const copies = all.map((c) => ({ id: c.Id, name: (c.Names?.[0] ?? "").replace(/^\//, ""), index: Number(c.Labels?.["v19.hosting.index"] ?? 0) || 0, limits: c.Labels?.["v19.hosting.limits"] ?? NO_LIMITS, state: String(c.State ?? "unknown"), up: c.State === "running" || c.State === "restarting" }));
   const keep = [], start = [];
   for (let i = 0; i < count; i++) {
     const ok = copies.find((c) => c.index === i && c.up && c.limits === limits.label);
     if (ok) keep.push(ok.name); else start.push(i);
+    // A copy that exists with the right limits but isn't running (paused, exited, dead) is replaced; say so.
+    const stuck = !ok && copies.find((c) => c.index === i && !c.up && c.limits === limits.label);
+    if (stuck) { events.push({ slot, rolloutId: current.rolloutId, kind: "restarted", detail: `copy ${i + 1} was ${stuck.state}; V19 started a fresh one` }); log(`${slot}: copy ${i + 1} was ${stuck.state}; starting a fresh one`); }
   }
   const extra = copies.filter((c) => !keep.includes(c.name));
   if (!start.length && !extra.length) {
     const r = running.get(slot);
-    if (!r || r.rolloutId !== current.rolloutId || r.containers.join() !== keep.join() || r.domains.join() !== current.domains.join()) running.set(slot, { containers: keep, port: current.port, healthPath: current.healthPath, domains: current.domains, rolloutId: current.rolloutId });
+    if (!r || r.rolloutId !== current.rolloutId || r.containers.join() !== keep.join() || r.domains.join() !== current.domains.join() || JSON.stringify(r.routing ?? null) !== JSON.stringify(current.routing ?? null)) running.set(slot, { containers: keep, port: current.port, healthPath: current.healthPath, domains: current.domains, rolloutId: current.rolloutId, routing: current.routing });
     lastScale.set(slot, `${count}|${limits.label}`);
     return;
   }
@@ -489,7 +531,7 @@ async function reconcile(slot, current) {
     if (!h.ok) { log(`${slot}: copy ${i + 1} failed its health check (${h.reason})`); await removeContainer(name); continue; }
     keep.push(name);
   }
-  running.set(slot, { containers: keep, port: current.port, healthPath: current.healthPath, domains: current.domains, rolloutId: current.rolloutId });
+  running.set(slot, { containers: keep, port: current.port, healthPath: current.healthPath, domains: current.domains, rolloutId: current.rolloutId, routing: current.routing });
   await routeCaddy().catch((e) => log(`routing failed: ${e.message}`));
   for (const c of extra) await removeContainer(c.id);
   const before = lastScale.get(slot);

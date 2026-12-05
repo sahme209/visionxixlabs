@@ -72,3 +72,16 @@ describe("signed seals: a key the database never holds", () => {
     } finally { delete process.env.AUDIT_SIGNING_KEY; }
   });
 });
+
+describe("audit retention: removed history", () => {
+  it("flags a window marked purged without V19's purge signature", async () => {
+    await sealOrganizationAudit("o");
+    Object.assign(m.seals[0], { purgedAt: new Date(), purgeSignature: null });
+    m.events = m.events.filter((e) => e.kind === "audit.sealed");
+    m.records = [];
+    const v = await verifyOrganizationAudit("o");
+    expect(v.intact).toBe(false);
+    expect(v.verdicts[0]).toEqual({ sequence: 1, status: "purge_unverified" });
+    expect(v.purgedSealCount).toBe(1);
+  });
+});

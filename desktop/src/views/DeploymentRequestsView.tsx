@@ -33,7 +33,7 @@ import { EnvironmentBoard } from "../components/EnvironmentBoard";
 import { CopyReleaseRecord } from "../components/CopyReleaseRecord";
 import { AnimatedNumber } from "../components/motion/AnimatedNumber";
 import { TerraformPlanReview } from "../components/TerraformPlanReview";
-import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type Ref } from "react";
+import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type Ref } from "react";
 import { PageTabPanel, PageTabs } from "../components/PageTabs";
 import { DEPLOYMENT_STARTED_EVENT } from "../lib/deploymentEvents";
 import { readRememberedTab, writeRememberedTab } from "../lib/rememberedTab";
@@ -46,9 +46,10 @@ import { desktopClient, type DeploymentExecution, type DeploymentOutcomeSummaryD
 import { canRollBackTo } from "../lib/rollbackEligibility";
 import { RollbackControl, RunControl } from "../components/deploy/RunControls";
 import { EvidencePackButton } from "../components/EvidencePackDownload";
-import { StatusIconChip, runResultTone, type StatusShape, type StatusTone } from "../components/StatusBadge";
+import { StatusIconChip, runResultTone } from "../components/StatusBadge";
 import { RunGrid } from "../components/RunGrid";
 import { PipelineRunMap } from "../components/PipelineRunMap";
+import { PipelineSpeedPanel } from "../components/PipelineSpeedPanel";
 import { createReleaseClosureDrafts, type ReleaseClosureDraft } from "../lib/releaseClosureDrafts";
 import { plainError } from "../lib/errorMessages";
 import { defaultIntakeWindow, intakeServerIssue, isV19ManagedWorkflowInput, pullRequestUrlIssue, repositoryUrlIssue, windowIssue } from "../lib/releaseIntakeValidation";
@@ -437,9 +438,9 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
     { id: "releases" as const, label: "Planned releases", count: requests.length || undefined, hint: "Releases with a change window, owners, validation and rollback plan" },
   ], [deployArea, runningCount, requests.length]);
   // Runs splits into its own sub-tabs so the page never turns into one long scroll.
-  type RunsSection = "pipeline" | "environments" | "history";
+  type RunsSection = "pipeline" | "speed" | "environments" | "history";
   const runsSectionsId = useId();
-  const [runsSection, setRunsSectionState] = useState<RunsSection>(() => readRememberedTab<RunsSection>(RUNS_SECTION_KEY, ["pipeline", "environments", "history"], "pipeline"));
+  const [runsSection, setRunsSectionState] = useState<RunsSection>(() => readRememberedTab<RunsSection>(RUNS_SECTION_KEY, ["pipeline", "speed", "environments", "history"], "pipeline"));
   const setRunsSection = useCallback((next: RunsSection) => { setRunsSectionState(next); writeRememberedTab(RUNS_SECTION_KEY, next); }, []);
   /** Set by the sidebar's failed-run count: opens the newest failed run once runs have loaded. */
   const openFailedRunWhenLoaded = useRef(false);
@@ -893,7 +894,7 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
       </div>
 
       {!showForm && <NeedsYouPanel executions={executions} approvals={needsYou?.approvals} approvalTitles={needsYou?.items.filter(item => item.kind === "approval").map(item => item.title)} onOpenRun={openRun} onReviewApprovals={deployArea ? reviewApprovals : undefined} />}
-      {!loading && !loadError && !showForm && <LoadedReleaseSummary requests={requests} runs={executions} onOpenRun={openRun} />}
+      {!loading && !loadError && !showForm && <LoadedReleaseSummary requests={requests} runs={executions} onOpenRun={openRun} onOpenTab={(tab, section) => { setPageTab(tab); if (section) setRunsSection(section); }} />}
       <PageTabs idPrefix={pageTabsId} label="Deployment stages" current={pageTab} onChange={setPageTab} tabs={pageTabs} />
       {deployArea && <PageTabPanel tabsPrefix={pageTabsId} id="deploy" current={pageTab}>
         {!showForm && deployArea && <div ref={deployRegion} tabIndex={-1} className="outline-hidden">{deployArea}</div>}
@@ -901,11 +902,15 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
       <PageTabPanel tabsPrefix={pageTabsId} id="runs" current={pageTab}>
         <PageTabs idPrefix={runsSectionsId} label="Run views" className="studio-sub-tabs" current={runsSection} onChange={setRunsSection} tabs={[
           { id: "pipeline", label: "Live pipeline", hint: "Every stage of a CI run, with gated stages decided here" },
+          { id: "speed", label: "Speed", hint: "Push to result over 7 days: waiting vs running, and runner time V19 can give back" },
           { id: "environments", label: "By environment", hint: "What is deployed to each environment right now" },
           { id: "history", label: "Run history", hint: "What GitHub reported for recent deploy runs, with rollback and evidence" },
         ]} />
         <PageTabPanel tabsPrefix={runsSectionsId} id="pipeline" current={runsSection}>
           {!showForm && <PipelineRunMap onConnectGithub={onConnectGithub} />}
+        </PageTabPanel>
+        <PageTabPanel tabsPrefix={runsSectionsId} id="speed" current={runsSection}>
+          {!showForm && runsSection === "speed" && <PipelineSpeedPanel onConnectGithub={onConnectGithub} />}
         </PageTabPanel>
         <PageTabPanel tabsPrefix={runsSectionsId} id="environments" current={runsSection}>
           <EnvironmentBoard executions={executions} onSelectRun={openRun} />
@@ -1428,7 +1433,7 @@ export function formatOutcomeDuration(seconds: number): string {
 const DEPLOYMENT_TAB_KEY = "v19.deployments.tab";
 const RUNS_SECTION_KEY = "v19.deployments.runs-section";
 
-function LoadedReleaseSummary({requests, runs, onOpenRun}: {requests: DeploymentRequestSummary[]; runs: DeploymentExecution[]; onOpenRun?: (executionId: string) => void}) {
+function LoadedReleaseSummary({requests, runs, onOpenRun, onOpenTab}: {requests: DeploymentRequestSummary[]; runs: DeploymentExecution[]; onOpenRun?: (executionId: string) => void; onOpenTab?: (tab: "runs" | "releases", section?: "pipeline" | "environments" | "history") => void}) {
   // Recorded workflow outcomes over a stated window; unavailable stays unavailable, never zero.
   const [outcomes, setOutcomes] = useState<DeploymentOutcomeSummaryDto | null | undefined>();
   const [outcomesRead, setOutcomesRead] = useState(0);
@@ -1448,36 +1453,86 @@ function LoadedReleaseSummary({requests, runs, onOpenRun}: {requests: Deployment
   const windowLabel = `Last ${outcomes?.windowDays ?? 30} days`;
   const rate = outcomes === undefined ? "…" : outcomes === null ? "Unavailable" : outcomes.successRate === null ? "—" : `${outcomes.successRate}%`;
   const median = outcomes === undefined ? "…" : outcomes === null ? "Unavailable" : outcomes.medianSeconds === null ? "—" : formatOutcomeDuration(outcomes.medianSeconds);
-  const metrics: Array<{label: string; value: string; window?: string; title?: string; tone?: StatusTone; shape?: StatusShape}> = [
-    {label: "Planned releases", value: requests.length.toLocaleString(), tone: "blue", shape: "draft"},
-    {label: "Submitted", value: requests.filter(request => request.status === "submitted").length.toLocaleString(), tone: "amber", shape: "waiting"},
-    {label: "Run success rate", value: rate, window: windowLabel, ...(outcomes?.successRate != null ? {tone: "green" as const, shape: "success" as const} : {}),
-      title: outcomes ? `${outcomes.succeeded} succeeded, ${outcomes.failed} failed of ${outcomes.recorded} recorded workflow runs${outcomes.truncated ? " (first 5,000)" : ""}` : undefined},
-    {label: "Median time to complete", value: median, window: windowLabel, tone: "blue", shape: "dot", title: "From recorded dispatch to recorded completion, queue time included"},
-  ];
+  const byStatus = (status: string) => requests.filter(request => request.status === status);
+  const submitted = byStatus("submitted");
+  const oldestSubmitted = submitted.map(request => request.submittedAt).filter((at): at is string => Boolean(at)).sort()[0];
+  const releaseSplit = [
+    {key: "draft", count: byStatus("draft").length, tone: "blue", label: "draft"},
+    {key: "submitted", count: submitted.length, tone: "amber", label: "submitted"},
+    {key: "closed", count: byStatus("closed").length, tone: "neutral", label: "closed"},
+  ].filter(part => part.count > 0);
+  const nextWindow = requests
+    .filter(request => request.status !== "closed" && request.releaseContext.window && Date.parse(request.releaseContext.window.startUtc) > Date.now())
+    .sort((a, b) => Date.parse(a.releaseContext.window!.startUtc) - Date.parse(b.releaseContext.window!.startUtc))[0];
   const split = outcomes && outcomes.recorded > 0 ? [
     {key: "succeeded", count: outcomes.succeeded, tone: "green", label: "succeeded"},
     {key: "failed", count: outcomes.failed, tone: "red", label: "failed"},
     {key: "inProgress", count: outcomes.inProgress, tone: "blue", label: "in progress"},
   ].filter(part => part.count > 0) : [];
+  const daily = outcomes?.daily?.length ? outcomes.daily : undefined;
+  const durations = runs
+    .filter(run => run.completedAt && run.status === "completed")
+    .slice(0, 12).reverse()
+    .map(run => ({id: run.id, seconds: Math.max(0, Math.round((Date.parse(run.completedAt!) - Date.parse(run.createdAt)) / 1000)), failed: run.conclusion === "failure"}))
+    .filter(entry => Number.isFinite(entry.seconds));
+  const longest = Math.max(1, ...durations.map(entry => entry.seconds));
   const gridItems = runs.slice(0, 30).reverse().map(run => {
     const look = runResultTone(run.status, run.conclusion);
     const stateLabel = run.conclusion ?? run.status.replaceAll("_", " ");
     return {key: run.id, label: `${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""}`, tone: look.tone, stateLabel: stateLabel.charAt(0).toUpperCase() + stateLabel.slice(1), ...(onOpenRun ? {onSelect: () => onOpenRun(run.id)} : {})};
   });
-  return <div className="studio-release-overview"><dl aria-label="Release request and recorded run summary" className="studio-release-summary">
-    {metrics.map(({label, value, window, title, tone, shape}) => <div key={label} title={title} data-metric={label === "Run success rate" ? "rate" : undefined}>
-      <dt>{label}{window && <span className="studio-release-summary-window">{window}</span>}</dt>
-      <dd>{label === "Run success rate" && outcomes?.successRate != null
-        ? <ProgressRing percent={outcomes.successRate} tone="green" size={30}/>
-        : tone && shape && <StatusIconChip tone={tone} shape={shape} size={13}/>}{label === "Run success rate" && outcomes?.successRate != null ? <span><AnimatedNumber value={outcomes.successRate}/>%</span> : value}</dd>
-      {label === "Run success rate" && split.length > 0 && <dd className="studio-outcome-split">
-        <span className="studio-outcome-split-bar" aria-hidden="true">{split.map(part => <span key={part.key} data-tone={part.tone} style={{flexGrow: part.count}}/>)}</span>
-        <span className="studio-outcome-split-legend">{split.map(part => <span key={part.key} data-tone={part.tone}>{part.count.toLocaleString()} {part.label}</span>)}</span>
-      </dd>}
-    </div>)}
-  </dl>
-  {gridItems.length > 0 && <RunGrid label="Last 30 recorded deployment runs, oldest first" title={onOpenRun ? "Recent runs · select one to open it" : "Recent runs"} items={gridItems}/>}</div>;
+  const open = (label: string, tab: "runs" | "releases", section?: "pipeline" | "environments" | "history") =>
+    onOpenTab && <button type="button" className="delivery-pulse-open" aria-label={label} onClick={() => onOpenTab(tab, section)}><span aria-hidden="true">→</span></button>;
+  return <div className="delivery-pulse">
+    <dl aria-label="Release request and recorded run summary" className="delivery-pulse-cards">
+      <div className="delivery-pulse-card" data-tone="blue">
+        <dt><StatusIconChip tone="blue" shape="draft" size={12}/>Planned releases</dt>
+        <dd className="delivery-pulse-value"><AnimatedNumber value={requests.length}/></dd>
+        <div className="delivery-pulse-visual" aria-hidden="true">
+          {releaseSplit.length > 0
+            ? <span className="delivery-pulse-bar">{releaseSplit.map(part => <span key={part.key} data-tone={part.tone} style={{flexGrow: part.count}}/>)}</span>
+            : <span className="delivery-pulse-bar" data-empty="true"/>}
+        </div>
+        {releaseSplit.length > 0 && <p className="delivery-pulse-foot delivery-pulse-legend">{releaseSplit.map(part => <span key={part.key} data-tone={part.tone}>{part.count} {part.label}</span>)}</p>}
+        <p className="delivery-pulse-foot">{nextWindow
+          ? <>Next window <b>{new Date(nextWindow.releaseContext.window!.startUtc).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"})}</b></>
+          : releaseSplit.length ? "No change window booked" : "No release planned yet"}</p>
+        {open("Open planned releases", "releases")}
+      </div>
+      <div className="delivery-pulse-card" data-tone={submitted.length ? "amber" : "muted"}>
+        <dt><StatusIconChip tone="amber" shape="waiting" size={12}/>Submitted</dt>
+        <dd className="delivery-pulse-value"><AnimatedNumber value={submitted.length}/></dd>
+        <ul className="delivery-pulse-list">
+          {submitted.slice(0, 2).map(request => <li key={request.id}><span aria-hidden="true" className="delivery-pulse-dot" data-tone="amber"/>{request.title}</li>)}
+          {submitted.length === 0 && <li className="delivery-pulse-quiet">Nothing waiting for review</li>}
+          {submitted.length > 2 && <li className="delivery-pulse-quiet">+{submitted.length - 2} more</li>}
+        </ul>
+        {oldestSubmitted && <p className="delivery-pulse-foot">Waiting since <b>{new Date(oldestSubmitted).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"})}</b></p>}
+        {open("Open submitted releases", "releases")}
+      </div>
+      <div className="delivery-pulse-card" data-tone="green" data-metric="rate" title={outcomes ? `${outcomes.succeeded} succeeded, ${outcomes.failed} failed of ${outcomes.recorded} recorded workflow runs${outcomes.truncated ? " (first 5,000)" : ""}` : undefined}>
+        <dt>{outcomes?.successRate != null ? <ProgressRing percent={outcomes.successRate} tone="green" size={16}/> : <StatusIconChip tone="green" shape="success" size={12}/>}Run success rate</dt>
+        <dd className="delivery-pulse-value">{outcomes?.successRate != null ? <span><AnimatedNumber value={outcomes.successRate}/>%</span> : rate}</dd>
+        <p className="delivery-pulse-window">{windowLabel}</p>
+        {daily && <div className="delivery-pulse-columns" aria-hidden="true">{daily.map((count, index) => <span key={index} style={{"--h": `${Math.max(6, (count / Math.max(1, ...daily)) * 100)}%`, "--i": index} as CSSProperties} data-empty={count === 0 || undefined}/>)}</div>}
+        {split.length > 0 && <p className="delivery-pulse-foot delivery-pulse-legend">{split.map(part => <span key={part.key} data-tone={part.tone}>{part.count.toLocaleString()} {part.label}</span>)}</p>}
+        {open("Open run history", "runs", "history")}
+      </div>
+      <div className="delivery-pulse-card" data-tone="blue" title="From recorded dispatch to recorded completion, queue time included">
+        <dt><StatusIconChip tone="blue" shape="dot" size={12}/>Median time to complete</dt>
+        <dd className="delivery-pulse-value">{median}</dd>
+        <p className="delivery-pulse-window">{windowLabel}</p>
+        {durations.length > 1 && <div className="delivery-pulse-columns delivery-pulse-durations" aria-hidden="true">
+          {durations.map((entry, index) => <span key={entry.id} data-tone={entry.failed ? "red" : undefined} style={{"--h": `${Math.max(8, (entry.seconds / longest) * 100)}%`, "--i": index} as CSSProperties}/>)}
+        </div>}
+        {durations.length > 1 && <p className="delivery-pulse-foot">Last {durations.length} runs · fastest <b>{formatOutcomeDuration(Math.min(...durations.map(entry => entry.seconds)))}</b></p>}
+        {open("Open run history", "runs", "history")}
+      </div>
+    </dl>
+    {gridItems.length > 0 && <div className="delivery-pulse-card delivery-pulse-runs">
+      <RunGrid label="Last 30 recorded deployment runs, oldest first" title={onOpenRun ? "Recent runs · select one to open it" : "Recent runs"} items={gridItems}/>
+    </div>}
+  </div>;
 }
 
 function SelectedReleaseLifecycle({request, workflow, deploymentEvent, providerDecision, onReviewPlans}: {

@@ -5,6 +5,7 @@
  * against the person's membership role and records each step in the audit log.
  */
 import { useCallback, useEffect, useState } from "react";
+import { SkeletonRows } from "./SkeletonRows";
 import { desktopClient, type AccessReviewCampaignView, type AccessReviewItemView, type PrivilegedAccessData } from "../lib/desktopClient";
 import { BREAK_GLASS_MAX_MINUTES, ELEVATABLE_ROLES, MIN_MINUTES, privilegedAccessErrorText } from "../../../lib/iam/privilegedAccess";
 import { BUILT_IN_ROLES, accessReviewErrorText } from "../../../lib/iam/accessReviewShared";
@@ -41,7 +42,7 @@ export function PrivilegedAccessPanel() {
   }
 
   if (loadError) return <p role="alert" className="text-xs text-amber-300">{loadError}</p>;
-  if (!data) return <p className="text-xs text-zinc-400">Loading time-limited access…</p>;
+  if (!data) return <SkeletonRows rows={3} label="Loading time-limited access…" />;
   const open = data.mine.find((g) => g.status === "pending" || g.status === "active") ?? null;
   const cap = form.breakGlass ? Math.min(BREAK_GLASS_MAX_MINUTES, data.policy.maxMinutes) : data.policy.maxMinutes;
   const pending = (data.grants ?? []).filter((g) => g.status === "pending" && g.userId !== data.me.userId);
@@ -158,7 +159,7 @@ function AccessReviewsDesktop() {
     const a = document.createElement("a"); a.href = url; a.download = `v19-access-review-${id}.json`; a.click(); URL.revokeObjectURL(url);
   }
 
-  if (!campaigns) return note ? <p role="alert" className="text-xs text-amber-300">{note.text}</p> : <p className="text-xs text-zinc-400">Loading access reviews…</p>;
+  if (!campaigns) return note ? <p role="alert" className="text-xs text-amber-300">{note.text}</p> : <SkeletonRows rows={3} label="Loading access reviews…" />;
   return (
     <div className="space-y-3">
       <h3 className="text-sm font-medium text-zinc-100">Access reviews</h3>

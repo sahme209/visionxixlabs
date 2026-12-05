@@ -1,12 +1,15 @@
 /**
  * GET/POST /api/cron/seal-audit (hourly). Seals every workspace's new audit events into its
- * hash-chained seal, so the audit trail is tamper-evident without anyone pressing a button.
+ * hash-chained seal, so the audit trail is tamper-evident without anyone pressing a button. Then applies
+ * each workspace's audit retention policy (lib/audit/retentionService.ts): only workspaces whose owners
+ * set a retention period, never under a legal hold, and only with the audit signing key.
  * Bearer CRON_SECRET; 503 when the secret is unset.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { loadAppEnv } from "@/lib/config/env";
 import { prisma } from "@/lib/db";
 import { sealOrganizationAudit } from "@/lib/audit/sealService";
+import { auditRetention } from "@/lib/audit/retentionServer";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -41,5 +44,11 @@ async function handle(req: NextRequest) {
       if (!r.ok) failed++; else if (r.sealed) sealed++; else unchanged++;
     } catch { failed++; }
   }
-  return NextResponse.json({ ok: true, workspaces: orgs.size, sealed, unchanged, failed, deferred, ranAt: new Date().toISOString() });
+  let retentionRuns = 0, retentionPurged = 0, retentionFailed = 0;
+  const policies: Array<{ organizationId: string }> = await prisma.auditRetentionPolicy.findMany({ where: { OR: [{ retentionDays: { not: null } }, { pendingRetentionDays: { not: null } }] }, select: { organizationId: true }, orderBy: { lastRunAt: { sort: "asc", nulls: "first" } }, take: 500 });
+  for (const { organizationId } of policies) {
+    if (Date.now() - startedAt > TIME_BUDGET_MS) break;
+    try { const r = await auditRetention.run(organizationId); retentionRuns++; retentionPurged += r.purged; } catch { retentionFailed++; }
+  }
+  return NextResponse.json({ ok: true, workspaces: orgs.size, sealed, unchanged, failed, deferred, retention: { runs: retentionRuns, windowsRemoved: retentionPurged, failed: retentionFailed }, ranAt: new Date().toISOString() });
 }

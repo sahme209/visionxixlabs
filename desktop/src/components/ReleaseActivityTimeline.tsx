@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from "react";
+import { SkeletonRows } from "./SkeletonRows";
 import {desktopClient} from "../lib/desktopClient";
 import {hasCompleteOperationPlanHistory, isOperationPlanList, operationPlanEventLabels} from "../lib/releaseOperationPlanContract";
 
@@ -55,7 +56,7 @@ export function ReleaseActivityTimeline({requestId, version, workspaceId}: {
         {activity ? "Refresh activity" : "Load activity"}
       </button>
     </header>
-    {loading && <p role="status">Loading release activity…</p>}
+    {loading && <SkeletonRows rows={4} label="Loading release activity…" />}
     {activity === null && <p role="alert">Release activity could not be verified.</p>}
     {activity?.truncated && <p role="status">Showing activity from the latest loaded plans.</p>}
     {activity?.events.length === 0 && <p role="status">No activity for this version in the loaded plans.</p>}

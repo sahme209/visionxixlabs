@@ -76,7 +76,7 @@ jobs:
           runs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT/check-runs?per_page=100" --jq '[.check_runs[] | select(.name != "Verify the release" and (.name | startswith("Release to ") | not))]')
           failing=$(jq '[.[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out")] | length' <<<"$runs")
           pending=$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")
-          [ "$failing" = "0" ] && [ "$pending" = "0" ] || { echo "::error::$COMMIT has $failing failing and $pending unfinished checks"; exit 1; }
+          [ "$failing" = "0" ] && [ "$pending" = "0" ] || { echo "::error::$COMMIT has $failing failing and $pending unfinished checks. A cancelled check usually means a newer merge replaced its waiting run: release the newest main commit, or re-run that run first."; exit 1; }
       - name: Its migrations are already applied in production
         env:
           GH_TOKEN: ${{ github.token }}

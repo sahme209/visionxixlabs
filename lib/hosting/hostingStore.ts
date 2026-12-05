@@ -6,6 +6,11 @@ import "server-only";
 import { gunzipSync } from "node:zlib";
 import { readFileSync } from "node:fs";
 import { prisma } from "@/lib/db";
+import { AUTO_DOCKERFILE, autoBuildContext } from "@/lib/hosting/zeroConfig";
+import { agentRouting, routingOf } from "@/lib/hosting/hostingRouting";
+import { alertOnEvent, alertOnFailedDeploy, alertOnTraffic } from "@/lib/hosting/hostingAlertsStore";
+import { reportRolloutToGitHub } from "@/lib/hosting/hostingGitHubStore";
+import { forwardLogs } from "@/lib/hosting/hostingLogDrainStore";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { announceDeploymentOutcome } from "@/lib/releaseops/deploymentOutcomeEvents";
 import { recordFailedDeploymentIncident, type FailedDeploymentIncidentRepo } from "@/lib/releaseops/failedDeploymentIncident";
@@ -118,6 +123,19 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
     prisma.hostingJobRun.findMany({ where: { serverId: server.id, organizationId: server.organizationId, status: "requested" }, select: { id: true, slot: true, name: true }, take: 50 }),
   ]);
   const jobsByApp = new Map(jobApps.map((a) => [a.id, jobsOf(a.jobs)]));
+  // Routing (redirects, headers, password protection) follows the app's current settings without a redeploy.
+  const routedAppIds = [...new Set(rows.map((r) => r.appId).filter((id): id is string => Boolean(id)))];
+  const envIds = [...new Set(rows.map((r) => r.environmentId).filter((id): id is string => Boolean(id)))];
+  const [routedApps, envTiers] = await Promise.all([
+    routedAppIds.length ? prisma.hostingApp.findMany({ where: { id: { in: routedAppIds }, organizationId: server.organizationId }, select: { id: true, routing: true, previewPasswordHash: true } }) : Promise.resolve([]),
+    envIds.length ? prisma.environment.findMany({ where: { id: { in: envIds }, organizationId: server.organizationId }, select: { id: true, tier: true } }) : Promise.resolve([]),
+  ]);
+  const routingByApp = new Map(routedApps.map((a) => [a.id, { rules: routingOf(a.routing), hash: a.previewPasswordHash }]));
+  const tierById = new Map(envTiers.map((e) => [e.id, e.tier]));
+  const routingFor = (row: { appId: string | null; kind: string; environmentId: string | null }) => {
+    const app = row.appId ? routingByApp.get(row.appId) : undefined;
+    return app ? agentRouting(app.rules, app.hash, row.kind, row.environmentId ? (tierById.get(row.environmentId) ?? null) : null) : { redirects: [], headers: [], basicAuth: null };
+  };
   let fast = false;
   const view = async (r: RolloutRow | null, role: "current" | "next") => {
     if (!r) return null;
@@ -134,6 +152,7 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
       config: configPairs(r.config),
       secrets: await secretsFor(server.organizationId, row.appId, row.environmentId).catch(() => []),
       watchLogs: watched,
+      routing: routingFor(row),
       ...scaleFor(r.slot, row.kind),
     };
   };
@@ -204,6 +223,7 @@ async function storeEvents(server: HostingServerRow, events: RuntimeEvent[], now
     const owner = owners.get(e.slot);
     if (!owner) continue;
     await prisma.hostingEvent.create({ data: { organizationId: server.organizationId, serverId: server.id, appId: owner.appId, slot: e.slot, rolloutId: e.rolloutId, kind: e.kind, detail: e.detail, at: now } });
+    if (e.kind === "crashed" || e.kind === "out_of_memory") await alertOnEvent(server.organizationId, server.id, e.slot, e.kind, e.detail, now);
     if (e.kind === "crashed" || e.kind === "out_of_memory" || e.kind === "down") {
       await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: server.organizationId, kind: `hosting.app_${e.kind}`, subjectKind: "hosting_app", subjectId: owner.appId ?? e.slot, outcome: "error", summary: `${e.slot} on ${server.name} ${EVENT_SUMMARY[e.kind]}${e.detail ? `: ${e.detail}` : ""}`, actorUserId: null, detailJson: { slot: e.slot, serverId: server.id } }).catch(() => undefined);
     }
@@ -232,11 +252,16 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
   const now = new Date();
   await prisma.hostingServer.update({ where: { id: server.id }, data: { lastSeenAt: now, ...(facts ? { facts: facts as object } : {}), ...(extra.routes ? { routeStatus: extra.routes as object[] } : {}) } }).catch(() => undefined);
   await storeLogs(server, extra.logs ?? []).catch(() => undefined);
+  const drained = forwardLogs(server.organizationId, extra.logs ?? [], now);
   if (extra.metrics) await storeMetrics(server, extra.metrics, now).catch(() => undefined);
-  if (extra.traffic?.length) await storeTraffic(server, extra.traffic, now).catch(() => undefined);
+  if (extra.traffic?.length) {
+    await storeTraffic(server, extra.traffic, now).catch(() => undefined);
+    await alertOnTraffic(server.organizationId, server.id, extra.traffic.map((t) => t.slot), now);
+  }
   if (extra.events?.length) await storeEvents(server, extra.events, now).catch(() => undefined);
   if (extra.jobs?.length) await storeJobResults(server, extra.jobs, now).catch(() => undefined);
   let applied = 0;
+  const github: Promise<void>[] = [];
   for (const report of reports) {
     const row = await prisma.hostingRollout.findFirst({ where: { id: report.rolloutId, serverId: server.id, organizationId: server.organizationId } }).catch(() => null);
     if (!row) continue;
@@ -251,7 +276,10 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
     if (moved.count !== 1) continue;
     applied += 1;
     await finishExecution(server.organizationId, row.executionId, report.status, report.reason ?? null, report.builtImageId ?? row.builtImageId).catch(() => undefined);
+    if (report.status === "failed" && row.kind === "release") await alertOnFailedDeploy(server.organizationId, server.id, row.slot, row.commitSha, report.reason ?? null, now, row.id);
+    if (report.status === "building" || terminal) github.push(reportRolloutToGitHub(server.organizationId, row.id, now));
   }
+  await Promise.allSettled([...github, drained]);
   return { applied };
 }
 
@@ -323,7 +351,7 @@ const MAX_SOURCE_BYTES = 200 * 1024 * 1024;
  * downloaded with the workspace's GitHub App token (which never leaves V19), top folder removed.
  */
 export async function sourceArchiveFor(server: HostingServerRow, rolloutId: string): Promise<{ ok: true; tar: Buffer } | { ok: false; error: "rollout_not_found" | "not_a_build" | "github_not_connected" | "source_unavailable" | "source_too_large"; status: number }> {
-  const row = await prisma.hostingRollout.findFirst({ where: { id: rolloutId, serverId: server.id, organizationId: server.organizationId }, select: { repositoryFullName: true, commitSha: true, buildMode: true, status: true } });
+  const row = await prisma.hostingRollout.findFirst({ where: { id: rolloutId, serverId: server.id, organizationId: server.organizationId }, select: { repositoryFullName: true, commitSha: true, buildMode: true, status: true, appId: true, dockerfilePath: true, port: true } });
   if (!row) return { ok: false, error: "rollout_not_found", status: 404 };
   if (row.buildMode !== "dockerfile" || !["pending", "building"].includes(row.status)) return { ok: false, error: "not_a_build", status: 409 };
   // Local and test runs only: a fixed GitHub-style archive instead of GitHub. Never used in production.
@@ -342,8 +370,11 @@ export async function sourceArchiveFor(server: HostingServerRow, rolloutId: stri
     gz = Buffer.from(await res.arrayBuffer());
   }
   try {
-    const tar = gunzipSync(gz, { maxOutputLength: MAX_SOURCE_BYTES });
-    return { ok: true, tar: stripTopDirectory(tar) };
+    const tar = stripTopDirectory(gunzipSync(gz, { maxOutputLength: MAX_SOURCE_BYTES }));
+    if (row.dockerfilePath !== AUTO_DOCKERFILE) return { ok: true, tar };
+    // Zero-config: V19 looks at the commit and adds the Dockerfile it builds with (the build log names what it found).
+    const app = row.appId ? await prisma.hostingApp.findFirst({ where: { id: row.appId, organizationId: server.organizationId }, select: { rootDirectory: true, installCommand: true, buildCommand: true, startCommand: true } }) : null;
+    return { ok: true, tar: autoBuildContext(tar, { rootDirectory: app?.rootDirectory ?? "", installCommand: app?.installCommand ?? null, buildCommand: app?.buildCommand ?? null, startCommand: app?.startCommand ?? null, port: row.port }).tar };
   } catch {
     return { ok: false, error: "source_too_large", status: 413 };
   }

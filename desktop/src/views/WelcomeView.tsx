@@ -11,15 +11,15 @@ function auditOutcomeTone(outcome: string): {tone: StatusTone; shape: StatusShap
   return null;
 }
 import { ArrowRight, Box, ChevronRight, FileText, GitBranch, History, Layers, ListChecks, Play, ShieldCheck, Sparkles, SquareStack, Users } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { PageTabPanel, PageTabs } from "../components/PageTabs";
 import { z } from "zod";
 import { HOME_DRAFT_MAX_LENGTH, type HomePlanningContext, type HomePlanningIntent } from "../lib/agentDraftRequest";
 import { desktopClient, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
 import { SetupChecklist, type SetupDestination } from "../components/home/SetupChecklist";
+import { FirstReceipt } from "../components/home/FirstReceipt";
 import { WorkspaceUseCard } from "../components/home/WorkspaceUseCard";
 import { AnimatedNumber } from "../components/motion/AnimatedNumber";
-import { TrendSparkline } from "../components/motion/TrendSparkline";
 import { motion } from "framer-motion";
 import { useAllowMotion } from "../components/motion/useAllowMotion";
 import { changeWindowState, formatCountdown } from "../../../lib/releaseops/changeWindowState";
@@ -42,12 +42,7 @@ interface RecentRelease extends SavedReleaseLink {
   nextAction?: string;
 }
 
-const releaseSummary = [
-  {key: "loaded", label: "Planned releases", tone: "blue"},
-  {key: "draft", label: "Drafts", tone: "muted"},
-  {key: "submitted", label: "Waiting for review", tone: "amber"},
-] as const;
-type ReleaseCounts = Record<typeof releaseSummary[number]["key"] | "closed", number>;
+type ReleaseCounts = Record<"loaded" | "draft" | "submitted" | "closed", number>;
 
 interface WelcomeViewProps {
   active?: boolean;
@@ -323,6 +318,7 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
     </header>
     {askWorkspaceUse && onOpenSetup && <WorkspaceUseCard/>}
     {workspace && onOpenSetup && <SetupChecklist workspace={workspace} active={active} onOpen={onOpenSetup}/>}
+    {workspace && <FirstReceipt key={workspace} active={active}/>}
     {onEditPlannerDraft && onReviewPlan && <form className="studio-home-planner" aria-label="Workspace planner" onSubmit={event => {
       event.preventDefault();
       if (!draft.trim() || releaseConfig !== desktopClient.config || planBlocked) return;
@@ -379,13 +375,10 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
       {id: "pipeline", label: "Release pipeline", hint: "The five steps every release follows"},
     ]}/>
     <PageTabPanel tabsPrefix={homeTabsId} id="overview" current={homeTab}>
-    <dl aria-label="Loaded release summary" aria-busy={releases === undefined} className="studio-home-summary">
-      {releaseSummary.map(({key, label, tone}) => <div key={key} className="studio-stat" data-tone={tone}>
-        <dt>{label}</dt>
-        <dd>{typeof ownedActivity?.counts?.[key] === "number" ? <AnimatedNumber value={ownedActivity.counts[key]}/> : "—"}</dd>
-      </div>)}
-      <WorkflowRunTrend/>
-    </dl>
+    <HomePulse counts={ownedActivity?.counts} rows={ownedActivity?.loadedRows} onDeploy={onDeploy} onFilter={state => {
+      setActivityFilter(state);
+      activityHeading.current?.focus();
+    }}/>
     <div className="studio-home-activity-layout">
     <div className="studio-home-activity-column">
     <section className="studio-home-activity" data-has-rows={Boolean(releases?.length)} aria-labelledby="home-recent-releases">
@@ -469,7 +462,53 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
 }
 
 /** Recorded workflow runs over the last 30 days with a daily sparkline; unknown stays unknown. */
-function WorkflowRunTrend() {
+const releaseStateParts = [
+  {key: "draft", label: "draft", tone: "muted"},
+  {key: "submitted", label: "waiting", tone: "amber"},
+  {key: "closed", label: "closed", tone: "green"},
+] as const;
+
+/** Home's live summary: each card shows its data visually and opens the exact list behind it. */
+export function HomePulse({counts, rows, onDeploy, onFilter}: {counts?: ReleaseCounts; rows?: RecentRelease[]; onDeploy: () => void; onFilter: (state: "draft" | "submitted") => void}) {
+  const titles = (state: "draft" | "submitted") => (rows ?? []).filter(row => row.status === state);
+  const split = counts ? releaseStateParts.filter(part => counts[part.key] > 0) : [];
+  const count = (key: keyof ReleaseCounts) => typeof counts?.[key] === "number" ? <AnimatedNumber value={counts[key]}/> : "—";
+  const list = (state: "draft" | "submitted", empty: string) => {
+    const items = titles(state);
+    return <ul className="delivery-pulse-list">
+      {items.slice(0, 2).map(row => <li key={row.id}><span aria-hidden="true" className="delivery-pulse-dot" data-tone={state === "submitted" ? "amber" : undefined}/>{row.title}</li>)}
+      {rows && items.length === 0 && <li className="delivery-pulse-quiet">{empty}</li>}
+      {items.length > 2 && <li className="delivery-pulse-quiet">+{items.length - 2} more</li>}
+    </ul>;
+  };
+  return <dl aria-label="Loaded release summary" aria-busy={counts === undefined} className="delivery-pulse-cards studio-home-pulse">
+    <div className="delivery-pulse-card" data-tone="blue">
+      <dt>Planned releases</dt>
+      <dd className="delivery-pulse-value">{count("loaded")}</dd>
+      <div className="delivery-pulse-visual" aria-hidden="true">
+        {split.length > 0 ? <span className="delivery-pulse-bar">{split.map(part => <span key={part.key} data-tone={part.tone} style={{flexGrow: counts![part.key]}}/>)}</span>
+          : <span className="delivery-pulse-bar" data-empty="true"/>}
+      </div>
+      {split.length > 0 && <p className="delivery-pulse-foot delivery-pulse-legend">{split.map(part => <span key={part.key} data-tone={part.tone}>{counts![part.key]} {part.label}</span>)}</p>}
+      {counts && <button type="button" className="delivery-pulse-open" aria-label="Open all planned releases in Deployments" onClick={onDeploy}><span aria-hidden="true">→</span></button>}
+    </div>
+    <div className="delivery-pulse-card" data-tone="muted">
+      <dt>Drafts</dt>
+      <dd className="delivery-pulse-value">{count("draft")}</dd>
+      {list("draft", "No drafts in progress")}
+      {counts && <button type="button" className="delivery-pulse-open" aria-label="Show drafts in recent activity" onClick={() => onFilter("draft")}><span aria-hidden="true">→</span></button>}
+    </div>
+    <div className="delivery-pulse-card" data-tone={counts?.submitted ? "amber" : "muted"}>
+      <dt>Waiting for review</dt>
+      <dd className="delivery-pulse-value">{count("submitted")}</dd>
+      {list("submitted", "Nothing waiting for review")}
+      {counts && <button type="button" className="delivery-pulse-open" aria-label="Show releases waiting for review in recent activity" onClick={() => onFilter("submitted")}><span aria-hidden="true">→</span></button>}
+    </div>
+    <WorkflowRunTrend onOpen={onDeploy}/>
+  </dl>;
+}
+
+function WorkflowRunTrend({onOpen}: {onOpen: () => void}) {
   const [summary, setSummary] = useState<DeploymentOutcomeSummaryDto | null | undefined>();
   useEffect(() => {
     let live = true;
@@ -477,13 +516,16 @@ function WorkflowRunTrend() {
     return () => { live = false; };
   }, []);
   const daily = summary?.daily && summary.daily.length > 1 ? summary.daily : undefined;
+  const peak = daily ? Math.max(1, ...daily) : 1;
   const delta = summary && typeof summary.previousRecorded === "number" && summary.previousRecorded > 0
     ? Math.round(((summary.recorded - summary.previousRecorded) / summary.previousRecorded) * 100) : undefined;
-  return <div className="studio-home-trend" title="Recorded workflow runs created in the last 30 days">
-    <dt>Workflow runs <span className="studio-release-summary-window">Last 30 days</span></dt>
-    <dd>{summary === undefined ? "…" : summary === null ? "Unavailable" : <AnimatedNumber value={summary.recorded}/>}</dd>
-    {delta !== undefined && <dd className="studio-home-trend-delta" data-direction={delta > 0 ? "up" : delta < 0 ? "down" : "flat"}>{delta > 0 ? "↑" : delta < 0 ? "↓" : "→"} {Math.abs(delta)}%<span className="studio-home-trend-delta-context"> vs previous 30 days</span></dd>}
-    {daily && summary && summary.recorded > 0 && <dd className="studio-home-trend-chart"><TrendSparkline values={daily} unit={["run", "runs"]} label="Recorded workflow runs per day, last 30 days"/></dd>}
+  return <div className="delivery-pulse-card studio-home-runs" data-tone="green" title="Recorded workflow runs created in the last 30 days">
+    <dt>Workflow runs</dt>
+    <dd className="delivery-pulse-value">{summary === undefined ? "…" : summary === null ? "Unavailable" : <AnimatedNumber value={summary.recorded}/>}</dd>
+    <p className="delivery-pulse-window">Last 30 days</p>
+    {daily && summary && summary.recorded > 0 && <div className="delivery-pulse-columns" aria-hidden="true">{daily.map((value, index) => <span key={index} style={{"--h": `${Math.max(6, (value / peak) * 100)}%`, "--i": index} as CSSProperties} data-empty={value === 0 || undefined}/>)}</div>}
+    {delta !== undefined && <p className="delivery-pulse-foot studio-home-runs-delta" data-direction={delta > 0 ? "up" : delta < 0 ? "down" : "flat"}>{delta > 0 ? "↑" : delta < 0 ? "↓" : "→"} {Math.abs(delta)}% <span>vs previous 30 days</span></p>}
+    {summary && <button type="button" className="delivery-pulse-open" aria-label="Open recorded workflow runs in Deployments" onClick={onOpen}><span aria-hidden="true">→</span></button>}
   </div>;
 }
 

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ starterBalance: vi.fn(), starterClaim: vi.fn(), starterExtract: vi.fn(), byok: vi.fn(async (_organizationId: string) => null as unknown), credit: vi.fn(), load: vi.fn(), policy: vi.fn(), admission: vi.fn(), extract: vi.fn(), stream: vi.fn(), catalog: vi.fn() }));
+const m = vi.hoisted(() => ({ starterBalance: vi.fn(), starterClaim: vi.fn(), starterExtract: vi.fn(), byok: vi.fn(async (_organizationId: string) => null as unknown), credit: vi.fn(), load: vi.fn(), policy: vi.fn(), admission: vi.fn(), extract: vi.fn(), stream: vi.fn(), catalog: vi.fn(), search: vi.fn() }));
 vi.mock("@/lib/ai/workspaceByok", () => ({ readWorkspaceByokCredentials: (organizationId: string) => m.byok(organizationId) }));
-vi.mock("@/lib/ai/AIProviderManager", () => ({ getAIProviderManager: () => ({ status: () => [{ configured: true, provider: "vercel_gateway" }], isServiceProviderAvailable: (provider: string) => provider === "vercel_gateway", extractStructuredDataWithAdmission: m.extract, extractStructuredDataStreamingWithAdmission: m.stream, extractStructuredDataStarter: m.starterExtract }) }));
+vi.mock("@/lib/ai/AIProviderManager", () => ({ getAIProviderManager: () => ({ status: () => [{ configured: true, provider: "vercel_gateway" }], isServiceProviderAvailable: (provider: string) => provider === "vercel_gateway", extractStructuredDataWithAdmission: m.extract, extractStructuredDataStreamingWithAdmission: m.stream, extractStructuredDataStarter: m.starterExtract, searchWebWithAdmission: m.search }) }));
 vi.mock("@/lib/billing/starterActionStore", () => ({ readStarterBalance: m.starterBalance, claimStarterAction: m.starterClaim }));
 vi.mock("@/lib/ai/workspaceProviderPolicy", () => ({ loadWorkspaceAIProviderPolicyWithState: m.load, resolveWorkspaceAIProviderPolicy: m.policy }));
 vi.mock("@/lib/billing/checkWorkspaceAICredits", () => ({ checkWorkspaceAICredits: m.credit }));
@@ -51,6 +51,25 @@ describe("governed extraction per-call admission", () => {
       await expect(resolveGovernedAiCall("org", undefined, "trusted-actor")).resolves.toMatchObject({ ok: false });
       expect(m.starterClaim).not.toHaveBeenCalled();
     });
+  });
+  it("runs each web search on its own fixed credit hold and masks secret-looking text", async () => {
+    m.search.mockResolvedValue({ results: [] });
+    const governed = await resolveGovernedAiCall("org", undefined, "trusted-actor");
+    if (!governed.ok || !governed.search) throw new Error("search unavailable");
+    await governed.search("deploy error with key AKIAABCDEFGHIJKLMNOP", "request:search:1");
+    expect(m.admission).toHaveBeenCalledWith({ organizationId: "org", userId: "trusted-actor", correlationId: "request:search:1" });
+    const [query, options, admission] = m.search.mock.calls[0];
+    expect(query).not.toContain("AKIAABCDEFGHIJKLMNOP");
+    expect(options).toMatchObject({ organizationId: "org", correlationId: "request:search:1", model: "vendor/model" });
+    expect(admission).toEqual({ scope: { organizationId: "org", userId: "trusted-actor", correlationId: "request:search:1" } });
+  });
+  it("refuses a web search without dispatching when the credit hold is refused", async () => {
+    const { AICreditAdmissionRefusal } = await import("@/lib/billing/aiCreditAdmissionRefusal");
+    m.admission.mockRejectedValue(new AICreditAdmissionRefusal("ai_credit_pool_exhausted"));
+    const governed = await resolveGovernedAiCall("org", undefined, "trusted-actor");
+    if (!governed.ok || !governed.search) throw new Error("search unavailable");
+    await expect(governed.search("node lts", "request:search:2")).rejects.toMatchObject({ name: "GovernedAiCallRefusal", code: "workspace_ai_credit_pool_exhausted" });
+    expect(m.search).not.toHaveBeenCalled();
   });
   it("passes the workspace's own provider key to the manager only when one is stored", async () => {
     const byok = { anthropic: [{ apiKey: "sk-ant-synthetic" }] };

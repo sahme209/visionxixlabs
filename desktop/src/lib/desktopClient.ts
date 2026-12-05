@@ -1,3 +1,4 @@
+import type { RetentionViewData } from "../../../lib/audit/retentionShared";
 import { batchHistoryPageSchema, type BatchHistoryCursor, type BatchHistoryPage } from "../../../lib/desktop/batchHistoryContract";
 import { releaseClosureEvidenceSchema, type ReleaseClosureEvidence } from "../../../lib/tauri/releaseClosureEvidence";
 import { deploymentRequestSummarySchema, savedReleaseLocatorSchema, type DeploymentRequestSummary } from "../../../lib/tauri/deploymentRequestSummary";
@@ -131,7 +132,11 @@ export interface VerifiedDesktopIdentity {
   access: DesktopCommercialAccess;
 }
 
+export type { RetentionViewData } from "../../../lib/audit/retentionShared";
+
 export interface AuditIntegrityView {
+  /** Sealed windows whose history retention removed (the seals still verify). */
+  purgedSealCount?: number;
   intact: boolean;
   verdicts: Array<{ sequence: number; status: string }>;
   sealCount: number;
@@ -1386,6 +1391,16 @@ export class DesktopClient {
     return this.post(`/api/desktop/pipeline-runs/${runId}/actions`, input);
   }
 
+  /** Measured CI speed for one repository over the last 7 days (GitHub's own timestamps). */
+  pipelineSpeed(repository?: string | null): Promise<ApiResult<PipelineSpeedData>> {
+    return this.get(`/api/desktop/pipeline-speed${repository ? `?repository=${encodeURIComponent(repository)}` : ""}`);
+  }
+
+  /** Cancels runs a newer run of the same workflow and branch already replaced. Owners and admins; audited per run. */
+  cancelSupersededRuns(repository: string): Promise<ApiResult<{ cancelled: number; skipped: number }>> {
+    return this.post("/api/desktop/pipeline-speed/cancel-superseded", { repository });
+  }
+
   decidePipelineGate(runId: number, input: { repository: string; decision: "approve" | "reject"; note: string; gate: { kind: "v19_approval"; requestId: string } | { kind: "github_environment"; environment: string } }): Promise<ApiResult<{ state: "approved" | "rejected" | "first_approval_recorded" }>> {
     return this.post(`/api/desktop/pipeline-runs/${runId}/decision`, input);
   }
@@ -1719,7 +1734,7 @@ export class DesktopClient {
     operationMode?: "build" | "inspect" | "engineer" | "deepops";
     maxDecisionSteps?: number;
     agentProfile?: AgentProfileId;
-  }, preferredModel?: string, streaming?: { signal: AbortSignal; onDraft: (text: string) => void; onActivity?: (activity: AgentToolActivity) => void }): Promise<ApiResult<{
+  }, preferredModel?: string, streaming?: { signal: AbortSignal; onDraft: (text: string) => void; onActivity?: (activity: AgentToolActivity) => void }, images?: ReadonlyArray<{ name: string; mediaType: string; data: string }>): Promise<ApiResult<{
     reply: string;
     issue?: AgentMessageIssue;
     /** Build mode ran out of steps mid-task; the desktop may continue on its own. */
@@ -1729,7 +1744,8 @@ export class DesktopClient {
     usage: { decisionSteps: number; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null } | null;
   }>> {
     const path = `/api/desktop/agent/conversations/${encodeURIComponent(conversationId)}/messages`;
-    const body = { message, preferredProvider, workspaceContext, ...(preferredModel ? { preferredModel } : {}), ...(streaming?.onActivity ? {streamFeatures: [AGENT_TOOL_ACTIVITY_FEATURE]} : {}) };
+    const body = { message, preferredProvider, workspaceContext, ...(preferredModel ? { preferredModel } : {}), ...(streaming?.onActivity ? {streamFeatures: [AGENT_TOOL_ACTIVITY_FEATURE]} : {}),
+      ...(images?.length ? { images: images.map(({ name, mediaType, data }) => ({ name, mediaType, data })) } : {}) };
     if (!streaming) return this.post(path, body);
     return this.sendStreamingAgentMessage(path, body, streaming);
   }
@@ -1796,6 +1812,16 @@ export class DesktopClient {
 
   verifyAuditIntegrity(): Promise<ApiResult<AuditIntegrityView>> {
     return this.get("/api/desktop/audit/integrity");
+  }
+
+  /** Audit retention policy, legal holds and what the next retention run would remove. */
+  getAuditRetention(): Promise<ApiResult<RetentionViewData>> {
+    return this.get("/api/desktop/audit/retention");
+  }
+
+  /** policy (owners) | hold (owners and admins) | release (owners) — same rules as the cockpit. */
+  auditRetentionAction(body: Record<string, unknown>): Promise<ApiResult<unknown>> {
+    return this.post("/api/desktop/audit/retention", body);
   }
 
   sealAudit(): Promise<ApiResult<{ sealed: { sequence: number; eventCount: number; sealHash: string; toCreatedAt: string } | null }>> {
@@ -2701,9 +2727,9 @@ export class DesktopClient {
     return this.post("/api/desktop/applications", input);
   }
 
-  // ── Onboarding checklist (paired session; never dashboard cookie auth) ──
-  onboardingChecklist(): Promise<ApiResult<{ generatedAt: string; checklist: { items: Array<{ key: string; title: string; description: string; done: boolean; cta: { label: string; href: string }; blockedByPredecessor: boolean }>; completed: number; total: number; percent: number; allDone: boolean } }>> {
-    return this.get("/api/desktop/onboarding-checklist");
+  /** The setup guide's four steps for this workspace, with the same done states and summaries as the cockpit's /control/setup. */
+  setupProgress(): Promise<ApiResult<{ steps: Array<{ id: "connect" | "environments" | "deploy" | "team"; done: boolean; summary: string | null }>; done: number; total: number }>> {
+    return this.get("/api/desktop/setup");
   }
 
   /** Records once that this person finished the sample first deploy (an audit note; nothing is deployed). */
@@ -2899,6 +2925,24 @@ export interface ServiceDeploymentTarget { id: string; repositoryFullName: strin
 export type SbomChange =
   | { status: "ready"; runningDigest: string; added: number; removed: number; changed: number; unchanged: number; detail: { added: Array<{ name: string; version: string; ecosystem: string | null }>; removed: Array<{ name: string; version: string; ecosystem: string | null }>; changed: Array<{ name: string; ecosystem: string | null; from: string; to: string }> } }
   | { status: "first_release" | "not_reported" | "unavailable" };
+
+/** Mirrors lib/pipelineRuns/pipelineSpeed.ts and pipelineSpeedReader.ts (server). Minutes, one decimal. */
+export interface PipelineSpeedStat { median: number; p90: number; count: number }
+export interface PipelineSpeedReport {
+  repository: string;
+  generatedAt: string;
+  truncated: boolean;
+  approvalWait: PipelineSpeedStat | null;
+  cancelledByV19: number;
+  summary: {
+    windowDays: number; runsSeen: number; runsMeasured: number;
+    toResult: PipelineSpeedStat | null; waitingToStart: PipelineSpeedStat | null; running: PipelineSpeedStat | null; waitingShare: number | null;
+    superseded: { runs: number; runnerMinutes: number }; repeatBuilds: { runs: number; runnerMinutes: number }; recoverableRunnerMinutesPerDay: number;
+    workflows: Array<{ workflowName: string; runs: number; toResultMedian: number; waitingMedian: number; runningMedian: number }>;
+    cancelCandidates: Array<{ runId: number; runNumber: number | null; workflowName: string; branch: string | null; status: string; replacedByRunId: number; url: string | null }>;
+  };
+}
+export interface PipelineSpeedData { repositories: string[]; repository: string | null; report: PipelineSpeedReport | null }
 
 /** Mirrors lib/pipelineRuns/runGraph.ts (server). Rendered as-is; the server lays out the map. */
 export type PipelineNodeStatus = "pending" | "queued" | "running" | "waiting" | "success" | "failed" | "cancelled" | "skipped";

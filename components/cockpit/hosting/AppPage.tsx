@@ -4,6 +4,7 @@
  * one-click rollback, pull-request previews, live app output, domains with DNS and HTTPS status, variables and
  * secrets, server and app metrics, and settings. Refreshes every 5 seconds while something is in progress.
  */
+import { AutoBuildFields, autoBuildPayload, buildSummary } from "@/components/cockpit/hosting/BuildFields";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -11,7 +12,7 @@ import { durationLabel } from "@/lib/hosting/hostingDisplay";
 import { LogViewer } from "./LogViewer";
 import { api, DNS_STATE, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import type { OverviewServer } from "./HostingOverview";
-import { AppVariablesPanel, AutomationPanel, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
+import { AlertsPanel, LogDrainPanel, RoutingPanel, AppVariablesPanel, AutomationPanel, FiringAlerts, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
 
 interface Rollout {
   id: string; kind: string; environmentId: string | null; slot: string; status: string; reason: string | null; commitSha: string; branch: string | null; buildMode: string; builtImageId: string | null; image: string;
@@ -22,7 +23,7 @@ interface Domain { domain: string; kind: "default" | "custom"; dns: string; http
 interface Env { targetId: string; environmentId: string; environmentName: string; environmentSlug: string; tier: string; slot: string; server: { id: string; name: string; health: string; publicIp: string | null } | null; url: string | null; domains: Domain[]; current: Rollout | null; latest: Rollout | null; variables: Array<{ key: string; value: string }> }
 interface Point { at: string; cpuPercent: number; memoryPercent: number; diskPercent: number }
 interface Metrics { serverId: string; serverName: string; points: Point[]; latest: { cpuPercent: number; memoryUsedMb: number; memoryTotalMb: number; diskUsedMb: number; diskTotalMb: number } | null; apps: Array<{ slot: string; points: Array<{ at: string; cpuPercent: number | null; memoryMb: number | null }> }> }
-interface App { id: string; name: string; slug: string; repositoryFullName: string; buildMode: string; dockerfilePath: string; imageRepository: string; port: number; healthPath: string; previewsEnabled: boolean; previewServerId: string | null; secretNames: string[]; createdAt: string }
+interface App { id: string; name: string; slug: string; repositoryFullName: string; buildMode: string; dockerfilePath: string; imageRepository: string; rootDirectory: string; installCommand: string | null; buildCommand: string | null; startCommand: string | null; port: number; healthPath: string; previewsEnabled: boolean; previewServerId: string | null; secretNames: string[]; createdAt: string }
 interface Detail { app: App; environments: Env[]; releases: Rollout[]; previews: Rollout[]; metrics: Metrics[]; availableSecrets: string[]; allEnvironments: Array<{ id: string; name: string; slug: string; tier: string }>; canEdit: boolean }
 
 const TABS = [["deployments", "Deployments"], ["observability", "Observability"], ["previews", "Previews"], ["logs", "Logs"], ["domains", "Domains"], ["environment", "Environment"], ["scaling", "Scaling"], ["jobs", "Jobs"], ["metrics", "Server"], ["settings", "Settings"]] as const;
@@ -31,7 +32,7 @@ const IN_PROGRESS = new Set(["pending", "building", "pulling", "starting"]);
 
 type DeployDraft = { environmentId: string; ref: string; promotedFromExecutionId?: string; fromLabel?: string; changeTicket: string; stabilityReason: string };
 
-export function AppPage({ appId, initialTab, initialDeployRef, notice }: { appId: string; initialTab: string; initialDeployRef: string; notice: string }) {
+export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRollout = null }: { appId: string; initialTab: string; initialDeployRef: string; notice: string; initialRollout?: string | null }) {
   const router = useRouter();
   const [data, setData] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +40,14 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice }: { appId
   const [message, setMessage] = useState<{ text: string; tone: "ok" | "warn" } | null>(notice ? { text: notice, tone: "warn" } : null);
   const [busy, setBusy] = useState(false);
   const [deploy, setDeploy] = useState<DeployDraft | null>(null);
-  const [selectedRollout, setSelectedRollout] = useState<string | null>(null);
+  const [selectedRollout, setSelected] = useState<string | null>(initialRollout);
+  // The selected deployment is part of the address, so a link (from an alert, a chat, the audit log) opens it.
+  const setSelectedRollout = useCallback((id: string | null) => {
+    setSelected(id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("rollout", id); else url.searchParams.delete("rollout");
+    window.history.replaceState(null, "", url.toString());
+  }, []);
   const [servers, setServers] = useState<OverviewServer[]>([]);
   const [ops, setOps] = useState<Ops | null>(null);
   const [range, setRange] = useState<Range>("24h");
@@ -144,7 +152,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice }: { appId
       <header className="mt-2 flex flex-wrap items-end gap-3">
         <div className="min-w-0">
           <h1>{app.name}</h1>
-          <p className="hosting-mono mt-1 text-xs text-zinc-400">{app.repositoryFullName} · {app.buildMode === "dockerfile" ? `built from ${app.dockerfilePath}` : app.imageRepository} · port {app.port}</p>
+          <p className="hosting-mono mt-1 text-xs text-zinc-400">{app.repositoryFullName} · {buildSummary(app)} · port {app.port}</p>
         </div>
         <div className="ml-auto flex flex-wrap gap-2">
           {envOrder[0]?.url && <a className="hosting-btn" href={envOrder.find((e) => e.current)?.url ?? envOrder[0].url} target="_blank" rel="noreferrer">Visit ↗</a>}
@@ -155,6 +163,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice }: { appId
       {message && <p role="status" className={`mt-4 rounded-lg border p-3 text-sm ${message.tone === "ok" ? "border-emerald-400/30 bg-emerald-400/5 text-emerald-100" : "border-amber-400/30 bg-amber-400/5 text-amber-100"}`}>{message.text}</p>}
 
       <OpsStrip ops={strip} />
+      <FiringAlerts ops={ops} onOpen={() => selectTab("observability")} />
 
       <ol className="hosting-pipeline mt-6" aria-label="Environments">
         {envOrder.length === 0 && <li className="hosting-card p-4 text-sm text-zinc-400">This app doesn&apos;t run in any environment yet. Add one under Settings.</li>}
@@ -199,7 +208,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice }: { appId
         {tab === "domains" && <Domains data={data} busy={busy} save={settings} />}
         {tab === "environment" && <Environment key={data.app.secretNames.join()} data={data} busy={busy} save={settings} extra={<AppVariablesPanel ops={ops} act={opsAction} busy={busy} environments={data.environments} />} />}
         {tab === "metrics" && <MetricsTab data={data} />}
-        {tab === "settings" && <Settings key={JSON.stringify(data.app)} data={data} servers={servers} busy={busy} save={settings} automation={<AutomationPanel ops={ops} act={opsAction} busy={busy} />} onDeleted={() => router.push("/control/hosting")} />}
+        {tab === "settings" && <Settings key={JSON.stringify(data.app)} data={data} servers={servers} busy={busy} save={settings} automation={<><RoutingPanel ops={ops} act={opsAction} busy={busy} /><AlertsPanel ops={ops} act={opsAction} busy={busy} /><LogDrainPanel ops={ops} act={opsAction} busy={busy} /><AutomationPanel ops={ops} act={opsAction} busy={busy} /></>} onDeleted={() => router.push("/control/hosting")} />}
       </div>
 
       {deploy && (
@@ -282,7 +291,7 @@ function Previews({ data, selected, onSelect }: { data: Detail; selected: string
           </li>
         ))}
       </ul>
-      <div className="min-w-0">{shown && <LogViewer key={shown} rolloutId={shown} title="Preview build and output" />}</div>
+      <div className="min-w-0">{shown && <LogViewer key={shown} rolloutId={shown} title="Preview build and output" linkTab="previews" />}</div>
     </div>
   );
 }
@@ -351,7 +360,7 @@ function Domains({ data, busy, save }: { data: Detail; busy: boolean; save: Save
 
 function appPayload(app: App, patch: Partial<App> = {}) {
   const a = { ...app, ...patch };
-  return { action: "update_app", appId: app.id, name: a.name, slug: a.slug, repositoryFullName: a.repositoryFullName, buildMode: a.buildMode, dockerfilePath: a.dockerfilePath, imageRepository: a.imageRepository, port: a.port, healthPath: a.healthPath, previewsEnabled: a.previewsEnabled, previewServerId: a.previewServerId ?? undefined, secretNames: a.secretNames };
+  return { action: "update_app", appId: app.id, name: a.name, slug: a.slug, repositoryFullName: a.repositoryFullName, buildMode: a.buildMode, dockerfilePath: a.dockerfilePath, imageRepository: a.imageRepository, rootDirectory: a.rootDirectory, installCommand: a.installCommand, buildCommand: a.buildCommand, startCommand: a.startCommand, port: a.port, healthPath: a.healthPath, previewsEnabled: a.previewsEnabled, previewServerId: a.previewServerId ?? undefined, secretNames: a.secretNames };
 }
 
 function Environment({ data, busy, save, extra }: { data: Detail; busy: boolean; save: Save; extra?: ReactNode }) {
@@ -434,10 +443,12 @@ function Settings({ data, servers, busy, save, automation, onDeleted }: { data: 
   return (
     <div className="space-y-4">
       <Section title="Build and run" note="Changes apply from the next deploy. The repository and short name stay fixed.">
-        <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(appPayload(data.app, { ...form, port: Number(form.port) }), "Settings saved. They apply from the next deploy."); }}>
+        <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(appPayload(data.app, { ...form, ...autoBuildPayload({ rootDirectory: form.rootDirectory, installCommand: form.installCommand ?? "", buildCommand: form.buildCommand ?? "", startCommand: form.startCommand ?? "" }), port: Number(form.port) }), "Settings saved. They apply from the next deploy."); }}>
           <label className="hosting-field">Name<input className="hosting-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
-          <label className="hosting-field">Build<select className="hosting-input" value={form.buildMode} onChange={(e) => setForm({ ...form, buildMode: e.target.value })}><option value="dockerfile">Build from Dockerfile on the server</option><option value="image">Run an image CI built</option></select></label>
-          {form.buildMode === "dockerfile"
+          <label className="hosting-field">Build<select className="hosting-input" value={form.buildMode} onChange={(e) => setForm({ ...form, buildMode: e.target.value })}><option value="auto">Automatic (detect the framework)</option><option value="dockerfile">Build from Dockerfile on the server</option><option value="image">Run an image CI built</option></select></label>
+          {form.buildMode === "auto"
+            ? <div className="sm:col-span-2"><AutoBuildFields value={{ rootDirectory: form.rootDirectory, installCommand: form.installCommand ?? "", buildCommand: form.buildCommand ?? "", startCommand: form.startCommand ?? "" }} onChange={(v) => setForm({ ...form, ...v })} /></div>
+            : form.buildMode === "dockerfile"
             ? <label className="hosting-field">Dockerfile path<input className="hosting-input hosting-mono" value={form.dockerfilePath} onChange={(e) => setForm({ ...form, dockerfilePath: e.target.value })} /></label>
             : <label className="hosting-field">Image repository<input className="hosting-input hosting-mono" value={form.imageRepository} onChange={(e) => setForm({ ...form, imageRepository: e.target.value })} placeholder="ghcr.io/acme/web" /></label>}
           <label className="hosting-field">Port<input className="hosting-input" inputMode="numeric" value={String(form.port)} onChange={(e) => setForm({ ...form, port: Number(e.target.value) || 0 })} /></label>

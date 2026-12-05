@@ -1,3 +1,4 @@
+import type { AgentImage } from "@/lib/ai/agentImages";
 import {readInstallationAIMode} from "@/lib/ai/customerHostedConfig";
 import { SMALL_SONNET_55_MODEL, SMALL_SONNET_55_OUTPUT_TOKENS } from "@/lib/billing/smallSonnet55Request";
 import { effectiveGatewayModel, gatewayModelOutputBoundVerified } from "@/lib/ai/effectiveGatewayModel";
@@ -38,7 +39,8 @@ export type GovernedAiCallError =
   | "workspace_ai_credit_meter_unavailable"
   | "workspace_ai_credit_pool_exhausted"
   | "workspace_ai_credit_budget_exceeded"
-  | "workspace_ai_invoice_overdue";
+  | "workspace_ai_invoice_overdue"
+  | "workspace_ai_images_unsupported";
 
 export type GovernedAiCallResult =
   | {
@@ -48,10 +50,17 @@ export type GovernedAiCallResult =
      * Callers must not derive a customer price from it: gateway settlement and
      * workspace credit policy are authoritative for that separately.
      */
-    extract: <T>(text: string, schemaHint: string, correlationId: string) => Promise<{
+    /** images: the current request's validated images; only the hosted AI Gateway lane sends them. */
+    extract: <T>(text: string, schemaHint: string, correlationId: string, images?: readonly AgentImage[]) => Promise<{
       data: T;
       usage?: AITextResponse["usage"];
     }>;
+    /**
+     * One web search on its own credit hold, through the same live policy checks as extract.
+     * Absent on lanes without hosted search (the starter model and customer-hosted models).
+     * Returns the raw search tool output, or throws GovernedAiCallRefusal.
+     */
+    search?: (query: string, correlationId: string) => Promise<unknown>;
   }
   | { ok: false; error: GovernedAiCallError };
 
@@ -109,7 +118,7 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
   if (!initial.ok) return initial;
   return {
     ok: true,
-    extract: async <T>(rawText: string, schemaHint: string, correlationId: string) => {
+    extract: async <T>(rawText: string, schemaHint: string, correlationId: string, images?: readonly AgentImage[]) => {
       streaming?.abortSignal.throwIfAborted();
       // A7.16 context minimization: credentials never reach a model through the governed path.
       const text = redactSecrets(rawText).text;
@@ -131,7 +140,7 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
       await streaming?.beforeAdmission?.();
       streaming?.abortSignal.throwIfAborted();
       const admission = await ((model === SMALL_SONNET_MODEL || model === SMALL_SONNET_55_MODEL)
-        ? admitGovernedExtract(scope, { model, text, schemaHint }, streaming?.abortSignal)
+        ? admitGovernedExtract(scope, { model, text, schemaHint, ...(images?.length ? { images } : {}) }, streaming?.abortSignal)
         : admitGovernedExtract(scope)).catch((error: unknown) => {
         if (error instanceof Error && error.name === "AbortError") throw error;
         if (error instanceof AICreditAdmissionRefusal) {
@@ -155,11 +164,44 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
         maxTokens: model === SMALL_SONNET_55_MODEL ? SMALL_SONNET_55_OUTPUT_TOKENS : AI_REQUEST_MAX_OUTPUT_TOKENS,
         only: current.only,
         ...(byok ? { byok } : {}),
+        ...(images?.length ? { images } : {}),
       };
       const result = streaming
         ? await current.manager.extractStructuredDataStreamingWithAdmission<T>(text, schemaHint, { ...options, abortSignal: streaming.abortSignal }, admission, streaming.onDraft)
         : await current.manager.extractStructuredDataWithAdmission<T>(text, schemaHint, options, admission);
       return { data: result.data, usage: result.usage };
+    },
+    search: async (rawQuery: string, correlationId: string) => {
+      streaming?.abortSignal.throwIfAborted();
+      // Only public search terms leave V19; anything that looks like a secret is masked first.
+      const query = redactSecrets(rawQuery).text;
+      const current = await currentDispatch(organizationId, preferredProvider, preferredModel);
+      if (!current.ok) throw new GovernedAiCallRefusal(current.error);
+      const byok = await readWorkspaceByokCredentials(organizationId).catch(() => {
+        throw new GovernedAiCallRefusal("workspace_ai_policy_unavailable");
+      });
+      await streaming?.beforeAdmission?.();
+      streaming?.abortSignal.throwIfAborted();
+      const admission = await admitGovernedExtract({ organizationId, userId, correlationId }).catch((error: unknown) => {
+        if (error instanceof Error && error.name === "AbortError") throw error;
+        if (error instanceof AICreditAdmissionRefusal) {
+          throw new GovernedAiCallRefusal(error.reason === "ai_workspace_budget_exceeded" ? "workspace_ai_credit_budget_exceeded" : error.reason === "ai_credit_invoice_overdue" ? "workspace_ai_invoice_overdue" : "workspace_ai_credit_pool_exhausted");
+        }
+        throw new AgentStreamInterrupted();
+      });
+      await streaming?.beforeAdmission?.();
+      streaming?.abortSignal.throwIfAborted();
+      return current.manager.searchWebWithAdmission(query, {
+        organizationId,
+        allowedProviders: current.policy.allowedProviders,
+        modelSelections: current.policy.modelSelections,
+        fallbackOrder: current.policy.fallbackOrder,
+        model: current.effectiveModel,
+        correlationId,
+        only: current.only,
+        ...(byok ? { byok } : {}),
+        ...(streaming ? { abortSignal: streaming.abortSignal } : {}),
+      }, admission);
     },
   };
 }
@@ -178,7 +220,9 @@ async function resolveStarterLane(organizationId: string, userId: string): Promi
   if (!initial.ok) return initial;
   return {
     ok: true,
-    extract: async <T>(rawText: string, schemaHint: string, correlationId: string) => {
+    extract: async <T>(rawText: string, schemaHint: string, correlationId: string, images?: readonly AgentImage[]) => {
+      // The fixed open-weights starter model takes text only; never drop images silently.
+      if (images?.length) throw new GovernedAiCallRefusal("workspace_ai_images_unsupported");
       const text = redactSecrets(rawText).text;
       const current = await currentDispatch(organizationId, undefined, undefined);
       if (!current.ok) throw new GovernedAiCallRefusal(current.error);

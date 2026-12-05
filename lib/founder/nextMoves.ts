@@ -9,6 +9,7 @@ import type { ChannelQuality } from "./channelQuality";
 import type { FunnelReport } from "./funnelStages";
 import type { TrendSeries } from "./trends";
 import type { RevenueMovement } from "./revenueMovement";
+import type { ProductUsage } from "./productUsage";
 
 export type MoveArea = "activation" | "revenue" | "retention" | "growth" | "product" | "reliability";
 export interface Move {
@@ -35,6 +36,8 @@ export interface MovesInput {
   remindersOn: boolean;
   /** Revenue movement from Money by month; optional for older callers. */
   movement?: RevenueMovement | null;
+  /** Deployments and V19 Hosting across workspaces; optional for older callers. */
+  usage?: ProductUsage | null;
 }
 export interface Moves { you: Move[]; v19: Move[] }
 
@@ -96,7 +99,7 @@ export function nextMoves(i: MovesInput): Moves {
     const billing = i.atRisk.filter((a) => a.reason === "Payment past due" || a.reason === "Cancels at the end of the period").length;
     if (billing > 0) v19.push({ id: "billing-notices", who: "v19", priority: 1, area: "retention", title: `Emailing ${plural(billing, "workspace")} about a payment or cancellation`, detail: "Failed-payment and scheduled-cancellation notices go out automatically every day, each recorded in the audit log.", href: "/founder/automation", hrefLabel: "Done automatically" });
     const idle = i.atRisk.length - billing;
-    if (idle > 0) you.push({ id: "idle-paying", who: "you", priority: 1, area: "retention", title: `${plural(idle, "paying workspace")} with no activity in 14 days`, detail: "They pay but stopped using V19, the strongest early sign of a cancellation. Reach out before the next invoice.", href: "/founder/workspaces?filter=at_risk", hrefLabel: "See at-risk accounts" });
+    if (idle > 0) you.push({ id: "idle-paying", who: "you", priority: 1, area: "retention", title: `${plural(idle, "paying workspace")} with no activity in 14 days`, detail: "They pay but stopped using V19, the strongest early sign of a cancellation. Reach out before the next invoice.", href: "/founder/workspaces?filter=gone_quiet&sort=paid", hrefLabel: "See quiet paying accounts" });
   }
   if (i.aiMarginPct !== null && i.aiMarginPct < 0) you.push({ id: "ai-margin", who: "you", priority: 1, area: "revenue", title: `AI is sold below cost (${i.aiMarginPct}% margin)`, detail: "Each AI call loses money at current prices. Review the model mix or the credit price before usage grows.", href: "/founder/money", hrefLabel: "Money by month" });
   if (i.openIncidents > 0) v19.push({ id: "incidents", who: "v19", priority: 1, area: "reliability", title: `Handling ${plural(i.openIncidents, "open status incident")}`, detail: "The hourly status check opened it and will post updates and resolve it once checks pass again.", href: "/status", hrefLabel: "Status page" });
@@ -109,6 +112,14 @@ export function nextMoves(i: MovesInput): Moves {
   const mv = i.movement;
   if (mv?.concentration && mv.concentration.workspaces >= 2 && mv.concentration.top1 >= 0.4) you.push({ id: "concentration", who: "you", priority: 2, area: "revenue", title: `${Math.round(mv.concentration.top1 * 100)}% of revenue comes from one customer`, detail: "Losing that account would undo most of the year. Keep it close, and put this week's sales effort into the next five customers.", href: "/founder/money", hrefLabel: "Where the money comes from" });
   if (mv?.yearOverYearKept != null && mv.yearOverYearKept < 0.8) you.push({ id: "retention", who: "you", priority: 1, area: "retention", title: `Customers from a year ago now pay ${Math.round(mv.yearOverYearKept * 100)}% of what they did`, detail: "Revenue from existing customers is shrinking, so new sales only refill the bucket. Find out which accounts paid less and why.", href: "/founder/money", hrefLabel: "Where the change came from" });
+  const u = i.usage;
+  if (u) {
+    const finished = u.last30.succeeded + u.last30.failed;
+    if (u.successRate !== null && finished >= 5 && u.successRate < 0.8) you.push({ id: "deploy-failures", who: "you", priority: 1, area: "reliability", title: `Only ${Math.round(u.successRate * 100)}% of customer deployments succeeded`, detail: `${plural(u.last30.failed, "deployment")} failed in 30 days. Open the workspaces with the most failures and find out whether V19 or their pipeline is at fault.`, href: "/founder/usage", hrefLabel: "Product usage" });
+    if (u.hosting.serversQuiet > 0) you.push({ id: "servers-quiet", who: "you", priority: 2, area: "reliability", title: `${plural(u.hosting.serversQuiet, "customer hosting server")} stopped reporting`, detail: "Active V19 Hosting servers have not checked in for over 10 minutes. The customer may be down without knowing it.", href: "/founder/usage", hrefLabel: "V19 Hosting" });
+    if (u.hosting.failed30 >= 3) you.push({ id: "rollout-failures", who: "you", priority: 2, area: "product", title: `${plural(u.hosting.failed30, "hosting rollout")} failed in 30 days`, detail: `Latest reason: ${u.hosting.recentFailures[0]?.reason ?? "none recorded"}. Repeated rollout failures make hosting feel unreliable.`, href: "/founder/usage", hrefLabel: "Latest failed rollouts" });
+    if (u.prev30.workspaces >= 5 && u.last30.workspaces <= u.prev30.workspaces * 0.7) you.push({ id: "deployers-dropping", who: "you", priority: 2, area: "retention", title: `Workspaces deploying fell from ${u.prev30.workspaces} to ${u.last30.workspaces}`, detail: "Fewer customers ran a deployment this month than last. Those who stopped are the next cancellations; reach out before they do.", href: "/founder/usage", hrefLabel: "Product usage" });
+  }
   you.push(...channelAdvice(i.channels));
   const order = (a: Move, b: Move) => a.priority - b.priority;
   return { you: you.sort(order).slice(0, 8), v19: v19.sort(order).slice(0, 6) };

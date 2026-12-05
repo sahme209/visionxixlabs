@@ -297,3 +297,21 @@ describe("isProdEnvironmentTarget", () => {
     expect(await isProdEnvironmentTarget(repo, "org-1", { environmentId: "env_1" })).toBe(false);
   });
 });
+
+describe("web research tools", () => {
+  it("search_web needs a hosted model's search and validates the query first", async () => {
+    expect(await executeReadOnlyTool(toolRepo(), "org", "search_web", { query: "x" })).toEqual({ ok: false, error: "invalid_web_search_query" });
+    expect(await executeReadOnlyTool(toolRepo(), "org", "search_web", { query: "node lts" })).toEqual({ ok: false, error: "web_search_needs_hosted_model" });
+    const searchWeb = vi.fn(async () => ({ ok: true as const, result: { kind: "web_search", query: "node lts", results: [] } }));
+    expect(await executeReadOnlyTool(toolRepo(), "org", "search_web", { query: " node  lts " }, undefined, { searchWeb })).toMatchObject({ ok: true });
+    expect(searchWeb).toHaveBeenCalledWith("node lts");
+  });
+
+  it("read_web_page refuses bad URLs before fetching and passes a parsed URL", async () => {
+    const fetchPage = vi.fn(async () => ({ ok: true as const, result: { kind: "web_page" } }));
+    expect(await executeReadOnlyTool(toolRepo(), "org", "read_web_page", { url: "file:///etc/passwd" }, undefined, { fetchPage })).toEqual({ ok: false, error: "invalid_web_url" });
+    expect(fetchPage).not.toHaveBeenCalled();
+    await executeReadOnlyTool(toolRepo(), "org", "read_web_page", { url: "https://example.com/a#b" }, undefined, { fetchPage });
+    expect(String((fetchPage.mock.calls[0] as unknown as [URL])[0])).toBe("https://example.com/a");
+  });
+});

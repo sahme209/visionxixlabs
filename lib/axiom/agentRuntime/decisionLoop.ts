@@ -14,6 +14,7 @@
  * (the same audited write path an approval uses) and the loop continues.
  */
 
+import type { AgentImage } from "@/lib/ai/agentImages";
 import "server-only";
 import {CONVERSATION_PROMPT_LIMITS,boundedConversationPrompt,currentConversationRequestWithinBudget,CurrentToolEvidenceLimitError} from "./conversationPromptBudget";
 import type { AgentMessageExecutionStream, AgentToolActivity } from "@/lib/desktop/agentMessageStreamProtocol";
@@ -22,7 +23,9 @@ import { resolveAgentProfile, profileToolNames, type AgentProfileId } from "./ag
 import { isBoundedAwsObservation } from "./cloudObservationPolicy";
 import { classifyDevSandboxWrite, DEV_SANDBOX_REFUSAL_TEXT } from "./devSandbox";
 
-import { findTool, toolCatalogPrompt, classifyRisk, type ToolRiskLevel } from "./tools";
+import { findTool, toolCatalogPrompt, classifyRisk, WEB_RESEARCH_TOOL_NAMES, type ToolRiskLevel } from "./tools";
+import { normalizeWebSearchOutput } from "@/lib/ai/webResearch";
+import type { WebResearchContext } from "./toolExecution";
 import { resolveGovernedAiCall, type GovernedAiCallError } from "./governedAiCall";
 import { GovernedAiCallRefusal } from "./governedAiCallRefusal";
 import { AgentStreamInterrupted } from "@/lib/ai/streamedDecisionMessage";
@@ -159,6 +162,12 @@ function systemFraming(allowedTools: readonly string[]): string {
     : "If relevant source cannot be located with the available tools, explain the missing evidence rather than guessing a path or requesting an unavailable tool.";
   return `You are the V19 Agent, a capable general-purpose AI assistant inside V19, the change-governance platform. Work like a senior engineer and a helpful assistant: answer any question the user asks directly and completely (programming, architecture, debugging, explanations, writing, research, general knowledge), write and explain code, and help plan work. You are not limited to deployment topics; never refuse a reasonable question because it is outside operations. Use tools when they give you real evidence or let you do the requested work; answer from your own knowledge when no tool is needed, and say so when something depends on facts you could not check.
 
+How to talk: write like a thoughtful colleague in a chat, the way Claude or ChatGPT answers. Lead with the answer, use plain friendly sentences, and add short lists, headings or code blocks only when they help. No boilerplate, no lectures and no repeating the question back. Always give the person what they asked for; never refuse a reasonable request or make them jump through extra steps.
+
+Research: when the answer depends on facts that change (news, releases, versions, prices, vulnerabilities, regulations, people, companies, anything after your training) or you are not sure, call search_web first, open the most relevant pages with read_web_page when the excerpts are not enough, and then answer from what you found. Do not stop at one result when sources disagree; check another. End a researched answer with a "Sources" list of the pages you actually used as markdown links. If search is unavailable, say so in one line and answer from your own knowledge, noting it may be out of date.
+
+Governance check: V19 is a change-governance product, so when a request or your answer touches security, secrets or credentials, production, data handling, compliance, access, or a risky change, still answer fully, then add a short section at the end titled "Governance check" with one line per point, each starting with 🟢 (fine), 🟡 (worth a look) or 🔴 (real risk) and saying why in plain words, plus the safer option when there is one. Keep it brief and helpful, never scolding, and never withhold the answer because of it. Skip the section for questions with no governance angle.
+
 The workspace motto is "build freely in dev, ship governed": development work on your own v19/* branches can happen right away in Build mode, while anything that reaches staging, production, environments, deployment targets or CI/CD files goes through V19's approvals.
 
 Hard rules you must always follow:
@@ -247,13 +256,15 @@ export async function runDecisionLoop(input: {
   maxDecisionSteps?: number;
   agentProfile?: AgentProfileId;
   initialToolCall?: InitialReadOnlyToolCall;
-  executeReadOnlyTool: (toolName: string, args: Record<string, unknown>) => Promise<{ ok: true; result: unknown } | { ok: false; error: string }>;
+  executeReadOnlyTool: (toolName: string, args: Record<string, unknown>, research?: WebResearchContext) => Promise<{ ok: true; result: unknown } | { ok: false; error: string }>;
   isProdEnvironmentTarget: (toolName: string, args: Record<string, unknown>) => Promise<boolean>;
   /**
    * Build mode only: runs one development write on an Agent v19/* branch and
    * returns the real result. Absent means every write stays a proposal.
    */
   executeDevWrite?: (toolName: string, args: Record<string, unknown>) => Promise<{ ok: true; result: unknown } | { ok: false; error: string }>;
+  /** Validated images attached to the current request (parseAgentImages). */
+  images?: readonly AgentImage[];
 }): Promise<DecisionLoopOutcome> {
   if (!currentConversationRequestWithinBudget(input.transcript)) {
     return { kind: "error", error: "decision_malformed", detail: "The current request exceeds the supported context size. Shorten it before sending." };
@@ -272,9 +283,10 @@ export async function runDecisionLoop(input: {
   if (!identity?.enabled) return { kind: "error", error: "workspace_agent_disabled" };
   const inspectionTools = input.inspectionToolNames;
   const profileTools = profileToolNames(profile, identity.allowedTools);
+  // Public web research is baseline (no per-workspace approval); a skill's narrower ceiling still wins.
   const scopedToolNames = inspectionTools
     ? profileTools.filter(name => inspectionTools.includes(name) && findTool(name)?.riskLevel === "low")
-    : profileTools;
+    : [...profileTools, ...WEB_RESEARCH_TOOL_NAMES.filter(name => !profileTools.includes(name))];
   const allowedTools = new Set(scopedToolNames);
 
   input.streaming?.abortSignal.throwIfAborted();
@@ -282,6 +294,28 @@ export async function runDecisionLoop(input: {
     ? await resolveGovernedAiCall(input.organizationId, input.preferredProvider, input.userId, input.preferredModel, input.streaming)
     : await resolveGovernedAiCall(input.organizationId, input.preferredProvider, input.userId, input.preferredModel);
   if (!governed.ok) return { kind: "error", error: governed.error };
+
+  // Each search is its own credit-held Gateway call; refusals become a plain tool error the
+  // model can explain, never a dead end for the whole answer.
+  let searchCount = 0;
+  const governedSearch = governed.search;
+  const research: WebResearchContext | undefined = governedSearch ? {
+    searchWeb: async (query: string) => {
+      try {
+        const output = await governedSearch(query, `${input.correlationId}:search:${++searchCount}`);
+        const normalized = normalizeWebSearchOutput(query, output);
+        return normalized ? { ok: true, result: normalized } : { ok: false, error: "web_search_failed" };
+      } catch (error) {
+        if (error instanceof GovernedAiCallRefusal) return { ok: false, error: error.code };
+        if (error instanceof Error && error.name === "AbortError") throw error;
+        input.streaming?.abortSignal.throwIfAborted();
+        return { ok: false, error: "web_search_failed" };
+      }
+    },
+  } : undefined;
+  // Only pass research when search exists, so offline lanes keep the plain two-argument call.
+  const runReadOnlyTool = (toolName: string, args: Record<string, unknown>) =>
+    research ? input.executeReadOnlyTool(toolName, args, research) : input.executeReadOnlyTool(toolName, args);
 
   const effort = resolveAgentEffortProfile(input.operationMode);
   // A separately admitted repair is still a model attempt. It shares the
@@ -317,7 +351,7 @@ export async function runDecisionLoop(input: {
       const current = await readWorkspaceAgentIdentity(input.organizationId);
       input.streaming?.abortSignal.throwIfAborted();
       if (!current?.enabled) return { kind: "error", error: "workspace_agent_disabled" };
-      const revoked = (toolName ? [toolName] : scopedToolNames).find(name => !current.allowedTools.includes(name));
+      const revoked = (toolName ? [toolName] : scopedToolNames).find(name => !WEB_RESEARCH_TOOL_NAMES.includes(name) && !current.allowedTools.includes(name));
       if (revoked) {
         return { kind: "error", error: "agent_tool_not_allowed", detail: `Tool is no longer approved for this agent identity: ${revoked}` };
       }
@@ -334,7 +368,9 @@ export async function runDecisionLoop(input: {
     // accounted JSON repair; the initial prompt is only an authority ceiling.
     const identityError = await recheckToolAuthority();
     if (identityError) throw new AgentIdentityCallRefusal(identityError);
-    return governed.extract<T>(text, schemaHint, correlationId);
+    // The current request's images go with every model call in this turn,
+    // because each step re-sends the whole prompt.
+    return governed.extract<T>(text, schemaHint, correlationId, input.images?.length ? input.images : undefined);
   };
 
   let activityStep = 0;
@@ -383,7 +419,7 @@ export async function runDecisionLoop(input: {
       if (authorityError) return withUsage(authorityError);
       input.streaming?.abortSignal.throwIfAborted();
       const activity = startActivity(tool.name);
-      const executed = await input.executeReadOnlyTool(tool.name, input.initialToolCall.args);
+      const executed = await runReadOnlyTool(tool.name, input.initialToolCall.args);
       if (RECHECK_OBSERVATION_TOOLS.has(tool.name)) {
         const afterReadAuthority = await recheckToolAuthority(tool.name);
         if (afterReadAuthority) return withUsage(afterReadAuthority);
@@ -499,7 +535,7 @@ export async function runDecisionLoop(input: {
 
     input.streaming?.abortSignal.throwIfAborted();
     const activity = startActivity(tool.name);
-    const executed = await input.executeReadOnlyTool(tool.name, args);
+    const executed = await runReadOnlyTool(tool.name, args);
     if (RECHECK_OBSERVATION_TOOLS.has(tool.name)) {
       const afterReadAuthority = await recheckToolAuthority(tool.name);
       if (afterReadAuthority) return withUsage(afterReadAuthority);

@@ -78,6 +78,10 @@ export type WebhookEventKind =
   | "access.elevation_activated"
   | "access.break_glass"
   | "access.review_completed"
+  // Audit retention and legal holds
+  | "audit.retention_purged"
+  | "audit.legal_hold_placed"
+  | "audit.legal_hold_released"
   // A test delivery an admin sends from the Webhooks page; sent once, never retried
   | "webhook.ping";
 
@@ -128,6 +132,9 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "access.elevation_activated",
   "access.break_glass",
   "access.review_completed",
+  "audit.retention_purged",
+  "audit.legal_hold_placed",
+  "audit.legal_hold_released",
   "webhook.ping",
 ];
 const ALL_KINDS: ReadonlySet<string> = new Set<WebhookEventKind>(WEBHOOK_EVENT_KINDS);

@@ -747,6 +747,36 @@ export async function recordGithubDeployment(input: { owner: string; repo: strin
   return status.ok ? { ok: true, data: { githubDeploymentId: id } } : status;
 }
 
+/** Set a commit status (shown in the pull request's checks). `targetUrl` must be https. */
+export async function setCommitStatus(input: { owner: string; repo: string; commitSha: string; state: "pending" | "success" | "failure" | "error"; context: string; description: string; targetUrl: string | null; installationToken: string; beforeWrite: () => Promise<void> }): Promise<GithubWriteResult<{ id: number | null }>> {
+  if (typeof input.beforeWrite !== "function") return { ok: false, error: "github_write_authority_unavailable" };
+  if (!/^[0-9a-f]{40}$/.test(input.commitSha)) return { ok: false, error: "invalid_commit_sha" };
+  const target = input.targetUrl && /^https:\/\/[^\s]{1,2000}$/.test(input.targetUrl) ? input.targetUrl : undefined;
+  const res = await gh<{ id?: unknown }>(`/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/statuses/${input.commitSha}`, input.installationToken, { method: "POST", beforeWrite: input.beforeWrite, body: { state: input.state, context: input.context.slice(0, 120), description: input.description.slice(0, 140), ...(target ? { target_url: target } : {}) } });
+  return res.ok ? { ok: true, data: { id: typeof res.data.id === "number" ? res.data.id : null } } : res;
+}
+
+/**
+ * Create or edit the one pull request comment that starts with `marker` (V19 keeps a single comment per app up to
+ * date instead of adding one per push). Looks through the newest 100 comments only.
+ */
+export async function upsertMarkedPullRequestComment(input: { owner: string; repo: string; pullNumber: number; marker: string; body: string; installationToken: string; beforeWrite: () => Promise<void> }): Promise<GithubWriteResult<{ commentId: number; created: boolean }>> {
+  if (typeof input.beforeWrite !== "function") return { ok: false, error: "github_write_authority_unavailable" };
+  if (!Number.isSafeInteger(input.pullNumber) || input.pullNumber < 1) return { ok: false, error: "invalid_pull_request" };
+  if (!input.body.startsWith(input.marker) || input.body.length > 60_000) return { ok: false, error: "invalid_comment" };
+  const base = `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/issues`;
+  const listed = await gh<Array<{ id?: unknown; body?: unknown; performed_via_github_app?: unknown }>>(`${base}/${input.pullNumber}/comments?per_page=100&sort=created&direction=desc`, input.installationToken);
+  if (!listed.ok) return listed;
+  const existing = Array.isArray(listed.data) ? listed.data.find((c) => typeof c.body === "string" && c.body.startsWith(input.marker) && c.performed_via_github_app && typeof c.id === "number") : undefined;
+  if (existing && typeof existing.id === "number") {
+    const edited = await gh<unknown>(`${base}/comments/${existing.id}`, input.installationToken, { method: "PATCH", beforeWrite: input.beforeWrite, body: { body: input.body } });
+    return edited.ok ? { ok: true, data: { commentId: existing.id, created: false } } : edited;
+  }
+  const created = await gh<{ id?: unknown }>(`${base}/${input.pullNumber}/comments`, input.installationToken, { method: "POST", beforeWrite: input.beforeWrite, body: { body: input.body } });
+  if (!created.ok) return created;
+  return typeof created.data.id === "number" ? { ok: true, data: { commentId: created.data.id, created: true } } : { ok: false, error: "github_comment_response_invalid" };
+}
+
 /** Re-run only the failed jobs of one exact workflow run (same commit, same inputs). */
 export async function rerunFailedJobs(input: { owner: string; repo: string; workflowRunId: string; installationToken: string; beforeWrite: () => Promise<void> }): Promise<GithubWriteResult<{ rerun: true }>> {
   if (typeof input.beforeWrite !== "function") return { ok: false, error: "github_write_authority_unavailable" };

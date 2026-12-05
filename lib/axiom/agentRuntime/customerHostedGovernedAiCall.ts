@@ -10,6 +10,7 @@ import {sendCustomerHostedCompletion} from '@/lib/ai/customerHostedTransport';
 import {record} from '@/lib/audit/secureAudit';
 import {id} from '@/lib/domain/ids';
 import {AgentStreamInterrupted} from '@/lib/ai/streamedDecisionMessage';
+import {GovernedAiCallRefusal} from './governedAiCallRefusal';
 import type {GovernedAiCallResult} from './governedAiCall';
 /** Default real composition. No dependency-injection argument is exposed to the
  * Agent or workspace; protected acceptance and all normal runtime gates apply. */
@@ -27,7 +28,9 @@ export async function resolveCustomerHostedGovernedAiCall(organizationId:string,
   // The store checks these endpoints against its own transaction clock.
   return {digest:config.digest,windowId:budget.windowId,limitTokens:budget.limitTokens,startsAt:Date.parse(budget.startsAt),expiresAt:Date.parse(budget.expiresAt)};
  });
- return {ok:true,extract:async<T>(text:string,schemaHint:string,correlationId:string)=>{
+ return {ok:true,extract:async<T>(text:string,schemaHint:string,correlationId:string,images?:readonly unknown[])=>{
+  // Customer-hosted models are text-only here; refuse rather than drop images.
+  if(images?.length)throw new GovernedAiCallRefusal("workspace_ai_images_unsupported");
   const extract=createCustomerHostedExtraction(scope,{readCurrent,store,send:sendCustomerHostedCompletion,
    // readCurrent already performs a joined accepted-membership/policy check.
    assertActor:async()=>{await readCurrent()},
