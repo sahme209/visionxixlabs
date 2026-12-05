@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- a minimal in-memory Prisma double */
 import { describe, expect, it, vi } from "vitest";
 import { createNetworkPolicyService } from "../networkPolicyService";
 
