@@ -1104,6 +1104,11 @@ html[data-theme="light"] .studio-home { --studio-home-line: rgb(var(--axiom-bord
 .studio-home-setup-link:hover { color: rgb(var(--neutral-white)); }
 .studio-home-setup-error { color: rgb(var(--neutral-zinc-200)) !important; }
 .studio-home-setup-primary:disabled { opacity: .6; }
+.studio-home-first-receipt-kicker { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: rgb(var(--neutral-zinc-500)); }
+.studio-home-first-receipt-lead { margin-top: 10px; color: rgb(var(--neutral-zinc-400)); font-size: 12px; }
+.studio-home-first-receipt-list { margin-top: 6px; display: grid; gap: 4px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.studio-home-first-receipt-list li { font-size: 12px; color: rgb(var(--neutral-zinc-300)); padding-left: 16px; position: relative; }
+.studio-home-first-receipt-list li::before { content: "✓"; position: absolute; left: 0; color: rgb(var(--neutral-zinc-500)); }
 .studio-home-actions { min-width: 0; align-self: start; border-top: 1px solid var(--studio-home-line); }
 .studio-home-actions button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; border-top: 1px solid var(--studio-home-line); padding-inline: 6px; color: rgb(var(--neutral-zinc-300)); font-size: 12px; text-align: left; }
 .studio-home-actions button:hover, .studio-home-release-row:hover { background: rgb(var(--neutral-white) / .05); }
