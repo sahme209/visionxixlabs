@@ -80,7 +80,7 @@ export function AppControlOverlay({ run, labels, openView, onFinished }: {
       <ol className="mt-3 space-y-1 text-xs text-zinc-300">
         {run.plan.steps.map((step, index) => <li key={index} className="flex gap-2"><span className="text-zinc-500">{index + 1}.</span><span>{describeAppStep(step, labels)}</span></li>)}
       </ol>
-      <p className="mt-3 text-[11px] leading-4 text-zinc-500">You can stop at any time with Stop or Esc. Approvals, sign-in, keys and billing stay with you, and deploys to staging or production still wait for an approval.</p>
+      <p className="mt-3 text-[11px] leading-4 text-zinc-500">You can stop at any time with Stop or Esc. Approvals, sign-in, keys and billing stay with you, and anything it starts for staging or production still goes through your normal approvals.</p>
       <div className="mt-3 flex justify-end gap-2">
         <button type="button" className="btn-secondary" onClick={() => finish({ outcome: "declined", done: 0, total })}>Not now</button>
         <button type="button" className="btn-primary" autoFocus onClick={() => setPhase("running")}>Let V19 do it</button>

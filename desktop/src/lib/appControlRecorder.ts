@@ -5,7 +5,14 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { APP_CONTROL_MAX_STEPS, APP_CONTROL_MAX_TEXT, APP_CONTROL_VIEWS, isBlockedAppTarget, type AppControlStep, type AppControlView } from "../../../lib/axiom/agentRuntime/appControl";
-import { APP_CONTROL_EXCLUDE_ATTR } from "./appControlRunner";
+import { APP_CONTROL_EXCLUDE_ATTR, describeAppStep, labelOf } from "./appControlRunner";
+
+/** Gives a recorded step the readable name the person saw, so the playbook reads like the task. */
+function named(step: AppControlStep, element: HTMLElement): AppControlStep {
+  const label = labelOf(element).replace(/\s+/g, " ").trim().slice(0, 60);
+  if (!label || step.action === "open_view" || step.action === "wait") return step;
+  return { ...step, note: describeAppStep(step, new Map([[step.target, label]])).slice(0, 160) };
+}
 
 function recordableControl(target: EventTarget | null): HTMLElement | null {
   const element = target instanceof Element ? target.closest<HTMLElement>("[data-help-id]") : null;
@@ -33,16 +40,16 @@ export function attachAppRecorder(onStep: (step: AppControlStep) => void, root: 
   const onClick = (event: Event) => {
     const element = recordableControl(event.target);
     if (!element || isTextField(element) || element instanceof HTMLSelectElement) return;
-    onStep({ action: "click", target: element.dataset.helpId! });
+    onStep(named({ action: "click", target: element.dataset.helpId! }, element));
   };
   const onChange = (event: Event) => {
     const element = recordableControl(event.target);
     if (!element) return;
     if (element instanceof HTMLSelectElement) {
       const option = element.selectedOptions[0];
-      if (option) onStep({ action: "select", target: element.dataset.helpId!, value: (option.textContent ?? option.value).trim() || option.value });
+      if (option) onStep(named({ action: "select", target: element.dataset.helpId!, value: (option.textContent ?? option.value).trim() || option.value }, element));
     } else if (isTextField(element)) {
-      onStep({ action: "type", target: element.dataset.helpId!, text: element.value.slice(0, APP_CONTROL_MAX_TEXT) });
+      onStep(named({ action: "type", target: element.dataset.helpId!, text: element.value.slice(0, APP_CONTROL_MAX_TEXT) }, element));
     }
   };
   root.addEventListener("click", onClick, true);
