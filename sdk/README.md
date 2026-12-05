@@ -188,6 +188,18 @@ change is audited (`deployment.annotated`) with the tags and the note's kind, no
 `annotateDeployment()` / `getDeploymentAnnotations()` / `findDeploymentsByTag()` (Python
 `annotate_deployment`, Go `AnnotateDeployment`, Swift `annotateDeployment`).
 
+## AI usage export (FinOps)
+
+Pull AI usage into your cost tools with a key holding `usage:read`. `view=records` returns 50 calls per
+page (provider, model, input and output tokens, settled cost in cents), newest first; page with `offset`
+in steps of 50 and add `format=csv` for a spreadsheet-safe file. `view=analytics` returns the month's
+totals by day and by model (or `group=provider`). Months go back 12. Responses never include prompts,
+who made a call, provider costs or metadata.
+
+```ts
+const { data } = await client.getUsage({ view: "analytics", month: "2026-12" });
+```
+
 ## Deployment status badges: `/api/v1/badges`
 
 Show what is deployed where in a README, wiki or status page. An owner or admin key with `badge:manage`
@@ -1018,6 +1030,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `GET /api/v1/audit/retention` | `audit:read` | `getAuditRetention()` (and Python/Go/Swift equivalents) |
 | `GET /api/v1/compliance/evidence-schedules` | `audit:read` | `listEvidenceSchedules()` / `getEvidenceDelivery()` (and Python/Go equivalents; Swift `listEvidenceSchedules`) |
 | `GET/POST /api/v1/runbooks/runs` | `runbook:request` | `listRunbookRuns()` / `requestRunbookRun()` (and Python/Go/Swift equivalents); always waits for a person's approval |
+| `GET /api/v1/usage` | `usage:read` | `getUsage()` / `get_usage()` / `GetUsage(ctx)` / Swift `getUsageRecords()` |
 | `GET/PUT/DELETE /api/v1/badges` | `badge:manage` (writes need an owner or admin key) | `listBadges()` / `setBadge()` / `revokeBadge()` (and Python/Go/Swift equivalents) |
 | `GET /api/badges/{token}.svg` | none (public, token-addressed) | Embed the URL in a README |
 | `GET/PUT/DELETE /api/v1/certificates` | `cert:read` (read), `cert:manage` (write) | `listCertificates()` / `setCertificate()` / `archiveCertificate()` (and Python/Go/Swift equivalents) |
