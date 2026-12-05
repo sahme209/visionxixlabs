@@ -36,6 +36,8 @@ export interface WeeklyReportInput {
     incidentFollowUps: number;
     customerNotices: number;
   };
+  /** From the daily health snapshots; null before the first one. */
+  customers?: { payingAtRisk: number; newlyAtRisk: number } | null;
 }
 
 /**
@@ -114,6 +116,7 @@ export function composeWeeklyReport(input: WeeklyReportInput): { subject: string
     "",
     "OPERATIONS",
     `New sign-ups: ${compare(t.signups, l.signups)}`,
+    ...(input.customers ? [`Paying customers at risk: ${input.customers.payingAtRisk} (${input.customers.newlyAtRisk} slipped this week)`] : []),
     `Problems the watchdog fixed on its own: ${ops.repairs}`,
     `Repair failures reported to you: ${ops.failedRepairs}`,
     `"It's fixed" emails sent after outages: ${ops.incidentFollowUps}`,

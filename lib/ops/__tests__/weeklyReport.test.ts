@@ -66,3 +66,10 @@ describe("headline", () => {
     expect(headline(input())).toBe("V19 Support handled 10 conversation(s); 2 came to you.");
   });
 });
+
+describe("weekly report customers line", () => {
+  it("shows paying customers at risk once snapshots exist", () => {
+    expect(composeWeeklyReport(input({ customers: { payingAtRisk: 2, newlyAtRisk: 1 } })).text).toContain("Paying customers at risk: 2 (1 slipped this week)");
+    expect(composeWeeklyReport(input()).text).not.toContain("Paying customers at risk");
+  });
+});

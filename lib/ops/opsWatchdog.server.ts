@@ -17,6 +17,8 @@ import { ANOMALY_WINDOWS, OPS_METRIC_HINT, OPS_METRIC_LABEL, describeAnomaly, de
 import { composeWeeklyReport, weeklyReportDue, WEEKLY_REPORT_ACTION, type WeekNumbers } from "./weeklyReport";
 import { supportOverview, type SupportOverview } from "@/lib/founder/supportOverview";
 import { readSupportOverview } from "@/lib/founder/founderSupport";
+import { readCustomers } from "@/lib/founder/founderWorkspace";
+import { HEALTH_SNAPSHOT_ACTION, healthAlert, healthChanges, healthWatchDue, readHealthSnapshot, snapshotOf } from "@/lib/founder/healthWatch";
 import { OPS_CHECK_LABEL, OPS_WATCHDOG_LIMITS, describeRepair, planOpsRepairs, shouldAlert, wasEscalated, type OpsCheck, type OpsFacts, type OpsRepair } from "./opsWatchdog";
 
 export const OPS_RECOVERED_ACTION = "ops_watchdog_recovered";
@@ -31,6 +33,8 @@ export interface OpsWatchdogRun {
   anomalies?: Array<{ metric: OpsMetric; detail: string; alerted: boolean }>;
   /** The founder's weekly report: sent on Monday from 14:00 UTC, at most once a week. */
   weeklyReport?: "sent" | "not_due" | "no_recipient" | "failed";
+  /** Daily paying-customer health watch: how many slipped to "At risk" this run, or why it didn't run. */
+  customerHealth?: { newlyAtRisk: number; alerted: boolean } | "not_due" | "unavailable" | "failed";
 }
 
 export function opsWatchdogEnabled(): boolean {
@@ -136,9 +140,11 @@ export async function runOpsWatchdog(now = new Date()): Promise<OpsWatchdogRun> 
   }
   let anomalies: OpsWatchdogRun["anomalies"] = [];
   try { anomalies = await checkAnomalies(now); } catch { /* best-effort: never blocks repairs */ }
+  let customerHealth: OpsWatchdogRun["customerHealth"] = "failed";
+  try { customerHealth = await checkCustomerHealth(now); } catch { /* best-effort */ }
   let weeklyReport: OpsWatchdogRun["weeklyReport"] = "failed";
   try { weeklyReport = await sendWeeklyReport(now); } catch { /* best-effort: retried next hour */ }
-  return { repairs, anomalies, weeklyReport };
+  return { repairs, anomalies, customerHealth, weeklyReport };
 }
 
 /** Counts the last 15 days of each metric in rolling 24-hour windows. */
@@ -202,7 +208,7 @@ export async function sendWeeklyReport(now: Date): Promise<NonNullable<OpsWatchd
   const week = new Date(now.getTime() - 7 * 86_400_000);
   const twoWeeks = new Date(now.getTime() - 14 * 86_400_000);
   const since = { createdAt: { gte: week } };
-  const [leads, usersNow, usersBefore, current, recovered, alerts, followUps, notices] = await Promise.all([
+  const [leads, usersNow, usersBefore, current, recovered, alerts, followUps, notices, health] = await Promise.all([
     prisma.lead.findMany({ where: { source: { in: SUPPORT_SOURCES }, createdAt: { gte: twoWeeks } }, select: { id: true, name: true, email: true, source: true, createdAt: true, updatedAt: true, fullPayload: true }, take: 2_000 }),
     prisma.user.count({ where: since }),
     prisma.user.count({ where: { createdAt: { gte: twoWeeks, lt: week } } }),
@@ -211,6 +217,7 @@ export async function sendWeeklyReport(now: Date): Promise<NonNullable<OpsWatchd
     prisma.auditLog.count({ where: { action: OPS_ALERT_ACTION, ...since } }),
     prisma.auditLog.count({ where: { action: "support_incident_followup", ...since } }),
     prisma.auditLog.findMany({ where: { action: CUSTOMER_NOTICES_HEARTBEAT, ...since }, select: { metadata: true }, take: 500 }),
+    prisma.auditLog.findMany({ where: { action: HEALTH_SNAPSHOT_ACTION, ...since }, orderBy: { createdAt: "desc" }, select: { metadata: true }, take: 10 }),
   ]);
   const rows = (from: Date, to: Date) => leads.filter((r) => r.createdAt >= from && r.createdAt < to).map((r) => ({ ...r, createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString() }));
   const thisWeek = supportOverview(rows(week, new Date(now.getTime() + 1)), {});
@@ -224,8 +231,33 @@ export async function sendWeeklyReport(now: Date): Promise<NonNullable<OpsWatchd
     knowledgeGaps: thisWeek.knowledgeGaps,
     notSolvedNotes: thisWeek.notSolved.flatMap((c) => (c.ratingComment ? [c.ratingComment] : [])),
     ops: { repairs: recovered, failedRepairs: alerts, unusualActivity: (current?.unusualActivity ?? []).map((u) => u.detail), incidentFollowUps: followUps, customerNotices: sumNotices(notices) },
+    customers: healthWeek(health),
   });
   await logAudit({ action: WEEKLY_REPORT_ACTION, actor: "system", metadata: { conversations: thisWeek.conversations, passedToYou: thisWeek.passedToYou, signups: usersNow } });
   await sendSupportEmail({ to, subject: report.subject, text: report.text });
   return "sent";
+}
+
+/** Latest snapshot's at-risk count and every workspace newly at risk during the week. */
+function healthWeek(rows: Array<{ metadata: unknown }>): { payingAtRisk: number; newlyAtRisk: number } | null {
+  if (!rows.length) return null;
+  const meta = (r: { metadata: unknown }) => (r.metadata && typeof r.metadata === "object" ? (r.metadata as Record<string, unknown>) : {});
+  const latest = readHealthSnapshot(rows[0].metadata) ?? {};
+  const slipped = new Set(rows.flatMap((r) => (Array.isArray(meta(r).newlyAtRisk) ? (meta(r).newlyAtRisk as unknown[]).filter((x): x is string => typeof x === "string") : [])));
+  return { payingAtRisk: Object.values(latest).filter((b) => b === "at_risk").length, newlyAtRisk: slipped.size };
+}
+
+/** Once a day: snapshot paying customers' health and email the founder when any slipped to "At risk". */
+export async function checkCustomerHealth(now: Date): Promise<NonNullable<OpsWatchdogRun["customerHealth"]>> {
+  const last = await prisma.auditLog.findFirst({ where: { action: HEALTH_SNAPSHOT_ACTION }, orderBy: { createdAt: "desc" }, select: { createdAt: true, metadata: true } });
+  if (!healthWatchDue(last?.createdAt ?? null, now)) return "not_due";
+  const rows = await readCustomers(now);
+  if (!rows) return "unavailable";
+  const changes = healthChanges(last ? readHealthSnapshot(last.metadata) : null, rows);
+  const bands = snapshotOf(rows);
+  await logAudit({ action: HEALTH_SNAPSHOT_ACTION, actor: "system", metadata: { bands, baseline: changes.baseline, payingAtRisk: changes.payingAtRisk, newlyAtRisk: changes.newlyAtRisk.map((w) => w.organizationId), recovered: changes.recovered.map((r) => r.organizationId) } });
+  const alert = healthAlert(changes);
+  const to = process.env.SUPPORT_ESCALATION_EMAIL?.trim() || listAdminEmails()[0];
+  if (alert && to) await sendSupportEmail({ to, subject: alert.subject, text: alert.text });
+  return { newlyAtRisk: changes.newlyAtRisk.length, alerted: Boolean(alert && to) };
 }
