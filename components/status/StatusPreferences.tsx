@@ -25,8 +25,8 @@ export function StatusPreferences({ token, components, initial }: { token: strin
         <p className="text-xs text-zinc-400">Incidents that don&apos;t name a component, and general notices, always come through. Leaving every box empty means every component.</p>
       </fieldset>
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={state === "busy"} onClick={() => void post({ action: "preferences", components: picked }, "saved")} className="rounded-lg bg-zinc-100 px-4 py-2 text-sm font-medium text-zinc-950 disabled:opacity-50">Save</button>
-        <button type="button" disabled={state === "busy"} onClick={() => void post({ action: "unsubscribe" }, "left")} className="rounded-lg border border-white/15 px-4 py-2 text-sm text-zinc-200 disabled:opacity-50">Unsubscribe from everything</button>
+        <button type="button" disabled={state === "busy"} onClick={() => void post({ action: "preferences", components: picked }, "saved")} className="rounded-full bg-white px-5 py-2.5 text-sm font-medium text-zinc-950 transition hover:bg-zinc-200 disabled:opacity-50">Save choices</button>
+        <button type="button" disabled={state === "busy"} onClick={() => void post({ action: "unsubscribe" }, "left")} className="rounded-full border border-white/15 px-5 py-2.5 text-sm text-zinc-200 transition hover:border-white/30 hover:text-white disabled:opacity-50">Unsubscribe from everything</button>
       </div>
       {state === "saved" && <p role="status" className="text-sm text-zinc-200">Saved.</p>}
       {state === "error" && <p role="alert" className="text-sm text-rose-300">That didn&apos;t work. The link may be from an address that has since unsubscribed; subscribe again from the status page.</p>}

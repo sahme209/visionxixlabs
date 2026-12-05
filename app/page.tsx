@@ -14,13 +14,11 @@ import { Footer } from "@/components/Footer";
 import { HomeFaq } from "@/components/marketing/HomeFaq";
 import { HomepageMediaShowcase } from "@/components/marketing/HomepageMediaShowcase";
 import { CinematicAxiomDemo } from "@/components/marketing/CinematicAxiomDemo";
-import { ProductTour } from "@/components/marketing/ProductTour";
 import { AxiomPublicHero } from "@/components/marketing/AxiomPublicHero";
 import { PublicFeatureSection } from "@/components/marketing/PublicFeatureSection";
 import { PublicFeaturePanel } from "@/components/marketing/PublicFeaturePanel";
 import { WorksWithStrip } from "@/components/marketing/WorksWithStrip";
 import { ScrollStory } from "@/components/marketing/ScrollStory";
-import { ScreenShowcase } from "@/components/marketing/ScreenShowcase";
 import { LaunchFilmSection } from "@/components/marketing/V19Films";
 
 const phases = ["Window", "Scope", "Execution", "Validation", "Recovery"];
@@ -47,7 +45,9 @@ export default function Home() {
 
         <WorksWithStrip />
 
-        {/* The answer comes first: why V19, then the film and the product that prove it. */}
+        {/* One story, in the order a buyer asks: why it matters, how a change
+            moves, what gets recorded, try it, watch it. More screens and the
+            walkthrough videos live on /product. */}
         <section className="px-5 py-24 sm:px-8 lg:px-10" aria-labelledby="public-benefits-title">
           <div className="mx-auto max-w-[1080px]">
             <div className="public-section-intro"><p>Why V19</p><h2 id="public-benefits-title">Your tools show what they approved.<br/><span>V19 shows what nobody did.</span></h2></div>
@@ -57,8 +57,6 @@ export default function Home() {
             <p className="mt-8 text-sm leading-6 text-zinc-400"><Link href="/why" className="underline underline-offset-4 hover:text-zinc-200">Every follow-up question, answered</Link>, including what V19 does not do yet.</p>
           </div>
         </section>
-
-        <LaunchFilmSection />
 
         <ScrollStory />
 
@@ -92,18 +90,16 @@ export default function Home() {
           <Link href="/product#deployment-model" className="inline-flex min-h-11 items-center gap-2 text-sm text-zinc-300 underline underline-offset-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-4">Inspect deployment scenarios and stages <span aria-hidden="true">↗</span></Link>
         </div>
 
-        <ScreenShowcase />
-
         <section aria-labelledby="workspace-preview-title" className="mx-auto max-w-[1280px] px-5 py-16 sm:px-8 lg:px-10">
           <div className="mb-8 max-w-2xl">
-            <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">Inside the workspace</p>
+            <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">Try it yourself</p>
             <h2 id="workspace-preview-title" className="mt-3 text-3xl font-medium tracking-[-0.04em] text-zinc-100 sm:text-[40px] sm:leading-[1.1]">See the workflow in context.</h2>
-            <p className="mt-4 text-sm leading-7 text-zinc-400">Explore the product presentation below. When recorded product media is unavailable, a clearly labelled scripted tour illustrates the workflow.</p>
+            <p className="mt-4 text-sm leading-7 text-zinc-400">Pick a scenario and step through it the way you would in the app. Everything here is sample data; nothing is connected and nothing runs. <Link href="/product" className="underline underline-offset-4 hover:text-zinc-200">More screens and walkthrough videos</Link> are on the product page.</p>
           </div>
           <HomepageMediaShowcase fallback={<CinematicAxiomDemo variant="hero" />} />
         </section>
 
-        <ProductTour />
+        <LaunchFilmSection />
 
         <HomeFaq />
 

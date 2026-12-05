@@ -131,6 +131,7 @@ export const resolveRequestDesktopSession = createDesktopSessionResolverCore({
  readActiveWorkspaceRole, selfHealPersonalWorkspaceMembership, readDesktopCommercialAccess, readCustomRoleRestriction,
  // Same as the browser (lib/auth/currentContext): an unreadable policy doesn't lock people out.
  readSessionPolicyHours: async (organizationId) => (await Promise.resolve().then(() => prisma.workspaceSessionPolicy.findUnique({ where: { organizationId }, select: { maxSessionHours: true } })).catch(() => null))?.maxSessionHours ?? null,
+ checkNetworkAccess: (organizationId, userId, sourceIp) => import("@/lib/security/networkPolicyServer").then(({ networkPolicy }) => networkPolicy.check(organizationId, userId, sourceIp, "desktop")).catch(() => true),
 }, authenticateApiKey, log);
 import { createDesktopSessionResolverCore } from "./desktopSessionResolverCore";
 import { createCustomRoleRestrictionReader, type CustomRoleRepo } from "./customRoleRestrictionReader";
