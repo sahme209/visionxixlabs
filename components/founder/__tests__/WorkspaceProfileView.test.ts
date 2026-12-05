@@ -24,6 +24,11 @@ describe("WorkspaceProfileView", () => {
   it("shows plan, money, people, activity and automatic actions", () => {
     render(createElement(WorkspaceProfileView, { p: profile }));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/Workspace …abc123/);
+    const next = screen.getByRole("region", { name: "Get the failed payment fixed" });
+    expect(within(next).getByRole("link", { name: "Open in Stripe" })).toBeTruthy();
+    const timeline = screen.getByRole("region", { name: "Timeline" });
+    expect(within(timeline).getByText("Workspace created by owner@acme.test")).toBeTruthy();
+    expect(within(timeline).getByText("Deployment of acme/api failed")).toBeTruthy();
     const plan = screen.getByRole("region", { name: "Plan and money" });
     expect(within(plan).getByText(/Card payment failed · set to cancel/)).toBeTruthy();
     expect(within(plan).getByText("Overdue")).toBeTruthy();

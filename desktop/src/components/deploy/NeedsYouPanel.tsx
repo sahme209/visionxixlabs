@@ -12,7 +12,7 @@ function ago(iso: string, now: number) {
 }
 
 /**
- * The top of Deployments: each thing that put a dot on Deployments in the sidebar,
+ * The top of Deployments: each thing behind the Deployments tab count and the top-bar bell,
  * in plain words, with the one button that deals with it. Hidden when nothing needs you.
  */
 export function NeedsYouPanel({ executions, approvals, approvalTitles = [], onOpenRun, onReviewApprovals, now = Date.now() }: {
@@ -33,7 +33,6 @@ export function NeedsYouPanel({ executions, approvals, approvalTitles = [], onOp
     <section className="studio-needs-you" aria-labelledby="needs-you-heading">
       <header>
         <h2 id="needs-you-heading">Needs you <span className="studio-needs-you-count">{total}</span></h2>
-        <p>These are what the dot beside Deployments in the sidebar is for. It clears once each one is dealt with.</p>
       </header>
       <ul>
         {failed.slice(0, 3).map(run => (
