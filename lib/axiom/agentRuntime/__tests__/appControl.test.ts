@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appControlPrompt, findPlaybook, firstUnknownTarget, isBlockedAppTarget, parseAppControlPlan, parseAppRunReport, parseAppSnapshot, parsePlaybookInput } from "../appControl";
+import { appControlPrompt, findPlaybook, firstUnknownTarget, isBlockedAppTarget, parseAppControlPlan, parseAppRunReport, parseAppSnapshot, parsePlaybookInput, playbookValueNames, fillPlaybookValues } from "../appControl";
 
 describe("app control policy", () => {
   it("accepts a small plan of open, click, type, select and wait steps", () => {
@@ -79,5 +79,47 @@ describe("taught playbooks", () => {
     const playbook = { id: "p1", name: "Start a deploy", description: "", plan: { summary: "Start a deploy", steps: [{ action: "click" as const, target: "deploy.new" }] } };
     expect(findPlaybook([playbook], " start a DEPLOY ")).toBe(playbook);
     expect(findPlaybook([playbook], "other")).toBeNull();
+  });
+});
+
+describe("playbook values", () => {
+  const plan = { summary: "Deploy", steps: [
+    { action: "type" as const, target: "deploy.title", text: "Release {Release name}", note: "Type “Release {Release name}” into “Title”" },
+    { action: "select" as const, target: "deploy.environment", value: "{Environment}" },
+    { action: "type" as const, target: "deploy.notes", text: "Ship {release  NAME} today" },
+  ] };
+
+  it("lists each value once, in the order it first appears, ignoring case and spacing", () => {
+    expect(playbookValueNames(plan)).toEqual(["Release name", "Environment"]);
+    expect(playbookValueNames({ summary: "x", steps: [{ action: "click", target: "a" }] })).toEqual([]);
+  });
+
+  it("fills every value, matching names without regard to case", () => {
+    const result = fillPlaybookValues(plan, { "release name": "2.15", ENVIRONMENT: "Staging" });
+    expect(result).toEqual({ ok: true, plan: { summary: "Deploy", steps: [
+      { action: "type", target: "deploy.title", text: "Release 2.15", note: "Type “Release 2.15” into “Title”" },
+      { action: "select", target: "deploy.environment", value: "Staging" },
+      { action: "type", target: "deploy.notes", text: "Ship 2.15 today" },
+    ] } });
+  });
+
+  it("returns what is still missing instead of guessing", () => {
+    expect(fillPlaybookValues(plan, { "Release name": "2.15", Environment: "  " })).toEqual({ ok: false, missing: ["Environment"] });
+    expect(fillPlaybookValues(plan, undefined)).toEqual({ ok: false, missing: ["Release name", "Environment"] });
+  });
+
+  it("re-checks the filled plan, so an oversized value is refused", () => {
+    expect(fillPlaybookValues(plan, { "Release name": "x".repeat(2_100), Environment: "Staging" })).toMatchObject({ ok: false, error: "app_control_plan_invalid" });
+  });
+
+  it("caps how many values one playbook can ask for", () => {
+    const steps = Array.from({ length: 9 }, (_, index) => ({ action: "type", target: `field.${index}`, text: `{Value ${index}}` }));
+    expect(parsePlaybookInput({ name: "Many", steps })).toEqual({ ok: false, error: "invalid_playbook_values" });
+  });
+
+  it("tells the model which values a playbook needs", () => {
+    const prompt = appControlPrompt("ask", { view: "agent", controls: [] }, undefined, [{ id: "p1", name: "Deploy", description: "", plan }]);
+    expect(prompt).toContain('needs values "Release name", "Environment"');
+    expect(prompt).toContain("ask them first instead of guessing");
   });
 });
