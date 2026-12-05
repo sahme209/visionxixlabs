@@ -65,6 +65,17 @@ export const CONTROL_FEATURES: Record<ControlKey, { name: string; v19: string }>
   },
 };
 
+/** The readiness self-check question for each control, asked about the visitor's process today. */
+export const READINESS_QUESTIONS: Record<ControlKey, string> = {
+  recorded: "Is every production change recorded with who asked for it and exactly what changed?",
+  authorized: "Is every production change approved before it runs, under your change rules?",
+  tested: "Do required tests pass on the exact version that reaches production?",
+  reviewed: "Does someone other than the author approve each production change?",
+  emergency: "Are emergency changes agreed by a second person and written up?",
+  rollback: "Does each change have a tested way back, and is the rollback outcome recorded?",
+  unauthorized: "Would you notice a production change someone made outside the process?",
+};
+
 export const CONTROL_ORDER: ControlKey[] = ["recorded", "authorized", "tested", "reviewed", "emergency", "rollback", "unauthorized"];
 
 const COMMON_LIMITS = [

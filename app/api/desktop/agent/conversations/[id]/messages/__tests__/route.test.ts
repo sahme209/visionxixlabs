@@ -721,3 +721,15 @@ it('passes an exact offline local-model preference to the governed loop with the
  vi.clearAllMocks();vi.stubEnv('AXIOM_OFFLINE_MODE','true');mocks.resolveRequestDesktopSession.mockResolvedValue(session);mocks.findFirstConversation.mockResolvedValue({id:'conv_1',organizationId:'org-1',userId:'user-1'});mocks.runDecisionLoop.mockResolvedValue({kind:'final',message:'Done'});
  try{const {POST}=await import('../route');expect((await POST(request({message:'hello',preferredProvider:'customer_hosted',preferredModel:'team/local:1',userId:'forged'}),params)).status).toBe(200);expect(mocks.runDecisionLoop).toHaveBeenCalledWith(expect.objectContaining({organizationId:'org-1',userId:'user-1',preferredProvider:'customer_hosted',preferredModel:'team/local:1'}));}finally{vi.unstubAllEnvs()}
 });
+it('refuses a non-image attachment before saving the turn or calling a model',async()=>{
+ vi.clearAllMocks();mocks.resolveRequestDesktopSession.mockResolvedValue(session);mocks.findFirstConversation.mockResolvedValue({id:'conv_1',organizationId:'org-1',userId:'user-1'});
+ const {POST}=await import('../route');const res=await POST(request({message:'what is this?',images:[{name:'x.png',mediaType:'image/png',data:Buffer.from('not an image').toString('base64')}]}),params);
+ expect(res.status).toBe(400);expect(JSON.stringify(await res.json())).toMatch(/unsupported_image_type|invalid_images/);expect(mocks.runDecisionLoop).not.toHaveBeenCalled();expect(mocks.createTurn).not.toHaveBeenCalled();
+});
+it('passes pasted images to the governed loop and keeps only their names in history',async()=>{
+ vi.clearAllMocks();mocks.resolveRequestDesktopSession.mockResolvedValue(session);mocks.findFirstConversation.mockResolvedValue({id:'conv_1',organizationId:'org-1',userId:'user-1'});mocks.runDecisionLoop.mockResolvedValue({kind:'final',message:'A login form.'});
+ const png=Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),Buffer.alloc(32)]).toString('base64');
+ const {POST}=await import('../route');expect((await POST(request({message:'what is this?',images:[{name:'screen.png',mediaType:'image/png',data:png}]}),params)).status).toBe(200);
+ const dispatched=mocks.runDecisionLoop.mock.calls[0][0];expect(dispatched.images).toEqual([{name:'screen.png',mediaType:'image/png',data:png}]);
+ const last=dispatched.transcript[dispatched.transcript.length-1];expect(last.content).toContain('[Attached image: screen.png]');expect(JSON.stringify(dispatched.transcript)).not.toContain(png);
+});

@@ -96,14 +96,14 @@ export async function loadCommitView(organizationId: string, owner: string, name
   }
 }
 
-export async function loadBranches(organizationId: string, owner: string, name: string): Promise<Loaded<{ meta: CodeRepository; branches: BranchRow[]; compared: boolean }>> {
+export async function loadBranches(organizationId: string, owner: string, name: string): Promise<Loaded<{ meta: CodeRepository; branches: BranchRow[]; compared: boolean; tags: string[] }>> {
   const opened = await openCodeRepository(organizationId, owner, name);
   if (!opened.ok) return opened;
   const { client } = opened;
   try {
     const meta = await client.getRepository();
     if (!meta) return { ok: false, error: "forgejo_not_found" };
-    const [branches, pulls] = await Promise.all([client.listBranches(), client.listPulls("open", 1).catch(() => [])]);
+    const [branches, pulls, tags] = await Promise.all([client.listBranches(), client.listPulls("open", 1).catch(() => []), client.listTags(1).catch(() => [] as CodeTag[])]);
     const rows: BranchRow[] = sortBranches(branches.map((branch) => {
       const pull = pulls.find((row) => row.headRef === branch.name && (!row.headRepo || row.headRepo.toLowerCase() === `${owner}/${name}`.toLowerCase()));
       return { ...branch, isDefault: branch.name === meta.defaultBranch, ahead: null, behind: null, pull: pull ? { number: pull.number, title: pull.title, state: "open" as const } : null };
@@ -115,13 +115,13 @@ export async function loadBranches(organizationId: string, owner: string, name: 
       row.ahead = ahead;
       row.behind = behind;
     });
-    return { ok: true, data: { meta, branches: rows, compared: rows.length - 1 <= BRANCH_COMPARE_LIMIT } };
+    return { ok: true, data: { meta, branches: rows, compared: rows.length - 1 <= BRANCH_COMPARE_LIMIT, tags: tags.map((tag) => tag.name) } };
   } catch (error) {
     return { ok: false, error: forgejoErrorCode(error) };
   }
 }
 
-export async function loadReleases(organizationId: string, owner: string, name: string, tab: "releases" | "tags", page: number): Promise<Loaded<{ meta: CodeRepository; releases: CodeRelease[]; tags: CodeTag[]; hasMore: boolean }>> {
+export async function loadReleases(organizationId: string, owner: string, name: string, tab: "releases" | "tags", page: number): Promise<Loaded<{ meta: CodeRepository; releases: CodeRelease[]; tags: CodeTag[]; branches: string[]; hasMore: boolean }>> {
   const opened = await openCodeRepository(organizationId, owner, name);
   if (!opened.ok) return opened;
   const { client } = opened;
@@ -130,8 +130,8 @@ export async function loadReleases(organizationId: string, owner: string, name: 
     if (!meta) return { ok: false, error: "forgejo_not_found" };
     const safePage = Math.max(1, Math.min(200, Math.floor(page) || 1));
     // Tags are listed on both tabs: releases link to their tag's commit.
-    const [releases, tags] = await Promise.all([tab === "releases" ? client.listReleases(safePage) : Promise.resolve([]), client.listTags(tab === "tags" ? safePage : 1)]);
-    return { ok: true, data: { meta, releases, tags, hasMore: tab === "releases" ? releases.length === 20 : tags.length === 50 } };
+    const [releases, tags, branches] = await Promise.all([tab === "releases" ? client.listReleases(safePage) : Promise.resolve([]), client.listTags(tab === "tags" ? safePage : 1), client.listBranches().catch(() => [] as CodeBranch[])]);
+    return { ok: true, data: { meta, releases, tags, branches: branches.map((branch) => branch.name), hasMore: tab === "releases" ? releases.length === 20 : tags.length === 50 } };
   } catch (error) {
     return { ok: false, error: forgejoErrorCode(error) };
   }

@@ -327,3 +327,34 @@ were refused.
   tab lists every tag with its commit and archives. Each release and tag has **Deploy with V19
   Hosting**, which opens V19 Hosting with that tag selected. Archive links point at the server
   itself, which checks access, so V19 does not proxy downloads.
+
+## Releases, tags, branches and activity (December 5, 2026)
+
+- **New branch.** Owners and admins choose *New branch* on `/branches`, give a name and pick any
+  branch or tag to start from. V19 checks the name against git's rules as you type (no spaces,
+  `..`, `~ ^ : ? * [ \`, leading `-` or `/`, trailing `.lock`, and so on), resolves the starting
+  point to its commit and creates the branch there. Recorded as `forgejo.branch_created` with the
+  commit.
+- **New tag.** The *Tags* tab has *New tag*: a name, the branch it points at, and an optional
+  message that makes it an annotated tag. Existing tag names are refused before sending. Recorded
+  as `forgejo.tag_created`.
+- **Draft a new release.** `/releases/new` takes a tag (an existing one is used as it is; a new one
+  is cut at the commit the target branch points to now, and that commit is recorded), a title,
+  Markdown notes, *Pre-release*, and *Publish release* or *Save draft*. **Generate release notes**
+  writes GitHub-style notes: *What's changed* lists each pull request merged into the target since
+  the previous full release (the previous release of any kind when this one is a pre-release) with
+  its author, *New contributors* names people whose first merged pull request is in this release,
+  and *Full changelog* links the comparison. With no pull requests it lists commit titles instead.
+  You can edit the notes before publishing. Drafts can be published or deleted from the list;
+  deleting a release keeps its tag. Recorded as `forgejo.release_created`, `forgejo.release_published`
+  and `forgejo.release_deleted`.
+- **Compare tags.** The compare page accepts tags as well as branches, so *Compare with v1.0.0* on
+  each release shows exactly what changed between releases. Opening a pull request is offered only
+  when both sides are branches.
+- **Contributors and activity.** *Insights* now shows commits per week for the last 26 weeks,
+  commits by weekday (UTC), and every contributor ranked by commits with lines added and removed,
+  a weekly trend and their first and last commit. It reads the latest 400 commits on the default
+  branch (the Forgejo API has no contributor statistics) and says so when there are more.
+- **Checked against a live server.** Tag create and duplicate refusal, release draft and publish,
+  a release on a brand-new tag, delete, generated notes, branch from a tag and per-commit line
+  counts were run against Gitea 1.25.5 before merge.

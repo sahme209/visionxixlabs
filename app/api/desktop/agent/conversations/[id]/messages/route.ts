@@ -39,6 +39,8 @@ import { parseRepositoryFullName } from "@/lib/connectors/github/resolveTenantSc
 import { isSafeRepositoryPath } from "@/lib/connectors/github/githubWriteClient";
 import type { InitialReadOnlyToolCall } from "@/lib/axiom/agentRuntime/decisionLoop";
 
+import { agentImageHistoryNote, parseAgentImages } from "@/lib/ai/agentImages";
+
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -52,6 +54,7 @@ const AI_ERROR_MESSAGES: Record<string, string> = {
   workspace_ai_credit_pool_exhausted: "I couldn't reserve enough available AI credits for this request. No model request was sent for this step. Review Plan & usage; the required request hold may exceed the remaining balance.",
   workspace_ai_credit_budget_exceeded: "This request would exceed the workspace's monthly AI budget. No model request was sent for this step.",
   workspace_ai_invoice_overdue: "AI work is paused because a V19 invoice for this workspace is past due. Deployments are not affected. A workspace owner can pay it from Usage & billing.",
+  workspace_ai_images_unsupported: "The selected model can't read images. Remove the images, or choose a hosted model with credits or your own key. No model request was sent.",
   workspace_agent_disabled: "The workspace Agent is turned off. An owner or admin can turn it on in V19 Control → AI agents → Set up for building.",
   workspace_agent_policy_unavailable: "I couldn't verify this workspace's Agent permissions, so no AI or tool action was attempted.",
   agent_tool_not_allowed: "Organization policy does not allow this Agent to use the requested tool.",
@@ -116,6 +119,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const body = (await request.json().catch(() => null)) as {
     message?: unknown;
+    images?: unknown;
     streamFeatures?: unknown;
     preferredProvider?: unknown;
     preferredModel?: unknown;
@@ -145,6 +149,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!message || Buffer.byteLength(message, "utf8") > CONVERSATION_PROMPT_LIMITS.currentRequestBytes) {
     return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
   }
+  const parsedImages = parseAgentImages(body?.images);
+  if (!parsedImages.ok) return NextResponse.json({ ok: false, error: parsedImages.error }, { status: 400 });
+  const images = parsedImages.images;
+  // History keeps a short note in place of the image bytes; the images
+  // themselves go only to this request's model calls.
+  const storedMessage = images.length ? `${message}\n\n${agentImageHistoryNote(images)}` : message;
 
   const selectedModel = typeof preferredModel === "string" ? preferredModel : undefined;
   const rawContext = body?.workspaceContext;
@@ -181,7 +191,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     streaming?.abortSignal.throwIfAborted();
     const correlationId = idFactory.correlation(`agent_msg_${randomUUID()}`);
     const [currentUserTurn] = await prisma.$transaction([
-      prisma.agentConversationTurn.create({ data: { conversationId, role: "user", content: message } }),
+      prisma.agentConversationTurn.create({ data: { conversationId, role: "user", content: storedMessage } }),
       prisma.agentConversation.update({
         where: { id: conversationId },
         data: {
@@ -239,7 +249,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       .filter(turn => turn.id !== currentUserTurn.id)
       .slice(-(CONVERSATION_PROMPT_LIMITS.historyTurns - 1))
       .map(turn => ({ role: turn.role as ConversationTurnInput["role"], content: turn.content }));
-    transcript.push({ role: "user", content: message });
+    transcript.push({ role: "user", content: storedMessage });
     const effectiveMode = inspectionToolNames ? "inspect" : operationMode;
     const selectedContext = [
       repositoryFullName ? `Repository: ${repositoryFullName}` : null,
@@ -294,6 +304,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       maxDecisionSteps: typeof maxDecisionSteps === "number" ? maxDecisionSteps : undefined,
       agentProfile: profile.id,
       initialToolCall,
+      ...(images.length ? { images } : {}),
       executeReadOnlyTool: async (toolName, args) => {
         toolsUsedThisTurn.push(toolName);
         const historyEnvironmentId = typeof args.environmentId === "string" ? args.environmentId : "";

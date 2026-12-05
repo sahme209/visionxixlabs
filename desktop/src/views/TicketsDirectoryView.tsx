@@ -3,7 +3,7 @@ import {SkeletonRows} from "../components/SkeletonRows";
 import { incidentRecoveryMetrics } from "../../../lib/desktop/incidentRecoveryMetrics";
 import { formatRunElapsed } from "../components/DeploymentWorkflowEvidence";
 import {ReadableTime} from "../components/ReadableTime";
-import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref} from "react";
+import {useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type Ref} from "react";
 import {invoke} from "@tauri-apps/api/core";
 import {ArrowRight, Check, ChevronDown, Code2, Download, FileText, Filter, Layers, Package, Plus, RefreshCw, Search, Sparkles} from "lucide-react";
 import {changeDraftSourceSchema, type IncidentActivity, type IncidentResponseTarget, type IncidentRelease, type IncidentTriage, type ChangeDraftSource, type TicketDirectory, type TicketRecord, type TicketReleaseLinks} from "../../../lib/tauri/ticketDirectoryContract";
@@ -572,23 +572,52 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
     })}
     {selectionUnavailable && <p role="status">The selected ticket could not be verified in the loaded records. Refresh or select another ticket.</p>}
     {showNoRows && !selectionUnavailable && <p role="status">{data.records.length ? "No loaded tickets match." : "No tickets yet. Deployment incidents and change tickets your team records appear here."}</p>}
-    {recovery && <dl className="studio-ticket-recovery" aria-label="Recovery from loaded incidents">
-      <div><dt>Open incidents</dt><dd>{recovery.open}</dd></div>
-      <div><dt>Median time to mitigate</dt><dd>{recovery.mitigate.medianSeconds === null ? "—" : formatRunElapsed(new Date(0), new Date(recovery.mitigate.medianSeconds * 1000))}<small>{recovery.mitigate.count} mitigated</small></dd></div>
-      <div><dt>Median time to resolve</dt><dd>{recovery.resolve.medianSeconds === null ? "—" : formatRunElapsed(new Date(0), new Date(recovery.resolve.medianSeconds * 1000))}<small>{recovery.resolve.count} resolved</small></dd></div>
+    {(recovery || severityMix.length > 0) && <dl className="delivery-pulse-cards studio-ticket-pulse" aria-label="Recovery from loaded incidents">
+      {recovery && <div className="delivery-pulse-card" data-tone={recovery.open ? "red" : "green"}>
+        <dt><span aria-hidden="true" className="delivery-pulse-dot" data-tone={recovery.open ? "red" : "green"}/>Open incidents</dt>
+        <dd className="delivery-pulse-value">{recovery.open}</dd>
+        {severityMix.length > 0 && <div className="studio-ticket-severity-mix" role="group" aria-label="Loaded incidents by severity">
+          <div className="studio-ticket-severity-bar" aria-hidden="true">{severityMix.map(part => <span key={part.severity} data-ticket-priority={part.severity}
+            data-active={classification === `incident:${part.severity}` ? "true" : classification ? "false" : undefined} style={{flexGrow: part.count}}/>)}</div>
+          <div className="studio-ticket-severity-legend">{severityMix.map(part => {
+            const value = `incident:${part.severity}`;
+            return <button key={part.severity} type="button" data-ticket-priority={part.severity} aria-pressed={classification === value}
+              onClick={() => setClassification(current => current === value ? "" : value)}>
+              <span className="studio-ticket-severity-swatch" aria-hidden="true"/>{part.count} {part.severity}
+            </button>;
+          })}</div>
+        </div>}
+        <button type="button" className="delivery-pulse-open" aria-label="Show open tickets" onClick={() => { setFilter("open"); if (pageTab === "done") setPageTab("open"); }}><span aria-hidden="true">→</span></button>
+      </div>}
+      {recovery && ([["mitigate", "Median time to mitigate", "amber", "mitigatedAt", "mitigated"], ["resolve", "Median time to resolve", "green", "resolvedAt", "resolved"]] as const).map(([key, label, tone, field, verb]) => {
+        const metric = recovery[key];
+        const times = loadedIncidents.flatMap(incident => {
+          const end = incident[field];
+          const span = end ? (Date.parse(end) - Date.parse(incident.reportedAt)) / 1000 : NaN;
+          return Number.isFinite(span) && span >= 0 ? [{id: incident.id, span}] : [];
+        }).slice(-12);
+        const longest = Math.max(1, ...times.map(entry => entry.span));
+        return <div key={key} className="delivery-pulse-card" data-tone={tone}>
+          <dt><span aria-hidden="true" className="delivery-pulse-dot" data-tone={tone}/>{label}</dt>
+          <dd className="delivery-pulse-value">{metric.medianSeconds === null ? "—" : formatRunElapsed(new Date(0), new Date(metric.medianSeconds * 1000))}<small>{metric.count} {verb}</small></dd>
+          {times.length > 1 && <div className="delivery-pulse-columns delivery-pulse-durations" aria-hidden="true">
+            {times.map((entry, index) => <span key={entry.id} style={{"--h": `${Math.max(8, (entry.span / longest) * 100)}%`, "--i": index} as CSSProperties}/>)}
+          </div>}
+          <p className="delivery-pulse-foot" title={`From reported to ${verb}, across loaded incidents only`}>Reported → {verb} · loaded incidents</p>
+          <button type="button" className="delivery-pulse-open" aria-label={key === "resolve" ? "Show done tickets" : "Show waiting tickets"} onClick={() => { setFilter("all"); setPageTab(key === "resolve" ? "done" : "waiting"); }}><span aria-hidden="true">→</span></button>
+        </div>;
+      })}
+      {recovery && data?.assignmentAvailable && <div className="delivery-pulse-card" data-tone={loadedMineCount ? "blue" : "muted"}>
+        <dt><span aria-hidden="true" className="delivery-pulse-dot" data-tone="blue"/>Assigned to you</dt>
+        <dd className="delivery-pulse-value">{loadedMineCount}</dd>
+        <ul className="delivery-pulse-list">
+          {data.records.filter(row => inFilter(row, "mine", identity.userId)).slice(0, 2)
+            .map(row => <li key={`${row.kind}:${row.id}`}><span aria-hidden="true" className="delivery-pulse-dot" data-tone={row.kind === "incident" && (row.severity === "critical" || row.severity === "high") ? "red" : "amber"}/>{row.title}</li>)}
+          {!loadedMineCount && <li className="delivery-pulse-quiet">Nothing assigned to you</li>}
+        </ul>
+        <button type="button" className="delivery-pulse-open" aria-label="Show my work" onClick={() => { setFilter("mine"); setOwnerFilter(""); if (pageTab === "done") setPageTab("open"); }}><span aria-hidden="true">→</span></button>
+      </div>}
     </dl>}
-    {recovery && <p className="studio-ticket-recovery-note">From reported to recorded mitigation or resolution, across loaded incidents only.</p>}
-    {severityMix.length > 0 && <div className="studio-ticket-severity-mix" role="group" aria-label="Loaded incidents by severity">
-      <div className="studio-ticket-severity-bar" aria-hidden="true">{severityMix.map(part => <span key={part.severity} data-ticket-priority={part.severity}
-        data-active={classification === `incident:${part.severity}` ? "true" : classification ? "false" : undefined} style={{flexGrow: part.count}}/>)}</div>
-      <div className="studio-ticket-severity-legend">{severityMix.map(part => {
-        const value = `incident:${part.severity}`;
-        return <button key={part.severity} type="button" data-ticket-priority={part.severity} aria-pressed={classification === value}
-          onClick={() => setClassification(current => current === value ? "" : value)}>
-          <span className="studio-ticket-severity-swatch" aria-hidden="true"/>{part.count} {part.severity}
-        </button>;
-      })}</div>
-    </div>}
     {canRead && data && filtered.length > 0 && <PageTabs idPrefix={pageTabsId} label="Ticket stages" current={pageTab} onChange={setPageTab}
       tabs={ticketTabs.map(id => ({id, label: ticketTabLabels[id], count: tabCounts[id], hint: ticketTabHints[id]}))}/>}
     {canRead && data && filtered.length > 0 && ticketTabs.map(id => <PageTabPanel key={id} tabsPrefix={pageTabsId} id={id} current={pageTab}>

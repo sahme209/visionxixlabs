@@ -109,7 +109,7 @@ it("shows recorded workflow evidence without inferring live build health or an o
   expect(within(table).queryByText("No workflow recorded")).toBeNull();
   fireEvent.click(screen.getByRole("button", {name: "Failed workflow"}));
   expect(screen.getByText("No matching repositories.")).toBeTruthy();
-  expect(screen.getByText("repositories").nextElementSibling?.textContent).toBe("3");
+  expect(within(screen.getByLabelText("Loaded repository summary")).getByText("Repositories").nextElementSibling?.textContent).toBe("3");
   expect(read).toHaveBeenCalledOnce();
 });
 

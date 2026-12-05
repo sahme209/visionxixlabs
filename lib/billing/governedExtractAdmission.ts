@@ -4,6 +4,7 @@ import {prepareCodingRequestEnvelope,quoteCodingRequest,consumeCodingManagerQuot
 import {reserveCodingCall,dispatchCodingCall,releaseCodingCall,lockCodingFinancial,linkCodingUsage,type CodingRunClaim} from "@/lib/workforce/pipelines/codingRunReservation";
 import {recordAttributedUsageV2} from "./newTestSubscription/usageAllocationIO";
 import { boundedAIInput, boundedStructuredAIInput } from "@/lib/ai/inputByteBound";
+import type { AgentImage } from "@/lib/ai/agentImages";
 import "server-only";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@/lib/prismaClient";
@@ -32,7 +33,7 @@ export function governedExtractReservationKey(scope: Scope): string {
   return "agent_extract_" + createHash("sha256").update(JSON.stringify(["axiom-governed-extract-v1", scope.organizationId, scope.userId, scope.correlationId])).digest("hex");
 }
 
-export async function admitGovernedExtract(input: Scope, request?: { model: string; text: string; schemaHint: string }, abortSignal?: AbortSignal): Promise<GovernedExtractAdmission> {
+export async function admitGovernedExtract(input: Scope, request?: { model: string; text: string; schemaHint: string; images?: readonly AgentImage[] }, abortSignal?: AbortSignal): Promise<GovernedExtractAdmission> {
   abortSignal?.throwIfAborted();
   if (request) boundedStructuredAIInput(request.text, request.schemaHint);
   const small55 = request?.model === SMALL_SONNET_55_MODEL ? await prepareSmallSonnet55Request(input, request, abortSignal) : undefined;
@@ -116,7 +117,7 @@ async function reserveAndClaim(input: Scope, idempotencyKey: string, task: Task,
 type ExtractUsage = Pick<AIStructuredResponse<unknown>, "provider" | "model" | "usage" | "gatewayGenerationId">;
 /** Manager consumes before the first SDK call. Scope mismatch burns authority;
  * a copied/forged/reused handle can never disable its ordinary eager writer. */
-export function consumeGovernedExtractAdmission(capability: GovernedExtractAdmission, binding: { organizationId?: string; correlationId?: string; model?: string; maxTokens?: number }, payload?: { text: string; schemaHint: string }) {
+export function consumeGovernedExtractAdmission(capability: GovernedExtractAdmission, binding: { organizationId?: string; correlationId?: string; model?: string; maxTokens?: number }, payload?: { text: string; schemaHint: string; images?: readonly AgentImage[] }) {
   return consumeAdmission(capability, binding, "extract_structured_data", payload);
 }
 
@@ -130,7 +131,7 @@ export function consumeGovernedTextAdmission(capability: GovernedAIAdmission, bi
   return consumeAdmission(capability, binding, "generate_text", payload);
 }
 
-function consumeAdmission(capability: GovernedAIAdmission, binding: { organizationId?: string; correlationId?: string; model?: string; maxTokens?: number;temperature?:number }, task: Task, payload?: { text: string; schemaHint: string }|{prompt:string;system?:string}) {
+function consumeAdmission(capability: GovernedAIAdmission, binding: { organizationId?: string; correlationId?: string; model?: string; maxTokens?: number;temperature?:number }, task: Task, payload?: { text: string; schemaHint: string; images?: readonly AgentImage[] }|{prompt:string;system?:string}) {
   const admission = admissions.get(capability);
   admissions.delete(capability);
   if (!admission || admission.task !== task || binding.organizationId !== admission.scope.organizationId || binding.correlationId !== admission.scope.correlationId) deny();

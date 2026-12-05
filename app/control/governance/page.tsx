@@ -1,3 +1,4 @@
+import { GovernancePulse } from "@/components/cockpit/GovernancePulse";
 import { restartWorkflowSourceFromArgs } from "@/lib/tauri/agentRestartWorkflowSource";
 import { StatusDot } from "@/components/cockpit/StatusDot";
 import { EnvironmentApprovalSelect } from "@/components/cockpit/EnvironmentApprovalSelect";
@@ -65,6 +66,13 @@ export default async function GovernancePage() {
       <h1 className="text-2xl font-medium">Governance</h1>
       <p className="mt-4 max-w-2xl text-sm leading-6 text-zinc-400">Review pending Agent actions, workspace roles, and environment policies.</p>
 
+      <GovernancePulse
+        deploys={deployApprovals.map((a) => ({ id: a.id, label: `${a.repositoryFullName.split("/").pop()} → ${envName(a.environmentId)}`, approvals: Array.isArray(a.approvals) ? a.approvals.length : 0, required: a.requiredApprovals }))}
+        risks={{ high: proposals.filter((p) => p.riskLevel === "high").length, medium: proposals.filter((p) => p.riskLevel === "medium").length, low: proposals.filter((p) => p.riskLevel !== "high" && p.riskLevel !== "medium").length }}
+        gateway={gatewayPending}
+        environments={{ total: environments.length, withRule: environments.filter((e) => approvalLevel(e.approvalPolicyId) > 0).length, prodWithoutRule: environments.filter((e) => e.tier === "prod" && !approvalLevel(e.approvalPolicyId)).length }}
+      />
+
       <section aria-label="Governance next step" className="mt-6 rounded-2xl bg-[#111111] p-4">
         <p className="text-xs text-zinc-400">Your next step</p>
         <h2 className="mt-1 text-sm font-medium">{proposals.length || gatewayPending ? "Review each exact pending action" : "No pending Agent decisions"}</h2>
@@ -76,7 +84,7 @@ export default async function GovernancePage() {
       </section>
 
       <section aria-labelledby="deploy-approvals-heading" className="mt-10 border-t border-white/8 py-7">
-        <h2 id="deploy-approvals-heading" className="text-base font-medium">Deployments waiting for approval</h2>
+        <h2 id="deploy-approvals-heading" className="scroll-mt-28 text-base font-medium">Deployments waiting for approval</h2>
         {deployApprovals.length === 0 ? <p className="mt-3 text-sm text-zinc-500">No deployment is waiting for approval.</p> : (
           <div className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">
             {deployApprovals.map((a) => (
@@ -97,7 +105,7 @@ export default async function GovernancePage() {
       </section>
 
       <section className="mt-10 border-t border-white/8 py-7">
-        <h2 className="text-base font-medium">Pending approvals</h2>
+        <h2 id="pending-approvals-heading" className="scroll-mt-28 text-base font-medium">Pending approvals</h2>
         {gatewayPending > 0 && <p className="mt-3 text-sm text-zinc-300">Agent gateway: {gatewayPending} waiting. <a href="/control/agent-gateway" className="underline">Review on Agent gateway</a></p>}
         {proposals.length === 0 ? (
           <p className="mt-3 text-sm text-zinc-500">{gatewayPending > 0 ? "No desktop Agent actions await approval." : "No Agent actions currently await approval."}</p>
@@ -169,7 +177,7 @@ export default async function GovernancePage() {
       </section>
 
       <section className="border-t border-white/8 py-7">
-        <h2 className="text-base font-medium">Environment approvals</h2>
+        <h2 id="environment-approvals-heading" className="scroll-mt-28 text-base font-medium">Environment approvals</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">How many people, other than the person who asked, must approve a deployment to each environment (up to 5), and who may approve: owners and admins, or a named approver group such as a change advisory board. The person deploying requests approval from the desktop app; approve it above. Owners and admins can add or raise a rule; only owners can lower or remove one. Every change is in the audit log.</p>
         {environments.length === 0 ? <p className="mt-3 text-sm text-zinc-500">No environments are configured. Add them in the desktop app under Settings → Environments, or import them from Harness, Octopus or Jenkins under Import; their policy posture appears here once they exist.</p> : (
           <div className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">{environments.map((environment) => <div key={environment.id} className="flex items-center justify-between gap-4 py-4"><div><p className="text-sm">{environment.name}</p><p className="mt-1 font-mono text-[11px] text-zinc-500">{environment.slug}</p></div><div className="flex flex-col items-end gap-1"><span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-zinc-300">{environment.tier}</span><EnvironmentApprovalSelect environmentId={environment.id} environmentName={environment.name} level={approvalLevel(environment.approvalPolicyId)} canEdit={canManage} isOwner={isOwner} ownersAndAdmins={ownersAndAdmins} groups={approverGroups.map((g) => ({ slug: g.slug, name: g.name, size: g.memberUserIds.length }))} group={groupById(environment.approverGroupId ?? null)?.slug ?? null} /><ChangeTicketRuleSelect environmentId={environment.id} environmentName={environment.name} provider={(() => { const r = environment.changeTicketRule as { provider?: string; verify?: string } | null; return r?.provider ? (r.verify === "servicenow" ? "servicenow-verified" : r.provider) : null; })()} canEdit={canManage} isOwner={isOwner} />{environment.tier === "prod" && !approvalLevel(environment.approvalPolicyId) && <StatusDot tone="attention" label="Production without an approval rule" />}</div></div>)}</div>

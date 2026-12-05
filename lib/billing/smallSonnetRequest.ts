@@ -69,7 +69,9 @@ function prices(value: unknown, required: boolean): { input: bigint; output: big
 /** Conservative estimated reservation, NOT a guaranteed provider-cost cap.
  * Existing settlement caps customer debits and retains platform overrun cost.
  * Every step needs its own ordinary durable reservation and dispatch claim. */
-export async function prepareSmallSonnetRequest(scope: Scope, request: { model: string; text: string; schemaHint: string }, abortSignal?: AbortSignal): Promise<SmallSonnetRequest | undefined> {
+export async function prepareSmallSonnetRequest(scope: Scope, request: { model: string; text: string; schemaHint: string; images?: readonly unknown[] }, abortSignal?: AbortSignal): Promise<SmallSonnetRequest | undefined> {
+  // Its exact quote prices text only; a request with images uses the ordinary hold.
+  if (request.images?.length) return undefined;
   assertOnlineAIDispatch();
   if (request.model !== SMALL_SONNET_MODEL || !publicBillingPolicyEnabled() || process.env.AXIOM_AI_MAX_REQUEST_CREDITS_CENTS?.trim()) return undefined;
   const payload = smallSonnetPayload(request.text, request.schemaHint);

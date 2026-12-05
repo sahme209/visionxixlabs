@@ -53,11 +53,14 @@ it("recovers a transient saved sign-in failure through the mounted App without w
   fireEvent.click(screen.getByRole("button", {name: /Work with the Agent/}));
   await screen.findByText("Verified operational workspace");
   expect(desktopClient.config.sessionToken).toBe(key);
-  // Studio Home can read deployment activity only after the recovered credential is re-verified.
+  // Studio Home can read deployment activity (including the first-receipt lookup) only after the
+  // recovered credential is re-verified.
   expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
     "/api/desktop/access",
     "/api/desktop/access",
     "/api/desktop/access",
+    "/api/desktop/environments/deployments",
+    "/api/desktop/environments",
     "/api/desktop/deployments",
     "/api/desktop/environments/deployments/outcome-summary",
   ]);

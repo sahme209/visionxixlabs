@@ -7,7 +7,7 @@ import { approvalsOf } from "@/lib/releaseops/deployApprovals";
 import { loadForgejoCredential } from "./forgejoConnection";
 import type { ForgejoCredential } from "./forgejoServer";
 import { forgejoErrorCode, type ForgejoApiError } from "./forgejoApi";
-import { createForgejoCodeClient, type CodeBranch, type CodeComment, type CodeCommit, type CodeCompare, type CodeLineComment, type CodePull, type CodeRepository, type CodePullFile, type CodeReview, type CodeStatus, type ForgejoCodeClient, type MergeStyle } from "./forgejoCodeClient";
+import { createForgejoCodeClient, type CodeBranch, type CodeComment, type CodeCommit, type CodeCompare, type CodeLineComment, type CodePull, type CodeRepository, type CodePullFile, type CodeReview, type CodeStatus, type ForgejoCodeClient, type MergeStyle, type CodeTag } from "./forgejoCodeClient";
 import { collectCodeOwners, createForgejoMergeCheckClient, evaluatePull, type ForgejoOpenPullRequest } from "./forgejoMergeCheckClient";
 import { loadMergeRules } from "./forgejoMergeCheckRun";
 import { MERGE_APPROVAL_KIND, mergeApprovalSubject, v19ApprovedEnvironmentsFor } from "./forgejoMergeApprovals";
@@ -369,6 +369,10 @@ export interface CompareData {
   repository: RegisteredCodeRepository;
   meta: CodeRepository | null;
   branches: CodeBranch[];
+  /** Tag names offered next to branches; comparing a tag shows the changes but opens no pull request. */
+  tags: string[];
+  /** Both sides are branches, so a pull request can be opened. */
+  bothBranches: boolean;
   base: string;
   head: string;
   compare: CodeCompare | null;
@@ -415,20 +419,24 @@ export async function loadCompare(
   if (!opened.ok) return opened;
   const { client, registered } = opened;
   try {
-    const [meta, branches, rules, openPulls] = await Promise.all([
+    const [meta, branches, rules, openPulls, tagRows] = await Promise.all([
       client.getRepository().catch(() => null),
       client.listBranches(),
       loadMergeRules(organizationId, registered.id),
       client.listPulls("open").catch(() => [] as CodePull[]),
+      client.listTags(1).catch(() => [] as CodeTag[]),
     ]);
-    const names = new Set(branches.map((branch) => branch.name));
+    const tags = tagRows.map((tag) => tag.name);
+    const branchNames = new Set(branches.map((branch) => branch.name));
+    const names = new Set([...branchNames, ...tags]);
     // Unknown or missing branches fall back to the default branch, and the most recently updated other branch.
     if (!names.has(base)) base = meta?.defaultBranch && names.has(meta.defaultBranch) ? meta.defaultBranch : branches[0]?.name ?? base;
     if (!names.has(head)) head = [...branches].filter((branch) => branch.name !== base).sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))[0]?.name ?? base;
     const plan = mergePlanFor(rules, base);
-    const empty = { repository: registered, meta, branches, base, head, compare: null, commitDiffs: [], files: [], risk: assessPullRisk({ files: [] }), plan, existingPull: null };
+    const bothBranches = branchNames.has(base) && branchNames.has(head);
+    const empty = { repository: registered, meta, branches, tags, bothBranches, base, head, compare: null, commitDiffs: [], files: [], risk: assessPullRisk({ files: [] }), plan, existingPull: null };
     if (!names.has(base) || !names.has(head) || base === head) return { ok: true, data: empty };
-    const existingPull = openPulls.find((pull) => pull.headRef === head && pull.baseRef === base) ?? null;
+    const existingPull = bothBranches ? openPulls.find((pull) => pull.headRef === head && pull.baseRef === base) ?? null : null;
     const compare = await client.compare(base, head);
     if (!compare) return { ok: true, data: { ...empty, existingPull } };
     const newest = compare.commits.slice(-MAX_COMPARE_DIFFS);

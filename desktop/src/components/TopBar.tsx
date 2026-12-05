@@ -10,7 +10,7 @@ import type { NavigationIntent } from "../lib/navigationIntent";
 import type { DesktopUsageRead } from "../lib/useDesktopUsage";
 import { CUSTOMER_NAVIGATION } from "../lib/customerNavigation";
 import { DESKTOP_VERSION } from "../lib/desktopMetadata";
-import { needsYouBadges } from "./Sidebar";
+import { needsYouBadges } from "../lib/needsYouBadges";
 
 const VIEW_TITLES: Partial<Record<View, { title: string; subtitle: string }>> = {
   "axiom-bot": { title: "Runbooks", subtitle: "Reusable instructions saved in your workspace" },
