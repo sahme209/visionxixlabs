@@ -1879,7 +1879,7 @@ function NewEnvironmentForm({ onCreated, environmentCount = 0 }: { onCreated: ()
           {ok && <span className="text-[12px] text-emerald-300">Created</span>}
         </div>
         {slugProblem && !error && <p className="text-[12px] text-amber-300">{slugProblem}</p>}
-        {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
+        {error && <SettingsNotice text={error} />}
       </div>
     </Group>
   );
@@ -1895,11 +1895,13 @@ const SLUG_RULE = "Slugs use lowercase letters, digits and hyphens, start with a
 export function HostingTargetsPanel({ environmentId }: { environmentId: string }) {
   const [targets, setTargets] = useState<HostingTargetView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
+    setError(null);
     Promise.resolve().then(() => desktopClient.listHostingTargets(environmentId)).then((r) => { if (live) { if (r.ok) setTargets(r.data.targets); else setError(humanError(r.error, "Hosted apps couldn't be loaded.")); } }, () => { if (live) setError("Hosted apps couldn't be loaded."); });
     return () => { live = false; };
-  }, [environmentId]);
+  }, [environmentId, attempt]);
   const healthLabel = { online: "Online", offline: "Offline", waiting_for_agent: "Waiting for the agent", revoked: "Removed" } as const;
   return (
     <section aria-labelledby={`hosting-targets-${environmentId}`} className="mt-2 space-y-2 border-t border-white/4 pt-3">
@@ -1919,8 +1921,8 @@ export function HostingTargetsPanel({ environmentId }: { environmentId: string }
         </ul>
       )}
       {targets && targets.length === 0 && <p className="craft-empty-line">No apps hosted on your own servers in this environment.</p>}
+      {error && <SettingsNotice text={error} onRetry={() => setAttempt((a) => a + 1)} />}
       <WebButton href="/control/hosting" label="Manage hosting in the cockpit" />
-      {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
     </section>
   );
 }
@@ -1986,7 +1988,7 @@ export function ServiceTargetsEditor({ environmentId, repositories, onChanged }:
         ))}
       </div>
       <button type="button" disabled={busy || Object.values(form).some((v) => !v.trim())} onClick={() => void save()} className="btn-primary">{busy ? "Saving…" : "Save service target"}</button>
-      {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
+      {error && <SettingsNotice text={error} />}
     </section>
   );
 }
@@ -2075,7 +2077,7 @@ export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, 
         </fieldset>
       )}
       <button type="button" disabled={busy || !repositoryFullName.trim() || !workflowFile.trim()} onClick={() => void save()} className="btn-primary">{busy ? "Saving…" : "Save workflow target"}</button>
-      {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
+      {error && <SettingsNotice text={error} />}
     </section>
   );
 }
@@ -2162,7 +2164,7 @@ function DeploymentTargetPanel({ environment, environments, onOpenDeployments }:
         {saveOk && <span className="text-[12px] text-emerald-300">Saved</span>}
         {!saveOk && targetProblems.length > 0 && <span id={`deploy-target-hint-${environmentId}`} role="status" className="text-[12px] text-amber-300">{targetProblems.join(" ")}</span>}
       </div>
-      {saveError && <p role="alert" className="text-[12px] text-rose-300">{saveError}</p>}
+      {saveError && <SettingsNotice text={saveError} />}
 
       <HostingTargetsPanel environmentId={environmentId} />
       <ServiceTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} onChanged={() => undefined} />
@@ -2520,11 +2522,11 @@ function RevokeProviderButton({ id, onRevoked }: { id: string; onRevoked: () => 
     }
   }
   return (
-    <div className="flex items-center gap-2">
-      <button data-help-id="settings.workspace.identity-provider-revoke" type="button" onClick={() => void revoke()} disabled={busy} className="rounded-md border border-rose-500/30 bg-rose-500/8 px-2.5 py-1 text-[12px] text-rose-200 hover:bg-rose-500/[0.14] disabled:opacity-50">
+    <div className="flex flex-col items-end gap-2">
+      <button data-help-id="settings.workspace.identity-provider-revoke" type="button" onClick={() => void revoke()} disabled={busy} className="btn-secondary btn-sm btn-danger">
         {busy ? "Revoking…" : "Revoke"}
       </button>
-      {error && <span className="text-[12px] text-rose-300">{error}</span>}
+      {error && <SettingsNotice text={error} />}
     </div>
   );
 }
@@ -2601,7 +2603,7 @@ function NewIdentityProviderForm({ onCreated }: { onCreated: () => void }) {
           {!ok && !busy && problems.length > 0 && <span id="identity-provider-save-hint" role="status" className="text-[12px] text-amber-300">{problems[0]}{problems.length > 1 ? ` (${problems.length - 1} more below)` : ""}</span>}
         </div>
         {!ok && !busy && problems.length > 1 && <ul aria-label="Still needed before saving" className="list-disc space-y-0.5 pl-5 text-[12px] text-amber-300/90">{problems.slice(1).map((p) => <li key={p}>{p}</li>)}</ul>}
-        {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
+        {error && <SettingsNotice text={error} />}
       </div>
     </Group>
   );
@@ -2644,7 +2646,7 @@ function ScimPreviewPanel() {
             {busy ? "Computing…" : "Compute plan"}
           </button>
         </div>
-        {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
+        {error && <SettingsNotice text={error} />}
         {plan && (
           <div className="rounded-lg border border-white/10 bg-black/25 p-3">
             <p className="mb-2 text-[12px] text-zinc-500">{plan.joinersCount} joiner(s) · {plan.moversCount} mover(s) · {plan.leaversCount} leaver(s)</p>
@@ -2762,7 +2764,7 @@ function RepositoriesPanel() {
 }
 
 function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: string } = {}) {
-  const [policies, setPolicies] = useState<Array<{ id: string; repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireTestsPassing: boolean; requireSignedCommits?: boolean; requireIndependentApprover?: boolean; requiredCheckNames?: string[]; requirePromotionFromEnvironmentId: string | null }> | null>(null);
+  const [policies, setPolicies] = useState<Array<{ id: string; repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireTestsPassing: boolean; requireSignedCommits?: boolean; requireIndependentApprover?: boolean; requireHumanReviewForAgentChanges?: boolean; requiredCheckNames?: string[]; requirePromotionFromEnvironmentId: string | null }> | null>(null);
   const [repositories, setRepositories] = useState<Array<{ id: string; displayName: string }>>([]);
   const [environments, setEnvironments] = useState<Array<{ id: string; name: string; tier: string }>>([]);
   const [repositoryId, setRepositoryId] = useState("");
@@ -2775,6 +2777,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
   const [requireTestsPassing, setRequireTestsPassing] = useState(true);
   const [requireSignedCommits, setRequireSignedCommits] = useState(false);
   const [requireIndependentApprover, setRequireIndependentApprover] = useState(false);
+  const [requireHumanReviewForAgentChanges, setRequireHumanReviewForAgentChanges] = useState(false);
   const [requiredChecksText, setRequiredChecksText] = useState("");
   const [requirePromotionFromEnvironmentId, setRequirePromotionFromEnvironmentId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -2826,6 +2829,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
         requireTestsPassing,
         requireSignedCommits,
         requireIndependentApprover,
+        requireHumanReviewForAgentChanges,
         requiredCheckNames: requiredChecksText.split(",").map((n) => n.trim()).filter(Boolean),
         ...(requirePromotionFromEnvironmentId ? { requirePromotionFromEnvironmentId } : {}),
       });
@@ -2854,7 +2858,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
       {shownPolicies.map((p) => (
         <ActionRow key={p.id}
           title={`${p.branchPattern} → ${environments.find((e) => e.id === p.environmentId)?.name ?? "unknown environment"} · ${repositories.find((r) => r.id === p.repositoryId)?.displayName ?? "unknown repository"}`}
-          detail={[p.requirePrLink && "merged PR", p.requireTestsPassing && (p.requiredCheckNames?.length ? `checks passing: ${p.requiredCheckNames.join(", ")}` : "tests passing"), p.requireSignedCommits && "signed commits", p.requireIndependentApprover && "approver who didn't write the change", p.requireReleaseTag && "release tag", p.requireCodeowners && "codeowners", p.requireChangeTicket && "change ticket", p.requirePromotionFromEnvironmentId && `promotion from ${environments.find((e) => e.id === p.requirePromotionFromEnvironmentId)?.name ?? "an earlier environment"}`].filter(Boolean).join(", ") || "no requirements set"}
+          detail={[p.requirePrLink && "merged PR", p.requireTestsPassing && (p.requiredCheckNames?.length ? `checks passing: ${p.requiredCheckNames.join(", ")}` : "tests passing"), p.requireSignedCommits && "signed commits", p.requireIndependentApprover && "approver who didn't write the change", p.requireHumanReviewForAgentChanges && "AI agent changes reviewed by someone who didn't work on them", p.requireReleaseTag && "release tag", p.requireCodeowners && "codeowners", p.requireChangeTicket && "change ticket", p.requirePromotionFromEnvironmentId && `promotion from ${environments.find((e) => e.id === p.requirePromotionFromEnvironmentId)?.name ?? "an earlier environment"}`].filter(Boolean).join(", ") || "no requirements set"}
           action={<button data-help-id="settings.workspace.branch-policy-remove" type="button" disabled={busy} onClick={() => void remove(p.id)} className="btn-secondary btn-sm">Remove</button>} />
       ))}
       <div className="px-4 py-3.5 space-y-3 border-t border-white/4">
@@ -2881,6 +2885,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
             { label: "Require repository tests to pass", checked: requireTestsPassing, set: setRequireTestsPassing, locked: isProductionPolicy },
             { label: "Require a signed commit (verified by GitHub)", checked: requireSignedCommits, set: setRequireSignedCommits },
             { label: "Require an approver who didn't write, commit or open the change", checked: requireIndependentApprover, set: setRequireIndependentApprover },
+            { label: "Changes written by AI coding agents need an approver who didn't direct or write them", checked: requireHumanReviewForAgentChanges, set: setRequireHumanReviewForAgentChanges },
             { label: "Require a release tag", checked: requireReleaseTag, set: setRequireReleaseTag },
             { label: "Require CODEOWNERS enforcement and approval", checked: requireCodeowners, set: setRequireCodeowners },
             { label: "Require a CHG, INC, or REQ ticket in the PR", checked: requireChangeTicket, set: setRequireChangeTicket },
@@ -2911,7 +2916,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
           </button>
           {policyBlockers.length > 0 && <span id="branch-policy-add-hint" role="status" className="text-[12px] text-amber-300">{policyBlockers.join(" ")}</span>}
         </div>
-        {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
+        {error && <SettingsNotice text={error} />}
       </div>
     </Group>
   );
@@ -3213,6 +3218,11 @@ function LatestReleaseRow({ installedVersion }: { installedVersion: string | nul
 
 function InfoRow({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) { return <div className="flex items-start justify-between gap-8 border-b border-white/4.5 px-4 py-3.5 last:border-b-0"><span className="text-sm text-zinc-400">{label}</span><span className={`max-w-[65%] break-all text-right text-sm text-zinc-200 ${mono ? "font-mono text-xs" : ""}`}>{value}</span></div>; }
 /** `local` marks a preference that is stored on this computer only (never sent to the workspace). */
+/** A calm notice for a failed save or read: neutral row, red dot, optional Try again. Never a loose red line. */
+function SettingsNotice({ text, onRetry }: { text: string; onRetry?: () => void }) {
+  return <div role="alert" data-tone="danger" className="read-notice"><span aria-hidden="true" className="read-notice-dot" /><p>{text}</p>{onRetry && <button type="button" onClick={onRetry} className="read-notice-retry">Try again</button>}</div>;
+}
+
 function ActionRow({ title, detail, action, local }: { title: string; detail: string; action: ReactNode; local?: boolean }) { return <div className="settings-row flex items-center gap-4 border-b border-white/4.5 px-4 py-3.5 last:border-b-0"><div className="min-w-0 flex-1"><p className="settings-row-title text-sm text-zinc-200">{title}{local && <span className="settings-row-badge">This computer</span>}</p><p className="mt-1 text-xs leading-5 text-zinc-500">{detail}</p></div>{action}</div>; }
 function ToggleRow({ title, detail, enabled, disabled, onToggle, action }: { title: string; detail: string; enabled: boolean; disabled: boolean; onToggle: () => void; action?: ReactNode }) { return <ActionRow local title={title} detail={detail} action={<div className="flex items-center gap-3">{action}<button data-help-id="settings.workspace.preference-toggle" type="button" role="switch" aria-checked={enabled} aria-label={title} disabled={disabled} onClick={onToggle} className={`relative h-6 w-11 shrink-0 rounded-full transition ${enabled ? "bg-emerald-600" : "bg-zinc-700"} disabled:opacity-50`}><span className={`absolute left-1 top-1 h-4 w-4 rounded-full bg-white transition-transform ${enabled ? "translate-x-5" : "translate-x-0"}`} /></button></div>} />; }
 function SelectRow({ title, detail, value, disabled, options, onChange }: { title: string; detail: string; value: string; disabled: boolean; options: Option[]; onChange: (value: string) => void }) { return <ActionRow local title={title} detail={detail} action={<select data-help-id="settings.workspace.preference-select" aria-label={title} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} className="rounded-lg border border-white/10 bg-axiom-surface px-3 py-2 text-xs text-zinc-200 outline-hidden disabled:opacity-50">{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>} />; }

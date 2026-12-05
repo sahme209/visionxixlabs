@@ -65,6 +65,13 @@ export async function listManagedServers(organizationId: string, now = new Date(
   });
 }
 
+/** Servers the workspace brought itself (not revoked, not run by V19). Decides how prominently the offer shows. */
+export async function countOwnHostingServers(organizationId: string): Promise<number> {
+  const managed = await prisma.managedServer.findMany({ where: { organizationId, hostingServerId: { not: null } }, select: { hostingServerId: true } });
+  const ids = managed.map((m) => m.hostingServerId).filter((x): x is string => Boolean(x));
+  return prisma.hostingServer.count({ where: { organizationId, revokedAt: null, ...(ids.length ? { id: { notIn: ids } } : {}) } });
+}
+
 async function newPurchase(tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0], input: { organizationId: string; userId: string; correlationId: string; idempotencyKey: string; size: ManagedServerSize }) {
   const sizeDef = managedServerSize(input.size);
   const addOn = findAddOn(sizeDef.sku);

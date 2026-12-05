@@ -267,7 +267,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           <label className="text-xs text-zinc-400">Watch minutes
             <input name="observeMinutes" type="number" min={1} max={60} defaultValue={5} className="mt-1 block w-24 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
           </label>
-          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download workflow</button>
+          <button type="submit" className="cockpit-btn">Download workflow</button>
         </form>
       </section>
       </details>
@@ -286,7 +286,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           <label className="text-xs text-zinc-400">Name
             <input name="name" required pattern="[a-z0-9]([\-a-z0-9.]*[a-z0-9])?" maxLength={200} placeholder="old-checkout" spellCheck={false} className="mt-1 block w-44 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-200" />
           </label>
-          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download workflow</button>
+          <button type="submit" className="cockpit-btn">Download workflow</button>
         </form>
       </section>
       </details>
@@ -302,7 +302,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           <label className="text-xs text-zinc-400">Region
             <input name="region" required pattern="[a-z]{2}(-[a-z]+)+-[0-9]{1,2}" maxLength={30} placeholder="us-east-1" spellCheck={false} className="mt-1 block w-36 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-200" />
           </label>
-          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download workflow</button>
+          <button type="submit" className="cockpit-btn">Download workflow</button>
         </form>
       </section>
       </details>
@@ -326,7 +326,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           <label className="text-xs text-zinc-400">Watch minutes
             <input name="observeMinutes" type="number" min={1} max={60} defaultValue={5} className="mt-1 block w-24 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
           </label>
-          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download serverless workflow</button>
+          <button type="submit" className="cockpit-btn">Download serverless workflow</button>
         </form>
       </section>
       </details>
@@ -350,7 +350,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           <label className="text-xs text-zinc-400">Watch minutes
             <input name="observeMinutes" type="number" min={1} max={60} defaultValue={5} className="mt-1 block w-24 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
           </label>
-          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download workflow</button>
+          <button type="submit" className="cockpit-btn">Download workflow</button>
         </form>
       </section>
       </details>

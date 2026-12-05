@@ -1,4 +1,5 @@
 "use client";
+import { ALLOWED_IPS_HELP, ALLOWED_IPS_LABEL, ALLOWED_IPS_PLACEHOLDER, apiKeyErrorText } from "@/lib/security/apiKeyCopy";
 import { useCallback, useEffect, useState } from "react";
 import { API_KEY_SCOPE_LABELS } from "@/lib/security/apiKeyScopeLabels";
 
@@ -22,7 +23,7 @@ export function ApiKeysManager() {
   async function create() {
     setBusy(true); setError(null); setSecret(null);
     const r = await fetch("/api/control/api-keys", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, scopes, expiresInDays: days, allowedIps }) }).then((x) => x.json()).catch(() => null);
-    if (r?.ok) { setSecret(r.apiKey.plaintext); setName(""); setAllowedIps(""); await load(); } else setError(r?.error === "allowed_ips_invalid" ? `Allowed IP ranges must be addresses or CIDR ranges such as 203.0.113.0/24, at most 20${r?.entry ? ` (check ${r.entry})` : ""}.` : r?.error === "too_many_keys" ? "This workspace already has 20 active keys. Revoke one first." : r?.error === "governance_enrolled_credential_increase" ? "This workspace is enrolled in Governance, so new keys wait until key creation has reviewed Governance coverage. Revoking keys still works." : `Could not create the key (${r?.error ?? "error"}).`);
+    if (r?.ok) { setSecret(r.apiKey.plaintext); setName(""); setAllowedIps(""); await load(); } else setError(apiKeyErrorText(r?.error, r?.entry));
     setBusy(false);
   }
   async function revoke(id: string) {
@@ -44,9 +45,9 @@ export function ApiKeysManager() {
         </fieldset>
         <label htmlFor="key-days" className="mt-4 block text-xs text-zinc-400">Expires after</label>
         <select id="key-days" value={days} onChange={(e) => setDays(Number(e.target.value))} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-3 py-2 text-sm">{[7, 30, 60, 90].map((d) => <option key={d} value={d}>{d} days</option>)}</select>
-        <label htmlFor="key-ips" className="mt-4 block text-xs text-zinc-400">Allowed IP ranges (optional)</label>
-        <input id="key-ips" value={allowedIps} onChange={(e) => setAllowedIps(e.target.value)} maxLength={1200} placeholder="203.0.113.0/24, 2001:db8::/48" aria-describedby="key-ips-help" spellCheck={false} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm" />
-        <p id="key-ips-help" className="mt-1 text-xs text-zinc-500">Leave empty to allow any address. With ranges, requests from anywhere else are refused and logged.</p>
+        <label htmlFor="key-ips" className="mt-4 block text-xs text-zinc-400">{ALLOWED_IPS_LABEL}</label>
+        <input id="key-ips" value={allowedIps} onChange={(e) => setAllowedIps(e.target.value)} maxLength={1200} placeholder={ALLOWED_IPS_PLACEHOLDER} aria-describedby="key-ips-help" spellCheck={false} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm" />
+        <p id="key-ips-help" className="mt-1 text-xs text-zinc-500">{ALLOWED_IPS_HELP}</p>
         <button type="button" disabled={busy || !name.trim() || scopes.length === 0} onClick={() => void create()} className="cockpit-btn cockpit-btn-primary mt-4 disabled:opacity-50">Create key</button>
         {error && <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}
         {secret && <div role="status" className="mt-4 rounded-md border border-white/10 bg-white/4 p-3"><p className="text-xs text-amber-200">Copy this key now. It will not be shown again.</p><code className="mt-2 block break-all font-mono text-xs text-zinc-100">{secret}</code></div>}
