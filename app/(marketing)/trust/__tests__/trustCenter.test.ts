@@ -1,14 +1,18 @@
 // @vitest-environment jsdom
 import { createElement } from "react";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { TrustClient } from "../TrustClient";
 
 // framer-motion's whileInView needs an IntersectionObserver; jsdom has none.
 globalThis.IntersectionObserver ??= class { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } root = null; rootMargin = ""; thresholds = []; } as unknown as typeof IntersectionObserver;
 
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
 describe("trust center", () => {
+  // The live status strip fetches /api/status; keep it pending in tests.
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
   it("shows enterprise controls with their docs, subprocessors and how to report a vulnerability", () => {
     render(createElement(TrustClient));
     expect(screen.getByRole("heading", { name: "Enterprise controls" })).toBeTruthy();
