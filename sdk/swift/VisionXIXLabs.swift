@@ -291,6 +291,16 @@ public struct VisionXIXLabs {
         return try await execute(req)
     }
 
+    /// GET /api/v1/privileged-access — time-limited privileged access grants and the policy. Scope: `audit:read`. Read-only.
+    public func listPrivilegedAccess() async throws -> PrivilegedAccessResponse {
+        try await get("/api/v1/privileged-access")
+    }
+
+    /// GET /api/v1/access-reviews — access review campaigns with progress. Scope: `audit:read`.
+    public func listAccessReviews() async throws -> AccessReviewsResponse {
+        try await get("/api/v1/access-reviews")
+    }
+
     /// DELETE /api/v1/audit/streams?name= — remove a stream. Scope: `audit:streams`. Audited.
     public func removeAuditStream(name: String) async throws -> AuditStreamRemovedResponse {
         var components = URLComponents(url: baseUrl.appendingPathComponent("/api/v1/audit/streams"), resolvingAgainstBaseURL: false)
@@ -736,6 +746,22 @@ public struct ConfigContractRemovedResponse: Decodable {
     public struct Data: Decodable { public let removed: String }
     public let ok: Bool
     public let data: Data
+}
+
+public struct PrivilegedAccessResponse: Decodable {
+    public struct Grant: Decodable { public let id: String; public let userId: String; public let userLabel: String; public let role: String; public let reason: String; public let ticket: String?; public let minutes: Int; public let status: String; public let breakGlass: Bool; public let requestedAt: String; public let decidedByUserId: String?; public let activatedAt: String?; public let expiresAt: String?; public let endedAt: String?; public let reviewedAt: String?; public let needsReview: Bool }
+    public struct Policy: Decodable { public let enabled: Bool; public let maxMinutes: Int; public let allowedRoles: [String]; public let breakGlass: Bool; public let requireTicket: Bool }
+    public struct Payload: Decodable { public let policy: Policy; public let grants: [Grant] }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct AccessReviewsResponse: Decodable {
+    public struct Progress: Decodable { public let total: Int; public let decided: Int; public let keep: Int; public let revoke: Int; public let change: Int; public let percent: Int }
+    public struct Campaign: Decodable { public let id: String; public let name: String; public let status: String; public let dueAt: String?; public let completedAt: String?; public let digest: String?; public let signed: Bool; public let progress: Progress }
+    public struct Payload: Decodable { public let campaigns: [Campaign] }
+    public let ok: Bool
+    public let data: Payload
 }
 
 public struct AuditStreamsResponse: Decodable {
