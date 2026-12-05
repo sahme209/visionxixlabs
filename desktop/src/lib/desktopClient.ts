@@ -1875,7 +1875,7 @@ export class DesktopClient {
     return () => { this.workspaceRenameListeners.delete(listener); };
   };
 
-  listRepositories(): Promise<ApiResult<{ generatedAt: string; repositories: Array<{ id: string; provider: "github" | "gitlab" | "azuredevops" | "other"; displayName: string; remoteUrl: string; defaultBranch: string; protectionStrength: "strong" | "weak" | "none"; flavorBadge: string | null; openPrCount: number; recentTagCount: number; lastWorkflow: { name: string; state: "queued" | "in_progress" | "completed"; conclusion: string | null; startedAtIso: string | null; commitSha?: string | null; syncedAtIso?: string | null } | null }>; summary: { total: number; byProvider: Record<string, number>; weakProtection: number } }>> {
+  listRepositories(): Promise<ApiResult<{ generatedAt: string; repositories: Array<{ id: string; provider: "github" | "gitlab" | "azuredevops" | "other"; displayName: string; remoteUrl: string; defaultBranch: string; protectionStrength: "strong" | "weak" | "none"; flavorBadge: string | null; openPrCount: number; recentTagCount: number; lastWorkflow: { name: string; state: "queued" | "in_progress" | "completed"; conclusion: string | null; startedAtIso: string | null; commitSha?: string | null; syncedAtIso?: string | null } | null; totalWorkflowRuns?: number; openPrCountCapped?: boolean; signals?: Record<"workflow" | "pullRequests" | "protection", { status: "live" | "recorded" } | { status: "unavailable"; reason: string; fix: string }> }>; summary: { total: number; byProvider: Record<string, number>; weakProtection: number } }>> {
     return this.get("/api/desktop/repositories");
   }
 
