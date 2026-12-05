@@ -8,6 +8,8 @@ import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/security/auditLog";
 import { SITE } from "@/lib/supportAgent/replies";
 import { emailActiveSubscribers } from "./subscriptions.server";
+import { maintenanceEventData } from "./statusWebhooks";
+import { queueStatusWebhooks } from "./statusWebhooks.server";
 import { componentLabel } from "./statusComponents";
 import {
   maintenanceEmail, planMaintenance, readNotices, reminderRedundant, windowProblem,
@@ -20,10 +22,15 @@ const audit = async (action: string, metadata: Record<string, unknown>) => {
 
 const comps = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []);
 
-/** Emails subscribers one notice for one window. Best-effort; returns how many were sent. */
+/** Queues the status.maintenance_updated webhook and emails subscribers one notice for one window. Best-effort; returns how many emails were sent. */
 export async function notifyMaintenance(id: string, notice: MaintenanceNotice, now = new Date()): Promise<number> {
   const m = await prisma.statusMaintenance.findUnique({ where: { id }, select: { id: true, title: true, body: true, components: true, scheduledFor: true, scheduledUntil: true } });
   if (!m) return 0;
+  await queueStatusWebhooks("status.maintenance_updated", maintenanceEventData({
+    notice,
+    maintenance: { id: m.id, title: m.title, body: m.body, components: comps(m.components), scheduledFor: m.scheduledFor.toISOString(), scheduledUntil: m.scheduledUntil.toISOString() },
+    siteUrl: SITE,
+  }), { maintenanceId: id, notice }).catch(() => undefined);
   const out = await emailActiveSubscribers((unsubscribeUrl) => maintenanceEmail({
     notice,
     maintenance: { ...m, componentLabels: comps(m.components).map(componentLabel) },

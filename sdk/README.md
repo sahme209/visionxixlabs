@@ -1123,7 +1123,17 @@ certificate.expiring               certificate.expired         slo.budget_reset
 access.elevation_requested         access.elevation_activated  access.break_glass
 access.review_completed            audit.retention_purged      audit.legal_hold_placed
 audit.legal_hold_released          evidence.pack_delivered     evidence.delivery_failed
+status.incident_updated            status.maintenance_updated
 ```
+
+`status.incident_updated` and `status.maintenance_updated` report V19's own public status page
+(visionxixlabs.com/status) to every endpoint subscribed to them. An incident event fires when an
+incident opens, gets an update or resolves, automatic or published by V19: `{ incidentId, notice
+("opened" | "updated" | "resolved"), title, impact, status, components, startedAt, update: { status,
+body, at }, url }`. A maintenance event fires when a window is scheduled, an hour before, at the
+start, at the end or when cancelled: `{ maintenanceId, notice ("scheduled" | "reminder" | "started"
+| "completed" | "cancelled"), title, body, components, scheduledFor, scheduledUntil, url }`. They are
+queued and sent by the regular delivery run with the usual signing and retries.
 
 `certificate.expiring` and `certificate.expired` fire from the daily certificate check, once per
 certificate and level: `{ name, environment, subject, source, host, notAfter, daysLeft }`.
