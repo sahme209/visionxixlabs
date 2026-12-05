@@ -8,22 +8,8 @@ import { DESKTOP_VERSION } from "../lib/desktopMetadata";
 import type { NeedsYouCounts } from "../lib/needsYouCounts";
 import type { NavigationIntent } from "../lib/navigationIntent";
 
-/** A "needs you" count shown beside a navigation item. Hidden when unknown or zero. */
-interface NeedsYouBadge { key: string; count: number; label: string; tone: "amber" | "red"; intent: NavigationIntent }
-
-export function needsYouBadges(view: CustomerView, counts?: NeedsYouCounts): NeedsYouBadge[] {
-  if (!counts) return [];
-  const badges: NeedsYouBadge[] = [];
-  const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-  // Most urgent first: the tab count and the top-bar bell take the first badge's colour.
-  if (view === "deployment-requests" && counts.failedRuns) badges.push({ key: "failed", count: counts.failedRuns, tone: "red",
-    label: plural(counts.failedRuns, "failed deploy in the last day", "failed deploys in the last day"), intent: { view, filter: "failed_runs" } });
-  if (view === "deployment-requests" && counts.approvals) badges.push({ key: "approvals", count: counts.approvals, tone: "amber",
-    label: plural(counts.approvals, "approval waiting on you", "approvals waiting on you"), intent: { view, filter: "approvals_waiting" } });
-  if (view === "tickets" && counts.tickets) badges.push({ key: "tickets", count: counts.tickets, tone: "amber",
-    label: plural(counts.tickets, "open ticket assigned to you", "open tickets assigned to you"), intent: { view, filter: "assigned_to_me" } });
-  return badges;
-}
+export { needsYouBadges } from "../lib/needsYouBadges";
+import { needsYouBadges } from "../lib/needsYouBadges";
 
 interface NavItem {
   id: CustomerView;
