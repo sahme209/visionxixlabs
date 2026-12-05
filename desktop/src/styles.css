@@ -686,6 +686,15 @@ html[data-theme="light"] [data-catalog-provider="github"] { filter: brightness(0
 .agent-edit-message-actions .agent-edit-message-send:hover:not(:disabled) { background:rgb(var(--neutral-white)); }
 .agent-edit-message-actions button:disabled { opacity:0.4; cursor:not-allowed; }
 @media (prefers-reduced-motion: reduce) { .agent-message-actions { transition:none; } }
+.agent-steps ol { display:grid; gap:4px; }
+.agent-step { display:flex; align-items:center; gap:8px; }
+.agent-step svg { flex-shrink:0; }
+.agent-step-completed svg { color:rgb(74 222 128); }
+.agent-step-failed svg { color:rgb(248 113 113); }
+.agent-step-spin { animation:agent-step-spin 0.9s linear infinite; }
+@keyframes agent-step-spin { to { transform:rotate(360deg); } }
+.agent-worked-for { margin-bottom:4px; font-size:11px; color:rgb(var(--neutral-zinc-500)); }
+@media (prefers-reduced-motion: reduce) { .agent-step-spin { animation:none; } }
 
 .bot-workspace-context { background:rgb(var(--neutral-white) / 0.015); }
 
@@ -2298,3 +2307,10 @@ html[data-theme="light"] .studio-needs-count { box-shadow: 0 0 0 2px rgb(var(--a
 #studio-workspace-content :is(.studio-tickets, .studio-repository-directory) { padding-top: 18px; }
 #studio-workspace-content .studio-tickets-heading { margin-bottom: 14px; }
 #studio-workspace-content .studio-task-heading { padding-block: 12px; }
+
+/* @-mention file picker, like Cursor's and Claude Code's. */
+.agent-mention-list { margin:0 0 6px; max-height:240px; overflow-y:auto; border:1px solid rgb(var(--neutral-white) / 0.1); border-radius:10px; background:rgb(var(--neutral-zinc-900, 24 24 27)); padding:4px; list-style:none; }
+.agent-mention-list li { display:flex; align-items:baseline; gap:8px; border-radius:6px; padding:5px 8px; cursor:pointer; font-size:12px; color:rgb(var(--neutral-zinc-300)); }
+.agent-mention-list li[aria-selected="true"] { background:rgb(var(--neutral-white) / 0.08); color:rgb(var(--neutral-zinc-100)); }
+.agent-mention-name { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; }
+.agent-mention-path { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:rgb(var(--neutral-zinc-500)); }

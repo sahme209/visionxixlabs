@@ -1549,3 +1549,36 @@ describe("editing and retrying messages", () => {
     expect(screen.getByText("Done on v19/limits.")).toBeTruthy();
   });
 });
+describe("work timer", () => {
+  it("formats the live timer and the Worked for summary", async () => {
+    const { formatElapsed, workedForText } = await import("../../../desktop/src/views/AgentChatView");
+    expect(formatElapsed(7)).toBe("0:07");
+    expect(formatElapsed(102)).toBe("1:42");
+    expect(workedForText(42, 5)).toBe("Worked for 42s · 5 steps");
+    expect(workedForText(185, 1)).toBe("Worked for 3m 5s · 1 step");
+    expect(workedForText(120, 0)).toBe("Worked for 2m");
+  });
+  it("shows Worked for on the answer it just finished", async () => {
+    m.client.sendAgentMessage.mockResolvedValue({ ok: true, data: { reply: "All done", proposal: null, usage: { decisionSteps: 1, inputTokens: 1, outputTokens: 1, totalTokens: 2 } } });
+    render(createElement(AgentChatView)); await draft();
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByText("All done");
+    expect(screen.getByText(/^Worked for \d+s$/)).toBeTruthy();
+  });
+});
+describe("@-mentions in the composer", () => {
+  it("offers repository files after @ and inserts the chosen path", async () => {
+    m.client.listGithubFiles.mockResolvedValue({ ok: true, data: { files: [{ path: "src/app.ts", size: 10 }, { path: "src/lib/auth.ts", size: 10 }], truncated: false } });
+    render(createElement(AgentChatView));
+    await openWorkspaceContext();
+    await waitFor(() => expect(m.client.listGithubFiles).toHaveBeenCalled());
+    const box = screen.getByRole("textbox", { name: "Agent request" }) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "explain @au", selectionStart: 11, selectionEnd: 11 } });
+    const list = await screen.findByRole("listbox", { name: "Repository files" });
+    expect(within(list).getAllByRole("option").map(option => option.textContent)).toEqual(["auth.tssrc/lib/auth.ts"]);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(box.value).toBe("explain @src/lib/auth.ts ");
+    expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
+    expect(screen.queryByRole("listbox", { name: "Repository files" })).toBeNull();
+  });
+});

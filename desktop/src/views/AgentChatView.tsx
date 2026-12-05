@@ -9,6 +9,7 @@ import { DictationButton } from "../components/DictationButton";
 import { AgentAttachButton } from "../components/AgentAttachButton";
 import { AgentBuildWorkspace, BuildWriteCard, buildWriteEvents, interleaveWrites, isBuildWorkspaceAction } from "../components/AgentBuildWorkspace";
 import { appendTranscript } from "../lib/dictation";
+import { applyMention, mentionAt, rankMentionFiles, type MentionQuery } from "../lib/fileMentions";
 import {useDismissibleDetails} from "../lib/useDismissibleDetails";
 import { Disclosure } from "../components/Disclosure";
 import {AgentMessageContent} from "../components/AgentMessageContent";
@@ -26,7 +27,7 @@ import { agentModelChoices, modelPreferenceKey, type AgentModelChoice } from "..
 import { AgentGithubReceipts, isGithubReceiptAction } from "../components/AgentGithubReceipts";
 import { AgentRestartReceipts } from "../components/AgentRestartReceipts";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, Copy, Pencil, RotateCcw } from "lucide-react";
+import { ArrowRight, Check, Copy, Loader2, Pencil, RotateCcw, X } from "lucide-react";
 import { Badge, riskToneFor } from "../components/Primitives";
 import { desktopClient, type AgentSkillCatalogItem, type DeploymentWindowNow, type VerifiedDesktopIdentity } from "../lib/desktopClient";
 import { normalizeAiProviderStatus } from "../lib/aiProviderStatus";
@@ -339,7 +340,20 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   const autoContinues = useRef(0);
   const [newMessageBehavior, setNewMessageBehavior] = useState<"queue" | "interrupt">("queue");
   const [toolActivity, setToolActivity] = useState<AgentToolActivity[]>([]);
+  // Like Claude Code and Codex: a live timer while the Agent works, then "Worked for 42s" on its answer.
+  const workStartedAt = useRef<number | null>(null);
+  const toolActivityRef = useRef<AgentToolActivity[]>([]);
+  toolActivityRef.current = toolActivity;
+  const [workSummary, setWorkSummary] = useState<{ conversationId: string; reply: string; seconds: number; steps: number } | null>(null);
+  const [elapsed, setElapsed] = useState(0);
   useEffect(() => { if (!sending) setToolActivity([]); }, [sending, transportContext]);
+  useEffect(() => {
+    if (!sending) { setElapsed(0); return; }
+    const tick = () => setElapsed(workStartedAt.current === null ? 0 : Math.floor((Date.now() - workStartedAt.current) / 1000));
+    tick();
+    const interval = window.setInterval(tick, 1000);
+    return () => window.clearInterval(interval);
+  }, [sending]);
   const [error, setError] = useState<string | null>(null);
   const [decidingId, setDecidingId] = useState<string | null>(null);
   const [agentProfile, setAgentProfile] = useState<AgentProfileId>("general");
@@ -396,6 +410,9 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   const [filePath, setFilePath] = useState("");
   const [manualFilePath, setManualFilePath] = useState(false);
   const [fileOptions, setFileOptions] = useState<GitHubFileOption[]>([]);
+  const [mention, setMention] = useState<MentionQuery | null>(null);
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const mentionListId = useId();
   const [fileCatalogLoading, setFileCatalogLoading] = useState(false);
   const [fileCatalogTruncated, setFileCatalogTruncated] = useState(false);
   const [fileCatalogError, setFileCatalogError] = useState<string | null>(null);
@@ -979,8 +996,20 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   }, [active, sending, operationMode, conversationId]);
   useEffect(() => { setBuildWorkspaceHidden(false); setBuildFocus(null); }, [conversationId]);
   const buildFileCount = buildActions.filter(action => action.status === "executed" && action.toolName.startsWith("commit_github_file")).length;
-  const lastUserTurn = [...turns].reverse().find(turn => turn.role === "user" && !turn.id.startsWith("local_"));
+  const lastUserTurn = (() => { const turn = [...turns].reverse().find(entry => entry.role === "user"); return turn && !turn.id.startsWith("local_") ? turn : undefined; })();
   const lastAssistantTurnId = turns.length > 0 && turns[turns.length - 1].role === "assistant" ? turns[turns.length - 1].id : null;
+  const mentionMatches = useMemo(() => mention ? rankMentionFiles(fileOptions.map(file => file.path), mention.query) : [], [mention, fileOptions]);
+  const mentionOpen = mention !== null && mentionMatches.length > 0;
+  function chooseMention(path: string) {
+    if (!mention) return;
+    const next = applyMention(input, mention, path);
+    setInput(next.text); setMention(null); setMentionIndex(0);
+    requestAnimationFrame(() => { const field = composerRef.current; if (field) { field.focus(); field.setSelectionRange(next.caret, next.caret); } });
+  }
+  function trackMention(field: HTMLTextAreaElement) {
+    const found = field.selectionStart === field.selectionEnd ? mentionAt(field.value, field.selectionStart) : null;
+    setMention(found); setMentionIndex(0);
+  }
   const chatTimeline = useMemo(() => interleaveWrites(turns, buildWriteEvents(buildActions)), [turns, buildActions]);
   const showBuildWorkspace = operationMode === "build" && !compact && !buildWorkspaceHidden && (buildFileCount > 0 || (sending && buildActions.length > 0));
   // Opening the workspace narrows the chat; keep the latest message in view.
@@ -1080,6 +1109,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
     setError(null);
     setTurns((prev) => [...prev, { id: `local_${Date.now()}`, role: "user", content: instruction }]);
     setToolActivity([]);
+    workStartedAt.current = Date.now();
     setSending(true);
     setStreamingDraft("");
     const controller = new AbortController();
@@ -1112,6 +1142,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       retainRequest(ownerConversation, "");
       requireRecovery(ownerConversation, false);
       setTurns((prev) => [...prev, { id: `local_${Date.now()}_r`, role: "assistant", content: result.data.reply }]);
+      if (workStartedAt.current !== null) setWorkSummary({ conversationId: ownerConversation, reply: result.data.reply, seconds: Math.max(1, Math.round((Date.now() - workStartedAt.current) / 1000)), steps: toolActivityRef.current.length });
       setPendingProposal(result.data.proposal && result.data.proposal.status === "proposed" ? result.data.proposal : null);
       setLatestUsage(result.data.usage);
       if (result.data.issue) setLatestIssue({code: result.data.issue, instruction, conversationId: ownerConversation});
@@ -1123,6 +1154,10 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
         setRestartActions(refreshed.data.actions.filter((action) => action.toolName === "trigger_aws_deploy"));
         setGithubActions(refreshed.data.actions.filter(isGithubReceiptAction)); setBuildActions(refreshed.data.actions.filter(isBuildWorkspaceAction));
         setApprovedActions(refreshed.data.actions.filter(action => action.status === "approved"));
+        // Saved turns carry real ids, so Edit and Retry work on the message just sent.
+        const savedTurns = Array.isArray(refreshed.data.turns) ? refreshed.data.turns.filter((turn): turn is typeof turn & { role: ChatTurn["role"] } => turn.role === "user" || turn.role === "assistant" || turn.role === "tool_result") : [];
+        const savedLast = savedTurns[savedTurns.length - 1];
+        if (savedLast && savedLast.role === "assistant" && savedLast.content === result.data.reply) setTurns(savedTurns);
         // Build mode never stops in dev just because a long task used its step
         // budget: queue a "continue" (bounded per request) the way an IDE
         // agent keeps going. Stop, a proposal or any issue ends the chain.
@@ -1384,17 +1419,18 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
           )}
           {chatTimeline.map((entry) => entry.kind === "write"
             ? <BuildWriteCard key={`write-${entry.event.actionId}`} event={entry.event} onOpenFile={path => { setBuildWorkspaceHidden(false); setBuildFocus(current => ({ path, nonce: (current?.nonce ?? 0) + 1 })); }} />
-            : <ChatBubble key={entry.turn.id} actionsDisabled={sending || loadingConversation || Boolean(pendingProposal) || renamingBusy} onEdit={text => void editFrom(entry.turn.id, text)} onRetry={entry.turn.id === lastAssistantTurnId && lastUserTurn ? () => void editFrom(lastUserTurn.id, lastUserTurn.content) : undefined} turn={entry.turn.role === "tool_result" && restartActions.some(action => action.id === entry.turn.actionProposalId && action.status === "executed") ? { ...entry.turn, content: "ECS restart workflow request recorded. Service outcome and application health remain unverified." } : entry.turn} />)}
-          {sending && toolActivity.length > 0 && <section aria-label="Agent task progress" className="rounded-xl border border-white/10 px-4 py-3 text-xs text-zinc-400">
-            <p className="mb-2 text-zinc-300">Reading workspace evidence</p>
-            <ol aria-live="polite">{toolActivity.map(activity => <li key={activity.step}>
-              {AGENT_TOOL_ACTIVITY_LABELS[activity.toolName]} · {activity.state === "running" ? "In progress" : activity.state === "completed" ? "Read completed" : "Read failed"}
+            : <ChatBubble key={entry.turn.id} actionsDisabled={sending || loadingConversation || Boolean(pendingProposal) || renamingBusy} onEdit={text => void editFrom(entry.turn.id, text)} onRetry={entry.turn.id === lastAssistantTurnId && lastUserTurn ? () => void editFrom(lastUserTurn.id, lastUserTurn.content) : undefined} workSummary={entry.turn.id === lastAssistantTurnId && workSummary && workSummary.conversationId === conversationId && workSummary.reply === entry.turn.content ? workSummary : undefined} turn={entry.turn.role === "tool_result" && restartActions.some(action => action.id === entry.turn.actionProposalId && action.status === "executed") ? { ...entry.turn, content: "ECS restart workflow request recorded. Service outcome and application health remain unverified." } : entry.turn} />)}
+          {sending && toolActivity.length > 0 && <section aria-label="Agent task progress" className="agent-steps rounded-xl border border-white/10 px-4 py-3 text-xs text-zinc-400">
+            <p className="mb-2 text-zinc-300">Working · {formatElapsed(elapsed)}</p>
+            <ol aria-live="polite">{toolActivity.map(activity => <li key={activity.step} className={`agent-step agent-step-${activity.state}`}>
+              {activity.state === "running" ? <Loader2 size={12} className="agent-step-spin" aria-hidden="true" /> : activity.state === "completed" ? <Check size={12} aria-hidden="true" /> : <X size={12} aria-hidden="true" />}
+              <span>{AGENT_TOOL_ACTIVITY_LABELS[activity.toolName]} · {activity.state === "running" ? "In progress" : activity.state === "completed" ? "Read completed" : "Read failed"}</span>
             </li>)}</ol>
             <p className="mt-2 text-[10px] text-zinc-500">{operationMode === "build" ? "Progress only. Work on v19/ branches runs right away; merging, staging and production wait for an approval." : "Progress only. Changes still require a reviewed proposal and approval."}</p>
           </section>}
           {sending && operationMode === "build" && <div role="group" aria-label="Agent response in progress" className="agent-assistant-message w-full min-w-0 text-sm leading-7 text-zinc-100">
             <div className="flex items-center justify-between gap-4">
-              <p role="status" className="flex items-center gap-2 text-xs text-zinc-400"><span className="agent-build-live-dot" aria-hidden="true" />{buildActions.length > 0 ? "V19 is building" : streamingDraft ? "V19 is answering" : "V19 is thinking"}</p>
+              <p role="status" className="flex items-center gap-2 text-xs text-zinc-400"><span className="agent-build-live-dot" aria-hidden="true" />{buildActions.length > 0 ? "V19 is building" : streamingDraft ? "V19 is answering" : "V19 is thinking"}<span className="text-zinc-500 tabular-nums" aria-hidden="true">{formatElapsed(elapsed)}</span></p>
               <button data-help-id="agent.workspace.stop-response" type="button" onClick={() => messageAbort.current?.abort()} aria-label="Stop response" className="rounded-sm border border-white/15 px-2 py-1 text-xs text-zinc-300">Stop</button>
             </div>
             {streamingDraft && <p className="mt-2 whitespace-pre-wrap wrap-break-word text-zinc-200">{streamingDraft}<span className="agent-stream-caret" aria-hidden="true" /></p>}
@@ -1496,6 +1532,13 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
             <span>{input.trim() ? "The new request is ready once you finish or clear this draft." : "The new request will load when the Agent composer is ready."}</span>
             <button data-help-id="agent.workspace.dismiss-incoming-draft" type="button" className="shrink-0 text-zinc-300 hover:text-white" onClick={() => onDraftLoaded?.(requestedDraft)}>Dismiss</button>
           </div>}
+          {mentionOpen && <ul id={mentionListId} role="listbox" aria-label="Repository files" className="agent-mention-list">
+            {mentionMatches.map((path, index) => <li key={path} id={`${mentionListId}-${index}`} role="option" aria-selected={index === mentionIndex}
+              onMouseDown={event => { event.preventDefault(); chooseMention(path); }} onMouseEnter={() => setMentionIndex(index)}>
+              <span className="agent-mention-name">{path.slice(path.lastIndexOf("/") + 1)}</span>
+              <span className="agent-mention-path">{path}</span>
+            </li>)}
+          </ul>}
           <div className="agent-prompt-row mb-2 flex items-end gap-3">
           <textarea data-help-id="agent.workspace.request"
             ref={composerRef}
@@ -1505,7 +1548,12 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
             autoCapitalize="off"
             spellCheck={false}
             value={input}
-            onChange={(event) => setInput(event.target.value)}
+            aria-autocomplete="list"
+            aria-controls={mentionOpen ? mentionListId : undefined}
+            aria-activedescendant={mentionOpen ? `${mentionListId}-${mentionIndex}` : undefined}
+            onChange={(event) => { setInput(event.target.value); trackMention(event.target); }}
+            onClick={event => trackMention(event.currentTarget)}
+            onBlur={() => window.setTimeout(() => setMention(null), 120)}
             onFocus={event => {
               const field = event.currentTarget;
               const conversation = field.closest(".studio-agent-plan-layout-selected .agent-workspace");
@@ -1514,7 +1562,14 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
                 if (document.activeElement === field) field.scrollIntoView({block: "nearest", inline: "nearest"});
               });
             }}
-            onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.altKey && (!submitWithCommandEnter || event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); submitDraft(); } }}
+            onKeyDown={(event) => {
+              if (mentionOpen && !event.nativeEvent.isComposing) {
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setMentionIndex(index => (index + (event.key === "ArrowDown" ? 1 : mentionMatches.length - 1)) % mentionMatches.length); return; }
+                if (event.key === "Enter" || event.key === "Tab") { event.preventDefault(); chooseMention(mentionMatches[Math.min(mentionIndex, mentionMatches.length - 1)]); return; }
+                if (event.key === "Escape") { event.preventDefault(); setMention(null); return; }
+              }
+              if (event.key === "Enter" && !event.shiftKey && !event.altKey && (!submitWithCommandEnter || event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); submitDraft(); }
+            }}
             placeholder={pendingProposal ? "Approve or reject the proposed action above to continue…" : operationMode === "build" ? "Ask anything, or describe what to build…" : operationMode === "inspect" ? "Ask, research or plan in this workspace…" : operationMode === "engineer" && composerMode === "code" ? "Describe the change you want in this file…" : operationMode === "engineer" ? "Build, research or plan with your Agent…" : "Describe the operational outcome you want proposed…"}
             disabled={loadingConversation || !conversationId || Boolean(pendingProposal)}
             rows={2}
@@ -1614,7 +1669,20 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   </div>;
 }
 
-function ChatBubble({ turn, onEdit, onRetry, actionsDisabled = false }: { turn: ChatTurn; onEdit?: (text: string) => void; onRetry?: () => void; actionsDisabled?: boolean }) {
+/** 0:07, 1:42, 12:05 — the compact timer Claude Code and Codex show while they work. */
+export function formatElapsed(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
+}
+
+/** "Worked for 42s", "Worked for 3m 5s". */
+export function workedForText(seconds: number, steps: number): string {
+  const safe = Math.max(1, Math.round(seconds));
+  const time = safe < 60 ? `${safe}s` : `${Math.floor(safe / 60)}m${safe % 60 ? ` ${safe % 60}s` : ""}`;
+  return `Worked for ${time}${steps > 0 ? ` · ${steps} step${steps === 1 ? "" : "s"}` : ""}`;
+}
+
+function ChatBubble({ turn, onEdit, onRetry, workSummary, actionsDisabled = false }: { turn: ChatTurn; onEdit?: (text: string) => void; onRetry?: () => void; workSummary?: { seconds: number; steps: number }; actionsDisabled?: boolean }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(turn.content);
   const [copied, setCopied] = useState(false);
@@ -1662,6 +1730,7 @@ function ChatBubble({ turn, onEdit, onRetry, actionsDisabled = false }: { turn: 
           <span aria-hidden="true">V19</span>
           {turn.createdAt && fullTime && displayedTime && <ReadableTime dateTime={turn.createdAt} fullText={fullTime} displayText={displayedTime}/>}
         </div>}
+        {!isUser && workSummary && <p className="agent-worked-for">{workedForText(workSummary.seconds, workSummary.steps)}</p>}
         {isUser ? <p className="whitespace-pre-wrap wrap-break-word">{turn.content}</p> : <AgentMessageContent text={turn.content} />}
         <div className={`agent-message-actions ${isUser ? "agent-message-actions-user" : ""} ${!isUser && onRetry ? "agent-message-actions-latest" : ""}`} role="toolbar" aria-label={isUser ? "Message actions" : "Response actions"}>
           <button data-help-id="agent.message.copy" type="button" onClick={() => void copy()} aria-label={copied ? "Copied" : isUser ? "Copy message" : "Copy response"} title={copied ? "Copied" : "Copy"}>{copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}</button>
