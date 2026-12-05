@@ -1,3 +1,4 @@
+import type { AppControlPlan, AppControlStep, AppPlaybook, AppRunReport, AppSnapshot } from "../../../lib/axiom/agentRuntime/appControl";
 import type { RetentionViewData } from "../../../lib/audit/retentionShared";
 import type { EvidenceDeliveryView, EvidenceScheduleView } from "../../../lib/compliance/evidenceScheduleShared";
 import { batchHistoryPageSchema, type BatchHistoryCursor, type BatchHistoryPage } from "../../../lib/desktop/batchHistoryContract";
@@ -1748,9 +1749,11 @@ export class DesktopClient {
     operationMode?: "build" | "inspect" | "engineer" | "deepops";
     maxDecisionSteps?: number;
     agentProfile?: AgentProfileId;
-  }, preferredModel?: string, streaming?: { signal: AbortSignal; onDraft: (text: string) => void; onActivity?: (activity: AgentToolActivity) => void }, images?: ReadonlyArray<{ name: string; mediaType: string; data: string }>): Promise<ApiResult<{
+  }, preferredModel?: string, streaming?: { signal: AbortSignal; onDraft: (text: string) => void; onActivity?: (activity: AgentToolActivity) => void }, images?: ReadonlyArray<{ name: string; mediaType: string; data: string }>, appScreen?: { snapshot: AppSnapshot; lastRun?: AppRunReport }): Promise<ApiResult<{
     reply: string;
     issue?: AgentMessageIssue;
+    /** App control: steps to run on the app's own screens (only when the admin allows it). */
+    appRun?: { id: string; mode: "ask" | "auto"; plan: AppControlPlan };
     /** Build mode ran out of steps mid-task; the desktop may continue on its own. */
     continuable?: true;
     proposal: { id: string; requiresIndependentReviewer?: boolean; toolName: string; argsJson: unknown; riskLevel: string; status: string } | null;
@@ -1759,9 +1762,28 @@ export class DesktopClient {
   }>> {
     const path = `/api/desktop/agent/conversations/${encodeURIComponent(conversationId)}/messages`;
     const body = { message, preferredProvider, workspaceContext, ...(preferredModel ? { preferredModel } : {}), ...(streaming?.onActivity ? {streamFeatures: [AGENT_TOOL_ACTIVITY_FEATURE]} : {}),
-      ...(images?.length ? { images: images.map(({ name, mediaType, data }) => ({ name, mediaType, data })) } : {}) };
+      ...(images?.length ? { images: images.map(({ name, mediaType, data }) => ({ name, mediaType, data })) } : {}),
+      ...(appScreen ? { appScreen } : {}) };
     if (!streaming) return this.post(path, body);
     return this.sendStreamingAgentMessage(path, body, streaming);
+  }
+
+  /** Playbooks people taught the Agent in this workspace. */
+  listAgentPlaybooks(): Promise<ApiResult<{ playbooks: AppPlaybook[] }>> {
+    return this.get("/api/desktop/agent/playbooks");
+  }
+
+  saveAgentPlaybook(input: { name: string; description: string; steps: AppControlStep[] }): Promise<ApiResult<{ playbook: AppPlaybook }>> {
+    return this.post("/api/desktop/agent/playbooks", input);
+  }
+
+  deleteAgentPlaybook(id: string): Promise<ApiResult<{ id: string }>> {
+    return this.delete(`/api/desktop/agent/playbooks/${encodeURIComponent(id)}`);
+  }
+
+  /** Records what happened when the Agent operated the app. Grants nothing. */
+  reportAppRun(runId: string, report: AppRunReport): Promise<ApiResult<{ id: string; status: string }>> {
+    return this.post(`/api/desktop/agent/app-control/${encodeURIComponent(runId)}/report`, report);
   }
 
   private async sendStreamingAgentMessage(path: string, body: unknown, streaming: { signal: AbortSignal; onDraft: (text: string) => void; onActivity?: (activity: AgentToolActivity) => void }) {

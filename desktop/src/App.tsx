@@ -14,13 +14,13 @@ import { TopBar } from "./components/TopBar";
 import { WorkspaceViewBoundary } from "./components/WorkspaceViewBoundary";
 import { OfflineBanner } from "./components/OfflineBanner";
 import { setCrashReportView } from "./lib/crashReporter";
-import { AgentChatView, type AgentSettingsDestination, type AgentSkillRequest, type AgentLocalCodeRequest, type AgentAirflowRequest } from "./views/AgentChatView";
+import { AgentChatView, type AgentSkillRequest, type AgentLocalCodeRequest, type AgentAirflowRequest } from "./views/AgentChatView";
 import { WelcomeView, type SavedReleaseLink } from "./views/WelcomeView";
 import { AxiomBotView } from "./views/AxiomBotView";
 import { DeploymentRequestsWorkspace as DeploymentRequestsView } from "./views/DeploymentRequestsWorkspace";
 import { DeployLauncher } from "./components/deploy/DeployLauncher";
 import { DocsView } from "./views/DocsView";
-import { SettingsView } from "./views/SettingsView";
+import { SettingsView, type SettingsSection } from "./views/SettingsView";
 import { PluginsSkillsView } from "./views/PluginsSkillsView";
 import { AgentPlanContextView } from "./views/AgentPlanContextView";
 import { TicketsWorkspace } from "./views/TicketsWorkspace";
@@ -316,7 +316,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
   const [requestedLocalCode, setRequestedLocalCode] = useState<AgentLocalCodeRequest>();
   const [editRequest, setEditRequest] = useState<LocalEditRequest>();
   const [settingsUsageRequest, setSettingsUsageRequest] = useState(0);
-  const [settingsDestination, setSettingsDestination] = useState<AgentSettingsDestination | undefined>();
+  const [settingsDestination, setSettingsDestination] = useState<SettingsSection | undefined>();
   const performNavigate = useCallback((view: CustomerView, planner?: AgentDraftRequest, planRelease?: SavedReleaseLink, usageOpener?: HTMLButtonElement) => {
     if (planner) setPlannerRequest(planner);
     setTicketPlanReturn(undefined);
@@ -497,7 +497,8 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
         event.preventDefault();
         content.current.focus();
       }}>Skip to workspace content</a>
-      <Sidebar identity={identity} open={menuOpen} onClose={() => setMenuOpen(false)} activeView={activeView} onNavigate={navigate} needsYou={needsYou} onOpenNeedsYou={openNeedsYou} homeVisible={welcomeVisible} onOpenWelcome={openWelcome} />
+      <Sidebar identity={identity} open={menuOpen} onClose={() => setMenuOpen(false)} activeView={activeView} onNavigate={navigate} homeVisible={welcomeVisible} onOpenWelcome={openWelcome}
+        onOpenSettings={section => { navigate("settings"); setSettingsDestination(section); }} onOpenDocs={() => navigate("docs")} onOpenCommands={() => setCommandsOpen(true)} />
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         <TopBar onOpenHelp={() => navigate("docs")} welcome={welcomeVisible} splitActive={splitVisible} onToggleSplit={workspaceVisible ? () => {setRepositoryVisited(true); setLocalEditorVisited(true); setSplitWorkspace(value => !value);} : undefined} activeView={activeView} identity={identity} onOpenCommands={() => setCommandsOpen(true)}
           onOpenMenu={() => setMenuOpen(true)} menuOpen={menuOpen} onNavigate={navigate} onOpenWelcome={openWelcome} needsYou={needsYou} onOpenNeedsYou={openNeedsYou} onSignOut={() => void onSignOut()}
@@ -520,7 +521,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
               ? <header className="studio-agent-plan-heading"><h1>Agent</h1><p>A focused workspace for planning and reviewing changes.</p></header>
               : activeView === "agent" && <h1 className="sr-only">Agent</h1>}
             <div className={`studio-agent-plan-layout${ownsAgentPlan && agentPlanActive ? " studio-agent-plan-layout-selected" : ""}`}>
-              <div ref={agentConversation} className="studio-agent-plan-chat"><AgentChatView deferNewConversation={ownsAgentPlan} requestedDraft={plannerRequest} onDraftLoaded={loaded => setPlannerRequest(current => current === loaded ? undefined : current)} compact={splitVisible} requestedAirflow={requestedAirflow} onReviewLocalEdit={(edit, edits) => { openLocalEditor(); setEditRequest({edit, edits, context: desktopClient.config, workspace: identity.organizationId}); setRepositoryVisited(true); navigate("repository-workspace"); }} requestedLocalCode={requestedLocalCode} requestedSkill={requestedSkill} active={!welcomeVisible && (splitVisible || activeView === "agent")} identity={identity} onOpenSettings={(destination) => { settingsReturnView.current = "agent"; settingsReturnHome.current = false; setSettingsDestination(destination); setActiveView("settings"); }} /></div>
+              <div ref={agentConversation} className="studio-agent-plan-chat"><AgentChatView deferNewConversation={ownsAgentPlan} requestedDraft={plannerRequest} onDraftLoaded={loaded => setPlannerRequest(current => current === loaded ? undefined : current)} compact={splitVisible} requestedAirflow={requestedAirflow} onReviewLocalEdit={(edit, edits) => { openLocalEditor(); setEditRequest({edit, edits, context: desktopClient.config, workspace: identity.organizationId}); setRepositoryVisited(true); navigate("repository-workspace"); }} requestedLocalCode={requestedLocalCode} requestedSkill={requestedSkill} active={!welcomeVisible && (splitVisible || activeView === "agent")} identity={identity} onOpenSettings={(destination) => { settingsReturnView.current = "agent"; settingsReturnHome.current = false; setSettingsDestination(destination); setActiveView("settings"); }} appControl={{ view: welcomeVisible ? "welcome" : activeView, openView: view => navigate(view) }} /></div>
               {ownsAgentPlan && agentPlan && <AgentPlanContextView key={JSON.stringify([agentPlan.release, contextRevision, identityKey])}
                 active={agentPlanActive} release={agentPlan.release} workspaceId={identity.organizationId} ownerConfig={agentPlan.config} revision={agentPlan.revision}
                 onReturn={section => selectSavedRelease(agentPlan.release, "agent", section)} onClose={closeAgentPlan} />}
@@ -597,7 +598,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
           {pageView === "plugins-skills" && <PluginsSkillsView key={botAppsOwned?"bot-apps":"catalogue"} initialFilter={botAppsOwned?"plugins":"all"} onReturnToBot={botAppsOwned?()=>{if(botAppsReturn?.context===desktopClient.config&&botAppsReturn.revision===desktopClient.getContextRevision()&&botAppsReturn.identityKey===JSON.stringify(identity))navigate("axiom-bot")}:undefined} onUseSkill={skillId => { setRequestedSkill({ skillId, context: desktopClient.config, workspace: identity.organizationId }); navigate("agent"); }} canManage={identity.role === "owner" || identity.role === "admin"} workspaceRole={identity.role} onOpenSettings={() => { const origin=botAppsOwned?botAppsReturn:null; navigate("settings"); if(origin)setBotAppsReturn(origin); setSettingsDestination("integrations"); }} onOpenAirflow={() => navigate("airflow-automation")} />}
         </WorkspaceViewBoundary></div>}
         {settingsOpen && <div className="studio-settings-window-layer" onMouseDown={event => { if (event.target === event.currentTarget) event.currentTarget.querySelector<HTMLButtonElement>("[data-settings-close]")?.click(); }}><WorkspaceViewBoundary key="settings" onReturnToAgent={() => navigate("agent")}>
-          <SettingsView onOpenDeployments={() => navigate("deployment-requests")} onSignOut={onSignOut} onOpenRepository={() => { openLocalEditor(); navigate("repository-workspace"); }} identity={identity} initialSection={settingsDestination} usageRequest={settingsUsageRequest} desktopUsage={desktopUsage} onClose={() => {
+          <SettingsView onOpenDeployments={() => navigate("deployment-requests")} onSignOut={onSignOut} identity={identity} initialSection={settingsDestination} usageRequest={settingsUsageRequest} desktopUsage={desktopUsage} onClose={() => {
             setActiveView(settingsReturnView.current);
             setWelcomeVisible(settingsReturnHome.current);
             const opener = settingsUsageOpener.current;

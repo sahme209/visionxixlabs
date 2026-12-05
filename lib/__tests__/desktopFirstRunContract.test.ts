@@ -210,7 +210,10 @@ describe("desktop first-run contract", () => {
     expect(app).not.toContain("<AgiCockpitView");
     expect(app).not.toContain("<BillingView");
     const navigation = readFileSync(join(root, "desktop/src/lib/customerNavigation.ts"), "utf8");
-    expect(sidebar).toContain("CUSTOMER_NAVIGATION.map");
+    // The tab row lists every customer page; the ☰ menu never repeats it.
+    const topBar = readFileSync(join(root, "desktop/src/components/TopBar.tsx"), "utf8");
+    expect(topBar).toContain("CUSTOMER_NAVIGATION.filter");
+    expect(sidebar).not.toContain("CUSTOMER_NAVIGATION.map");
     expect(navigation).toContain('id: "agent", label: "Agent"');
     expect(navigation).toContain('id: "deployment-requests", label: "Deployments"');
     for (const hiddenLabel of ["AGI cockpit", "GitHub App", "Billing & usage", "Simulations", "Connector health"]) {
