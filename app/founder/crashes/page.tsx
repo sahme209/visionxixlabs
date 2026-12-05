@@ -16,7 +16,7 @@ export default async function FounderCrashesPage() {
       <p className="mt-1 max-w-3xl text-sm text-zinc-400">
         Last 30 days. Only from people who turned on &ldquo;Send crash reports&rdquo; in desktop Settings. Each report is scrubbed on the device and again here, and has no account or workspace attached, so this shows what broke, not who it happened to. Reports are kept 90 days.
       </p>
-      {groups === null && <p className="mt-6 rounded-lg border border-amber-500/20 bg-amber-500/8 p-4 text-sm text-amber-200">Crash reports can&apos;t be read right now. The storage table may not be set up yet.</p>}
+      {groups === null && <p className="mt-6 rounded-lg border border-white/10 bg-white/[0.04] p-4 text-sm text-zinc-300">Crash reports can&apos;t be read right now. The storage table may not be set up yet.</p>}
       {groups !== null && groups.length === 0 && <p className="mt-6 rounded-lg border border-white/8 p-4 text-sm text-zinc-400">No crash reports in the last 30 days.</p>}
       {groups !== null && groups.length > 0 && <>
         <p className="mt-4 text-xs text-zinc-500">{total} {total === 1 ? "report" : "reports"} in {groups.length} {groups.length === 1 ? "group" : "groups"}</p>

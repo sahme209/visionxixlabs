@@ -5,7 +5,7 @@ import { NextRequest } from "next/server";
 const m = vi.hoisted(() => ({ session: vi.fn(), findMany: vi.fn(), groups: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: m.session }));
-vi.mock("@/lib/db", () => ({ prisma: { deployApprovalRequest: { findMany: m.findMany }, approverGroup: { findMany: m.groups } } }));
+vi.mock("@/lib/db", () => ({ prisma: { deployApprovalRequest: { findMany: m.findMany }, approverGroup: { findMany: m.groups }, orgMembership: { findMany: async () => [{ userId: "u1", role: "owner" }, { userId: "u2", role: "admin" }] } } }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: vi.fn() }));
 vi.mock("@/lib/releaseops/deployRisk", () => ({ deployApprovalsRequired: vi.fn() }));
 

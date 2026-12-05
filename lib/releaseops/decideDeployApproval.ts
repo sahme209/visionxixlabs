@@ -3,10 +3,28 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { approvalsOf, decide } from "@/lib/releaseops/deployApprovals";
 import { readSoloWorkspaceFacts, soloSelfApprovalDecision, type SoloWorkspaceRepo } from "@/lib/releaseops/soloSelfApproval";
+import { approverWroteChange, independentApproverRequired } from "@/lib/releaseops/independentApprovalGate";
+import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
+
+/**
+ * Separation of duties at approval time: where a deploy rule for this GitHub repository and environment
+ * requires an independent approver, someone who wrote, committed or opened the change can't approve it.
+ * Checked before the request is locked, since it reads GitHub. Deploys check it again.
+ */
+async function independenceRefusal(organizationId: string, id: string, userId: string): Promise<{ status: number; error: string; message: string } | null> {
+  const row = await prisma.deployApprovalRequest.findFirst({ where: { id, organizationId }, select: { kind: true, environmentId: true, repositoryFullName: true, commitSha: true } });
+  if (!row || row.kind === "bypass" || row.kind === "merge") return null;
+  const ref = parseRepositoryFullName(row.repositoryFullName);
+  if (!ref || !(await independentApproverRequired(organizationId, row.environmentId, ref.owner, ref.repo))) return null;
+  const token = await resolveTenantScopedToken(organizationId, ref);
+  if (!token.ok) return { status: 409, error: "change_writers_unverifiable", message: "This environment requires an approver who didn't work on the change, and V19 can't reach the repository on GitHub to check who did. Reconnect GitHub, then approve." };
+  const refusal = await approverWroteChange({ organizationId, environmentId: row.environmentId, owner: ref.owner, repo: ref.repo, commitSha: row.commitSha, userId, installationToken: token.token });
+  return refusal ? { status: refusal.error === "approver_wrote_change" ? 403 : 409, ...refusal } : null;
+}
 
 export type DecideDeployApprovalResult =
   | { ok: true; status: string; approvals: number; requiredApprovals: number; kind?: string }
-  | { ok: false; httpStatus: number; error: string };
+  | { ok: false; httpStatus: number; error: string; message?: string };
 
 /**
  * Someone other than the requester approves or rejects one deploy approval request. The one exception
@@ -19,6 +37,10 @@ export async function decideDeployApproval(input: { organizationId: string; user
   const { organizationId, userId, id } = input;
   const body = { decision: input.decision, note: input.note };
   try {
+    if (input.decision === "approve") {
+      const refusal = await independenceRefusal(organizationId, id, userId);
+      if (refusal) return { ok: false, httpStatus: refusal.status, error: refusal.error, message: refusal.message };
+    }
     type Row = NonNullable<Awaited<ReturnType<typeof prisma.deployApprovalRequest.findFirst>>>;
     type Outcome = { kind: "error"; status: number; error: string } | { kind: "ok"; row: Row; result: string; approvals: number; self: boolean };
     const outcome: Outcome = await prisma.$transaction(async (tx): Promise<Outcome> => {

@@ -40,7 +40,7 @@ const COMMON_ROWS: readonly ComparisonRow[] = [
   },
   {
     topic: "Changes made outside the pipeline",
-    v19: "No-code watches for AWS (CloudTrail via EventBridge), Azure (Event Grid) and Kubernetes events flag production changes that skipped V19, on the Changes page.",
+    v19: "No-code watches for AWS (CloudTrail via EventBridge), Azure (Event Grid), Google Cloud audit logs and Kubernetes events, plus LaunchDarkly and Cloudflare audit logs, flag production changes that skipped V19 on the Changes page and count them in the regulator pack.",
     rival: "",
   },
   {

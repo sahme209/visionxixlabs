@@ -37,7 +37,7 @@ it("an approval never lets its own approver deploy, and must meet the current ru
   const input = { organizationId: "o", environmentId: "e", repositoryFullName: "acme/app", commitSha: "c", now };
   findMany.mockResolvedValue([{ id: "r1", requestedBy: "dev", approvals: [{ userId: "a1", at: now.toISOString() }] }]);
   expect(await findUsableApproval({ ...input, deployerUserId: "a1", requiredApprovals: 1 })).toBeNull();
-  expect(await findUsableApproval({ ...input, deployerUserId: "dev", requiredApprovals: 1 })).toEqual({ id: "r1", requestedBy: "dev" });
+  expect(await findUsableApproval({ ...input, deployerUserId: "dev", requiredApprovals: 1 })).toEqual({ id: "r1", requestedBy: "dev", approverUserIds: ["a1"] });
   // The rule was raised to two approvers after this request was approved by one.
   expect(await findUsableApproval({ ...input, deployerUserId: "dev", requiredApprovals: 2 })).toBeNull();
 });
@@ -48,7 +48,7 @@ it("counts approvals only from the environment's current approvers, still in the
   db.env.mockResolvedValue({ organizationId: "o", approverGroupId: "cab" });
   db.group.mockResolvedValue({ memberUserIds: ["b1", "b2"] });
   findMany.mockResolvedValue([{ id: "r1", requestedBy: "dev", approverGroupId: "cab", approvals: [{ userId: "b1", at: now.toISOString() }, { userId: "b2", at: now.toISOString() }] }]);
-  expect(await findUsableApproval(input)).toEqual({ id: "r1", requestedBy: "dev" });
+  expect(await findUsableApproval(input)).toEqual({ id: "r1", requestedBy: "dev", approverUserIds: ["b1", "b2"] });
   // b2 left the group after approving: the approval no longer counts.
   db.group.mockResolvedValue({ memberUserIds: ["b1"] });
   expect(await findUsableApproval(input)).toBeNull();

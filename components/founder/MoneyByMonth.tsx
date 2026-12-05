@@ -16,7 +16,7 @@ export function MoneyByMonth({ data, currentMonth }: { data: { money: MonthlyMon
         {data && <a href="/api/founder/money-csv" className="ml-auto rounded-lg border border-white/10 px-3 py-1.5 text-sm text-zinc-100 hover:bg-white/5">Download CSV</a>}
       </div>
       {data === null ? (
-        <p role="status" className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-5 text-sm text-amber-100">Payments could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
+        <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-sm text-zinc-100">Payments could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
       ) : <Body money={data.money} movement={data.movement} testMode={data.testMode} capped={data.capped} currentMonth={currentMonth} />}
     </div>
   );
@@ -26,7 +26,7 @@ function Body({ money: m, movement, testMode, capped, currentMonth }: { money: M
   const max = Math.max(1, ...m.months.map((r) => r.netCents));
   return (
     <>
-      {testMode && <p role="note" className="rounded-xl border border-sky-400/20 bg-sky-400/5 px-4 py-2 text-sm text-sky-100">Stripe is in test mode, so these are test payments, not real money.</p>}
+      {testMode && <p role="note" className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2 text-sm text-zinc-200"><span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-300" />Stripe is in test mode, so these are test payments, not real money.</p>}
       <section aria-labelledby="money-total-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
         <h2 id="money-total-heading" className="text-base font-medium text-zinc-50">Last 12 months</h2>
         <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -56,7 +56,7 @@ function Body({ money: m, movement, testMode, capped, currentMonth }: { money: M
             <tr key={r.month}>
               <td className="py-1.5 text-zinc-200">{r.label}{r.month === currentMonth ? <span className="text-xs text-zinc-500"> (so far)</span> : null}</td>
               {SOURCES.map((s) => <td key={s} className="py-1.5 text-right text-zinc-300">{usd(r.bySource[s])}</td>)}
-              <td className={`py-1.5 text-right ${r.refundedCents ? "text-amber-100" : "text-zinc-500"}`}>{usd(r.refundedCents)}</td>
+              <td className={`py-1.5 text-right ${r.refundedCents ? "text-zinc-100" : "text-zinc-500"}`}>{usd(r.refundedCents)}</td>
               <td className="py-1.5 text-right font-medium text-zinc-50">{usd(r.netCents)}</td>
               <td className="py-1.5 text-right text-zinc-300">{r.payingWorkspaces}</td>
               <td className="py-1.5 text-right text-zinc-300">{r.firstTimePayers}</td>
@@ -93,7 +93,7 @@ function Movement({ mv, currentMonth, labels }: { mv: RevenueMovement; currentMo
       </div>
       <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3">
         <div><dt className="text-xs text-zinc-500">Kept from a year ago</dt><dd className="mt-0.5 text-2xl font-semibold tabular-nums">{mv.yearOverYearKept === null ? "No data yet" : share(mv.yearOverYearKept)}</dd><dd className="text-[11px] text-zinc-500">Last full month&apos;s money from the workspaces that paid in the same month a year earlier</dd></div>
-        <div><dt className="text-xs text-zinc-500">Largest customer&apos;s share</dt><dd className={`mt-0.5 text-2xl font-semibold tabular-nums ${conc && conc.top1 >= 0.3 ? "text-amber-100" : ""}`}>{conc ? share(conc.top1) : "No data yet"}</dd><dd className="text-[11px] text-zinc-500">{conc && conc.top1 >= 0.3 ? "Over 30%: losing one account would hurt; investors will ask" : "Of the last 12 months' money"}</dd></div>
+        <div><dt className="text-xs text-zinc-500">Largest customer&apos;s share</dt><dd className={`mt-0.5 text-2xl font-semibold tabular-nums ${conc && conc.top1 >= 0.3 ? "text-zinc-100" : ""}`}>{conc ? share(conc.top1) : "No data yet"}</dd><dd className="text-[11px] text-zinc-500">{conc && conc.top1 >= 0.3 ? "Over 30%: losing one account would hurt; investors will ask" : "Of the last 12 months' money"}</dd></div>
         <div><dt className="text-xs text-zinc-500">Five largest customers&apos; share</dt><dd className="mt-0.5 text-2xl font-semibold tabular-nums">{conc ? share(conc.top5) : "No data yet"}</dd><dd className="text-[11px] text-zinc-500">{conc ? `Of ${conc.workspaces} paying workspace${conc.workspaces === 1 ? "" : "s"}` : ""}</dd></div>
       </dl>
       <div role="img" aria-label={`Money change by month: ${mv.months.map((r) => `${labels.get(r.month) ?? r.month} ${usd(r.netChangeCents)}`).join(", ")}`} className="mt-5 grid h-40 grid-cols-12 gap-1.5">

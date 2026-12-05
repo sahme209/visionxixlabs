@@ -79,13 +79,13 @@ export async function findUsableApproval(input: { organizationId: string; enviro
     // A one-person workspace's self-approval counts only while the workspace is still that one owner.
     if (approvals.length === 1 && approvals[0].self === true && approvals[0].userId === input.deployerUserId) {
       const members = await prisma.orgMembership.findMany({ where: { organizationId: input.organizationId, acceptedAt: { not: null } }, select: { userId: true, role: true }, take: 3 });
-      if (input.requiredApprovals <= 1 && soloSelfApprovalStillValid(members, input.deployerUserId)) return { id: c.id, requestedBy: c.requestedBy, selfApproved: true };
+      if (input.requiredApprovals <= 1 && soloSelfApprovalStillValid(members, input.deployerUserId)) return { id: c.id, requestedBy: c.requestedBy, approverUserIds: [input.deployerUserId], selfApproved: true };
       continue;
     }
     if (approvals.some((a) => a.userId === input.deployerUserId)) continue;
     const eligible = eligibleApprovers({ groupMembers, ownersAndAdmins: membership.ownersAndAdmins, acceptedMembers: membership.accepted, requestedBy: c.requestedBy });
     if (!approvalsStillValid(approvals.map((a) => a.userId), eligible)) continue;
-    return { id: c.id, requestedBy: c.requestedBy };
+    return { id: c.id, requestedBy: c.requestedBy, approverUserIds: approvals.map((a) => a.userId) };
   }
   return null;
 }

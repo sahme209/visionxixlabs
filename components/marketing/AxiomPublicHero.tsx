@@ -8,7 +8,7 @@ export function AxiomPublicHero() {
   return <section className="public-home-hero" aria-labelledby="public-home-title">
     <header className="public-home-intro">
       <h1 id="public-home-title" className="v19-words">{"Change safety for regulated teams.".split(" ").map((w, i) => <Fragment key={w}>{i > 0 && " "}<span style={{ ["--i" as string]: i }}>{w}</span></Fragment>)}</h1>
-      <p>Review, approve and record your production changes, with the evidence from before and after each one. Built for teams that answer to auditors. Free to start.</p>
+      <p>Your tools can show the changes they approved. V19 shows the ones nobody approved: it gates each deploy, ties the approval to exactly what shipped, and checks your cloud&apos;s own audit log for every change that went around it. Built for teams that answer to auditors. Free to start.</p>
       <div className="public-home-actions">
         <Link className="orbit-primary" href="/download">Download V19</Link>
         <Link className="orbit-secondary" href="/product">Explore V19</Link>
