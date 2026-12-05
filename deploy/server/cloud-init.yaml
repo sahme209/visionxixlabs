@@ -2,7 +2,7 @@
 # One-time setup for V19's own server (Oracle Cloud Always Free, Ubuntu 24.04, Ashburn).
 # Paste into "Show advanced options → Management → Cloud-init script" when creating the instance.
 # It creates the deploy user (SSH key only), installs Docker, opens ports 80 and 443 in the
-# instance firewall and prepares /opt/v19. Everything else arrives with each V19 deploy
+# instance firewall, adds swap, log rotation and automatic security updates, and prepares /opt/v19. Everything else arrives with each V19 deploy
 # (.github/workflows/v19-server-release.yml). Replace the public key line before use.
 users:
   - default
@@ -13,13 +13,28 @@ users:
     ssh_authorized_keys:
       - REPLACE_WITH_THE_DEPLOY_PUBLIC_KEY
 package_update: true
-packages: [ca-certificates, curl, iptables-persistent]
+packages: [ca-certificates, curl, iptables-persistent, unattended-upgrades]
 write_files:
   - path: /etc/ssh/sshd_config.d/60-v19.conf
     content: |
       PasswordAuthentication no
       PermitRootLogin no
+  # Security updates install themselves every night; a reboot, if one is needed, happens at 04:30 UTC.
+  - path: /etc/apt/apt.conf.d/52v19-auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "04:30";
+  # Container logs rotate at 10 MB x 3 so a noisy app can never fill the disk.
+  - path: /etc/docker/daemon.json
+    content: |
+      {"log-driver": "json-file", "log-opts": {"max-size": "10m", "max-file": "3"}}
 runcmd:
+  # 2 GB swap: a safety net so a memory spike slows the machine instead of killing the website.
+  - fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  - echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  - sysctl -w vm.swappiness=10 && echo 'vm.swappiness=10' > /etc/sysctl.d/60-v19.conf
   - curl -fsSL https://get.docker.com | sh
   - usermod -aG docker deploy
   - systemctl enable --now docker

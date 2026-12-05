@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Analytics, type BeforeSendEvent } from "@vercel/analytics/next";
 import { forgetFirstTouch, rememberFirstTouch } from "@/lib/growth/firstTouchBrowser";
+import { PRIVACY_CHOICES_EVENT } from "@/components/PrivacyChoicesLink";
 import { filterPrivacyEvent, persistPrivacyChoice, PRIVACY_CONSENT_KEY, readPrivacyChoice, type PrivacyChoice } from "@/lib/privacy/browserConsent";
 
 // Sign-in, sign-up and desktop pairing are short task pages whose main button
@@ -21,9 +22,13 @@ export function PrivacyConsent() {
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  // True once a choice is stored. The floating button then goes away and the
+  // footer "Privacy choices" control is the way back.
+  const [stored, setStored] = useState(false);
   const currentChoice = useRef<PrivacyChoice | null>(null);
   const dialogHeading = useRef<HTMLParagraphElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const pendingFocus = useRef<"dialog" | "trigger" | null>(null);
   function beforeSend(event: BeforeSendEvent) {
     const choice = currentChoice.current;
@@ -40,6 +45,7 @@ export function PrivacyConsent() {
       if (stored === "accepted") rememberFirstTouch();
       else forgetFirstTouch();
       setConsent(stored);
+      setStored(stored !== null);
       setOpen(stored === null && !focusedTaskPage);
       setSaveFailed(false);
       setReady(true);
@@ -47,23 +53,32 @@ export function PrivacyConsent() {
     function onStorage(event: StorageEvent) {
       if (event.key === PRIVACY_CONSENT_KEY || event.key === null) synchronize();
     }
+    function onReopen() {
+      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      pendingFocus.current = "dialog";
+      setOpen(true);
+    }
     queueMicrotask(synchronize);
     window.addEventListener("storage", onStorage);
+    window.addEventListener(PRIVACY_CHOICES_EVENT, onReopen);
     return () => {
       cancelled = true;
       currentChoice.current = null;
       window.removeEventListener("storage", onStorage);
+      window.removeEventListener(PRIVACY_CHOICES_EVENT, onReopen);
     };
   }, [focusedTaskPage]);
 
   useEffect(() => {
     if (!ready || pendingFocus.current === null) return;
-    const target = open ? dialogHeading.current : trigger.current;
-    if ((open ? "dialog" : "trigger") === pendingFocus.current && target) {
-      pendingFocus.current = null;
-      target.focus();
-    }
-  }, [open, ready]);
+    if ((open ? "dialog" : "trigger") !== pendingFocus.current) return;
+    // With a saved choice there is no floating button, so focus goes back to
+    // whatever reopened the choices (the footer control).
+    const target = open ? dialogHeading.current : trigger.current ?? (opener.current?.isConnected ? opener.current : null);
+    pendingFocus.current = null;
+    if (!open) opener.current = null;
+    target?.focus();
+  }, [open, ready, stored]);
 
   function closeChoices() {
     pendingFocus.current = "trigger";
@@ -78,6 +93,7 @@ export function PrivacyConsent() {
     else forgetFirstTouch();
     const saved = persistPrivacyChoice(value);
     setSaveFailed(!saved);
+    if (saved) setStored(true);
     if (saved) closeChoices();
     else setOpen(true);
   }
@@ -104,8 +120,9 @@ export function PrivacyConsent() {
           </div>
         </section>
       )}
-      {!open && (
+      {!open && !stored && (
         <button type="button" ref={trigger} onClick={() => {
+          opener.current = null;
           pendingFocus.current = "dialog";
           setOpen(true);
         }} className="privacy-choices-trigger fixed bottom-3 left-3 z-90 rounded-full border border-white/8 bg-[#111114]/90 px-3 py-2 text-[11px] text-zinc-400 shadow-lg backdrop-blur-sm hover:text-zinc-200 sm:bottom-5 sm:left-5">

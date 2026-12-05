@@ -946,6 +946,18 @@ describe("runDecisionLoop Build mode", () => {
     expect(result.kind === "final" && result.message).toContain("Switch this chat to Build mode");
   });
 
+  it("plans before building: Plan mode reads, never writes, and asks for sign-off", async () => {
+    const prompts: string[] = [];
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return { action: "call_tool", toolName: "create_github_branch", args: { repositoryFullName: "o/r", baseBranch: "main", newBranchName: "v19/x" }, message: "Branch" }; }));
+    const executeDevWrite = vi.fn();
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "Add search" }], operationMode: "plan", executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck, executeDevWrite });
+    expect(result).toMatchObject({ kind: "final" });
+    expect(result.kind === "final" && result.message).toContain("Choose Build this plan");
+    expect(executeDevWrite).not.toHaveBeenCalled();
+    expect(prompts[0]).toContain("PLAN MODE");
+    expect(prompts[0]).toContain("Plan allows at most 8");
+  });
+
   it("proposes instead of writing when the admin turned Build mode off", async () => {
     mocks.readWorkspaceAgentIdentity.mockResolvedValue(identity(false));
     const prompts: string[] = [];

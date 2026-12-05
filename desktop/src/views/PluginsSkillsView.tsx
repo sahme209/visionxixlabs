@@ -372,7 +372,7 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
         {onReturnToBot&&<button type="button" className="mb-4 text-sm text-zinc-300 underline" onClick={()=>{if(owns())onReturnToBot()}}>Back to Runbooks</button>}
         <div className="studio-catalog-heading flex flex-wrap items-center justify-between gap-6">
           <div><h1>Apps &amp; Skills</h1><p className="mt-1.5 max-w-2xl text-sm leading-6 text-zinc-500">Connect systems and give V19 precisely scoped capabilities.</p></div>
-          <button type="button" onClick={onOpenSettings} className="btn-secondary">Manage connections</button>
+          <button type="button" onClick={onOpenSettings} className="btn-primary">Manage connections</button>
         </div>
 
         <dl className="delivery-pulse-cards studio-catalog-pulse" aria-label="Catalogue summary">
@@ -411,7 +411,7 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
               value={query} onChange={event => setQuery(event.target.value)} placeholder="Search apps and skills" />
             <kbd aria-hidden="true">/</kbd>
           </label>
-          <button ref={refreshCapabilitiesButton} type="button" onClick={() => void load()} className="btn-secondary">Refresh capabilities</button>
+          <button ref={refreshCapabilitiesButton} type="button" onClick={() => void load()} className="btn-secondary btn-quiet">Refresh capabilities</button>
         </div>
         {catalogIssue && <div role="status" className="mt-5 flex items-center justify-between gap-4 rounded-xl border border-white/8 bg-white/3 px-4 py-3"><p className="text-xs text-zinc-300">{catalogIssue}</p><button type="button" onClick={() => void load()} className="btn-secondary btn-sm shrink-0">Retry</button></div>}
         {notice && <div role="status" className="mt-5 rounded-xl border border-white/8 bg-white/3 px-4 py-3 text-xs text-zinc-300">{notice}</div>}

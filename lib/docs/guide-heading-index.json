@@ -79,7 +79,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "f84329c82fd611add8fa799283072393227b9e2e3689192780dc8025e14477b3",
+      "sourceSha256": "f2588f927e9dbb29d87c9068daa5e54da825e5d0c6fd038c9615919e14df02b4",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -695,7 +695,7 @@
     {
       "href": "/docs/status-notifications",
       "source": "app/docs/status-notifications/page.tsx",
-      "sourceSha256": "4d7ca5f34262744c21fc29e2182e4f62cd13544e169290bf79d1c6b8041dd5e5",
+      "sourceSha256": "ab4e0bda79dd6ce32348c66f17a94eaba45095f58b9682c06e5aa995606f0350",
       "fields": [
         "Hear about V19's own status.",
         "The status page at /status shows V19's components, the last 90 days and past incidents. Incidents open, update and resolve on their own from an hourly check, and maintenance windows start and finish on schedule. You can follow both by email, webhook, feed or badge.",
