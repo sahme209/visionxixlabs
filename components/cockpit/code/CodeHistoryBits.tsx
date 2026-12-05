@@ -36,7 +36,7 @@ export function BranchDeleteButton({ repository, branch, sha, blockedReason }: {
     return (
       <span className="inline-flex items-center gap-2 text-[12px] text-zinc-400">
         Deleted
-        <button type="button" onClick={() => void send("restore")} className="inline-flex items-center gap-1 rounded-md border border-white/12 px-2 py-0.5 text-zinc-200 hover:bg-white/5"><RotateCcw aria-hidden className="h-3 w-3" />Restore</button>
+        <button type="button" onClick={() => void send("restore")} className="cockpit-btn cockpit-btn-sm gap-1"><RotateCcw aria-hidden className="h-3 w-3" />Restore</button>
       </span>
     );
   }
@@ -98,7 +98,7 @@ export function NewBranchForm({ repository, branches, tags, defaultFrom }: { rep
   const [from, setFrom] = useState(defaultFrom);
   const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; text: string }>({ kind: "idle" });
   const problem = name ? refNameProblem(name.trim()) : null;
-  if (!open) return <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/90 px-3 py-1.5 text-[13px] font-medium text-black hover:bg-emerald-400"><GitBranch aria-hidden className="h-4 w-4" />New branch</button>;
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className="cockpit-btn cockpit-btn-primary gap-1.5"><GitBranch aria-hidden className="h-4 w-4" />New branch</button>;
   return (
     <form
       className="w-full space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-4 sm:w-96"
@@ -119,7 +119,7 @@ export function NewBranchForm({ repository, branches, tags, defaultFrom }: { rep
       {state.kind === "error" && <p role="alert" className="text-[12px] text-amber-200">{state.text}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-3 py-1.5 text-[13px] text-zinc-400 hover:text-white">Cancel</button>
-        <button type="submit" disabled={!name.trim() || problem !== null || state.kind === "busy"} className="rounded-lg bg-emerald-500/90 px-3 py-1.5 text-[13px] font-medium text-black disabled:opacity-40">{state.kind === "busy" ? "Creating…" : "Create branch"}</button>
+        <button type="submit" disabled={!name.trim() || problem !== null || state.kind === "busy"} className="cockpit-btn cockpit-btn-primary disabled:opacity-40">{state.kind === "busy" ? "Creating…" : "Create branch"}</button>
       </div>
     </form>
   );
@@ -134,7 +134,7 @@ export function NewTagForm({ repository, branches, tags, defaultTarget }: { repo
   const [message, setMessage] = useState("");
   const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; text: string }>({ kind: "idle" });
   const problem = name ? refNameProblem(name.trim()) ?? (tags.includes(name.trim()) ? "A tag with that name already exists." : null) : null;
-  if (!open) return <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-3 py-1.5 text-[13px] text-zinc-200 hover:bg-white/5"><Tag aria-hidden className="h-4 w-4" />New tag</button>;
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className="cockpit-btn gap-1.5"><Tag aria-hidden className="h-4 w-4" />New tag</button>;
   return (
     <form
       className="w-full space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-4 sm:w-96"
@@ -156,7 +156,7 @@ export function NewTagForm({ repository, branches, tags, defaultTarget }: { repo
       {state.kind === "error" && <p role="alert" className="text-[12px] text-amber-200">{state.text}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-3 py-1.5 text-[13px] text-zinc-400 hover:text-white">Cancel</button>
-        <button type="submit" disabled={!name.trim() || problem !== null || state.kind === "busy"} className="rounded-lg bg-white/90 px-3 py-1.5 text-[13px] font-medium text-black disabled:opacity-40">{state.kind === "busy" ? "Creating…" : "Create tag"}</button>
+        <button type="submit" disabled={!name.trim() || problem !== null || state.kind === "busy"} className="cockpit-btn disabled:opacity-40">{state.kind === "busy" ? "Creating…" : "Create tag"}</button>
       </div>
     </form>
   );
@@ -206,7 +206,7 @@ export function ReleaseForm({ repository, branches, tags, defaultBranch, release
         <div>
           <div className="flex items-center justify-between text-[12px] text-zinc-400">
             <label htmlFor="v19-release-notes">Notes (Markdown)</label>
-            <button type="button" onClick={() => void generate()} disabled={!cleanTag || problem !== null || busy} className="inline-flex items-center gap-1 rounded-md border border-white/12 px-2 py-0.5 text-zinc-200 hover:bg-white/5 disabled:opacity-40"><Sparkles aria-hidden className="h-3.5 w-3.5" />{state.kind === "notes" ? "Writing…" : "Generate release notes"}</button>
+            <button type="button" onClick={() => void generate()} disabled={!cleanTag || problem !== null || busy} className="cockpit-btn cockpit-btn-sm gap-1 disabled:opacity-40"><Sparkles aria-hidden className="h-3.5 w-3.5" />{state.kind === "notes" ? "Writing…" : "Generate release notes"}</button>
           </div>
           <textarea id="v19-release-notes" value={body} onChange={(event) => setBody(event.target.value)} rows={14} className={`${FIELD} mt-1 font-mono text-[12px]`} />
           {state.kind === "noted" && <p className="mt-1 text-[12px] text-zinc-500">{state.previous ? `Pull requests merged into ${target} since ${state.previous}.` : "No earlier release, so this lists everything merged."} Edit before publishing.</p>}
@@ -238,7 +238,7 @@ export function ReleaseActions({ repository, id, tag, draft }: { repository: str
   return (
     <span className="inline-flex flex-wrap items-center gap-2 text-[12px]">
       {state.kind === "error" && <span role="alert" className="text-amber-200">{state.text}</span>}
-      {draft && <button type="button" disabled={state.kind === "busy"} onClick={() => void send("publish")} className="rounded-md bg-emerald-500/90 px-2 py-0.5 font-medium text-black disabled:opacity-40">Publish</button>}
+      {draft && <button type="button" disabled={state.kind === "busy"} onClick={() => void send("publish")} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-40">Publish</button>}
       {confirming ? (
         <>
           <span className="text-zinc-400">Delete release {tag}? The tag stays.</span>

@@ -110,12 +110,12 @@ export function BranchDeployRulesPanel() {
                 {!rule.enabled && <span className="ml-2 rounded-full bg-white/5 px-2 py-0.5 text-[12px] text-zinc-400">off</span>}</p>
               <p className="mt-1 text-xs text-zinc-400">{needs.length ? `Needs: ${needs.join(" · ")}` : "No extra checks"}</p>
             </div>
-            {board.canManage && <button type="button" disabled={busy} onClick={() => void remove(rule)} aria-label={`Remove rule ${rule.branchPattern} to ${target?.name ?? "environment"}`} className="rounded-md border border-white/12 px-2.5 py-1 text-xs text-zinc-200 disabled:opacity-50">Remove</button>}
+            {board.canManage && <button type="button" disabled={busy} onClick={() => void remove(rule)} aria-label={`Remove rule ${rule.branchPattern} to ${target?.name ?? "environment"}`} className="cockpit-btn cockpit-btn-sm disabled:opacity-50">Remove</button>}
           </div>
         );
       })}
       {!board.canManage && <p className="text-xs text-zinc-500">Owners and admins add and remove rules, here or in the desktop app under Settings → Environments.</p>}
-      {board.canManage && !draft && <button type="button" onClick={() => { setDraft({ ...emptyDraft(), repositoryId: board.repositories.length === 1 ? board.repositories[0].id : "" }); setMessage(undefined); }} className="rounded-md border border-white/12 px-3 py-1.5 text-xs text-zinc-100">Add a rule</button>}
+      {board.canManage && !draft && <button type="button" onClick={() => { setDraft({ ...emptyDraft(), repositoryId: board.repositories.length === 1 ? board.repositories[0].id : "" }); setMessage(undefined); }} className="cockpit-btn">Add a rule</button>}
       {board.canManage && draft && (
         <form onSubmit={(e) => { e.preventDefault(); void save(); }} aria-label="New branch deploy rule" className="space-y-3 rounded-lg border border-white/10 bg-[#111111] p-4">
           <div className="grid gap-3 sm:grid-cols-3">
@@ -146,8 +146,8 @@ export function BranchDeployRulesPanel() {
           </div>
           {targetIsProd && <p id="branch-rule-prod-note" className="text-xs text-amber-300">Production rules always require a merged pull request, passing tests and promotion from an earlier environment.</p>}
           <div className="flex gap-2">
-            <button type="submit" disabled={busy} className="rounded-md bg-white px-3 py-1.5 text-xs font-medium text-black disabled:opacity-50">Add rule</button>
-            <button type="button" onClick={() => { setDraft(null); setMessage(undefined); }} className="rounded-md border border-white/12 px-3 py-1.5 text-xs text-zinc-200">Cancel</button>
+            <button type="submit" disabled={busy} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">Add rule</button>
+            <button type="button" onClick={() => { setDraft(null); setMessage(undefined); }} className="cockpit-btn">Cancel</button>
           </div>
         </form>
       )}

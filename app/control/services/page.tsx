@@ -169,7 +169,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
       <section aria-labelledby="ownership-sync-heading" className="mt-8 rounded-xl border border-white/8 p-4">
         <h2 id="ownership-sync-heading" className="text-base font-medium">Ownership from GitHub</h2>
         <p className="mt-1 max-w-2xl text-sm text-zinc-400">Read each repository&apos;s Backstage <code>catalog-info.yaml</code> (owner, system, lifecycle) and whether it has a CODEOWNERS file, from the default branch. Read-only on GitHub; owners, admins and operators can run it.{data?.lastSync ? ` Last read ${data.lastSync.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.` : ""}</p>
-        <form method="post" action="/api/control/services/ownership-sync" className="mt-3"><button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Read ownership files</button></form>
+        <form method="post" action="/api/control/services/ownership-sync" className="mt-3"><button type="submit" className="cockpit-btn cockpit-btn-primary">Read ownership files</button></form>
         {synced && <p role="status" className="mt-2 text-sm text-zinc-300">Read {synced[0]} repositories: {synced[1]} with a catalog file, {synced[2]} with CODEOWNERS{synced[3] ? `, ${synced[3]} could not be read and kept their previous values` : ""}.</p>}
       </section>
       {data === null ? <p role="status" className="mt-8 text-sm text-zinc-400">The service catalog could not be read. Nothing is shown rather than an estimate.</p>
@@ -219,7 +219,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
                     <span className="block text-xs text-zinc-400">{t.event === "push" ? "On every push" : t.workflowName ? `When workflow “${t.workflowName}” succeeds` : "When any push workflow succeeds"} · as {t.key}</span>
                     <span className="block text-xs text-zinc-400">Last: {describeGitTriggerOutcome(t.lastOutcome)}{t.lastFiredAt ? ` · ${t.lastFiredAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : ""}{t.lastCommitSha ? ` · ${t.lastCommitSha.slice(0, 7)}` : ""}</span>
                   </div>
-                  {canManageTriggers && <form method="post" action="/api/control/services/git-triggers"><input type="hidden" name="action" value="delete" /><input type="hidden" name="id" value={t.id} /><button type="submit" className="rounded-full border border-white/15 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Remove</button></form>}
+                  {canManageTriggers && <form method="post" action="/api/control/services/git-triggers"><input type="hidden" name="action" value="delete" /><input type="hidden" name="id" value={t.id} /><button type="submit" className="cockpit-btn cockpit-btn-sm">Remove</button></form>}
                 </li>))}
             </ul>)}
           {canManageTriggers && (triggers.repos.length === 0 || triggers.environments.length === 0
@@ -235,7 +235,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
               <label className="text-xs text-zinc-400">Deploy<select name="event" className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100"><option value="push">On every push to the branch</option><option value="workflow_success">When a workflow succeeds on the branch</option></select></label>
               <label className="text-xs text-zinc-400">Workflow name (workflow trigger only, optional)<input name="workflowName" maxLength={100} placeholder="CI" className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100" /></label>
               <label className="text-xs text-zinc-400">Deploy as API key<select name="apiKeyId" required className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100">{triggers.deployKeys.map((k) => <option key={k.id} value={k.id}>{k.name} ({k.prefix}…)</option>)}</select></label>
-              <div className="sm:col-span-2"><button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Add Git trigger</button></div>
+              <div className="sm:col-span-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add Git trigger</button></div>
             </form>))}
         </>)}
       </section>
@@ -267,7 +267,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           <label className="text-xs text-zinc-400">Watch minutes
             <input name="observeMinutes" type="number" min={1} max={60} defaultValue={5} className="mt-1 block w-24 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
           </label>
-          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download workflow</button>
+          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download workflow</button>
         </form>
       </section>
       </details>
@@ -286,7 +286,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           <label className="text-xs text-zinc-400">Name
             <input name="name" required pattern="[a-z0-9]([\-a-z0-9.]*[a-z0-9])?" maxLength={200} placeholder="old-checkout" spellCheck={false} className="mt-1 block w-44 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-200" />
           </label>
-          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download workflow</button>
+          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download workflow</button>
         </form>
       </section>
       </details>
@@ -302,7 +302,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           <label className="text-xs text-zinc-400">Region
             <input name="region" required pattern="[a-z]{2}(-[a-z]+)+-[0-9]{1,2}" maxLength={30} placeholder="us-east-1" spellCheck={false} className="mt-1 block w-36 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-200" />
           </label>
-          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download workflow</button>
+          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download workflow</button>
         </form>
       </section>
       </details>
@@ -326,7 +326,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           <label className="text-xs text-zinc-400">Watch minutes
             <input name="observeMinutes" type="number" min={1} max={60} defaultValue={5} className="mt-1 block w-24 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
           </label>
-          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download serverless workflow</button>
+          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download serverless workflow</button>
         </form>
       </section>
       </details>
@@ -350,7 +350,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           <label className="text-xs text-zinc-400">Watch minutes
             <input name="observeMinutes" type="number" min={1} max={60} defaultValue={5} className="mt-1 block w-24 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
           </label>
-          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download workflow</button>
+          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download workflow</button>
         </form>
       </section>
       </details>
