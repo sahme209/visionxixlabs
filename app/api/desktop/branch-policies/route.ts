@@ -12,10 +12,9 @@ import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDeskto
 import { prisma } from "@/lib/db";
 import {
   buildBranchEnvironmentPolicyListResponse,
-  buildBranchEnvironmentPolicyCreateResponse,
-  normalizeRequiredCheckNames,
   type BranchEnvironmentPolicyRepo,
 } from "@/lib/releaseops/branchEnvironmentPolicyResponder";
+import { createBranchPolicy, type BranchPolicyBody } from "@/lib/releaseops/branchPolicyHttp";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { withUnenrolledConfigurationMutation } from "@/lib/desktop/configurationMutationRefusal";
 
@@ -46,59 +45,9 @@ export async function POST(request: NextRequest): Promise<Response> {
     return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
   }
 
-  const body = (await request.json().catch(() => null)) as {
-    repositoryId?: unknown; environmentId?: unknown; branchPattern?: unknown;
-    requireReleaseTag?: unknown; requireCodeowners?: unknown; requirePrLink?: unknown; requireChangeTicket?: unknown;
-    requirePromotionFromEnvironmentId?: unknown; requireTestsPassing?: unknown; requireSignedCommits?: unknown; requiredCheckNames?: unknown; priority?: unknown;
-  } | null;
-  const repositoryId = typeof body?.repositoryId === "string" ? body.repositoryId : null;
-  const environmentId = typeof body?.environmentId === "string" ? body.environmentId : null;
-  const branchPattern = typeof body?.branchPattern === "string" ? body.branchPattern : null;
-  if (!repositoryId || !environmentId || !branchPattern) {
-    return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
-  }
-  const environment = await prisma.environment.findUnique({
-    where: { id: environmentId },
-    select: { tier: true, organizationId: true },
-  });
-  if (!environment || environment.organizationId !== String(session.organizationId)) {
-    return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 404 });
-  }
-  if (environment.tier === "prod" && (
-    body?.requirePrLink !== true
-    || body?.requireTestsPassing !== true
-    || typeof body?.requirePromotionFromEnvironmentId !== "string"
-    || !body.requirePromotionFromEnvironmentId
-  )) {
-    return NextResponse.json({ ok: false, error: "production_policy_controls_required" }, { status: 409 });
-  }
-
-  const r = await buildBranchEnvironmentPolicyCreateResponse(prisma as unknown as BranchEnvironmentPolicyRepo, {
-    organizationId: String(session.organizationId),
-    repositoryId, environmentId, branchPattern,
-    requireReleaseTag: body?.requireReleaseTag === true,
-    requireCodeowners: body?.requireCodeowners === true,
-    requirePrLink: body?.requirePrLink === true,
-    requireChangeTicket: body?.requireChangeTicket === true,
-    requireTestsPassing: body?.requireTestsPassing === true,
-    requireSignedCommits: body?.requireSignedCommits === true,
-    requiredCheckNames: normalizeRequiredCheckNames(body?.requiredCheckNames),
-    ...(typeof body?.requirePromotionFromEnvironmentId === "string" ? { requirePromotionFromEnvironmentId: body.requirePromotionFromEnvironmentId } : {}),
-    ...(typeof body?.priority === "number" ? { priority: body.priority } : {}),
-  });
-
-  if (r.body.ok) {
-    try {
-      await appendAuditEvent(prisma as unknown as AuditEventRepo, {
-        organizationId: String(session.organizationId),
-        kind: "branch_validation.policy_created",
-        subjectKind: "branch_validation",
-        subjectId: r.body.data.id,
-        summary: `Created branch policy "${branchPattern}" from desktop`,
-        actorUserId: String(session.userId),
-      });
-    } catch { /* best-effort */ }
-  }
+  // policy:manage is checked above; the shared module applies the same rule checks the cockpit uses.
+  const body = (await request.json().catch(() => null)) as BranchPolicyBody;
+  const r = await createBranchPolicy({ organizationId: String(session.organizationId), userId: String(session.userId), isAdmin: true }, body, "desktop");
   return NextResponse.json(r.body, { status: r.status });
 }
 

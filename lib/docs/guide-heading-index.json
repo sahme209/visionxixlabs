@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "bd303b7bcdae506e37a05540da6e9956df092b6001d4d21e3b483d4e7736b74a",
+      "sourceSha256": "c9d783752752c458e3112b7d6bd42501bb7aa6c963ebd32520a6463a42200e5a",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -573,7 +573,7 @@
     {
       "href": "/docs/usage-billing",
       "source": "app/docs/usage-billing/page.tsx",
-      "sourceSha256": "f3c177a62b6f6cb4e0d08f1a97910367a82c492f7467abd22020a12967ea9361",
+      "sourceSha256": "afd474c29ca973c5c477a124582f7d153a1bec89511c03e241e175e0e872f679",
       "fields": [
         "See what you used and what it cost.",
         "Control → Usage & billing has three tabs: Overview, Usage and Invoices. Missing records are shown as unavailable, never estimated.",

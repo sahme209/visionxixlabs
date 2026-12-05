@@ -10,6 +10,7 @@ vi.mock('@/components/auth/JiraSetupCard',()=>({JiraSetupCard:io.jira}));
 vi.mock('@/lib/integrations/collaborationOAuthReadiness',()=>({isCollaborationOAuthConfigured:()=>false}));
 vi.mock('@/components/cockpit/ProviderLogo',()=>({ProviderLogo:()=>null}));
 vi.mock('@/components/auth/IntegrationConnectionAction',()=>({IntegrationConnectionAction:()=>null}));
+vi.mock('@/components/cockpit/SignalConnectionsPanel',()=>({SignalConnectionsPanel:(props:{canManage:boolean})=>createElement('p',null,props.canManage?'Signal connection controls':'Signal connections (read-only)')}));
 vi.mock('@/lib/db',()=>({prisma:{gitHubInstallation:{findFirst:async()=>null},tenantIntegrationConnection:{findMany:io.connections},connectorSetupSession:{findMany:io.cloud}}}));
 import Integrations from '../page';
 import {SIGNAL_PROVIDERS} from '@/lib/integrations/signals/signalProviders';

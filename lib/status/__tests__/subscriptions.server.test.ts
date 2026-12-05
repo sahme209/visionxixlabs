@@ -27,12 +27,15 @@ vi.mock("@/lib/supportAgent/tools.server", () => ({
   sendSupportEmail: vi.fn(async (m: { to: string; subject: string; text: string }) => { sent.push(m); return sendOk; }),
 }));
 
+const hooks: Array<{ kind: string; data: Record<string, unknown> }> = [];
+vi.mock("../statusWebhooks.server", () => ({ queueStatusWebhooks: vi.fn(async (kind: string, data: Record<string, unknown>) => { hooks.push({ kind, data }); return { workspaces: 1, queued: 1, failed: 0 }; }) }));
+
 process.env.SUPPORT_TOKEN_SECRET = "status-server-secret-0123456789";
 const s = await import("../subscriptions.server");
 
 const tokenFrom = (text: string, key: string) => decodeURIComponent(new RegExp(`${key}=([^\\s]+)`).exec(text)![1]);
 
-beforeEach(() => { incidentComponents = []; rows.length = 0; audits.length = 0; sent.length = 0; sendOk = true; delete process.env.STATUS_EMAILS; });
+beforeEach(() => { hooks.length = 0; incidentComponents = []; rows.length = 0; audits.length = 0; sent.length = 0; sendOk = true; delete process.env.STATUS_EMAILS; });
 
 describe("status subscriptions (server)", () => {
   it("subscribe → confirm → notify → unsubscribe, with no email before confirm", async () => {
@@ -114,5 +117,17 @@ describe("status subscriptions (server)", () => {
     await s.unsubscribe(manage);
     expect(await s.savePreferences(manage, ["billing_plane"])).toBe("invalid");
     expect(await s.readPreferences(manage)).toEqual({ ok: true, subscribed: false, components: null });
+  });
+
+  it("queues the status webhook for every incident notice, even with emails paused", async () => {
+    process.env.STATUS_EMAILS = "off";
+    incidentComponents = ["billing_plane"];
+    expect(await s.notifyStatusSubscribers("inc_1", "resolved")).toEqual({ sent: 0, failed: 0, skipped: 0 });
+    expect(hooks).toHaveLength(1);
+    expect(hooks[0]).toMatchObject({ kind: "status.incident_updated", data: { incidentId: "inc_1", notice: "resolved", components: ["billing_plane"] } });
+    process.env.STATUS_WEBHOOKS = "off";
+    await s.notifyStatusSubscribers("inc_1", "resolved");
+    expect(hooks).toHaveLength(1);
+    delete process.env.STATUS_WEBHOOKS;
   });
 });

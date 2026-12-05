@@ -1,6 +1,6 @@
 import {isCollaborationOAuthConfigured} from "@/lib/integrations/collaborationOAuthReadiness";
 import Link from "next/link";
-import { Activity, GitBranch, Mail, Ticket } from "lucide-react";
+import { GitBranch, Mail, Ticket } from "lucide-react";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { ProviderLogo } from "@/components/cockpit/ProviderLogo";
@@ -11,9 +11,10 @@ import { JiraSetupCard } from "@/components/auth/JiraSetupCard";
 import { IntegrationConnectionAction } from "@/components/auth/IntegrationConnectionAction";
 import { currentContext } from "@/lib/auth/currentContext";
 import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
+import { SignalConnectionsPanel } from "@/components/cockpit/SignalConnectionsPanel";
 import { prisma } from "@/lib/db";
 import { visibleTenantConnectionStatus } from "@/lib/integrations/tenantConnectionState";
-import { SIGNAL_DESCRIPTORS, SIGNAL_PROVIDERS } from "@/lib/integrations/signals/signalProviders";
+import { SIGNAL_PROVIDERS } from "@/lib/integrations/signals/signalProviders";
 
 export const dynamic = "force-dynamic";
 
@@ -197,13 +198,8 @@ export default async function ControlIntegrationsPage() {
 
       <section className="mt-8" aria-labelledby="signals-heading">
         <h2 id="signals-heading" className="mb-1 text-[13px] font-medium text-zinc-100">Release signals (read-only)</h2>
-        <p className="mb-3 max-w-3xl text-xs leading-5 text-zinc-500">{SIGNAL_PROVIDERS.length} monitoring, incident, cloud-alarm, error, flag, GitOps and CI tools feed release verification and the Agent. They are connected in the desktop app under Settings → Release signals and can never change anything in the tool.</p>
-        <div className="grid gap-x-6 gap-y-1 md:grid-cols-2 2xl:grid-cols-3">
-          {signals.map((r) => (
-            <IntegrationRow key={r.provider} icon={<Activity className="h-5 w-5" />} name={SIGNAL_DESCRIPTORS[r.provider as (typeof SIGNAL_PROVIDERS)[number]]?.label ?? r.provider} status="active" description="Read-only release signal." details={`Last validated: ${formatTime(r.lastValidatedAt)}`} />
-          ))}
-          <IntegrationRow icon={<Activity className="h-5 w-5" />} name={signals.length > 0 ? "Connect more release signals" : "No release signals connected"} description={SIGNAL_PROVIDERS.map((p) => SIGNAL_DESCRIPTORS[p].label).join(", ") + "."} action={<Link href="/integrations" className="inline-flex min-h-8 items-center rounded-full bg-white/5 px-3.5 text-xs text-zinc-200 hover:bg-white/10">Browse catalog →</Link>} />
-        </div>
+        <p className="mb-3 max-w-3xl text-xs leading-5 text-zinc-500">{SIGNAL_PROVIDERS.length} monitoring, incident, cloud-alarm, error, flag, GitOps and CI tools feed release verification and the Agent. Connect them here or in the desktop app under Settings → Release signals; V19 only reads and can never change anything in the tool.</p>
+        <SignalConnectionsPanel connected={signals.map((r) => ({ provider: r.provider, lastValidated: formatTime(r.lastValidatedAt) }))} canManage={!unavailable && context.roles.some((role) => role === "owner" || role === "admin")} />
       </section>
 
       <section className="mt-8" aria-labelledby="cloud-heading">
