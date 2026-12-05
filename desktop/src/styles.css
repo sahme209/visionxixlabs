@@ -2547,3 +2547,17 @@ html[data-theme="light"] .delivery-pulse-meter { background: rgb(0 0 0 / .07); }
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
 }
 .app-update-floating > div { border-bottom: 0; }
+
+/* Settings → General: the cockpit-only pages as a compact two-column link grid instead of ten tall rows. */
+.studio-settings-cockpit-lead { margin: 0 0 8px; font-size: 12px; color: var(--color-zinc-500, #71717a); }
+.studio-settings-cockpit-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.studio-settings-cockpit-links button { position: relative; display: grid; gap: 2px; width: 100%; padding: 8px 28px 8px 10px; border: 1px solid rgb(255 255 255 / 0.07); border-radius: 8px; background: transparent; text-align: left; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease; }
+.studio-settings-cockpit-links button:hover { background: rgb(255 255 255 / 0.04); border-color: rgb(255 255 255 / 0.12); }
+.studio-settings-cockpit-links button:focus-visible { outline: 2px solid var(--color-sky-400, #38bdf8); outline-offset: 1px; }
+.studio-settings-cockpit-links span { font-size: 13px; color: var(--color-zinc-200, #e4e4e7); }
+.studio-settings-cockpit-links small { overflow: hidden; font-size: 11px; line-height: 16px; color: var(--color-zinc-500, #71717a); text-overflow: ellipsis; white-space: nowrap; }
+.studio-settings-cockpit-links svg { position: absolute; top: 50%; right: 8px; width: 14px; height: 14px; color: var(--color-zinc-500, #71717a); transform: translateY(-50%); }
+[data-theme="light"] .studio-settings-cockpit-links button { border-color: rgb(0 0 0 / 0.08); }
+[data-theme="light"] .studio-settings-cockpit-links button:hover { background: rgb(0 0 0 / 0.03); }
+[data-theme="light"] .studio-settings-cockpit-links span { color: #18181b; }
+@media (max-width: 720px) { .studio-settings-cockpit-links { grid-template-columns: minmax(0, 1fr); } }

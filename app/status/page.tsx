@@ -259,6 +259,11 @@ export default async function StatusPage() {
               <Link href="/api/status" className="mt-3 inline-block text-sm text-zinc-200 underline underline-offset-4 hover:text-white">/api/status</Link>
             </div>
             <div className="min-w-0 rounded-2xl border border-white/8 p-5">
+              <h3 className="text-[15px] font-medium text-white">Status aggregators and chat apps</h3>
+              <p className="mt-1 text-sm leading-6 text-zinc-400">The same status in the Statuspage v2 JSON format that status aggregators, chat integrations and vendor-monitoring tools already read. A check that could not run is reported as degraded, never as operational.</p>
+              <a href="/status/api/v2/summary.json" className="mt-3 inline-block text-sm text-zinc-200 underline underline-offset-4 hover:text-white">/status/api/v2/summary.json</a>
+            </div>
+            <div className="min-w-0 rounded-2xl border border-white/8 p-5">
               <h3 className="text-[15px] font-medium text-white">Status badge</h3>
               <p className="mt-1 text-sm leading-6 text-zinc-400">Put the live status in a runbook, wiki or README. It refreshes every minute.</p>
               {/* eslint-disable-next-line @next/next/no-img-element */}
