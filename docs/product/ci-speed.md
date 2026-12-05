@@ -104,8 +104,20 @@ repository, over the last 7 days (`lib/pipelineRuns/pipelineSpeed.ts`, pure; rea
     same commit was built by both.
   - `slow_runner_start`: a GitHub-hosted runner label whose jobs waited a median of 5 min or more
     for a runner (from job created to started, over at least 3 jobs). Self-hosted labels are left out.
+    It also measures the cause, which GitHub's own pages don't show: how many of the repository's
+    own jobs of the same runner family (macOS counted apart) were running halfway through each wait.
+    With a median of 10 or more (macOS: 3), it says the repository's own jobs fill the account's
+    limit (GitHub Free: 20 jobs at once, 5 macOS) and names the workflows with the most runner time
+    and their jobs per run. Otherwise it says the queue is likely other repositories on the account
+    or GitHub's shared pool, never the repository's job count.
   V19 shows the YAML and a link to the file; it does not commit workflow changes (the V19 GitHub App
   has no `workflows` permission).
+
+Rates use the time the measured runs actually cover. V19 reads jobs for the newest 120 finished
+runs; on a busy repository those can cover a few hours, not the whole 7 days. Under a day, the
+card shows the total for those hours ("12 runner-min in the last 2.5 hours") instead of a rate a
+day; from a day up, the total divided by the days covered. Never scaled up from a few hours, never
+spread over days the runs don't cover.
 
 Honesty rules: every number says how many runs it measured; runs without readable jobs are
 counted as seen, never estimated. No website claim of "faster than GitHub" until we have a
