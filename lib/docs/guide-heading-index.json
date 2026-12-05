@@ -617,7 +617,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "36eab8a4d3955f430f1beabbc58c1de27a43de4bfeaf863d2c36ab008f13de3a",
+      "sourceSha256": "bf0b1d48c79b870248119e4efb48ee58334f28dda942e7576e1c3ec575a89bc0",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -636,7 +636,8 @@
         "Find production changes made outside V19",
         "Map changes to a regulation",
         "Retention and legal holds",
-        "What retention removes"
+        "What retention removes",
+        "Deliver evidence packs on a schedule"
       ]
     },
     {

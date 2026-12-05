@@ -1,4 +1,5 @@
 import type { RetentionViewData } from "../../../lib/audit/retentionShared";
+import type { EvidenceDeliveryView, EvidenceScheduleView } from "../../../lib/compliance/evidenceScheduleShared";
 import { batchHistoryPageSchema, type BatchHistoryCursor, type BatchHistoryPage } from "../../../lib/desktop/batchHistoryContract";
 import { releaseClosureEvidenceSchema, type ReleaseClosureEvidence } from "../../../lib/tauri/releaseClosureEvidence";
 import { deploymentRequestSummarySchema, savedReleaseLocatorSchema, type DeploymentRequestSummary } from "../../../lib/tauri/deploymentRequestSummary";
@@ -1933,6 +1934,21 @@ export class DesktopClient {
 
   removeAuditStream(name: string): Promise<ApiResult<{ removed: string }>> {
     return this.delete(`/api/desktop/audit/streams?name=${encodeURIComponent(name)}`);
+  }
+
+  /** Scheduled evidence delivery: schedules, recent deliveries and the bucket streams packs can go to. */
+  listEvidenceSchedules(): Promise<ApiResult<{ schedules: EvidenceScheduleView[]; deliveries: EvidenceDeliveryView[]; destinations: string[] }>> {
+    return this.get("/api/desktop/evidence-schedules");
+  }
+
+  /** One delivered pack with its signature, to save for an auditor. */
+  downloadEvidenceDelivery(deliveryId: string): Promise<ApiResult<Record<string, unknown>>> {
+    return this.get(`/api/desktop/evidence-schedules?deliveryId=${encodeURIComponent(deliveryId)}`);
+  }
+
+  /** create | pause | resume | remove | run (owners and admins); same rules as the cockpit. */
+  evidenceScheduleAction(body: Record<string, unknown>): Promise<ApiResult<EvidenceScheduleView | EvidenceDeliveryView | { removed: true }>> {
+    return this.post("/api/desktop/evidence-schedules", body);
   }
 
   /** The signed release evidence pack for one commit, as a zip (base64) the app saves for an auditor. */
