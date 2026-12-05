@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import {createElement} from "react";
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
-import {cleanup, fireEvent, render, screen} from "@testing-library/react";
+import {cleanup, fireEvent, render, screen, within} from "@testing-library/react";
 
 const m = vi.hoisted(() => ({deploy: vi.fn(), gateway: vi.fn(), runs: vi.fn(), tickets: vi.fn()}));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({desktopClient: {
@@ -11,6 +11,7 @@ vi.mock("../../../desktop/src/lib/desktopClient", () => ({desktopClient: {
 vi.mock("../../../desktop/src/lib/ticketDirectoryClient", () => ({readTicketDirectory: m.tickets}));
 
 import {Sidebar, needsYouBadges} from "../../../desktop/src/components/Sidebar";
+import {TopBar} from "../../../desktop/src/components/TopBar";
 import {readNeedsYou, recentFailedRuns, isRunningRun} from "../../../desktop/src/lib/needsYouCounts";
 import {readRememberedTab, writeRememberedTab} from "../../../desktop/src/lib/rememberedTab";
 import {setNavigationIntent, takeNavigationIntent} from "../../../desktop/src/lib/navigationIntent";
@@ -61,9 +62,9 @@ it("only counts failures from the last day and recognises running runs", () => {
   expect(isRunningRun({status: "completed", conclusion: "success"})).toBe(false);
 });
 
-it("shows counts beside Deployments and Tickets and opens the filtered screen", () => {
+it("shows counts beside Deployments and Tickets in the menu and opens the filtered screen", () => {
   const onNavigate = vi.fn(), onOpenNeedsYou = vi.fn();
-  render(createElement(Sidebar, {activeView: "agent", onNavigate, onOpenNeedsYou, identity, needsYou: {approvals: 2, failedRuns: 1, tickets: 3, items: []}}));
+  render(createElement(Sidebar, {activeView: "agent", onNavigate, onOpenNeedsYou, identity, open: true, needsYou: {approvals: 2, failedRuns: 1, tickets: 3, items: []}}));
   fireEvent.click(screen.getByRole("button", {name: "2 approvals waiting on you. Open Deployments"}));
   expect(onOpenNeedsYou).toHaveBeenLastCalledWith({view: "deployment-requests", filter: "approvals_waiting"});
   fireEvent.click(screen.getByRole("button", {name: "1 failed deploy in the last day. Open Deployments"}));
@@ -75,15 +76,32 @@ it("shows counts beside Deployments and Tickets and opens the filtered screen", 
 it("shows no badge when a count is unknown or zero", () => {
   expect(needsYouBadges("deployment-requests", {items: []})).toEqual([]);
   expect(needsYouBadges("tickets", {tickets: 0, items: []})).toEqual([]);
-  render(createElement(Sidebar, {activeView: "agent", onNavigate: vi.fn(), identity, needsYou: {items: []}}));
+  render(createElement(Sidebar, {activeView: "agent", onNavigate: vi.fn(), identity, open: true, needsYou: {items: []}}));
   expect(screen.queryByRole("button", {name: /waiting on you|assigned to you|failed run/})).toBeNull();
+  cleanup();
+  render(createElement(TopBar, {activeView: "agent", identity, onNavigate: vi.fn(), needsYou: {items: []}}));
+  expect(screen.queryByLabelText(/Needs you|Nothing needs you/)).toBeNull();
 });
 
-it("keeps counts announced on the icon-only sidebar", () => {
-  render(createElement(Sidebar, {activeView: "agent", onNavigate: vi.fn(), identity, compact: true, needsYou: {approvals: 1, items: []}}));
-  const deployments = screen.getByRole("button", {name: /Deployments/});
+it("shows each count on its tab, announced, and a bell with the total in the top bar", () => {
+  const onNavigate = vi.fn();
+  render(createElement(TopBar, {activeView: "agent", identity, onNavigate, needsYou: {approvals: 1, tickets: 2, items: []}}));
+  const tabs = within(screen.getByRole("navigation", {name: "Workspace sections"}));
+  const deployments = tabs.getByRole("button", {name: /^Deployments/});
   expect(deployments.textContent).toContain("1 approval waiting on you");
   expect(deployments.getAttribute("title")).toContain("1 approval waiting on you");
+  expect(tabs.getByRole("button", {name: /^Tickets/}).textContent).toContain("2 open tickets assigned to you");
+  expect(tabs.getByRole("button", {name: /^Agent$/})).toBeTruthy();
+  expect(screen.getByLabelText("Needs you: 3 items")).toBeTruthy();
+  fireEvent.click(deployments);
+  expect(onNavigate).toHaveBeenLastCalledWith("deployment-requests");
+});
+
+it("says plainly when nothing needs you", () => {
+  render(createElement(TopBar, {activeView: "agent", identity, onNavigate: vi.fn(), needsYou: {approvals: 0, failedRuns: 0, tickets: 0, items: []}}));
+  const bell = screen.getByLabelText("Nothing needs you");
+  bell.closest("details")!.open = true;
+  expect(screen.getByText(/Nothing is waiting on you/)).toBeTruthy();
 });
 
 it("remembers a tab per device and ignores unknown or unreadable values", () => {
@@ -104,14 +122,18 @@ it("hands a navigation hint only to its own view, once", () => {
   expect(takeNavigationIntent("tickets")).toBeNull();
 });
 
-it("opens what the dot points at from the icon-only sidebar, most urgent first", () => {
+it("opens exactly what the bell points at, most urgent first", () => {
   const onNavigate = vi.fn(), onOpenNeedsYou = vi.fn();
-  const {container} = render(createElement(Sidebar, {activeView: "agent", onNavigate, onOpenNeedsYou, identity, compact: true, needsYou: {approvals: 2, failedRuns: 1, items: []}}));
-  expect(container.querySelector(".studio-rail-dot")?.getAttribute("data-tone")).toBe("red");
-  const deployments = screen.getByRole("button", {name: /Deployments/});
-  expect(deployments.getAttribute("title")).toContain("Click to open it");
-  fireEvent.click(deployments);
+  render(createElement(TopBar, {activeView: "agent", identity, onNavigate, onOpenNeedsYou, needsYou: {approvals: 2, failedRuns: 1, items: []}}));
+  const bell = screen.getByLabelText("Needs you: 3 items");
+  expect(bell.getAttribute("data-tone")).toBe("red");
+  const details = bell.closest("details")!;
+  details.open = true;
+  const items = within(screen.getByRole("group", {name: "Needs you"})).getAllByRole("button");
+  expect(items.map(item => item.textContent)).toEqual(["1 failed deploy in the last dayOpen", "2 approvals waiting on youOpen"]);
+  fireEvent.click(items[0]);
   expect(onOpenNeedsYou).toHaveBeenLastCalledWith({view: "deployment-requests", filter: "failed_runs"});
+  expect(details.open).toBe(false);
   expect(onNavigate).not.toHaveBeenCalled();
 });
 
