@@ -192,7 +192,7 @@ export function ReleaseForm({ repository, branches, tags, defaultBranch, release
   }
   const busy = state.kind === "busy" || state.kind === "notes";
   return (
-    <form className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_16rem]" onSubmit={(event) => { event.preventDefault(); void save(false); }}>
+    <form className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]" onSubmit={(event) => { event.preventDefault(); void save(false); }}>
       <div className="min-w-0 space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-[12px] text-zinc-400">Tag

@@ -23,7 +23,7 @@ export default async function CodeBoardPage({ params, searchParams }: { params: 
   const { repo: meta, cards, milestones, more } = loaded.data;
   const repository = `${owner}/${repo}`;
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <CodeRepoHeader owner={owner} name={repo} repo={meta} active="board" trail={[{ label: "Board" }]} />
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[12px] text-zinc-400">Milestone</span>

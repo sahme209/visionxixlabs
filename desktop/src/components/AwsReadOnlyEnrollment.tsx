@@ -177,7 +177,7 @@ function AwsEnrollmentWorkspace({ identity }: { identity: VerifiedDesktopIdentit
   const inputClass = "mt-1 w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25 disabled:opacity-50";
   const buttonClass = "rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-200 hover:bg-white/6 disabled:opacity-50";
 
-  return <section aria-labelledby="aws-enrollment-heading" className="mt-5 rounded-xl border border-white/[0.07] bg-white/2.5 p-4">
+  return <section aria-labelledby="aws-enrollment-heading" className="mt-4 rounded-xl border border-white/[0.07] bg-white/2.5 p-4">
     <h3 id="aws-enrollment-heading" className="text-sm font-semibold text-zinc-200">AWS read-only role enrollment</h3>
     <p className="mt-2 text-xs leading-5 text-zinc-400">Verify an existing AWS role in the intended account. This app does not create IAM roles, change trust policies, run Terraform, or grant deployment permission. Role identity verification does not attest the role’s complete IAM permission policy.</p>
     <CloudOnboardingStatus provider="aws" identity={identity} />

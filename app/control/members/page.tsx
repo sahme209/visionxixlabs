@@ -279,14 +279,14 @@ export default async function TeamPage({
           <span className="text-xs tabular-nums text-zinc-500">{membersUnavailable ? "Unavailable" : `${members.length} ${members.length === 1 ? "member" : "members"}`}</span>
         </div>
         <ul className="rounded-xl border border-white/8 bg-white/1.5 divide-y divide-white/6 overflow-hidden">
-          {membersUnavailable ? <li role="alert" className="px-5 py-6 text-sm text-zinc-300">Member records are temporarily unavailable. Refresh to retry; no member count or empty workspace is inferred.</li> : members.length === 0 ? (
-            <li className="px-5 py-6 text-center">
+          {membersUnavailable ? <li role="alert" className="px-4 py-6 text-sm text-zinc-300">Member records are temporarily unavailable. Refresh to retry; no member count or empty workspace is inferred.</li> : members.length === 0 ? (
+            <li className="px-4 py-6 text-center">
               <p className="cockpit-empty-line">No members recorded yet.</p>
               <p className="text-[12px] text-zinc-500 mt-1 ">Invite a teammate when you are ready.</p>
             </li>
           ) : (
             members.map((m) => (
-              <li key={m.id} className="px-5 py-3.5">
+              <li key={m.id} className="px-4 py-3">
                 <div className="flex items-center gap-3 flex-wrap">
                   <div className="w-8 h-8 border border-white/10 bg-white/4 flex items-center justify-center shrink-0 rounded-full text-xs font-medium text-zinc-300">
                     {m.email.slice(0, 2).toUpperCase()}

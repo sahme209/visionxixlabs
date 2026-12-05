@@ -13,7 +13,7 @@ export function PluginManifestChecker() {
     setResult(r.ok ? { ok: true, review: r.review, name: `${r.manifest.name} ${r.manifest.pluginVersion}` } : r);
   }
   return (
-    <section aria-labelledby="plugin-manifest-heading" className="mt-10 border-t border-white/8 pt-7">
+    <section aria-labelledby="plugin-manifest-heading" className="mt-8 border-t border-white/8 pt-6">
       <h2 id="plugin-manifest-heading" className="text-base font-medium">Build a plugin</h2>
       <p className="mt-1 max-w-2xl text-sm leading-6 text-zinc-400">Vendors and teams describe a plugin in one JSON manifest: the hosted MCP server V19 reaches, each tool and whether it only reads, the events it wants and the API scopes it asks for. Check a manifest here before submitting it. Checking grants nothing.</p>
       <div className="mt-3 flex flex-wrap gap-3 text-xs"><button type="button" onClick={() => { setText(JSON.stringify(EXAMPLE_PLUGIN_MANIFEST, null, 2)); setResult(null); }} className="text-zinc-300 underline underline-offset-4">Load the example manifest</button><a href="/docs/plugin-manifest" className="text-zinc-300 underline underline-offset-4">Manifest reference</a></div>
