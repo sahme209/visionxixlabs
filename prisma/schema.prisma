@@ -2690,6 +2690,10 @@ model WorkspaceAgentIdentity {
   displayName    String   @default("Axiom Agent")
   enabled        Boolean  @default(false)
   allowedTools   Json     @default("[]")
+  /// Build mode: the Agent may create, commit to and open pull requests from its
+  /// own v19/* working branches without a per-action approval. Deployments,
+  /// environments, workflow files and production remain approval-gated.
+  devBranchWrites Boolean @default(true)
   updatedBy      String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt

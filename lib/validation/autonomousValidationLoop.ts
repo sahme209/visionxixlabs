@@ -117,7 +117,7 @@ function probeFeatures(): ValidationProbe[] {
 
   probes.push(f.desktopDownloads
     ? pass("features.desktop_downloads", "features", "Desktop downloads enabled", "Signed binaries are present and the download endpoints respond.")
-    : blocked("features.desktop_downloads", "features", "Desktop downloads blocked", "Apple Developer ID signing + Windows EV signing pending.", { label: "Track desktop signing", href: "/changelog" }));
+    : blocked("features.desktop_downloads", "features", "Desktop downloads blocked", "Apple Developer ID signing + Windows signing pending.", { label: "Track desktop signing", href: "/changelog" }));
 
   return probes;
 }

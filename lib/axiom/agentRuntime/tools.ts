@@ -222,25 +222,25 @@ export const TOOL_REGISTRY: readonly ToolDefinition[] = [
   {
     name: "create_github_branch",
     description: "Create a new branch in a tenant-connected GitHub repository, pointing at the tip of an existing base branch. Does not change any file content.",
-    argsSchemaHint: '{ "repositoryFullName": "owner/repo", "baseBranch": "main", "newBranchName": "axiom/short-description" }',
+    argsSchemaHint: '{ "repositoryFullName": "owner/repo", "baseBranch": "main", "newBranchName": "v19/short-description" }',
     riskLevel: "medium",
   },
   {
     name: "commit_github_file",
     description: "Create or update a single file on an existing branch via a real commit.",
-    argsSchemaHint: '{ "repositoryFullName": "owner/repo", "branch": "axiom/short-description", "path": "path/to/file.ts", "content": "full file contents", "message": "commit message" }',
+    argsSchemaHint: '{ "repositoryFullName": "owner/repo", "branch": "v19/short-description", "path": "path/to/file.ts", "content": "full file contents", "message": "commit message" }',
     riskLevel: "medium",
   },
   {
     name: "commit_github_files",
     description: "Create one atomic Git commit that creates or updates 2 to 20 files on an existing branch. Use this when a coherent change spans multiple files.",
-    argsSchemaHint: '{ "repositoryFullName": "owner/repo", "branch": "axiom/short-description", "files": [{ "path": "path/to/file.ts", "content": "complete file contents" }], "message": "commit message" }',
+    argsSchemaHint: '{ "repositoryFullName": "owner/repo", "branch": "v19/short-description", "files": [{ "path": "path/to/file.ts", "content": "complete file contents" }], "message": "commit message" }',
     riskLevel: "medium",
   },
   {
     name: "open_github_pull_request",
     description: "Open a real pull request from an existing branch into a base branch.",
-    argsSchemaHint: '{ "repositoryFullName": "owner/repo", "head": "axiom/short-description", "base": "main", "title": "PR title", "body": "optional PR description" }',
+    argsSchemaHint: '{ "repositoryFullName": "owner/repo", "head": "v19/short-description", "base": "main", "title": "PR title", "body": "optional PR description" }',
     riskLevel: "medium",
   },
   {

@@ -22,13 +22,30 @@ export const ERROR_STATUS: Record<string, number> = {
   has_conflicts: 409,
   already_open: 409,
   nothing_to_compare: 409,
+  issue_not_found: 404,
+  comment_not_found: 404,
+  no_suggestion: 409,
+  suggestion_outdated: 409,
+  fork_branch: 409,
+  file_not_editable: 409,
+  nothing_to_change: 409,
+  audit_unavailable: 503,
+  branch_not_found: 404,
+  branch_protected: 409,
+  branch_exists: 409,
+  file_exists: 409,
+  file_changed: 409,
+  secret_in_change: 422,
+  range_invalid: 422,
+  suggestions_overlap: 409,
+  milestone_not_found: 404,
   forgejo_conflict: 409,
   forgejo_write_denied: 403,
   forgejo_auth_failed: 502,
   forgejo_api_failed: 502,
 };
 
-export type ActionContext = { ctx: CurrentContext & { organizationId: string; userId: string }; userName: string; repository: string; number: number; body: Record<string, unknown> };
+export type ActionContext = { ctx: CurrentContext & { organizationId: string; userId: string }; userName: string; userEmail: string | null; canApply: boolean; repository: string; number: number; body: Record<string, unknown> };
 
 export async function readAction(req: NextRequest, needs: "member" | "apply", withNumber = true): Promise<{ ok: true; value: ActionContext } | { ok: false; response: NextResponse }> {
   const ctx = await currentContext();
@@ -40,5 +57,7 @@ export async function readAction(req: NextRequest, needs: "member" | "apply", wi
   const number = !withNumber ? 0 : typeof body?.number === "number" ? body.number : NaN;
   if (!body || !REPOSITORY.test(repository) || (withNumber && (!Number.isInteger(number) || number < 1))) return { ok: false, response: reply(400, { ok: false, error: "invalid_payload" }) };
   const userName = (ctx.displayName || ctx.email || "A V19 user").slice(0, 120);
-  return { ok: true, value: { ctx: ctx as ActionContext["ctx"], userName, repository, number, body } };
+  const userEmail = typeof ctx.email === "string" && /^[^\s@<>]{1,200}@[^\s@<>]{1,200}$/.test(ctx.email) ? ctx.email : null;
+  const canApply = ctx.roles.some((role) => hasPermission(role as OrgRole, "actions:apply"));
+  return { ok: true, value: { ctx: ctx as ActionContext["ctx"], userName, userEmail, canApply, repository, number, body } };
 }

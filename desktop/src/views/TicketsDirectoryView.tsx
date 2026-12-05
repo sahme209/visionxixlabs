@@ -1,4 +1,5 @@
 import { cockpitOrigin } from "../lib/cockpitOrigin";
+import {SkeletonRows} from "../components/SkeletonRows";
 import { incidentRecoveryMetrics } from "../../../lib/desktop/incidentRecoveryMetrics";
 import { formatRunElapsed } from "../components/DeploymentWorkflowEvidence";
 import {ReadableTime} from "../components/ReadableTime";
@@ -24,6 +25,10 @@ import type {IncidentCollectionRequest} from "../../../lib/tauri/incidentCollect
 import {IncidentStatusActions} from "./IncidentStatusActions";
 import {canChangeIncidentStatus, type IncidentTransitionRequest} from "../../../lib/tauri/incidentTransitionContract";
 import {emptyTicketFacets, matchesTicketFacets, TicketFacetFilters} from "./TicketFacetFilters";
+import {PageTabPanel, PageTabs} from "../components/PageTabs";
+import {useRememberedTab} from "../lib/rememberedTab";
+import {subscribeNavigationIntent, takeNavigationIntent} from "../lib/navigationIntent";
+import {orderActionFirst, ticketStage} from "../../../lib/ui/actionFirst";
 import "./TicketsDirectoryView.css";
 
 const key = (record: TicketRecord) => `${record.kind}:${record.id}`;
@@ -35,7 +40,32 @@ type Filter = typeof filters[number];
 const detailTabs = ["Overview", "Investigation", "Evidence", "Activity", "Linked items"] as const;
 type DetailTab = typeof detailTabs[number];
 
+/**
+ * Page tabs over the filtered list (they combine with the filters above them):
+ * - Open: work someone is doing now: open incidents, change tickets in progress, and anything recorded as unknown
+ *   (so it is never out of sight).
+ * - Waiting: started but parked on something else: mitigated incidents (impact contained, waiting on a fix or
+ *   resolution), change tickets pending approval, and approved change tickets not yet implemented.
+ * - Done: resolved and won't-fix incidents; implemented, rejected and cancelled change tickets.
+ */
+const ticketTabs = ["open", "waiting", "done"] as const;
+type TicketTab = typeof ticketTabs[number];
+const ticketTabLabels: Record<TicketTab, string> = {open: "Open", waiting: "Waiting", done: "Done"};
+const ticketTabHints: Record<TicketTab, string> = {
+  open: "Open incidents and change tickets in progress",
+  waiting: "Mitigated incidents, and change tickets pending approval or approved but not yet implemented",
+  done: "Resolved or closed incidents, and implemented, rejected or cancelled change tickets",
+};
+export const TICKETS_TAB_KEY = "v19.tickets.tab";
+export function ticketTab(record: TicketRecord): TicketTab {
+  if (ticketStage(record) === "done") return "done";
+  if (record.kind === "incident") return record.status === "mitigated" ? "waiting" : "open";
+  return record.status === "pending" || record.status === "approved" ? "waiting" : "open";
+}
+
 const filterLabels: Record<Filter, string> = {all: "All tickets", open: "Open", mine: "My work", changes: "Changes", resolved: "Resolved"};
+/** Open and Resolved are covered by the Open / Waiting / Done tabs, so the filter row offers only these. */
+const shownFilters: readonly Filter[] = ["all", "mine", "changes"];
 
 const incidentSeverities = ["critical", "high", "medium", "low", "unknown"] as const satisfies readonly Extract<TicketRecord, {kind: "incident"}>["severity"][];
 const changePriorities = ["critical", "high", "normal", "low", "trivial", "unknown"] as const satisfies readonly Extract<TicketRecord, {kind: "change"}>["priority"][];
@@ -111,7 +141,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
   }
   const [directory, setDirectory] = useState<TicketDirectory | null>();
   const directoryOwner = useRef<string | undefined>(undefined);
-  const [filter, setFilter] = useState<Filter>("open");
+  const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [classification, setClassification] = useState("");
   const [ownerFilter, setOwnerFilter] = useState("");
@@ -123,9 +153,23 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
     setOwnerFilter("");
     setFacets(emptyTicketFacets);
     setFiltersOwner(undefined);
-    setFilter(current => current === "mine" ? "open" : current);
+    setFilter(current => current === "mine" ? "all" : current);
   }, [updatesOwner]);
   useEffect(() => {if (!active || !canRead) setFiltersOwner(undefined);}, [active,canRead]);
+  const [pageTab, setPageTab] = useRememberedTab<TicketTab>(TICKETS_TAB_KEY, ticketTabs, "open");
+  const pageTabsId = useId();
+  // Sidebar "Assigned to me": show the existing My work filter on the Open tab. Declared after the
+  // owner reset above so a hint taken on mount is not cleared by it.
+  useEffect(() => {
+    const apply = () => {
+      if (!takeNavigationIntent("tickets")) return;
+      setFilter("mine");
+      setOwnerFilter("");
+      setPageTab("open");
+    };
+    apply();
+    return subscribeNavigationIntent(apply);
+  }, [setPageTab]);
   const activeFacetCount = Object.values(facets).filter(Boolean).length;
   const searchField = useRef<HTMLInputElement>(null);
   useSearchShortcut(searchField, active && canRead && !facetsOpen);
@@ -167,12 +211,15 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
   for (const row of data?.records ?? []) {
     if (row.kind === "incident" && row.owner?.state === "assigned") owners.set(row.owner.userId,row.owner.displayName);
   }
-  const visible = (data?.records ?? []).filter(record => inFilter(record,filter,identity.userId)
+  const filtered = (data?.records ?? []).filter(record => inFilter(record,filter,identity.userId)
     && (!ownerFilter || (record.kind === "incident" && (ownerFilter === "unassigned"
       ? record.owner?.state === "unassigned" : record.owner?.state === "assigned" && `user:${record.owner.userId}` === ownerFilter)))
     && matchesTicketFacets(record,facets)
     && (!classification || classification === classificationKey(record))
     && ticketSearchText(record).includes(needle));
+  const tabCounts = Object.fromEntries(ticketTabs.map(tab => [tab, filtered.filter(record => ticketTab(record) === tab).length])) as Record<TicketTab, number>;
+  // Action first inside the selected tab: mine and urgent work, then the rest; recorded (newest-first) order within each stage.
+  const visible = orderActionFirst(filtered.filter(record => ticketTab(record) === pageTab), record => ticketStage(record, identity.userId));
   const loadedIncidents = (data?.records ?? []).flatMap(record => record.kind === "incident" ? [record] : []);
   const recovery = loadedIncidents.length ? incidentRecoveryMetrics(loadedIncidents) : null;
   const severityMix = incidentSeverities.map(severity => ({severity, count: (data?.records ?? []).filter(record => record.kind === "incident" && record.severity === severity
@@ -276,7 +323,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
   const loadedMineCount = data?.assignmentAvailable && data.sources.incidents.state === "available"
     ? data.records.filter(row => inFilter(row, "mine", identity.userId)).length : undefined;
 
-  const showNoRows = data && !visible.length && Object.values(data.sources).some(source => source.state === "available");
+  const showNoRows = data && !filtered.length && Object.values(data.sources).some(source => source.state === "available");
 
   const canReadLinkedReleases = identity.capabilities.includes("workspace:read");
   const canReadSources = identity.capabilities.includes("github:read");
@@ -386,8 +433,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
           aria-disabled={exporting || !visible.length} onClick={() => void exportTickets()}>
           <Download aria-hidden="true" size={16}/>Export
         </button>}
-        <button type="button" className="btn-secondary studio-ticket-icon-action" aria-label="Open Deployments"
-          title="Open Deployments" onClick={onOpenReleases}><Layers aria-hidden="true" size={16}/></button>
+        <button type="button" className="btn-secondary" aria-label="Open Deployments" title="Open Deployments" onClick={onOpenReleases}><Layers aria-hidden="true" size={16}/>Deployments</button>
         {canRead && canReadLinkedReleases && <button type="button" className="btn-secondary" data-help-id="tickets.release-draft"
           title="Start a release draft from a Jira or ServiceNow ticket. To start from a recorded change ticket, select it and choose Start release draft."
           onClick={() => setFreshDraft(current => ({open: true, generation: Math.max(1, current.generation)}))}>
@@ -434,7 +480,8 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
       onClose={() => setReportOpen(false)} onReported={incidentId => {
         setReportOpen(false);
         setReportNotice("Deployment incident reported.");
-        setFilter("open");
+        setFilter("all");
+        setPageTab("open");
         setQuery("");
         setClassification("");
         setOwnerFilter("");
@@ -446,11 +493,17 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
       }}/>}
     {!canRead && <p role="status">A current paired workspace session with read access is required.</p>}
     {canRead && <div className="studio-tickets-controls">
-      <div role="group" aria-label="Ticket filters">{filters.filter(value => value !== "mine" || data?.assignmentAvailable || filter === "mine").map(value => {
+      <div role="group" aria-label="Ticket filters">{[...shownFilters, ...filters.filter(value => value === filter && !shownFilters.includes(value))].filter(value => value !== "mine" || data?.assignmentAvailable || filter === "mine").map(value => {
         const count = value === "open" ? loadedOpenCount : value === "mine" ? loadedMineCount : undefined;
         return <button key={value} type="button" aria-pressed={filter === value}
           aria-label={count === undefined ? undefined : `${filterLabels[value]}, ${count} loaded`}
-          onClick={() => {setFilter(value);if (value === "mine" || value === "changes") setOwnerFilter("");}}>
+          onClick={() => {
+            setFilter(value);
+            if (value === "mine" || value === "changes") setOwnerFilter("");
+            // Resolved holds only finished tickets, and Open / My work hold none, so follow with the matching tab.
+            if (value === "resolved") setPageTab("done");
+            else if ((value === "open" || value === "mine") && pageTab === "done") setPageTab("open");
+          }}>
           {filterLabels[value]}
           {count !== undefined && <span className="studio-ticket-count" aria-hidden="true">{count}</span>}
         </button>;
@@ -509,7 +562,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
         button.focus();
         return document.activeElement === button;
       }}/>}
-    {canRead && data === undefined && <p role="status">Loading recorded tickets…</p>}
+    {canRead && data === undefined && <SkeletonRows rows={5} label="Loading recorded tickets…"/>}
     {data === null && <p role="alert">Ticket records could not be verified. Refresh to try again.</p>}
     {data && Object.entries(data.sources).map(([name, source]) => {
       const label = name === "changes" ? "Change tickets" : "Deployment incidents";
@@ -536,7 +589,12 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
         </button>;
       })}</div>
     </div>}
-    {visible.length > 0 && <div className="studio-tickets-workbench">
+    {canRead && data && filtered.length > 0 && <PageTabs idPrefix={pageTabsId} label="Ticket stages" current={pageTab} onChange={setPageTab}
+      tabs={ticketTabs.map(id => ({id, label: ticketTabLabels[id], count: tabCounts[id], hint: ticketTabHints[id]}))}/>}
+    {canRead && data && filtered.length > 0 && ticketTabs.map(id => <PageTabPanel key={id} tabsPrefix={pageTabsId} id={id} current={pageTab}>
+      {id === pageTab && !visible.length && !selectionUnavailable && <p role="status">No {ticketTabLabels[id].toLowerCase()} tickets match. {ticketTabs.filter(other => other !== id && tabCounts[other] > 0)
+        .map(other => `${ticketTabLabels[other]} has ${tabCounts[other]}.`).join(" ")}</p>}
+      {id === pageTab && visible.length > 0 && <div className="studio-tickets-workbench">
       <nav aria-label="Select a ticket" aria-describedby={`${panelId}-instructions`}>
         <p id={`${panelId}-instructions`} className="sr-only">Use the Up and Down arrow keys to select a ticket. Press Enter to focus its details.</p>
         {visible.map((row, index) => {
@@ -588,7 +646,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
                   setTransitionNotice(result === "changed" ? "This ticket changed. Review its refreshed status before changing it." :
                     `Incident status change recorded: ${stateLabel(result.status)}.`);
                   setSelected(recordKey);
-                  if (result !== "changed" && (result.status === "resolved" || result.status === "wont_fix")) setFilter("all");
+                  if (result !== "changed" && (result.status === "resolved" || result.status === "wont_fix")) {setFilter("all"); setPageTab("done");}
                   searchField.current?.focus();
                   setDirectory(undefined);
                   setRefresh(value => value + 1);
@@ -732,6 +790,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
           revision={revision} drafts={updateDrafts.current} onEvidenceHistory={setUpdateEvidence} latestAttachmentRef={latestAttachment}/>}
       </article>}
     </div>}
+    </PageTabPanel>)}
   </section>;
 }
 

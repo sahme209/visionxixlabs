@@ -8,6 +8,7 @@ import { openCodeRepository } from "@/lib/integrations/forgejo/forgejoCode";
 import { forgejoErrorCode } from "@/lib/integrations/forgejo/forgejoApi";
 import { PULLS_PER_PAGE, type CodeStatus } from "@/lib/integrations/forgejo/forgejoCodeClient";
 import { MERGE_CHECK_CONTEXT } from "@/lib/integrations/forgejo/mergeCheck";
+import { combinedChecks, orderActionFirst, pullRequestStage } from "@/lib/ui/actionFirst";
 import { codePageContext, SEGMENT } from "../../../codeAccess";
 
 export const dynamic = "force-dynamic";
@@ -43,14 +44,22 @@ export default async function CodePullsPage({ params, searchParams }: { params: 
   const state = query.state === "closed" ? "closed" : query.state === "all" ? "all" : "open";
   const page = Math.max(1, Math.min(200, Number.parseInt(query.page ?? "1", 10) || 1));
   const q = (query.q ?? "").trim().slice(0, 100).toLowerCase();
-  const { organizationId } = await codePageContext(`/control/code/${owner}/${repo}/pulls`);
+  const { organizationId, email } = await codePageContext(`/control/code/${owner}/${repo}/pulls`);
   const opened = await openCodeRepository(organizationId, owner, repo).catch(() => null);
   if (!opened || !opened.ok) return <CodeUnavailable title={`${owner}/${repo}`} message={FORGEJO_ERROR_TEXT[opened?.error ?? "forgejo_api_failed"]} action={{ href: "/control/code", label: "Back to Code" }} />;
   const { client } = opened;
   try {
     const [meta, pulls] = await Promise.all([client.getRepository(), client.listPulls(state, page)]);
     const shown = q ? pulls.filter((pull) => pull.title.toLowerCase().includes(q) || pull.authorLogin.toLowerCase().includes(q) || pull.headRef.toLowerCase().includes(q) || `#${pull.number}` === q) : pulls;
-    const statuses = await Promise.all(shown.map((pull) => pull.state === "open" ? client.readStatuses(pull.headSha).catch(() => null) : Promise.resolve(null)));
+    const unordered = await Promise.all(shown.map(async (pull) => ({ pull, statuses: pull.state === "open" ? await client.readStatuses(pull.headSha).catch(() => null) : null })));
+    // Action first within this page: the viewer's own pull requests with failing checks, then other open ones, finished last.
+    // Review requests are not read here, so "review requested from me" cannot raise a pull request on this list.
+    const viewerEmail = email?.trim().toLowerCase() ?? "";
+    const rows = orderActionFirst(unordered, ({ pull, statuses }) => pullRequestStage({
+      state: pull.state, draft: pull.draft, authorLogin: pull.authorLogin,
+      mine: Boolean(viewerEmail) && pull.authorEmail.trim().toLowerCase() === viewerEmail,
+      checks: combinedChecks(statuses),
+    }));
     const base = codePullsPath(owner, repo);
     const stateHref = (value: "open" | "closed") => `${base}${value === "open" ? "" : "?state=closed"}`;
     const pageHref = (value: number) => `${base}?${new URLSearchParams({ ...(state !== "open" ? { state } : {}), ...(q ? { q } : {}), page: String(value) }).toString()}`;
@@ -68,7 +77,7 @@ export default async function CodePullsPage({ params, searchParams }: { params: 
             <Link href={codeComparePath(owner, repo)} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-400"><GitPullRequest aria-hidden className="h-3.5 w-3.5" />New pull request</Link>
           </div>
           <ul className="divide-y divide-white/[0.06]">
-            {shown.map((pull, index) => {
+            {rows.map(({ pull, statuses }) => {
               const size = sizeLabel(pull.additions, pull.deletions);
               const Icon = pull.state === "merged" ? GitMerge : pull.state === "closed" ? GitPullRequestClosed : GitPullRequest;
               const iconTone = pull.state === "merged" ? "text-violet-300" : pull.state === "closed" ? "text-rose-300" : pull.draft ? "text-zinc-500" : "text-emerald-300";
@@ -80,7 +89,7 @@ export default async function CodePullsPage({ params, searchParams }: { params: 
                       <Link href={codePullPath(owner, repo, pull.number)} className="text-[14px] font-medium text-zinc-100 hover:text-sky-200">{pull.title}</Link>
                       {pull.draft && <Pill>Draft</Pill>}
                       {pull.labels.slice(0, 4).map((label) => <span key={label.name} className="rounded-full border px-2 py-px text-[11px]" style={label.color && /^[0-9a-f]{6}$/i.test(label.color.replace("#", "")) ? { borderColor: `#${label.color.replace("#", "")}66`, color: `#${label.color.replace("#", "")}` } : undefined}>{label.name}</span>)}
-                      <MergeCheckPill statuses={statuses[index]} />
+                      <MergeCheckPill statuses={statuses} />
                     </div>
                     <p className="mt-1 text-[12px] text-zinc-500">
                       #{pull.number} {pull.state === "merged" ? `merged ${relativeTime(pull.mergedAt)}` : `opened ${relativeTime(pull.createdAt)}`} by {pull.authorLogin} · <span className="font-mono">{pull.headRef}</span> → <span className="font-mono">{pull.baseRef}</span>

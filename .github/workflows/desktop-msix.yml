@@ -8,6 +8,13 @@ name: Desktop Microsoft Store package
 # identity is used and the summary says the package is for testing only.
 # Before uploading, the job installs the package with a throwaway test certificate, checks that the
 # app starts and the sign-in link is registered, and removes it again.
+#
+# Store submission (free): when publish_to_store is on and the repository secrets
+# MSSTORE_TENANT_ID, MSSTORE_CLIENT_ID, MSSTORE_CLIENT_SECRET and MSSTORE_SELLER_ID exist, a second
+# job sends the tested package to Partner Center as a new submission of V19 Studio (9NT5CQGD24GL)
+# with the Microsoft Store Developer CLI. Microsoft certifies and signs it, then the Store updates
+# installs. Without the secrets the job says so and stops; the package is still downloadable from
+# the run for a manual upload. Setup: docs/product/windows-store-publishing.md.
 
 on:
   workflow_dispatch:
@@ -16,6 +23,11 @@ on:
         description: 'Tag or commit to package, for example desktop-v0.1.27'
         required: true
         type: string
+      publish_to_store:
+        description: 'Also submit the package to the Microsoft Store (needs the four Store secrets below)'
+        required: false
+        default: true
+        type: boolean
 
 concurrency:
   group: desktop-msix
@@ -29,6 +41,9 @@ jobs:
     name: Build and install-test MSIX
     runs-on: windows-2022
     timeout-minutes: 60
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+      placeholder: ${{ steps.pack.outputs.placeholder }}
     env:
       TARGET: x86_64-pc-windows-msvc
       MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
@@ -147,3 +162,74 @@ jobs:
           path: ${{ steps.pack.outputs.package }}
           retention-days: 14
           if-no-files-found: error
+
+  store:
+    name: Submit to the Microsoft Store
+    needs: msix
+    if: ${{ inputs.publish_to_store && needs.msix.outputs.placeholder != 'True' }}
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      STORE_PRODUCT_ID: 9NT5CQGD24GL
+      MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+      MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+      MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+      MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+    steps:
+      - name: Check Store credentials
+        id: creds
+        shell: pwsh
+        run: |
+          $missing = @('MSSTORE_TENANT_ID','MSSTORE_CLIENT_ID','MSSTORE_CLIENT_SECRET','MSSTORE_SELLER_ID') | Where-Object { -not [Environment]::GetEnvironmentVariable($_) }
+          if ($missing) {
+            "**Not submitted.** Missing secrets: $($missing -join ', '). Upload the MSIX from this run in Partner Center by hand, or follow docs/product/windows-store-publishing.md once." >> $env:GITHUB_STEP_SUMMARY
+            "ready=false" >> $env:GITHUB_OUTPUT
+          } else {
+            "ready=true" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Test the Store sign-in
+        if: steps.creds.outputs.ready == 'true'
+        shell: pwsh
+        run: |
+          # Ask Microsoft Entra for a token the same way the Store CLI does, so a failure names its
+          # cause (for example AADSTS7000215 = wrong key value, AADSTS700016 = unknown client ID).
+          $body = @{ grant_type = 'client_credentials'; client_id = $env:MSSTORE_CLIENT_ID; client_secret = $env:MSSTORE_CLIENT_SECRET; scope = 'https://api.store.microsoft.com/.default' }
+          try {
+            Invoke-RestMethod -Method Post -Uri "https://login.microsoftonline.com/$env:MSSTORE_TENANT_ID/oauth2/v2.0/token" -Body $body | Out-Null
+            'Store sign-in check passed.' | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          } catch {
+            $detail = $_.ErrorDetails.Message
+            $code = if ($detail -match '(AADSTS\d+)') { $Matches[1] } else { 'unknown' }
+            "**Store sign-in failed ($code).** Check the Partner Center app key in MSSTORE_CLIENT_SECRET (the key value, not its ID)." | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
+            throw "Store sign-in failed: $code"
+          }
+
+      - name: Download the tested MSIX
+        if: steps.creds.outputs.ready == 'true'
+        uses: actions/download-artifact@v7
+        with:
+          name: v19-msix-${{ needs.msix.outputs.version }}
+          path: msix
+
+      - name: Set up the Microsoft Store Developer CLI
+        if: steps.creds.outputs.ready == 'true'
+        uses: microsoft/microsoft-store-apppublisher@v1.1
+
+      - name: Submit the package
+        if: steps.creds.outputs.ready == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = Get-ChildItem msix -Filter *.msix | Select-Object -First 1
+          if (-not $package) { throw 'tested MSIX not found' }
+          msstore reconfigure --tenantId $env:MSSTORE_TENANT_ID --sellerId $env:MSSTORE_SELLER_ID --clientId $env:MSSTORE_CLIENT_ID --clientSecret $env:MSSTORE_CLIENT_SECRET
+          if ($LASTEXITCODE -ne 0) { throw 'Store sign-in failed' }
+          msstore publish $package.FullName -id $env:STORE_PRODUCT_ID --verbose
+          if ($LASTEXITCODE -ne 0) {
+            # Show which Store products these credentials can see, to tell a wrong product ID
+            # from missing Partner Center access.
+            msstore apps list --verbose
+            throw 'Store submission failed'
+          }
+          "Submitted V19 ${{ needs.msix.outputs.version }} to the Microsoft Store ($env:STORE_PRODUCT_ID). Microsoft now certifies and signs it; track it in Partner Center." >> $env:GITHUB_STEP_SUMMARY

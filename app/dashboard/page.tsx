@@ -42,6 +42,7 @@ import { ConnectionHealth } from "./ConnectionHealth";
 import { RecentActivity } from "./RecentActivity";
 import { Sparkline } from "./Sparkline";
 import { AxiomBootSequence } from "@/components/workforce/AxiomBootSequence";
+import { orderActionFirst } from "@/lib/ui/actionFirst";
 
 type ConnectorStatus = {
   provider: string;
@@ -549,7 +550,8 @@ function JourneyChecklist({
         <span className="text-zinc-500">setup-sequence</span>
       </p>
       <ol className="border border-white/6 bg-white/[0.012] divide-y divide-white/4 overflow-hidden rounded-md">
-        {steps.map((s, i) => (
+        {/* Open steps first, keeping their step numbers; finished ones move to the bottom. */}
+        {orderActionFirst(steps.map((s, i) => ({ s, i })), ({ s }) => s.done ? "done" : "needs_action").map(({ s, i }) => (
           <li key={s.label}>
             <Link
               href={s.href}

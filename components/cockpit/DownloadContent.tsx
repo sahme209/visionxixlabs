@@ -340,12 +340,15 @@ function DownloadCard({
                   <ArrowDownTrayIcon className="h-4 w-4" />
                   Get it from the Microsoft Store
                 </a>
-                <p className="mt-2 mb-3 text-[11px] leading-5 text-zinc-400">Installed and kept up to date by Microsoft, with no SmartScreen warning. Or download the installer directly:</p>
+                <p className="mt-2 text-[11px] leading-5 text-zinc-400">Installed and kept up to date by Microsoft. Microsoft signs the Store edition, so Windows shows no SmartScreen or &ldquo;unknown publisher&rdquo; warning. Recommended for almost everyone.</p>
+                <p className="mt-4 mb-2 text-[11px] leading-5 text-zinc-400">Can&rsquo;t use the Store (offline PCs, Intune or Configuration Manager)? Use the direct installer. Opened by hand, it shows &ldquo;Windows protected your PC&rdquo; because it isn&rsquo;t Authenticode-signed; choose <strong className="font-medium text-zinc-300">More info</strong> → <strong className="font-medium text-zinc-300">Run anyway</strong>. Check its SHA-256 and GPG signature first.</p>
               </>}
               <a
                 href={available && asset ? asset.downloadUrl : resolverHref[id]}
                 download={available && asset ? asset.fileName : undefined}
-                className={compact ? "inline-flex h-8 w-full items-center justify-center gap-2 rounded-lg bg-zinc-100 px-2 text-xs font-medium text-zinc-900 hover:bg-white" : "inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-lg bg-[#efefea] px-4 text-sm font-medium text-[#11120f] transition hover:bg-white"}
+                className={id === "windows"
+                  ? (compact ? "inline-flex h-8 w-full items-center justify-center gap-2 rounded-lg border border-white/15 px-2 text-xs font-medium text-zinc-200 hover:border-white/30 hover:text-white" : "inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-lg border border-white/15 px-4 text-sm font-medium text-zinc-200 transition hover:border-white/30 hover:text-white")
+                  : (compact ? "inline-flex h-8 w-full items-center justify-center gap-2 rounded-lg bg-zinc-100 px-2 text-xs font-medium text-zinc-900 hover:bg-white" : "inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-lg bg-[#efefea] px-4 text-sm font-medium text-[#11120f] transition hover:bg-white")}
               >
                 <ArrowDownTrayIcon className="h-4 w-4" />
                 {installerActionLabel(id, available)}

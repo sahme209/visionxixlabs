@@ -204,7 +204,7 @@ export function AxiomUpgradeModal({
           <pre className="text-[11px] text-zinc-300 font-mono leading-relaxed whitespace-pre-wrap">
             {content.example.content}
           </pre>
-          <p className="mt-1.5 text-[10px] text-zinc-500">Illustrative data. The desktop app shows verified workspace context and never executes a write without the required approval.</p>
+          <p className="mt-1.5 text-[10px] text-zinc-500">Illustrative data. The desktop app shows verified workspace context and never deploys or touches production without the required approval.</p>
         </div>
 
         {error && (

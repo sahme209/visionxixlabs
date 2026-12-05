@@ -6,16 +6,32 @@ import { DeployApprovalButtons } from "@/components/cockpit/DeployApprovalButton
 import { AiSummaryPanel, AskApprovalButton, CommentForm, MergeBox } from "@/components/cockpit/code/CodeClientBits";
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT, Pill } from "@/components/cockpit/code/CodeChrome";
 import { CodeMarkdown } from "@/components/cockpit/code/CodeMarkdown";
-import { commentAuthor, DiffFileCard, fileAnchor } from "@/components/cockpit/code/CodeViews";
+import { batchableSuggestions, commentAuthor, DiffFileCard, fileAnchor, ThreadView, type ThreadContext } from "@/components/cockpit/code/CodeViews";
+import { SuggestionBatch } from "@/components/cockpit/code/CodeReviewBits";
 import { relativeTime, shortSha } from "@/components/cockpit/code/codeFormat";
 import { codeBlobPath, codePullPath, codePullsPath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
 import { loadPullReview } from "@/lib/integrations/forgejo/forgejoCode";
 import { requirementsFor, type Requirement } from "@/lib/integrations/forgejo/mergeRequirements";
 import { describePullRisk, FLAG_LABEL, RISK_LABEL } from "@/lib/integrations/forgejo/pullRisk";
 import { fallbackSummary } from "@/lib/integrations/forgejo/forgejoPullSummary";
+import { isOnCurrentLine, unresolvedThreads } from "@/lib/integrations/forgejo/lineThreads";
+import type { ParsedDiff } from "@/lib/integrations/forgejo/unifiedDiff";
 import { codePageContext, SEGMENT } from "../../../../codeAccess";
 
 export const dynamic = "force-dynamic";
+
+/** The text of one line in the pull request's diff, when the diff shows it. */
+function lineTextAt(diff: ParsedDiff | null, path: string, side: "new" | "old", line: number): string | null {
+  const file = diff?.files.find((entry) => entry.path === path);
+  for (const hunk of file?.hunks ?? []) {
+    for (const row of hunk.lines) {
+      if (row.kind === "meta") continue;
+      if (side === "new" && row.kind !== "del" && row.newNumber === line) return row.text;
+      if (side === "old" && row.kind !== "add" && row.oldNumber === line) return row.text;
+    }
+  }
+  return null;
+}
 
 function StateIcon({ state }: { state: Requirement["state"] }) {
   if (state === "ok") return <CheckCircle2 aria-label="Done" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />;
@@ -51,11 +67,13 @@ export default async function CodePullPage({ params, searchParams }: { params: P
   const waiting = new Set(verdict?.filesWaitingForOwners ?? []);
   const blockedText = !verdict || verdict.state === "success" ? "" : "Merging unlocks once every item above is ticked.";
   const lineTarget = pull.state === "open" ? { repository, number: pull.number, headSha: pull.headSha } : null;
+  const threadContext: ThreadContext = { repository, number: pull.number, headSha: pull.headSha, headRef: pull.headRef, open: pull.state === "open" };
+  const unresolved = unresolvedThreads(data.threads);
   const ready = pull.state === "open" && verdict?.state === "success" && pull.mergeable !== false;
   const timeline = [
     ...data.reviews.filter((review) => review.state === "APPROVED" || review.state === "REQUEST_CHANGES" || review.body.trim()).map((review) => ({ kind: "review" as const, at: review.submittedAt ?? "", review })),
     ...data.comments.map((comment) => ({ kind: "comment" as const, at: comment.createdAt ?? "", comment })),
-    ...data.lineComments.map((line) => ({ kind: "line" as const, at: line.createdAt ?? "", line })),
+    ...data.threads.map((thread) => ({ kind: "thread" as const, at: thread.createdAt ?? "", thread })),
   ].sort((a, b) => a.at.localeCompare(b.at));
   const stateBadge = pull.state === "merged" ? <Pill tone="violet"><GitMerge aria-hidden className="h-3 w-3" />Merged</Pill>
     : pull.state === "closed" ? <Pill tone="rose"><GitPullRequestClosed aria-hidden className="h-3 w-3" />Closed</Pill>
@@ -103,10 +121,13 @@ export default async function CodePullPage({ params, searchParams }: { params: P
             </div>
           </nav>
           <div className="min-w-0 space-y-3">
-            {lineTarget && <p className="text-[12px] text-zinc-500">Hover a line and press <span className="rounded bg-sky-500 px-1 text-white">+</span> to comment on it. Comments land on commit <code className="font-mono">{shortSha(pull.headSha)}</code>.</p>}
+            {lineTarget && <p className="text-[12px] text-zinc-500">Hover a line and press <span className="rounded bg-sky-500 px-1 text-white">+</span> to comment on it, or to suggest new text the author can apply in one click. Comments land on commit <code className="font-mono">{shortSha(pull.headSha)}</code>.{data.threads.length > 0 ? ` ${unresolved.length} of ${data.threads.length} conversation${data.threads.length === 1 ? "" : "s"} unresolved.` : ""}</p>}
+            {pull.state === "open" && (!pull.headRepo || pull.headRepo.toLowerCase() === repository.toLowerCase()) && (
+              <SuggestionBatch repository={repository} number={pull.number} headSha={pull.headSha} headRef={pull.headRef} suggestions={batchableSuggestions(data.threads, (thread) => lineTextAt(data.diff, thread.path, thread.side, thread.line), pull.headSha, data.botLogin)} />
+            )}
             {data.diffTooLarge && <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.06] px-4 py-3 text-[13px] text-amber-100">This diff is too large to show here in full. The file list and risk check still cover every file; open the pull request on the server for the full diff.</p>}
             {(data.diff?.files ?? []).map((file) => (
-              <DiffFileCard key={file.path} file={file} owners={ownersByFile.get(file.path) ?? []} flags={risk.fileFlags[file.path] ?? []} waitingForOwner={waiting.has(file.path)} viewHref={file.status === "deleted" ? undefined : codeBlobPath(owner, repo, pull.headRef, file.path)} lineComments={data.lineComments.filter((line) => line.path === file.path)} target={lineTarget} botLogin={data.botLogin} />
+              <DiffFileCard key={file.path} file={file} owners={ownersByFile.get(file.path) ?? []} flags={risk.fileFlags[file.path] ?? []} waitingForOwner={waiting.has(file.path)} viewHref={file.status === "deleted" ? undefined : codeBlobPath(owner, repo, pull.headRef, file.path)} threads={data.threads.filter((thread) => thread.path === file.path)} target={lineTarget} context={threadContext} botLogin={data.botLogin} />
             ))}
             {data.diff?.truncated && <p className="text-xs text-zinc-500">More files changed than V19 shows inline.</p>}
           </div>
@@ -153,23 +174,21 @@ export default async function CodePullPage({ params, searchParams }: { params: P
                     </li>
                   );
                 }
-                if (item.kind === "line") {
-                  const line = item.line;
-                  const shown = commentAuthor(line.login, line.body, data.botLogin);
-                  const outdated = line.commitId !== null && line.commitId !== pull.headSha;
+                if (item.kind === "thread") {
+                  const thread = item.thread;
+                  const currentText = lineTextAt(data.diff, thread.path, thread.side, thread.line);
+                  const outdated = !isOnCurrentLine(thread, currentText, pull.headSha);
                   return (
-                    <li key={`l${line.id}`} className="relative">
-                      <span aria-hidden className="absolute -left-[1.4rem] top-3 h-2.5 w-2.5 rounded-full bg-sky-500/70" />
+                    <li key={`t${thread.rootId}`} className="relative">
+                      <span aria-hidden className={`absolute -left-[1.4rem] top-3 h-2.5 w-2.5 rounded-full ${thread.resolved ? "bg-emerald-500/70" : "bg-sky-500/70"}`} />
                       <article className="overflow-hidden rounded-xl border border-white/10">
                         <header className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-white/[0.03] px-4 py-2 text-[12px] text-zinc-400">
-                          <span className="font-medium text-zinc-200">{shown.author}</span>{shown.viaV19 && <Pill tone="sky">via V19</Pill>}
-                          <span>commented on</span>
-                          <Link href={`${codePullPath(owner, repo, number, "files")}#${fileAnchor(line.path)}`} className="font-mono text-[12px] text-sky-200 hover:underline">{line.path}{line.side === "old" ? " (old)" : ""} line {line.line}</Link>
+                          <span>Conversation on</span>
+                          <Link href={`${codePullPath(owner, repo, number, "files")}#${fileAnchor(thread.path)}`} className="font-mono text-[12px] text-sky-200 hover:underline">{thread.path}{thread.side === "old" ? " (old)" : ""} line {thread.line}</Link>
                           {outdated && <Pill tone="amber">Outdated</Pill>}
-                          {line.resolved && <Pill tone="emerald">Resolved</Pill>}
-                          <span>{relativeTime(line.createdAt)}</span>
+                          {thread.resolved ? <Pill tone="emerald">Resolved</Pill> : <Pill tone="sky">Open</Pill>}
                         </header>
-                        <div className="px-4 py-3"><CodeMarkdown source={shown.body} /></div>
+                        <div className="px-4 py-3"><ThreadView thread={thread} botLogin={data.botLogin} lineText={currentText} outdated={outdated} context={threadContext} textAt={outdated ? null : (line) => lineTextAt(data.diff, thread.path, "new", line)} /></div>
                       </article>
                     </li>
                   );
@@ -200,6 +219,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
                         {requirements.map((item) => <li key={item.label} className="flex gap-2 text-[13px]"><StateIcon state={item.state} /><span><span className="font-medium text-zinc-200">{item.label}</span> <span className="text-zinc-400">{item.detail}</span></span></li>)}
                       </ul>
                     )}
+                    {unresolved.length > 0 && <p className="mt-3 text-[12px] text-sky-200">{unresolved.length} review conversation{unresolved.length === 1 ? " is" : "s are"} still open. Resolve {unresolved.length === 1 ? "it" : "them"} once answered; V19 records who resolved each.</p>}
                     <div className="mt-4"><MergeBox repository={repository} number={pull.number} headSha={pull.headSha} headRef={pull.headRef} canMerge={canMerge} ready={ready} blockedText={pull.mergeable === false ? "Resolve the conflicts with the target branch first." : blockedText} /></div>
                   </div>
                 </div>

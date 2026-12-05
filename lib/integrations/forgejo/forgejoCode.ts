@@ -16,6 +16,8 @@ import { addedLines, parseUnifiedDiff, type ParsedDiff } from "./unifiedDiff";
 import { assessPullRisk, type PullRiskResult } from "./pullRisk";
 import { mergePlanFor, type MergePlan } from "./mergeRequirements";
 import type { DiffFile } from "./unifiedDiff";
+import { groupLineThreads, type LineThread, type ThreadMark } from "./lineThreads";
+import { applySuggestionToText, linesOf, MAX_RANGE_LINES, parseSuggestion, rangeMarker, suggestionTarget } from "./suggestions";
 
 /**
  * Server side of the cockpit's V19 Code pages: which repositories the
@@ -90,6 +92,7 @@ export interface PullReviewData {
   reviews: CodeReview[];
   comments: CodeComment[];
   lineComments: CodeLineComment[];
+  threads: LineThread[];
   statuses: CodeStatus[];
   rules: MergeCheckRule[];
   environments: string[];
@@ -126,7 +129,7 @@ export async function loadPullReview(
       loadMergeRules(organizationId, registered.id),
     ]);
     const diff = diffText === null ? null : parseUnifiedDiff(diffText);
-    const lineComments = await client.listLineComments(number, reviews.map((review) => review.id)).catch(() => []);
+    const lineComments = await client.listLineComments(number, reviews.map((review) => review.id), Object.fromEntries(reviews.map((review) => [review.id, review.commitId]))).catch(() => []);
     const environments = [...new Set(rules.filter((rule) => matchesPattern(pull.baseRef, rule.branchPattern)).map((rule) => rule.environmentName))].sort();
 
     const checkClient = createForgejoMergeCheckClient(credential, { owner: registered.owner, name: registered.name }, fetchImpl ? { fetchImpl } : {});
@@ -163,6 +166,7 @@ export async function loadPullReview(
         reviews,
         comments,
         lineComments,
+        threads: groupLineThreads(lineComments, await loadThreadMarks(organizationId, registered.id, pull.number)),
         statuses,
         rules,
         environments,
@@ -311,9 +315,11 @@ export async function lineCommentFromV19(input: {
   path: string;
   side: "new" | "old";
   line: number;
+  /** First line of a range on the new side (up to {@link MAX_RANGE_LINES} lines ending at `line`). */
+  startLine?: number;
   body: string;
   fetchImpl?: typeof fetch;
-}): Promise<{ ok: true; reviewId: number | null } | { ok: false; error: "forgejo_not_connected" | "repository_not_registered" | "pull_request_not_found" | "pull_request_closed" | "head_changed" | ForgejoApiError }> {
+}): Promise<{ ok: true; reviewId: number | null } | { ok: false; error: "forgejo_not_connected" | "repository_not_registered" | "pull_request_not_found" | "pull_request_closed" | "head_changed" | "range_invalid" | ForgejoApiError }> {
   const [owner, name] = input.repository.split("/");
   const opened = await openCodeRepository(input.organizationId, owner ?? "", name ?? "", input.fetchImpl);
   if (!opened.ok) return opened;
@@ -323,21 +329,32 @@ export async function lineCommentFromV19(input: {
     if (pull.state !== "open") return { ok: false, error: "pull_request_closed" };
     // Line numbers belong to one commit: refuse rather than land a comment on the wrong line.
     if (pull.headSha !== input.headSha) return { ok: false, error: "head_changed" };
+    // A range is anchored on its last line (the server has one line per comment); V19 keeps the
+    // first line and a fingerprint of the lines in a hidden note, so it knows when they change.
+    let marker = "";
+    const startLine = input.startLine !== undefined && input.startLine < input.line ? input.startLine : null;
+    if (startLine !== null) {
+      if (input.side !== "new" || input.line - startLine + 1 > MAX_RANGE_LINES) return { ok: false, error: "range_invalid" };
+      const file = await opened.client.readFile(pull.headSha, input.path);
+      const lines = file?.kind === "text" ? linesOf(file.text, startLine, input.line) : null;
+      if (!lines) return { ok: false, error: "range_invalid" };
+      marker = rangeMarker(startLine, input.line, lines);
+    }
     const result = await opened.client.addLineComment(input.number, {
       path: input.path,
       side: input.side,
       line: input.line,
       commitId: pull.headSha,
-      body: `**${input.userName}** (via V19):\n\n${input.body}`,
+      body: `**${input.userName}** (via V19):\n\n${marker}${input.body}`,
     });
     await appendAuditEvent(prisma as unknown as AuditEventRepo, {
       organizationId: input.organizationId,
       kind: "forgejo.pull_line_commented",
       subjectKind: "repository",
       subjectId: opened.registered.id,
-      summary: `Commented on ${input.path}:${input.line} in ${opened.registered.owner}/${opened.registered.name}#${pull.number}`,
+      summary: `Commented on ${input.path}:${startLine !== null ? `${startLine}-` : ""}${input.line} in ${opened.registered.owner}/${opened.registered.name}#${pull.number}`,
       actorUserId: input.userId,
-      detailJson: { number: pull.number, path: input.path, side: input.side, line: input.line, headSha: pull.headSha, reviewId: result.reviewId },
+      detailJson: { number: pull.number, path: input.path, side: input.side, line: input.line, startLine, headSha: pull.headSha, reviewId: result.reviewId },
     }).catch(() => undefined);
     return { ok: true, reviewId: result.reviewId };
   } catch (error) {
@@ -461,6 +478,151 @@ export async function createPullFromV19(input: {
       detailJson: { number: created.number, base: input.base, head: input.head, commits: compare.totalCommits },
     }).catch(() => undefined);
     return { ok: true, number: created.number };
+  } catch (error) {
+    return { ok: false, error: forgejoErrorCode(error) };
+  }
+}
+
+export const THREAD_RESOLVED_KIND = "forgejo.pull_thread_resolved";
+export const THREAD_REOPENED_KIND = "forgejo.pull_thread_reopened";
+
+/** V19's resolve/reopen marks for one pull request's line conversations, oldest first. */
+async function loadThreadMarks(organizationId: string, repositoryId: string, number: number): Promise<ThreadMark[]> {
+  const rows = await Promise.resolve().then(() => prisma.auditEvent.findMany({
+    where: { organizationId, subjectKind: "repository", subjectId: repositoryId, kind: { in: [THREAD_RESOLVED_KIND, THREAD_REOPENED_KIND] }, detailJson: { path: ["number"], equals: number } },
+    orderBy: { createdAt: "asc" },
+    select: { kind: true, detailJson: true, actorUserId: true, createdAt: true },
+    take: 1000,
+  })).catch(() => []);
+  if (rows.length === 0) return [];
+  const userIds = [...new Set(rows.map((row) => row.actorUserId).filter((id): id is string => Boolean(id)))];
+  const users = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } }).catch(() => []) : [];
+  return rows.flatMap((row) => {
+    const detail = row.detailJson as { rootId?: unknown } | null;
+    if (typeof detail?.rootId !== "number") return [];
+    const user = users.find((entry) => entry.id === row.actorUserId);
+    return [{ rootId: detail.rootId, resolved: row.kind === THREAD_RESOLVED_KIND, byName: user?.name || user?.email || null, at: row.createdAt.toISOString() }];
+  });
+}
+
+export async function markThread(input: { organizationId: string; userId: string; registered: RegisteredCodeRepository; number: number; rootId: number; resolved: boolean; why: string }): Promise<boolean> {
+  return appendAuditEvent(prisma as unknown as AuditEventRepo, {
+    organizationId: input.organizationId,
+    kind: input.resolved ? THREAD_RESOLVED_KIND : THREAD_REOPENED_KIND,
+    subjectKind: "repository",
+    subjectId: input.registered.id,
+    summary: `${input.resolved ? "Resolved" : "Reopened"} a review conversation on ${input.registered.owner}/${input.registered.name}#${input.number}${input.why}`,
+    actorUserId: input.userId,
+    detailJson: { number: input.number, rootId: input.rootId },
+  }).then((written) => written !== false, () => false);
+}
+
+/** Resolves or reopens a line conversation in V19, identified by its first comment. */
+export async function setThreadResolvedFromV19(input: {
+  organizationId: string;
+  userId: string;
+  repository: string;
+  number: number;
+  reviewId: number;
+  rootId: number;
+  resolved: boolean;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: true } | { ok: false; error: "forgejo_not_connected" | "repository_not_registered" | "pull_request_not_found" | "comment_not_found" | "audit_unavailable" | ForgejoApiError }> {
+  const [owner, name] = input.repository.split("/");
+  const opened = await openCodeRepository(input.organizationId, owner ?? "", name ?? "", input.fetchImpl);
+  if (!opened.ok) return opened;
+  try {
+    const pull = await opened.client.getPull(input.number);
+    if (!pull) return { ok: false, error: "pull_request_not_found" };
+    const comments = await opened.client.listLineComments(input.number, [input.reviewId]);
+    if (!comments.some((comment) => comment.id === input.rootId)) return { ok: false, error: "comment_not_found" };
+    // The state lives in the audit trail, so this write must succeed.
+    const written = await markThread({ ...input, registered: opened.registered, why: "" });
+    return written ? { ok: true } : { ok: false, error: "audit_unavailable" };
+  } catch (error) {
+    return { ok: false, error: forgejoErrorCode(error) };
+  }
+}
+
+export type ApplySuggestionError =
+  | "forgejo_not_connected"
+  | "repository_not_registered"
+  | "pull_request_not_found"
+  | "pull_request_closed"
+  | "head_changed"
+  | "comment_not_found"
+  | "no_suggestion"
+  | "suggestion_outdated"
+  | "fork_branch"
+  | "file_not_editable"
+  | "nothing_to_change"
+  | ForgejoApiError;
+
+/**
+ * Commits a reviewer's suggested change to the pull request's branch, as
+ * one commit on exactly the reviewed file. Refused when the branch moved
+ * since the page loaded, or when the line no longer reads what the
+ * reviewer saw (other pushes are fine), and the server refuses if the file
+ * changed in between. Resolves the conversation.
+ */
+export async function applySuggestionFromV19(input: {
+  organizationId: string;
+  userId: string;
+  userName: string;
+  repository: string;
+  number: number;
+  headSha: string;
+  reviewId: number;
+  commentId: number;
+  /** First comment of the conversation the suggestion is in (defaults to the suggestion itself). */
+  rootId?: number;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: true; commitSha: string | null } | { ok: false; error: ApplySuggestionError }> {
+  const [owner, name] = input.repository.split("/");
+  const opened = await openCodeRepository(input.organizationId, owner ?? "", name ?? "", input.fetchImpl);
+  if (!opened.ok) return opened;
+  const { client, registered } = opened;
+  try {
+    const pull = await client.getPull(input.number);
+    if (!pull) return { ok: false, error: "pull_request_not_found" };
+    if (pull.state !== "open") return { ok: false, error: "pull_request_closed" };
+    if (pull.headSha !== input.headSha) return { ok: false, error: "head_changed" };
+    if (pull.headRepo && pull.headRepo.toLowerCase() !== `${registered.owner}/${registered.name}`.toLowerCase()) return { ok: false, error: "fork_branch" };
+    const comment = (await client.listLineComments(input.number, [input.reviewId])).find((row) => row.id === input.commentId);
+    if (!comment) return { ok: false, error: "comment_not_found" };
+    const suggestion = parseSuggestion(comment.body);
+    if (!suggestion) return { ok: false, error: "no_suggestion" };
+    if (comment.side !== "new") return { ok: false, error: "suggestion_outdated" };
+    const file = await client.readFileForEdit(pull.headRef, comment.path);
+    if (!file) return { ok: false, error: "file_not_editable" };
+    // Apply only to the very lines the reviewer saw: same numbers, same text today.
+    const target = suggestionTarget(file.text, comment.body, comment.line, comment.lineText, comment.commitId === pull.headSha);
+    if (!target) return { ok: false, error: "suggestion_outdated" };
+    const text = applySuggestionToText(file.text, target.end, suggestion.lines, target.start);
+    if (text === null) return { ok: false, error: "suggestion_outdated" };
+    if (text === file.text) return { ok: false, error: "nothing_to_change" };
+    const via = /^\*\*(.{1,120}?)\*\* \(via V19\):\n\n/.exec(comment.body);
+    const botLogin = via ? await client.tokenLogin() : null;
+    const suggestedBy = via && botLogin && comment.login.toLowerCase() === botLogin ? via[1] : comment.login;
+    const result = await client.updateFile({
+      branch: pull.headRef,
+      path: comment.path,
+      sha: file.sha,
+      text,
+      message: `Apply suggestion from ${suggestedBy} to ${comment.path}\n\nSuggested in #${pull.number}, ${target.start === target.end ? `line ${target.end}` : `lines ${target.start}-${target.end}`}. Applied in V19 by ${input.userName}.`,
+    });
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+      organizationId: input.organizationId,
+      kind: "forgejo.pull_suggestion_applied",
+      subjectKind: "repository",
+      subjectId: registered.id,
+      summary: `Applied a suggested change to ${comment.path}:${comment.line} on ${registered.owner}/${registered.name}#${pull.number}`,
+      actorUserId: input.userId,
+      detailJson: { number: pull.number, path: comment.path, line: comment.line, commentId: comment.id, branch: pull.headRef, fromSha: pull.headSha, commitSha: result.commitSha },
+    }).catch(() => undefined);
+    // Resolve the conversation (best-effort: the commit already landed).
+    await markThread({ organizationId: input.organizationId, userId: input.userId, registered, number: pull.number, rootId: input.rootId ?? comment.id, resolved: true, why: " by applying its suggestion" });
+    return { ok: true, commitSha: result.commitSha };
   } catch (error) {
     return { ok: false, error: forgejoErrorCode(error) };
   }

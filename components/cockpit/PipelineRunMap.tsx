@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { StatusDot } from "./StatusDot";
 import type { StatusTone } from "@/lib/cockpit/statusTone";
@@ -310,22 +310,49 @@ function placeNodes(graph: RunGraph, expanded: Set<string>): { pos: Map<string, 
 const GATE_TAB: Record<RunGate["state"], string> = { pending: "border-amber-300/50 bg-amber-300/10 text-amber-100", approved: "border-emerald-400/40 bg-emerald-400/10 text-emerald-100", rejected: "border-rose-400/45 bg-rose-400/10 text-rose-100", expired: "border-white/15 bg-white/5 text-zinc-300", other: "border-white/15 bg-white/5 text-zinc-300" };
 const GATE_WORD: Record<RunGate["state"], string> = { pending: "waiting", approved: "approved", rejected: "rejected", expired: "expired", other: "" };
 
+const MIN_ZOOM = 0.3;
+const MIN_BOX_H = 180;
+const MAX_BOX_H = 620;
+const ZOOM_BAR_H = 56;
+
+/** Width of an element, kept current as the window or panel resizes. */
+function useElementWidth(ref: RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => setWidth(el.clientWidth);
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+  return width;
+}
+
 function Canvas({ graph, selected, onSelect, onSelectJob }: { graph: RunGraph; selected: string | null; onSelect: (id: string | null) => void; onSelectJob: (nodeId: string, jobId: number) => void }) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
-  const [zoom, setZoom] = useState(1);
+  // null = follow the panel: the whole map fits its width, centred. +/- switch to a fixed zoom.
+  const [manualZoom, setManualZoom] = useState<number | null>(null);
   const frame = useRef<HTMLDivElement>(null);
+  const frameWidth = useElementWidth(frame);
   const { pos, width, height } = useMemo(() => placeNodes(graph, expanded), [graph, expanded]);
   const critical = useMemo(() => {
     const path = graph.insights.criticalPath;
     return new Set(path.slice(1).map((id, i) => `${path[i]}>${id}`));
   }, [graph.insights.criticalPath]);
   const toggle = (id: string) => setExpanded((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
-  const fit = () => { const w = frame.current?.clientWidth ?? width; setZoom(Math.max(0.4, Math.min(1, (w - 8) / width))); };
-  const zoomBy = (d: number) => setZoom((z) => Math.round(Math.max(0.4, Math.min(1.6, z + d)) * 10) / 10);
+  const fitZoom = frameWidth > 0 ? Math.max(MIN_ZOOM, Math.min(1, (frameWidth - 24) / width)) : 1;
+  const zoom = manualZoom ?? fitZoom;
+  const fit = () => setManualZoom(null);
+  const zoomBy = (d: number) => setManualZoom((z) => Math.round(Math.max(MIN_ZOOM, Math.min(1.6, (z ?? fitZoom) + d)) * 10) / 10);
+  // The box keeps the fitted height whatever the zoom, so the controls stay in the bottom-right corner.
+  const boxHeight = Math.round(Math.min(MAX_BOX_H, Math.max(MIN_BOX_H, height * fitZoom + ZOOM_BAR_H)));
   return (
     <div className="relative">
-      <div ref={frame} className="overflow-auto" style={{ maxHeight: 620 }}>
-        <div style={{ width: width * zoom, height: height * zoom }}>
+      <div ref={frame} className="overflow-auto pt-3" style={{ height: boxHeight }}>
+        <div className="mx-auto" style={{ width: width * zoom, height: height * zoom }}>
           <div className="relative origin-top-left" style={{ width, height, transform: zoom === 1 ? undefined : `scale(${zoom})` }}>
             <svg aria-hidden className="absolute inset-0" width={width} height={height}>
               {graph.edges.map((e) => {
@@ -622,7 +649,7 @@ function StepLog({ job, step, runId, repository }: { job: RunJob; step: RunStep;
     const text = log.error === "log_unavailable" && running ? "GitHub has not published this step's output yet. V19 checks again every 5 seconds." : ERRORS[log.error] ?? "The log could not be read.";
     return <p role="alert" className="ml-7 py-1 text-[11px] text-zinc-400">{text}</p>;
   }
-  return <LogView log={log.data} live={running} />;
+  return <LogView log={log.data} live={running} jobUrl={job.url} />;
 }
 
 function RerunJobButton({ job, runId, repository, onDone }: { job: RunJob; runId: number; repository: string; onDone: () => void }) {
@@ -651,7 +678,14 @@ function RerunJobButton({ job, runId, repository, onDone }: { job: RunJob; runId
   );
 }
 
-function LogView({ log, live = false }: { log: JobLog; live?: boolean }) {
+/** A step's log with find, copy and a link to GitHub's full log. */
+function LogView({ log, live = false, jobUrl = null }: { log: JobLog; live?: boolean; jobUrl?: string | null }) {
+  const [query, setQuery] = useState("");
+  const [copied, setCopied] = useState(false);
+  const needle = query.trim().toLowerCase();
+  const shown = needle ? log.lines.filter((l) => l.toLowerCase().includes(needle)) : log.lines;
+  const copy = () => void Promise.resolve().then(() => navigator.clipboard.writeText(log.lines.join("\n"))).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => undefined);
+  const name = log.step?.name ?? log.jobName;
   return (
     <div className="mb-2 ml-7 mt-1 space-y-2">
       {log.errors.length > 0 && (
@@ -664,7 +698,17 @@ function LogView({ log, live = false }: { log: JobLog; live?: boolean }) {
           {log.warnings.map((e, i) => <li key={i} className="font-mono text-[11px] leading-5 text-amber-100/90">{e}</li>)}
         </ul>
       )}
-      <pre aria-label={log.step ? `Log of step ${log.step.name}` : `Last lines of ${log.jobName}`} className="max-h-80 overflow-auto rounded-md border border-white/10 bg-black/60 p-3 font-mono text-[11px] leading-5 text-zinc-300">{log.truncated ? "…\n" : ""}{log.lines.join("\n") || (live ? "No output yet." : "This step wrote no output.")}</pre>
+      {log.lines.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input type="search" aria-label={`Find in the log of ${name}`} placeholder="Find in this step's log" value={query} onChange={(e) => setQuery(e.target.value)}
+            className="h-7 min-w-40 max-w-xs flex-1 rounded-md border border-white/10 bg-black/40 px-2 text-[11px] text-zinc-200 placeholder:text-zinc-500 focus:border-white/30 focus:outline-none" />
+          {needle && <span role="status" className="text-[11px] text-zinc-400">{shown.length} matching line{shown.length === 1 ? "" : "s"}</span>}
+          <button type="button" onClick={copy} className="h-7 rounded-md border border-white/10 px-2 text-[11px] text-zinc-300 hover:bg-white/5">{copied ? "Copied" : "Copy"}</button>
+          {jobUrl && <a className="text-[11px] text-zinc-400 underline decoration-white/20 hover:text-white" href={jobUrl} target="_blank" rel="noreferrer">Full log on GitHub</a>}
+        </div>
+      )}
+      <pre aria-label={log.step ? `Log of step ${log.step.name}` : `Last lines of ${log.jobName}`} className="max-h-80 overflow-auto rounded-md border border-white/10 bg-black/60 p-3 font-mono text-[11px] leading-5 text-zinc-300">{log.truncated && !needle ? "…\n" : ""}{shown.join("\n") || (needle ? "No line matches." : live ? "No output yet." : "This step wrote no output.")}</pre>
+      {log.truncated && <p className="text-[11px] text-zinc-500">Showing the last {log.lines.length} lines of this step.</p>}
       {live && <p className="text-[11px] text-sky-300">Live · refreshes every 5s</p>}
     </div>
   );
@@ -674,14 +718,16 @@ function RunActions({ actions, runId, repository, onDone }: { actions: RunAction
   const [armed, setArmed] = useState<RunAction | null>(null);
   const [busy, setBusy] = useState<RunAction | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [debug, setDebug] = useState(false);
+  const canRerun = actions.some((a) => a !== "cancel");
   const run = async (action: RunAction) => {
     // Two clicks: the first arms the button, the second sends. No browser dialogs.
     if (armed !== action) { setArmed(action); setMessage(null); return; }
     setArmed(null); setBusy(action);
     try {
-      const res = await fetch(`/api/control/pipeline-runs/${runId}/actions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repository, action }) });
+      const res = await fetch(`/api/control/pipeline-runs/${runId}/actions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repository, action, ...(debug && action !== "cancel" ? { debug: true } : {}) }) });
       const body = await res.json().catch(() => ({}));
-      setMessage(body.ok ? ACTION_LABEL[action].done : ERRORS[body.error] ?? "GitHub did not accept the request.");
+      setMessage(body.ok ? `${ACTION_LABEL[action].done}${debug && action !== "cancel" ? " Debug logs are on for this attempt." : ""}` : ERRORS[body.error] ?? "GitHub did not accept the request.");
       if (body.ok || body.error === "run_already_finished" || body.error === "run_still_running") onDone();
     } catch { setMessage("GitHub did not accept the request. Try again."); }
     finally { setBusy(null); }
@@ -694,6 +740,12 @@ function RunActions({ actions, runId, repository, onDone }: { actions: RunAction
           {busy === a ? ACTION_LABEL[a].busy : armed === a ? ACTION_LABEL[a].confirm : ACTION_LABEL[a].idle}
         </button>
       ))}
+      {canRerun && (
+        <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-zinc-400">
+          <input type="checkbox" checked={debug} disabled={busy !== null} onChange={(e) => setDebug(e.target.checked)} className="accent-white" />
+          With debug logs
+        </label>
+      )}
       {message && <p role="status" className="text-[12px] text-zinc-400">{message}</p>}
     </div>
   );

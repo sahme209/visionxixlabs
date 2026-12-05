@@ -1,0 +1,63 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+
+const m = vi.hoisted(() => ({ session: vi.fn(), list: vi.fn(), decide: vi.fn(), user: vi.fn() }));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: m.session }));
+vi.mock("@/lib/agentGateway/gatewayService", () => ({ listGatewayRequests: m.list, decideGatewayRequest: m.decide }));
+vi.mock("@/lib/db", () => ({ prisma: { user: { findUnique: m.user } } }));
+
+import { GET } from "../route";
+import { POST } from "../[id]/decide/route";
+
+const req = (over: Record<string, unknown> = {}) => ({ id: "g1", agentName: "v19-desktop-release", actionKind: "deploy", environment: "production", target: "acme/app@desktop-v1.2.3 (sha)", summary: "Publish desktop desktop-v1.2.3 (run 9)", riskLevel: "high", policyDecision: "require_approval", status: "pending", awaitingSecondApprover: false, createdAt: new Date("2026-12-03T10:00:00Z"), expiresAt: new Date("2099-01-01T00:00:00Z"), ...over });
+const decide = (body: unknown, id = "g1") => POST(new NextRequest(`http://x/api/desktop/gateway-requests/${id}/decide`, { method: "POST", body: JSON.stringify(body) }), { params: Promise.resolve({ id }) });
+
+describe("GET /api/desktop/gateway-requests", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("lists the requests still waiting for a person, such as V19's own release gate", async () => {
+    m.session.mockResolvedValue({ userId: "u1", organizationId: "o" });
+    m.list.mockResolvedValue([req(), req({ id: "auto", policyDecision: "allow" }), req({ id: "old", status: "expired" })]);
+    const body = await (await GET(new NextRequest("http://x/api/desktop/gateway-requests"))).json();
+    expect(m.list).toHaveBeenCalledWith("o", "pending");
+    expect(body.data.requests).toEqual([expect.objectContaining({ id: "g1", agentName: "v19-desktop-release", summary: "Publish desktop desktop-v1.2.3 (run 9)" })]);
+  });
+
+  it("needs a desktop session", async () => {
+    m.session.mockResolvedValue(null);
+    expect((await GET(new NextRequest("http://x/api/desktop/gateway-requests"))).status).toBe(401);
+  });
+});
+
+describe("POST /api/desktop/gateway-requests/{id}/decide", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("decides through the Agent gateway rules with the approver's verified email", async () => {
+    m.session.mockResolvedValue({ userId: "u1", organizationId: "o", credentialKind: "desktop_session" });
+    m.user.mockResolvedValue({ email: "owner@example.test" });
+    m.decide.mockResolvedValue({ ok: true, request: { status: "approved", awaitingSecondApprover: false } });
+    const res = await decide({ decision: "approve", note: "Checked the candidate" });
+    expect(res.status).toBe(200);
+    expect(m.decide).toHaveBeenCalledWith({ organizationId: "o", userId: "u1", userEmail: "owner@example.test", id: "g1", decision: "approve", note: "Checked the candidate" });
+    expect((await res.json()).data.status).toBe("approved");
+  });
+
+  it("passes the gateway's refusal through, such as separation of duties", async () => {
+    m.session.mockResolvedValue({ userId: "u1", organizationId: "o", credentialKind: "desktop_session" });
+    m.user.mockResolvedValue({ email: "owner@example.test" });
+    m.decide.mockResolvedValue({ ok: false, error: "self_approval_forbidden", status: 403 });
+    const res = await decide({ decision: "approve", note: "Looks fine" });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("self_approval_forbidden");
+  });
+
+  it("refuses API keys and malformed decisions", async () => {
+    m.session.mockResolvedValue({ userId: "u1", organizationId: "o", credentialKind: "api_key" });
+    expect((await decide({ decision: "approve", note: "x" })).status).toBe(401);
+    m.session.mockResolvedValue({ userId: "u1", organizationId: "o", credentialKind: "desktop_session" });
+    expect((await decide({ decision: "maybe" })).status).toBe(400);
+    expect(m.decide).not.toHaveBeenCalled();
+  });
+});

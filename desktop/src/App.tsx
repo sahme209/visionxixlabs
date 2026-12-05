@@ -1,4 +1,7 @@
 import { DESKTOP_PRODUCT_NAME } from "./lib/desktopMetadata";
+import { useNeedsYouCounts } from "./lib/needsYouCounts";
+import { useNeedsYouAlerts } from "./lib/needsYouAlerts";
+import { setNavigationIntent } from "./lib/navigationIntent";
 import { agentDraftText, type AgentDraftRequest, type HomePlanningContext, type HomePlanningIntent } from "./lib/agentDraftRequest";
 import type { LocalEditRequest } from "./lib/localEditReview";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -213,6 +216,24 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
   verifiedConfig: typeof desktopClient.config;
   onSignOut: () => Promise<void>;
 }) {
+  // The main navigation can collapse to icons on every screen; the choice is remembered per device.
+  const [railCollapsed, setRailCollapsed] = useState(() => { try { return localStorage.getItem("v19.sidebar.collapsed") === "1"; } catch { return false; } });
+  const toggleRail = () => setRailCollapsed(current => {
+    const next = !current;
+    try { localStorage.setItem("v19.sidebar.collapsed", next ? "1" : "0"); } catch { /* per-device convenience only */ }
+    return next;
+  });
+  // ⌘\ (Ctrl+\ elsewhere) collapses or expands the main sidebar from anywhere, except while typing in a field.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "\\" || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.isComposing) return;
+      if (document.activeElement?.closest('[aria-modal="true"]')) return;
+      event.preventDefault();
+      toggleRail();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const content = useRef<HTMLElement>(null);
   const agentConversation = useRef<HTMLDivElement>(null);
   const releaseDialogReturn = useRef<"intake" | "workspace" | undefined>(undefined);
@@ -223,6 +244,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
   const releaseClosureDrafts = useMemo(() => createReleaseClosureDrafts(verifiedConfig, contextRevision), [identityKey, verifiedConfig, contextRevision]);
   const canReadUsage = identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read");
   const desktopUsage = useDesktopUsage(identity.organizationId, verifiedConfig, contextRevision, canReadUsage);
+  const needsYou = useNeedsYouCounts(identity, contextRevision);
   const [homeDrafts, setHomeDrafts] = useState<{ config: typeof desktopClient.config; revision: number; identityKey: string; drafts: Partial<Record<HomePlanningIntent, string>> }>();
   const [plannerRequest, setPlannerRequest] = useState<AgentDraftRequest>();
   const [ticketPlanReturn, setTicketPlanReturn] = useState<Pick<AgentDraftRequest, "context" | "revision" | "identityKey">>();
@@ -328,6 +350,8 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
     setPendingReleaseNavigation(null);
     performNavigate(view, planner, planRelease, usageOpener);
   }, [activeView, releaseIntakeOpen, verifiedConfig, contextRevision, identityKey, performNavigate]);
+  // A macOS / Windows banner when a new approval or failed deploy arrives while V19 is in the background.
+  useNeedsYouAlerts(needsYou, `${identity.organizationId}:${identity.userId ?? identity.kind}`, intent => { setNavigationIntent(intent); navigate(intent.view); });
   const ownsReleaseNavigation = releaseIntakeOpen && activeView === "deployment-requests"
     && pendingReleaseNavigation?.config === desktopClient.config
     && pendingReleaseNavigation.revision === contextRevision
@@ -466,7 +490,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
       <Sidebar identity={identity} onOpenCommands={() => setCommandsOpen(true)} onSignOut={() => void onSignOut()} usage={canReadUsage ? desktopUsage : undefined} onOpenUsage={button => {
         if (!desktopUsage.loading && !desktopUsage.usage?.billingSnapshot?.allowance.available) desktopUsage.refresh();
         navigate("settings", undefined, undefined, button);
-      }} compact={false} activeView={activeView} onNavigate={navigate} homeVisible={welcomeVisible} onOpenWelcome={() => {setReleaseEntry(undefined);setReturnActivity(undefined);setBotAppsReturn(null);setWelcomeVisible(true)}} />
+      }} compact={railCollapsed} onToggleCompact={toggleRail} activeView={activeView} onNavigate={navigate} needsYou={needsYou} onOpenNeedsYou={intent => { setNavigationIntent(intent); navigate(intent.view); }} homeVisible={welcomeVisible} onOpenWelcome={() => {setReleaseEntry(undefined);setReturnActivity(undefined);setBotAppsReturn(null);setWelcomeVisible(true)}} />
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         <TopBar onOpenHelp={() => navigate("docs")} welcome={welcomeVisible} splitActive={splitVisible} onToggleSplit={workspaceVisible ? () => {setRepositoryVisited(true); setLocalEditorVisited(true); setSplitWorkspace(value => !value);} : undefined} activeView={activeView} identity={identity} onOpenCommands={() => setCommandsOpen(true)} />
         <OfflineBanner />
@@ -551,7 +575,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
           </WorkspaceViewBoundary>
         </div>}
         {activeView !== "agent" && activeView !== "repository-workspace" && activeView !== "axiom-bot" && activeView !== "docs" && activeView !== "tickets" && activeView !== "airflow-automation" && <div hidden={welcomeVisible} style={{display: welcomeVisible ? "none" : "flex"}} className="flex min-h-0 flex-1 flex-col"><WorkspaceViewBoundary key={activeView} onReturnToAgent={() => navigate("agent")}>
-          {activeView === "deployment-requests" && <DeploymentRequestsView key={identityKey} ownerEmail={identity.email} planBlockedReason={viewerRestriction(identity.role, "plan_release")} deployBlockedReason={viewerRestriction(identity.role, "deploy")} onConnectGithub={() => { navigate("settings"); setSettingsDestination("integrations"); }} deployArea={identity.kind === "desktop_session" ? <DeployLauncher identity={identity} active={!welcomeVisible && !ownsReleaseNavigation} onOpenEnvironments={() => { navigate("settings"); setSettingsDestination("environments"); }} /> : undefined} pendingPlaybookAttempts={playbookAttempts} releaseClosureDrafts={releaseClosureDrafts} active={!welcomeVisible && !ownsReleaseNavigation} onIntakeOpenChange={setReleaseIntakeOpen} onInspectReleaseBatches={canReadReleaseBatches ? inspectReleaseBatches : undefined} savedRelease={activeReleaseEntry?.release} savedReleaseSection={activeReleaseEntry?.section} onRecoverSavedRelease={activeReleaseEntry?.origin ? {
+          {activeView === "deployment-requests" && <DeploymentRequestsView key={identityKey} needsYou={needsYou} ownerEmail={identity.email} planBlockedReason={viewerRestriction(identity.role, "plan_release")} deployBlockedReason={viewerRestriction(identity.role, "deploy")} onConnectGithub={() => { navigate("settings"); setSettingsDestination("integrations"); }} deployArea={identity.kind === "desktop_session" ? <DeployLauncher identity={identity} active={!welcomeVisible && !ownsReleaseNavigation} approvalsWaiting={needsYou.approvals} onOpenEnvironments={() => { navigate("settings"); setSettingsDestination("environments"); }} /> : undefined} pendingPlaybookAttempts={playbookAttempts} releaseClosureDrafts={releaseClosureDrafts} active={!welcomeVisible && !ownsReleaseNavigation} onIntakeOpenChange={setReleaseIntakeOpen} onInspectReleaseBatches={canReadReleaseBatches ? inspectReleaseBatches : undefined} savedRelease={activeReleaseEntry?.release} savedReleaseSection={activeReleaseEntry?.section} onRecoverSavedRelease={activeReleaseEntry?.origin ? {
             label: {home: "Return to Home activity", agent: "Return to Agent", "airflow-automation": "Return to Batches", tickets: "Return to source ticket"}[activeReleaseEntry.origin],
             run: returnToReleaseOrigin,
             returnWhenAvailable: true,

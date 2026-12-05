@@ -56,6 +56,10 @@ export const GITHUB_APP_MANIFEST_PERMISSIONS = {
   administration: "read",
   // Open secret-scanning alerts for the secret-scan-gate:on deploy gate (lib/releaseops/secretScanGate.ts).
   secret_scanning_alerts: "read",
+  // Errors and warnings GitHub attached to each job (check-run annotations) on
+  // the run map (lib/pipelineRuns/githubRunReader.ts). Without it the map still
+  // shows the ##[error]/##[warning] lines from each step's log.
+  checks: "read",
 } as const;
 
 /** Webhook events the platform actually handles (lib/releaseops/githubWebhookResponder.ts). */

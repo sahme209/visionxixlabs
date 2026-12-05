@@ -10,8 +10,26 @@ export interface WorkspaceAgentIdentityPolicy {
   displayName: string;
   enabled: boolean;
   allowedTools: string[];
+  /**
+   * Build mode: writes to the Agent's own v19/* working branches run without a
+   * per-action approval. False when the admin turned it off or storage for the
+   * setting is not ready yet (fail closed to approvals).
+   */
+  devBranchWrites: boolean;
   updatedAt: string;
   updatedBy: string;
+}
+
+const IDENTITY_COLUMNS = { organizationId: true, displayName: true, enabled: true, allowedTools: true, updatedAt: true, updatedBy: true } as const;
+
+/** Read separately so the Agent keeps working before the column's migration runs. */
+async function readDevBranchWrites(organizationId: string): Promise<boolean> {
+  try {
+    const row = await prisma.workspaceAgentIdentity.findUnique({ where: { organizationId }, select: { devBranchWrites: true } });
+    return row?.devBranchWrites === true;
+  } catch {
+    return false;
+  }
 }
 
 function normalizeTools(value: unknown): string[] | null {
@@ -28,22 +46,25 @@ export function normalizeAgentIdentityInput(input: {
   displayName?: unknown;
   enabled?: unknown;
   allowedTools?: unknown;
-}): { displayName: string; enabled: boolean; allowedTools: string[] } | null {
+  devBranchWrites?: unknown;
+}): { displayName: string; enabled: boolean; allowedTools: string[]; devBranchWrites?: boolean } | null {
   const displayName = typeof input.displayName === "string" ? input.displayName.trim() : "";
   if (!displayName || displayName.length > 80 || typeof input.enabled !== "boolean") return null;
   const allowedTools = normalizeTools(input.allowedTools);
   if (!allowedTools || (input.enabled && allowedTools.length === 0)) return null;
-  return { displayName, enabled: input.enabled, allowedTools };
+  if (input.devBranchWrites !== undefined && typeof input.devBranchWrites !== "boolean") return null;
+  return { displayName, enabled: input.enabled, allowedTools, ...(typeof input.devBranchWrites === "boolean" ? { devBranchWrites: input.devBranchWrites } : {}) };
 }
 
 export async function readWorkspaceAgentIdentity(organizationId: string): Promise<WorkspaceAgentIdentityPolicy | null> {
-  const row = await prisma.workspaceAgentIdentity.findUnique({ where: { organizationId } });
+  const row = await prisma.workspaceAgentIdentity.findUnique({ where: { organizationId }, select: IDENTITY_COLUMNS });
   if (!row) return null;
   return {
     organizationId: row.organizationId,
     displayName: row.displayName,
     enabled: row.enabled,
     allowedTools: normalizeTools(row.allowedTools) ?? [],
+    devBranchWrites: await readDevBranchWrites(organizationId),
     updatedAt: row.updatedAt.toISOString(),
     updatedBy: row.updatedBy,
   };
@@ -54,20 +75,29 @@ export async function saveWorkspaceAgentIdentity(input: {
   displayName: string;
   enabled: boolean;
   allowedTools: string[];
+  devBranchWrites?: boolean;
   updatedBy: string;
 }): Promise<WorkspaceAgentIdentityPolicy> {
   const normalized = normalizeAgentIdentityInput(input);
   if (!normalized) throw new Error("invalid_agent_identity_policy");
+  const { devBranchWrites, ...identity } = normalized;
   const row = await prisma.workspaceAgentIdentity.upsert({
     where: { organizationId: input.organizationId },
-    create: { organizationId: input.organizationId, ...normalized, updatedBy: input.updatedBy },
-    update: { ...normalized, updatedBy: input.updatedBy },
+    create: { organizationId: input.organizationId, ...identity, updatedBy: input.updatedBy },
+    update: { ...identity, updatedBy: input.updatedBy },
+    select: IDENTITY_COLUMNS,
   });
+  if (devBranchWrites !== undefined) {
+    // A storage error here is reported, never hidden: the admin asked for a
+    // specific Build mode setting and must not be told it was saved.
+    await prisma.workspaceAgentIdentity.update({ where: { organizationId: input.organizationId }, data: { devBranchWrites }, select: { organizationId: true } });
+  }
   return {
     organizationId: row.organizationId,
     displayName: row.displayName,
     enabled: row.enabled,
     allowedTools: normalizeTools(row.allowedTools) ?? [],
+    devBranchWrites: await readDevBranchWrites(input.organizationId),
     updatedAt: row.updatedAt.toISOString(),
     updatedBy: row.updatedBy,
   };

@@ -1,0 +1,61 @@
+/** @vitest-environment jsdom */
+import {createElement} from "react";
+import {afterEach, beforeEach, expect, it, vi} from "vitest";
+import {act, cleanup, render} from "@testing-library/react";
+
+const m = vi.hoisted(() => ({notify: vi.fn()}));
+vi.mock("../../../desktop/src/lib/notifications", () => ({notifyResult: m.notify}));
+
+import {alertsFor, readNeedsYouAlertsEnabled, useNeedsYouAlerts, writeNeedsYouAlertsEnabled} from "../../../desktop/src/lib/needsYouAlerts";
+import type {NeedsYouCounts} from "../../../desktop/src/lib/needsYouCounts";
+import type {NavigationIntent} from "../../../desktop/src/lib/navigationIntent";
+
+let background = true;
+beforeEach(() => {
+  background = true;
+  vi.spyOn(document, "hasFocus").mockImplementation(() => !background);
+  m.notify.mockResolvedValue("requested");
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); m.notify.mockReset(); try { localStorage.clear(); } catch { /* jsdom */ } });
+
+function Probe({counts, onOpen}: {counts: NeedsYouCounts; onOpen: (intent: NavigationIntent) => void}) {
+  useNeedsYouAlerts(counts, "ws:u1", onOpen);
+  return null;
+}
+const approval = {id: "approval:a1", kind: "approval" as const, title: "Approve a deploy of acme/app"};
+const failed = {id: "run:r1", kind: "failed_run" as const, title: "Deploy of acme/app@main failed"};
+
+it("treats the first read as a baseline and alerts only for new approvals and failed deploys", async () => {
+  const onOpen = vi.fn();
+  const view = render(createElement(Probe, {counts: {approvals: 1, failedRuns: 0, items: [approval]}, onOpen}));
+  expect(m.notify).not.toHaveBeenCalled();
+  await act(async () => { view.rerender(createElement(Probe, {counts: {approvals: 1, failedRuns: 1, items: [approval, failed]}, onOpen})); });
+  expect(m.notify).toHaveBeenCalledExactlyOnceWith({title: "Deploy failed", body: "Deploy of acme/app@main failed"});
+  // Returning to the app opens what the alert was about.
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  expect(onOpen).toHaveBeenCalledExactlyOnceWith({view: "deployment-requests", filter: "failed_runs"});
+});
+
+it("stays quiet while the app is in front, and when switched off", async () => {
+  const onOpen = vi.fn();
+  const view = render(createElement(Probe, {counts: {approvals: 0, items: []}, onOpen}));
+  background = false;
+  await act(async () => { view.rerender(createElement(Probe, {counts: {approvals: 1, items: [approval]}, onOpen})); });
+  expect(m.notify).not.toHaveBeenCalled();
+  background = true;
+  writeNeedsYouAlertsEnabled(false);
+  expect(readNeedsYouAlertsEnabled()).toBe(false);
+  await act(async () => { view.rerender(createElement(Probe, {counts: {approvals: 2, items: [approval, {...approval, id: "approval:a2"}]}, onOpen})); });
+  expect(m.notify).not.toHaveBeenCalled();
+});
+
+it("waits for a successful read before taking the baseline", async () => {
+  const view = render(createElement(Probe, {counts: {items: []}, onOpen: vi.fn()}));
+  await act(async () => { view.rerender(createElement(Probe, {counts: {approvals: 1, items: [approval]}, onOpen: vi.fn()})); });
+  expect(m.notify).not.toHaveBeenCalled();
+});
+
+it("groups several new items into one banner per kind and never alerts for tickets", () => {
+  const alerts = alertsFor([approval, {...approval, id: "approval:a2", title: "Second"}, {id: "ticket:i1", kind: "ticket", title: "Checkout down"}]);
+  expect(alerts).toEqual([{title: "2 approvals waiting on you", body: "Approve a deploy of acme/app · Second", intent: {view: "deployment-requests", filter: "approvals_waiting"}}]);
+});

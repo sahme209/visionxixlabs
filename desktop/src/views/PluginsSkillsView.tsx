@@ -3,14 +3,15 @@ import {SlackNotificationPanel} from '../components/SlackNotificationPanel';
 import {ConnectedActionsPanel} from '../components/ConnectedActionsPanel';
 import {SlackConnectionManager} from "../components/SlackConnectionManager";
 import type {GithubReconnectChallenge} from "../../../lib/desktop/githubInstallationReconnectContract";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-shell";
-import { AlertTriangle, Check, CircleCheck, XCircle, LockKeyhole, RefreshCw, Search, Settings, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, CircleCheck, XCircle, LockKeyhole, RefreshCw, Search, Settings, X } from "lucide-react";
 import { connectionStatusLabel } from "../lib/integrationStatusPresentation";
 import { z } from "zod";
 import { ProviderLogo, SkillIcon } from "../components/CatalogIcon";
 import { DesktopMcpTools } from "../components/DesktopMcpTools";
 import { DesktopDialog } from "../components/DesktopDialog";
+import { SkeletonRows } from "../components/SkeletonRows";
 import "./PluginsSkillsView.css";
 import { ViewShell } from "../components/Primitives";
 import { desktopClient, type AgentSkillCatalogItem, type DesktopIntegrationStatus } from "../lib/desktopClient";
@@ -55,6 +56,21 @@ function isRecordedGitHubInstallation(state: string) {
   return ["active", "installation_recorded", "validated_read_only", "validation_overdue"].includes(state);
 }
 
+/** Collapsed app-connection categories are remembered per device (a convenience only). */
+const COLLAPSED_GROUPS_KEY = "v19.appsSkills.collapsedGroups";
+function readCollapsedGroups(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(COLLAPSED_GROUPS_KEY) ?? "[]");
+    const known = new Set<string>(PROVIDERS.map(provider => provider.category));
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string" && known.has(item)) : [];
+  } catch { return []; }
+}
+function writeCollapsedGroups(groups: readonly string[]) {
+  try { localStorage.setItem(COLLAPSED_GROUPS_KEY, JSON.stringify(groups)); } catch { /* per-device convenience only */ }
+}
+/** Connection states that ask a person to act (reconnect, validate or resolve an error). */
+const ATTENTION_STATES = ["revoked", "error", "failed", "needs_attention", "validation_overdue", "awaiting_validation", "installation_recorded"];
+
 type BrowserProvider = "github" | "slack" | "teams" | "linear";
 const TRUSTED_CONSENT_HOSTS: Record<BrowserProvider, readonly string[]> = {
   github: ["github.com"], slack: ["slack.com"], teams: ["login.microsoftonline.com"], linear: ["linear.app"],
@@ -79,6 +95,16 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
   const [githubHold,setGithubHold]=useState(()=>desktopClient.githubReconnectNeedsReload?.()??false);
   const reconnectFlight=useRef<AbortController|null>(null);
   const [query, setQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+  const [collapsedGroups, setCollapsedGroups] = useState<string[]>(readCollapsedGroups);
+  const groupsId = useId();
+  function toggleGroup(category: string) {
+    setCollapsedGroups(current => {
+      const next = current.includes(category) ? current.filter(item => item !== category) : [...current, category];
+      writeCollapsedGroups(next);
+      return next;
+    });
+  }
   const [inspected, setInspected] = useState<{kind: "app" | "skill"; id: string}>();
   const refreshCapabilitiesButton = useRef<HTMLButtonElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
@@ -282,6 +308,18 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
     return matches && !["skills", "enabled", "disabled", "mcp"].includes(filter) && (filter !== "installed" || !["not_connected", "checking", "unavailable"].includes(state));
   });
 
+  // Category chips count what the view and search already show; selecting one narrows the rows further.
+  const categoryCounts = visibleProviders.reduce((counts, provider) => counts.set(provider.category, (counts.get(provider.category) ?? 0) + 1), new Map<string, number>());
+  const activeCategory = categoryFilter !== null && categoryCounts.has(categoryFilter) ? categoryFilter : null;
+  const providerGroups = [...categoryCounts.keys()]
+    .filter(category => activeCategory === null || category === activeCategory)
+    .map((category, order) => {
+      const providers = visibleProviders.filter(provider => provider.category === category);
+      const attention = providers.some(provider => ATTENTION_STATES.includes(providerState(provider.id)) || validationRecovery.split(",").includes(provider.id));
+      return {category, providers, attention, order};
+    })
+    .sort((a, b) => Number(b.attention) - Number(a.attention) || a.order - b.order);
+
   const inspectedProvider = inspected?.kind === "app" ? visibleProviders.find(provider => provider.id === inspected.id) : undefined;
   const inspectedSkill = inspected?.kind === "skill" ? visibleSkills.find(skill => skill.id === inspected.id) : undefined;
   const inspectedName = (inspectedProvider ?? inspectedSkill)?.name;
@@ -338,9 +376,9 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
 
         <dl className="studio-catalog-summary" aria-label="Catalogue summary">
           {([
-            ["Connected catalogue apps", connectionCount], ["Enabled skills", enabledSkillCount],
-            ["Read-only cloud connections", readOnlyCloudCount], ["Overdue validations", validationOverdue],
-          ] as const).map(([label, value]) => <div key={label}>
+            ["Connected catalogue apps", connectionCount, "blue"], ["Enabled skills", enabledSkillCount, "green"],
+            ["Read-only cloud connections", readOnlyCloudCount, "blue"], ["Overdue validations", validationOverdue, "amber"],
+          ] as const).map(([label, value, tone]) => <div key={label} className="studio-stat" data-tone={value ? tone : "muted"}>
             <dt>{label}</dt><dd>{value ?? <><span aria-hidden="true">—</span><span className="sr-only">Unavailable</span></>}</dd>
           </div>)}
         </dl>
@@ -381,9 +419,30 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
 
         {visibleProviders.length > 0 && <section aria-label="App connections" className="mt-4">
           <h2 className="sr-only">App connections</h2>
+          <div role="group" aria-label="Filter apps by category" className="studio-category-chips">
+            <button type="button" className="studio-category-chip" aria-pressed={activeCategory === null} onClick={() => setCategoryFilter(null)}>
+              All <span className="studio-category-chip-count">{visibleProviders.length}</span>
+            </button>
+            {[...categoryCounts].map(([category, count]) =>
+              <button key={category} type="button" className="studio-category-chip" aria-pressed={activeCategory === category} onClick={() => setCategoryFilter(category)}>
+                {category} <span className="studio-category-chip-count">{count}</span>
+              </button>)}
+          </div>
           <div className="studio-capabilities-table studio-app-connections" role="region" aria-label="App connection rows" tabIndex={0}><table>
             <thead><tr><th scope="col">App</th><th scope="col">Connection</th><th scope="col">Repository access</th><th scope="col">Supported use</th><th scope="col">Recorded check</th><th scope="col">Actions</th></tr></thead>
-            <tbody>{visibleProviders.map((provider) => {
+            {providerGroups.map(({category, providers, attention}, groupIndex) => {
+              const collapsed = collapsedGroups.includes(category);
+              const bodyId = `${groupsId}-group-${groupIndex}`;
+              return <Fragment key={category}>
+                <tbody><tr className="studio-catalog-group-row"><th colSpan={6} scope="colgroup">
+                  <button type="button" className="studio-catalog-group-toggle" aria-expanded={!collapsed} aria-controls={bodyId} onClick={() => toggleGroup(category)}>
+                    <ChevronDown size={12} aria-hidden="true" className="studio-catalog-group-chevron" />
+                    <span>{category}</span>
+                    <span className="studio-catalog-group-count">{providers.length}</span>
+                    {attention && <span className="studio-catalog-group-attention">Needs attention</span>}
+                  </button>
+                </th></tr></tbody>
+                <tbody id={bodyId} hidden={collapsed}>{!collapsed && providers.map(provider => {
           const state = providerState(provider.id); const connected = state === "active" || state === "validated_read_only" || (["aws", "azure", "gcp", "airflow"].includes(provider.id) && state === "connected");
           const cloudReadOnly = ["aws", "azure", "gcp"].includes(provider.id) && state === "read_only_connected";
           const needsValidation = ["installation_recorded", "validation_overdue", "awaiting_validation", "needs_attention"].includes(state);
@@ -419,9 +478,15 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
             <td>{evidence.recordedCheck ?? <><span aria-hidden="true">—</span><span className="sr-only">Unavailable</span></>}</td>
             <td><div className="studio-capability-actions">{action}<button type="button" className="btn-secondary" aria-label={`Inspect ${provider.name}`} aria-haspopup="dialog" onClick={event => inspect("app", provider.id, event.currentTarget)}>Inspect</button></div></td>
           </tr>;
-        })}</tbody></table></div></section>}
+        })}</tbody>
+              </Fragment>;
+            })}</table></div></section>}
 
         {showOutlook&&<section aria-label="Outlook app" className="mt-6 rounded-2xl border border-white/[0.07] bg-white/[0.018] p-5"><div className="flex items-center justify-between gap-4"><div className="flex items-center gap-3"><ProviderLogo provider="outlook"/><div><h2 className="text-sm font-medium text-zinc-100">Outlook</h2><p className="mt-1 text-xs text-zinc-500">Your existing mailbox and calendar connection. Reads and separately governed actions keep their current access checks.</p></div></div><button type="button" className="btn-secondary shrink-0 whitespace-nowrap" aria-expanded={outlookManager} onClick={()=>setOutlookManager(v=>!v)}>{outlookManager?'Close Outlook':'Open Outlook'}</button></div>{outlookManager&&<div className="mt-4"><OutlookIntegrationCard embedded/></div>}</section>}
+
+        {skills === null && filter !== "plugins" && <section aria-label="Reusable skills loading" className="mt-6">
+          <SkeletonRows rows={5} label="Loading skills…" />
+        </section>}
 
         {visibleSkills.length > 0 && <section aria-label="Reusable skills" className="mt-6">
           <h2 className="mb-3 text-sm font-medium">Reusable skills</h2>
@@ -556,7 +621,7 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
         </DesktopDialog>}
 
         {visibleProviders.length === 0 && visibleSkills.length === 0 && !showOutlook && (filter !== "plugins" && skills === null
-          ? <p role="status" className="mt-10 text-center text-sm text-zinc-400">Loading skills…</p>
+          ? null
           : (filter === "plugins" || !catalogIssue) && <div className="mt-10 rounded-2xl border border-white/[0.07] p-10 text-center"><p className="text-sm text-zinc-300">No matching capabilities</p><p className="mt-2 text-xs text-zinc-400">Try a different search or filter.</p></div>)}
       </div>
     </ViewShell>

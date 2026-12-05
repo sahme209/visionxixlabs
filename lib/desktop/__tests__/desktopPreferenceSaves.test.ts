@@ -10,7 +10,7 @@ vi.mock("../../../desktop/src/lib/notifications",()=>({markNotificationPrefDirty
 import {SettingsView} from "../../../desktop/src/views/SettingsView";
 const prefs={theme:"dark",notifications_enabled:false,reduce_motion:false,high_contrast:false,interface_density:"comfortable",submit_with_command_enter:false,new_message_behavior:"queue"};
 const show=()=>render(createElement(SettingsView,{identity:{organizationId:"fixture",capabilities:[]} as never}));
-beforeEach(()=>{vi.resetAllMocks();m.read.mockResolvedValue(prefs);m.write.mockResolvedValue(undefined);});afterEach(()=>{cleanup();vi.unstubAllEnvs();});
+beforeEach(()=>{localStorage.clear();vi.resetAllMocks();m.read.mockResolvedValue(prefs);m.write.mockResolvedValue(undefined);});afterEach(()=>{cleanup();vi.unstubAllEnvs();});
 it("prevents overlapping preference writes and shows when the change is durably saved",async()=>{
  let resolve!:()=>void;m.write.mockReturnValue(new Promise<void>(done=>{resolve=done;}));show();const toggle=await screen.findByRole("switch",{name:"System notifications"});
  await waitFor(()=>expect(toggle.hasAttribute("disabled")).toBe(false));fireEvent.click(toggle);fireEvent.click(toggle);
@@ -31,7 +31,7 @@ it("reports native notification test outcomes without changing preferences", asy
  fireEvent.click(test);
  expect(m.notify).toHaveBeenCalledOnce();
  expect(test.getAttribute("aria-disabled")).toBe("true");
- expect(notifications.getByRole("switch").matches(":disabled")).toBe(true);
+ expect(notifications.getByRole("switch",{name:"System notifications"}).matches(":disabled")).toBe(true);
  await act(async()=>finish("denied"));
  expect(notifications.getByRole("status").textContent).toContain("Allow notifications for V19 in system settings");
  expect(document.activeElement).toBe(test);
@@ -69,7 +69,7 @@ it("keeps independent workspace and sign-out controls available while a local sa
 it("keeps local preference controls unavailable if stored settings could not be read",async()=>{
  m.read.mockRejectedValue(new Error("private disk diagnostic"));show();await screen.findByText("Local preferences could not be loaded. Reopen Settings to try again.");expect(screen.getByRole("switch",{name:"System notifications"}).hasAttribute("disabled")).toBe(true);expect(screen.queryByText("private disk diagnostic")).toBeNull();
 });
-it('groups settings by purpose and filters navigation without saving preferences',async()=>{show();await screen.findByRole('switch',{name:'System notifications'});expect(screen.getByRole('group',{name:'Account'})).toBeTruthy();expect(screen.getByRole('group',{name:'Team & security'})).toBeTruthy();expect(screen.getByRole('group',{name:'AI'})).toBeTruthy();expect(screen.getByRole('group',{name:'Delivery'})).toBeTruthy();fireEvent.change(screen.getByRole('searchbox',{name:'Search settings'}),{target:{value:'notifications'}});expect(screen.getByRole('button',{name:'General'})).toBeTruthy();expect(screen.queryByRole('button',{name:'Models'})).toBeNull();expect(screen.queryByRole('group',{name:'AI'})).toBeNull();expect(m.write).not.toHaveBeenCalled();fireEvent.click(screen.getByRole('button',{name:'General'}));expect(screen.getByRole('button',{name:'Models'})).toBeTruthy();expect(m.write).not.toHaveBeenCalled()});
+it('groups settings by purpose and filters navigation without saving preferences',async()=>{show();await screen.findByRole('switch',{name:'System notifications'});for(const group of ['Account','Team & security','AI','Delivery'])expect(screen.getByRole('tab',{name:group})).toBeTruthy();expect(screen.getByRole('tab',{name:'Account'}).getAttribute('aria-selected')).toBe('true');fireEvent.change(screen.getByRole('searchbox',{name:'Search settings'}),{target:{value:'notifications'}});expect(screen.getByRole('button',{name:'General'})).toBeTruthy();expect(screen.queryByRole('button',{name:'Models'})).toBeNull();expect(screen.queryByRole('group',{name:'AI'})).toBeNull();expect(m.write).not.toHaveBeenCalled();fireEvent.click(screen.getByRole('button',{name:'General'}));expect(screen.getByRole('tab',{name:'General'}).getAttribute('aria-selected')).toBe('true');fireEvent.click(screen.getByRole('tab',{name:'AI'}));expect(screen.getByRole('tab',{name:'Models'})).toBeTruthy();expect(m.write).not.toHaveBeenCalled()});
 
 it('opens saved Governance inspection deliberately and returns without writing preferences',async()=>{
  render(createElement(SettingsView,{identity:{kind:'desktop_session',organizationId:'fixture',userId:'owner',role:'admin',capabilities:['workspace:read','policy:manage'],access:{allowed:true}} as never}));

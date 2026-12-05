@@ -36,3 +36,29 @@ export async function loadGatewayModelCatalog(options?: { freshness: "current" }
       };
     });
 }
+
+/**
+ * The model families V19 offers people by default: the leading frontier labs.
+ * Display-only: dispatch still validates against the full service catalog, so a
+ * model a workspace approved earlier keeps working.
+ */
+export const FRONTIER_MODEL_VENDORS = ["anthropic", "openai", "google", "xai"] as const;
+
+export function isFrontierGatewayModel(id: string): boolean {
+  const vendor = id.split("/")[0];
+  return (FRONTIER_MODEL_VENDORS as readonly string[]).includes(vendor);
+}
+
+/** Frontier models first (in vendor order), plus any model the workspace already approved. */
+export function frontierModelChoices<T extends { id: string }>(models: readonly T[], keepIds: readonly string[] = []): T[] {
+  const keep = new Set(keepIds);
+  const rank = (id: string) => {
+    const index = (FRONTIER_MODEL_VENDORS as readonly string[]).indexOf(id.split("/")[0]);
+    return index === -1 ? FRONTIER_MODEL_VENDORS.length : index;
+  };
+  return models
+    .filter(model => isFrontierGatewayModel(model.id) || keep.has(model.id))
+    .map((model, order) => ({ model, order }))
+    .sort((a, b) => rank(a.model.id) - rank(b.model.id) || a.order - b.order)
+    .map(({ model }) => model);
+}

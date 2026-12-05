@@ -33,3 +33,40 @@ export function codeComparePath(owner: string, name: string, base?: string, head
   const text = query.toString();
   return `${codeRepoPath(owner, name)}/compare${text ? `?${text}` : ""}`;
 }
+
+export function codeIssuesPath(owner: string, name: string, state: "open" | "closed" = "open"): string {
+  return `${codeRepoPath(owner, name)}/issues${state === "open" ? "" : "?state=closed"}`;
+}
+
+export function codeIssuePath(owner: string, name: string, number: number): string {
+  return `${codeRepoPath(owner, name)}/issues/${number}`;
+}
+
+export function codeNewIssuePath(owner: string, name: string): string {
+  return `${codeRepoPath(owner, name)}/issues/new`;
+}
+
+export function codeEditPath(owner: string, name: string, ref: string, path: string): string {
+  return `${codeRepoPath(owner, name)}/edit?${new URLSearchParams({ ref, path }).toString()}`;
+}
+
+/** Delete a file on `ref` (asks to confirm first). */
+export function codeDeletePath(owner: string, name: string, ref: string, path: string): string {
+  return `${codeRepoPath(owner, name)}/edit?${new URLSearchParams({ ref, path, delete: "1" }).toString()}`;
+}
+
+/** Add a new file in `dir` on `ref`. */
+export function codeNewFilePath(owner: string, name: string, ref: string, dir = ""): string {
+  const query = new URLSearchParams({ ref, new: "1" });
+  if (dir) query.set("dir", dir);
+  return `${codeRepoPath(owner, name)}/edit?${query.toString()}`;
+}
+
+export function codeBlamePath(owner: string, name: string, ref: string, path: string): string {
+  return `${codeRepoPath(owner, name)}/blame?${new URLSearchParams({ ref, path }).toString()}`;
+}
+
+/** The issue board, optionally for one milestone. */
+export function codeBoardPath(owner: string, name: string, milestone?: string): string {
+  return `${codeRepoPath(owner, name)}/board${milestone ? `?${new URLSearchParams({ milestone }).toString()}` : ""}`;
+}

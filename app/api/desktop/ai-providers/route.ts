@@ -5,7 +5,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { getAIProviderManager } from "@/lib/ai/AIProviderManager";
 import { listModels } from "@/lib/ai/AIModelRegistry";
-import { loadGatewayModelCatalog } from "@/lib/ai/gatewayModelCatalog";
+import { frontierModelChoices, loadGatewayModelCatalog } from "@/lib/ai/gatewayModelCatalog";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import {
@@ -51,7 +51,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     providers = await Promise.all(availableProviders.map(async (provider) => ({
       provider,
       models: provider === "customer_hosted" ? local.models : provider === "vercel_gateway"
-        ? await loadGatewayModelCatalog()
+        ? frontierModelChoices(await loadGatewayModelCatalog(), gatewayPolicyModelIds(policy))
         : listModels(provider).map((model) => ({ id: model.id, label: model.label, tier: model.tier })),
     })));
   } catch {

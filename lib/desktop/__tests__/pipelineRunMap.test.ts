@@ -146,3 +146,46 @@ it("zooms the map without losing it", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
   expect((document.querySelector(".run-map-canvas") as HTMLElement).style.transform).toBe("");
 });
+
+it("finds lines in a step's log", async () => {
+  render(createElement(PipelineRunMap));
+  fireEvent.click(await screen.findByRole("button", { name: /Build: Succeeded/ }));
+  fireEvent.click(within(screen.getByRole("list", { name: "Steps of Build" })).getByRole("button", { name: /Run build/ }));
+  fireEvent.change(await screen.findByLabelText("Find in the log of Run build"), { target: { value: "EXIT CODE" } });
+  expect(screen.getByLabelText("Log of step Run build").textContent).toBe("error: Process completed with exit code 1.");
+  expect(screen.getByText("1 matching line")).toBeTruthy();
+});
+
+it("re-runs a finished run with debug logs when asked", async () => {
+  const done = buildRunGraph({
+    repository: "acme/web",
+    run: { id: 77, name: "Release", run_number: 9, status: "completed", conclusion: "failure", head_sha: "abcdef1234", head_branch: "main", path: ".github/workflows/release.yml", created_at: at(0), run_started_at: at(0) },
+    jobs: [{ id: 6, name: "Build", status: "completed", conclusion: "failure", started_at: at(0), completed_at: at(2) }],
+    workflowYaml: "jobs:\n  build:\n    name: Build\n    runs-on: x\n",
+    pendingDeployments: [], gatewayRequests: [], artifacts: null, now: new Date(at(10)),
+  });
+  m.run.mockResolvedValue({ ok: true, data: done });
+  m.control.mockResolvedValue({ ok: true, data: { action: "rerun_failed" } });
+  render(createElement(PipelineRunMap));
+  fireEvent.click(await screen.findByLabelText("With debug logs"));
+  fireEvent.click(screen.getByRole("button", { name: "Re-run failed jobs" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm re-run of failed jobs" }));
+  await waitFor(() => expect(m.control).toHaveBeenCalledWith(77, { repository: "acme/web", action: "rerun_failed", debug: true }));
+  expect(await screen.findByText(/Debug logs are on for this attempt/)).toBeTruthy();
+});
+
+it("fits the whole map to a narrow panel and keeps the box height when zooming", async () => {
+  const spy = vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function (this: Element) { return this.classList.contains("run-map-scroll") ? 300 : 0; });
+  try {
+    render(createElement(PipelineRunMap));
+    await screen.findByRole("button", { name: /Build: Succeeded/ });
+    const canvas = document.querySelector(".run-map-canvas") as HTMLElement;
+    const box = document.querySelector(".run-map-scroll") as HTMLElement;
+    await waitFor(() => expect(canvas.style.transform).toMatch(/^scale\(0\.\d+\)$/));
+    const height = box.style.height;
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(box.style.height).toBe(height);
+    fireEvent.click(screen.getByRole("button", { name: "Fit to view" }));
+    expect(canvas.style.transform).toMatch(/^scale\(0\.\d+\)$/);
+  } finally { spy.mockRestore(); }
+});

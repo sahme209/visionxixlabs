@@ -1,0 +1,135 @@
+/** @vitest-environment jsdom */
+import {createElement} from "react";
+import {afterEach, beforeEach, expect, it, vi} from "vitest";
+import {cleanup, fireEvent, render, screen} from "@testing-library/react";
+
+const m = vi.hoisted(() => ({deploy: vi.fn(), gateway: vi.fn(), runs: vi.fn(), tickets: vi.fn()}));
+vi.mock("../../../desktop/src/lib/desktopClient", () => ({desktopClient: {
+  config: {apiBase: "https://workspace.example.test", sessionToken: "t"},
+  listDeployApprovalsToDecide: m.deploy, listGatewayRequestsToDecide: m.gateway, listDeploymentExecutions: m.runs,
+}}));
+vi.mock("../../../desktop/src/lib/ticketDirectoryClient", () => ({readTicketDirectory: m.tickets}));
+
+import {Sidebar, needsYouBadges} from "../../../desktop/src/components/Sidebar";
+import {readNeedsYou, recentFailedRuns, isRunningRun} from "../../../desktop/src/lib/needsYouCounts";
+import {readRememberedTab, writeRememberedTab} from "../../../desktop/src/lib/rememberedTab";
+import {setNavigationIntent, takeNavigationIntent} from "../../../desktop/src/lib/navigationIntent";
+import type {VerifiedDesktopIdentity} from "../../../desktop/src/lib/desktopClient";
+
+const identity = {kind: "desktop_session", userId: "u1", organizationId: "ws", role: "owner", displayName: "Sam", capabilities: ["workspace:read"],
+  access: {allowed: true, code: "active", title: "Active", message: "", planTier: "test", billingStatus: "active", accessRequestPath: "/a", pricingPath: "/p"}} as unknown as VerifiedDesktopIdentity;
+const NOW = Date.parse("2030-01-02T12:00:00Z");
+const run = (id: string, over: Record<string, unknown> = {}) => ({id, repositoryFullName: "acme/app", sourceRef: "main", environmentId: "prod", status: "completed", conclusion: "success", createdAt: "2030-01-02T10:00:00Z", ...over});
+
+beforeEach(() => {
+  m.deploy.mockResolvedValue({ok: true, data: {requests: [{id: "a1", repositoryFullName: "acme/app", status: "pending"}, {id: "a2", repositoryFullName: "acme/api", status: "approved"}]}});
+  m.gateway.mockResolvedValue({ok: true, data: {requests: [{id: "g1", agentName: "Bot", summary: "restart a service"}]}});
+  m.runs.mockResolvedValue({ok: true, data: {executions: [run("r1", {conclusion: "failure"}), run("r2", {repositoryFullName: "acme/api", conclusion: "failure", createdAt: "2030-01-02T09:00:00Z"}), run("r3", {repositoryFullName: "acme/api", createdAt: "2030-01-02T11:00:00Z"})]}});
+  m.tickets.mockResolvedValue({workspaceId: "ws", actorId: "u1", assignmentAvailable: true, sources: {changes: {state: "available"}, incidents: {state: "available"}}, records: [
+    {kind: "incident", id: "i1", title: "Checkout down", status: "open", owner: {state: "assigned", userId: "u1", displayName: "Sam"}},
+    {kind: "incident", id: "i2", title: "Old", status: "resolved", owner: {state: "assigned", userId: "u1", displayName: "Sam"}},
+    {kind: "incident", id: "i3", title: "Theirs", status: "open", owner: {state: "assigned", userId: "u2", displayName: "Ana"}},
+  ]});
+});
+afterEach(() => { cleanup(); vi.clearAllMocks(); try { localStorage.clear(); } catch { /* jsdom */ } });
+
+it("counts pending approvals, failed runs still failing and open tickets assigned to me", async () => {
+  const counts = await readNeedsYou(identity, new AbortController().signal, NOW);
+  expect(counts.approvals).toBe(2);
+  expect(counts.failedRuns).toBe(1); // acme/api failed, then succeeded later
+  expect(counts.tickets).toBe(1);
+  expect(counts.items.map(item => item.id)).toEqual(["approval:a1", "gateway:g1", "run:r1", "ticket:i1"]);
+});
+
+it("leaves a count unknown (never 0) when its read fails or is not for this person", async () => {
+  m.deploy.mockResolvedValue({ok: false});
+  m.runs.mockRejectedValue(new Error("offline"));
+  m.tickets.mockResolvedValue({workspaceId: "other", actorId: "u1", assignmentAvailable: true, sources: {changes: {state: "available"}, incidents: {state: "available"}}, records: []});
+  const counts = await readNeedsYou(identity, new AbortController().signal, NOW);
+  expect(counts).toEqual({items: []});
+});
+
+it("reads nothing without workspace read access", async () => {
+  const counts = await readNeedsYou({...identity, capabilities: []} as VerifiedDesktopIdentity, new AbortController().signal, NOW);
+  expect(counts).toEqual({items: []});
+  expect(m.deploy).not.toHaveBeenCalled();
+});
+
+it("only counts failures from the last day and recognises running runs", () => {
+  expect(recentFailedRuns([run("old", {conclusion: "failure", createdAt: "2029-12-30T00:00:00Z"})], NOW)).toEqual([]);
+  expect(isRunningRun({status: "in_progress", conclusion: null})).toBe(true);
+  expect(isRunningRun({status: "completed", conclusion: "success"})).toBe(false);
+});
+
+it("shows counts beside Deployments and Tickets and opens the filtered screen", () => {
+  const onNavigate = vi.fn(), onOpenNeedsYou = vi.fn();
+  render(createElement(Sidebar, {activeView: "agent", onNavigate, onOpenNeedsYou, identity, needsYou: {approvals: 2, failedRuns: 1, tickets: 3, items: []}}));
+  fireEvent.click(screen.getByRole("button", {name: "2 approvals waiting on you. Open Deployments"}));
+  expect(onOpenNeedsYou).toHaveBeenLastCalledWith({view: "deployment-requests", filter: "approvals_waiting"});
+  fireEvent.click(screen.getByRole("button", {name: "1 failed deploy in the last day. Open Deployments"}));
+  expect(onOpenNeedsYou).toHaveBeenLastCalledWith({view: "deployment-requests", filter: "failed_runs"});
+  fireEvent.click(screen.getByRole("button", {name: "3 open tickets assigned to you. Open Tickets"}));
+  expect(onOpenNeedsYou).toHaveBeenLastCalledWith({view: "tickets", filter: "assigned_to_me"});
+});
+
+it("shows no badge when a count is unknown or zero", () => {
+  expect(needsYouBadges("deployment-requests", {items: []})).toEqual([]);
+  expect(needsYouBadges("tickets", {tickets: 0, items: []})).toEqual([]);
+  render(createElement(Sidebar, {activeView: "agent", onNavigate: vi.fn(), identity, needsYou: {items: []}}));
+  expect(screen.queryByRole("button", {name: /waiting on you|assigned to you|failed run/})).toBeNull();
+});
+
+it("keeps counts announced on the icon-only sidebar", () => {
+  render(createElement(Sidebar, {activeView: "agent", onNavigate: vi.fn(), identity, compact: true, needsYou: {approvals: 1, items: []}}));
+  const deployments = screen.getByRole("button", {name: /Deployments/});
+  expect(deployments.textContent).toContain("1 approval waiting on you");
+  expect(deployments.getAttribute("title")).toContain("1 approval waiting on you");
+});
+
+it("remembers a tab per device and ignores unknown or unreadable values", () => {
+  expect(readRememberedTab("k", ["a", "b"], "a")).toBe("a");
+  writeRememberedTab("k", "b");
+  expect(readRememberedTab("k", ["a", "b"], "a")).toBe("b");
+  writeRememberedTab("k", "zzz");
+  expect(readRememberedTab("k", ["a", "b"], "a")).toBe("a");
+  const get = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
+  expect(readRememberedTab("k", ["a", "b"], "a")).toBe("a");
+  get.mockRestore();
+});
+
+it("hands a navigation hint only to its own view, once", () => {
+  setNavigationIntent({view: "tickets", filter: "assigned_to_me"});
+  expect(takeNavigationIntent("deployment-requests")).toBeNull();
+  expect(takeNavigationIntent("tickets")).toEqual({view: "tickets", filter: "assigned_to_me"});
+  expect(takeNavigationIntent("tickets")).toBeNull();
+});
+
+it("opens what the dot points at from the icon-only sidebar, most urgent first", () => {
+  const onNavigate = vi.fn(), onOpenNeedsYou = vi.fn();
+  const {container} = render(createElement(Sidebar, {activeView: "agent", onNavigate, onOpenNeedsYou, identity, compact: true, needsYou: {approvals: 2, failedRuns: 1, items: []}}));
+  expect(container.querySelector(".studio-rail-dot")?.getAttribute("data-tone")).toBe("red");
+  const deployments = screen.getByRole("button", {name: /Deployments/});
+  expect(deployments.getAttribute("title")).toContain("Click to open it");
+  fireEvent.click(deployments);
+  expect(onOpenNeedsYou).toHaveBeenLastCalledWith({view: "deployment-requests", filter: "failed_runs"});
+  expect(onNavigate).not.toHaveBeenCalled();
+});
+
+it("lists what needs you at the top of Deployments with one action each", async () => {
+  const {NeedsYouPanel} = await import("../../../desktop/src/components/deploy/NeedsYouPanel");
+  const onOpenRun = vi.fn(), onReviewApprovals = vi.fn();
+  const executions = [run("r1", {conclusion: "failure"}), run("r2", {repositoryFullName: "acme/api"})] as never;
+  render(createElement(NeedsYouPanel, {executions, approvals: 1, approvalTitles: ["Approve a deploy of acme/app"], onOpenRun, onReviewApprovals, now: NOW}));
+  expect(screen.getByRole("heading", {name: /Needs you/}).textContent).toContain("2");
+  expect(screen.getByText("Deploy of acme/app@main failed")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", {name: "Open failed run"}));
+  expect(onOpenRun).toHaveBeenCalledWith("r1");
+  fireEvent.click(screen.getByRole("button", {name: "Review approval"}));
+  expect(onReviewApprovals).toHaveBeenCalled();
+});
+
+it("shows nothing at the top of Deployments when nothing needs you", async () => {
+  const {NeedsYouPanel} = await import("../../../desktop/src/components/deploy/NeedsYouPanel");
+  const {container} = render(createElement(NeedsYouPanel, {executions: [run("r1")] as never, approvals: 0, onOpenRun: vi.fn(), now: NOW}));
+  expect(container.innerHTML).toBe("");
+});

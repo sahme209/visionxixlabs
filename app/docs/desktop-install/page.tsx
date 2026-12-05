@@ -91,12 +91,12 @@ export default function DesktopInstallPage() {
           <p>When a matching detached <code>.asc</code> signature and release public key are published, verify the selected package before installation. Compare its published SHA-256 digest when available. Do not assume every package includes a signature; if required verification is missing, wait for an appropriate release.</p>
         </Step>
         <Step number={3} title="Install or run">
-          <p>Run the commands for the package you verified. These examples use v0.1.33. Substitute the exact filename for the version you downloaded.</p>
-          <pre className="rounded-lg bg-black/40 border border-white/6 p-3 text-[12px] font-mono text-zinc-300 whitespace-pre-wrap wrap-anywhere">{`chmod +x ./V19_0.1.33_amd64.AppImage
-./V19_0.1.33_amd64.AppImage
+          <p>Run the commands for the package you verified. These examples use v0.1.35. Substitute the exact filename for the version you downloaded.</p>
+          <pre className="rounded-lg bg-black/40 border border-white/6 p-3 text-[12px] font-mono text-zinc-300 whitespace-pre-wrap wrap-anywhere">{`chmod +x ./V19_0.1.35_amd64.AppImage
+./V19_0.1.35_amd64.AppImage
 
-sudo dpkg -i ./V19_0.1.33_amd64.deb
-sudo rpm -i ./V19-0.1.33-1.x86_64.rpm`}</pre>
+sudo dpkg -i ./V19_0.1.35_amd64.deb
+sudo rpm -i ./V19-0.1.35-1.x86_64.rpm`}</pre>
         </Step>
         <Step number={4} title="Sign in">
           <p>Open V19 from the desktop menu or AppImage and approve the pairing flow in your browser.</p>
@@ -109,23 +109,23 @@ sudo rpm -i ./V19-0.1.33-1.x86_64.rpm`}</pre>
         <p><strong>Releases arrive in stages.</strong> A new release goes to about 10% of installs at first, half after a day and everyone after three days. If a problem shows up, Vision XIX Labs can pause the release so nobody new receives it, or withdraw it: installs already on a withdrawn release are offered the previous good release automatically.</p>
         <p><strong>Going back a version.</strong> Open <strong>Settings → General → About this app</strong> and choose <strong>Go back to previous version</strong>, then <strong>Go back now</strong>. V19 installs the previous signed release and restarts; your workspace, sign-in and settings stay as they are. You can update again at any time. V19 never goes back to a release older than 0.1.34.</p>
         <p><strong>Where in-app updates are off.</strong> The Microsoft Store edition is updated by the Store. Linux <code>.deb</code> and <code>.rpm</code> installs are updated by your package manager; the AppImage updates itself. When your organization sets <code>updateNotices: false</code>, V19 neither checks nor installs updates because IT decides when to upgrade. On Windows, an all-users MSI installation asks for administrator approval when it updates.</p>
-        <p>In <strong>Settings → General → About this app</strong>, <strong>Installed version</strong> comes from the installed app, and <strong>Check for updates</strong> asks right away. <strong>Review releases</strong> opens the download page, where every release lists its installers, SHA-256 checksums and signatures. Read the public <a href="https://github.com/sahme209/axiom-releases/releases" target="_blank" rel="noopener noreferrer">V19 release notes</a> for what changed.</p>
+        <p>In <strong>Settings → General → About this app</strong>, <strong>Installed version</strong> comes from the installed app, and <strong>Check for updates</strong> asks right away. From 0.1.35 you can also choose <strong>Check for Updates…</strong> in the <strong>V19</strong> menu on macOS or the <strong>Help</strong> menu on Windows and Linux; the result shows at the top of the window. <strong>Review releases</strong> opens the download page, where every release lists its installers, SHA-256 checksums and signatures. Read the public <a href="https://github.com/sahme209/axiom-releases/releases" target="_blank" rel="noopener noreferrer">V19 release notes</a> for what changed.</p>
       </DocSection>
 
       <DocSection id="enterprise" title="Deploy V19 across your organization" kicker="07">
         <p>IT teams can push V19 from their own software catalog or company app store with Microsoft Intune, Configuration Manager (SCCM), Jamf or their Linux package tooling. Every installer is listed with its SHA-256 checksum and a detached GPG signature on the release page; verify them before you add a package to your catalog. The <Link href="/docs/enterprise-deployment" className="underline underline-offset-2">IT deployment guide</Link> covers every package, Group Policy and configuration-profile settings, and how to check signatures and build provenance.</p>
         <h3 className="mt-5 text-[15px] font-medium text-white">Windows (Intune, SCCM, other tools)</h3>
         <p>Use the <code>.msi</code>. It installs for all users under Program Files and keeps the same upgrade code in every release, so a newer MSI replaces the older one. In Intune, add it as a line-of-business app; Intune detects it by its product code. Silent install and removal:</p>
-        <pre className="rounded-lg bg-black/40 border border-white/6 p-3 text-[12px] font-mono text-zinc-300 whitespace-pre-wrap wrap-anywhere">{`msiexec /i V19_0.1.33_x64_en-US.msi /qn /norestart
-msiexec /x V19_0.1.33_x64_en-US.msi /qn /norestart`}</pre>
+        <pre className="rounded-lg bg-black/40 border border-white/6 p-3 text-[12px] font-mono text-zinc-300 whitespace-pre-wrap wrap-anywhere">{`msiexec /i V19_0.1.35_x64_en-US.msi /qn /norestart
+msiexec /x V19_0.1.35_x64_en-US.msi /qn /norestart`}</pre>
         <p>The direct installers are not Authenticode-signed, so SmartScreen can warn when people install by hand; managed installs are not affected. The Microsoft Store edition (V19 Studio, ID 9NT5CQGD24GL) is signed by Microsoft and can be deployed from Intune as a Microsoft Store app or with winget.</p>
         <h3 className="mt-5 text-[15px] font-medium text-white">macOS (Jamf, Intune)</h3>
         <p>Check the download page for the release you deploy: current macOS disk images are signed and notarized, and Windows builds are not yet Authenticode-signed. Deploy the <code>.dmg</code> directly where your tool supports disk images, such as Intune&apos;s macOS app (DMG) type, or turn it into a package for Jamf:</p>
-        <pre className="rounded-lg bg-black/40 border border-white/6 p-3 text-[12px] font-mono text-zinc-300 whitespace-pre-wrap wrap-anywhere">{`hdiutil attach V19_0.1.33_aarch64.dmg -nobrowse -mountpoint /tmp/v19
-pkgbuild --component /tmp/v19/V19.app --install-location /Applications V19-0.1.33.pkg
+        <pre className="rounded-lg bg-black/40 border border-white/6 p-3 text-[12px] font-mono text-zinc-300 whitespace-pre-wrap wrap-anywhere">{`hdiutil attach V19_0.1.35_aarch64.dmg -nobrowse -mountpoint /tmp/v19
+pkgbuild --component /tmp/v19/V19.app --install-location /Applications V19-0.1.35.pkg
 hdiutil detach /tmp/v19`}</pre>
         <h3 className="mt-5 text-[15px] font-medium text-white">Linux</h3>
-        <p>Add the <code>.deb</code> or <code>.rpm</code> to your internal repository and install it with your configuration tooling, for example <code>apt install ./V19_0.1.33_amd64.deb</code> or <code>dnf install ./V19-0.1.33-1.x86_64.rpm</code>.</p>
+        <p>Add the <code>.deb</code> or <code>.rpm</code> to your internal repository and install it with your configuration tooling, for example <code>apt install ./V19_0.1.35_amd64.deb</code> or <code>dnf install ./V19-0.1.35-1.x86_64.rpm</code>.</p>
         <h3 className="mt-5 text-[15px] font-medium text-white">Organization settings</h3>
         <p>From V19 0.1.28, IT can place a settings file on each computer. V19 reads it when it starts, and people cannot change it without administrator rights:</p>
         <ul className="list-disc space-y-1 pl-5 text-zinc-400">

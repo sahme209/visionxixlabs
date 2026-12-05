@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {useSearchShortcut} from "../lib/useSearchShortcut";
 import { DESKTOP_PRODUCT_NAME, DESKTOP_VERSION } from "../lib/desktopMetadata";
-import { BookOpen, ChevronRight, Copy, FileText, Folder, Link2, Search, ShieldCheck, Sparkles } from "lucide-react";
+import { BookOpen, PanelLeftClose, PanelLeftOpen, ChevronRight, Copy, FileText, Folder, Link2, Search, ShieldCheck, Sparkles } from "lucide-react";
 import { DocumentationWorkflowMap } from "./DocumentationWorkflowMap";
 import { ExternalLink, ViewShell } from "../components/Primitives";
 import { releaseIntakeExample } from "../../../lib/docs/releaseIntakeExample";
@@ -102,6 +102,7 @@ export function DocsView({ onNavigate, onAskAboutPage, active = true }: {
   active?: boolean;
 }) {
   const [search, setSearch] = useState("");
+  const [guidesHidden, setGuidesHidden] = useState(() => { try { return localStorage.getItem("v19.docs.guidesHidden") === "1"; } catch { return false; } });
   const [showWorkflow, setShowWorkflow] = useState(false);
   const workflowButton = useRef<HTMLButtonElement>(null);
   const restoreWorkflowFocus = useRef(false);
@@ -184,7 +185,10 @@ export function DocsView({ onNavigate, onAskAboutPage, active = true }: {
       <div><h1>Documentation</h1><p>Guides, how-tos and reference.</p></div>
       {!showWorkflow && <div className="studio-docs-actions">
         <button ref={workflowButton} data-help-id="documentation.workflow.open" type="button" className="btn-secondary" onClick={() => setShowWorkflow(true)}>Workflow map</button>
-        <button type="button" className="btn-secondary" onClick={() => searchField.current?.focus()}><BookOpen size={16} aria-hidden />Browse guides</button>
+        <button type="button" className="btn-secondary" aria-pressed={!guidesHidden} aria-controls="studio-docs-guides" title={guidesHidden ? "Show the guide list" : "Hide the guide list for a wider article"}
+          onClick={() => { const next = !guidesHidden; setGuidesHidden(next); try { localStorage.setItem("v19.docs.guidesHidden", next ? "1" : "0"); } catch { /* per-device convenience only */ } }}>
+          {guidesHidden ? <PanelLeftOpen size={16} aria-hidden /> : <PanelLeftClose size={16} aria-hidden />}{guidesHidden ? "Show guides" : "Hide guides"}</button>
+        <button type="button" className="btn-secondary" onClick={() => { if (!guidesHidden) { searchField.current?.focus(); return; } setGuidesHidden(false); requestAnimationFrame(() => searchField.current?.focus()); }}><BookOpen size={16} aria-hidden />Browse guides</button>
         {onAskAboutPage && <button type="button" className="btn-primary" onClick={event => askAboutSection(event.currentTarget)}><Sparkles size={16} aria-hidden />Ask about this page</button>}
       </div>}
     </header>
@@ -192,8 +196,8 @@ export function DocsView({ onNavigate, onAskAboutPage, active = true }: {
       restoreWorkflowFocus.current = true;
       setShowWorkflow(false);
     }}/>}
-    <div className="studio-docs-layout" style={showWorkflow ? {display: "none"} : undefined}>
-      <nav className="studio-docs-nav" aria-label="Documentation guides">
+    <div className="studio-docs-layout" data-guides-hidden={guidesHidden || undefined} style={showWorkflow ? {display: "none"} : undefined}>
+      <nav id="studio-docs-guides" className="studio-docs-nav" aria-label="Documentation guides" hidden={guidesHidden}>
         <label className="studio-docs-search">
           <Search size={15} aria-hidden />
           <input ref={searchField} type="search" aria-label="Search documentation" aria-keyshortcuts="/" placeholder="Search documentation…" value={search} onChange={event => setSearch(event.target.value)} />

@@ -6,6 +6,7 @@ import {githubBranchReviewFromArgs} from "../../../lib/tauri/agentGithubBranchRe
 import {AgentApprovedActions} from "../components/AgentApprovedActions";
 import { aiUsageText } from "../lib/aiUsageText";
 import { DictationButton } from "../components/DictationButton";
+import { AgentAttachButton } from "../components/AgentAttachButton";
 import { appendTranscript } from "../lib/dictation";
 import {useDismissibleDetails} from "../lib/useDismissibleDetails";
 import { Disclosure } from "../components/Disclosure";
@@ -32,11 +33,12 @@ import { FileDiff } from "../components/FileDiff";
 import { plainError } from "../lib/errorMessages";
 
 /**
- * The flagship surface: a plain-English request becomes a risk-checked,
- * approval-gated, auditable action. The agent (lib/axiom/agentRuntime/**
- * server-side) never executes a write action itself — it only ever
- * proposes one here, and this view is where a human approves or rejects
- * it. Approval records the review only; requester execution is separate.
+ * The flagship surface: ask anything, and build freely in dev. In Build
+ * mode the server-side agent (lib/axiom/agentRuntime/**) creates, commits
+ * to and opens pull requests from its own v19/* branches straight away;
+ * every other write (deploys, environments, CI/CD files, production) is
+ * proposed here, and this view is where a human approves or rejects it.
+ * Approval records the review only; requester execution is separate.
  */
 
 interface QueuedAgentMessage {
@@ -102,6 +104,7 @@ interface EnvironmentOption {
 }
 
 const OPERATION_MODES = [
+  { id: "build", label: "Build", description: "Ask anything and build freely in dev: the Agent creates its own v19/ branches, commits and opens pull requests right away · staging, production, environments and CI/CD files still need an approval · up to 12 decision steps" },
   { id: "inspect", label: "Inspect", description: "Read-only evidence · up to 2 decision steps" },
   { id: "engineer", label: "Engineer", description: "GitHub change proposals require approval · up to 4 decision steps" },
   { id: "deepops", label: "DeepOps", description: "Complex operational proposals require approval · up to 6 decision steps" },
@@ -331,11 +334,11 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   const operationPreferenceKey = identity && desktopClient.config
     ? modelPreferenceKey(desktopClient.config.apiBase, identity.organizationId)?.replace("axiom.workspace.model.v1:", "axiom.workspace.operation-mode.v1:") ?? null
     : null;
-  const [operationMode, setOperationMode] = useState<"inspect" | "engineer" | "deepops">(() => {
+  const [operationMode, setOperationMode] = useState<"build" | "inspect" | "engineer" | "deepops">(() => {
     try {
       const saved = operationPreferenceKey ? window.localStorage.getItem(operationPreferenceKey) : null;
-      return saved === "inspect" || saved === "engineer" || saved === "deepops" ? saved : "engineer";
-    } catch { return "engineer"; }
+      return saved === "build" || saved === "inspect" || saved === "engineer" || saved === "deepops" ? saved : "build";
+    } catch { return "build"; }
   });
   useEffect(() => {
     // Advisory UI preference only. Server identity, tool access and approvals
@@ -344,7 +347,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
     catch { /* A storage failure must not interrupt the Agent. */ }
   }, [operationPreferenceKey, operationMode]);
   const [modelCallLimit, setModelCallLimit] = useState("");
-  const modeCallLimit = operationMode === "inspect" ? 2 : operationMode === "deepops" ? 6 : 4;
+  const modeCallLimit = operationMode === "build" ? 12 : operationMode === "inspect" ? 2 : operationMode === "deepops" ? 6 : 4;
   const maxDecisionSteps = modelCallLimit ? Math.min(Number(modelCallLimit), modeCallLimit) : undefined;
   // The remembered repository and environment belong to one account in one workspace on one service.
   // Unscoped keys carried a previous account's repository into the next account's workspace.
@@ -1275,15 +1278,16 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
         <div className="max-w-3xl mx-auto space-y-5">
           {turns.length === 0 && (
             <div className="rounded-2xl border border-white/6 bg-white/2 p-6 text-center">
-              <p className="text-sm text-zinc-300">Ask, research or build</p>
+              <p className="text-sm text-zinc-200">Ask, research or build</p>
               <p className="mt-2 text-xs text-zinc-500 leading-5">
-                Start a conversation, or open an authorized local workspace from Repositories. GitHub is only needed for GitHub operations.
+                Type below, or start from one of these. Changes always come back to you as a proposal to approve first.
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-2" role="group" aria-label="Suggested Agent requests">
                 <button data-help-id="agent.workspace.suggest-review-repository" type="button" disabled={!repositoryFullName || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Review this repository and tell me the highest-impact improvements."); }} className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-2 text-xs text-zinc-300 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-35">Review repository</button>
                 <button data-help-id="agent.workspace.suggest-deploy-readiness" type="button" disabled={!repositoryFullName || !environmentId || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Check whether the selected repository is ready to deploy to the selected environment."); }} className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-2 text-xs text-zinc-300 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-35">Check deploy readiness</button>
                 <button data-help-id="agent.workspace.suggest-connections" type="button" disabled={sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Show me which systems are connected and what needs attention."); }} className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-2 text-xs text-zinc-300 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-35">Check connections</button>
               </div>
+              {(!repositoryFullName || !environmentId) && <p className="agent-suggestion-hint">{!repositoryFullName ? "Open Workspace context above and pick a repository to review it or check deploy readiness." : "Open Workspace context above and pick an environment to check deploy readiness."}</p>}
             </div>
           )}
           {turns.map((turn) => <ChatBubble key={turn.id} turn={turn.role === "tool_result" && restartActions.some(action => action.id === turn.actionProposalId && action.status === "executed") ? { ...turn, content: "ECS restart workflow request recorded. Service outcome and application health remain unverified." } : turn} />)}
@@ -1410,11 +1414,12 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
               });
             }}
             onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.altKey && (!submitWithCommandEnter || event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); submitDraft(); } }}
-            placeholder={pendingProposal ? "Approve or reject the proposed action above to continue…" : operationMode === "inspect" ? "Ask, research or plan in this workspace…" : operationMode === "engineer" && composerMode === "code" ? "Describe the change you want in this file…" : operationMode === "engineer" ? "Build, research or plan with your Agent…" : "Describe the operational outcome you want proposed…"}
+            placeholder={pendingProposal ? "Approve or reject the proposed action above to continue…" : operationMode === "build" ? "Ask anything, or describe what to build…" : operationMode === "inspect" ? "Ask, research or plan in this workspace…" : operationMode === "engineer" && composerMode === "code" ? "Describe the change you want in this file…" : operationMode === "engineer" ? "Build, research or plan with your Agent…" : "Describe the operational outcome you want proposed…"}
             disabled={loadingConversation || !conversationId || Boolean(pendingProposal)}
             rows={2}
             className="agent-prompt-input min-h-[64px] flex-1 resize-none rounded-xl border-0 bg-transparent px-4 py-4 text-sm text-zinc-100 placeholder:text-zinc-500 outline-hidden disabled:opacity-50"
           />
+          <AgentAttachButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} draft={input} onAttach={block => setInput(current => current ? `${current}\n\n${block}` : block)} />
           <DictationButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} onPhrase={phrase => setInput(current => appendTranscript(current, phrase))} />
           <button data-help-id="agent.workspace.send"
             type="button"

@@ -37,6 +37,13 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             Some("About V19"),
             Some(about_meta.clone()),
         )?)
+        .item(&MenuItem::with_id(
+            app,
+            "menu_check_updates",
+            "Check for Updates…",
+            true,
+            None::<&str>,
+        )?)
         .separator()
         .item(&MenuItem::with_id(
             app,
@@ -145,6 +152,14 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let help_submenu = SubmenuBuilder::new(app, "Help")
         .item(&MenuItem::with_id(
             app,
+            "menu_help_check_updates",
+            "Check for Updates…",
+            true,
+            None::<&str>,
+        )?)
+        .separator()
+        .item(&MenuItem::with_id(
+            app,
             "menu_help_docs",
             "Documentation",
             true,
@@ -176,6 +191,7 @@ const MENU_EVENT: &str = "menu://action";
 pub fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, id: &str) {
     match id {
         "menu_open_settings" => emit(app, "open_settings"),
+        "menu_check_updates" | "menu_help_check_updates" => emit(app, "check_updates"),
         "menu_view_bot" => emit(app, "view:axiom-bot"),
         "menu_view_batches" => emit(app, "view:airflow-automation"),
         "menu_view_plugins" => emit(app, "view:plugins-skills"),

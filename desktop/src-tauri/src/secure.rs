@@ -19,13 +19,25 @@ fn credential_service(identifier: &str) -> Result<&str, String> {
     Ok(identifier)
 }
 
+/// Debug builds (`tauri dev`, `tauri build --debug`) keep their own keychain items
+/// under `<identifier>.dev`, so a local developer build never asks for, reads,
+/// overwrites or deletes the installed app's saved sign-in. Release builds are
+/// unchanged and keep using the bare identifier.
+const DEBUG_BUILD: bool = cfg!(debug_assertions);
+const DEV_SERVICE_SUFFIX: &str = ".dev";
+
+fn credential_service_for(identifier: &str, debug_build: bool) -> Result<String, String> {
+    let service = credential_service(identifier)?;
+    Ok(if debug_build { format!("{service}{DEV_SERVICE_SUFFIX}") } else { service.to_string() })
+}
+
 fn entry(app: &tauri::AppHandle, key: &str) -> Result<keyring::Entry, String> {
     crate::credential_backend::ensure_native_backend()?;
     if key.trim().is_empty() {
         return Err("Secure-storage key cannot be empty.".to_string());
     }
     let key = crate::server_origin::credential_key(key)?;
-    keyring::Entry::new(credential_service(&app.config().identifier)?, &key).map_err(|_| "Secure storage is unavailable.".to_string())
+    keyring::Entry::new(&credential_service_for(&app.config().identifier, DEBUG_BUILD)?, &key).map_err(|_| "Secure storage is unavailable.".to_string())
 }
 
 fn read_keyring_value(app: &tauri::AppHandle, key: &str) -> Result<Option<Value>, String> {
@@ -52,8 +64,9 @@ pub(crate) fn read_value(app: &tauri::AppHandle, key: &str) -> Result<Option<Val
     if let Some(value) = read_keyring_value(app, key)? {
         return Ok(Some(value));
     }
-    // The pre-vault plaintext store only ever held visionxixlabs.com sessions.
-    if crate::server_origin::api_origin()? != crate::server_origin::DEFAULT_ORIGIN {
+    // The pre-vault plaintext store only ever held visionxixlabs.com sessions. It lives in the
+    // shared app-data folder, so a debug build leaves it for the installed app to migrate.
+    if DEBUG_BUILD || crate::server_origin::api_origin()? != crate::server_origin::DEFAULT_ORIGIN {
         return Ok(None);
     }
 
@@ -121,6 +134,26 @@ mod tests {
         let isolated = "com.visionxixlabs.axiom.acceptance";
         assert_eq!(credential_service(isolated).unwrap(), isolated);
         assert_ne!(credential_service(isolated).unwrap(), credential_service(SERVICE).unwrap());
+    }
+
+    #[test]
+    fn release_builds_keep_the_installed_keychain_service() {
+        let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(credential_service_for(config["identifier"].as_str().unwrap(), false).unwrap(), SERVICE);
+    }
+
+    #[test]
+    fn debug_builds_use_a_separate_keychain_service() {
+        let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let dev = credential_service_for(config["identifier"].as_str().unwrap(), true).unwrap();
+        assert_eq!(dev, "com.visionxixlabs.axiom.dev");
+        assert_ne!(dev, SERVICE);
+        assert!(credential_service_for("com.visionxixlabs.axiom\n", true).is_err());
+    }
+
+    #[test]
+    fn this_build_flag_matches_the_compiler_profile() {
+        assert_eq!(DEBUG_BUILD, cfg!(debug_assertions));
     }
 
     #[test]

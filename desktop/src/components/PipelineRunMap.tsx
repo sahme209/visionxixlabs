@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ExternalLink } from "./Primitives";
 import { desktopClient, type PipelineAnnotation, type PipelineGate, type PipelineJob, type PipelineJobLog, type PipelineNode, type PipelineEvidence, type PipelineEvidenceKind, type PipelineNodeStatus, type PipelineRunAction, type PipelineRunGraph, type PipelineRunList, type PipelineStep } from "../lib/desktopClient";
 import "./PipelineRunMap.css";
@@ -108,8 +108,8 @@ function shortJobName(node: PipelineNode, job: PipelineJob): string {
 function jobWaiting(job: PipelineJob): string | null {
   return (job.status === "queued" || job.status === "waiting" || job.status === "pending") ? job.waitReason ?? null : null;
 }
-function sendRunAction(repo: string, runId: number, action: PipelineRunAction) {
-  return Promise.resolve().then(() => desktopClient.controlPipelineRun(runId, { repository: repo, action })).catch(() => ({ ok: false as const, error: "github_unavailable" }));
+function sendRunAction(repo: string, runId: number, action: PipelineRunAction, debug = false) {
+  return Promise.resolve().then(() => desktopClient.controlPipelineRun(runId, debug && action !== "cancel" ? { repository: repo, action, debug: true } : { repository: repo, action })).catch(() => ({ ok: false as const, error: "github_unavailable" }));
 }
 
 type Load<T> = { kind: "loading" } | { kind: "error"; error: string } | { kind: "ready"; data: T };
@@ -268,19 +268,46 @@ function placeNodes(graph: PipelineRunGraph, expanded: Set<string>) {
   return { pos, width: PAD * 2 + (cols - 1) * COL_W + NODE_W, height: Math.max(height - GAP_Y - TAB_H + PAD + 36, 140) };
 }
 
+const MIN_ZOOM = 0.3;
+const MIN_BOX_H = 180;
+const MAX_BOX_H = 608;
+const ZOOM_BAR_H = 56;
+
+/** Width of an element, kept current as the window or panel resizes. */
+function useElementWidth(ref: RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => setWidth(el.clientWidth);
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+  return width;
+}
+
 function Canvas({ graph, selected, onSelect, onSelectJob }: { graph: PipelineRunGraph; selected: string | null; onSelect: (id: string | null) => void; onSelectJob: (nodeId: string, jobId: number) => void }) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
-  const [zoom, setZoom] = useState(1);
+  // null = follow the panel: the whole map fits its width, centred. +/- switch to a fixed zoom.
+  const [manualZoom, setManualZoom] = useState<number | null>(null);
   const frame = useRef<HTMLDivElement>(null);
+  const frameWidth = useElementWidth(frame);
   const { pos, width, height } = useMemo(() => placeNodes(graph, expanded), [graph, expanded]);
   const critical = useMemo(() => { const p = graph.insights.criticalPath; return new Set(p.slice(1).map((id, i) => `${p[i]}>${id}`)); }, [graph.insights.criticalPath]);
   const toggle = (id: string) => setExpanded(cur => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
-  const fit = () => { const w = frame.current?.clientWidth ?? width; setZoom(Math.max(0.4, Math.min(1, (w - 8) / width))); };
-  const zoomBy = (d: number) => setZoom(z => Math.round(Math.max(0.4, Math.min(1.6, z + d)) * 10) / 10);
+  const fitZoom = frameWidth > 0 ? Math.max(MIN_ZOOM, Math.min(1, (frameWidth - 24) / width)) : 1;
+  const zoom = manualZoom ?? fitZoom;
+  const fit = () => setManualZoom(null);
+  const zoomBy = (d: number) => setManualZoom(z => Math.round(Math.max(MIN_ZOOM, Math.min(1.6, (z ?? fitZoom) + d)) * 10) / 10);
+  // The box keeps the fitted height whatever the zoom, so the controls stay in the bottom-right corner.
+  const boxHeight = Math.round(Math.min(MAX_BOX_H, Math.max(MIN_BOX_H, height * fitZoom + ZOOM_BAR_H)));
   return (
     <div className="run-map-canvas-frame">
-      <div ref={frame} className="run-map-scroll">
-        <div style={{ width: width * zoom, height: height * zoom }}>
+      <div ref={frame} className="run-map-scroll" style={{ height: boxHeight }}>
+        <div className="run-map-canvas-centre" style={{ width: width * zoom, height: height * zoom }}>
           <div className="run-map-canvas" style={{ width, height, transform: zoom === 1 ? undefined : `scale(${zoom})` }}>
             <svg aria-hidden="true" width={width} height={height}>
               {graph.edges.map(e => {
@@ -464,12 +491,30 @@ function StepLog({ job, step, runId, repository }: { job: PipelineJob; step: Pip
   }, [repository, runId, job.id, step.number, running, step.completedAt]);
   if (log.kind === "loading") return <p className="sub run-map-log-note">Reading this step's log from GitHub…</p>;
   if (log.kind === "error") return <p role="alert" className="sub run-map-log-note">{log.error === "log_unavailable" && running ? "GitHub has not published this step's output yet. V19 checks again every 5 seconds." : ERRORS[log.error] ?? "The log could not be read."}</p>;
-  const data = log.data;
+  return <LogView data={log.data} step={step} running={running} jobUrl={job.url} />;
+}
+
+/** A step's log with find, copy and a link to GitHub's full log. */
+function LogView({ data, step, running, jobUrl }: { data: PipelineJobLog; step: PipelineStep; running: boolean; jobUrl: string | null }) {
+  const [query, setQuery] = useState("");
+  const [copied, setCopied] = useState(false);
+  const needle = query.trim().toLowerCase();
+  const shown = needle ? data.lines.filter(l => l.toLowerCase().includes(needle)) : data.lines;
+  const copy = () => void Promise.resolve().then(() => navigator.clipboard.writeText(data.lines.join("\n"))).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => undefined);
   return (
     <div className="run-map-log">
       {data.errors.length > 0 && <ul aria-label="Errors" className="run-map-log-errors">{data.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
       {data.warnings?.length ? <ul aria-label="Warnings" className="run-map-log-warnings">{data.warnings.map((e, i) => <li key={i}>{e}</li>)}</ul> : null}
-      <pre aria-label={`Log of step ${step.name}`}>{data.truncated ? "…\n" : ""}{data.lines.join("\n") || (running ? "No output yet." : "This step wrote no output.")}</pre>
+      {data.lines.length > 0 && (
+        <div className="run-map-log-tools">
+          <input type="search" aria-label={`Find in the log of ${step.name}`} placeholder="Find in this step's log" value={query} onChange={e => setQuery(e.target.value)} />
+          {needle && <span className="sub" role="status">{shown.length} matching line{shown.length === 1 ? "" : "s"}</span>}
+          <button type="button" className="btn-secondary" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
+          {jobUrl && <ExternalLink href={jobUrl}>Full log on GitHub</ExternalLink>}
+        </div>
+      )}
+      <pre aria-label={`Log of step ${step.name}`}>{data.truncated && !needle ? "…\n" : ""}{shown.join("\n") || (needle ? "No line matches." : running ? "No output yet." : "This step wrote no output.")}</pre>
+      {data.truncated && <p className="sub">Showing the last {data.lines.length} lines of this step.</p>}
       {running && <p className="sub live">Live · refreshes every 5s</p>}
     </div>
   );
@@ -499,13 +544,15 @@ function RunActions({ actions, runId, repository, onDone }: { actions: PipelineR
   const [armed, setArmed] = useState<PipelineRunAction | null>(null);
   const [busy, setBusy] = useState<PipelineRunAction | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [debug, setDebug] = useState(false);
+  const canRerun = actions.some(a => a !== "cancel");
   const run = async (action: PipelineRunAction) => {
     // Two clicks: the first arms the button, the second sends. No dialogs.
     if (armed !== action) { setArmed(action); setMessage(null); return; }
     setArmed(null); setBusy(action);
-    const result = await sendRunAction(repository, runId, action);
+    const result = await sendRunAction(repository, runId, action, debug);
     setBusy(null);
-    setMessage(result.ok ? ACTION_LABEL[action].done : ERRORS[result.error] ?? "GitHub did not accept the request.");
+    setMessage(result.ok ? `${ACTION_LABEL[action].done}${debug && action !== "cancel" ? " Debug logs are on for this attempt." : ""}` : ERRORS[result.error] ?? "GitHub did not accept the request.");
     if (result.ok || result.error === "run_already_finished" || result.error === "run_still_running") onDone();
   };
   return (
@@ -515,6 +562,7 @@ function RunActions({ actions, runId, repository, onDone }: { actions: PipelineR
           {busy === a ? ACTION_LABEL[a].busy : armed === a ? ACTION_LABEL[a].confirm : ACTION_LABEL[a].idle}
         </button>
       ))}
+      {canRerun && <label className="run-map-debug"><input type="checkbox" checked={debug} onChange={e => setDebug(e.target.checked)} disabled={busy !== null} />With debug logs</label>}
       {message && <p role="status" className="sub">{message}</p>}
     </div>
   );

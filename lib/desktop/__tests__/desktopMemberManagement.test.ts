@@ -29,9 +29,10 @@ const show = () => {
   m.readingOverview = true;
   render(createElement(SettingsView, { identity: identity as never }));
   m.readingOverview = false;
-  fireEvent.click(screen.getByRole("button", { name: "Permissions" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Team & security" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Permissions" }));
 };
-beforeEach(() => { vi.clearAllMocks(); m.list.mockResolvedValue(membersRead()); });
+beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); m.list.mockResolvedValue(membersRead()); });
 afterEach(cleanup);
 
 it("offers Remove from workspace only for other non-owner members and removes after confirming", async () => {
@@ -108,7 +109,7 @@ it("exports the audit log as CSV through a download", async () => {
   Object.assign(URL, { createObjectURL, revokeObjectURL: revoke });
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   show();
-  fireEvent.click(screen.getByRole("button", { name: "Audit" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Audit" }));
   fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
   await waitFor(() => expect(m.exportLog).toHaveBeenCalledWith("csv", 30));
   await screen.findByText(/Saved v19-audit-30d-2026-12-03\.csv/);

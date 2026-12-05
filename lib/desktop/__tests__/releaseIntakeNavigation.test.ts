@@ -166,7 +166,7 @@ afterEach(()=>{cleanup();desktopClient.setSession(undefined);vi.unstubAllGlobals
 
 async function openIntake() {
   render(createElement(App));
-  fireEvent.click(await screen.findByRole('button', {name: 'Deployments'}));
+  fireEvent.click(await screen.findByRole('button', {name: 'Deployments'})); fireEvent.click(await screen.findByRole("tab", {name: /Planned releases/}));
   fireEvent.click(await screen.findByRole('button', {name: 'Plan a release'}));
   const title = screen.getByRole<HTMLInputElement>('textbox', {name: 'Request title'});
   fireEvent.change(title, {target: {value: 'Synthetic unsaved draft'}});
@@ -290,7 +290,7 @@ it('rejects a pending discard after same-token config replacement', async () => 
 
 it('offers ticket-first drafts from Tickets, not Deployments', async () => {
   render(createElement(App));
-  fireEvent.click(await screen.findByRole('button', {name: 'Deployments'}));
+  fireEvent.click(await screen.findByRole('button', {name: 'Deployments'})); fireEvent.click(await screen.findByRole("tab", {name: /Planned releases/}));
   await screen.findByRole('button', {name: 'Plan a release'});
   expect(screen.queryByRole('button', {name: 'Start from ticket'})).toBeNull();
 });
@@ -438,7 +438,7 @@ it.each([false,true])("preserves only the exact Batches selection hidden by sear
 it.each(["current", "advanced", "outside directory", "unavailable"] as const)("opens the selected release dependency from Deployments (%s)", async scenario => {
   batchAccess = true;
   render(createElement(App));
-  fireEvent.click(await screen.findByRole("button", {name: "Deployments"}));
+  fireEvent.click(await screen.findByRole("button", {name: "Deployments"})); fireEvent.click(await screen.findByRole("tab", {name: /Planned releases/}));
   const directory = await screen.findByRole("navigation", {name: "Select a release"});
   fireEvent.click(within(directory).getByRole("button", {name: /Payments staging/}));
   const inspect = await screen.findByRole("button", {name: "Inspect release dependencies"});
@@ -649,8 +649,9 @@ it('opens the named workspace configuration sections without a preference or pol
     expect(within(current).getByRole('heading', {name: new RegExp(destination, "i")})).toBeTruthy();
     expect(document.activeElement).toBe(current);
     fireEvent.keyDown(current, {key: 'Escape'});
-    expect(document.activeElement).toBe(screen.getByRole('button', {name: destination}));
-    fireEvent.click(screen.getByRole('button', {name: /^General$/}));
+    expect(document.activeElement).toBe(screen.getByRole('tab', {name: destination}));
+    fireEvent.click(screen.getByRole('tab', {name: 'Account'}));
+    expect(screen.getByRole('tab', {name: 'General'}).getAttribute('aria-selected')).toBe('true');
   }
   expect(requests.every(request => request.method === 'GET' || request.method === 'HEAD')).toBe(true);
 });
@@ -687,7 +688,8 @@ it('opens the existing browser audit log from Settings and shows a retryable lau
   ports.open.mockRejectedValueOnce(new Error('fixture_external_open_forbidden')).mockResolvedValueOnce(undefined);
   render(createElement(App));
   fireEvent.click(await screen.findByRole('button', {name: /^Settings$/}));
-  fireEvent.click(screen.getByRole('button', {name: /^Audit$/}));
+  fireEvent.click(screen.getByRole('tab', {name: 'Team & security'}));
+  fireEvent.click(screen.getByRole('tab', {name: /^Audit$/}));
   const audit = screen.getByRole('button', {name: 'View audit log'});
   expect(audit.getAttribute('aria-describedby')).toBe('settings-audit-scope');
   audit.focus();
@@ -751,7 +753,7 @@ it('shows only the selected request’s recorded lifecycle stages without trigge
 
 it('summarizes only loaded release requests and retains totals through directory filters',async()=>{
   render(createElement(App));
-  fireEvent.click(await screen.findByRole('button',{name:'Deployments'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Deployments'})); fireEvent.click(await screen.findByRole("tab", {name: /Planned releases/}));
   const summary=await screen.findByLabelText('Release request and recorded run summary');
   const counts=()=>Array.from(summary.querySelectorAll('dd'),count=>count.textContent);
   expect(counts().slice(0,2)).toEqual(['2','0']);
@@ -978,21 +980,24 @@ it("enters a Settings section from search and returns to its exact row", async (
   fireEvent.click(await screen.findByRole("button", {name: "Settings"}));
   const nav = within(screen.getByRole("navigation", {name: "Settings sections"}));
   const search = nav.getByRole("searchbox", {name: "Search settings"});
-  const general = nav.getByRole("button", {name: "General"});
+  const general = nav.getByRole("tab", {name: "General"});
   general.focus();
   expect(fireEvent.keyDown(general, {key: "/"})).toBe(false);
   expect(document.activeElement).toBe(search);
   expect(fireEvent.keyDown(search, {key: "/"})).toBe(true);
   fireEvent.change(search, {target: {value: "permission"}});
-  const row = nav.getByRole("button", {name: "Permissions"});
-  fireEvent.click(row);
+  // Search spans every group: Permissions lives under Team & security while Account is selected.
+  fireEvent.click(nav.getByRole("button", {name: "Permissions"}));
   const content = screen.getByRole("region", {name: "Current settings section"});
   expect(document.activeElement).toBe(content);
-  expect(row.getAttribute("aria-current")).toBe("page");
   expect(search).toHaveProperty("value", "");
+  expect(nav.getByRole("tab", {name: "Team & security"}).getAttribute("aria-selected")).toBe("true");
+  const row = nav.getByRole("tab", {name: "Permissions"});
+  expect(row.getAttribute("aria-selected")).toBe("true");
   fireEvent.keyDown(content, {key: "Escape"});
   expect(document.activeElement).toBe(row);
-  fireEvent.click(row);
+  fireEvent.change(search, {target: {value: "permission"}});
+  fireEvent.click(nav.getByRole("button", {name: "Permissions"}));
   expect(document.activeElement).toBe(content);
   expect(requests.every(request => request.method === "GET" || request.method === "HEAD")).toBe(true);
 });
@@ -1028,7 +1033,7 @@ it("opens the existing profile from the account overview and returns focus to it
   expect(document.activeElement).toBe(content);
   fireEvent.keyDown(content, {key: "Escape"});
   const nav = within(screen.getByRole("navigation", {name: "Settings sections"}));
-  expect(document.activeElement).toBe(nav.getByRole("button", {name: "Profile"}));
+  expect(document.activeElement).toBe(nav.getByRole("tab", {name: "Profile"}));
   expect(requests.every(request => request.method === "GET" || request.method === "HEAD")).toBe(true);
 });
 
@@ -1227,7 +1232,7 @@ it("requires a new selection when a manually opened release advances on refresh"
 it("keeps the implicitly shown release version bound through a fast refresh", async () => {
   canReviewRelease = true;
   render(createElement(App));
-  fireEvent.click(await screen.findByRole("button", {name: "Deployments"}));
+  fireEvent.click(await screen.findByRole("button", {name: "Deployments"})); fireEvent.click(await screen.findByRole("tab", {name: /Planned releases/}));
   const directory = within(await screen.findByRole("navigation", {name: "Select a release"}));
   fireEvent.change(screen.getByRole("searchbox", {name: "Search loaded releases"}), {target: {value: "Payments"}});
   const displayed = directory.getByRole("button", {name: /Payments staging Version 3/});

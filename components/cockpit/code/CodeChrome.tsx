@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Archive, BookMarked, Copy, ExternalLink, GitPullRequest, Code2, Lock, RefreshCw } from "lucide-react";
-import { codePullsPath, codeRepoPath } from "@/lib/integrations/forgejo/codePaths";
+import { Archive, BookMarked, CircleDot, Copy, ExternalLink, GitPullRequest, Code2, KanbanSquare, Lock, RefreshCw } from "lucide-react";
+import { codeBoardPath, codeIssuesPath, codePullsPath, codeRepoPath } from "@/lib/integrations/forgejo/codePaths";
 import type { CodeRepository } from "@/lib/integrations/forgejo/forgejoCodeClient";
 import { CopyText } from "./CodeClientBits";
 
@@ -33,6 +33,7 @@ export const FORGEJO_ERROR_TEXT: Record<string, string> = {
   forgejo_not_connected: "Connect your V19 Code server first.",
   repository_not_registered: "This repository isn't registered in V19. Register it from your V19 Code server settings.",
   pull_request_not_found: "This pull request doesn't exist on the server.",
+  issue_not_found: "This issue doesn't exist on the server (or it's a pull request).",
   forgejo_not_found: "That isn't on the server (or V19's token can't see it).",
   forgejo_auth_failed: "The server rejected V19's token. Replace it in V19 Code settings.",
   forgejo_write_denied: "V19's token can read but not write. Use a token with repository write access.",
@@ -58,8 +59,8 @@ export function CodeBreadcrumb({ owner, name, trail = [] }: { owner: string; nam
   );
 }
 
-export function CodeRepoHeader({ owner, name, repo, active, trail }: { owner: string; name: string; repo: CodeRepository | null; active: "code" | "pulls"; trail?: Array<{ label: string; href?: string }> }) {
-  const tab = (id: "code" | "pulls", href: string, label: string, icon: ReactNode, count?: number) => (
+export function CodeRepoHeader({ owner, name, repo, active, trail }: { owner: string; name: string; repo: CodeRepository | null; active: "code" | "issues" | "pulls" | "board"; trail?: Array<{ label: string; href?: string }> }) {
+  const tab = (id: "code" | "issues" | "pulls" | "board", href: string, label: string, icon: ReactNode, count?: number) => (
     <Link href={href} aria-current={active === id ? "page" : undefined} className={`inline-flex items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-[13px] transition ${active === id ? "border-orange-400 text-zinc-100" : "border-transparent text-zinc-400 hover:border-white/20 hover:text-white"}`}>
       {icon}{label}{count !== undefined && count > 0 && <span className="rounded-full bg-white/10 px-1.5 text-[11px] text-zinc-200">{count}</span>}
     </Link>
@@ -86,7 +87,9 @@ export function CodeRepoHeader({ owner, name, repo, active, trail }: { owner: st
       </div>
       <div className="mt-4 flex gap-1">
         {tab("code", codeRepoPath(owner, name), "Code", <Code2 aria-hidden className="h-4 w-4" />)}
+        {tab("issues", codeIssuesPath(owner, name), "Issues", <CircleDot aria-hidden className="h-4 w-4" />, repo?.openIssues)}
         {tab("pulls", codePullsPath(owner, name), "Pull requests", <GitPullRequest aria-hidden className="h-4 w-4" />, repo?.openPullRequests)}
+        {tab("board", codeBoardPath(owner, name), "Board", <KanbanSquare aria-hidden className="h-4 w-4" />)}
       </div>
     </header>
   );

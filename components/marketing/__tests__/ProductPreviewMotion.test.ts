@@ -56,15 +56,16 @@ it('cleans the clock/listeners/observer and ignores late callbacks after unmount
  notify();expect(vi.getTimerCount()).toBe(0);
 });
 
-it('keeps the decorative integration rows finite, hidden from assistive navigation, and inert',()=>{
+it('keeps the decorative integration marquee hidden from assistive navigation, inert and free of JS clocks',()=>{
  const fetch=vi.fn();vi.stubGlobal('fetch',fetch);render(createElement(IntegrationConnectionsScene,{entries:publicCatalogEntries()}));
  const scene=document.querySelector('.integration-connections-scene')!;
- expect(scene.getAttribute('aria-hidden')).toBe('true');expect(scene.querySelector('a,button,input')).toBeNull();notify();advance(2400);
- expect(scene.getAttribute('data-preview-active')).toBe('true');advance(2600);expect(scene.getAttribute('data-preview-active')).toBe('false');
- expect(vi.getTimerCount()).toBe(0);expect(fetch).not.toHaveBeenCalled();
+ expect(scene.getAttribute('aria-hidden')).toBe('true');expect(scene.querySelector('a,button,input')).toBeNull();
+ expect(scene.querySelectorAll('.integration-marquee')).toHaveLength(2);
+ expect(intervals).not.toHaveBeenCalled();expect(vi.getTimerCount()).toBe(0);expect(fetch).not.toHaveBeenCalled();
 });
-it('retains static integration logos without an animation clock for reduced motion',()=>{
- reduced=true;render(createElement(IntegrationConnectionsScene,{entries:publicCatalogEntries()}));
- expect(document.querySelectorAll('.integration-logo-tile')).toHaveLength(publicCatalogEntries().length);
- expect(intervals).not.toHaveBeenCalled();expect(document.querySelector('.integration-connections-scene')?.getAttribute('data-preview-active')).toBe('false');
+it('shows every catalog logo once per loop copy so the marquee never runs empty',()=>{
+ render(createElement(IntegrationConnectionsScene,{entries:publicCatalogEntries()}));
+ const n=publicCatalogEntries().length;
+ expect(document.querySelectorAll('.integration-logo-tile[data-copy="0"]')).toHaveLength(n);
+ expect(document.querySelectorAll('.integration-logo-tile[data-copy="1"]')).toHaveLength(n);
 });

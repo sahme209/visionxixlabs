@@ -1,18 +1,18 @@
-"use client";
-import { useRef } from "react";
 import type { PublicCatalogEntry } from "@/lib/integrations/publicIntegrationCatalog";
 import { IntegrationCatalogLogo } from "./IntegrationCatalogLogo";
-import { usePreviewSequence } from "./usePreviewSequence";
 
-/** Decorative overview; complete names, status and limits remain in the catalog. */
+/** Decorative logo marquee; complete names, status and limits remain in the catalog.
+ * Two rows drift in opposite directions using CSS only (no JS clock). Each row is
+ * rendered twice so the loop is seamless; hover pauses it and reduced motion stops it. */
 export function IntegrationConnectionsScene({ entries }: { entries: PublicCatalogEntry[] }) {
-  const scene = useRef<HTMLDivElement>(null);
-  const reveal = usePreviewSequence(scene);
   const midpoint = Math.ceil(entries.length / 2);
-  return <div ref={scene} className="integration-connections-scene" aria-hidden="true" data-preview-active={reveal.active}>
+  return <div className="integration-connections-scene" aria-hidden="true">
     {[entries.slice(0, midpoint), entries.slice(midpoint)].map((row, index) =>
-      <div key={index} className="integration-logo-track" style={{ transform: `translateX(${(1 - reveal.fraction) * (index === 0 ? -64 : 64)}px)` }}>
-        {row.map(entry => <div key={entry.id} className="integration-logo-tile"><IntegrationCatalogLogo id={entry.id} /><span>{entry.name}</span></div>)}
+      <div key={index} className="integration-marquee" data-direction={index === 0 ? "left" : "right"}>
+        <div className="integration-logo-track" style={{ animationDuration: `${Math.max(40, row.length * 3.2)}s` }}>
+          {[0, 1].map(copy => row.map(entry =>
+            <div key={`${copy}-${entry.id}`} className="integration-logo-tile" data-copy={copy}><IntegrationCatalogLogo id={entry.id} /><span>{entry.name}</span></div>))}
+        </div>
       </div>)}
   </div>;
 }
