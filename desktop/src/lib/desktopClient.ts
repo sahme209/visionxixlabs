@@ -1953,7 +1953,7 @@ export class DesktopClient {
     return this.post("/api/desktop/workspace-members/custom-role", { userId, customRoleId });
   }
 
-  /** Production changes: governed changes, changes seen in cloud audit logs and watch health (Tickets → Production changes). */
+  /** Production changes: governed changes, changes seen in cloud audit logs and watch health (the Changes tab). */
   getProductionChanges(): Promise<ApiResult<ProductionChangesData>> {
     return this.get("/api/desktop/changes");
   }
