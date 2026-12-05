@@ -18,6 +18,7 @@
 
 import type { PricingPlan, PlanTier } from "./planRegistry";
 import { AI_RATE_CARD, deliveredCreditCentsForPrice, providerCostBudgetCentsForPrice } from "./aiRateCard";
+import { MANAGED_SERVER, MANAGED_SERVER_SIZES } from "@/lib/hosting/managedServers";
 import { AUDITOR_ROOM } from "./paidAddOns";
 
 /** "services": a one-time paid add-on such as the Auditor Room. It delivers no AI credit. */
@@ -141,6 +142,23 @@ const AUDITOR_ROOM_ADDON: AddOnPackageDef = {
   allowedTiers: ["starter", "growth", "business"],
 };
 
+/**
+ * V19-run hosting servers: one purchase buys 30 days of one server. Like the Auditor Room these
+ * are "services" rows that deliver no credit, paid once by card, never renewed automatically.
+ */
+const MANAGED_SERVER_ADDONS: AddOnPackageDef[] = MANAGED_SERVER_SIZES.map((s) => ({
+  sku: s.sku,
+  displayName: `V19 server, ${s.label}`,
+  category: "services",
+  tagline: `${s.vcpus} vCPU, ${s.memoryGb} GB memory, ${s.diskGb} GB disk, run by V19 for ${MANAGED_SERVER.periodDays} days. No automatic renewal.`,
+  priceCents: s.priceCents,
+  deliveredAICreditsCents: 0,
+  deliveredSeats: 0,
+  deliveredConnectors: 0,
+  validFor: "permanent",
+  allowedTiers: ["starter", "growth", "business"],
+}));
+
 export const ADD_ON_CATALOG: ReadonlyArray<AddOnPackageDef> = [
   AI_CREDITS_SMALL,
   AI_CREDITS_MEDIUM,
@@ -159,6 +177,7 @@ export const ADD_ON_CATALOG: ReadonlyArray<AddOnPackageDef> = [
   SEAT_ADDON,
   CONNECTOR_ADDON,
   AUDITOR_ROOM_ADDON,
+  ...MANAGED_SERVER_ADDONS,
 ];
 
 export function findAddOn(sku: string): AddOnPackageDef | null {
