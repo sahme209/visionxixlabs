@@ -10,10 +10,17 @@ on:
     branches: ["main"]
   pull_request:
 
-# Cancel obsolete PR validation only; retain every main validation run.
+# Speed (measured Dec 2-5, 2026: on Dec 5 main runs waited a median 48 min for a runner and ran 10):
+# - A newer push to a PR cancels that PR's older run.
+# - main validates one commit at a time. A newer merge replaces the main run that is still WAITING
+#   (GitHub cancels a pending run when a newer one joins the group); the run already in progress
+#   always finishes. Release the newest main commit; to release an older one, re-run its Test run.
+# - Release lane: while the repository variable V19_CI_RELEASE_LANE is "on", pull request runs skip
+#   the heavy jobs and the required check fails with a clear message, so main and the release get
+#   every runner. Turn it off and re-run all jobs on the PR afterwards.
 # Required jobs, commands, timeouts and trigger filters stay unchanged.
 concurrency:
-  group: test-${{ github.event.pull_request.number || github.run_id }}
+  group: ${{ github.event_name == 'pull_request' && format('test-pr-{0}', github.event.pull_request.number) || (github.ref == 'refs/heads/main' && 'test-main' || format('test-{0}', github.run_id)) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -24,6 +31,7 @@ jobs:
   # after another. Same commands and coverage; only wall-clock time changes.
   typecheck:
     name: Type check
+    if: github.event_name != 'pull_request' || vars.V19_CI_RELEASE_LANE != 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -54,6 +62,7 @@ jobs:
 
   vitest:
     name: Vitest (${{ matrix.shard }}/3)
+    if: github.event_name != 'pull_request' || vars.V19_CI_RELEASE_LANE != 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -83,6 +92,7 @@ jobs:
 
   build:
     name: Build and offline checks
+    if: github.event_name != 'pull_request' || vars.V19_CI_RELEASE_LANE != 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -151,7 +161,13 @@ jobs:
     needs: [typecheck, vitest, build]
     steps:
       - name: All checks passed
+        env:
+          RELEASE_LANE: ${{ github.event_name == 'pull_request' && vars.V19_CI_RELEASE_LANE == 'on' }}
         run: |
+          if [ "$RELEASE_LANE" = true ]; then
+            echo "::error::CI is paused for pull requests while a release uses the runners (V19_CI_RELEASE_LANE=on). After the release, use Re-run all jobs here or push again."
+            exit 1
+          fi
           test "${{ needs.typecheck.result }}" = success
           test "${{ needs.vitest.result }}" = success
           test "${{ needs.build.result }}" = success

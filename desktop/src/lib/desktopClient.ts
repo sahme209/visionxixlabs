@@ -1391,6 +1391,16 @@ export class DesktopClient {
     return this.post(`/api/desktop/pipeline-runs/${runId}/actions`, input);
   }
 
+  /** Measured CI speed for one repository over the last 7 days (GitHub's own timestamps). */
+  pipelineSpeed(repository?: string | null): Promise<ApiResult<PipelineSpeedData>> {
+    return this.get(`/api/desktop/pipeline-speed${repository ? `?repository=${encodeURIComponent(repository)}` : ""}`);
+  }
+
+  /** Cancels runs a newer run of the same workflow and branch already replaced. Owners and admins; audited per run. */
+  cancelSupersededRuns(repository: string): Promise<ApiResult<{ cancelled: number; skipped: number }>> {
+    return this.post("/api/desktop/pipeline-speed/cancel-superseded", { repository });
+  }
+
   decidePipelineGate(runId: number, input: { repository: string; decision: "approve" | "reject"; note: string; gate: { kind: "v19_approval"; requestId: string } | { kind: "github_environment"; environment: string } }): Promise<ApiResult<{ state: "approved" | "rejected" | "first_approval_recorded" }>> {
     return this.post(`/api/desktop/pipeline-runs/${runId}/decision`, input);
   }
@@ -2915,6 +2925,24 @@ export interface ServiceDeploymentTarget { id: string; repositoryFullName: strin
 export type SbomChange =
   | { status: "ready"; runningDigest: string; added: number; removed: number; changed: number; unchanged: number; detail: { added: Array<{ name: string; version: string; ecosystem: string | null }>; removed: Array<{ name: string; version: string; ecosystem: string | null }>; changed: Array<{ name: string; ecosystem: string | null; from: string; to: string }> } }
   | { status: "first_release" | "not_reported" | "unavailable" };
+
+/** Mirrors lib/pipelineRuns/pipelineSpeed.ts and pipelineSpeedReader.ts (server). Minutes, one decimal. */
+export interface PipelineSpeedStat { median: number; p90: number; count: number }
+export interface PipelineSpeedReport {
+  repository: string;
+  generatedAt: string;
+  truncated: boolean;
+  approvalWait: PipelineSpeedStat | null;
+  cancelledByV19: number;
+  summary: {
+    windowDays: number; runsSeen: number; runsMeasured: number;
+    toResult: PipelineSpeedStat | null; waitingToStart: PipelineSpeedStat | null; running: PipelineSpeedStat | null; waitingShare: number | null;
+    superseded: { runs: number; runnerMinutes: number }; repeatBuilds: { runs: number; runnerMinutes: number }; recoverableRunnerMinutesPerDay: number;
+    workflows: Array<{ workflowName: string; runs: number; toResultMedian: number; waitingMedian: number; runningMedian: number }>;
+    cancelCandidates: Array<{ runId: number; runNumber: number | null; workflowName: string; branch: string | null; status: string; replacedByRunId: number; url: string | null }>;
+  };
+}
+export interface PipelineSpeedData { repositories: string[]; repository: string | null; report: PipelineSpeedReport | null }
 
 /** Mirrors lib/pipelineRuns/runGraph.ts (server). Rendered as-is; the server lays out the map. */
 export type PipelineNodeStatus = "pending" | "queued" | "running" | "waiting" | "success" | "failed" | "cancelled" | "skipped";

@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import { listRecentRuns, listWorkspaceGithubRepositories, readJobLog, readRunGraph, type RunReadError } from "./githubRunReader";
 import { decidePipelineGate } from "./gateDecision";
 import { controlRun, rerunJob } from "./runControl";
+import { cancelSupersededRuns, readPipelineSpeed } from "./pipelineSpeedReader";
 
 const noStore = { "Cache-Control": "private, no-store" };
 
@@ -103,4 +104,26 @@ export async function handleRunAction(input: { organizationId: string; userId: s
   });
   if (!result.ok) return fail(result.error, result.status);
   return NextResponse.json({ ok: true, data: { action: result.action } }, { headers: noStore });
+}
+
+/** GET pipeline speed for one of the workspace's GitHub repositories (defaults to the newest). */
+export async function handlePipelineSpeed(organizationId: string, requestedRepository: string | null) {
+  const repositories = await listWorkspaceGithubRepositories(organizationId);
+  if (!repositories.length) return NextResponse.json({ ok: true, data: { repositories: [], repository: null, report: null } }, { headers: noStore });
+  const repository = requestedRepository
+    ? repositories.find((r) => r.fullName.toLowerCase() === requestedRepository.toLowerCase())?.fullName ?? null
+    : repositories[0].fullName;
+  if (!repository) return fail("repository_not_in_workspace", 404);
+  const result = await readPipelineSpeed(organizationId, repository);
+  if (!result.ok) return fail(result.error, READ_STATUS[result.error], { repositories: repositories.map((r) => r.fullName), repository });
+  return NextResponse.json({ ok: true, data: { repositories: repositories.map((r) => r.fullName), repository, report: result.report } }, { headers: noStore });
+}
+
+/** POST cancel the runs a newer run of the same workflow and branch already replaced. */
+export async function handleCancelSuperseded(input: { organizationId: string; userId: string; body: unknown }) {
+  const body = input.body && typeof input.body === "object" ? input.body as Record<string, unknown> : {};
+  const repository = typeof body.repository === "string" ? body.repository : "";
+  const result = await cancelSupersededRuns({ organizationId: input.organizationId, userId: input.userId, repository });
+  if (!result.ok) return fail(result.error, READ_STATUS[result.error]);
+  return NextResponse.json({ ok: true, data: { cancelled: result.cancelled, skipped: result.skipped } }, { headers: noStore });
 }
