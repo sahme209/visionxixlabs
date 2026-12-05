@@ -26,13 +26,13 @@ export function BotAiDataFlow() {
   return (
     <figure aria-label="V19 prompt and response flow" className="mt-7 overflow-hidden rounded-2xl border border-white/12 bg-white/2">
       <figcaption className="border-b border-white/10 px-5 py-5 sm:px-6">
-        <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-orange-300/90">One specific path · V19 AI response</p>
+        <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-zinc-300/90">One specific path · V19 AI response</p>
         <h3 className="mt-2 text-xl font-medium tracking-tight text-zinc-100">Know what crosses each boundary.</h3>
         <p className="mt-2 max-w-3xl text-xs leading-6 text-zinc-400">Illustration of how a V19 request moves, not a recording. What you see depends on your installed version and whether workspace AI is on.</p>
       </figcaption>
       <ol aria-label="V19 AI response stages" className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-4">
         {STAGES.map((stage, index) => (
-          <li key={stage.title} className={`min-w-0 rounded-xl border p-4 ${index === 2 ? 'border-orange-300/20 bg-orange-300/2.5' : 'border-white/8 bg-black/10'}`}>
+          <li key={stage.title} className={`min-w-0 rounded-xl border p-4 ${index === 2 ? 'border-white/12 bg-white/2' : 'border-white/8 bg-black/10'}`}>
             <div className="flex items-start justify-between gap-3">
               <span aria-hidden="true" className="font-mono text-[11px] tabular-nums text-zinc-400">{String(index + 1).padStart(2, '0')}</span>
               <p className="max-w-[180px] text-right text-[10px] leading-4 text-zinc-400">{stage.boundary}</p>
@@ -47,7 +47,7 @@ export function BotAiDataFlow() {
         <p className="mt-2 max-w-4xl text-xs leading-6 text-zinc-400">Slack and Teams actions linked to a task follow their own plan: a different person approves, then the requester runs it. Opening App actions does not run anything, and this AI answer never calls app tools.</p>
       </div>
       <details className="border-t border-white/10 px-5 py-4 text-xs text-zinc-400 sm:px-6">
-        <summary className="cursor-pointer py-1 text-zinc-300 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-300">What the prompt includes — and what this figure leaves out</summary>
+        <summary className="cursor-pointer py-1 text-zinc-300 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/40">What the prompt includes — and what this figure leaves out</summary>
         <div className="mt-3 max-w-4xl space-y-3 leading-6">
           <p>The prompt supplies fixed instructions and a response-format schema alongside JSON task data. Selected recorded evidence adds its observed time, release ID/version, repository, pull request number and recorded pull request fields. It is evidence-only data and may no longer reflect the provider.</p>
           <p>This is not a complete egress inventory: request, metering and receipt metadata have their own transport and storage paths. It says nothing about how long the AI provider keeps data or whether it trains on it, it doesn&apos;t remove secrets for you, and it isn&apos;t an offline setup. Review the actual context, provider and applicable policy before Send; never include credentials.</p>

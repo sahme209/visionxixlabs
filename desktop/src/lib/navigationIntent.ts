@@ -5,7 +5,7 @@
  */
 export type NavigationIntent =
   | { view: "tickets"; filter: "assigned_to_me" }
-  | { view: "deployment-requests"; filter: "approvals_waiting" | "failed_runs" | "runs" | "releases" | "scheduled" }
+  | { view: "deployment-requests"; filter: "approvals_waiting" | "failed_runs" | "runs" | "releases" | "scheduled" | "deploy" }
   | { view: "deployment-requests"; filter: "run"; runId: string }
   | { view: "repository-workspace"; filter: "review_requested" };
 

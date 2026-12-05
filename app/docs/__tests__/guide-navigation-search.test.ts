@@ -20,7 +20,7 @@ it("filters existing guide titles with trimmed case-insensitive text and retains
   expect(within(nav).getAllByRole("link").map(link=>link.getAttribute("href"))).toEqual(["/docs/quickstart-checklist", "/docs/security-model", "/docs/permissions-model", "/docs/api-keys", "/docs/workspaces"]);
   const link = within(nav).getByRole("link", { name: "Permissions model", current: "page" });
   expect(link.getAttribute("href")).toBe("/docs/permissions-model");
-  expect(link.className).toContain("bg-orange-500/10");
+  expect(link.className).toContain("bg-white/8");
   expect(screen.getByText("Trust & security")).toBeDefined();
   expect(screen.queryByText("Configure delivery")).toBeNull();
   expect(screen.getByRole("status").textContent).toBe("5 guides shown");

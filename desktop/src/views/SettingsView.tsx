@@ -183,6 +183,9 @@ export const SETTINGS_GROUP_STORAGE_KEY = "v19.settings.group";
 export const SETTINGS_SECTION_STORAGE_KEY = "v19.settings.section";
 function groupOf(section: Section): SettingsGroup { return sections.find(item => item.id === section)?.group ?? "account"; }
 function firstSectionOf(group: SettingsGroup): Section { return sections.find(item => item.group === group)?.id ?? "general"; }
+/** Every Settings section with its group and search words, for ⌘K. */
+export const SETTINGS_SEARCH: ReadonlyArray<{ section: SettingsSection; label: string; group: string; keywords: string }> =
+  sections.map(entry => ({ section: entry.id, label: entry.label, group: settingsGroups.find(group => group.id === entry.group)?.label ?? "", keywords: sectionKeywords[entry.id] }));
 function sectionMatches(section: (typeof sections)[number], query: string) { return `${section.label} ${sectionKeywords[section.id]}`.toLowerCase().includes(query); }
 /** Restores the remembered sub-section when it belongs to the remembered group, otherwise opens that group's first section. */
 function rememberedSection(group: SettingsGroup): Section {
