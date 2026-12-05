@@ -60,7 +60,7 @@ export default async function AgentGatewayPage() {
         {firewall === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Workspace keys and environments could not be read, so no findings are shown.</p>
           : firewall.length === 0 ? <p className="mt-3 text-sm text-zinc-400">Nothing in this workspace&apos;s keys or production environments weakens these rules.</p>
           : <ul aria-label="Firewall findings" className="mt-3 space-y-2 text-sm">{firewall.map((f) => (
-            <li key={f.id} className={`rounded-lg border p-3 ${f.severity === "warning" ? "border-amber-400/30 bg-amber-400/5" : "border-white/10"}`}>
+            <li key={f.id} className={`rounded-lg border p-3 ${f.severity === "warning" ? "border-white/10 bg-white/4" : "border-white/10"}`}>
               <p className={f.severity === "warning" ? "text-amber-200" : "text-zinc-200"}>{f.title}: <span className="break-all font-mono text-xs">{f.subjects.join(", ")}</span></p>
               <p className="mt-1 text-xs text-zinc-400">{f.fix}</p>
             </li>))}</ul>}
@@ -83,7 +83,7 @@ export default async function AgentGatewayPage() {
               <p className="break-words text-sm text-zinc-100 [overflow-wrap:anywhere]"><span className="font-mono text-zinc-400">{r.agentName}</span> · {ACTION_KIND_LABEL[r.actionKind as ActionKind] ?? r.actionKind} · {ENVIRONMENT_LABEL[r.environment as GatewayEnvironment] ?? r.environment} · <span className="text-zinc-300">{r.target}</span></p>
               <span className="inline-flex items-center gap-2 text-xs"><StatusDot tone={GATEWAY_TONE[r.status] ?? "idle"} label={r.status} /><span className="text-zinc-400">· {r.riskLevel} risk</span></span>
             </div>
-            {r.triage && <p className="mt-2 text-xs"><span className={`rounded-full border px-2 py-0.5 ${r.triage.lane === "two_person" ? "border-amber-300/40 text-amber-200" : r.triage.lane === "careful" ? "border-white/20 text-zinc-200" : "border-white/10 text-zinc-400"}`}>{LANE_LABEL[r.triage.lane]}</span> <span className="text-zinc-400">{r.triage.reason}</span>{r.awaitingSecondApprover && <span className="text-amber-200"> One admin has approved; a different admin must approve too.</span>}</p>}
+            {r.triage && <p className="mt-2 text-xs"><span className={`rounded-full border px-2 py-0.5 ${r.triage.lane === "two_person" ? "border-white/10 text-amber-200" : r.triage.lane === "careful" ? "border-white/20 text-zinc-200" : "border-white/10 text-zinc-400"}`}>{LANE_LABEL[r.triage.lane]}</span> <span className="text-zinc-400">{r.triage.reason}</span>{r.awaitingSecondApprover && <span className="text-amber-200"> One admin has approved; a different admin must approve too.</span>}</p>}
             <p className="mt-2 text-sm leading-6 text-zinc-400">{r.summary}</p>
             <p className="mt-1 text-xs text-zinc-500">{r.passport ? <>Passport: {passportLine(r.passport, nameOf)}{r.decidedByUserId ? ` · decided by ${nameOf(r.decidedByUserId) ?? "a workspace admin"}` : ""}</> : "No change passport recorded (requested before passports)."}</p>
             {r.status === "pending" && r.policyDecision === "require_approval" && <AgentGatewayDecision organizationId={organizationId} requestId={r.id} />}

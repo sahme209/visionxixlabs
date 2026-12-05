@@ -52,7 +52,7 @@ export function HostingOverview() {
 
   return (
     <div className="hosting mt-6 space-y-8">
-      {message && <p role="status" className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-100">{message}</p>}
+      {message && <p role="status" className="rounded-lg border border-white/10 bg-white/4 p-3 text-sm text-amber-100">{message}</p>}
 
       <div className="flex flex-wrap items-center gap-2">
         {data.canEdit && <Link href="/control/hosting/new" className="hosting-btn hosting-btn-primary">New app</Link>}
