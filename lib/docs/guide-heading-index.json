@@ -1,7 +1,7 @@
 {
   "format": "axiom.public-guide-headings/1",
   "scope": "Literal summaries and headings only; no body, private knowledge or answers",
-  "navigationSha256": "064dd675a4315e4762c2c39c4192c82eec53d93e78d28b2e5ae1112a83943b38",
+  "navigationSha256": "d46a390f5cb114c793fa6afcc93a0bb31848a76fcd9a2de8cbc53a94a43951c9",
   "guides": [
     {
       "href": "/docs",
@@ -12,6 +12,20 @@
         "Set up, follow a task, check a control or investigate an outcome. Pick the guide for the work in front of you.",
         "Version and scope",
         "When an outcome is unknown"
+      ]
+    },
+    {
+      "href": "/docs/whats-new",
+      "source": "app/docs/whats-new/page.tsx",
+      "sourceSha256": "70e273724c4c5a6b5f0ab0d3894f1170c584c8da0efe62cc5e9a13b913c48db8",
+      "fields": [
+        "What's new, explained.",
+        "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
+        "About the pictures",
+        "Daily work in the desktop app",
+        "Access, audit and evidence",
+        "Trust Center and status page",
+        "Delivery, APIs and AI"
       ]
     },
     {
@@ -177,7 +191,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "78f211f3429e09b16efb71f109499ab860f276c2eca92304827dffaa8bc0a3b9",
+      "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -236,7 +250,7 @@
     {
       "href": "/docs/desktop-install",
       "source": "app/docs/desktop-install/page.tsx",
-      "sourceSha256": "15d417568c42d34ee3e12efab3c959afb86b7d608eb61d4ea58469b986d7ea24",
+      "sourceSha256": "fb153026646327488696e599983e0972fbd0700a51eb16f5cf526a0edfa1126d",
       "fields": [
         "Install the desktop app.",
         "The website explains and distributes V19 Agent. Deployment intake, approvals, guided operations, validation, and evidence workflows live in the installed application.",
@@ -311,7 +325,7 @@
     {
       "href": "/docs/permissions-model",
       "source": "app/docs/permissions-model/page.tsx",
-      "sourceSha256": "7701148a0a499a548c95c97bb5ad790800ead266ee7ad11d3194db4d6d47fa82",
+      "sourceSha256": "0177ec31800361472bb55abe1ae09c4786635c4b237c28a552fd7adeb0ce3515",
       "fields": [
         "Each capability has its own authority boundary.",
         "Signing in, reading a repository, proposing a write, approving it, and deploying are separate permissions. V19 does not treat one successful connection as authority for everything else.",
@@ -342,6 +356,21 @@
         "3. GitHub sign-in",
         "4. Verify it works",
         "Troubleshooting"
+      ]
+    },
+    {
+      "href": "/docs/trust-center",
+      "source": "app/docs/trust-center/page.tsx",
+      "sourceSha256": "0911b3de55ac6a6438a460a3bced446e7f8fc0c674753921fd9afeeb7971c94e",
+      "fields": [
+        "Review V19 as a vendor.",
+        "The Trust Center publishes V19's controls, questionnaire answers, policies, subprocessors and security updates. These tools help a security or procurement reviewer get through a first review or a yearly re-review without waiting on anyone.",
+        "Self-assessed, not audited",
+        "See what changed since your last review",
+        "Answer your questionnaire from what V19 publishes",
+        "Download the whole review in one file",
+        "Import the trust profile into your vendor-risk tool",
+        "Try to tamper with the audit trail"
       ]
     },
     {
@@ -518,7 +547,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "77a819938bebd37e39b2d2c94fdc68d7e479d26ca5deb1a320d98dd12c9ac573",
+      "sourceSha256": "020e05b6db9cdd46a03d40b7226fe05ceb2c2a14c702812cfb5373d28d547057",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",
@@ -586,7 +615,7 @@
     {
       "href": "/docs/settings",
       "source": "app/docs/settings/page.tsx",
-      "sourceSha256": "980ebd935fa8e2961b4e6e86c6f4088990385bb6fc1f9f22f5828d3a609e8d72",
+      "sourceSha256": "f18d0bafa9851652d70a5fc00b73f26534bd75a4230d6b9386cc9b1860072e3c",
       "fields": [
         "Keep your profile and devices under control.",
         "Control → Settings & sessions contains Profile, Security and Sessions. Browser sign-in, workspace membership and paired desktop access are distinct.",
@@ -617,7 +646,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "bf0b1d48c79b870248119e4efb48ee58334f28dda942e7576e1c3ec575a89bc0",
+      "sourceSha256": "04ee68391729d6592e85b6c1c7cec38d1bf329057eabbbfce00f13eecd0e7873",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -638,6 +667,20 @@
         "Retention and legal holds",
         "What retention removes",
         "Deliver evidence packs on a schedule"
+      ]
+    },
+    {
+      "href": "/docs/status-notifications",
+      "source": "app/docs/status-notifications/page.tsx",
+      "sourceSha256": "9488bd25cf9a627971671b51e088002cfb96a4156454b19871abbbff835eb3dc",
+      "fields": [
+        "Hear about V19's own status.",
+        "The status page at /status shows V19's components, the last 90 days and past incidents. Incidents open, update and resolve on their own from an hourly check, and maintenance windows start and finish on schedule. You can follow both by email, webhook, feed or badge.",
+        "Get incident and maintenance emails",
+        "Choose which components you hear about",
+        "Send status events to your pager or chat",
+        "Follow with a feed, JSON or a badge",
+        "No uptime promise"
       ]
     },
     {

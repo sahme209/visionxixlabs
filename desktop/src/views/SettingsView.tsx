@@ -61,6 +61,7 @@ import {
 import { normalizeTags, splitTagText } from "../../../lib/releaseops/environmentTags";
 import { formatInRuleZone, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
 import { ApiKeysSection, DeploymentChecksSection, TenantsSection } from "../components/WorkspaceAdminSections";
+import { inviteExpiryLabel, inviteSentLabel } from "../../../lib/members/pendingInvites";
 import { desktopClient, type ServiceDeploymentTarget, type HostingTargetView, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember, type WorkspaceCustomRole, type PendingWorkspaceInvite } from "../lib/desktopClient";
 import { StatusIconChip } from "../components/StatusBadge";
 import { desktopUpdateState } from "../../../lib/desktop/desktopVersionCompare";
@@ -922,18 +923,18 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
     <div className="grid gap-4 sm:grid-cols-2">
       {snapshot ? <>
         <SummaryCard label="Workspace plan" value={snapshot.plan.available?planSummary(snapshot.plan).value:"Unavailable"} detail={snapshot.plan.available?planSummary(snapshot.plan).detail:"Current subscription state could not be verified"}/>
-        <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message}/>
+        <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message||(access.allowed?"Confirmed when this computer signed in":"")}/>
       </> : legacy ? <>
         <SummaryCard label="Access model" value={accessModel} detail={access.title} />
         <SummaryCard label="Access state" value={isNoPlan ? "No plan" : isNoChargeAccess ? "Active" : access.billingStatus.replaceAll("_", " ")} detail={isNoPlan ? "Being signed in doesn't mean you have a trial or paid plan" : isNoChargeAccess ? "Provisioned for this workspace; no billing setup is required" : access.currentPeriodEndsAt ? `Period ends ${new Date(access.currentPeriodEndsAt).toLocaleDateString()}` : "Managed by your workspace agreement"} />
       </> : <>
-        <SummaryCard label="Workspace plan" value={usageError?"Unavailable":"Verifying…"} detail="A current subscription is shown only after the billing service responds"/>
-        <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message}/>
+        <SummaryCard label="Workspace plan" value={usageError?"Couldn't check":"Checking…"} detail={usageError?"The billing service didn't answer, so no plan is assumed":"Shown once the billing service answers"}/>
+        <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message||(access.allowed?"Confirmed when this computer signed in":"")}/>
       </>}
     </div>
     <div className="mt-5 rounded-xl border border-white/[0.07] bg-white/2.5 p-5">
       {snapshot ? <>
-        <p className="text-sm text-zinc-200">{snapshot.plan.available?`${snapshot.plan.label} workspace plan`:"Billing verification unavailable"}</p>
+        <p className="text-sm text-zinc-200">{snapshot.plan.available?`${snapshot.plan.label} workspace plan`:"Couldn't check plan and usage"}</p>
         <p className="mt-1 text-xs leading-5 text-zinc-500">Billing records and verified credits are shared with the cockpit. A balance is not permission to run an Agent or bypass approvals.</p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <button data-help-id="settings.workspace.billing-cockpit-current" type="button" onClick={()=>void open(`${cockpitOrigin()}/control/usage-billing`).catch(()=>setError("The billing cockpit could not be opened."))} className="text-xs text-zinc-200 underline">View billing in cockpit</button>
@@ -941,8 +942,11 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
         </div>
         {error&&<p role="alert" className="mt-3 text-xs text-red-300">{error}</p>}
       </> : !legacy ? <div>
-        <p className="text-sm text-zinc-200">{usageError?"Billing verification unavailable":"Verifying current plan and usage…"}</p>
-        <button data-help-id="settings.workspace.billing-cockpit-legacy" type="button" onClick={()=>void open(`${cockpitOrigin()}/control/usage-billing`).catch(()=>setError("The billing cockpit could not be opened."))} className="mt-3 text-xs text-zinc-200 underline">View billing in cockpit</button>
+        <p className="text-sm text-zinc-200">{usageError?"Couldn't check plan and usage":"Checking current plan and usage…"}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          {usageError&&<button data-help-id="settings.workspace.usage-retry" type="button" disabled={refreshing ?? loading} onClick={refresh} className="btn-secondary">{(refreshing ?? loading)?"Checking…":"Try again"}</button>}
+          <button data-help-id="settings.workspace.billing-cockpit-legacy" type="button" onClick={()=>void open(`${cockpitOrigin()}/control/usage-billing`).catch(()=>setError("The billing cockpit could not be opened."))} className="text-xs text-zinc-200 underline">View billing in cockpit</button>
+        </div>
         {error&&<p role="alert" className="mt-3 text-xs text-red-300">{error}</p>}
       </div> : isNoPlan ? (
         <div>
@@ -1141,20 +1145,26 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
   async function cancelInvite(email: string) {
     setPendingCancel(null); setMemberNote(null);
     if (!canManage || savingUserId) return;
+    setInviteAction("cancel");
     setSaving({ scope, userId: `invite:${email}` });
     try {
       const result = await desktopClient.cancelWorkspaceInvite(email);
       if (activeScope.current !== scope) return;
       setSaving(null);
       if (!result.ok) { setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "The invitation could not be cancelled. Try again shortly.") })); return; }
-      setMemberNote(`Cancelled the invitation for ${email}. Its link no longer works.`);
+      setResentLink((prev) => prev?.email === email ? null : prev);
+      setMemberNote(`Cancelled the invitation for ${email}. Every link sent to that address stops working.`);
       load();
     } catch { if (activeScope.current === scope) setSaving(null); }
   }
-  const [resentLink, setResentLink] = useState<{ email: string; url: string } | null>(null);
+  const [resentLinkState, setResentLink] = useState<{ scope: typeof scope; email: string; url: string } | null>(null);
+  const resentLink = resentLinkState?.scope === scope ? resentLinkState : null;
+  const [inviteAction, setInviteAction] = useState<"resend" | "cancel">("resend");
+  const busyInvite = savingUserId?.startsWith("invite:") ? savingUserId.slice("invite:".length) : null;
   async function resendInvite(email: string) {
     setPendingCancel(null); setMemberNote(null); setResentLink(null);
     if (!canManage || savingUserId) return;
+    setInviteAction("resend");
     setSaving({ scope, userId: `invite:${email}` });
     try {
       const result = await desktopClient.resendWorkspaceInvite(email);
@@ -1162,8 +1172,8 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       setSaving(null);
       if (!result.ok) { setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "The invitation could not be resent. Try again shortly.") })); return; }
       const expires = new Date(result.data.expiresAt).toLocaleDateString();
-      if (result.data.emailed) setMemberNote(`Sent ${email} a fresh invitation link. It expires ${expires}.`);
-      else if (result.data.inviteUrl) { setResentLink({ email, url: result.data.inviteUrl }); setMemberNote(`Made a fresh link for ${email}, but email isn't set up for this workspace. Copy the link and send it to them. It expires ${expires}.`); }
+      if (result.data.emailed) setMemberNote(`Sent ${email} a fresh invitation link. It expires ${expires}. Earlier links keep working until they expire; cancel to stop all of them.`);
+      else if (result.data.inviteUrl) { setResentLink({ scope, email, url: result.data.inviteUrl }); setMemberNote(`Made a fresh link for ${email}, but email isn't set up for this workspace. Copy the link and send it to them. It expires ${expires}.`); }
       load();
     } catch { if (activeScope.current === scope) setSaving(null); }
   }
@@ -1264,12 +1274,14 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
     {canManage && <Group label="Pending invitations">
       {pendingInvites === null && <ActionRow title="Invitations couldn't be read" detail="Refresh members to try again." action={null} />}
       {pendingInvites !== undefined && pendingInvites !== null && pendingInvites.length === 0 && <ActionRow title="No pending invitations" detail="Invitations appear here until they're accepted, cancelled or expire after 7 days." action={null} />}
-      {(pendingInvites ?? []).map((invite) => <ActionRow key={invite.email} title={invite.email}
-        detail={`Invited as ${invite.role.replaceAll("_", " ")} · sent ${new Date(invite.sentAt).toLocaleDateString()} · expires ${new Date(invite.expiresAt).toLocaleDateString()}`}
-        action={pendingCancel === invite.email
-          ? <div role="group" aria-label={`Confirm cancelling the invitation for ${invite.email}`} className="flex items-center gap-2"><button type="button" disabled={Boolean(savingUserId)} onClick={() => void cancelInvite(invite.email)} className="rounded-md border border-rose-500/40 px-2.5 py-1 text-[11px] text-rose-200">Cancel invitation</button><button type="button" onClick={() => setPendingCancel(null)} className="px-2.5 py-1 text-[11px] text-zinc-400">Keep</button></div>
-          : <div className="flex items-center gap-2"><button data-help-id="settings.workspace.invite-resend" type="button" aria-label={`Resend invitation to ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => void resendInvite(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 disabled:opacity-50">Resend</button><button data-help-id="settings.workspace.invite-cancel" type="button" aria-label={`Cancel invitation for ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => setPendingCancel(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 disabled:opacity-50">Cancel</button></div>} />)}
-      {resentLink && <ActionRow title={`Link for ${resentLink.email}`} detail={resentLink.url} action={<button type="button" onClick={() => void navigator.clipboard.writeText(resentLink.url).then(() => setMemberNote(`Copied the link for ${resentLink.email}.`), () => undefined)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300">Copy link</button>} />}
+      {(pendingInvites ?? []).map((invite) => { const expiry = inviteExpiryLabel(new Date(invite.expiresAt), new Date()); return <ActionRow key={invite.email} title={invite.email}
+        detail={`Invited as ${invite.role.replaceAll("_", " ")} · ${inviteSentLabel(new Date(invite.sentAt), new Date())} · link ${expiry.text}.${expiry.soon ? " Resend to give them another 7 days." : ""}`}
+        action={busyInvite === invite.email
+          ? <span role="status" className="text-[11px] text-zinc-400">{inviteAction === "resend" ? "Resending…" : "Cancelling…"}</span>
+          : pendingCancel === invite.email
+          ? <div role="group" aria-label={`Confirm cancelling the invitation for ${invite.email}`} className="flex items-center gap-2"><span className="text-[11px] text-zinc-400">Every link to this address stops working.</span><button type="button" disabled={Boolean(savingUserId)} onClick={() => void cancelInvite(invite.email)} className="rounded-md border border-rose-500/40 px-2.5 py-1 text-[11px] text-rose-200">Cancel invitation</button><button type="button" onClick={() => setPendingCancel(null)} className="px-2.5 py-1 text-[11px] text-zinc-400">Keep</button></div>
+          : <div className="flex items-center gap-2"><button data-help-id="settings.workspace.invite-resend" type="button" aria-label={`Resend invitation to ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => void resendInvite(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 disabled:opacity-50">Resend</button><button data-help-id="settings.workspace.invite-cancel" type="button" aria-label={`Cancel invitation for ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => setPendingCancel(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 disabled:opacity-50">Cancel</button></div>} />; })}
+      {resentLink && <ActionRow title={`Fresh link for ${resentLink.email}`} detail={resentLink.url} action={<button type="button" onClick={() => void navigator.clipboard.writeText(resentLink.url).then(() => setMemberNote(`Copied the link for ${resentLink.email}.`), () => undefined)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300">Copy link</button>} />}
     </Group>}
     <Group label="Authority model">
       <ActionRow title="Read" detail="Workspace and repository context without changes." action={<span className="text-xs text-zinc-500">All accepted roles</span>} />
@@ -1551,11 +1563,15 @@ function EnvironmentsSection({ identity, onOpenDeployments }: { identity: Verifi
       <RoleLimitsNotice identity={identity} />
       <SectionHeading title="Environments" detail="Choose where a verified commit runs. Development, testing, and production each map to their own cloud target; production additionally requires PR evidence, passing tests, and promotion of the exact commit." />
       <Notice title="A safe path by default" detail="Code moves through branch → pull request → verified development deploy → test → production. Selecting an environment never changes another environment's target." />
-      {loadError && <p role="alert" className="mb-4 text-[12px] text-rose-300">{loadError}</p>}
       <StartDeploymentsHint onOpenDeployments={onOpenDeployments} />
       <div className="mb-4" />
       <Group label="Workspace environments">
         {environments === null && loadError === null && <ActionRow title="Loading…" detail="Checking your workspace's configured environments." action={null} />}
+        {loadError !== null && <div role="alert"><ActionRow
+          title={environments === null ? "Couldn't load environments" : "Couldn't refresh environments"}
+          detail={environments === null ? `${loadError} Nothing is assumed about them.` : `${loadError} Showing the list as last loaded.`}
+          action={<button data-help-id="settings.workspace.environments-retry" type="button" onClick={load} className="btn-secondary">Try again</button>}
+        /></div>}
         {environments !== null && environments.length === 0 && (
           <ActionRow
             title="No environments yet"

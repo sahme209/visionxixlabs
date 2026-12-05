@@ -191,8 +191,8 @@ export default async function GovernancePage() {
       </section>
       <section aria-labelledby="lifecycles-heading" className="border-t border-white/8 py-7">
         <h2 id="lifecycles-heading" className="text-base font-medium">Promotion lifecycles</h2>
-        <p className="mt-1 max-w-2xl text-sm leading-6 text-zinc-400">The order releases move through environments for each repository, derived from enabled branch policies that require promotion from an earlier environment. Environments in the same box have no promotion order between them. Deployment checks enforce these rules; this view only shows them.</p>
-        {lifecycles === null ? <p className="mt-3 text-sm text-amber-300">Branch policies could not be read. Refresh to try again.</p>
+        <p className="mt-1 max-w-2xl text-sm leading-6 text-zinc-400">The order releases move through environments for each repository, derived from enabled branch deploy rules that require promotion from an earlier environment. Environments in the same box have no promotion order between them. Deployment checks enforce these rules; this view only shows them.</p>
+        {lifecycles === null ? <p className="mt-3 text-sm text-amber-300">Branch deploy rules could not be read. Refresh to try again.</p>
           : lifecycles.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No enabled branch deploy rules yet. Add them below (or in the desktop app under Settings → Environments) to define how releases are promoted.</p>
           : <ul className="mt-4 space-y-4">{lifecycles.map((l) => (
             <li key={l.repositoryId} className="rounded-xl border border-white/8 bg-[#111111] p-4">

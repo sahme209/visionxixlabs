@@ -9,10 +9,11 @@
  *   crashed         a copy stopped unexpectedly (a notice; nothing to resolve)
  *   out_of_memory   a copy went over its memory limit (a notice)
  *   deploy_failed   a deploy to the environment failed (a notice)
+ *   canary_rolled_back  V19 rolled a gradual rollout back on its own because the new version was worse (a notice)
  */
 
-export type AlertKind = "down" | "error_rate" | "slow" | "crashed" | "out_of_memory" | "deploy_failed";
-export const ALERT_KINDS: readonly AlertKind[] = ["down", "error_rate", "slow", "crashed", "out_of_memory", "deploy_failed"];
+export type AlertKind = "down" | "error_rate" | "slow" | "crashed" | "out_of_memory" | "deploy_failed" | "canary_rolled_back";
+export const ALERT_KINDS: readonly AlertKind[] = ["down", "error_rate", "slow", "crashed", "out_of_memory", "deploy_failed", "canary_rolled_back"];
 export const CONDITION_KINDS: readonly AlertKind[] = ["down", "error_rate", "slow"];
 export type AlertState = "firing" | "resolved" | "notice";
 export type AlertEnvironments = "all" | "not_dev" | "production";
@@ -176,7 +177,7 @@ export function ruleEnabled(rules: AlertRules, kind: AlertKind): boolean {
   switch (kind) {
     case "down": return rules.down;
     case "crashed": case "out_of_memory": return rules.crashes;
-    case "deploy_failed": return rules.deployFailed;
+    case "deploy_failed": case "canary_rolled_back": return rules.deployFailed;
     case "error_rate": return rules.errorRatePct !== null;
     case "slow": return rules.p95Ms !== null;
   }
@@ -226,7 +227,7 @@ function fmt(n: number): string { return n >= 10 ? n.toFixed(0) : n.toFixed(1).r
 // ---------- messages ----------
 
 export const KIND_TITLE: Record<AlertKind, string> = {
-  down: "is down", error_rate: "has a high error rate", slow: "is responding slowly", crashed: "crashed", out_of_memory: "ran out of memory", deploy_failed: "deploy failed",
+  down: "is down", error_rate: "has a high error rate", slow: "is responding slowly", crashed: "crashed", out_of_memory: "ran out of memory", deploy_failed: "deploy failed", canary_rolled_back: "rollout was rolled back",
 };
 
 export interface RenderedAlert { subject: string; text: string; html: string; slack: { text: string }; webhook: Record<string, unknown> }
@@ -235,7 +236,7 @@ function esc(s: string): string { return s.replace(/[&<>"']/g, (c) => ({ "&": "&
 function slackEsc(s: string): string { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 
 export function renderAlert(input: { id: string; kind: AlertKind; state: AlertState; appName: string; environmentName: string; summary: string; url: string; at: Date; test?: boolean }): RenderedAlert {
-  const what = input.kind === "deploy_failed" ? `${input.environmentName} deploy failed` : `${input.environmentName} ${KIND_TITLE[input.kind]}`;
+  const what = `${input.environmentName} ${KIND_TITLE[input.kind]}`;
   const head = input.state === "resolved" ? `Resolved: ${input.appName} ${input.environmentName} is healthy again` : `${input.appName}: ${what}`;
   const subject = `${input.test ? "[Test] " : ""}${head}`;
   const text = `${subject}\n\n${input.summary}\n\nOpen in V19: ${input.url}\n\nYou get this because alerts are on for ${input.appName} in V19 Hosting. Change them under the app's Settings tab.`;
