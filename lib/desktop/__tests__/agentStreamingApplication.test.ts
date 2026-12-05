@@ -115,7 +115,7 @@ async function compose(mode: "chat" | "code", agentProfile?: string) {
 
 it.each([ ["chat", "http"], ["code", "http"], ["chat", "native"], ["code", "native"] ] as const)("connects the actual %s composer over %s without granting draft authority", async (mode, transport) => {
   const wire = fixture(false, transport); await compose(mode);
-  expect(screen.getByText(/verification pending/)).toBeTruthy();
+  expect(screen.getByRole("group", {name: "Agent response in progress"}).textContent).toMatch(/V19 is (answering|thinking)/);
   expect(screen.getByRole("region", {name: "Agent task progress"}).textContent).toContain("Reading repository file · In progress");
   expect(JSON.parse(String(wire.messages()[0][1]?.body)).streamFeatures).toEqual(["tool_activity_v1"]);
   expect(screen.queryByRole("button", { name: "Record approval" })).toBeNull();

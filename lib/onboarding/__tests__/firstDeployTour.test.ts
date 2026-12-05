@@ -29,7 +29,7 @@ describe("first deploy tour", () => {
 
   it("numbers the steps 1 to 6 and gives a button only where one is needed", () => {
     const { states } = walk();
-    const steps = states.map(tourStep);
+    const steps = states.map((s) => tourStep(s));
     expect(Math.max(...steps.map((s) => s.number))).toBe(TOUR_TOTAL);
     for (const s of steps) expect(s.action === null).toBe(s.running || s.id === "done" || s.id === "off_path");
   });
@@ -82,5 +82,87 @@ describe("sample receipt", () => {
     expect(await verifySampleReceipt(edited, webCryptoSha256)).toBe(false);
     const removed = { ...r, events: r.events.filter((e) => e.kind !== "refused") };
     expect(await verifySampleReceipt(removed, webCryptoSha256)).toBe(false);
+  });
+});
+
+import { SCENARIOS, checkSampleReceipt, elapsedSeconds, formatElapsed, sampleEvidence, tamperedReceipt, type ScenarioId } from "../firstDeployTour";
+
+function walkScenario(scenario: ScenarioId): { states: SandboxState[]; ids: string[] } {
+  let s = seedState();
+  const ids: string[] = [];
+  const states: SandboxState[] = [];
+  for (let i = 0; i < 16; i++) {
+    const step = tourStep(s, scenario);
+    ids.push(step.id);
+    states.push(s);
+    if (step.id === "done" || step.id === "off_path") break;
+    s = step.running ? settle(s) : tourActions(s, (clock += 1000), scenario).reduce(sandboxReducer, s);
+  }
+  return { states, ids };
+}
+
+describe("scenarios", () => {
+  it("bad release: the injected failure is caught in production and the previous version comes back", async () => {
+    const { ids, states } = walkScenario("bad_release");
+    expect(ids).toEqual(["staging", "staging", "request", "arm_failure", "second_person", "deploying", "done"]);
+    const last = states.at(-1)!;
+    expect(last.services.find((x) => x.id === "payments-api")!.deployed.production.version).toBe("v2.3.0");
+    expect(last.audit.some((a) => a.kind === "auto_rollback")).toBe(true);
+    const r = (await buildSampleReceipt(last, webCryptoSha256, "bad_release"))!;
+    expect(r).toMatchObject({ scenario: "bad_release", outcome: "rolled_back", runningVersion: "v2.3.0", approvedBy: "Priya Shah" });
+    expect(await verifySampleReceipt(r, webCryptoSha256)).toBe(true);
+  });
+
+  it("change freeze: production is refused while frozen, then ships once the freeze is lifted", async () => {
+    const { ids, states } = walkScenario("change_freeze");
+    expect(ids).toEqual(["freeze", "staging", "staging", "blocked", "lift_freeze", "request", "second_person", "deploying", "done"]);
+    const last = states.at(-1)!;
+    expect(last.audit.some((a) => a.kind === "refused" && a.code === "production_frozen")).toBe(true);
+    expect(last.audit.some((a) => a.kind === "freeze_on" && a.actor === "priya")).toBe(true);
+    const r = (await buildSampleReceipt(last, webCryptoSha256, "change_freeze"))!;
+    expect(r).toMatchObject({ outcome: "deployed", runningVersion: "v2.4.0", requestedBy: "Alex Rivera", approvedBy: "Priya Shah" });
+  });
+
+  it("numbers each scenario's steps up to its total and offers a button only where one is needed", () => {
+    for (const sc of SCENARIOS) {
+      const steps = walkScenario(sc.id).states.map((s) => tourStep(s, sc.id));
+      expect(steps.at(-1)!.id).toBe("done");
+      expect(Math.max(...steps.map((x) => x.number))).toBe(sc.total);
+      for (const x of steps) { expect(x.total).toBe(sc.total); expect(x.action === null).toBe(x.running || x.id === "done" || x.id === "off_path"); }
+    }
+  });
+
+  it("has no receipt until the scenario's own end, even when another scenario's end was reached", async () => {
+    const approved = walk().states.at(-1)!;
+    expect(await buildSampleReceipt(approved, webCryptoSha256, "bad_release")).toBeNull();
+    expect(tourStep(approved, "bad_release").id).toBe("off_path");
+  });
+});
+
+describe("tamper check and evidence", () => {
+  it("names the exact event a tampered copy breaks at, and the original still verifies", async () => {
+    const r = (await buildSampleReceipt(walk().states.at(-1)!, webCryptoSha256))!;
+    const t = tamperedReceipt(r);
+    expect(t.change).toMatch(/Alex Rivera approved his own release/);
+    expect(await checkSampleReceipt(t.receipt, webCryptoSha256)).toEqual({ ok: false, reason: "edited", seq: t.seq });
+    expect(await checkSampleReceipt(r, webCryptoSha256)).toEqual({ ok: true, events: r.events.length });
+  });
+
+  it("maps each scenario's receipt to the controls it evidences", async () => {
+    const shown = async (sc: ScenarioId) => {
+      const r = (await buildSampleReceipt(walkScenario(sc).states.at(-1)!, webCryptoSha256, sc))!;
+      return Object.fromEntries(sampleEvidence(r).map((e) => [e.id, e.shown]));
+    };
+    expect(await shown("two_person")).toEqual({ separation_of_duties: true, approval: true, staging_first: true, freeze: false, rollback: false, tamper_evident: true });
+    expect(await shown("bad_release")).toMatchObject({ rollback: true, freeze: false, separation_of_duties: true });
+    expect(await shown("change_freeze")).toMatchObject({ freeze: true, rollback: false });
+  });
+
+  it("times a run from its first event", () => {
+    const last = walk().states.at(-1)!;
+    const secs = elapsedSeconds(last, 0, true);
+    expect(secs).toBeGreaterThan(0);
+    expect(elapsedSeconds(seedState(), Date.now(), false)).toBe(0);
+    expect(formatElapsed(83)).toBe("1:23");
   });
 });

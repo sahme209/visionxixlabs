@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { HeroAppDemo } from "@/components/marketing/v19demo/HeroAppDemo";
+import { DemoStage } from "@/components/marketing/v19demo/DemoStage";
+import { ScreenShowcase } from "@/components/marketing/ScreenShowcase";
 import Image from "next/image";
 import Link from "next/link";
 import { Footer } from "@/components/Footer";
@@ -47,7 +50,8 @@ export default function ProductPage() {
               <Link href="/download" className="orbit-primary">Download V19</Link>
               <Link href="/docs/approval-workflow" className="orbit-secondary">Read the workflow guide <span aria-hidden="true">↗</span></Link>
             </>} />
-            <div role="group" aria-labelledby="workflow-overview">
+            <DemoStage caption={<>Try the two-person rule: approve as yourself, then as a second admin. Sample data; nothing is deployed.</>}><HeroAppDemo initialTab="deployments" initialApproval="requested" autoplay={false} /></DemoStage>
+            <div role="group" aria-labelledby="workflow-overview" className="mt-20">
               <h2 id="workflow-overview" className="sr-only">Conceptual release workflow</h2>
               <WorkflowEvidenceMap />
             </div>
@@ -140,6 +144,7 @@ export default function ProductPage() {
 
 
         <section className="mx-auto max-w-[1280px] px-5 py-16 sm:px-8 lg:px-10"><div className="rounded-xl border border-white/10 bg-white/2.5 p-7 sm:p-10"><p className="text-[10px] uppercase tracking-[0.22em] text-zinc-400">Choose your next step</p><div className="mt-5 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between"><div><h2 className="text-3xl font-medium tracking-[-0.045em] text-zinc-100 sm:text-4xl">Try it on your next release.</h2><p className="mt-4 max-w-2xl text-sm leading-6 text-zinc-400">Download the desktop app, connect GitHub and run a governed deployment to a test environment first. The setup guide walks through each step.</p></div><Link href="/docs/getting-started" className="shrink-0 rounded-lg bg-zinc-100 px-5 py-3 text-center text-sm font-semibold text-zinc-950 transition hover:bg-white">Read the setup guide</Link></div><div className="mt-7 flex flex-wrap gap-x-6 gap-y-3 text-sm text-zinc-300"><Link href="/docs/approval-workflow" className="underline underline-offset-4">Read the approval guide</Link><Link href="/integrations" className="underline underline-offset-4">Explore integrations</Link><Link href="/demo" className="underline underline-offset-4">Explore the scripted demo</Link></div></div></section>
+        <ScreenShowcase />
         <OperateScreens />
       </main>
       <Footer showCta={false} />

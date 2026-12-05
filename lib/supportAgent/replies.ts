@@ -39,7 +39,9 @@ export type SupportOutcome =
   | { kind: "data_export_recent" }
   | { kind: "data_export_neutral" }
   | { kind: "escalated"; reason: EscalationReason }
-  | { kind: "thanks" };
+  | { kind: "thanks" }
+  | { kind: "incident_resolved"; problems: string[] }
+  | { kind: "rating_thanks" };
 
 export interface ComposedReply { subject: string; body: string; requiredFacts: string[] }
 
@@ -134,6 +136,12 @@ export function composeReply(o: SupportOutcome): ComposedReply {
       return r(`Your message: ${ESCALATION_LABEL[o.reason].toLowerCase()}`, escalationText(o.reason), []);
     case "thanks":
       return r("You're welcome", "Glad I could help. If anything else comes up, just reply here.", []);
+    case "incident_resolved": {
+      const what = o.problems.length ? ` (${o.problems.slice(0, 3).join("; ")})` : "";
+      return r("Update: the problem you asked about is fixed", `A quick follow-up on your question about V19 being down. The problem I told you about${what} has cleared, and every part of V19 now shows as working on ${link("/status")}. If anything still looks wrong on your side, reply here and tell me what you see.`, [link("/status")]);
+    }
+    case "rating_thanks":
+      return r("Thanks for letting us know", "Thanks for confirming that solved it. If anything else comes up, just reply to this email or write to support@visionxixlabs.com.", []);
   }
 }
 
@@ -164,6 +172,7 @@ function escalationText(reason: EscalationReason): string {
     case "human_requested_twice": return "Of course. I've passed this conversation, with everything you've told me, to a person on our team. They'll reply to you by email.";
     case "unresolved_after_followups": return "I haven't been able to sort this out myself, so I've passed the whole conversation to a person on our team. They'll reply to you by email.";
     case "support_failed": return "Sorry for the wait. I wasn't able to finish answering your message, so I've passed it, with everything you wrote, to a person on our team. They'll reply to you by email.";
+    case "customer_unsatisfied": return "I'm sorry my answers haven't solved this. I've passed the whole conversation, including what you told me was still wrong, to a person on our team. They'll reply to you by email.";
   }
 }
 

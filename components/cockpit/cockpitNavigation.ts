@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows, Ticket, Server, Code2 } from "lucide-react";
+import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows, Ticket, Server, Code2, KeyRound } from "lucide-react";
 
 /**
  * Single source of truth for the V19 cockpit navigation. The sidebar, the
@@ -12,7 +12,7 @@ export type CockpitNavGroup = { label: string; items: CockpitNavItem[] };
 
 export const COCKPIT_NAV_GROUPS: CockpitNavGroup[] = [
   { label: "Workspace", items: [
-    { href: "/control", label: "Overview", icon: Home, goKey: "o", keywords: "home dashboard first deploy" },
+    { href: "/control", label: "Overview", icon: Home, goKey: "o", keywords: "home dashboard first deploy setup guide onboarding" },
     { href: "/control/governance", label: "Governance", icon: ShieldCheck, goKey: "g", keywords: "approvals policy environments freeze" },
     { href: "/control/runs", label: "Runs", icon: Activity, goKey: "r", keywords: "pipeline deployments history run map" },
     { href: "/control/tickets", label: "Tickets", icon: Ticket, goKey: "t", keywords: "issues jira linear release draft" },
@@ -35,6 +35,7 @@ export const COCKPIT_NAV_GROUPS: CockpitNavGroup[] = [
   ] },
   { label: "Organization", items: [
     { href: "/control/members", label: "Members", icon: Users, goKey: "m", keywords: "people roles invite team" },
+    { href: "/control/access", label: "Privileged access", icon: KeyRound, goKey: "j", keywords: "just in time elevation break glass access review certify revoke pam" },
     { href: "/control/usage-billing", label: "Usage & billing", icon: CreditCard, goKey: "u", keywords: "credits invoices plan payment" },
     { href: "/control/audit-security", label: "Audit & Security", icon: ScrollText, goKey: "l", keywords: "audit log evidence sso" },
   ] },

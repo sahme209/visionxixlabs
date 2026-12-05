@@ -6606,6 +6606,100 @@ model WorkspaceCustomRole {
   @@index([organizationId])
 }
 
+/// Just-in-time privileged access (lib/iam/privilegedAccess.ts). A member asks for a higher built-in
+/// role for a limited time; another owner/admin approves it, or break-glass activates it at once for
+/// review afterwards. The elevated role is read from the active grant at request time, so nothing on
+/// the membership changes and expiry needs no job.
+model PrivilegedAccessGrant {
+  id               String    @id @default(cuid())
+  organizationId   String
+  userId           String
+  role             String
+  reason           String
+  ticket           String?
+  durationMinutes  Int
+  /// pending | active | denied | cancelled | expired | revoked (lapsed/expired are also derived from time)
+  status           String    @default("pending")
+  breakGlass       Boolean   @default(false)
+  requestedAt      DateTime  @default(now())
+  decidedByUserId  String?
+  decidedAt        DateTime?
+  decisionNote     String?
+  activatedAt      DateTime?
+  expiresAt        DateTime?
+  endedAt          DateTime?
+  endedByUserId    String?
+  endReason        String?
+  reviewedByUserId String?
+  reviewedAt       DateTime?
+  reviewNote       String?
+
+  @@index([organizationId, userId, status])
+  @@index([organizationId, status])
+  @@index([organizationId, requestedAt])
+}
+
+/// Workspace policy for just-in-time privileged access. Missing row = off.
+model PrivilegedAccessPolicy {
+  organizationId  String   @id
+  enabled         Boolean  @default(false)
+  maxMinutes      Int      @default(240)
+  allowedRoles    String[] @default(["operator", "security_reviewer", "finance_viewer"])
+  breakGlass      Boolean  @default(false)
+  requireTicket   Boolean  @default(false)
+  updatedByUserId String?
+  updatedAt       DateTime @updatedAt
+}
+
+/// An access review campaign (lib/iam/accessReviewCampaign.ts): a snapshot of every member's access
+/// that reviewers keep, revoke or change, then complete into a signed certification report.
+model AccessReviewCampaign {
+  id                String    @id @default(cuid())
+  organizationId    String
+  name              String
+  /// open | completed | cancelled
+  status            String    @default("open")
+  dueAt             DateTime?
+  unusedDays        Int       @default(90)
+  createdByUserId   String
+  createdAt         DateTime  @default(now())
+  completedAt       DateTime?
+  completedByUserId String?
+  /// SHA-256 of the canonical completion report, and its detached signature (JWS) when signing is configured.
+  digest            String?
+  signature         String?
+  signingKeyId      String?
+
+  @@index([organizationId, status])
+  @@index([organizationId, createdAt])
+}
+
+model AccessReviewItem {
+  id              String    @id @default(cuid())
+  campaignId      String
+  organizationId  String
+  userId          String
+  userLabel       String
+  role            String
+  customRoleId    String?
+  grantedAt       DateTime?
+  lastActivityAt  DateTime?
+  recommendation  String
+  reason          String
+  /// pending | keep | revoke | change
+  decision        String    @default("pending")
+  newRole         String?
+  decidedByUserId String?
+  decidedAt       DateTime?
+  note            String?
+  appliedAt       DateTime?
+  applyResult     String?
+
+  @@unique([campaignId, userId])
+  @@index([campaignId, decision])
+  @@index([organizationId])
+}
+
 /// An enterprise account groups several workspaces under one set of enterprise admins, who get a
 /// read-only overview across them (members, SSO, SCIM, deployments, policy). Linking needs both sides:
 /// an enterprise admin issues a one-time link code, and the owner of the workspace redeems it.

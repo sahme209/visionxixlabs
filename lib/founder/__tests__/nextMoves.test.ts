@@ -56,4 +56,11 @@ describe("channelAdvice", () => {
     expect(m.detail).toContain("80% of Search sign-ups ran a deployment");
     expect(m.href).toBe("/founder/funnel?channel=hacker_news");
   });
+  it("warns about revenue that depends on one customer or shrinks year on year", () => {
+    const base = { funnel: null, channels: null, revenue: null, aiMarginPct: null, atRisk: [], topUnanswered: [], negativeByPage: [], openIncidents: 0, trends: null, remindersOn: true };
+    const m = nextMoves({ ...base, movement: { months: [], yearOverYearKept: 0.6, concentration: { top1: 0.55, top5: 0.9, workspaces: 4 } } });
+    expect(m.you.map((x) => x.id)).toEqual(expect.arrayContaining(["concentration", "retention"]));
+    expect(m.you.find((x) => x.id === "retention")!.priority).toBe(1);
+    expect(nextMoves({ ...base, movement: { months: [], yearOverYearKept: 1.1, concentration: { top1: 1, top5: 1, workspaces: 1 } } }).you.map((x) => x.id)).not.toContain("concentration");
+  });
 });

@@ -350,6 +350,19 @@ class VisionXIXLabs:
         """DELETE /api/v1/audit/streams?name= — remove a stream. Scope: audit:streams. Audited."""
         return self._execute("DELETE", f"/api/v1/audit/streams?name={quote(name, safe='')}", None)
 
+    def list_privileged_access(self, limit: Optional[int] = None) -> Dict[str, Any]:
+        """GET /api/v1/privileged-access — time-limited privileged access grants and the policy. Scope: audit:read. Read-only."""
+        return self._get(f"/api/v1/privileged-access{'?limit=' + str(int(limit)) if limit else ''}")
+
+    def list_access_reviews(self) -> Dict[str, Any]:
+        """GET /api/v1/access-reviews — access review campaigns with progress. Scope: audit:read."""
+        return self._get("/api/v1/access-reviews")
+
+    def get_access_review_certification(self, campaign_id: str) -> Dict[str, Any]:
+        """GET /api/v1/access-reviews?id= — a completed review's signed certification report (SHA-256 digest,
+        RS256 signature verifiable at <issuer>/jwks). Scope: audit:read."""
+        return self._get(f"/api/v1/access-reviews?id={quote(campaign_id, safe='')}")
+
     def list_certificates(self, environment: Optional[str] = None) -> Dict[str, Any]:
         """GET /api/v1/certificates — tracked TLS certificates, soonest expiry first. Scope: cert:read."""
         return self._get("/api/v1/certificates" + (f"?environment={quote(environment, safe='')}" if environment else ""))

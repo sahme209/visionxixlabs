@@ -10,7 +10,7 @@ export function FirstDeployChecklist({ steps, sampleDone = null }: { steps: read
     <section aria-labelledby="first-deploy-heading" className="mt-6 rounded-2xl bg-[#111111] p-5">
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="first-deploy-heading" className="text-sm font-medium">Get set up</h2>
-        <span className="text-xs tabular-nums text-zinc-400">{done} of {steps.length} done</span>
+        <span className="flex items-baseline gap-3 text-xs text-zinc-400"><span className="tabular-nums">{done} of {steps.length} done</span><Link href="/control/setup" className="text-zinc-200 underline underline-offset-4">Open the setup guide</Link></span>
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-4">
         <div className="min-w-0">

@@ -1010,3 +1010,103 @@ export async function getCommitCiStatus(input: {
   if (statusPending || incompleteCheckRun) return { ok: true, data: { state: "pending", detailsUrl: firstUrl } };
   return { ok: true, data: { state: "success", detailsUrl: firstUrl } };
 }
+
+export interface CheckRunDigest {
+  name: string;
+  status: string;
+  conclusion: string | null;
+  url: string | null;
+  title: string | null;
+  summary: string | null;
+  details: string | null;
+  annotations: Array<{ path: string; line: number | null; level: string; message: string }>;
+}
+
+export interface RefChecksDigest {
+  ref: string;
+  sha: string | null;
+  state: "success" | "pending" | "failure" | "no_checks";
+  checks: CheckRunDigest[];
+  statuses: Array<{ context: string; state: string; description: string | null; url: string | null }>;
+  truncated: boolean;
+}
+
+const CHECK_TEXT_LIMIT = 1500;
+const MAX_FAILED_RUNS_WITH_ANNOTATIONS = 3;
+const MAX_ANNOTATIONS_PER_RUN = 10;
+const clip = (value: unknown, limit: number): string | null =>
+  typeof value === "string" && value.trim() ? (value.length > limit ? `${value.slice(0, limit)}…` : value) : null;
+const isFailedConclusion = (run: { status: string; conclusion: string | null }) =>
+  run.status === "completed" && !["success", "neutral", "skipped"].includes(run.conclusion ?? "");
+
+/**
+ * Read-only CI digest for one branch, tag or commit: every latest check run
+ * with its result, the output title/summary GitHub shows, and file/line
+ * annotations for the first few failed runs, so the agent can fix what broke.
+ * Check output is written by CI tools and is untrusted text, never instructions.
+ */
+export async function readChecksForRef(input: {
+  owner: string;
+  repo: string;
+  ref: string;
+  installationToken: string;
+}): Promise<GithubWriteResult<RefChecksDigest>> {
+  const base = `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}`;
+  const commit = await gh<{ sha?: string }>(`${base}/commits/${encodeURIComponent(input.ref)}`, input.installationToken);
+  if (!commit.ok) return { ok: false, error: commit.error };
+  const sha = typeof commit.data.sha === "string" ? commit.data.sha : null;
+  if (!sha) return { ok: false, error: "ref_not_found" };
+  const [runs, status] = await Promise.all([
+    gh<{ total_count?: number; check_runs: Array<{ id: number; name?: string; status: string; conclusion: string | null; html_url: string | null; output?: { title?: string | null; summary?: string | null; text?: string | null; annotations_count?: number } | null }> }>(
+      `${base}/commits/${sha}/check-runs?per_page=100&filter=latest`, input.installationToken),
+    gh<{ state: "success" | "pending" | "failure"; total_count: number; statuses: Array<{ state: string; context?: string; description?: string | null; target_url: string | null }> }>(
+      `${base}/commits/${sha}/status`, input.installationToken),
+  ]);
+  if (!runs.ok) return { ok: false, error: `commit_check_runs_unavailable: ${runs.error}` };
+  if (!status.ok) return { ok: false, error: `commit_status_unavailable: ${status.error}` };
+
+  const failedWithAnnotations = runs.data.check_runs
+    .filter((run) => isFailedConclusion(run) && (run.output?.annotations_count ?? 0) > 0)
+    .slice(0, MAX_FAILED_RUNS_WITH_ANNOTATIONS);
+  const annotationsByRun = new Map<number, CheckRunDigest["annotations"]>();
+  await Promise.all(failedWithAnnotations.map(async (run) => {
+    const result = await gh<Array<{ path?: string; start_line?: number; annotation_level?: string; message?: string }>>(
+      `${base}/check-runs/${run.id}/annotations?per_page=${MAX_ANNOTATIONS_PER_RUN}`, input.installationToken);
+    if (!result.ok || !Array.isArray(result.data)) return;
+    annotationsByRun.set(run.id, result.data.slice(0, MAX_ANNOTATIONS_PER_RUN).map((a) => ({
+      path: typeof a.path === "string" ? a.path : "",
+      line: typeof a.start_line === "number" ? a.start_line : null,
+      level: typeof a.annotation_level === "string" ? a.annotation_level : "notice",
+      message: clip(a.message, 500) ?? "",
+    })));
+  }));
+
+  const checks: CheckRunDigest[] = runs.data.check_runs.map((run) => {
+    const failed = isFailedConclusion(run);
+    return {
+      name: typeof run.name === "string" ? run.name : "check",
+      status: run.status,
+      conclusion: run.conclusion,
+      url: run.html_url,
+      title: clip(run.output?.title, 300),
+      summary: failed ? clip(run.output?.summary, CHECK_TEXT_LIMIT) : null,
+      details: failed ? clip(run.output?.text, CHECK_TEXT_LIMIT) : null,
+      annotations: annotationsByRun.get(run.id) ?? [],
+    };
+  });
+  // Failures first so the most useful evidence survives any truncation by the caller.
+  checks.sort((a, b) => Number(isFailedConclusion(b)) - Number(isFailedConclusion(a)));
+  const statuses = status.data.statuses.map((s) => ({
+    context: typeof s.context === "string" ? s.context : "status",
+    state: s.state,
+    description: clip(s.description, 300),
+    url: s.target_url,
+  }));
+
+  const anyFailed = checks.some(isFailedConclusion) || statuses.some((s) => s.state === "failure" || s.state === "error");
+  const anyPending = checks.some((c) => c.status !== "completed") || statuses.some((s) => s.state === "pending");
+  const state: RefChecksDigest["state"] = checks.length === 0 && statuses.length === 0
+    ? "no_checks" : anyFailed ? "failure" : anyPending ? "pending" : "success";
+  const truncated = (runs.data.total_count ?? checks.length) > runs.data.check_runs.length;
+  return { ok: true, data: { ref: input.ref, sha, state, checks, statuses, truncated } };
+}

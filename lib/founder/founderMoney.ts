@@ -5,10 +5,12 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { monthlyMoney, type MonthlyMoney, type Payment } from "./monthlyMoney";
+import { revenueMovement, type RevenueMovement } from "./revenueMovement";
+import { cohortRetention, type CohortRetention } from "./cohorts";
 
 const CAP = 50_000;
 
-export async function readMonthlyMoney(now = new Date()): Promise<{ money: MonthlyMoney; testMode: boolean; capped: boolean } | null> {
+export async function readMonthlyMoney(now = new Date()): Promise<{ money: MonthlyMoney; movement: RevenueMovement; cohorts: CohortRetention; testMode: boolean; capped: boolean } | null> {
   try {
     const [addOns, settlements, supporters] = await Promise.all([
       prisma.addOnPurchase.findMany({ where: { status: { in: ["paid", "partially_refunded", "refunded"] } }, select: { organizationId: true, pricePaidCents: true, refundedAmountCents: true, refundedAt: true, createdAt: true }, take: CAP }),
@@ -22,6 +24,8 @@ export async function readMonthlyMoney(now = new Date()): Promise<{ money: Month
     ];
     return {
       money: monthlyMoney(payments, now),
+      movement: revenueMovement(payments, now),
+      cohorts: cohortRetention(payments, now),
       testMode: (process.env.STRIPE_SECRET_KEY ?? "").startsWith("sk_test_"),
       capped: [addOns, settlements, supporters].some((r) => r.length >= CAP),
     };

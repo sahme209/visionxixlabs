@@ -68,6 +68,7 @@ import { readRememberedTab, useRememberedTab, writeRememberedTab } from "../lib/
 import { signOutDesktopCredentials } from "../lib/activeDesktopCredential";
 import { AuditLogExport } from "../components/AuditLogExport";
 import { AuditStreamsPanel } from "../components/AuditStreamsPanel";
+import { PrivilegedAccessPanel } from "../components/PrivilegedAccessPanel";
 import { EvidencePackForm } from "../components/EvidencePackDownload";
 import { branchPolicyBlockers, deployTargetProblems, identityProviderProblems, planSummary } from "../lib/settingsForms";
 import { normalizeAiProviderStatus, toggleApprovedModel, setApprovedGatewayDefault, removeUnavailableGatewayApprovals, isModelApproved, isConcreteGatewayModelId, type ModelPolicy, type ProviderModels } from "../lib/aiProviderStatus";
@@ -108,6 +109,7 @@ type Section =
   | "environments"
   | "identity"
   | "audit"
+  | "access"
   | "api-keys"
   | "checks"
   | "tenants"
@@ -127,6 +129,7 @@ const sectionKeywords: Record<Section, string> = {
   environments: "cloud deployment AWS Azure",
   identity: "OIDC SAML SCIM enterprise authentication sign-in single sign-on approve from chat slack microsoft teams votes enterprise admins linked workspaces",
   audit: "audit log export evidence integrity history compliance",
+  access: "privileged access just in time elevation break glass temporary admin access review certify revoke",
   "api-keys": "API keys tokens CI automation scopes permissions revoke secrets:read deploy:request",
   checks: "deployment checks blocking advisory CI results tests scans",
   tenants: "tenants customers rings rollout dedicated environments",
@@ -149,6 +152,7 @@ const sections: Array<{ id: Section; label: string; icon: typeof CircleUserRound
   { id: "permissions", group: "team", label: "Permissions", icon: ShieldCheck },
   { id: "identity", group: "team", label: "Identity", icon: KeyRound },
   { id: "audit", group: "team", label: "Audit", icon: ScrollText },
+  { id: "access", group: "team", label: "Privileged access", icon: KeyRound },
   { id: "api-keys", group: "team", label: "API keys", icon: KeyRound },
   { id: "agents", group: "ai", label: "Agents", icon: Bot },
   { id: "models", group: "ai", label: "Models", icon: Code2 },
@@ -386,6 +390,10 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
             <AuditIntegrityPanel />
             <EvidencePackForm />
             <AuditStreamsPanel canManage={identity.role === "owner" || identity.role === "admin"} />
+          </section>}
+          {active === "access" && <section aria-label="Privileged access" className="space-y-5">
+            <SectionHeading title="Privileged access" detail="Ask for a higher role for a limited time with a reason; another owner or admin approves it and it ends on its own. Owners and admins also review break-glass use and run access reviews. Same rules as the cockpit; API keys never get an elevation." />
+            <PrivilegedAccessPanel />
           </section>}
           {active === "worktrees" && <WorktreesSection onOpenRepository={onOpenRepository} />}
           {active === "integrations" && <IntegrationsSection identity={identity} />}

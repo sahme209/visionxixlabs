@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
 import { createElement } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-const m = vi.hoisted(() => ({ invoke: vi.fn(), preferences: vi.fn(), client: { subscribeContext: () => () => {}, getContextRevision: () => 0, config: {} as { sessionToken?: string }, hasAuth: vi.fn(), verifyCurrentCredential: vi.fn(), listWorkspaceMembers: vi.fn(), listAgentConversations: vi.fn(), getAgentConversation: vi.fn(), aiProviderStatus: vi.fn(), listAgentSkills: vi.fn(), listGithubRepositories: vi.fn(), listGithubBranches: vi.fn(), listGithubFiles: vi.fn(), listEnvironments: vi.fn(), sendAgentMessage: vi.fn(), createAgentConversation: vi.fn(), approveAgentAction: vi.fn(), rejectAgentAction: vi.fn(), deploymentRequests: vi.fn(), listDeploymentExecutions: vi.fn(), airflowConnection: vi.fn(), listAirflowAutomations: vi.fn() } }));
+const m = vi.hoisted(() => ({ invoke: vi.fn(), preferences: vi.fn(), client: { subscribeContext: () => () => {}, getContextRevision: () => 0, config: {} as { sessionToken?: string }, hasAuth: vi.fn(), verifyCurrentCredential: vi.fn(), listWorkspaceMembers: vi.fn(), listAgentConversations: vi.fn(), getAgentConversation: vi.fn(), aiProviderStatus: vi.fn(), listAgentSkills: vi.fn(), listGithubRepositories: vi.fn(), listGithubBranches: vi.fn(), listGithubFiles: vi.fn(), listEnvironments: vi.fn(), sendAgentMessage: vi.fn(), createAgentConversation: vi.fn(), forkAgentConversation: vi.fn(), approveAgentAction: vi.fn(), rejectAgentAction: vi.fn(), deploymentRequests: vi.fn(), listDeploymentExecutions: vi.fn(), airflowConnection: vi.fn(), listAirflowAutomations: vi.fn() } }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: m.invoke }));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: m.client }));
 vi.mock("../../../desktop/src/lib/useNativeMenuActions", () => ({ useNativeMenuActions: vi.fn() }));
+function chooseMode(name: string) { fireEvent.click(screen.getByRole("button", { name: /^Mode: / })); fireEvent.click(screen.getByRole("menuitemradio", { name: new RegExp(`^${name}`) })); }
 vi.mock("../../../desktop/src/lib/preferences", () => ({ readDesktopPreferences: m.preferences, writeDesktopPreferences: vi.fn() }));
 import { AgentChatView } from "../../../desktop/src/views/AgentChatView";
 import App from "../../../desktop/src/App";
@@ -28,15 +29,16 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 async function draft() { await waitFor(() => expect((screen.getByRole("combobox", { name: "Agent conversation" }) as HTMLSelectElement).value).toBe("conversation-1")); fireEvent.change(screen.getByRole("textbox", {name:"Agent request"}), { target: { value: "Keep this unsent request" } }); }
-it("presents mode and model before the prompt while retaining the unsent request", async () => {
+it("keeps mode and model in the composer under the prompt, like Claude and Cursor, while retaining the unsent request", async () => {
   render(createElement(AgentChatView)); await draft();
   const controls = screen.getByRole("group", {name:"Agent controls"});
   const model = screen.getByRole("combobox", {name:"Agent model"});
   const prompt = screen.getByRole("textbox", {name:"Agent request"}) as HTMLTextAreaElement;
-  expect(controls.compareDocumentPosition(prompt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(model.compareDocumentPosition(prompt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  fireEvent.click(within(controls).getByRole("button", {name:"Engineer"}));
-  expect(within(controls).getByRole("button", {name:"Engineer"}).getAttribute("aria-pressed")).toBe("true");
+  expect(prompt.compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(controls.contains(model)).toBe(true);
+  expect(prompt.closest(".agent-composer-box")?.contains(controls)).toBe(true);
+  chooseMode("Engineer");
+  expect(screen.getByRole("button",{name:"Mode: Engineer"})).toBeTruthy();
   expect(prompt.value).toBe("Keep this unsent request");
   expect((screen.getByRole("combobox", {name:"Agent conversation"}) as HTMLSelectElement).value).toBe("conversation-1");
   expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
@@ -170,7 +172,7 @@ it.each(["chat", "code"])("shows real-time %s drafts without granting approval a
   }
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await screen.findByText("Reviewing the selected code");
-  expect(screen.getByText(/verification pending/)).toBeTruthy();
+  expect(within(screen.getByRole("group", { name: "Agent response in progress" })).getByRole("status").textContent).toMatch(/V19 is answering/);
   expect(screen.queryByRole("button", { name: "Record approval" })).toBeNull();
   expect(m.client.sendAgentMessage.mock.calls[0][3]).toMatchObject({ mode, ...(mode === "code" ? { filePath: "src/app.ts" } : {}) });
   await act(async () => { completion.resolve({ ok: true, data: { reply: "Reviewed change ready", proposal: { id: "p", toolName: "commit_github_file", argsJson: { repositoryFullName: "fixture/repository", branch: "main", path: "src/app.ts", content: "new code" }, riskLevel: "medium", status: "proposed" }, usage: null } }); });
@@ -922,15 +924,15 @@ it("does not label an old service's unfiltered response as saved title matches",
 });
 it("restores the chosen Inspect mode after remount without carrying it into another workspace",async()=>{
  Object.assign(m.client.config,{apiBase:"https://visionxixlabs.com"});const identity={organizationId:"mode-workspace-one"} as never;
- const view=render(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});fireEvent.click(screen.getByRole("button",{name:"Inspect"}));view.unmount();
- const reopened=render(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});expect(screen.getByRole("button",{name:"Inspect"}).getAttribute("aria-pressed")).toBe("true");
- reopened.rerender(createElement(AgentChatView,{identity:{organizationId:"mode-workspace-two"} as never}));await screen.findByRole("option",{name:"Fixture model"});expect(screen.getByRole("button",{name:"Build"}).getAttribute("aria-pressed")).toBe("true");expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
+ const view=render(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});chooseMode("Inspect");view.unmount();
+ const reopened=render(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});expect(screen.getByRole("button",{name:"Mode: Inspect"})).toBeTruthy();
+ reopened.rerender(createElement(AgentChatView,{identity:{organizationId:"mode-workspace-two"} as never}));await screen.findByRole("option",{name:"Fixture model"});expect(screen.getByRole("button",{name:"Mode: Build"})).toBeTruthy();expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
 });
 it("does not carry a saved mode to another API origin or accept a malformed stored mode",async()=>{
  Object.assign(m.client.config,{apiBase:"https://visionxixlabs.com"});const identity={organizationId:"mode-workspace"} as never;
- const view=render(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});fireEvent.click(screen.getByRole("button",{name:"Inspect"}));
- m.client.config={apiBase:"https://other.invalid"} as typeof m.client.config;view.rerender(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});expect(screen.getByRole("button",{name:"Build"}).getAttribute("aria-pressed")).toBe("true");view.unmount();
- const key=Object.keys(window.localStorage).find(key=>key.startsWith("axiom.workspace.operation-mode.v1:")&&key.includes("other.invalid"))!;expect(key).toBeTruthy();window.localStorage.setItem(key,"unrecognized-mode");render(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});expect(screen.getByRole("button",{name:"Build"}).getAttribute("aria-pressed")).toBe("true");expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
+ const view=render(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});chooseMode("Inspect");
+ m.client.config={apiBase:"https://other.invalid"} as typeof m.client.config;view.rerender(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});expect(screen.getByRole("button",{name:"Mode: Build"})).toBeTruthy();view.unmount();
+ const key=Object.keys(window.localStorage).find(key=>key.startsWith("axiom.workspace.operation-mode.v1:")&&key.includes("other.invalid"))!;expect(key).toBeTruthy();window.localStorage.setItem(key,"unrecognized-mode");render(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});expect(screen.getByRole("button",{name:"Mode: Build"})).toBeTruthy();expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
 });
 
 async function openAgentConfiguration() {
@@ -1218,7 +1220,7 @@ it("coalesces manual decision reads and discards their result after credentials 
 it("sends an explicit one-call bound and clamps it to the selected mode", async () => {
   render(createElement(AgentChatView)); await draft(); await openAgentConfiguration();
   fireEvent.change(screen.getByRole("combobox", { name: "Model-call limit" }), { target: { value: "4" } });
-  fireEvent.click(screen.getByRole("button", { name: "Inspect" }));
+  chooseMode("Inspect");
   expect((screen.getByRole("combobox", { name: "Model-call limit" }) as HTMLSelectElement).value).toBe("2");
   fireEvent.change(screen.getByRole("combobox", { name: "Model-call limit" }), { target: { value: "1" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -1488,4 +1490,97 @@ it("uses a recorded response timestamp and omits an invalid one", async () => {
   expect(time?.textContent).toBe(new Date(recorded).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}));
   expect(time?.hasAttribute("aria-label")).toBe(false);
   expect(screen.getByText("Undated response").closest('[role="group"]')?.querySelector("time")).toBeNull();
+});
+
+it("keeps a Build-mode task going on its own when only the step budget ran out, up to the limit", async () => {
+  const { AUTO_CONTINUE_INSTRUCTION, MAX_AUTO_CONTINUES } = await import("../../../desktop/src/views/AgentChatView");
+  m.client.sendAgentMessage.mockResolvedValue({ ok: true, data: { reply: "I used this request's step budget.", proposal: null, usage: { decisionSteps: 12, inputTokens: 1, outputTokens: 1, totalTokens: 2 }, continuable: true } });
+  render(createElement(AgentChatView)); await draft();
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(m.client.sendAgentMessage).toHaveBeenCalledTimes(1 + MAX_AUTO_CONTINUES));
+  expect(m.client.sendAgentMessage.mock.calls[0][1]).toBe("Keep this unsent request");
+  expect(m.client.sendAgentMessage.mock.calls.slice(1).every(call => call[1] === AUTO_CONTINUE_INSTRUCTION)).toBe(true);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(m.client.sendAgentMessage).toHaveBeenCalledTimes(1 + MAX_AUTO_CONTINUES);
+});
+it("does not continue on its own outside Build mode", async () => {
+  m.client.sendAgentMessage.mockResolvedValue({ ok: true, data: { reply: "Out of steps", proposal: null, usage: { decisionSteps: 4, inputTokens: 1, outputTokens: 1, totalTokens: 2 }, continuable: true } });
+  render(createElement(AgentChatView)); await draft();
+  chooseMode("Engineer");
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await screen.findByText("Out of steps");
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(m.client.sendAgentMessage).toHaveBeenCalledTimes(1);
+});
+describe("editing and retrying messages", () => {
+  const savedTurns = [
+    { id: "turn-u1", role: "user", content: "Add rate limits", createdAt: "2026-10-16T00:01:00Z" },
+    { id: "turn-a1", role: "assistant", content: "Done on v19/limits.", createdAt: "2026-10-16T00:02:00Z" },
+  ];
+  beforeEach(() => {
+    m.client.getAgentConversation.mockResolvedValue({ ok: true, data: { ...summary, turns: savedTurns, actions: [] } });
+    m.client.forkAgentConversation.mockResolvedValue({ ok: true, data: { id: "conversation-2", title: "Saved chat (edited)", createdAt: "2026-10-16T00:03:00Z", forkedFrom: "conversation-1", copiedTurns: 0 } });
+  });
+  it("edits a sent message by branching the conversation before it and sending the new text", async () => {
+    render(createElement(AgentChatView));
+    await screen.findByText("Done on v19/limits.");
+    fireEvent.click(screen.getByRole("button", { name: "Edit message" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Edited message" }), { target: { value: "Add rate limits to login only" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send edited message" }));
+    await waitFor(() => expect(m.client.sendAgentMessage).toHaveBeenCalledTimes(1));
+    expect(m.client.forkAgentConversation).toHaveBeenCalledWith("conversation-1", "turn-u1");
+    expect(m.client.sendAgentMessage.mock.calls[0][0]).toBe("conversation-2");
+    expect(m.client.sendAgentMessage.mock.calls[0][1]).toBe("Add rate limits to login only");
+  });
+  it("retries the latest response by resending the last message on a new branch", async () => {
+    render(createElement(AgentChatView));
+    await screen.findByText("Done on v19/limits.");
+    fireEvent.click(screen.getByRole("button", { name: "Retry response" }));
+    await waitFor(() => expect(m.client.sendAgentMessage).toHaveBeenCalledTimes(1));
+    expect(m.client.forkAgentConversation).toHaveBeenCalledWith("conversation-1", "turn-u1");
+    expect(m.client.sendAgentMessage.mock.calls[0].slice(0, 2)).toEqual(["conversation-2", "Add rate limits"]);
+  });
+  it("keeps the conversation when the branch cannot be made", async () => {
+    m.client.forkAgentConversation.mockResolvedValue({ ok: false, error: "conversation_fork_unconfirmed" });
+    render(createElement(AgentChatView));
+    await screen.findByText("Done on v19/limits.");
+    fireEvent.click(screen.getByRole("button", { name: "Retry response" }));
+    await waitFor(() => expect(m.client.forkAgentConversation).toHaveBeenCalled());
+    await new Promise(resolve => setTimeout(resolve, 30));
+    expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
+    expect(screen.getByText("Done on v19/limits.")).toBeTruthy();
+  });
+});
+describe("work timer", () => {
+  it("formats the live timer and the Worked for summary", async () => {
+    const { formatElapsed, workedForText } = await import("../../../desktop/src/views/AgentChatView");
+    expect(formatElapsed(7)).toBe("0:07");
+    expect(formatElapsed(102)).toBe("1:42");
+    expect(workedForText(42, 5)).toBe("Worked for 42s · 5 steps");
+    expect(workedForText(185, 1)).toBe("Worked for 3m 5s · 1 step");
+    expect(workedForText(120, 0)).toBe("Worked for 2m");
+  });
+  it("shows Worked for on the answer it just finished", async () => {
+    m.client.sendAgentMessage.mockResolvedValue({ ok: true, data: { reply: "All done", proposal: null, usage: { decisionSteps: 1, inputTokens: 1, outputTokens: 1, totalTokens: 2 } } });
+    render(createElement(AgentChatView)); await draft();
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByText("All done");
+    expect(screen.getByText(/^Worked for \d+s$/)).toBeTruthy();
+  });
+});
+describe("@-mentions in the composer", () => {
+  it("offers repository files after @ and inserts the chosen path", async () => {
+    m.client.listGithubFiles.mockResolvedValue({ ok: true, data: { files: [{ path: "src/app.ts", size: 10 }, { path: "src/lib/auth.ts", size: 10 }], truncated: false } });
+    render(createElement(AgentChatView));
+    await openWorkspaceContext();
+    await waitFor(() => expect(m.client.listGithubFiles).toHaveBeenCalled());
+    const box = screen.getByRole("textbox", { name: "Agent request" }) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "explain @au", selectionStart: 11, selectionEnd: 11 } });
+    const list = await screen.findByRole("listbox", { name: "Repository files" });
+    expect(within(list).getAllByRole("option").map(option => option.textContent)).toEqual(["auth.tssrc/lib/auth.ts"]);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(box.value).toBe("explain @src/lib/auth.ts ");
+    expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
+    expect(screen.queryByRole("listbox", { name: "Repository files" })).toBeNull();
+  });
 });

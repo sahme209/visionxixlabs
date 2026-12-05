@@ -1,10 +1,11 @@
 import { SOURCES, SOURCE_TEXT, type MonthlyMoney } from "@/lib/founder/monthlyMoney";
+import type { RevenueMovement } from "@/lib/founder/revenueMovement";
 
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
 const pct = (n: number) => `${n > 0 ? "+" : ""}${n}%`;
 
 /** Money by calendar month: what came in, refunds, net, and who paid. Read-only. */
-export function MoneyByMonth({ data, currentMonth }: { data: { money: MonthlyMoney; testMode: boolean; capped: boolean } | null; currentMonth: string }) {
+export function MoneyByMonth({ data, currentMonth }: { data: { money: MonthlyMoney; movement?: RevenueMovement; testMode: boolean; capped: boolean } | null; currentMonth: string }) {
   return (
     <div className="space-y-5 pb-10">
       <div className="flex flex-wrap items-end gap-3">
@@ -16,12 +17,12 @@ export function MoneyByMonth({ data, currentMonth }: { data: { money: MonthlyMon
       </div>
       {data === null ? (
         <p role="status" className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-5 text-sm text-amber-100">Payments could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
-      ) : <Body money={data.money} testMode={data.testMode} capped={data.capped} currentMonth={currentMonth} />}
+      ) : <Body money={data.money} movement={data.movement} testMode={data.testMode} capped={data.capped} currentMonth={currentMonth} />}
     </div>
   );
 }
 
-function Body({ money: m, testMode, capped, currentMonth }: { money: MonthlyMoney; testMode: boolean; capped: boolean; currentMonth: string }) {
+function Body({ money: m, movement, testMode, capped, currentMonth }: { money: MonthlyMoney; movement?: RevenueMovement; testMode: boolean; capped: boolean; currentMonth: string }) {
   const max = Math.max(1, ...m.months.map((r) => r.netCents));
   return (
     <>
@@ -43,6 +44,7 @@ function Body({ money: m, testMode, capped, currentMonth }: { money: MonthlyMone
           ))}
         </div>
       </section>
+      {movement && <Movement mv={movement} currentMonth={currentMonth} labels={new Map(m.months.map((r) => [r.month, r.label]))} />}
       <section aria-labelledby="money-table-heading" className="overflow-x-auto rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
         <h2 id="money-table-heading" className="text-base font-medium text-zinc-50">Each month</h2>
         <table className="mt-3 w-full min-w-[760px] text-left text-sm">
@@ -64,5 +66,58 @@ function Body({ money: m, testMode, capped, currentMonth }: { money: MonthlyMone
         <p className="mt-3 text-xs text-zinc-500">Usage billing is the amount V19 sent to Stripe to invoice; Stripe collects it on the customer&apos;s invoice. Refunds count in the month they happened. Founding supporter payments are not tied to a workspace, so they are not in the workspace counts.{capped ? " More payments exist than this page reads at once; the oldest may be missing." : ""}</p>
       </section>
     </>
+  );
+}
+
+const share = (f: number) => `${Math.round(f * 100)}%`;
+const PARTS = [
+  { key: "newCents", label: "New workspaces", cls: "bg-emerald-300" },
+  { key: "reactivatedCents", label: "Came back", cls: "bg-teal-300" },
+  { key: "expansionCents", label: "Paid more", cls: "bg-sky-300" },
+  { key: "contractionCents", label: "Paid less", cls: "bg-amber-300" },
+  { key: "churnedCents", label: "Stopped paying", cls: "bg-rose-300" },
+] as const;
+
+/** Where each month's change in money came from, plus retention and concentration. */
+function Movement({ mv, currentMonth, labels }: { mv: RevenueMovement; currentMonth: string; labels: Map<string, string> }) {
+  const up = Math.max(1, ...mv.months.map((r) => r.newCents + r.reactivatedCents + r.expansionCents));
+  const down = Math.max(1, ...mv.months.map((r) => -(r.contractionCents + r.churnedCents)));
+  const scale = Math.max(up, down);
+  const conc = mv.concentration;
+  return (
+    <section aria-labelledby="movement-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="movement-heading" className="text-base font-medium text-zinc-50">Where the change came from</h2>
+        <a href="/founder/cohorts" className="text-xs text-zinc-300 underline-offset-2 hover:underline">See cohort retention</a>
+        <ul className="flex flex-wrap gap-3 text-[11px] text-zinc-400">{PARTS.map((p) => <li key={p.key} className="flex items-center gap-1.5"><span aria-hidden className={`h-2 w-2 rounded-sm ${p.cls}`} />{p.label}</li>)}</ul>
+      </div>
+      <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3">
+        <div><dt className="text-xs text-zinc-500">Kept from a year ago</dt><dd className="mt-0.5 text-2xl font-semibold tabular-nums">{mv.yearOverYearKept === null ? "No data yet" : share(mv.yearOverYearKept)}</dd><dd className="text-[11px] text-zinc-500">Last full month&apos;s money from the workspaces that paid in the same month a year earlier</dd></div>
+        <div><dt className="text-xs text-zinc-500">Largest customer&apos;s share</dt><dd className={`mt-0.5 text-2xl font-semibold tabular-nums ${conc && conc.top1 >= 0.3 ? "text-amber-100" : ""}`}>{conc ? share(conc.top1) : "No data yet"}</dd><dd className="text-[11px] text-zinc-500">{conc && conc.top1 >= 0.3 ? "Over 30%: losing one account would hurt; investors will ask" : "Of the last 12 months' money"}</dd></div>
+        <div><dt className="text-xs text-zinc-500">Five largest customers&apos; share</dt><dd className="mt-0.5 text-2xl font-semibold tabular-nums">{conc ? share(conc.top5) : "No data yet"}</dd><dd className="text-[11px] text-zinc-500">{conc ? `Of ${conc.workspaces} paying workspace${conc.workspaces === 1 ? "" : "s"}` : ""}</dd></div>
+      </dl>
+      <div role="img" aria-label={`Money change by month: ${mv.months.map((r) => `${labels.get(r.month) ?? r.month} ${usd(r.netChangeCents)}`).join(", ")}`} className="mt-5 grid h-40 grid-cols-12 gap-1.5">
+        {mv.months.map((r) => (
+          <div key={r.month} className="flex flex-col">
+            <div className="flex flex-1 flex-col-reverse">{PARTS.slice(0, 3).map((p) => <div key={p.key} className={`${p.cls} ${r.month === currentMonth ? "opacity-50" : ""}`} style={{ height: `${(r[p.key] / scale) * 100}%` }} />)}</div>
+            <div className="h-px bg-white/20" />
+            <div className="flex flex-1 flex-col">{PARTS.slice(3).map((p) => <div key={p.key} className={`${p.cls} ${r.month === currentMonth ? "opacity-50" : ""}`} style={{ height: `${(-r[p.key] / scale) * 100}%` }} />)}</div>
+            <span className="pt-1 text-center text-[10px] text-zinc-500">{(labels.get(r.month) ?? r.month).slice(0, 3)}</span>
+          </div>
+        ))}
+      </div>
+      <table className="mt-4 w-full min-w-[640px] text-left text-xs">
+        <caption className="sr-only">Money change by month and source of the change</caption>
+        <thead className="text-zinc-500"><tr><th scope="col" className="py-1 font-normal">Month</th>{PARTS.map((p) => <th key={p.key} scope="col" className="py-1 text-right font-normal">{p.label}</th>)}<th scope="col" className="py-1 text-right font-normal">Net change</th></tr></thead>
+        <tbody className="divide-y divide-white/[0.06] tabular-nums">{[...mv.months].reverse().slice(0, 6).map((r) => (
+          <tr key={r.month}>
+            <th scope="row" className="py-1.5 font-normal text-zinc-200">{labels.get(r.month) ?? r.month}{r.month === currentMonth ? <span className="text-zinc-500"> (so far)</span> : null}</th>
+            {PARTS.map((p) => <td key={p.key} className={`py-1.5 text-right ${r[p.key] === 0 ? "text-zinc-600" : r[p.key] > 0 ? "text-zinc-200" : "text-rose-200"}`}>{usd(r[p.key])}</td>)}
+            <td className={`py-1.5 text-right font-medium ${r.netChangeCents < 0 ? "text-rose-200" : "text-zinc-50"}`}>{usd(r.netChangeCents)}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+      <p className="mt-3 text-xs text-zinc-500">Compares each workspace&apos;s money with the month before. Credits are bought in lumps, so a workspace that buys every other month shows as stopping and coming back; read the trend over several months.</p>
+    </section>
   );
 }

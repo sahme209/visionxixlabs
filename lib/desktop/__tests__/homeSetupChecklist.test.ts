@@ -14,11 +14,10 @@ it("lists unfinished steps first, in order, moves finished ones to the bottom an
   render(createElement(SetupChecklist, { workspace: "ws_one", onOpen, read: async () => state({ github: true }) }));
   await screen.findByRole("heading", { name: "Get set up" });
   expect(screen.getByText(/1 of 4 done/)).toBeTruthy();
-  expect(screen.getAllByRole("heading", { level: 3 }).map(h => h.textContent)).toEqual(["See it work first: a sample deploy in 2 minutes", "Create environments", "Deploy once", "Add an approver", "Connect GitHub (done)"]);
+  expect(screen.getAllByRole("heading", { level: 3 }).map(h => h.textContent)).toEqual(["See it work first: three sample scenarios", "Create environments", "Deploy once", "Add an approver", "Connect GitHub (done)"]);
   expect(screen.queryByRole("button", { name: "Connect GitHub" })).toBeNull();
-  const next = screen.getByRole("button", { name: "Create environments" });
-  expect(next.className).toBe("studio-home-setup-primary");
-  fireEvent.click(next);
+  expect(screen.getByRole("button", { name: "Create Staging and Production" }).className).toBe("studio-home-setup-primary");
+  fireEvent.click(screen.getByRole("button", { name: "Set up myself" }));
   expect(onOpen).toHaveBeenCalledWith("environments");
   fireEvent.click(screen.getByRole("button", { name: "Invite a teammate" }));
   expect(onOpen).toHaveBeenLastCalledWith("permissions");
@@ -54,6 +53,29 @@ it("opens the sample first deploy inline without changing any step", async () =>
   expect(open.getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(open);
   expect(screen.getByRole("button", { name: "Close sample" }).getAttribute("aria-expanded")).toBe("true");
-  await screen.findByText("Step 1 of 6");
+  await screen.findByText(/Step 1 of 6/);
   expect(screen.getByText(/0 of 4 done/)).toBeTruthy();
+});
+
+it("creates Staging and Production in one click, then reads the steps again", async () => {
+  let created = false;
+  const read = vi.fn(async () => state({ github: true, environments: created }));
+  const createStarter = vi.fn(async () => { created = true; return { ok: true as const }; });
+  render(createElement(SetupChecklist, { workspace: "ws_env", onOpen: vi.fn(), read, createStarter }));
+  fireEvent.click(await screen.findByRole("button", { name: "Create Staging and Production" }));
+  await screen.findByText(/2 of 4 done/);
+  expect(createStarter).toHaveBeenCalledTimes(1);
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
+it("says which part did not happen when creating environments is refused, and offers no quick create when the count is unknown", async () => {
+  const createStarter = async () => ({ ok: false as const, message: "Production was created, but its approval rule could not be set. Set it in Environments before deploying." });
+  const { unmount } = render(createElement(SetupChecklist, { workspace: "ws_env2", onOpen: vi.fn(), read: async () => state({}), createStarter }));
+  fireEvent.click(await screen.findByRole("button", { name: "Create Staging and Production" }));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/approval rule could not be set/);
+  unmount();
+  render(createElement(SetupChecklist, { workspace: "ws_env3", onOpen: vi.fn(), read: async () => state({ environments: null }) }));
+  await screen.findByRole("heading", { name: "Get set up" });
+  expect(screen.queryByRole("button", { name: "Create Staging and Production" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Create environments" })).toBeTruthy();
 });

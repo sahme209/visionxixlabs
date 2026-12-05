@@ -21,7 +21,8 @@ describe("mobile website contract", () => {
 
     expect(source("app/orbit-public.css")).toContain(".public-home-actions :is(a) { min-height:44px;");
     expect(page).toContain("Download V19");
-    expect(page).toContain("Explore the scripted tour");
+    expect(page).toContain("<DemoStage>");
+    expect(source("components/marketing/v19demo/DemoStage.tsx")).toContain("Explore the scripted tour");
   });
 
   it("uses a concise mobile menu and locks both root scroll containers", () => {
@@ -35,10 +36,10 @@ describe("mobile website contract", () => {
     expect(navigation).toContain("...primaryLinks");
     expect(navigation).toContain("...secondaryLinks");
     expect(navigation).toContain('{ href: "/docs", label: "Docs" }');
-    expect(navigation).toContain('{ href: "/account/help", label: "Support (account required)" }');
-    expect(navigation).toContain('{ href: "/contact", label: "Contact" }');
-    expect(navigation).toContain('{ href: "/status", label: "Status" }');
-    expect(navigation).toContain('{ href: "/plans", label: "Get started" }');
+    expect(navigation).toContain('{ href: "/account/help", label: "Support (account required)"');
+    expect(navigation).toContain('{ href: "/contact", label: "Contact"');
+    expect(navigation).toContain('{ href: "/status", label: "Status"');
+    expect(navigation).toContain('{ href: "/plans", label: "Get started"');
     expect(navigation).toContain('{ href: "/support", label: "Founding Supporters" }');
     expect(navigation).toContain('document.body.style.overflow = "hidden"');
     expect(navigation).toContain('document.documentElement.style.overflow = "hidden"');

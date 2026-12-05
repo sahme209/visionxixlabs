@@ -1,6 +1,6 @@
 # Public status, changelog and demo sandbox
 
-Last reviewed: 2026-12-03
+Last reviewed: 2026-12-05
 
 ## Status (`/status`, `/status/incidents/[id]`, `/status/feed.xml`)
 - Overall and per-component verdicts come from `buildPublicStatus()` (same source as `/api/status`).
@@ -8,6 +8,7 @@ Last reviewed: 2026-12-03
 - Each non-informational component shows its own 90-day bars (`componentDailyBars`); the page shows 7, 30 and 90-day figures (`windowUptime`).
 - Every incident has its own page with impact, duration, affected components and every update. The Atom feed links to it; entry ids are unchanged so readers don't see duplicates.
 - Incidents are opened and resolved automatically by the hourly sampler (`lib/status/incidentAutopilot.ts`) or published by an admin.
+- Incident emails (`components/status/StatusSubscribe.tsx`, `lib/status/subscriptions*.ts`): anyone can enter an address under Incident emails. Nothing is sent until they open the confirm link (double opt-in, valid 7 days, at most one confirm email per address per 10 minutes, same answer whether or not the address is already subscribed). Confirmed subscribers get one email each time an incident opens, gets an update or resolves, whether the hourly sampler or an admin published it. Every email links to the incident page and carries a one-click unsubscribe (link plus RFC 8058 `List-Unsubscribe` headers). `/status/subscription` shows a button rather than acting on page load, so link scanners can't confirm or unsubscribe anyone. Subscribers are Lead rows with source `status_subscriber` (excluded from the founder's lead count). AuditLog: `status_subscription_confirmed`, `status_subscription_ended`, `status_subscribers_notified` `{ incidentId, kind, sent, failed, skipped }`. `STATUS_EMAILS=off` pauses sending.
 - No SLA or uptime promise is made anywhere on these pages.
 
 ## Changelog (`/changelog`, `/changelog/feed.xml`)

@@ -54,3 +54,36 @@ describe("supportOverview", () => {
     expect(supportOverview([], {})).toMatchObject({ conversations: 0, selfResolvedPercent: null, needsYou: [] });
   });
 });
+
+describe("support quality numbers", () => {
+  const t = (min: number) => new Date(Date.UTC(2026, 11, 1, 10, min)).toISOString();
+  const conv = (id: string, extra: Record<string, unknown>, replyAfterMin: number) => row(id, "support_email", {
+    status: "resolved", intent: "how_to",
+    messages: [{ role: "customer", text: "q", at: t(0) }, { role: "v19_support", text: "a", at: t(replyAfterMin) }],
+    ...extra,
+  });
+
+  it("counts the latest rating per conversation, reply times, incident watches and gaps", async () => {
+    const { formatDuration, percentile } = await import("../supportOverview");
+    const o = supportOverview([
+      conv("a", { ratings: [{ reply: 1, value: "not_solved", at: t(1), comment: "still broken" }, { reply: 2, value: "solved", at: t(5) }] }, 1),
+      conv("b", { ratings: [{ reply: 1, value: "not_solved", at: t(3), comment: "the link expired" }], docsGaps: [{ text: "How do I connect GitLab runners?", at: t(0) }] }, 2),
+      conv("c", { incidentWatch: { since: t(0), problems: ["Deployments is down"] } }, 30),
+    ], {});
+    expect(o).toMatchObject({ ratedSolved: 1, ratedNotSolved: 1, solvedRatingPercent: 50, awaitingIncidentFix: 1 });
+    expect(o.firstReplyMedianSeconds).toBe(120);
+    expect(o.firstReplyP90Seconds).toBe(1_800);
+    expect(o.notSolved.map((c) => c.ratingComment)).toEqual(["the link expired"]);
+    expect(o.knowledgeGaps[0]).toMatchObject({ questions: 1 });
+    expect(o.unusualActivity).toEqual([]);
+    expect(formatDuration(45)).toBe("45 sec");
+    expect(formatDuration(600)).toBe("10 min");
+    expect(formatDuration(9_000)).toBe("2.5 h");
+    expect(formatDuration(null)).toBe("No data");
+    expect(percentile([], 50)).toBeNull();
+  });
+
+  it("has no rating share with no ratings", () => {
+    expect(supportOverview([conv("a", {}, 1)], {}).solvedRatingPercent).toBeNull();
+  });
+});

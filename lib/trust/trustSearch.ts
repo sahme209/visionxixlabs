@@ -1,0 +1,134 @@
+/**
+ * One search box over every answer the Trust Center already publishes: the security
+ * questionnaire, the control library, the document library, subprocessors, policies and the
+ * vendor profile. It only re-finds published text; it never writes a new answer, so a search
+ * result can never say more than the page itself.
+ */
+import { SECURITY_QUESTIONNAIRE } from "./securityQuestionnaire";
+import { TRUST_CONTROLS, controlStatusLabel } from "./controlLibrary";
+import { TRUST_DOCUMENTS, documentAccessLabel } from "./documentLibrary";
+import { SECURITY_POLICIES, SUBPROCESSORS } from "./trustCenter";
+import { VENDOR_PROFILE, vendorStatusText } from "./vendorProfile";
+
+export type TrustSearchKind = "answer" | "control" | "document" | "subprocessor" | "policy" | "vendor";
+
+export interface TrustSearchEntry {
+  readonly id: string;
+  readonly kind: TrustSearchKind;
+  readonly title: string;
+  /** Short verdict shown beside the title, such as "Yes", "In place" or "Download". */
+  readonly verdict: string;
+  readonly body: string;
+  readonly href: string;
+}
+
+const KIND_LABEL: Record<TrustSearchKind, string> = {
+  answer: "Questionnaire answer",
+  control: "Security control",
+  document: "Document",
+  subprocessor: "Subprocessor",
+  policy: "Policy",
+  vendor: "Vendor profile",
+};
+
+export function trustSearchKindLabel(kind: TrustSearchKind): string {
+  return KIND_LABEL[kind];
+}
+
+export const TRUST_SEARCH_INDEX: ReadonlyArray<TrustSearchEntry> = [
+  ...SECURITY_QUESTIONNAIRE.map((q) => ({ id: q.id, kind: "answer" as const, title: q.question, verdict: q.answer, body: q.detail, href: q.reference })),
+  ...TRUST_CONTROLS.map((c) => ({ id: c.id, kind: "control" as const, title: c.title, verdict: controlStatusLabel(c.status), body: c.detail, href: c.evidence })),
+  ...TRUST_DOCUMENTS.map((d) => ({ id: `doc-${d.id}`, kind: "document" as const, title: d.title, verdict: documentAccessLabel(d.access), body: d.detail, href: d.access === "download" && d.href ? d.href : "/trust#documents" })),
+  ...SUBPROCESSORS.map((s) => ({ id: `sub-${s.name}`, kind: "subprocessor" as const, title: s.name, verdict: s.location, body: `${s.purpose}. Data: ${s.data}.`, href: "/trust#subprocessors" })),
+  ...SECURITY_POLICIES.map((p) => ({ id: p.id, kind: "policy" as const, title: `${p.id} ${p.title}`, verdict: "Adopted", body: p.summary, href: `/trust/policies/${p.slug}` })),
+  ...VENDOR_PROFILE.map((v) => ({ id: `vendor-${v.label}`, kind: "vendor" as const, title: v.label, verdict: vendorStatusText(v.status), body: v.detail, href: v.href ?? "/trust#vendor-onboarding" })),
+];
+
+/** Words people type that the published text spells differently. Applied to the query only. */
+const SYNONYMS: Record<string, ReadonlyArray<string>> = {
+  sso: ["sign-on", "saml", "oidc"],
+  mfa: ["multi-factor", "two-factor", "authenticator"],
+  "2fa": ["two-factor", "multi-factor"],
+  pentest: ["penetration"],
+  encryption: ["encrypted", "aes", "tls"],
+  encrypt: ["encrypted", "encryption"],
+  gdpr: ["dpa", "processing", "contractual"],
+  vendors: ["subprocessor", "subprocessors"],
+  subprocessors: ["subprocessor"],
+  backup: ["backups", "restore"],
+  backups: ["backup", "restore"],
+  audit: ["audit", "audited"],
+  logs: ["log", "audit"],
+  vpat: ["accessibility", "wcag"],
+  iso: ["27001"],
+  insurance: ["insurance", "certificate"],
+  w9: ["w-9"],
+  scim: ["provisioning"],
+  location: ["united", "states", "region"],
+  residency: ["location", "region", "united"],
+  ai: ["model", "prompt"],
+};
+
+const STOP = new Set(["a", "an", "and", "are", "can", "do", "does", "for", "have", "how", "i", "in", "is", "it", "of", "on", "or", "our", "the", "to", "we", "what", "where", "which", "who", "with", "you", "your"]);
+
+function tokens(text: string): string[] {
+  return text.toLowerCase().replace(/[^a-z0-9.\- ]+/g, " ").split(/\s+/).map((t) => t.replace(/^[.\-]+|[.\-]+$/g, "")).filter((t) => t.length > 1 && !STOP.has(t));
+}
+
+function stem(word: string): string {
+  if (word.length > 5 && word.endsWith("ing")) return word.slice(0, -3);
+  if (word.length > 4 && word.endsWith("ed")) return word.slice(0, -2);
+  if (word.length > 3 && word.endsWith("s") && !word.endsWith("ss")) return word.slice(0, -1);
+  return word;
+}
+
+/** True when some word of the text starts with the query word, so "ai" never matches "train". */
+function hasWord(words: ReadonlyArray<string>, word: string): boolean {
+  return words.some((w) => w.startsWith(word));
+}
+
+const indexWords = new WeakMap<TrustSearchEntry, { title: string[]; body: string[] }>();
+function wordsOf(entry: TrustSearchEntry) {
+  let w = indexWords.get(entry);
+  if (!w) {
+    w = { title: tokens(entry.title), body: tokens(`${entry.body} ${entry.id}`) };
+    indexWords.set(entry, w);
+  }
+  return w;
+}
+
+/**
+ * Ranks entries by how many query words start a word in the title (weighted) or body.
+ * For a query of several words, a result must match at least one word as typed (not only a
+ * synonym), so the list never fills with loosely related rows.
+ */
+export function searchTrust(query: string, limit = 8, index: ReadonlyArray<TrustSearchEntry> = TRUST_SEARCH_INDEX): TrustSearchEntry[] {
+  const typed = tokens(query.slice(0, 200));
+  if (typed.length === 0) return [];
+  const groups = typed.map((t) => ({ own: [...new Set([t, stem(t)])], extra: (SYNONYMS[t] ?? []).flatMap((x) => tokens(x)) }));
+  const scored: Array<{ entry: TrustSearchEntry; score: number; order: number }> = [];
+  index.forEach((entry, order) => {
+    const { title, body } = wordsOf(entry);
+    const hit = (word: string) => (hasWord(title, word) ? 3 : hasWord(body, word) ? 1 : 0);
+    let score = 0;
+    let matchedWords = 0;
+    let typedHit = false;
+    for (const group of groups) {
+      const own = Math.max(0, ...group.own.map(hit));
+      const extra = Math.max(0, ...group.extra.map(hit)) * 0.6;
+      if (own > 0) typedHit = true;
+      const best = Math.max(own, extra);
+      if (best > 0) matchedWords += 1;
+      score += best;
+    }
+    if (score === 0 || (!typedHit && groups.length > 1)) return;
+    // Rows that match every typed word come first; answers outrank other kinds on ties.
+    score += matchedWords === groups.length ? 5 : 0;
+    score += entry.kind === "answer" ? 0.5 : 0;
+    scored.push({ entry, score, order });
+  });
+  return scored.sort((a, b) => b.score - a.score || a.order - b.order).slice(0, limit).map((s) => s.entry);
+}
+
+/** Common questions, offered as one-click searches. */
+export const TRUST_SEARCH_SUGGESTIONS: ReadonlyArray<string> = ["SOC 2", "SSO", "Encryption", "Penetration test", "Backups", "Data location", "AI training", "DPA"];
