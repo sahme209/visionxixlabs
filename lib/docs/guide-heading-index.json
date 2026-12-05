@@ -61,7 +61,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "730faae6b0ea42aadd9294c4e97197e60c51abbb3706aba46a22700b9c4e41d7",
+      "sourceSha256": "ff1883b5ecaed92ffb19e7906c7e82e0ea5cdff816c128182f1a2ece22a6cee5",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -236,7 +236,7 @@
     {
       "href": "/docs/desktop-install",
       "source": "app/docs/desktop-install/page.tsx",
-      "sourceSha256": "56ec9e4e88b8a670cf1b8e135def8c59437286bca4d8a88c8fd0d6c2ee4bf12a",
+      "sourceSha256": "15d417568c42d34ee3e12efab3c959afb86b7d608eb61d4ea58469b986d7ea24",
       "fields": [
         "Install the desktop app.",
         "The website explains and distributes V19 Agent. Deployment intake, approvals, guided operations, validation, and evidence workflows live in the installed application.",
@@ -617,7 +617,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "36eab8a4d3955f430f1beabbc58c1de27a43de4bfeaf863d2c36ab008f13de3a",
+      "sourceSha256": "bf0b1d48c79b870248119e4efb48ee58334f28dda942e7576e1c3ec575a89bc0",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -636,7 +636,8 @@
         "Find production changes made outside V19",
         "Map changes to a regulation",
         "Retention and legal holds",
-        "What retention removes"
+        "What retention removes",
+        "Deliver evidence packs on a schedule"
       ]
     },
     {

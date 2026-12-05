@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { dictationErrorMessage, finalPhrases, recognitionConstructor, type RecognitionLike } from "../lib/dictation";
+import { dictationErrorMessage, finalPhrases, recognitionConstructor, systemDictationHint, type RecognitionLike } from "../lib/dictation";
 
 /**
  * Microphone button for the Agent composer. Each finished phrase goes to `onPhrase`, which adds it to the
- * draft for review; nothing is sent automatically. Hidden where the system web view has no speech
- * recognition (system dictation still works in the text field).
+ * draft for review; nothing is sent automatically. Where the system web view has no speech recognition,
+ * the button stays visible and explains how to start the system's own dictation, which types into the
+ * focused text field (the Agent composer is focused first).
  */
-export function DictationButton({ onPhrase, disabled = false }: { onPhrase: (phrase: string) => void; disabled?: boolean }) {
+export function DictationButton({ onPhrase, disabled = false, onUseSystemDictation }: { onPhrase: (phrase: string) => void; disabled?: boolean; onUseSystemDictation?: () => void }) {
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -17,18 +18,21 @@ export function DictationButton({ onPhrase, disabled = false }: { onPhrase: (phr
   useEffect(() => { setSupported(recognitionConstructor() !== null); return () => rec.current?.abort(); }, []);
   useEffect(() => { if (disabled) rec.current?.stop(); }, [disabled]);
 
-  if (!supported) return null;
-
   function toggle() {
     if (listening) { rec.current?.stop(); return; }
-    const Ctor = recognitionConstructor();
-    if (!Ctor) return;
+    const Ctor = supported ? recognitionConstructor() : null;
+    if (!Ctor) { onUseSystemDictation?.(); setError(error ? null : systemDictationHint()); return; }
     const r = new Ctor();
     r.continuous = true;
     r.interimResults = false;
     r.lang = navigator.language || "en-US";
     r.onresult = (event) => { for (const p of finalPhrases(event)) onPhraseRef.current(p); };
-    r.onerror = (event) => { if (event.error !== "aborted") setError(dictationErrorMessage(event.error).message); };
+    r.onerror = (event) => {
+      if (event.error === "aborted") return;
+      // The app's web view sometimes lists a speech service it cannot reach; use system dictation from then on.
+      if (event.error === "network" || event.error === "service-not-allowed") { r.abort(); rec.current = null; setListening(false); setSupported(false); onUseSystemDictation?.(); setError(systemDictationHint()); return; }
+      setError(dictationErrorMessage(event.error).message);
+    };
     r.onend = () => { setListening(false); rec.current = null; };
     rec.current = r;
     setError(null);

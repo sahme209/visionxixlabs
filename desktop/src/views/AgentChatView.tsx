@@ -28,6 +28,7 @@ import { ConversationRename } from "../components/ConversationRename";
 import { AgentModelSelector } from "../components/AgentModelSelector";
 import { agentModelChoices, modelPreferenceKey, type AgentModelChoice } from "../lib/agentModelSelection";
 import { AgentGithubReceipts, isGithubReceiptAction } from "../components/AgentGithubReceipts";
+import { AgentWebSources, isWebResearchAction } from "../components/AgentWebSources";
 import { AgentRestartReceipts } from "../components/AgentRestartReceipts";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, Check, Copy, Image as ImageIcon, Loader2, Pencil, RotateCcw, X } from "lucide-react";
@@ -127,6 +128,8 @@ const OPERATION_MODES = [
 ] as const;
 
 const TOOL_LABELS: Record<string, string> = {
+  search_web: "Search the web",
+  read_web_page: "Read a web page",
   list_airflow_dags: "Inspect Airflow DAGs",
   read_airflow_runs: "Inspect Airflow runs",
   read_airflow_tasks: "Inspect Airflow tasks",
@@ -1485,7 +1488,8 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
           />
           <AgentGithubReceipts key={`github-${conversationId}`} actions={githubActions} />
           <AgentRestartReceipts key={conversationId} conversationId={conversationId} actions={restartActions} />
-          {evidenceActions.some(action => !isPlanAction(action)) && <EvidencePanel actions={evidenceActions.filter(action => !isPlanAction(action)).slice(-8)} />}
+          <AgentWebSources key={`web-${conversationId}`} actions={evidenceActions} />
+          {evidenceActions.some(action => !isPlanAction(action) && !isWebResearchAction(action)) && <EvidencePanel actions={evidenceActions.filter(action => !isPlanAction(action) && !isWebResearchAction(action)).slice(-8)} />}
           {latestIssue && latestIssue.conversationId === conversationId && <section aria-label="Agent request needs attention" className="rounded-xl border border-amber-300/20 bg-amber-300/3 p-4">
             <p className="text-xs font-medium text-amber-200">Request needs attention</p>
             <p className="mt-2 text-xs leading-5 text-zinc-400">The service reported a request failure. Queued work is paused; no automatic retry is scheduled. Review recorded activity before trying again.</p>
@@ -1623,7 +1627,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
               try { if (preferenceKey) window.localStorage.setItem(preferenceKey, key); }
               catch { setModelNotice("This model choice applies to the current session. Local preferences could not be saved."); }
             }} />
-            <DictationButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} onPhrase={phrase => setInput(current => appendTranscript(current, phrase))} />
+            <DictationButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} onPhrase={phrase => setInput(current => appendTranscript(current, phrase))} onUseSystemDictation={() => composerRef.current?.focus()} />
             <button data-help-id="agent.workspace.send"
               type="button"
               onClick={submitDraft}

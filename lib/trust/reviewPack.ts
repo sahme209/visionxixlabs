@@ -16,6 +16,7 @@ import { dpaMarkdown } from "./dpaTemplate";
 import { questionnaireCsv } from "./securityQuestionnaire";
 import { soc2SelfAssessmentCsv } from "./soc2SelfAssessment";
 import { SECURITY_POLICIES, SUBPROCESSORS, policyDownloadHeader, type SecurityPolicy } from "./trustCenter";
+import { trustProfileJson } from "./trustProfile";
 import { crosswalkCsv } from "@/lib/marketing/regulationCrosswalk";
 
 export const REVIEW_PACK_FILENAME = `v19-security-review-pack-${DOCUMENT_LIBRARY_LAST_REVIEWED}.zip`;
@@ -77,6 +78,7 @@ export function reviewPackFiles(): Record<string, string> {
     "accessibility-report.csv": accessibilityReportCsv(),
     "subprocessors.csv": subprocessorsCsv(),
     "dpa-template.md": dpaMarkdown(),
+    "trust-profile.json": trustProfileJson(),
   };
   for (const p of SECURITY_POLICIES) docs[`policies/${p.id}-${p.file}`] = securityPolicyText(p);
   const withReadme = { "README.md": readme(Object.keys(docs)), ...docs };

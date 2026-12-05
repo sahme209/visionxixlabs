@@ -51,6 +51,8 @@ export const WEBHOOK_EVENT_CATALOG: readonly WebhookEventEntry[] = [
   { kind: "audit.retention_purged", group: "Workspace", description: "Audit history older than the retention period was removed; the seals still verify." },
   { kind: "audit.legal_hold_placed", group: "Workspace", description: "A legal hold now keeps a range of audit history from removal." },
   { kind: "audit.legal_hold_released", group: "Workspace", description: "A legal hold was released." },
+  { kind: "evidence.pack_delivered", group: "Workspace", description: "A scheduled regulator evidence pack was signed and delivered." },
+  { kind: "evidence.delivery_failed", group: "Workspace", description: "A scheduled evidence pack could not be built or written to your bucket." },
   { kind: "billing.threshold_crossed", group: "Billing", description: "AI usage crossed a billing threshold." },
   { kind: "billing.quota_exhausted", group: "Billing", description: "A usage quota ran out." },
   { kind: "eval.regression_detected", group: "Quality", description: "An evaluation found a regression." },

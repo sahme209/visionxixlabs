@@ -30,6 +30,7 @@ export const FOUNDER_PAGES: readonly FounderPage[] = [
   { href: "/founder/support", label: "Support", group: "Customers", hint: "V19 Support conversations and what waits on you", keywords: "support tickets help email chat", key: "s" },
   { href: "/founder/money", label: "Money by month", group: "Money", hint: "What came in, refunds and paying workspaces", keywords: "revenue money payments refunds csv", key: "m" },
   { href: "/founder/cohorts", label: "Cohort retention", group: "Money", hint: "Money and customers kept, by the month they first paid", keywords: "cohort retention churn nrr kept triangle", key: "r" },
+  { href: "/founder/ai", label: "AI margins", group: "Money", hint: "AI cost against what customers paid, by model and workspace", keywords: "ai margin cost models tokens llm provider gross margin unit economics", key: "e" },
   { href: "/founder/plan", label: "Growth model", group: "Money", hint: "Change the drivers and see when each milestone lands", keywords: "plan model forecast scenario arr 2b milestone what if", key: "g" },
   { href: "/founder/investors", label: "Investor update", group: "Money", hint: "A draft update from this month's records", keywords: "investors update letter", key: "i" },
   { href: "/founder/automation", label: "Done automatically", group: "Operations", hint: "Every step V19 took on its own", keywords: "automation autopilot audit log", key: "a" },

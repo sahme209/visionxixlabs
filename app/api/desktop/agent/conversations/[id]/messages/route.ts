@@ -305,7 +305,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       agentProfile: profile.id,
       initialToolCall,
       ...(images.length ? { images } : {}),
-      executeReadOnlyTool: async (toolName, args) => {
+      executeReadOnlyTool: async (toolName, args, research) => {
         toolsUsedThisTurn.push(toolName);
         const historyEnvironmentId = typeof args.environmentId === "string" ? args.environmentId : "";
         const historyScopeMismatch = reviewDeploymentHistory && toolName === "list_deployment_executions" &&
@@ -319,7 +319,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           : await executeReadOnlyTool(prisma as unknown as ToolExecutionRepo, organizationId, toolName, args, {
             principal: { organizationId, userId: String(actor.userId), sessionId: actor.id },
             repo: prisma as unknown as EnrollmentRepo,
-          });
+          }, ...(research ? [research] as const : [] as const));
         if (observeAwsEc2 && toolName === "list_cloud_accounts") {
           const catalogue = result.ok ? result.result as {kind?: unknown; accounts?: unknown} | null : null;
           const matches = selectedAwsAccount && catalogue?.kind === "aws_connection_catalog" && Array.isArray(catalogue.accounts)

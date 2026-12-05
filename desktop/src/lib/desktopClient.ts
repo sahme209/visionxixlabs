@@ -1,4 +1,5 @@
 import type { RetentionViewData } from "../../../lib/audit/retentionShared";
+import type { EvidenceDeliveryView, EvidenceScheduleView } from "../../../lib/compliance/evidenceScheduleShared";
 import { batchHistoryPageSchema, type BatchHistoryCursor, type BatchHistoryPage } from "../../../lib/desktop/batchHistoryContract";
 import { releaseClosureEvidenceSchema, type ReleaseClosureEvidence } from "../../../lib/tauri/releaseClosureEvidence";
 import { deploymentRequestSummarySchema, savedReleaseLocatorSchema, type DeploymentRequestSummary } from "../../../lib/tauri/deploymentRequestSummary";
@@ -260,6 +261,14 @@ export interface FanOutStatusDto {
 }
 
 /** An audit stream as the API lists it; tokens are never returned. */
+export interface GovernedChangeView { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string; appliedAt: string | null }
+export interface ObservedChangeView { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
+export interface ChangeWatchView { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
+export interface ProductionChangesData {
+  canAcknowledge: boolean; workspaceId?: string;
+  counts: { unexplained30d: number; observed30d: number; halted30d: number; blocked30d: number; watchedEnvironments: number };
+  watches?: ChangeWatchView[]; changes: GovernedChangeView[]; observed: ObservedChangeView[];
+}
 export interface PrivilegedAccessGrantView {
   id: string; userId: string; userLabel: string; role: string; reason: string; ticket: string | null; minutes: number; status: string; breakGlass: boolean;
   requestedAt: string; decidedByUserId: string | null; decisionNote: string | null; expiresAt: string | null; minutesLeft: number; endReason: string | null;
@@ -1391,6 +1400,16 @@ export class DesktopClient {
     return this.post(`/api/desktop/pipeline-runs/${runId}/actions`, input);
   }
 
+  /** Measured CI speed for one repository over the last 7 days (GitHub's own timestamps). */
+  pipelineSpeed(repository?: string | null): Promise<ApiResult<PipelineSpeedData>> {
+    return this.get(`/api/desktop/pipeline-speed${repository ? `?repository=${encodeURIComponent(repository)}` : ""}`);
+  }
+
+  /** Cancels runs a newer run of the same workflow and branch already replaced. Owners and admins; audited per run. */
+  cancelSupersededRuns(repository: string): Promise<ApiResult<{ cancelled: number; skipped: number }>> {
+    return this.post("/api/desktop/pipeline-speed/cancel-superseded", { repository });
+  }
+
   decidePipelineGate(runId: number, input: { repository: string; decision: "approve" | "reject"; note: string; gate: { kind: "v19_approval"; requestId: string } | { kind: "github_environment"; environment: string } }): Promise<ApiResult<{ state: "approved" | "rejected" | "first_approval_recorded" }>> {
     return this.post(`/api/desktop/pipeline-runs/${runId}/decision`, input);
   }
@@ -1887,6 +1906,16 @@ export class DesktopClient {
     return this.post("/api/desktop/workspace-members/custom-role", { userId, customRoleId });
   }
 
+  /** Production changes: governed changes, changes seen in cloud audit logs and watch health (Tickets → Production changes). */
+  getProductionChanges(): Promise<ApiResult<ProductionChangesData>> {
+    return this.get("/api/desktop/changes");
+  }
+
+  /** Owners and admins record that an unexplained change was reviewed; it stays unexplained in the record. */
+  acknowledgeProductionChange(observedChangeId: string, note: string): Promise<ApiResult<unknown>> {
+    return this.post("/api/desktop/changes", { observedChangeId, note });
+  }
+
   /** Just-in-time privileged access: the policy, your own requests, and (owners and admins) everyone's. */
   getPrivilegedAccess(): Promise<ApiResult<PrivilegedAccessData>> {
     return this.get("/api/desktop/privileged-access");
@@ -1933,6 +1962,21 @@ export class DesktopClient {
 
   removeAuditStream(name: string): Promise<ApiResult<{ removed: string }>> {
     return this.delete(`/api/desktop/audit/streams?name=${encodeURIComponent(name)}`);
+  }
+
+  /** Scheduled evidence delivery: schedules, recent deliveries and the bucket streams packs can go to. */
+  listEvidenceSchedules(): Promise<ApiResult<{ schedules: EvidenceScheduleView[]; deliveries: EvidenceDeliveryView[]; destinations: string[] }>> {
+    return this.get("/api/desktop/evidence-schedules");
+  }
+
+  /** One delivered pack with its signature, to save for an auditor. */
+  downloadEvidenceDelivery(deliveryId: string): Promise<ApiResult<Record<string, unknown>>> {
+    return this.get(`/api/desktop/evidence-schedules?deliveryId=${encodeURIComponent(deliveryId)}`);
+  }
+
+  /** create | pause | resume | remove | run (owners and admins); same rules as the cockpit. */
+  evidenceScheduleAction(body: Record<string, unknown>): Promise<ApiResult<EvidenceScheduleView | EvidenceDeliveryView | { removed: true }>> {
+    return this.post("/api/desktop/evidence-schedules", body);
   }
 
   /** The signed release evidence pack for one commit, as a zip (base64) the app saves for an auditor. */
@@ -2717,9 +2761,9 @@ export class DesktopClient {
     return this.post("/api/desktop/applications", input);
   }
 
-  // ── Onboarding checklist (paired session; never dashboard cookie auth) ──
-  onboardingChecklist(): Promise<ApiResult<{ generatedAt: string; checklist: { items: Array<{ key: string; title: string; description: string; done: boolean; cta: { label: string; href: string }; blockedByPredecessor: boolean }>; completed: number; total: number; percent: number; allDone: boolean } }>> {
-    return this.get("/api/desktop/onboarding-checklist");
+  /** The setup guide's four steps for this workspace, with the same done states and summaries as the cockpit's /control/setup. */
+  setupProgress(): Promise<ApiResult<{ steps: Array<{ id: "connect" | "environments" | "deploy" | "team"; done: boolean; summary: string | null }>; done: number; total: number }>> {
+    return this.get("/api/desktop/setup");
   }
 
   /** Records once that this person finished the sample first deploy (an audit note; nothing is deployed). */
@@ -2915,6 +2959,24 @@ export interface ServiceDeploymentTarget { id: string; repositoryFullName: strin
 export type SbomChange =
   | { status: "ready"; runningDigest: string; added: number; removed: number; changed: number; unchanged: number; detail: { added: Array<{ name: string; version: string; ecosystem: string | null }>; removed: Array<{ name: string; version: string; ecosystem: string | null }>; changed: Array<{ name: string; ecosystem: string | null; from: string; to: string }> } }
   | { status: "first_release" | "not_reported" | "unavailable" };
+
+/** Mirrors lib/pipelineRuns/pipelineSpeed.ts and pipelineSpeedReader.ts (server). Minutes, one decimal. */
+export interface PipelineSpeedStat { median: number; p90: number; count: number }
+export interface PipelineSpeedReport {
+  repository: string;
+  generatedAt: string;
+  truncated: boolean;
+  approvalWait: PipelineSpeedStat | null;
+  cancelledByV19: number;
+  summary: {
+    windowDays: number; runsSeen: number; runsMeasured: number;
+    toResult: PipelineSpeedStat | null; waitingToStart: PipelineSpeedStat | null; running: PipelineSpeedStat | null; waitingShare: number | null;
+    superseded: { runs: number; runnerMinutes: number }; repeatBuilds: { runs: number; runnerMinutes: number }; recoverableRunnerMinutesPerDay: number;
+    workflows: Array<{ workflowName: string; runs: number; toResultMedian: number; waitingMedian: number; runningMedian: number }>;
+    cancelCandidates: Array<{ runId: number; runNumber: number | null; workflowName: string; branch: string | null; status: string; replacedByRunId: number; url: string | null }>;
+  };
+}
+export interface PipelineSpeedData { repositories: string[]; repository: string | null; report: PipelineSpeedReport | null }
 
 /** Mirrors lib/pipelineRuns/runGraph.ts (server). Rendered as-is; the server lays out the map. */
 export type PipelineNodeStatus = "pending" | "queued" | "running" | "waiting" | "success" | "failed" | "cancelled" | "skipped";

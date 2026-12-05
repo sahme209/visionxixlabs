@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { customerList, customerListCsv, parseFilter, parseSort, type CustomerRow } from "../customerList";
+import { customerList, customerListCsv, daysQuiet, isGoneQuiet, parseFilter, parseSort, type CustomerRow } from "../customerList";
 
 const row = (id: string, o: Partial<CustomerRow>): CustomerRow => ({
   organizationId: id, score: 100, band: "healthy", reasons: [], paying: false, tier: null, lastActiveAt: null, deployments30: 0, aiCalls30: 0, members: 1,
@@ -12,11 +12,22 @@ const rows = [
   row("org_d", { score: 60, band: "watch", lastActiveAt: "2026-10-01T00:00:00.000Z" }),
 ];
 
+const NOW = new Date("2026-12-05T00:00:00.000Z");
+
 describe("customerList", () => {
+  it("finds paying workspaces that have gone quiet for 14 days or more", () => {
+    const quiet = [...rows, row("org_e", { paying: true, tier: "team", planStatus: "active", paid12mCents: 90_000, lastActiveAt: null }), row("org_f", { paying: true, tier: "pro", planStatus: "active", lastActiveAt: "2026-11-21T12:00:00.000Z" })];
+    expect(customerList(quiet, "gone_quiet", "paid", 200, NOW).rows.map((r) => r.organizationId)).toEqual(["org_e", "org_a"]);
+    expect(daysQuiet(quiet[0], NOW)).toBe(34);
+    expect(daysQuiet(quiet[5], NOW)).toBe(13);
+    expect(isGoneQuiet(quiet[5], NOW)).toBe(false);
+    expect(isGoneQuiet(quiet[3], NOW)).toBe(false);
+  });
+
   it("puts paying workspaces needing attention first by default and counts every filter", () => {
-    const l = customerList(rows, "all", "attention");
+    const l = customerList(rows, "all", "attention", 200, NOW);
     expect(l.rows.map((r) => r.organizationId)).toEqual(["org_a", "org_b", "org_d", "org_c"]);
-    expect(l.counts).toEqual({ all: 4, paying: 2, at_risk: 1, watch: 1, new: 1, trial: 1, never_active: 1 });
+    expect(l.counts).toEqual({ all: 4, paying: 2, at_risk: 1, watch: 1, new: 1, trial: 1, gone_quiet: 1, never_active: 1 });
   });
 
   it("filters and sorts by money, activity and age", () => {

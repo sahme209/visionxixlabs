@@ -2,7 +2,8 @@
  * The steps from a new workspace to its first deployment, worked out from real records:
  * a connected source host (GitHub App, GitLab or V19 Code repositories), at least one
  * environment, a recorded deployment and a second owner or admin (production needs an approver
- * other than the person deploying; the desktop Home checklist uses the same rule).
+ * other than the person deploying). The desktop Home checklist reads these same steps from
+ * GET /api/desktop/setup, so both show the same progress.
  * Pure. A step is done only when its record exists; nothing is inferred.
  */
 export interface FirstDeployFacts { sourceConnections: number; environments: number; deployments: number; /** Accepted owners and admins, who can approve production. */ approvers: number }

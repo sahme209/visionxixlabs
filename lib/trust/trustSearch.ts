@@ -97,16 +97,23 @@ function wordsOf(entry: TrustSearchEntry) {
   return w;
 }
 
+export interface ScoredTrustResult {
+  readonly entry: TrustSearchEntry;
+  readonly score: number;
+  /** Share of the typed words (0 to 1) that the entry matched, as typed or through a synonym. */
+  readonly coverage: number;
+}
+
 /**
  * Ranks entries by how many query words start a word in the title (weighted) or body.
  * For a query of several words, a result must match at least one word as typed (not only a
  * synonym), so the list never fills with loosely related rows.
  */
-export function searchTrust(query: string, limit = 8, index: ReadonlyArray<TrustSearchEntry> = TRUST_SEARCH_INDEX): TrustSearchEntry[] {
-  const typed = tokens(query.slice(0, 200));
+export function searchTrustScored(query: string, limit = 8, index: ReadonlyArray<TrustSearchEntry> = TRUST_SEARCH_INDEX): ScoredTrustResult[] {
+  const typed = tokens(query.slice(0, 300));
   if (typed.length === 0) return [];
   const groups = typed.map((t) => ({ own: [...new Set([t, stem(t)])], extra: (SYNONYMS[t] ?? []).flatMap((x) => tokens(x)) }));
-  const scored: Array<{ entry: TrustSearchEntry; score: number; order: number }> = [];
+  const scored: Array<{ entry: TrustSearchEntry; score: number; coverage: number; order: number }> = [];
   index.forEach((entry, order) => {
     const { title, body } = wordsOf(entry);
     const hit = (word: string) => (hasWord(title, word) ? 3 : hasWord(body, word) ? 1 : 0);
@@ -125,9 +132,16 @@ export function searchTrust(query: string, limit = 8, index: ReadonlyArray<Trust
     // Rows that match every typed word come first; answers outrank other kinds on ties.
     score += matchedWords === groups.length ? 5 : 0;
     score += entry.kind === "answer" ? 0.5 : 0;
-    scored.push({ entry, score, order });
+    scored.push({ entry, score, coverage: matchedWords / groups.length, order });
   });
-  return scored.sort((a, b) => b.score - a.score || a.order - b.order).slice(0, limit).map((s) => s.entry);
+  return scored
+    .sort((a, b) => b.score - a.score || a.order - b.order)
+    .slice(0, limit)
+    .map(({ entry, score, coverage }) => ({ entry, score, coverage }));
+}
+
+export function searchTrust(query: string, limit = 8, index: ReadonlyArray<TrustSearchEntry> = TRUST_SEARCH_INDEX): TrustSearchEntry[] {
+  return searchTrustScored(query.slice(0, 200), limit, index).map((r) => r.entry);
 }
 
 /** Common questions, offered as one-click searches. */

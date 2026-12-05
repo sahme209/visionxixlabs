@@ -438,6 +438,31 @@ curl -H "Authorization: Bearer $V19_API_KEY" https://visionxixlabs.com/api/v1/au
 Read-only, scope `audit:read`. SDKs: `getAuditRetention()` (Python `get_audit_retention`, Go
 `GetAuditRetention`, Swift `getAuditRetention`).
 
+## Scheduled evidence delivery: `/api/v1/compliance/evidence-schedules`
+
+An owner or admin sets up a schedule in the cockpit (Insights → Scheduled evidence delivery) or the desktop
+app (Settings → Audit): a framework (DORA, SOX ITGC, SOC 2 CC8.1, PCI DSS 6.5, ISO 27001 A.8.32, HIPAA
+Security Rule or HITRUST CSF) and a cadence (monthly, quarterly or annual, in UTC). One hour into each new
+period V19 builds the regulator evidence pack for the period that just finished, signs its digest with
+V19's published key, keeps a copy for download and, if the schedule names an S3, Azure Blob or Google Cloud
+Storage audit stream, writes it to
+`<prefix>v19-evidence/<workspace>/<framework>/<from>_<to>_<schedule>.json` in your bucket with the same
+short-lived federated identity as that stream. A bucket that refuses the upload never loses the pack: it is
+kept in V19 and `evidence.delivery_failed` fires. Pausing and resuming never back-fills missed periods;
+"Deliver last period now" builds one on demand. Up to 20 schedules per workspace.
+
+```bash
+curl -H "Authorization: Bearer $V19_API_KEY" https://visionxixlabs.com/api/v1/compliance/evidence-schedules
+curl -H "Authorization: Bearer $V19_API_KEY" "https://visionxixlabs.com/api/v1/compliance/evidence-schedules?deliveryId=<id>"
+```
+
+A delivered pack (`format: v19.evidence-delivery.v1`) carries the full regulator pack, its SHA-256
+`digest`, and `signature.jws`, an RS256 token whose claims include the framework, the period and the
+digest (audience `v19:evidence-delivery`), verifiable against `<issuer>/jwks`. Coverage is measured, not
+certified; your auditor decides. Read-only, scope `audit:read`. SDKs: `listEvidenceSchedules()` /
+`getEvidenceDelivery()` (Python `list_evidence_schedules` / `get_evidence_delivery`, Go
+`ListEvidenceSchedules` / `GetEvidenceDelivery`, Swift `listEvidenceSchedules`).
+
 ## Certificate library: `/api/v1/certificates`
 
 Track the TLS certificates your services depend on, so none expires unnoticed. Add a certificate by
@@ -991,6 +1016,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `GET /api/v1/privileged-access` | `audit:read` | `listPrivilegedAccess()` (and Python/Go/Swift equivalents) |
 | `GET /api/v1/access-reviews` | `audit:read` | `listAccessReviews()` / `getAccessReviewCertification()` (and Python/Go equivalents) |
 | `GET /api/v1/audit/retention` | `audit:read` | `getAuditRetention()` (and Python/Go/Swift equivalents) |
+| `GET /api/v1/compliance/evidence-schedules` | `audit:read` | `listEvidenceSchedules()` / `getEvidenceDelivery()` (and Python/Go equivalents; Swift `listEvidenceSchedules`) |
 | `GET/POST /api/v1/runbooks/runs` | `runbook:request` | `listRunbookRuns()` / `requestRunbookRun()` (and Python/Go/Swift equivalents); always waits for a person's approval |
 | `GET/PUT/DELETE /api/v1/badges` | `badge:manage` (writes need an owner or admin key) | `listBadges()` / `setBadge()` / `revokeBadge()` (and Python/Go/Swift equivalents) |
 | `GET /api/badges/{token}.svg` | none (public, token-addressed) | Embed the URL in a README |
@@ -1083,7 +1109,7 @@ deployment.succeeded               deployment.failed
 certificate.expiring               certificate.expired         slo.budget_reset
 access.elevation_requested         access.elevation_activated  access.break_glass
 access.review_completed            audit.retention_purged      audit.legal_hold_placed
-audit.legal_hold_released
+audit.legal_hold_released          evidence.pack_delivered     evidence.delivery_failed
 ```
 
 `certificate.expiring` and `certificate.expired` fire from the daily certificate check, once per
@@ -1168,6 +1194,12 @@ The removed windows' seals stay and are marked with a signed purge marker, so ve
 passes. `audit.legal_hold_placed` (`{ holdId, name, matter, fromDate, toDate, placedByUserId }`) and
 `audit.legal_hold_released` (`{ holdId, name, releasedByUserId, note }`) fire when an owner or admin
 places a hold or an owner releases one.
+
+`evidence.pack_delivered` fires when a scheduled (or run-now) regulator evidence pack is signed
+and stored, and written to your bucket when the schedule has one. `evidence.delivery_failed`
+fires when the pack couldn't be built, or was kept in V19 because the bucket refused it. Payload:
+`{ deliveryId, scheduleId, name, framework, period, from, to, status, digest, signed, objectKey,
+error, downloadPath }`.
 
 `pipeline.stage_decision_recorded` fires once per vote on a paused
 awaiting_approval stage — terminal or partial. Payload includes

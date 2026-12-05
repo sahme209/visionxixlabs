@@ -323,6 +323,23 @@ export class AIProviderManager {
    * after a committed ledger claim, never sent to the provider or a client.
    * Exactly one provider attempt can consume this hold; uncertainty is not a
    * fallback/retry grant. Ordinary extraction above keeps its eager writer. */
+  /** One governed web search on an admitted, credit-held Gateway call. Usage (and the search
+   * fee inside the generation's cost) is recorded exactly like a decision call. */
+  async searchWebWithAdmission(
+    query: string,
+    options: AIRequestOptions & { only?: AIProviderName; abortSignal?: AbortSignal },
+    admission: GovernedExtractAdmission,
+  ): Promise<unknown> {
+    const gateway = this.admittedGateway(options);
+    const gatewayOptions = this.optionsForProvider(gateway, options);
+    const selected = gatewayOptions?.model;
+    const model = selected && selected !== "service-default" ? selected : gateway.defaultModel;
+    const authority = consumeGovernedExtractAdmission(admission, { ...options, model }, { text: query, schemaHint: "web_search" });
+    const { output, response } = await gateway.searchWebOnce(query, { ...gatewayOptions, model, abortSignal: options.abortSignal });
+    await authority.record(response);
+    return output;
+  }
+
   async extractStructuredDataWithAdmission<T = unknown>(
     text: string,
     schemaHint: string,

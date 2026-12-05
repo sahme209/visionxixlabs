@@ -31,6 +31,15 @@ describe("setup guide", () => {
     expect(done.steps[3].summary).toBe("2 people can approve production (owners and admins).");
   });
 
+  it("shows a pending owner or admin invitation without counting it as an approver", () => {
+    const facts = { sourceConnections: 1, environments: 1, deployments: 1, approvers: 1 };
+    const one = buildSetupGuide(facts, { ...empty, pendingApprovers: 1 });
+    expect(one.steps[3].done).toBe(false);
+    expect(one.currentId).toBe("team");
+    expect(one.steps[3].summary).toBe("An owner or admin invitation is waiting to be accepted. This step is done once someone accepts.");
+    expect(buildSetupGuide(facts, { ...empty, pendingApprovers: 2 }).steps[3].summary).toMatch(/^2 owner or admin invitations are waiting/);
+  });
+
   it("never marks a step done without its fact, even when details are missing", () => {
     const g = buildSetupGuide({ sourceConnections: 0, environments: 0, deployments: 0, approvers: 1 }, null);
     expect(g.steps.some((s) => s.done)).toBe(false);

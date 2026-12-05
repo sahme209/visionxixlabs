@@ -87,7 +87,7 @@ jobs:
             pending=$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")
             jq -r '.[] | "  \(.name): \(.status) \(.conclusion // "")"' <<<"$runs"
             [ "$total" -gt 0 ] || { echo "::error::No CI ran on $COMMIT on main."; exit 1; }
-            [ "$failing" = 0 ] || { echo "::error::$failing CI run(s) on $COMMIT did not pass."; exit 1; }
+            [ "$failing" = 0 ] || { echo "::error::$failing CI run(s) on $COMMIT did not pass. A cancelled run usually means a newer merge replaced it while it waited: release the newest main commit, or re-run that run first."; exit 1; }
             [ "$pending" = 0 ] && break
             [ "$(date +%s)" -lt "$deadline" ] || { echo "::error::CI on $COMMIT is still running after 40 minutes."; exit 1; }
             echo "Waiting for $pending CI run(s) on $COMMIT..."; sleep 30

@@ -82,6 +82,9 @@ export type WebhookEventKind =
   | "audit.retention_purged"
   | "audit.legal_hold_placed"
   | "audit.legal_hold_released"
+  // Scheduled evidence delivery: a signed regulator pack was delivered, or could not be
+  | "evidence.pack_delivered"
+  | "evidence.delivery_failed"
   // A test delivery an admin sends from the Webhooks page; sent once, never retried
   | "webhook.ping";
 
@@ -135,6 +138,8 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "audit.retention_purged",
   "audit.legal_hold_placed",
   "audit.legal_hold_released",
+  "evidence.pack_delivered",
+  "evidence.delivery_failed",
   "webhook.ping",
 ];
 const ALL_KINDS: ReadonlySet<string> = new Set<WebhookEventKind>(WEBHOOK_EVENT_KINDS);

@@ -17,9 +17,16 @@ describe("CustomerListView", () => {
     expect(within(table).getByText(/\(payment failed\)/)).toBeTruthy();
     expect(within(table).getByText("$1,234")).toBeTruthy();
     const filters = screen.getByRole("navigation", { name: "Filter" });
-    expect(within(filters).getByRole("link", { name: /Paying/ }).getAttribute("href")).toBe("/founder/workspaces?filter=paying&sort=paid");
+    expect(within(filters).getByRole("link", { name: /^Paying \d/ }).getAttribute("href")).toBe("/founder/workspaces?filter=paying&sort=paid");
     expect(within(screen.getByRole("navigation", { name: "Sort" })).getByRole("link", { name: "Paid most" }).getAttribute("aria-current")).toBe("true");
     expect(screen.getByRole("link", { name: "Download CSV" }).getAttribute("href")).toBe("/api/founder/workspaces-csv?sort=paid");
+  });
+
+  it("marks paying workspaces that went quiet and explains what to do", () => {
+    render(createElement(CustomerListView, { list: customerList([r, { ...r, organizationId: "org_busy_def456", lastActiveAt: "2026-12-04T00:00:00.000Z" }], "gone_quiet", "attention", 200, new Date("2026-12-05T00:00:00.000Z")) }));
+    expect(within(screen.getByRole("table")).getByText("never used")).toBeTruthy();
+    expect(screen.queryByText("Workspace …def456")).toBeNull();
+    expect(screen.getByRole("link", { name: "the ones that paid most" }).getAttribute("href")).toBe("/founder/workspaces?filter=gone_quiet&sort=paid");
   });
 
   it("says when the list could not be read or nothing matches", () => {

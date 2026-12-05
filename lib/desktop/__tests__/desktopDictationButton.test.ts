@@ -15,9 +15,12 @@ class FakeRec {
 afterEach(() => { cleanup(); delete (window as unknown as Record<string, unknown>).webkitSpeechRecognition; FakeRec.last = null; });
 
 describe("DictationButton", () => {
-  it("is hidden without speech recognition", () => {
-    render(createElement(DictationButton, { onPhrase: () => {} }));
-    expect(screen.queryByRole("button", { name: /dictat/i })).toBeNull();
+  it("stays visible without speech recognition and explains system dictation instead", () => {
+    const onUseSystemDictation = vi.fn();
+    render(createElement(DictationButton, { onPhrase: () => {}, onUseSystemDictation }));
+    fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
+    expect(onUseSystemDictation).toHaveBeenCalledOnce();
+    expect(screen.getByRole("alert").textContent).toMatch(/speak/i);
   });
   it("passes final phrases to the caller and never sends", () => {
     (window as unknown as Record<string, unknown>).webkitSpeechRecognition = FakeRec;
@@ -40,5 +43,17 @@ describe("DictationButton", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
     act(() => FakeRec.last!.onerror?.({ error: "not-allowed" }));
     expect(screen.getByRole("alert").textContent).toMatch(/Microphone access is off/);
+  });
+  it("switches to system dictation when the web view's speech service is unreachable", () => {
+    (window as unknown as Record<string, unknown>).webkitSpeechRecognition = FakeRec;
+    const onUseSystemDictation = vi.fn();
+    render(createElement(DictationButton, { onPhrase: () => {}, onUseSystemDictation }));
+    fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
+    act(() => FakeRec.last!.onerror?.({ error: "network" }));
+    expect(onUseSystemDictation).toHaveBeenCalledOnce();
+    expect(screen.getByRole("alert").textContent).toMatch(/speak/i);
+    FakeRec.last = null;
+    fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
+    expect(FakeRec.last).toBeNull();
   });
 });
