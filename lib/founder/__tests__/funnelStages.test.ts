@@ -63,3 +63,11 @@ describe("parseStage and workspaceTrends", () => {
     expect(workspaceTrends([ws("a", { createdAt: ago(3) })], NOW).map((t) => [t.key, t.last4])).toEqual([["workspaces", 1], ["deployments", 0], ["paying", 0]]);
   });
 });
+
+describe("approver reminders in the funnel", () => {
+  it("are not counted as stage reminders that moved an account forward", () => {
+    const r = funnelReport([ws("solo", { createdAt: ago(20), firstRepoAt: ago(15), firstDeployAt: ago(6), lastActiveAt: ago(1), nudges: [{ kind: "no_approver", at: ago(3) }] })], NOW);
+    expect(r.reminders.sent30).toBe(0);
+    expect(r.reminders.advanced).toBe(0);
+  });
+});

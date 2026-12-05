@@ -12,7 +12,7 @@ import type { FirstDeployFacts } from "./firstDeploySteps";
 import type { SetupDetails } from "./setupGuide";
 import type { FirstDeploy } from "./firstReceipt";
 import { deploymentOutcomeLabel } from "@/lib/releaseops/deploymentOutcomeLabel";
-import { INVITE_LIFETIME_DAYS, pendingAdminInvites, pendingInvites } from "@/lib/members/pendingInvites";
+import { INVITE_LIFETIME_DAYS, pendingInvites, type PendingInvite } from "@/lib/members/pendingInvites";
 
 export async function readFirstDeployFacts(organizationId: string): Promise<FirstDeployFacts | null> {
   try {
@@ -41,7 +41,7 @@ export async function readSetupDetails(organizationId: string): Promise<SetupDet
       prisma.deploymentExecution.findFirst({ where: { organizationId }, orderBy: { createdAt: "desc" }, select: { repositoryFullName: true, environmentId: true, status: true, createdAt: true } }),
       prisma.orgMembership.findMany({ where: { organizationId, acceptedAt: { not: null } }, take: 50, select: { role: true } }),
     ]);
-    const pendingApprovers = await readPendingApproverInvites(organizationId);
+    const pendingApprovers = (await readPendingAdminInvites(organizationId)).length;
     const lastEnv = lastDeploy ? await prisma.environment.findFirst({ where: { organizationId, id: lastDeploy.environmentId }, select: { name: true } }) : null;
     return {
       source: github
@@ -61,13 +61,13 @@ export async function readSetupDetails(organizationId: string): Promise<SetupDet
 }
 
 /**
- * Owner and admin invitations sent in the last week and not yet accepted. An invite makes no
- * membership row until accepted, so these come from the invite audit records (as on Members).
- * 0 when they cannot be read: an unread invite is never counted as an approver.
+ * Owner and admin invitations sent in the last week and not yet accepted, newest first. An invite
+ * makes no membership row until accepted, so these come from the invite audit records (as on
+ * Members). Empty when they cannot be read: an unread invite is never counted as an approver.
  */
-async function readPendingApproverInvites(organizationId: string): Promise<number> {
+export async function readPendingAdminInvites(organizationId: string, now = new Date()): Promise<PendingInvite[]> {
   try {
-    const since = new Date(Date.now() - INVITE_LIFETIME_DAYS * 86_400_000);
+    const since = new Date(now.getTime() - INVITE_LIFETIME_DAYS * 86_400_000);
     const [rows, memberships, voids] = await Promise.all([
       prisma.secureAuditRecord.findMany({ where: { organizationId, action: "members.invite", outcome: "success", occurredAt: { gte: since } }, orderBy: { occurredAt: "desc" }, take: 200, select: { occurredAt: true, detail: true } }),
       prisma.orgMembership.findMany({ where: { organizationId }, take: 500, select: { userId: true } }),
@@ -75,9 +75,9 @@ async function readPendingApproverInvites(organizationId: string): Promise<numbe
     ]);
     const users = memberships.length ? await prisma.user.findMany({ where: { id: { in: memberships.map((m) => m.userId) } }, select: { email: true } }) : [];
     const emails = users.map((u) => u.email).filter((e): e is string => Boolean(e));
-    return pendingAdminInvites(pendingInvites(rows, emails, new Date(), new Map(voids.map((v) => [v.subjectId, v.createdAt] as const))));
+    return pendingInvites(rows, emails, now, new Map(voids.map((v) => [v.subjectId, v.createdAt] as const))).filter((i) => i.role === "owner" || i.role === "admin");
   } catch {
-    return 0;
+    return [];
   }
 }
 
