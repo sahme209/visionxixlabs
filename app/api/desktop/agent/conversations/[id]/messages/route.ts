@@ -41,6 +41,7 @@ import type { InitialReadOnlyToolCall } from "@/lib/axiom/agentRuntime/decisionL
 
 import { agentImageHistoryNote, parseAgentImages } from "@/lib/ai/agentImages";
 import { APP_CONTROL_TOOL, parseAppRunReport, parseAppSnapshot } from "@/lib/axiom/agentRuntime/appControl";
+import { listAgentPlaybooks } from "@/lib/axiom/agentRuntime/agentPlaybooks";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -313,7 +314,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       agentProfile: profile.id,
       initialToolCall,
       ...(images.length ? { images } : {}),
-      ...(appScreen ? { appScreen } : {}),
+      ...(appScreen ? { appScreen: { ...appScreen, playbooks: await listAgentPlaybooks(organizationId) } } : {}),
       executeReadOnlyTool: async (toolName, args, research) => {
         toolsUsedThisTurn.push(toolName);
         const historyEnvironmentId = typeof args.environmentId === "string" ? args.environmentId : "";
@@ -416,7 +417,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       // "awaiting_app" until the desktop reports what actually happened on screen.
       await prisma.agentConversationTurn.create({ data: { conversationId, role: "assistant", content: outcome.message } });
       streaming?.abortSignal.throwIfAborted();
-      const args = { plan: outcome.plan, mode: outcome.mode };
+      const args = { plan: outcome.plan, mode: outcome.mode, ...(outcome.playbook ? { playbook: outcome.playbook } : {}) };
       const run = await prisma.agentActionProposal.create({
         data: {
           organizationId, conversationId, proposedByUserId: String(actor.userId),
@@ -428,8 +429,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       await appendAuditEvent(prisma as unknown as AuditEventRepo, {
         organizationId, actorUserId: String(actor.userId), correlationId: String(correlationId),
         kind: "agent.app_control_planned", subjectKind: "agent_conversation", subjectId: conversationId,
-        summary: `Agent planned ${outcome.plan.steps.length} app step${outcome.plan.steps.length === 1 ? "" : "s"}: ${outcome.plan.summary}`,
-        detailJson: { runId: run.id, mode: outcome.mode, view: appScreen?.snapshot.view ?? null, steps: outcome.plan.steps.map(step => step.action === "open_view" ? `open_view:${step.view}` : step.action === "wait" ? "wait" : `${step.action}:${step.target}`) },
+        summary: outcome.playbook ? `Agent is running the playbook "${outcome.playbook}"` : `Agent planned ${outcome.plan.steps.length} app step${outcome.plan.steps.length === 1 ? "" : "s"}: ${outcome.plan.summary}`,
+        detailJson: { runId: run.id, mode: outcome.mode, playbook: outcome.playbook ?? null, view: appScreen?.snapshot.view ?? null, steps: outcome.plan.steps.map(step => step.action === "open_view" ? `open_view:${step.view}` : step.action === "wait" ? "wait" : `${step.action}:${step.target}`) },
       }).catch(() => undefined);
       return NextResponse.json({ ok: true, data: { reply: outcome.message, proposal: null, usage: outcome.usage ?? null, appRun: { id: run.id, mode: outcome.mode, plan: outcome.plan } } });
     }

@@ -39,6 +39,8 @@ import { FileDiff } from "../components/FileDiff";
 import { plainError } from "../lib/errorMessages";
 import { AppControlDoneCard, AppControlOverlay, type AppRunRequest } from "../components/AppControlOverlay";
 import { APP_CONTROL_EXCLUDE_ATTR, collectAppSnapshot } from "../lib/appControlRunner";
+import { useAppRecorder } from "../lib/appControlRecorder";
+import { AgentPlaybooksSection, AgentTeachLayer } from "../components/AgentPlaybooks";
 import type { AppControlView, AppRunReport } from "../../../lib/axiom/agentRuntime/appControl";
 
 /**
@@ -269,6 +271,8 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   const appContinues = useRef(0);
   const appLabels = useRef<Map<string, string>>(new Map());
   const active = shownActive || driving;
+  const recorder = useAppRecorder(appControl?.view);
+  const [playbookRevision, setPlaybookRevision] = useState(0);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const canBootstrapConversation = useRef(!deferNewConversation);
   canBootstrapConversation.current = !deferNewConversation;
@@ -1054,6 +1058,8 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   const evidenceUsed = evidenceActions.filter(action => !isPlanAction(action) && !isWebResearchAction(action)).slice(-8);
   const webDetail = evidenceActions.some(isWebResearchAction) ? 1 : 0;
   const detailCount = webDetail + evidenceUsed.length + (latestUsage ? 1 : 0);
+  // With App control available the panel also holds Playbooks, so it can always be opened.
+  const detailsAvailable = detailCount > 0 || Boolean(appControl);
   // Opening the workspace narrows the chat; keep the latest message in view.
   useEffect(() => {
     if (!showBuildWorkspace) return;
@@ -1575,8 +1581,8 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         </div>
       </div>
       {newActivity && <button data-help-id="agent.workspace.jump-latest" type="button" onClick={jumpToLatest} className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-white/15 bg-axiom-surface-2 px-3 py-2 text-xs text-zinc-200 shadow-lg">Jump to latest</button>}
-      {detailCount > 0 && !detailsOpen && <button data-help-id="agent.workspace.details-open" type="button" onClick={() => toggleDetails(true)} aria-expanded={false} aria-controls="agent-details-panel" className="absolute right-4 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-axiom-surface-2 px-3 py-1.5 text-xs text-zinc-300 shadow-lg hover:text-white"><PanelRightOpen size={13} aria-hidden="true" />Details · {detailCount}</button>}
-      {detailCount > 0 && detailsOpen && <aside id="agent-details-panel" aria-label="Agent details" className={`agent-details-panel absolute inset-y-0 right-0 z-10 flex w-80 max-w-[85%] flex-col border-l border-white/10 bg-axiom-surface-2 shadow-xl ${showBuildWorkspace ? "" : "xl:static xl:max-w-none xl:shadow-none"}`}>
+      {detailsAvailable && !detailsOpen && <button data-help-id="agent.workspace.details-open" type="button" onClick={() => toggleDetails(true)} aria-expanded={false} aria-controls="agent-details-panel" className="absolute right-4 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-axiom-surface-2 px-3 py-1.5 text-xs text-zinc-300 shadow-lg hover:text-white"><PanelRightOpen size={13} aria-hidden="true" />{detailCount > 0 ? `Details · ${detailCount}` : "Details"}</button>}
+      {detailsAvailable && detailsOpen && <aside id="agent-details-panel" aria-label="Agent details" className={`agent-details-panel absolute inset-y-0 right-0 z-10 flex w-80 max-w-[85%] flex-col border-l border-white/10 bg-axiom-surface-2 shadow-xl ${showBuildWorkspace ? "" : "xl:static xl:max-w-none xl:shadow-none"}`}>
         <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
           <p className="text-xs font-medium text-zinc-200">Details</p>
           <button data-help-id="agent.workspace.details-close" type="button" onClick={() => toggleDetails(false)} aria-label="Hide details" aria-expanded={true} aria-controls="agent-details-panel" className="rounded-md p-1 text-zinc-400 hover:bg-white/6 hover:text-white"><PanelRightClose size={14} aria-hidden="true" /></button>
@@ -1585,6 +1591,12 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           <AgentWebSources key={`web-${conversationId}`} actions={evidenceActions} />
           {evidenceUsed.length > 0 && <EvidencePanel actions={evidenceUsed} />}
           {latestUsage && <UsageReceipt usage={latestUsage} />}
+          {appControl && <AgentPlaybooksSection recorder={recorder} revision={playbookRevision} onChanged={() => setPlaybookRevision(value => value + 1)} onRun={playbook => {
+            if (!conversationId) return;
+            setQueuedMessages(current => [...current, { id: ++nextQueueId.current, conversationId, instruction: `Run my playbook ${JSON.stringify(playbook.name)} in the app.`, requestKey }]);
+            // Pressing Run is an explicit request, like sending a message.
+            setQueuePaused(false);
+          }} />}
         </div>
       </aside>}
       </div>
@@ -1787,6 +1799,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   // writes, live. Hidden in the split view, which already has its own editor.
   const canShowBuildWorkspace = operationMode === "build" && !compact && buildFileCount > 0;
   return <div {...{ [APP_CONTROL_EXCLUDE_ATTR]: "" }} className={`agent-build-layout${showBuildWorkspace ? " agent-build-layout-open" : ""}`}>
+    {appControl && <AgentTeachLayer recorder={recorder} onSaved={() => setPlaybookRevision(value => value + 1)} />}
     {appRun && appControl && <AppControlOverlay run={appRun} labels={appLabels.current} openView={appControl.openView} onFinished={finishAppRun} />}
     {appDone && !appRun && !shownActive && appControl && <AppControlDoneCard text={appDone} onOpenAgent={() => { setAppDone(null); appControl.openView("agent"); }} onDismiss={() => setAppDone(null)} />}
     <div className="agent-build-chat">{chatPanel}</div>

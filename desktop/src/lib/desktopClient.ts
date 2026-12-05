@@ -1,4 +1,4 @@
-import type { AppControlPlan, AppRunReport, AppSnapshot } from "../../../lib/axiom/agentRuntime/appControl";
+import type { AppControlPlan, AppControlStep, AppPlaybook, AppRunReport, AppSnapshot } from "../../../lib/axiom/agentRuntime/appControl";
 import type { RetentionViewData } from "../../../lib/audit/retentionShared";
 import type { EvidenceDeliveryView, EvidenceScheduleView } from "../../../lib/compliance/evidenceScheduleShared";
 import { batchHistoryPageSchema, type BatchHistoryCursor, type BatchHistoryPage } from "../../../lib/desktop/batchHistoryContract";
@@ -1766,6 +1766,19 @@ export class DesktopClient {
       ...(appScreen ? { appScreen } : {}) };
     if (!streaming) return this.post(path, body);
     return this.sendStreamingAgentMessage(path, body, streaming);
+  }
+
+  /** Playbooks people taught the Agent in this workspace. */
+  listAgentPlaybooks(): Promise<ApiResult<{ playbooks: AppPlaybook[] }>> {
+    return this.get("/api/desktop/agent/playbooks");
+  }
+
+  saveAgentPlaybook(input: { name: string; description: string; steps: AppControlStep[] }): Promise<ApiResult<{ playbook: AppPlaybook }>> {
+    return this.post("/api/desktop/agent/playbooks", input);
+  }
+
+  deleteAgentPlaybook(id: string): Promise<ApiResult<{ id: string }>> {
+    return this.delete(`/api/desktop/agent/playbooks/${encodeURIComponent(id)}`);
   }
 
   /** Records what happened when the Agent operated the app. Grants nothing. */
