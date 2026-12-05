@@ -22,6 +22,7 @@ import { AGENT_TOOL_ACTIVITY_LABELS, MAX_AGENT_ACTIVITY_STEPS } from "@/lib/desk
 import { resolveAgentProfile, profileToolNames, type AgentProfileId } from "./agentProfiles";
 import { isBoundedAwsObservation } from "./cloudObservationPolicy";
 import { classifyDevSandboxWrite, DEV_SANDBOX_REFUSAL_TEXT, SELF_GATED_SHIPPING_TOOLS } from "./devSandbox";
+import { ROUTINE_TOOLS, ROUTINE_WRITE_TOOLS } from "./routines";
 import { AGENT_ASK_FIRST_RULE_TEXT, askFirstRuleFor, type AgentAskFirstRule } from "./approvalRules";
 
 import { APP_CONTROL_TOOL, appControlPrompt, fillPlaybookValues, findPlaybook, firstUnknownTarget, parseAppControlPlan, type AppControlMode, type AppControlPlan, type AppPlaybook, type AppRunReport, type AppSnapshot } from "./appControl";
@@ -263,6 +264,11 @@ export async function runDecisionLoop(input: {
    * into a proposal; they never let anything run that would otherwise ask.
    */
   askFirst?: readonly AgentAskFirstRule[];
+  /**
+   * Set when a scheduled routine runs this request: it may not create or
+   * change routines, so a routine can never multiply itself.
+   */
+  routineRun?: boolean;
   /** Optional narrowing bound; repairs consume the same model-call allowance. */
   maxDecisionSteps?: number;
   agentProfile?: AgentProfileId;
@@ -300,9 +306,12 @@ export async function runDecisionLoop(input: {
   const inspectionTools = input.inspectionToolNames;
   const profileTools = profileToolNames(profile, identity.allowedTools);
   // Public web research is baseline (no per-workspace approval); a skill's narrower ceiling still wins.
+  // Routines belong to the person asking, like scheduling a reminder: no per-workspace approval,
+  // but every run is read-only or proposal-only and re-checks the workspace Agent switch.
+  const baselineTools = [...WEB_RESEARCH_TOOL_NAMES, ...(input.routineRun ? [] : [...ROUTINE_TOOLS])];
   const scopedToolNames = inspectionTools
-    ? profileTools.filter(name => inspectionTools.includes(name) && findTool(name)?.riskLevel === "low")
-    : [...profileTools, ...WEB_RESEARCH_TOOL_NAMES.filter(name => !profileTools.includes(name))];
+    ? profileTools.filter(name => inspectionTools.includes(name) && findTool(name)?.riskLevel === "low" && !ROUTINE_WRITE_TOOLS.has(name))
+    : [...profileTools.filter(name => !input.routineRun || !ROUTINE_TOOLS.has(name)), ...baselineTools.filter(name => !profileTools.includes(name))];
   const allowedTools = new Set(scopedToolNames);
   // App control needs the admin switch, a screen from the desktop, and a mode that may act.
   const appControlMode: Exclude<AppControlMode, "off"> | null =
@@ -372,7 +381,7 @@ export async function runDecisionLoop(input: {
       const current = await readWorkspaceAgentIdentity(input.organizationId);
       input.streaming?.abortSignal.throwIfAborted();
       if (!current?.enabled) return { kind: "error", error: "workspace_agent_disabled" };
-      const revoked = (toolName ? [toolName] : scopedToolNames).find(name => !WEB_RESEARCH_TOOL_NAMES.includes(name) && !current.allowedTools.includes(name));
+      const revoked = (toolName ? [toolName] : scopedToolNames).find(name => !WEB_RESEARCH_TOOL_NAMES.includes(name) && !ROUTINE_TOOLS.has(name) && !current.allowedTools.includes(name));
       if (revoked) {
         return { kind: "error", error: "agent_tool_not_allowed", detail: `Tool is no longer approved for this agent identity: ${revoked}` };
       }
@@ -600,6 +609,10 @@ export async function runDecisionLoop(input: {
       return withUsage({ kind: "proposal", message: decision.message, toolName: tool.name, args, riskLevel });
     }
 
+    if (ROUTINE_WRITE_TOOLS.has(tool.name) && normalizedOperationMode(input.operationMode) === "inspect") {
+      const prefix = input.operationMode === "plan" ? "Plan mode doesn't change anything yet, so no routine was set up." : "Inspect mode is read-only, so no routine was set up.";
+      return withUsage({ kind: "final", message: `${prefix} ${decision.message}` });
+    }
     input.streaming?.abortSignal.throwIfAborted();
     const activity = startActivity(tool.name);
     const executed = await runReadOnlyTool(tool.name, args);

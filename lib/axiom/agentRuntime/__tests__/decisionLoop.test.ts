@@ -986,6 +986,35 @@ describe("runDecisionLoop Build mode", () => {
     expect(executeDevWrite).not.toHaveBeenCalled();
   });
 
+  it("lets the person set up a routine from chat without a per-workspace tool approval", async () => {
+    let call = 0;
+    const prompts: string[] = [];
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return ++call === 1
+      ? { action: "call_tool", toolName: "create_agent_routine", args: { kind: "watch", name: "Errors", instruction: "Alert if error rate > 2%", cadence: "every_15_minutes" }, message: "Set up the watch" }
+      : { action: "respond", message: "Watching production every 15 minutes." }; }));
+    const executeReadOnlyTool = vi.fn(async () => ({ ok: true as const, result: { kind: "agent_routine" } }));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "Watch prod errors" }], operationMode: "build", executeReadOnlyTool, isProdEnvironmentTarget: noopProdCheck });
+    expect(executeReadOnlyTool).toHaveBeenCalledWith("create_agent_routine", expect.objectContaining({ kind: "watch" }));
+    expect(result).toMatchObject({ kind: "final", message: "Watching production every 15 minutes." });
+    expect(prompts[0]).toContain("create_agent_routine");
+  });
+
+  it("does not set up routines in Plan or Inspect mode", async () => {
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async () => ({ action: "call_tool", toolName: "create_agent_routine", args: { kind: "watch", name: "E", instruction: "x", cadence: "hourly" }, message: "Set it up" })));
+    const executeReadOnlyTool = vi.fn();
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "Watch" }], operationMode: "plan", executeReadOnlyTool, isProdEnvironmentTarget: noopProdCheck });
+    expect(result.kind === "final" && result.message).toContain("no routine was set up");
+    expect(executeReadOnlyTool).not.toHaveBeenCalled();
+  });
+
+  it("never offers routine tools to a scheduled routine run", async () => {
+    const prompts: string[] = [];
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return { action: "call_tool", toolName: "create_agent_routine", args: {}, message: "More" }; }));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "Run" }], operationMode: "inspect", routineRun: true, executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
+    expect(prompts[0]).not.toContain("create_agent_routine");
+    expect(result).toMatchObject({ kind: "error", error: "agent_tool_not_allowed" });
+  });
+
   it("proposes instead of writing when the admin turned Build mode off", async () => {
     mocks.readWorkspaceAgentIdentity.mockResolvedValue(identity(false));
     const prompts: string[] = [];

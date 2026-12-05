@@ -6,8 +6,8 @@ describe("TOOL_REGISTRY", () => {
     const names = TOOL_REGISTRY.map((t) => t.name).sort();
     expect(names).toEqual([
       "call_workspace_mcp_tool", "check_deploy_status", "commit_github_file", "commit_github_files", "configure_deployment_target",
-      "connect_identity_provider", "create_environment", "create_github_branch", "deploy_hosting_app",
-      "inspect_github_repository", "list_airflow_dags", "list_argo_templates", "list_argo_workflows", "list_cloud_accounts", "list_dagster_jobs", "list_deployment_executions", "list_environments", "list_github_files", "list_hosting_apps", "list_integrations", "list_prefect_flows", "list_workspace_mcp_tools", "list_workspace_runbooks", "merge_github_pull_request", "open_github_pull_request",
+      "connect_identity_provider", "create_agent_routine", "create_environment", "create_github_branch", "deploy_hosting_app",
+      "inspect_github_repository", "list_agent_routines", "list_airflow_dags", "list_argo_templates", "list_argo_workflows", "list_cloud_accounts", "list_dagster_jobs", "list_deployment_executions", "list_environments", "list_github_files", "list_hosting_apps", "list_integrations", "list_prefect_flows", "list_workspace_mcp_tools", "list_workspace_runbooks", "manage_agent_routine", "merge_github_pull_request", "open_github_pull_request",
       "preview_scim_lifecycle", "read_airflow_runs", "read_airflow_tasks", "read_aws_inventory", "read_ci_jobs", "read_dagster_runs", "read_deployment_checks_workflow", "read_github_checks", "read_github_file", "read_gitops_state", "read_prefect_flow_runs", "read_prefect_task_runs", "read_release_health", "read_web_page", "search_github_code", "search_microsoft_docs", "search_web", "trigger_aws_deploy", "update_plan",
     ]);
   });

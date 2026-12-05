@@ -43,6 +43,7 @@ import { APP_CONTROL_EXCLUDE_ATTR, collectAppSnapshot } from "../lib/appControlR
 import { useAppRecorder } from "../lib/appControlRecorder";
 import { AgentPlaybooksSection, AgentTeachLayer } from "../components/AgentPlaybooks";
 import { AgentApprovalRules, useAgentAskFirst } from "../components/AgentApprovalRules";
+import { AgentRoutinesSection } from "../components/AgentRoutines";
 import type { AppControlView, AppRunReport } from "../../../lib/axiom/agentRuntime/appControl";
 
 /**
@@ -163,6 +164,9 @@ const TOOL_LABELS: Record<string, string> = {
   merge_github_pull_request: "Merge a pull request",
   deploy_hosting_app: "Deploy with V19 Hosting",
   list_hosting_apps: "List hosted apps",
+  list_agent_routines: "List routines",
+  create_agent_routine: "Set up a routine",
+  manage_agent_routine: "Change a routine",
   trigger_aws_deploy: "Restart AWS ECS service",
   read_github_file: "Read a repository file",
   create_environment: "Create an environment",
@@ -1099,7 +1103,8 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   const webDetail = evidenceActions.some(isWebResearchAction) ? 1 : 0;
   const detailCount = webDetail + evidenceUsed.length + (latestUsage ? 1 : 0);
   // With App control available the panel also holds Playbooks, so it can always be opened.
-  const detailsAvailable = detailCount > 0 || Boolean(appControl) || operationMode === "build";
+  // Always available: approval rules (Build) and routines live here even before any evidence.
+  const detailsAvailable = true;
   // Opening the workspace narrows the chat; keep the latest message in view.
   useEffect(() => {
     if (!showBuildWorkspace) return;
@@ -1851,6 +1856,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           <AgentWebSources key={`web-${conversationId}`} actions={evidenceActions} />
           {evidenceUsed.length > 0 && <EvidencePanel actions={evidenceUsed} />}
           {latestUsage && <UsageReceipt usage={latestUsage} />}
+          <AgentRoutinesSection revision={turns.length} onOpenConversation={id => void openConversation(id)} />
           {operationMode === "build" && <AgentApprovalRules askFirst={askFirst} onChange={setAskFirstRule} disabled={sending} />}
           {appControl && <AgentPlaybooksSection recorder={recorder} revision={playbookRevision} onChanged={() => setPlaybookRevision(value => value + 1)} onRun={playbook => {
             if (!conversationId) return;

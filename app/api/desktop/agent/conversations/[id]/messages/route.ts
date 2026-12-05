@@ -44,6 +44,8 @@ import { APP_CONTROL_TOOL, parseAppRunReport, parseAppSnapshot } from "@/lib/axi
 import { listAgentPlaybooks } from "@/lib/axiom/agentRuntime/agentPlaybooks";
 import { SELF_GATED_SHIPPING_TOOLS } from "@/lib/axiom/agentRuntime/devSandbox";
 import { deployHostingAppForAgent, mergePullRequestForAgent } from "@/lib/axiom/agentRuntime/agentShipping";
+import { ROUTINE_TOOLS } from "@/lib/axiom/agentRuntime/routines";
+import { executeRoutineTool, type RoutineRepo } from "@/lib/axiom/agentRuntime/routineStore";
 import { parseAskFirstRules, type AgentAskFirstRule } from "@/lib/axiom/agentRuntime/approvalRules";
 
 export const dynamic = "force-dynamic";
@@ -336,6 +338,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           : awsScopeMismatch ? "observed_aws_account_required" : undefined;
         const result = scopeError
           ? {ok: false as const, error: scopeError}
+          : ROUTINE_TOOLS.has(toolName)
+          ? await executeRoutineTool(prisma as unknown as RoutineRepo, { organizationId, userId: String(actor.userId), role: actor.role }, toolName, args, event => appendAuditEvent(prisma as unknown as AuditEventRepo, {
+            organizationId, actorUserId: String(actor.userId), correlationId: String(correlationId), subjectKind: "agent_routine", ...event,
+          }).then(() => undefined))
           : await executeReadOnlyTool(prisma as unknown as ToolExecutionRepo, organizationId, toolName, args, {
             principal: { organizationId, userId: String(actor.userId), sessionId: actor.id },
             repo: prisma as unknown as EnrollmentRepo,
