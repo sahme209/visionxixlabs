@@ -463,7 +463,7 @@ body:has(.site-navigation) main :is(article.rounded-xl,a.group.rounded-2xl,.publ
   .public-home-intro>*{animation:public-rise .8s cubic-bezier(.2,.7,.2,1) both}
   .public-home-intro>p{animation-delay:.08s}
   .public-home-actions{animation-delay:.16s}
-  .public-home-product{animation:public-rise 1s cubic-bezier(.2,.7,.2,1) .24s both}
+  :is(.public-home-product,.v19-hero-stage){animation:public-rise 1s cubic-bezier(.2,.7,.2,1) .24s both}
   @supports (animation-timeline:view()){
     body:has(.site-navigation) main :is(.public-section-intro,section>div>h2,ul>li>a.group,article.rounded-xl,.public-doc-paths>section,.public-integrations-map,.public-pricing-page article,.public-support-page article){animation:public-rise linear both;animation-timeline:view();animation-range:entry 0% entry 35%}
   }

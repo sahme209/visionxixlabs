@@ -25,11 +25,12 @@ const FROM = () => {
   return f.includes("<") ? f : `V19 Support <${f}>`;
 };
 
-export async function sendSupportEmail(input: { to: string; subject: string; text: string; inReplyTo?: string | null; attachments?: { filename: string; content: string }[] }): Promise<boolean> {
+export async function sendSupportEmail(input: { to: string; subject: string; text: string; inReplyTo?: string | null; attachments?: { filename: string; content: string }[]; headers?: Record<string, string> }): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   if (!key?.startsWith("re_")) return false;
   try {
     const headers: Record<string, string> = { "X-V19-Support": "ai-assistant" };
+    Object.assign(headers, input.headers ?? {});
     if (input.inReplyTo) { headers["In-Reply-To"] = input.inReplyTo; headers.References = input.inReplyTo; }
     const result = await new Resend(key).emails.send({ from: FROM(), to: input.to, replyTo: process.env.SUPPORT_REPLY_TO || "support@visionxixlabs.com", subject: input.subject.slice(0, 200), text: input.text, html: plainTextHtml(input.text), headers, ...(input.attachments?.length ? { attachments: input.attachments.map((a) => ({ filename: a.filename, content: Buffer.from(a.content, "utf8") })) } : {}) });
     return !result.error;

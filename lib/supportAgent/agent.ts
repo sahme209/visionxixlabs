@@ -83,6 +83,10 @@ export interface SupportTurnResult {
   refundConfirm: { token: string; amount: string } | null;
   aiReworded: boolean;
   state: SupportConversationState;
+  /** Live problems V19 Support reported in a status answer; the conversation is followed up when they clear. */
+  incidentProblems?: string[];
+  /** A how-to question the documentation could not answer (a knowledge gap for the founder console). */
+  docsGap?: string;
 }
 
 export async function runSupportTurn(input: SupportTurnInput, deps: SupportDeps): Promise<SupportTurnResult> {
@@ -93,6 +97,8 @@ export async function runSupportTurn(input: SupportTurnInput, deps: SupportDeps)
   let escalation: EscalationReason | null = null;
   let refundConfirm: SupportTurnResult["refundConfirm"] = null;
   let status: SupportTurnStatus = "resolved";
+  let incidentProblems: string[] | undefined;
+  let docsGap: string | undefined;
 
   const escalate = async (reason: EscalationReason, detail?: string) => {
     escalation = reason;
@@ -191,6 +197,10 @@ export async function runSupportTurn(input: SupportTurnInput, deps: SupportDeps)
       case "incident_status": {
         const s = await deps.statusProblems();
         actions.push("Checked live service status.");
+        if (s?.problems.length) {
+          incidentProblems = s.problems.slice(0, 10);
+          actions.push("Will email a follow-up when the problem clears.");
+        }
         return { kind: "status_report", overall: s?.overall ?? "unknown", problems: s?.problems ?? [] };
       }
       case "vendor_questionnaire":
@@ -212,6 +222,7 @@ export async function runSupportTurn(input: SupportTurnInput, deps: SupportDeps)
       case "how_to": {
         const a = deps.docsAnswer(`${input.subject} ${input.text}`.trim());
         if (a.answered) { actions.push("Answered from the V19 documentation."); return { kind: "docs_answer", answer: a.answer, sources: a.sources }; }
+        docsGap = `${input.subject} ${input.text}`.trim().slice(0, 300);
         if (state.needsDetailCount >= 2) { await escalate("unresolved_after_followups"); return { kind: "escalated", reason: "unresolved_after_followups" }; }
         state.needsDetailCount += 1;
         status = "needs_info";
@@ -256,5 +267,8 @@ export async function runSupportTurn(input: SupportTurnInput, deps: SupportDeps)
     } catch { /* rewording is optional; the template stands */ }
   }
   const reply = finalizeReply({ body, greetingName: input.fromName, disclose });
-  return { intent, status, outcome: outcome.kind, escalation, subject: composed.subject, reply, actions, refundConfirm, aiReworded, state };
+  return {
+    intent, status, outcome: outcome.kind, escalation, subject: composed.subject, reply, actions, refundConfirm, aiReworded, state,
+    ...(incidentProblems ? { incidentProblems } : {}), ...(docsGap ? { docsGap } : {}),
+  };
 }

@@ -1694,6 +1694,10 @@ export class DesktopClient {
     return this.get(`/api/desktop/agent/conversations${query.size ? `?${query}` : ""}`);
   }
 
+  /** Edit or retry: a new conversation holding the turns before this user message. The original is never changed. */
+  forkAgentConversation(conversationId: string, beforeTurnId: string): Promise<ApiResult<{id: string; title: string | null; createdAt: string; forkedFrom: string; copiedTurns: number}>> {
+    return this.post(`/api/desktop/agent/conversations/${encodeURIComponent(conversationId)}/fork`, {beforeTurnId});
+  }
   renameAgentConversation(conversationId: string, title: string, expectedTitle: string | null): Promise<ApiResult<{id: string; title: string}>> {
     return this.post(`/api/desktop/agent/conversations/${encodeURIComponent(conversationId)}/rename`, {title, expectedTitle});
   }
@@ -1718,6 +1722,8 @@ export class DesktopClient {
   }, preferredModel?: string, streaming?: { signal: AbortSignal; onDraft: (text: string) => void; onActivity?: (activity: AgentToolActivity) => void }): Promise<ApiResult<{
     reply: string;
     issue?: AgentMessageIssue;
+    /** Build mode ran out of steps mid-task; the desktop may continue on its own. */
+    continuable?: true;
     proposal: { id: string; requiresIndependentReviewer?: boolean; toolName: string; argsJson: unknown; riskLevel: string; status: string } | null;
     /** Provider-reported token evidence, not a settled customer credit charge. */
     usage: { decisionSteps: number; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null } | null;

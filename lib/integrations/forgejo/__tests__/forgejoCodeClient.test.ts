@@ -135,4 +135,21 @@ describe("templates, renames and labels", () => {
     expect(await c.createLabel({ name: "status/to-do", color: "6b7280" })).toEqual({ id: 7 });
     expect(s.writes[1].body).toMatchObject({ name: "status/to-do", color: "#6b7280" });
   });
+
+  it("reads the last change per entry, commit titles and languages", async () => {
+    const sha = "c".repeat(40);
+    const s = server({
+      "/api/v1/repos/acme/api/contents?ref=main": () => json([{ name: "a.ts", path: "a.ts", type: "file", size: 1, last_commit_sha: sha, last_committer_date: "2026-12-04T10:00:00Z" }, { name: "b.ts", path: "b.ts", type: "file", size: 1, last_commit_sha: "not-a-sha" }]),
+      [`/api/v1/repos/acme/api/git/commits/${sha}`]: () => json({ sha, commit: { message: "Harden login\n\nLong body" } }),
+      "/api/v1/repos/acme/api/languages": () => json({ Swift: 40, TypeScript: 60 }),
+    });
+    const client = createForgejoCodeClient(credential, { owner: "acme", name: "api" }, { fetchImpl: s.fetchImpl });
+    const tree = await client.listTree("main", "");
+    expect(tree?.map((entry) => [entry.name, entry.lastCommitSha])).toEqual([["a.ts", sha], ["b.ts", null]]);
+    expect(await client.commitTitles([sha, sha, "d".repeat(40), "bad"])).toEqual({ [sha]: "Harden login" });
+    expect(await client.getLanguages()).toEqual([{ name: "TypeScript", bytes: 60 }, { name: "Swift", bytes: 40 }]);
+    const empty = server({});
+    expect(await createForgejoCodeClient(credential, { owner: "acme", name: "api" }, { fetchImpl: empty.fetchImpl }).getLanguages()).toEqual([]);
+  });
 });
+

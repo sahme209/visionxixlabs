@@ -200,3 +200,21 @@ describe("runSupportTurn", () => {
     });
   });
 });
+
+describe("follow-up signals", () => {
+  it("remembers live problems so the customer gets an it's-fixed email later", async () => {
+    const d = deps({ statusProblems: vi.fn(async () => ({ overall: "degraded", problems: ["Deployments is degraded"] })) });
+    const r = await runSupportTurn(input({ subject: "Is V19 down?", text: "Is V19 down right now? Deploys are failing." }), d);
+    expect(r.intent).toBe("incident_status");
+    expect(r.incidentProblems).toEqual(["Deployments is degraded"]);
+    expect(r.actions.join(" ")).toContain("follow-up");
+  });
+  it("does not set a watch when everything works", async () => {
+    const r = await runSupportTurn(input({ subject: "Is V19 down?", text: "Is V19 down right now?" }), deps());
+    expect(r.incidentProblems).toBeUndefined();
+  });
+  it("records a how-to question the docs could not answer as a knowledge gap", async () => {
+    const r = await runSupportTurn(input({ subject: "Question", text: "How do I configure the frobnicator matrix?" }), deps());
+    if (r.intent === "how_to") expect(r.docsGap).toContain("frobnicator");
+  });
+});

@@ -5,6 +5,7 @@
  */
 import { isSupportIntent, type SupportChannel, type SupportIntent } from "@/lib/supportAgent/kernel";
 import { ESCALATION_LABEL, type EscalationReason } from "@/lib/supportAgent/policy";
+import { knowledgeGaps, readIncidentWatch, readRatings, type KnowledgeGap, type RatingValue } from "@/lib/supportAgent/feedback";
 
 export const SUPPORT_SOURCES: Record<string, SupportChannel> = { support_email: "email", support_chat: "chat", contact: "contact_form" };
 export const CHANNEL_TEXT: Record<SupportChannel, string> = { email: "Email", chat: "In-app chat", contact_form: "Contact form" };
@@ -34,6 +35,14 @@ export interface Conversation {
   messages: TranscriptMessage[]; customerMessages: number; replies: number; aiReworded: number;
   /** Escalated and not yet marked answered on Run the business. */
   waitingOnYou: boolean; answeredAt: string | null;
+  /** Latest "Did this solve it?" answer, if the customer gave one. */
+  rating: RatingValue | null; ratingComment: string | null;
+  /** Seconds from the first customer message to V19 Support's first reply; null without both. */
+  firstReplySeconds: number | null;
+  /** V19 Support owes this customer an "it's fixed" email. */
+  awaitingIncidentFix: boolean;
+  /** How-to questions the docs could not answer. */
+  docsGaps: { text: string; at: string }[];
 }
 
 const STATUSES = new Set<string>(["resolved", "needs_info", "escalated", "awaiting_confirmation", "ignored"]);
@@ -58,6 +67,17 @@ export function readConversation(row: SupportLeadRow, answered: Record<string, {
   });
   const status = p.status as ConversationStatus;
   const answeredAt = answered[row.id]?.at ?? null;
+  const ratings = readRatings(p.ratings).sort((a, b) => a.at.localeCompare(b.at));
+  const latest = ratings.at(-1) ?? null;
+  const firstCustomer = messages.find((m) => m.from === "customer");
+  const firstReply = firstCustomer ? messages.find((m) => m.from === "v19_support" && m.at >= firstCustomer.at) : undefined;
+  const firstReplySeconds = firstCustomer && firstReply ? Math.max(0, Math.round((Date.parse(firstReply.at) - Date.parse(firstCustomer.at)) / 1000)) : null;
+  const docsGaps = (Array.isArray(p.docsGaps) ? p.docsGaps : []).flatMap((g) => {
+    const r = g && typeof g === "object" ? (g as Record<string, unknown>) : null;
+    const text = r ? str(r.text, 300) : null;
+    const at = r ? str(r.at, 40) : null;
+    return text && at ? [{ text, at }] : [];
+  }).slice(-10);
   return {
     id: row.id, name: row.name, email: row.email, channel, createdAt: row.createdAt,
     lastAt: messages.at(-1)?.at ?? row.updatedAt,
@@ -66,6 +86,10 @@ export function readConversation(row: SupportLeadRow, answered: Record<string, {
     messages, customerMessages: messages.filter((m) => m.from === "customer").length, replies: messages.filter((m) => m.from === "v19_support").length,
     aiReworded: Number(p.aiReworded) || 0,
     waitingOnYou: status === "escalated" && !answeredAt, answeredAt,
+    rating: latest?.value ?? null, ratingComment: latest?.comment ?? null,
+    firstReplySeconds: Number.isFinite(firstReplySeconds) ? firstReplySeconds : null,
+    awaitingIncidentFix: readIncidentWatch(p.incidentWatch) !== null,
+    docsGaps,
   };
 }
 
@@ -76,6 +100,36 @@ export interface SupportOverview {
   selfResolvedPercent: number | null;
   byChannel: CountRow[]; byTopic: CountRow[];
   needsYou: Conversation[]; recent: Conversation[];
+  /** Customers' "Did this solve it?" answers (latest per conversation). */
+  ratedSolved: number; ratedNotSolved: number;
+  /** Share of rated conversations the customer said were solved; null with none rated. */
+  solvedRatingPercent: number | null;
+  /** Median and 90th-percentile seconds to V19 Support's first reply; null with no replies. */
+  firstReplyMedianSeconds: number | null; firstReplyP90Seconds: number | null;
+  /** Customers owed an "it's fixed" email once a live problem clears. */
+  awaitingIncidentFix: number;
+  /** Questions the documentation could not answer, grouped: the docs to write next. */
+  knowledgeGaps: KnowledgeGap[];
+  /** Latest "not solved" notes, newest first, so the founder sees what the AI is missing. */
+  notSolved: Conversation[];
+  /** Unusual-activity alerts the ops watchdog sent in the last 7 days (filled by the server reader). */
+  unusualActivity: { label: string; detail: string; at: string }[];
+}
+
+/** Nearest-rank percentile of a list of numbers; null when empty. */
+export function percentile(values: readonly number[], p: number): number | null {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1))];
+}
+
+/** "45 sec", "3 min", "2.5 h" */
+export function formatDuration(seconds: number | null): string {
+  if (seconds === null) return "No data";
+  if (seconds < 90) return `${seconds} sec`;
+  if (seconds < 90 * 60) return `${Math.round(seconds / 60)} min`;
+  const h = seconds / 3600;
+  return `${h < 10 ? h.toFixed(1) : Math.round(h)} h`;
 }
 
 function countBy(list: Conversation[], key: (c: Conversation) => string): CountRow[] {
@@ -95,6 +149,9 @@ export function supportOverview(rows: SupportLeadRow[], answered: Record<string,
   const n = (s: ConversationStatus) => list.filter((c) => c.status === s).length;
   const resolved = n("resolved");
   const passedToYou = n("escalated");
+  const ratedSolved = list.filter((c) => c.rating === "solved").length;
+  const ratedNotSolved = list.filter((c) => c.rating === "not_solved").length;
+  const replyTimes = list.flatMap((c) => (c.firstReplySeconds === null ? [] : [c.firstReplySeconds]));
   return {
     conversations: list.length, resolved, passedToYou, ignored: n("ignored"),
     waitingOnCustomer: n("needs_info") + n("awaiting_confirmation"),
@@ -104,5 +161,12 @@ export function supportOverview(rows: SupportLeadRow[], answered: Record<string,
     byTopic: countBy(list.filter((c) => c.status !== "ignored"), (c) => c.topic ?? "Not classified").slice(0, 10),
     needsYou: list.filter((c) => c.waitingOnYou).sort((a, b) => a.lastAt.localeCompare(b.lastAt)),
     recent: list.slice(0, recentLimit),
+    ratedSolved, ratedNotSolved,
+    solvedRatingPercent: ratedSolved + ratedNotSolved > 0 ? Math.round((ratedSolved / (ratedSolved + ratedNotSolved)) * 100) : null,
+    firstReplyMedianSeconds: percentile(replyTimes, 50), firstReplyP90Seconds: percentile(replyTimes, 90),
+    awaitingIncidentFix: list.filter((c) => c.awaitingIncidentFix).length,
+    knowledgeGaps: knowledgeGaps(list.flatMap((c) => c.docsGaps)),
+    notSolved: list.filter((c) => c.rating === "not_solved").slice(0, 10),
+    unusualActivity: [],
   };
 }

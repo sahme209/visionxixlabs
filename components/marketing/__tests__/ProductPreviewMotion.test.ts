@@ -16,40 +16,43 @@ beforeEach(()=>{
  vi.stubGlobal('IntersectionObserver',class{disconnect=vi.fn();constructor(callback:IntersectionObserverCallback){observers.push({callback,disconnect:this.disconnect})}observe(){}unobserve(){}});
 });
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.useRealTimers();vi.unstubAllGlobals();if(oldHidden)Object.defineProperty(document,'hidden',oldHidden);else delete (document as {hidden?:boolean}).hidden});
-const board=()=>document.querySelector('.public-home-workspace')!;
+const demo=()=>document.querySelector('.v19demo')!;
+const steps=()=>document.querySelectorAll('.v19demo-step').length;
 function notify(visible=true,index=0){expect(observers.length).toBeGreaterThan(0);act(()=>observers[index].callback([{isIntersecting:visible,intersectionRatio:visible?1:0} as IntersectionObserverEntry],{} as IntersectionObserver))}
 const advance=(ms:number)=>act(()=>vi.advanceTimersByTime(ms));
-it('animates the original request illustration once on entry, then settles within five seconds',()=>{
- render(createElement(AxiomPublicHero));notify();expect(board().getAttribute('data-preview-active')).toBe('true');advance(2400);
- expect(Number(board().getAttribute('data-preview-progress'))).toBeGreaterThan(0);expect(Number(board().getAttribute('data-preview-progress'))).toBeLessThan(1);
- advance(2600);expect(board().getAttribute('data-preview-progress')).toBe('1');expect(board().getAttribute('data-preview-active')).toBe('false');
- expect(vi.getTimerCount()).toBe(0);notify(false);notify();expect(board().getAttribute('data-preview-active')).toBe('false');
- expect(screen.queryByRole('button',{name:/play|pause|replay/i})).toBeNull();
+it('types the sample Agent session once on entry, then settles with every step shown',()=>{
+ render(createElement(AxiomPublicHero));notify();expect(demo().getAttribute('data-playing')).toBe('true');advance(2400);
+ expect(steps()).toBeGreaterThan(0);expect(steps()).toBeLessThan(6);
+ advance(6000);expect(steps()).toBe(6);expect(demo().getAttribute('data-playing')).toBe('false');
+ expect(vi.getTimerCount()).toBe(0);notify(false);notify();expect(demo().getAttribute('data-playing')).toBe('false');
 });
-it('retains all source and review facts throughout motion without running any request',()=>{
+it('runs no request while playing or when the visitor approves',()=>{
  const fetch=vi.fn();vi.stubGlobal('fetch',fetch);render(createElement(AxiomPublicHero));notify();advance(1200);
- expect(screen.getByText(/acme\/customer-web/)).toBeTruthy();expect(screen.getByText(/Production execution is held/)).toBeTruthy();
- expect(screen.getByText('Independent review required')).toBeTruthy();expect(fetch).not.toHaveBeenCalled();
+ act(()=>screen.getByRole('button',{name:'Agent'}).click());expect(steps()).toBe(6);
+ act(()=>screen.getByRole('button',{name:'Request approval'}).click());
+ act(()=>screen.getByRole('button',{name:'Open in Deployments'}).click());
+ act(()=>screen.getByRole('button',{name:'Approve as Sam (you)'}).click());
+ expect(screen.getByText(/a different owner or admin must approve it/)).toBeTruthy();
+ act(()=>screen.getByRole('button',{name:/Approve as Priya Shah/}).click());advance(1500);
+ expect(screen.getByText(/Healthy · receipt recorded/)).toBeTruthy();expect(fetch).not.toHaveBeenCalled();
 });
-it('pauses when outside the viewport and resumes only the remaining finite reveal',()=>{
- render(createElement(AxiomPublicHero));notify();advance(1200);notify(false);const progress=board().getAttribute('data-preview-progress');advance(6000);
- expect(board().getAttribute('data-preview-progress')).toBe(progress);expect(vi.getTimerCount()).toBe(0);notify();advance(4000);
- expect(board().getAttribute('data-preview-progress')).toBe('1');
+it('pauses when outside the viewport and resumes only the remaining finite session',()=>{
+ render(createElement(AxiomPublicHero));notify();advance(2400);notify(false);const shown=steps();advance(8000);
+ expect(steps()).toBe(shown);expect(vi.getTimerCount()).toBe(0);notify();advance(8000);expect(steps()).toBe(6);
 });
 it('stops on page hiding and does not spend animation time in the background',()=>{
- render(createElement(AxiomPublicHero));notify();advance(1200);hidden=true;act(()=>document.dispatchEvent(new Event('visibilitychange')));
- const progress=board().getAttribute('data-preview-progress');advance(6000);expect(board().getAttribute('data-preview-progress')).toBe(progress);
- hidden=false;act(()=>document.dispatchEvent(new Event('visibilitychange')));advance(4000);expect(board().getAttribute('data-preview-progress')).toBe('1');
+ render(createElement(AxiomPublicHero));notify();advance(2400);hidden=true;act(()=>document.dispatchEvent(new Event('visibilitychange')));
+ const shown=steps();advance(8000);expect(steps()).toBe(shown);
+ hidden=false;act(()=>document.dispatchEvent(new Event('visibilitychange')));advance(8000);expect(steps()).toBe(6);
 });
 it('keeps reduced-motion and unsupported observers fully static and readable',()=>{
- reduced=true;render(createElement(AxiomPublicHero));expect(board().getAttribute('data-preview-progress')).toBe('1');expect(intervals).not.toHaveBeenCalled();
+ reduced=true;render(createElement(AxiomPublicHero));expect(steps()).toBe(6);expect(intervals).not.toHaveBeenCalled();
  cleanup();reduced=false;vi.stubGlobal('IntersectionObserver',undefined);render(createElement(AxiomPublicHero));
- expect(board().getAttribute('data-preview-progress')).toBe('1');expect(intervals).not.toHaveBeenCalled();
+ expect(steps()).toBe(6);expect(intervals).not.toHaveBeenCalled();
 });
-it('settles immediately if reduced motion is requested during the reveal',()=>{
- render(createElement(AxiomPublicHero));notify();advance(600);reduced=true;act(()=>mediaListeners.forEach(fn=>fn()));
- expect(board().getAttribute('data-preview-progress')).toBe('1');expect(vi.getTimerCount()).toBe(0);reduced=false;act(()=>mediaListeners.forEach(fn=>fn()));
- expect(board().getAttribute('data-preview-active')).toBe('false');
+it('settles immediately if reduced motion is requested during the session',()=>{
+ render(createElement(AxiomPublicHero));notify();advance(1800);reduced=true;act(()=>mediaListeners.forEach(fn=>fn()));
+ expect(steps()).toBe(6);expect(vi.getTimerCount()).toBe(0);
 });
 it('cleans the clock/listeners/observer and ignores late callbacks after unmount',()=>{
  const view=render(createElement(AxiomPublicHero));notify();view.unmount();expect(vi.getTimerCount()).toBe(0);expect(mediaListeners.size).toBe(0);expect(observers[0].disconnect).toHaveBeenCalled();
