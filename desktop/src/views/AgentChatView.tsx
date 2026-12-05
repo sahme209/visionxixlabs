@@ -1627,7 +1627,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
               try { if (preferenceKey) window.localStorage.setItem(preferenceKey, key); }
               catch { setModelNotice("This model choice applies to the current session. Local preferences could not be saved."); }
             }} />
-            <DictationButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} onPhrase={phrase => setInput(current => appendTranscript(current, phrase))} onUseSystemDictation={() => composerRef.current?.focus()} />
+            <DictationButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} onPhrase={phrase => setInput(current => appendTranscript(current, phrase))} onUseSystemDictation={() => composerRef.current?.focus()} transcribe={(audio, mediaType) => desktopClient.transcribeDictation(audio, mediaType)} />
             <button data-help-id="agent.workspace.send"
               type="button"
               onClick={submitDraft}

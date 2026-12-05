@@ -26,3 +26,20 @@ describe("dictation", () => {
     expect(dictationErrorMessage("weird").kind).toBe("unavailable");
   });
 });
+
+describe("recorded dictation helpers", () => {
+  it("picks the first recording format the web view supports", async () => {
+    const { recordingMimeType } = await import("../dictation");
+    expect(recordingMimeType(type => type.startsWith("audio/webm"))).toBe("audio/webm;codecs=opus");
+    expect(recordingMimeType(type => type === "audio/mp4")).toBe("audio/mp4");
+    expect(recordingMimeType(() => { throw new Error("probe"); })).toBeNull();
+  });
+  it("explains server refusals in plain words", async () => {
+    const { serverDictationMessage } = await import("../dictation");
+    expect(serverDictationMessage("workspace_ai_credit_pool_exhausted")).toMatch(/AI credits/);
+    expect(serverDictationMessage("dictation_needs_hosted_model")).toMatch(/AI credits/);
+    expect(serverDictationMessage("workspace_ai_disabled")).toMatch(/isn't available/);
+    expect(serverDictationMessage("dictation_audio_too_large")).toMatch(/four minutes/);
+    expect(serverDictationMessage("dictation_failed")).toMatch(/Try again/);
+  });
+});

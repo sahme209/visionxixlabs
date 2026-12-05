@@ -1804,6 +1804,11 @@ export class DesktopClient {
     } finally { unsubscribe(); streaming.signal.removeEventListener("abort", onAbort); controller.abort(); }
   }
 
+  /** One recorded dictation clip to text, for the person to review in the message box. Uses AI credits. */
+  transcribeDictation(audio: string, mediaType: string): Promise<ApiResult<{ text: string }>> {
+    return this.post("/api/desktop/agent/dictation", { audio, mediaType });
+  }
+
   readAgentActionEligibility(proposalId: string, signal?: AbortSignal) {
     return readAgentActionEligibility(this.savedTaskContext(), proposalId, signal);
   }
