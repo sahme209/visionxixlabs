@@ -8,6 +8,8 @@
 #   gate.sh request <job-name> <environment> <summary>   ask V19, wait for a person's decision
 #   gate.sh outcome <succeeded|failed|abandoned> [detail]   report what happened after the decision
 #
+# The request names the run's commit, or V19_GATE_COMMIT when the job releases a different commit.
+#
 # Fails closed: no key, an API error, a refusal, an expiry, a timeout or an approval given by policy
 # alone (no person) all stop the job. Nothing in this script can approve; only a person can, in V19.
 set -euo pipefail
@@ -32,7 +34,7 @@ case "${1:-}" in
     [[ "$JOB" =~ ^[a-z0-9][a-z0-9-]{0,63}$ ]] || { echo "::error::invalid job name"; exit 1; }
     case "$ENVIRONMENT" in development|staging|production) ;; *) echo "::error::environment must be development, staging or production"; exit 1;; esac
     [ -n "$WHAT" ] && [ "${#WHAT}" -le 500 ] || { echo "::error::summary must be 1 to 500 characters"; exit 1; }
-    SHA="${GITHUB_SHA:-}"
+    SHA="${V19_GATE_COMMIT:-${GITHUB_SHA:-}}"   # the commit being released, when it is not the run's own
     [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::no source commit for this job"; exit 1; }
     REPO="${GITHUB_REPOSITORY:-}"; REF="${GITHUB_REF:-}"
     run_url="${GITHUB_SERVER_URL:-}/${REPO}/actions/runs/${GITHUB_RUN_ID:-}"

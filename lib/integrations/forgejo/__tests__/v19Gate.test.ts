@@ -67,6 +67,15 @@ describe("V19 gate for protected jobs", () => {
     expect(seen.filter((s) => s.method === "GET")).toHaveLength(2);
   });
 
+  it("names the released commit when the job releases a different one", async () => {
+    seen.length = 0;
+    const released = "d".repeat(40);
+    script = { create: created(), polls: [view({ status: "approved", mayProceed: true, policyDecision: "require_approval" })] };
+    expect((await run(["request", "v19-self-release", "production", "Release"], { V19_GATE_COMMIT: released })).code).toBe(0);
+    expect(JSON.parse(seen[0].body).target).toBe(`v19/visionxixlabs@${released}`);
+    expect((await run(["request", "v19-self-release", "production", "Release"], { V19_GATE_COMMIT: "main" })).code).toBe(1);
+  });
+
   it("refuses an approval that no person gave", async () => {
     script = { create: created(), polls: [view({ status: "approved", mayProceed: true, policyDecision: "allow" })] };
     const r = await run(["request", "auth-preflight", "production", "Read-only check"]);
@@ -135,5 +144,18 @@ describe("protected workflows", () => {
     const firstSecret = steps.findIndex((s) => JSON.stringify(s.env ?? {}).includes("secrets."));
     expect(firstSecret).toBe(gate);
     expect(steps.slice(gate + 1).some((s) => JSON.stringify(s.env ?? {}).includes("secrets."))).toBe(true);
+  });
+});
+
+describe("V19-started production release", () => {
+  it("asks V19 for a person before anything is built or promoted, only off github.com", () => {
+    const wf = parse(readFileSync(join(root, ".github/workflows/v19-self-release.yml"), "utf8")) as { jobs: { release: { steps: Array<{ name?: string; uses?: string; if?: string; run?: string; env?: Record<string, string> }> } } };
+    const steps = wf.jobs.release.steps;
+    const gate = steps.findIndex((s) => (s.run ?? "").includes("scripts/v19-gate/gate.sh request v19-self-release production"));
+    expect(gate).toBe(1);
+    expect(steps[0].uses).toMatch(/^actions\/checkout@/);
+    expect(steps[gate].if).toBe("inputs.environment == 'production' && github.server_url != 'https://github.com'");
+    expect(steps[gate].env?.V19_GATE_COMMIT).toBe("${{ inputs.commit }}");
+    expect(steps.slice(0, gate).some((s) => /vercel/i.test(s.run ?? ""))).toBe(false);
   });
 });
