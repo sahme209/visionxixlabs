@@ -1329,56 +1329,56 @@
    "title": "Values V19 gives your identity provider",
    "text": "Your users choose the company sign-in (SSO) button on the sign-in page and enter their work email. V19 picks the connection from the email domain, so a user never chooses an identity provider and one company's provider can never speak for another company's users. People can also start from your provider's portal. For SAML, an app-tile sign-in is answered with a fresh signed request back to your provider, so V19 never acts on an assertion it did not ask for; the person may see the provider for a moment before landing in V19. For OIDC, enter the initiate login URI above in your provider; Settings shows the exact address for your connection. Either way, the person lands in your company workspace.",
    "source": "app/docs/sso-setup/page.tsx",
-   "sourceSha256": "d69aeaa1ae7844f874c4af99a1e776db630814fd8c2f3469e7b0fab13c2dced2"
+   "sourceSha256": "9d899abdc008ca8502705e9974b2018c6faa505bb26a53268c11ae245fb2478f"
   },
   {
    "href": "/docs/sso-setup#roles",
    "title": "Decide which groups get which role",
    "text": "Every connection needs at least one role rule. A rule says: when this claim contains this value, give this role. Rules are checked in order and the first match wins. Someone who matches no rule is refused; V19 never gives a default role. Roles you can give: admin , operator , security_reviewer , finance_viewer and read_only . The owner role can never come from single sign-on. {`[ , , ]`} The claim name must match exactly what your provider sends. The provider sections below give the usual names.",
    "source": "app/docs/sso-setup/page.tsx",
-   "sourceSha256": "d69aeaa1ae7844f874c4af99a1e776db630814fd8c2f3469e7b0fab13c2dced2"
+   "sourceSha256": "9d899abdc008ca8502705e9974b2018c6faa505bb26a53268c11ae245fb2478f"
   },
   {
    "href": "/docs/sso-setup#okta",
    "title": "Okta",
    "text": "OIDC (recommended). In the Okta Admin Console, go to Applications → Create App Integration , choose OIDC - OpenID Connect and Web Application . Set the sign-in redirect URI to https://visionxixlabs.com/api/sso/oidc/callback . Leave the sign-out redirect empty. Assign the groups that should use V19. On the app's Sign On tab, edit OpenID Connect ID Token : set the groups claim type to Filter , name it groups , and match the groups V19 should see (for example, starts with v19- ). In V19, add an OIDC connection. The issuer is your Okta org URL, such as https://yourcompany.okta.com (or your custom authorization server's issuer). Paste the client ID and client secret. Optional: set Initiate login URI to the address Settings shows ( https://visionxixlabs.com/api/sso/oidc/initiate?iss=... ) so people can start from the Okta dashboard. Okta sends amr values that show MFA, so you can leave Require an MFA claim on. SAML. Create a SAML 2.0 app with the single sign-on URL https://visionxixlabs.com/api/sso/saml/acs , the audience set to V19's entity ID from Settings, the name ID format EmailAddress and the username set to Email . Add a group attribute statement named groups . Download the IdP metadata XML and paste it into V19. Provisioning. In the app's Provisioning tab, enable SCIM. See SCIM provisioning below.",
    "source": "app/docs/sso-setup/page.tsx",
-   "sourceSha256": "d69aeaa1ae7844f874c4af99a1e776db630814fd8c2f3469e7b0fab13c2dced2"
+   "sourceSha256": "9d899abdc008ca8502705e9974b2018c6faa505bb26a53268c11ae245fb2478f"
   },
   {
    "href": "/docs/sso-setup#entra",
    "title": "Microsoft Entra ID",
    "text": "OIDC. In the Entra admin center, go to App registrations → New registration . Choose single tenant. Add a Web redirect URI https://visionxixlabs.com/api/sso/oidc/callback . Under Certificates & secrets , create a client secret. Note when it expires: changing the secret in V19 pauses the connection until a new test passes. Under Token configuration , choose Add groups claim , select Security groups and the ID token. Entra sends group object IDs by default, so use those IDs as the claimValue in your V19 rules with claimKey set to groups . Also add the optional email claim to the ID token. In V19, add an OIDC connection with the issuer https://login.microsoftonline.com/TENANT-ID/v2.0 , the application (client) ID and the secret. Entra does not send an MFA claim in OIDC ID tokens by default. If you enforce MFA with Conditional Access, turn off Require an MFA claim on an OIDC connection. SAML. Under Enterprise applications → New application → Create your own application , choose a non-gallery app and set up SAML. The identifier is V19's entity ID from Settings and the reply URL is https://visionxixlabs.com/api/sso/saml/acs . Set the unique user identifier to user.mail with the email name ID format. Add a group claim; it arrives as http://schemas.microsoft.com/ws/2008/06/identity/claims/groups , so use that as the claimKey . Download the federation metadata XML for V19. Over SAML, Entra reports MFA in its authentication-methods claim ( multipleauthn ), so you can keep Require an MF",
    "source": "app/docs/sso-setup/page.tsx",
-   "sourceSha256": "d69aeaa1ae7844f874c4af99a1e776db630814fd8c2f3469e7b0fab13c2dced2"
+   "sourceSha256": "9d899abdc008ca8502705e9974b2018c6faa505bb26a53268c11ae245fb2478f"
   },
   {
    "href": "/docs/sso-setup#google",
    "title": "Google Workspace",
    "text": "Use SAML. Google's OIDC sign-in does not include group membership, so role rules could only match everyone the same way. In the Google Admin console, go to Apps → Web and mobile apps → Add app → Add custom SAML app . Download the IdP metadata from the Google Identity Provider details page. For service provider details, use the ACS URL https://visionxixlabs.com/api/sso/saml/acs and V19's entity ID from Settings. Set the name ID format to EMAIL and the name ID to Basic Information → Primary email . Check Signed response . Under Group membership , add the groups V19 should see and set the app attribute to groups . Turn the app on for the right organizational units, then paste the metadata into V19. Turn off Require an MFA claim and enforce 2-Step Verification in Google Workspace. Google Workspace does not offer SCIM to custom apps, so add people with invites and remove them in V19 when they leave.",
    "source": "app/docs/sso-setup/page.tsx",
-   "sourceSha256": "d69aeaa1ae7844f874c4af99a1e776db630814fd8c2f3469e7b0fab13c2dced2"
+   "sourceSha256": "9d899abdc008ca8502705e9974b2018c6faa505bb26a53268c11ae245fb2478f"
   },
   {
    "href": "/docs/sso-setup#other",
    "title": "Other identity providers",
    "text": "OneLogin, JumpCloud, Ping, Keycloak, Auth0 and others work the same way. Prefer OIDC when your provider can put group membership in the ID token; otherwise use SAML. Check four things: The email claim (OIDC) or email-format name ID (SAML) is the person's work email on a domain you verified. The SAML assertion is signed. Group or role membership arrives in a claim, and its name matches your V19 rules exactly. If your provider sends amr with mfa , otp or hwk , or an acr that mentions MFA (OIDC), or a two-factor AuthnContextClassRef such as smartcard, time-sync token or a class naming multi-factor (SAML), you can keep Require an MFA claim on. Otherwise turn it off and enforce MFA in the provider.",
    "source": "app/docs/sso-setup/page.tsx",
-   "sourceSha256": "d69aeaa1ae7844f874c4af99a1e776db630814fd8c2f3469e7b0fab13c2dced2"
+   "sourceSha256": "9d899abdc008ca8502705e9974b2018c6faa505bb26a53268c11ae245fb2478f"
   },
   {
    "href": "/docs/sso-setup#finish",
    "title": "Verify, test and turn it on",
    "text": "Verify domains. Publish the TXT record V19 shows at _v19-verification.yourdomain.com and choose Verify domains . Public mail domains such as gmail.com are refused. Test. Enter a work email and choose Test in browser , then finish the sign-in there. A test never signs anyone in; it confirms the round trip works. It does not check your role rules, so have one person sign in for real after you activate. Activate within 24 hours of a passing test. Optional: Require company sign-in so people on your verified domains can only use your provider. Turning it on also signs out the desktop apps of those people, and their browser sessions must sign in again with company sign-in. Workspace owners keep their usual sign-in, so a broken provider can't lock you out. Optional: push the desktop app setting companySignIn so the app opens company sign-in directly. See organization settings .",
    "source": "app/docs/sso-setup/page.tsx",
-   "sourceSha256": "d69aeaa1ae7844f874c4af99a1e776db630814fd8c2f3469e7b0fab13c2dced2"
+   "sourceSha256": "9d899abdc008ca8502705e9974b2018c6faa505bb26a53268c11ae245fb2478f"
   },
   {
    "href": "/docs/sso-setup#scim",
    "title": "SCIM provisioning",
    "text": "Create an API key with the scim:provision scope under API keys, then enter these in your provider's provisioning settings: Deactivating someone in your directory signs them out of every desktop session at once and suspends their membership. See Members: SCIM for the full behavior.",
    "source": "app/docs/sso-setup/page.tsx",
-   "sourceSha256": "d69aeaa1ae7844f874c4af99a1e776db630814fd8c2f3469e7b0fab13c2dced2"
+   "sourceSha256": "9d899abdc008ca8502705e9974b2018c6faa505bb26a53268c11ae245fb2478f"
   },
   {
    "href": "/docs/surfaces#desktop",
