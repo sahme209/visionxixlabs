@@ -67,7 +67,7 @@ export function EnvironmentDeployStatus({ environmentId, executions, onChanged, 
     const timer = window.setInterval(() => { void desktopClient.observeDeploymentExecution(latest.id).then((r) => { if (!cancelled && r.ok) setLatest(r.data); }); }, 5000);
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [latest?.id, observation?.canPoll]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!latest) return <p className="text-[12px] text-zinc-500">No deployment recorded here yet.</p>;
+  if (!latest) return <p className="craft-empty-line">No deployment recorded here yet.</p>;
   async function refresh() {
     if (!latest) return;
     setRefreshing(true); setError(null);

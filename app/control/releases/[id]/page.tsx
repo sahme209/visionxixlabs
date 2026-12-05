@@ -49,7 +49,7 @@ export default async function LinkedReleasePage({ params }: { params: Promise<{ 
         {release.tickets.slice(0, 50).map(ticket => <li key={ticket.id} className="break-words p-4 text-sm">
           <span className="font-mono">{ticket.externalKey}</span> <span className="text-zinc-300">{ticket.title}</span>
         </li>)}
-      </ul> : <p className="text-sm text-zinc-300">No linked change tickets are recorded.</p>}
+      </ul> : <p className="cockpit-empty-line">No linked change tickets are recorded.</p>}
       {release.tickets.length > 50 && <p className="text-sm text-zinc-300">Showing 50 linked change tickets.</p>}
     </section>
     <p className="text-sm text-zinc-300">Use V19 Studio for release actions.</p>

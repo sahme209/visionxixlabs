@@ -48,7 +48,7 @@ export function ConnectedActionsPanel({provider,onClose,canManage=false,sourceTa
    {(a.canApprove||a.canExecute)&&<label className="flex gap-2 text-xs"><input type="checkbox" checked={reviewed===a.intentDigest} disabled={busy||!!pending} onChange={e=>setReviewed(e.target.checked?a.intentDigest:'')}/>I reviewed this exact target and content.</label>}
    <div className="flex flex-wrap gap-2">{(['approve','execute','cancel','recover'] as const).map(action=>{const allowed=action==='approve'?a.canApprove:action==='execute'?a.canExecute:action==='cancel'?a.canCancel:a.canRecover;return allowed&&<button key={action} type="button" className="btn-secondary" disabled={busy||!!pending||(['approve','execute'].includes(action)&&(reviewed!==a.intentDigest||!!sourceTask&&a.intent.sourceTask?.taskVersion!==sourceTask.expectedVersion))} onClick={()=>void run({action,id:a.id,expectedVersion:a.version})}>{action==='approve'?'Approve exact action':action==='execute'?'Execute approved action once':action==='cancel'?'Cancel action':'Reconcile expired attempt'}</button>})}</div>
   </article>)}
-  {data&&!data.actions.length&&<p className="text-xs text-zinc-400">No saved actions in this workspace.</p>}
+  {data&&!data.actions.length&&<p className="craft-empty-line">No saved actions in this workspace.</p>}
   {data?.truncated&&<p className="text-xs text-zinc-400">The latest 20 saved actions are shown.</p>}
  </section>
 }

@@ -69,6 +69,11 @@ export type AuditAction =
   | "auditor_room.requested"
   | "auditor_room.viewed"
   | "auditor_room.closed"
+  | "managed_server.requested"
+  | "managed_server.launched"
+  | "managed_server.stopped"
+  | "managed_server.deleted"
+  | "managed_server.cancelled"
   // Copilot
   | "copilot.query"
   | "copilot.blocked"

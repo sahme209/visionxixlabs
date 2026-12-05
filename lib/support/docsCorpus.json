@@ -1035,147 +1035,147 @@
    "title": "The deployment lifecycle",
    "text": "Capture deployment intake, ownership, scope, dependencies, and timing. Run readiness checks and surface missing permissions or evidence. Create or select a versioned playbook with validation and rollback expectations. Collect approval gates and enforce separation of duties. Guide execution through an available adapter or an explicitly manual step. Validate the observed result or assign deferred validation with an owner and deadline. Collect evidence, update audit history, communicate status, and close only when exit criteria pass.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#catalogs",
    "title": "What users manage",
    "text": "Deployment requests and their version history Repositories, applications, clients, environments, and dependencies Playbooks, approval policies, schedules, retries, and rollback expectations Change records, knowledge-transfer sessions, and extracted evidence Validation results, deferred follow-ups, audit history, reports, and exports Connector configuration and actual availability state",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#availability",
    "title": "Availability rules",
    "text": "GitHub and cloud deployments need a configured, scoped GitHub App installation and an OIDC role you create in your cloud. Deploying to Azure and Google Cloud is available through workflows in your repository; their account connections for inventory are in preview. Terraform runs in your CI, never in V19 or on a laptop; V19 verifies the saved plan before apply. Notifications need a configured connection (Slack, Teams or a webhook), and failed deliveries are shown. An external operation is marked successful only when its result is recorded. Use the download page for the current installer and release status.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#deployment-checks",
    "title": "Deployment checks per stage",
    "text": "In the cockpit, Checks lets owners and admins attach checks to each release stage (Plan, Validate, Approve, Deploy, Verify and Recover): smoke tests with an expected status and latency, health checks against a metric threshold, migration dry runs in a named workflow job, custom scripts in your repository, manual checklists, security scans (your scanner, with the most critical and high findings allowed) supply-chain evidence (an SBOM, SLSA provenance or both, verified by your tool) resilience experiments (for example a chaos test with AWS FIS or Chaos Mesh, run under your own safeguards) and GitHub Actions from the marketplace (any action, pinned to a full 40-character commit SHA, with plain name=value inputs; expressions such as secrets are refused). Owners and admins can also describe a check in plain language under Draft with AI ; the workspace's governed AI fills the form with a draft that passes the same validation, and nothing is saved until they add it. Start from the library offers reviewed starting checks, such as Trivy, Grype, Snyk, SonarQube, Checkov, KICS, Hadolint, ansible-lint, Pulumi preview, the OWASP ZAP baseline scan, Lighthouse, a health smoke test and a production change checklist. Each GitHub Action there is pinned to the commit of a published release, with a link to that release; picking one fills the form, and entries with example addresses say what to change first. A check that needs a token, such as Snyk's SNYK_TOKEN , lists only the repository secret ",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#tenant-fan-out",
    "title": "Tenants, tags and fan-out",
    "text": "In the desktop app, under Settings → Environments, owners and admins can tag each environment with lowercase key:value labels such as tenant:acme , region:eu or ring:1 . Saving uses the same governed configuration path as creating an environment, and an edit is refused if someone changed the tags in the meantime. Settings → Environments only configures environments. Every deployment starts from the desktop Deployments tab: pick an environment under Deploy , check readiness, then dispatch, request approval or use the audited emergency bypass; follow each environment's latest deployment (refresh, retry, cancel, roll back to an exact commit); roll a release out ring by ring under Tenant and ring rollout ; and decide or follow deploy approvals under Approvals . A ring rollout runs each environment's readiness check first, and environments whose branch policy only accepts promotions are promoted from the source environment's successful deployment of the same commit. Tenants in the cockpit lists the customers you run dedicated environments for. Onboard a tenant creates the tenant and its environments in one step from a template (for example staging and production, named mercy-stg and mercy-prod ), tagged tenant:mercy and its ring, so every control applies to them. Each tenant shows what its environments run now, per repository. Moving a tenant to a later ring retags its environments; moving it earlier, taking it out of rings or archiving it needs an owner. Archiving never deletes e",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#database-changes",
    "title": "Database changes in a deployment",
    "text": "When you check readiness for a deployment in the desktop app, V19 compares the commit with the last successful deployment of the same repository to the same environment and lists any changed migration files (for example Prisma, Rails, Alembic, Flyway, Liquibase, Supabase or Drizzle migrations). Review the migration and its rollback before dispatching. This is advisory evidence: custom layouts may not be recognised, a comparison lists at most 300 files, and the first deployment to an environment cannot be compared. To make a migration review mandatory, attach a blocking migration dry run check.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#change-windows",
    "title": "Change windows and freezes",
    "text": "In the desktop app, under Settings → Environments, owners and admins can give an environment a change window: a time zone (for example America/New_York ; UTC if left empty), the days it opens on and one or more times in that zone (for example 22:00-02:00 , which crosses midnight from the day it starts), freezes written as 2026-12-20 to 2027-01-02: Holiday freeze , and weekly freezes written as Fri 16:00-23:59: No Friday deploys (several days: Sat,Sun 00:00-23:59: reason ). Times follow the zone's daylight-saving changes, and the weekday is the local one. The editor shows whether deployments are allowed right now and when the window next opens. Saving uses the governed configuration path, and an edit is refused if someone changed the window in the meantime. The desktop app refuses to dispatch outside the window or during a freeze, before any GitHub work starts. A freeze always wins over a window. A rule that cannot be read refuses deployments until it is fixed, rather than silently allowing them. The audited production emergency bypass still works. When a deployment is refused because the window is closed or a freeze is active, the desktop app offers Deploy when the window opens with the next opening time. Keep the app open and signed in: it sends the same deployment a few seconds after the window opens, and every gate (policy, checks, rings, window and approvals) is checked again then. Changing the deployment details cancels it, and nothing is sent if the app is closed; V19 d",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#kubernetes-templates",
    "title": "Kubernetes rolling, blue/green and canary",
    "text": "Services also shows Delivery health for each environment over the last 30 days: runs, the share that succeeded, the median run time, and runs that look stuck (queued over 30 minutes or running over 2 hours) or lost tracking. An environment is failing when its last three finished runs failed or fewer than half of at least four finished runs succeeded, and degraded when anything else needs a look. It is built from recorded runs, not from the live state of your systems. Scorecards grade each service on six checks: an owning team is recorded, CODEOWNERS is present, the default branch is protected, it was delivered in the last 30 days, at least 80% of its recent finished runs succeeded, and no incident linked to its releases is open or mitigated. A check without enough data shows as unknown and never counts as a pass. Weakest services come first, and each card names the next step for its first failing check. To fill in owners from your repositories, choose Read ownership files on Services . V19 reads each connected GitHub repository's Backstage catalog-info.yaml (owner, system and lifecycle) and checks for a CODEOWNERS file in .github/ , the root or docs/ , on the default branch. It only reads; nothing is written to GitHub. A repository that cannot be read keeps its previous values. Owners, admins and operators can run it. Git triggers. On Services, owners and admins can add a Git trigger that deploys a repository to one environment when its branch receives a push, or when a workf",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#runbooks",
    "title": "Runbooks",
    "text": "The cockpit's Runbooks page keeps your team's procedures for failed deploys, incidents, freezes and routine work. Each runbook has a key, when it applies, and steps. Each step says what to do and the approval it needs: none, one admin, or two different admins. Start from a template (a failed deploy, freezing production during an incident, rotating a leaked API key) or write your own. Owners and admins edit runbooks; every edit increases the version, and an edit is refused if someone changed the runbook in the meantime. Steps that contain destructive commands, such as rm -rf / , DROP TABLE or terraform destroy , are refused. Choose Download runbooks file to keep them in Git. The desktop Agent can read enabled runbooks to suggest the right one. Run a runbook. A runbook can name a GitHub Actions workflow that does its steps: the repository, the workflow file, the branch and the environments it may run in. Owners, admins and operators choose Run , pick an environment and say why. If any step needs approval, the run waits for one or two owners or admins other than the person who asked (as the strongest step says), for up to 24 hours; a step that names admins can only be approved by owners or admins, even when the environment has an approver group. If the run then can't start, the approval still stands and the run shows why it didn't start. Then V19 checks the workflow file is on the branch, records that commit and starts the workflow with the inputs runbook , environment , v19_run",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#evidence-pack",
    "title": "Release evidence pack",
    "text": "In the cockpit, Insights → Export release evidence downloads a zip for a repository commit; in the desktop app use Settings → Audit → Release evidence pack , or Evidence pack beside a workflow run on the Deployments screen. The pack holds every recorded deployment of the commit (environment, who, when, policy, reviewed pull request, change ticket, configuration fingerprint, pinned artifact digest and outcome), every check result CI reported for it, every deploy approval request (who asked, who approved and when, notes, and which deployment used it), the recorded state history of the change tickets those deployments named, and audit events on those deployments. It also lists the artifact digests recorded for the commit, the SBOM, provenance, attestation and signature check results, one chronological timeline from first check to last deployment, and how far the workspace's audit seal covers those audit events. Configuration values are not included, only their fingerprints. Missing evidence is listed under gaps rather than invented: for example no artifact digest, no SBOM check, no provenance or signature check, a production deployment with no reviewed pull request or no deploy approval, or audit events newer than the latest seal. The SBOM and provenance entries are the results your CI reported; V19 does not run those tools itself. The zip contains evidence.json , VERIFY.md with the verification steps, CSV files for deployments, checks, approvals, artifacts and the timeline, sig",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#gitops",
    "title": "Argo CD and Flux",
    "text": "V19 includes read-only clients for Argo CD (applications in one project) and Flux (Kustomizations in one namespace through the Kubernetes API). They compare the commit the GitOps controller reports as applied with the commit V19 recorded for the environment, and explain whether they match, the controller is behind, it applied something V19 did not deploy, it is unhealthy, or reconciliation is suspended. V19 never syncs, reconciles, rolls back or suspends. Connect them under Release signals (see below). They are in preview: not yet tested against a customer’s Argo CD instance or cluster.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#stability-warning",
    "title": "Stability early warning",
    "text": "V19 compares the change failure rate of releases finished in the last 7 days with the 90 days before. When at least three recent releases failed, rolled back or had an incident reported against them, and the recent rate is at least 20% and well above the earlier rate, Overview and Insights show a stability warning. While it is active, the desktop app asks for a reason before a production deployment and records that reason in the audit log. If release records cannot be read, nothing is blocked.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#serverless-templates",
    "title": "Lambda, Cloud Run and Azure Functions",
    "text": "In the cockpit, Services also generates serverless deploy workflows. For AWS Lambda, it publishes a new version, sends it a share of traffic on an alias named live , and moves all traffic back if that version reports errors. For Google Cloud Run, it deploys a revision with no traffic, sends it a share, watches readiness, then moves all traffic to it. For Azure Functions, it deploys to a staging slot, checks a health path, and swaps it into production. Each workflow signs in to your cloud with short-lived OIDC federation that you configure in your account. The workflow reads the role, service account or client IDs from repository variables, so no cloud keys are stored in GitHub or V19. The official sign-in actions are pinned to exact commits. As with every template, V19 dispatches the workflow only after the environment's gates pass.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#verification-signals",
    "title": "Verification signals from errors and monitors",
    "text": "V19 includes read-only clients for Sentry (unresolved issues first seen in a release) and for monitoring: Datadog, Prometheus or Grafana, Dynatrace, New Relic, Honeycomb, Splunk Observability Cloud, Checkly, Elastic, Amazon CloudWatch alarms and Azure Monitor alerts. Their alerting and warning counts are added together. A verification step combines them with Verify-stage check results into one verdict: healthy, investigate or unhealthy, with the reasons. Signals that are not connected are listed as missing, never assumed healthy. V19 never resolves, mutes or edits anything in those tools. Connect them under Release signals (see below). Checkly has been tested against a real account, with both passing and failing checks, and Grafana IRM (OnCall) against a real Grafana Cloud stack with no open and one firing alert group. The others are in preview: not yet tested against customer accounts.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#release-signals",
    "title": "Connect release signals",
    "text": "In the desktop app, under Settings, Release signals connects 26 tools, grouped on the page: monitoring (Sentry, Datadog, Dynatrace, New Relic, Honeycomb, Splunk Observability Cloud, Checkly, Elastic and Prometheus-compatible alerting such as Prometheus, Grafana Cloud or Mimir, Thanos and VictoriaMetrics), cloud alarms with no stored keys (described below), incidents and on-call (PagerDuty, Opsgenie, incident.io, Rootly, Splunk On-Call, FireHydrant and Grafana IRM), GitOps (Argo CD and Flux), CI (Jenkins, CircleCI, Buildkite and Azure Pipelines) and feature flags (LaunchDarkly and Unleash). Each card asks only for what that tool needs, for example the Datadog site, a monitor tag and read-only keys. When you connect, V19 checks the credential with one small read before saving it, then stores it encrypted for this workspace. Secret fields are cleared after every attempt and are never shown again. Every connection is read-only. Use the least access each tool offers: a read-only token, a reader role, or a scope such as monitors_read . V19 never syncs, pages, acknowledges, resolves, mutes or toggles anything. You can replace or disconnect a connection at any time. After a deployment, the desktop deploy form offers Check release health . Enter the release name your tools use (it starts as the deployed tag or branch). V19 then reads every connected signal at once: open incidents from every connected incident tool, new Sentry issues first seen in that release, alerting monitors, alarm",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#service-targets",
    "title": "Service targets and image promotion",
    "text": "An environment has one default deploy target, which restarts its ECS service. To deploy several services to one environment, add a service target per repository in the desktop app under Settings → Environments: the IAM role, region, cluster, service, the container to update and the image repository (without a tag). A repository with a service target is deployed by image; every other repository keeps using the default target. An image deploy builds once and deploys the same bytes everywhere. CI reports a passing check result with the image digest for the commit (see deployment checks above). When you deploy, V19 resolves the branch or tag to a commit, takes the digest reported for that commit and dispatches with the image pinned as repository@sha256:… . If no digest was reported, the deploy is refused; V19 never deploys a tag such as latest . Signed builds only. A build-once check can name the workflow that must sign every build, for example https://github.com/acme/web/.github/workflows/release.yml@refs/heads/main . CI then sends the Sigstore bundle with the result ( attestationBundle : the bundle from actions/attest-build-provenance or cosign attest-blob ). V19 verifies it itself before recording a pass: the certificate chains to Sigstore's public certificate authority, the signature is in the public transparency log, the signer is exactly that workflow on GitHub Actions, the certificate says the build ran on the expected repository (the signer's own repository, or the check'",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#workflow-targets",
    "title": "Workflow targets: deploy with your own pipeline",
    "text": "For a platform V19 has no template for, add a workflow target per repository in the desktop app under Settings → Environments: the name of a GitHub Actions workflow in .github/workflows/ . Every V19 gate still applies first: change windows and freezes, branch policy (including signed commits), deployment checks, rings, approvals and the stability warning. V19 then confirms the workflow file exists at the exact commit and starts it with four inputs, which the workflow must declare: environment : the V19 environment slug. commit : the exact commit V19 checked. digest : the build-once digest CI reported for that commit, or empty. v19_execution : V19's deployment record. V19 follows the run like any other deploy. A run that built a different commit is recorded as a source mismatch, never a success. When a digest was reported, promotion to the next environment requires that same digest; when none was, promotion by workflow isn't allowed, because nothing shows which bytes ran. Deploy inputs.commit , not the workflow's own commit. For a normal deploy the two are the same. For a rollback, V19 starts your workflow from the current head of the branch (so your latest, verified workflow runs) and passes the earlier commit and its digest as inputs. Check out inputs.commit , rebuild or fetch the bytes for inputs.digest , and don't refuse when github.sha differs from inputs.commit ; V19 itself records a run that started from an unexpected head as a source mismatch. Generated templates alrea",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#change-tickets",
    "title": "Change tickets from Jira or ServiceNow",
    "text": "Under Governance → Environment approvals , an owner or admin can require an approved change ticket for every deployment to an environment: a Jira issue or a ServiceNow change. Admins can add or tighten the rule; only owners can remove it, switch it to another system, or loosen it. The person deploying enters the ticket in the desktop app (readiness shows when one is needed). V19 never takes the deployer's word that a ticket is approved. Your change system tells V19: a Jira Automation rule or a ServiceNow business rule calls POST /api/v1/change-tickets with an API key that has the change:record permission whenever the ticket's state changes (approved, rejected, cancelled or closed), optionally with the environment and commit it covers and its implementation window. A deployment goes ahead only when the ticket's state is approved (the record that changed most recently in the source system decides, using its updatedAt , and a closed or cancelled ticket stays closed, so a late or replayed approved can't reopen it), the ticket covers this environment and commit if it names them, now is inside its window, and the person deploying didn't create the API key that recorded the approval. A ticket covers one deployment per environment unless the rule is set as reusable; a failed deployment doesn't use it up. Records are never edited, so the history is evidence; the evidence pack names the key that recorded each one. Checked in ServiceNow. Choose ServiceNow change, checked in ServiceNow t",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#cloud-alarms",
    "title": "Cloud alarms with no stored keys",
    "text": "For CloudWatch, create an IAM role that trusts V19's issuer for the subject org:WORKSPACE_ID:release-signal:aws_cloudwatch (audience sts.amazonaws.com ) and allows only cloudwatch:DescribeAlarms ; enter its ARN, the region and optionally an alarm name prefix. V19 reads up to 100 alarms: ALARM counts as alerting, OK as ok and INSUFFICIENT_DATA as no data. For Azure Monitor, add a federated credential for the subject org:WORKSPACE_ID:release-signal:azure_monitor to an Entra app registration with the Monitoring Reader role, and enter the tenant, client and subscription IDs and optionally one resource group. Fired, unclosed alerts count as alerting for Sev0 and Sev1 and as warnings for Sev2 to Sev4. Each read signs a fresh ten-minute token that is used once and never stored.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#ci-systems",
    "title": "CI results from CircleCI, Buildkite and Azure Pipelines",
    "text": "CircleCI reads the workflows of the newest pipeline on one branch of one project (personal API token). Buildkite reads the newest build per pipeline among an organization's latest 100 builds (API token with read_builds ). Azure Pipelines reads the newest build per pipeline among a project's latest 100 builds (personal access token with Build: Read; Azure DevOps Server is not supported). None of them can start, retry or cancel anything. CircleCI, Buildkite and Azure Pipelines have each been tested against a real account with one passing and one failing run.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops#hosting",
    "title": "V19 Hosting: run apps on your own rented servers",
    "text": "Early version. Instead of deploying to a cloud service, an environment can run an app on a rented cloud server (for example an Oracle Cloud free Arm VM, or any Ubuntu 22.04 or 24.04 VM with Docker). In the cockpit, open Hosting , add a server and run the one install command it shows on that server. The command works once, within an hour, and refuses an agent download whose SHA-256 differs from the one V19 shows. It starts two containers: Caddy, which serves ports 80 and 443 and gets HTTPS certificates from Let's Encrypt by itself, and the V19 agent. The agent connects out; V19 never logs in. Every 15 seconds the agent asks V19 what each app on the server should run, and reports back. Nothing on the server listens for V19, V19 holds no SSH key or cloud credential for it, and it stores only a hash of the agent's credential. Removing the server in V19, or issuing a new install command, makes the old credential stop working. Apps. Choose New app and pick a GitHub repository V19 can read. Say how it is built: Automatic (V19 recognizes the framework, no Dockerfile needed), from the repository's Dockerfile on your server, or from an image CI already pushes. Add the port it listens on, its health path, which V19 secrets it receives and, per environment, the server and any domains. Create and deploy creates the app and starts the first deploy at once. A link of the form /control/hosting/new?repo=owner/name&ref=branch opens the same form prefilled, or the deploy dialog of the existing ",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e"
+   "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08"
   },
   {
    "href": "/docs/releaseops/connectors#rotation",
@@ -1462,91 +1462,91 @@
    "title": "Choose a desktop destination",
    "text": "Open the installed app and use its sidebar. A destination organizes work; it does not authorize a provider action. Read-only inspection, proposing a change, independent review and execution are separate concerns. {DESTINATIONS.map(item=> Next: with sample data. Your workspace shows your own records and the controls your role allows. )}",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "f84329c82fd611add8fa799283072393227b9e2e3689192780dc8025e14477b3"
+   "sourceSha256": "f2588f927e9dbb29d87c9068daa5e54da825e5d0c6fd038c9615919e14df02b4"
   },
   {
    "href": "/docs/surfaces#workflow-map",
    "title": "Follow a desktop workflow",
    "text": "In desktop versions that include it, open Documentation in the sidebar and select Workflow map . Choose Release, Tickets and recovery, or Batches. Select Fit overview to see the workflow at a glance. Choose a responsibility group to jump to it. Drag an empty part of the canvas to pan when the map extends beyond its viewport. Select a step to open its details and follow a conditional next step . Select Read the guide for the relevant instructions. If the canvas is hard to read at your current window size, use Step list to browse the same steps by group. Use Close details to return focus to the step you opened, or Back to guides to return to the guide reader. The map explains which evidence and approvals a workflow requires. Use the original workspace record to confirm the current version, result and available actions.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "f84329c82fd611add8fa799283072393227b9e2e3689192780dc8025e14477b3"
+   "sourceSha256": "f2588f927e9dbb29d87c9068daa5e54da825e5d0c6fd038c9615919e14df02b4"
   },
   {
    "href": "/docs/surfaces#workflow-map-next-steps",
    "title": "Follow conditional next steps in the workflow map",
    "text": "In desktop versions that include the workflow map, open a step and read the condition below each option in Next steps . Matching a condition is a navigation choice. Use the original release, ticket or batch record to verify which condition applies. On the Release map, Review current authority shows Run the supported operation for Current approval and authority . If approval was rejected or expired, or the saved release changed, choose Hold for review under Rejected, expired or changed . Once the missing evidence or permission is resolved, use Return to review and verify the current saved version. On the Batches map, choose Inspect the run’s tasks for Run failed or task details needed . Follow the failed-run guide from that step for the exact task read. Selecting a branch opens the destination step’s details and moves focus to its heading. Close details returns keyboard focus to the step that opened the details. Read the guide opens the selected step’s documentation. The map is read-only. Use the separate approval and execution workflow for any action.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "f84329c82fd611add8fa799283072393227b9e2e3689192780dc8025e14477b3"
+   "sourceSha256": "f2588f927e9dbb29d87c9068daa5e54da825e5d0c6fd038c9615919e14df02b4"
   },
   {
    "href": "/docs/surfaces#ticket-release-draft",
    "title": "Start, save and resume a release draft from Tickets",
    "text": "In desktop versions with Start release draft , open a supported Jira or ServiceNow change in Tickets . Check its reference before opening the draft and review the scope before saving. To pause an unsaved draft, choose Close . During the same signed-in session, return to that ticket and select Resume release draft for followed by its reference. Other tickets keep their own drafts. Choose Save draft , then Open saved release draft to open the exact saved version in Deployments . Choose Return to source ticket to return to the original ticket. If the ticket is unavailable, V19 returns you to ticket search. Saving keeps the draft for review. Submission, approval and execution each have their own controls.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "f84329c82fd611add8fa799283072393227b9e2e3689192780dc8025e14477b3"
+   "sourceSha256": "f2588f927e9dbb29d87c9068daa5e54da825e5d0c6fd038c9615919e14df02b4"
   },
   {
    "href": "/docs/surfaces#ticket-collection-receipt",
    "title": "Check the collection receipt for incident evidence",
    "text": "In desktop versions with Check collection receipt , open the incident in Tickets , choose Evidence and select Review linked release evidence to inspect the linked release. To record collection, an authorized operator needs a completed eligible workflow run and a verified comparison baseline. If Record evidence collection returns an uncertain result, choose Check collection receipt . This read-only check looks up the exact original attempt. If the receipt is still unavailable and Retry evidence collection is offered, that control retries the same collection attempt. A recovered receipt confirms the original collection record only. It does not prove application recovery, successful rollback or current release readiness. Use the incident overview to verify the current release and comparison baseline, and consult the release readiness guide for the remaining checks.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "f84329c82fd611add8fa799283072393227b9e2e3689192780dc8025e14477b3"
+   "sourceSha256": "f2588f927e9dbb29d87c9068daa5e54da825e5d0c6fd038c9615919e14df02b4"
   },
   {
    "href": "/docs/surfaces#release-closure-evidence",
    "title": "Read recorded closure evidence in Deployments",
    "text": "In desktop versions with Read closure evidence , use a paired workspace session. Open Deployments and select the exact closed release version. Choose Read closure evidence below Closure recorded . V19 shows the evidence reference and reported outcome saved when that version was closed. If recording the closure returned an uncertain result, resume the closure draft and use Check closure status before attempting another write. If the evidence read is unavailable, confirm the release version and workspace, then try the read again. An unavailable receipt does not tell you that the closure failed. The receipt records a reported external outcome. Use the reference to check the original change or validation record and follow the release readiness guide for independent verification. Reading a receipt does not authorize or dispatch a deployment.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "f84329c82fd611add8fa799283072393227b9e2e3689192780dc8025e14477b3"
+   "sourceSha256": "f2588f927e9dbb29d87c9068daa5e54da825e5d0c6fd038c9615919e14df02b4"
   },
   {
    "href": "/docs/surfaces#batch-failed-run",
    "title": "Inspect a failed Airflow run in Batches release dependencies",
    "text": "In desktop versions with Inspect failed run , open Batches , choose Release dependencies , select the exact submitted release version and select Check batches . The check requires pipeline read access and uses the Airflow runs declared on that version. If a run failed, select Inspect failed run to open the first recorded failed run’s tasks. V19 moves focus to that run’s task control. To choose another observed run, select Inspect tasks below its workflow and run. Waiting or unverified results leave readiness unresolved. The failed-run shortcut only appears after a recorded failure. If the release version changed, reopen the current release and check its declared runs again. In versions with the Observed task states table, read the task’s status, try number, and start and end times in UTC. Missing times show as unavailable. V19 clears the old rows when a task page fails to load. Choose Retry tasks to reread that same page, or Previous task page to return to the previous page when the control is available. Task inspection reads provider evidence. To retry an Airflow run or execute a deployment, use the separately authorized workflow. For a completed check, return to the release approval workflow .",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "f84329c82fd611add8fa799283072393227b9e2e3689192780dc8025e14477b3"
+   "sourceSha256": "f2588f927e9dbb29d87c9068daa5e54da825e5d0c6fd038c9615919e14df02b4"
   },
   {
    "href": "/docs/surfaces#batch-closed-history",
    "title": "Find older closed releases in Batches History",
    "text": "In desktop versions with the History action, use a paired workspace session and open Batches → Release dependencies . Choose History beside the Batches heading to load older closed releases with declared Airflow runs. The archive skips closed releases already in the recent list. Use Load more history for the next page, or Retry history if a page could not be verified. Search filters the loaded releases, including pages you opened in this visit. Select the historical row and check the saved version and recorded UTC closing time, when available. Choose Open release to view that version in Deployments, then follow the recorded closure evidence guide . Choose Return to Batches to restore the historical row. Batches History shows saved closed release records. A closure receipt records a reported outcome. Use Airflow run evidence and independent validation for provider outcomes and application health. Viewing saved history makes no Airflow request and grants no approval or execution authority.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "f84329c82fd611add8fa799283072393227b9e2e3689192780dc8025e14477b3"
+   "sourceSha256": "f2588f927e9dbb29d87c9068daa5e54da825e5d0c6fd038c9615919e14df02b4"
   },
   {
    "href": "/docs/surfaces#batch-release-logs",
    "title": "Find release logs in desktop Batches",
    "text": "In desktop versions with Open release logs , choose Batches → Release dependencies and select the saved release. Open Logs , then choose Open release logs to open the exact release version’s Logs section in Deployments . In versions with Find recorded workflow logs , choose it to open Evidence . Load the evidence plans, choose the saved plan, and select Read recorded workflow commit . When the saved observation matches the accepted dispatch, choose Open recorded workflow logs to return to Logs. The recorded timeline shows the run and attempt, when the dispatch was accepted, and when the outcome was last observed, in UTC. Use the GitHub link to open that exact attempt. In versions with Review workflow evidence , Logs states why the exact attempt is unavailable, such as a missing run receipt or more than one matching observation. It never implies a deployment outcome. Airflow task logs and live application health are unavailable in this view. Use the failed Airflow run guide to inspect observed task state and try numbers. From Deployments → Logs , use Return to Batches to restore the selected release, open Logs section and keyboard focus. If search has hidden the selection, clear the search to show the same version again. If a refresh finds a newer version, select it explicitly before opening its logs.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "f84329c82fd611add8fa799283072393227b9e2e3689192780dc8025e14477b3"
+   "sourceSha256": "f2588f927e9dbb29d87c9068daa5e54da825e5d0c6fd038c9615919e14df02b4"
   },
   {
    "href": "/docs/surfaces#release-record",
    "title": "Open a release record in the browser",
    "text": "Some desktop views offer Open release record in browser . The record opens in the cockpit for your active workspace and is read-only. The heading shows the release tag, or Untagged release when none is recorded. Status , Release ID and Commit show the recorded values. Awaiting a recorded commit means no commit is stored yet. Linked change tickets lists up to 50 linked tickets, or says none are recorded. Release actions stay in V19 Studio. If the page says Release unavailable , check the workspace selector and reopen the link from the desktop app.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "f84329c82fd611add8fa799283072393227b9e2e3689192780dc8025e14477b3"
+   "sourceSha256": "f2588f927e9dbb29d87c9068daa5e54da825e5d0c6fd038c9615919e14df02b4"
   },
   {
    "href": "/docs/surfaces#website",
    "title": "Use the website for guidance",
    "text": "Download the desktop app — inspect the current manifest-backed installer and platform-specific verification information. Public documentation — read setup, workflow and recovery references without starting an action. Illustrative demo — explore the explanation of a workflow. Demo content is not a live workspace or evidence that an action ran. Account help (sign-in required) — use the authenticated help surface when available; this public guide grants no account access. Browser sign-in and provider-consent pages support specific authentication or connection steps. Returning from a browser does not by itself prove that desktop pairing, connection validation or an operation succeeded.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "f84329c82fd611add8fa799283072393227b9e2e3689192780dc8025e14477b3"
+   "sourceSha256": "f2588f927e9dbb29d87c9068daa5e54da825e5d0c6fd038c9615919e14df02b4"
   },
   {
    "href": "/docs/surfaces#recordings",
    "title": "Watch a V19 desktop recording or scripted tour",
    "text": "The public demo is a scripted tour with sample data. An authentic desktop recording is currently unavailable. The tour explains the workflow without running a provider action. When a reviewed recording is available on the homepage, its player shows the exact V19 version, platform and build source, with a still preview, captions and a transcript. Playback starts when you choose Play.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "f84329c82fd611add8fa799283072393227b9e2e3689192780dc8025e14477b3"
+   "sourceSha256": "f2588f927e9dbb29d87c9068daa5e54da825e5d0c6fd038c9615919e14df02b4"
   },
   {
    "href": "/docs/surfaces#next-owner",
    "title": "Know who acts next",
    "text": "The person preparing work checks its exact source, target and content. An authorized independent reviewer makes the required decision personally. Who executes next, and whether execution is a separate control, depends on the supported workflow and installed version. See Review and execution guidance . If a connection or permission is missing, use its supported setup path or ask the authorized administrator. A different screen, a catalogue entry or an old approval does not remove that requirement. Do not resend an uncertain or consumed action. Inspect the original saved record using the supported read-only history or recovery controls. A different destination is not a retry permission. Troubleshoot the current state before preparing another action.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "f84329c82fd611add8fa799283072393227b9e2e3689192780dc8025e14477b3"
+   "sourceSha256": "f2588f927e9dbb29d87c9068daa5e54da825e5d0c6fd038c9615919e14df02b4"
   },
   {
    "href": "/docs/troubleshooting#installation",

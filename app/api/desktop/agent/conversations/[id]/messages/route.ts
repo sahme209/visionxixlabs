@@ -182,7 +182,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   // clients, but give the product-facing modes explicit, enforceable meaning.
   const operationMode = rawContext?.operationMode === "build" || rawContext?.operationMode === "inspect" || rawContext?.operationMode === "engineer" || rawContext?.operationMode === "deepops"
     ? rawContext.operationMode
-    : rawContext?.operationMode === "ask" || rawContext?.operationMode === "plan"
+    : rawContext?.operationMode === "plan"
+      ? "plan"
+      : rawContext?.operationMode === "ask"
       ? "inspect"
       : "deepops";
   if ((repositoryFullName && !parseRepositoryFullName(repositoryFullName)) || branch.length > 240 || /[\0\r\n]/.test(branch)) {

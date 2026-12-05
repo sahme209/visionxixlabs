@@ -84,7 +84,7 @@ export default async function CodeIssuePage({ params }: { params: Promise<{ owne
         <div className="min-w-0 space-y-4">
           <article className="overflow-hidden rounded-xl border border-white/10">
             <header className="border-b border-white/10 bg-white/[0.03] px-4 py-2 text-[12px] text-zinc-400"><span className="font-medium text-zinc-200">{openedInV19?.name ?? opener.author}</span> opened this {relativeTime(issue.createdAt)}</header>
-            <div className="px-4 py-4">{(openedInV19?.body ?? issue.body).trim() ? <CodeMarkdown source={openedInV19?.body ?? issue.body} /> : <p className="text-[13px] italic text-zinc-500">No description provided.</p>}</div>
+            <div className="px-4 py-4">{(openedInV19?.body ?? issue.body).trim() ? <CodeMarkdown source={openedInV19?.body ?? issue.body} /> : <p className="cockpit-empty-line">No description provided.</p>}</div>
           </article>
 
           <ol className="space-y-3 border-l border-white/10 pl-5">

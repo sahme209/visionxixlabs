@@ -46,7 +46,7 @@ export function AuditStreamsPanel({ canManage }: { canManage: boolean }) {
     <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">Send every audit event to your security tools as it happens, in order, resumed from the last accepted event after any outage. Preview destinations follow the vendor&apos;s published API but V19 has not yet delivered to a live account of that product, so send a test event first.</p>
     {loadError && <p role="alert" className="mt-2 text-xs text-rose-300">{loadError}</p>}
     {!streams && !loadError && <p role="status" className="craft-loading mt-2">Loading streams…</p>}
-    {streams && streams.length === 0 && <p className="mt-3 text-xs text-zinc-500">No audit streams yet.</p>}
+    {streams && streams.length === 0 && <p className="craft-empty-line mt-3">No audit streams yet.</p>}
     {streams && streams.length > 0 && <ul className="mt-3 space-y-2">
       {streams.map((s) => <li key={s.name} className="rounded-lg border border-white/8 bg-black/15 p-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">

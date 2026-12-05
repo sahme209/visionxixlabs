@@ -50,7 +50,7 @@ export function AuditStreamsPanel() {
     <h2 id="audit-streams-heading" className="text-sm font-medium">Audit streams (SIEM)</h2>
     <p className="mt-1 max-w-3xl text-xs leading-5 text-zinc-400">Send every audit event to your security tools as it happens, in order: gate refusals, approvals, freezes, deployments, sign-ins and settings changes. Each stream resumes from the last event the destination accepted, so an outage never skips or duplicates events. Destinations marked Preview follow the vendor&apos;s published API but V19 has not yet delivered to a live account of that product; send a test event to confirm yours receives them.</p>
 
-    {listing.data.length === 0 ? <p className="mt-4 text-xs text-zinc-500">No audit streams yet.</p> : <ul className="mt-4 divide-y divide-white/8 rounded-lg border border-white/8">
+    {listing.data.length === 0 ? <p className="cockpit-empty-line mt-4">No audit streams yet.</p> : <ul className="mt-4 divide-y divide-white/8 rounded-lg border border-white/8">
       {listing.data.map((s) => <li key={s.name} className="p-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-zinc-100">{s.name}</span>

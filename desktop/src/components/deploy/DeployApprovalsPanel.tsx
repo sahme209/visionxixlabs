@@ -69,7 +69,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
   return (
     <div id="deploy-approvals" aria-label="Approvals">
       <DeployGroup label="Deploy approvals waiting for you">
-        {waiting.length === 0 && voted.length === 0 && <p className="px-4 py-3 text-[12px] text-zinc-500">Nothing is waiting for your decision.</p>}
+        {waiting.length === 0 && voted.length === 0 && <p className="craft-empty-line px-4 py-3">Nothing is waiting for your decision.</p>}
         {waiting.map((q) => {
           const done = q.youApproved === true;
           const message = messages[q.id];
