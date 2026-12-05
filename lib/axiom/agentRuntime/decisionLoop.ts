@@ -22,6 +22,7 @@ import { AGENT_TOOL_ACTIVITY_LABELS, MAX_AGENT_ACTIVITY_STEPS } from "@/lib/desk
 import { resolveAgentProfile, profileToolNames, type AgentProfileId } from "./agentProfiles";
 import { isBoundedAwsObservation } from "./cloudObservationPolicy";
 import { classifyDevSandboxWrite, DEV_SANDBOX_REFUSAL_TEXT, SELF_GATED_SHIPPING_TOOLS } from "./devSandbox";
+import { AGENT_ASK_FIRST_RULE_TEXT, askFirstRuleFor, type AgentAskFirstRule } from "./approvalRules";
 
 import { APP_CONTROL_TOOL, appControlPrompt, fillPlaybookValues, findPlaybook, firstUnknownTarget, parseAppControlPlan, type AppControlMode, type AppControlPlan, type AppPlaybook, type AppRunReport, type AppSnapshot } from "./appControl";
 import { findTool, toolCatalogPrompt, classifyRisk, WEB_RESEARCH_TOOL_NAMES, type ToolRiskLevel } from "./tools";
@@ -257,6 +258,11 @@ export async function runDecisionLoop(input: {
   preferredModel?: string;
   streaming?: AgentMessageExecutionStream;
   operationMode?: AgentOperationMode;
+  /**
+   * The person's "Always ask" rules. They only ever turn a Build-mode write
+   * into a proposal; they never let anything run that would otherwise ask.
+   */
+  askFirst?: readonly AgentAskFirstRule[];
   /** Optional narrowing bound; repairs consume the same model-call allowance. */
   maxDecisionSteps?: number;
   agentProfile?: AgentProfileId;
@@ -557,6 +563,10 @@ export async function runDecisionLoop(input: {
           buildModeAllowed: identity.devBranchWrites,
           targetsProdEnvironment: targetsProd,
         });
+        const personRule = sandbox.kind === "run_now" ? askFirstRuleFor(tool.name) : null;
+        if (personRule && input.askFirst?.includes(personRule)) {
+          return withUsage({ kind: "proposal", message: `${AGENT_ASK_FIRST_RULE_TEXT[personRule].proposal} ${decision.message}`, toolName: tool.name, args, riskLevel });
+        }
         if (sandbox.kind === "run_now") {
           // Recheck the admin setting right before the write: the owner may
           // have switched Build mode off while the model was thinking.

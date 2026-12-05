@@ -1755,6 +1755,8 @@ export class DesktopClient {
     operationMode?: "build" | "plan" | "inspect" | "engineer" | "deepops";
     maxDecisionSteps?: number;
     agentProfile?: AgentProfileId;
+    /** The person's "Always ask" rules; they can only make the Agent ask more. */
+    askFirst?: ReadonlyArray<"branches" | "commits" | "pull_requests">;
   }, preferredModel?: string, streaming?: { signal: AbortSignal; onDraft: (text: string) => void; onActivity?: (activity: AgentToolActivity) => void }, images?: ReadonlyArray<{ name: string; mediaType: string; data: string }>, appScreen?: { snapshot: AppSnapshot; lastRun?: AppRunReport }): Promise<ApiResult<{
     reply: string;
     issue?: AgentMessageIssue;
