@@ -15,3 +15,17 @@
 .agent-stream-caret { display: inline-block; width: 7px; height: 1.05em; margin-left: 2px; vertical-align: -2px; background: rgb(var(--neutral-zinc-300)); animation: agent-stream-blink 1s steps(2, start) infinite; }
 @keyframes agent-stream-blink { to { visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .agent-stream-caret { animation: none; } }
+
+/* Inline write cards in the chat, like Cursor's and Claude's "Edited file +n −m" rows. */
+.agent-write-card { display: flex; align-items: center; gap: 8px; border: 1px solid rgb(255 255 255 / 0.08); border-radius: 10px; background: rgb(255 255 255 / 0.025); padding: 7px 10px; font-size: 12px; color: rgb(212 212 216); }
+.agent-write-card code { font-size: 11px; color: rgb(244 244 245); }
+.agent-write-card a { color: rgb(244 244 245); text-decoration: underline; text-underline-offset: 2px; }
+.agent-write-card-files { display: block; padding: 3px; }
+.agent-write-card-files ul { list-style: none; margin: 0; padding: 0; }
+.agent-write-card-files button { display: flex; width: 100%; align-items: center; gap: 8px; border-radius: 7px; padding: 5px 7px; text-align: left; color: rgb(212 212 216); }
+.agent-write-card-files button:not(:disabled):hover { background: rgb(255 255 255 / 0.05); color: rgb(250 250 250); }
+.agent-write-card-files button:focus-visible { outline: 2px solid rgb(255 255 255 / 0.5); outline-offset: 1px; }
+.agent-write-card-verb { color: rgb(161 161 170); }
+.agent-write-card-path { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+.agent-write-card-added { color: rgb(74 222 128); font-variant-numeric: tabular-nums; font-size: 11px; }
+.agent-write-card-removed { color: rgb(248 113 113); font-variant-numeric: tabular-nums; font-size: 11px; }

@@ -7,7 +7,7 @@ import {AgentApprovedActions} from "../components/AgentApprovedActions";
 import { aiUsageText } from "../lib/aiUsageText";
 import { DictationButton } from "../components/DictationButton";
 import { AgentAttachButton } from "../components/AgentAttachButton";
-import { AgentBuildWorkspace, isBuildWorkspaceAction } from "../components/AgentBuildWorkspace";
+import { AgentBuildWorkspace, BuildWriteCard, buildWriteEvents, interleaveWrites, isBuildWorkspaceAction } from "../components/AgentBuildWorkspace";
 import { appendTranscript } from "../lib/dictation";
 import {useDismissibleDetails} from "../lib/useDismissibleDetails";
 import { Disclosure } from "../components/Disclosure";
@@ -25,8 +25,8 @@ import { AgentModelSelector } from "../components/AgentModelSelector";
 import { agentModelChoices, modelPreferenceKey, type AgentModelChoice } from "../lib/agentModelSelection";
 import { AgentGithubReceipts, isGithubReceiptAction } from "../components/AgentGithubReceipts";
 import { AgentRestartReceipts } from "../components/AgentRestartReceipts";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, Check, Copy, Pencil, RotateCcw } from "lucide-react";
 import { Badge, riskToneFor } from "../components/Primitives";
 import { desktopClient, type AgentSkillCatalogItem, type DeploymentWindowNow, type VerifiedDesktopIdentity } from "../lib/desktopClient";
 import { normalizeAiProviderStatus } from "../lib/aiProviderStatus";
@@ -287,6 +287,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   /** Build-mode writes already run on the Agent's own branch: drives the IDE-style workspace. */
   const [buildActions, setBuildActions] = useState<Proposal[]>([]);
   const [buildWorkspaceHidden, setBuildWorkspaceHidden] = useState(false);
+  const [buildFocus, setBuildFocus] = useState<{ path: string; nonce: number } | null>(null);
   const [approvedActions, setApprovedActions] = useState<Proposal[]>([]);
   const decisionEpoch = useRef(0);
   const conversationEpoch = useRef(0);
@@ -915,9 +916,39 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       setConversations((current) => [summary, ...current]);
       activeConversation.current = result.data.id;
       setConversationId(result.data.id); setTurns([]); setPendingProposal(null);
-      setEvidenceActions([]); setRestartActions([]); setGithubActions([]); setBuildActions([]); setApprovedActions([]); setLatestUsage(null); setLatestIssue(null); setInput("");
+      setEvidenceActions([]); setRestartActions([]); setGithubActions([]); setBuildActions([]); setBuildFocus(null); setApprovedActions([]); setLatestUsage(null); setLatestIssue(null); setInput("");
     } catch {
       if (generation === conversationEpoch.current && context === desktopClient.config) { activeConversation.current = conversationId; setError("A new conversation could not be started."); }
+    } finally { if (generation === conversationEpoch.current && context === desktopClient.config) setLoadingConversation(false); }
+  }
+
+  // Edit or retry a message the way Claude, ChatGPT and Cursor do: branch the
+  // conversation just before that message and send the new text from there.
+  // The original conversation and its recorded actions stay as they were.
+  const pendingResend = useRef<{ conversationId: string; text: string } | null>(null);
+  async function editFrom(turnId: string, text: string) {
+    if (transportContext !== desktopClient.config || !conversationId || !text.trim()) return;
+    if (renamingBusy || sending || loadingConversation || pendingProposal || !rememberCurrentDraft()) return;
+    const index = turns.findIndex(turn => turn.id === turnId && turn.role === "user");
+    if (index < 0 || turnId.startsWith("local_")) return;
+    const kept = turns.slice(0, index);
+    setQueuePaused(true);
+    const generation = ++conversationEpoch.current, context = desktopClient.config, source = conversationId;
+    decisionEpoch.current += 1; activeConversation.current = null; setDecidingId(null);
+    setLoadingConversation(true); setError(null);
+    try {
+      const result = await desktopClient.forkAgentConversation(source, turnId);
+      if (generation !== conversationEpoch.current || context !== desktopClient.config) return;
+      if (!result.ok) { activeConversation.current = source; setError(plainError(result.error)); return; }
+      const summary: ConversationSummary = { id: result.data.id, title: result.data.title, createdAt: result.data.createdAt, turnCount: result.data.copiedTurns, updatedAt: result.data.createdAt };
+      setConversations((current) => [summary, ...current]);
+      activeConversation.current = result.data.id;
+      pendingResend.current = { conversationId: result.data.id, text: text.trim() };
+      setConversationId(result.data.id); setTurns(kept); setPendingProposal(null);
+      setEvidenceActions([]); setRestartActions([]); setGithubActions([]); setBuildActions([]); setBuildFocus(null); setApprovedActions([]); setLatestUsage(null); setLatestIssue(null);
+      setInput(text.trim());
+    } catch {
+      if (generation === conversationEpoch.current && context === desktopClient.config) { activeConversation.current = source; setError("That message could not be edited. Your conversation is unchanged."); }
     } finally { if (generation === conversationEpoch.current && context === desktopClient.config) setLoadingConversation(false); }
   }
 
@@ -946,8 +977,11 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
     const interval = window.setInterval(() => void poll(), 2500);
     return () => { cancelled = true; window.clearInterval(interval); };
   }, [active, sending, operationMode, conversationId]);
-  useEffect(() => { setBuildWorkspaceHidden(false); }, [conversationId]);
+  useEffect(() => { setBuildWorkspaceHidden(false); setBuildFocus(null); }, [conversationId]);
   const buildFileCount = buildActions.filter(action => action.status === "executed" && action.toolName.startsWith("commit_github_file")).length;
+  const lastUserTurn = [...turns].reverse().find(turn => turn.role === "user" && !turn.id.startsWith("local_"));
+  const lastAssistantTurnId = turns.length > 0 && turns[turns.length - 1].role === "assistant" ? turns[turns.length - 1].id : null;
+  const chatTimeline = useMemo(() => interleaveWrites(turns, buildWriteEvents(buildActions)), [turns, buildActions]);
   const showBuildWorkspace = operationMode === "build" && !compact && !buildWorkspaceHidden && (buildFileCount > 0 || (sending && buildActions.length > 0));
   // Opening the workspace narrows the chat; keep the latest message in view.
   useEffect(() => {
@@ -1004,6 +1038,13 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
     if (!head || !active || sending || messageAbort.current || queuePaused || loadingConversation || needsRecovery || pendingProposal || decidingId || modelState !== "ready" || !selectedModel || selectedModelUnavailable || head.requestKey !== requestKey) return;
     void send(head);
   }, [queuedMessages, conversationId, active, sending, queuePaused, loadingConversation, needsRecovery, pendingProposal, decidingId, modelState, selectedModel, selectedModelUnavailable, requestKey]);
+
+  useEffect(() => {
+    const pending = pendingResend.current;
+    if (!pending || pending.conversationId !== conversationId || loadingConversation || sending || input.trim() !== pending.text) return;
+    pendingResend.current = null;
+    void send();
+  });
 
   async function send(queued?: QueuedAgentMessage) {
     if (transportContext !== desktopClient.config) return;
@@ -1341,7 +1382,9 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
               {(!repositoryFullName || !environmentId) && <p className="agent-suggestion-hint">{!repositoryFullName ? "Open Workspace context above and pick a repository to review it or check deploy readiness." : "Open Workspace context above and pick an environment to check deploy readiness."}</p>}
             </div>
           )}
-          {turns.map((turn) => <ChatBubble key={turn.id} turn={turn.role === "tool_result" && restartActions.some(action => action.id === turn.actionProposalId && action.status === "executed") ? { ...turn, content: "ECS restart workflow request recorded. Service outcome and application health remain unverified." } : turn} />)}
+          {chatTimeline.map((entry) => entry.kind === "write"
+            ? <BuildWriteCard key={`write-${entry.event.actionId}`} event={entry.event} onOpenFile={path => { setBuildWorkspaceHidden(false); setBuildFocus(current => ({ path, nonce: (current?.nonce ?? 0) + 1 })); }} />
+            : <ChatBubble key={entry.turn.id} actionsDisabled={sending || loadingConversation || Boolean(pendingProposal) || renamingBusy} onEdit={text => void editFrom(entry.turn.id, text)} onRetry={entry.turn.id === lastAssistantTurnId && lastUserTurn ? () => void editFrom(lastUserTurn.id, lastUserTurn.content) : undefined} turn={entry.turn.role === "tool_result" && restartActions.some(action => action.id === entry.turn.actionProposalId && action.status === "executed") ? { ...entry.turn, content: "ECS restart workflow request recorded. Service outcome and application health remain unverified." } : entry.turn} />)}
           {sending && toolActivity.length > 0 && <section aria-label="Agent task progress" className="rounded-xl border border-white/10 px-4 py-3 text-xs text-zinc-400">
             <p className="mb-2 text-zinc-300">Reading workspace evidence</p>
             <ol aria-live="polite">{toolActivity.map(activity => <li key={activity.step}>
@@ -1566,14 +1609,42 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   const canShowBuildWorkspace = operationMode === "build" && !compact && buildFileCount > 0;
   return <div className={`agent-build-layout${showBuildWorkspace ? " agent-build-layout-open" : ""}`}>
     <div className="agent-build-chat">{chatPanel}</div>
-    {showBuildWorkspace && <AgentBuildWorkspace actions={buildActions} live={sending} onHide={() => setBuildWorkspaceHidden(true)} />}
+    {showBuildWorkspace && <AgentBuildWorkspace actions={buildActions} live={sending} focus={buildFocus} onHide={() => setBuildWorkspaceHidden(true)} />}
     {!showBuildWorkspace && canShowBuildWorkspace && <button data-help-id="agent.build.show" type="button" onClick={() => setBuildWorkspaceHidden(false)} className="agent-build-show">Show build workspace</button>}
   </div>;
 }
 
-function ChatBubble({ turn }: { turn: ChatTurn }) {
+function ChatBubble({ turn, onEdit, onRetry, actionsDisabled = false }: { turn: ChatTurn; onEdit?: (text: string) => void; onRetry?: () => void; actionsDisabled?: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(turn.content);
+  const [copied, setCopied] = useState(false);
   if (turn.role === "tool_result") {
     return <p className="text-xs text-zinc-500 italic px-1">{turn.content}</p>;
+  }
+  const canEdit = turn.role === "user" && Boolean(onEdit) && !turn.id.startsWith("local_");
+  async function copy() {
+    try { await navigator.clipboard.writeText(turn.content); setCopied(true); window.setTimeout(() => setCopied(false), 1500); } catch { setCopied(false); }
+  }
+  function submitEdit() {
+    const text = draft.trim();
+    if (!text || actionsDisabled) return;
+    setEditing(false);
+    onEdit?.(text);
+  }
+  if (editing) {
+    return <div className="flex justify-end">
+      <div className="agent-edit-message w-full max-w-[85%]" role="group" aria-label="Edit your message">
+        <textarea aria-label="Edited message" autoFocus value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
+          if (event.key === "Escape") { event.preventDefault(); setEditing(false); setDraft(turn.content); }
+          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submitEdit(); }
+        }} rows={Math.min(10, Math.max(2, draft.split("\n").length))} />
+        <div className="agent-edit-message-actions">
+          <span>Sending starts a new branch of this conversation from here. The original stays in your history.</span>
+          <button data-help-id="agent.message.edit-cancel" type="button" onClick={() => { setEditing(false); setDraft(turn.content); }}>Cancel</button>
+          <button data-help-id="agent.message.edit-send" type="button" disabled={!draft.trim() || actionsDisabled} onClick={submitEdit} aria-label="Send edited message" className="agent-edit-message-send">Send</button>
+        </div>
+      </div>
+    </div>;
   }
   const isUser = turn.role === "user";
   const recordedAt = turn.createdAt ? new Date(turn.createdAt) : undefined;
@@ -1592,6 +1663,11 @@ function ChatBubble({ turn }: { turn: ChatTurn }) {
           {turn.createdAt && fullTime && displayedTime && <ReadableTime dateTime={turn.createdAt} fullText={fullTime} displayText={displayedTime}/>}
         </div>}
         {isUser ? <p className="whitespace-pre-wrap wrap-break-word">{turn.content}</p> : <AgentMessageContent text={turn.content} />}
+        <div className={`agent-message-actions ${isUser ? "agent-message-actions-user" : ""} ${!isUser && onRetry ? "agent-message-actions-latest" : ""}`} role="toolbar" aria-label={isUser ? "Message actions" : "Response actions"}>
+          <button data-help-id="agent.message.copy" type="button" onClick={() => void copy()} aria-label={copied ? "Copied" : isUser ? "Copy message" : "Copy response"} title={copied ? "Copied" : "Copy"}>{copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}</button>
+          {canEdit && <button data-help-id="agent.message.edit" type="button" disabled={actionsDisabled} onClick={() => { setDraft(turn.content); setEditing(true); }} aria-label="Edit message" title="Edit"><Pencil size={13} aria-hidden="true" /></button>}
+          {!isUser && onRetry && <button data-help-id="agent.message.retry" type="button" disabled={actionsDisabled} onClick={onRetry} aria-label="Retry response" title="Retry"><RotateCcw size={13} aria-hidden="true" /></button>}
+        </div>
       </div>
     </div>
   );

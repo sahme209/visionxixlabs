@@ -55,6 +55,50 @@ export function buildWorkspaceState(actions: readonly BuildWorkspaceAction[]): B
   return { repository, branch, baseBranch, pullRequest, files: [...files.values()] };
 }
 
+/** Lines added and removed between two versions, counted the way a diff summary does (by matching lines). */
+export function lineChangeCounts(before: string | null, after: string): { added: number; removed: number } {
+  const split = (text: string) => text === "" ? [] : text.replace(/\n$/, "").split("\n");
+  const oldLines = before === null ? [] : split(before), newLines = split(after);
+  const remaining = new Map<string, number>();
+  for (const line of oldLines) remaining.set(line, (remaining.get(line) ?? 0) + 1);
+  let kept = 0;
+  for (const line of newLines) {
+    const count = remaining.get(line) ?? 0;
+    if (count > 0) { remaining.set(line, count - 1); kept += 1; }
+  }
+  return { added: newLines.length - kept, removed: oldLines.length - kept };
+}
+
+export type BuildWriteEvent =
+  | { actionId: string; createdAt: string | null; kind: "branch"; repository: string; branch: string; baseBranch: string | null }
+  | { actionId: string; createdAt: string | null; kind: "files"; repository: string; branch: string; files: Array<{ path: string; isNew: boolean; added: number; removed: number }> }
+  | { actionId: string; createdAt: string | null; kind: "pull_request"; repository: string; number: number; href: string };
+
+/** Pure: one chat card per write the Agent ran, like the "Edited file +12 −3" cards in Cursor or Claude. */
+export function buildWriteEvents(actions: readonly BuildWorkspaceAction[]): BuildWriteEvent[] {
+  const events: BuildWriteEvent[] = [];
+  const latest = new Map<string, string>();
+  for (const action of actions) {
+    if (action.status !== "executed" || !isBuildWorkspaceAction(action)) continue;
+    const single = buildWorkspaceState([action]);
+    const createdAt = typeof action.createdAt === "string" ? action.createdAt : null;
+    if (!single.repository) continue;
+    if (action.toolName === "create_github_branch" && single.branch) {
+      events.push({ actionId: action.id, createdAt, kind: "branch", repository: single.repository, branch: single.branch, baseBranch: single.baseBranch });
+    } else if (action.toolName === "open_github_pull_request" && single.pullRequest) {
+      events.push({ actionId: action.id, createdAt, kind: "pull_request", repository: single.repository, number: single.pullRequest.number, href: single.pullRequest.href });
+    } else if (single.files.length > 0 && single.branch) {
+      events.push({ actionId: action.id, createdAt, kind: "files", repository: single.repository, branch: single.branch, files: single.files.map(file => {
+        // A second write to the same file is measured against the Agent's previous version, not the base.
+        const before = latest.has(file.path) ? latest.get(file.path)! : file.before;
+        latest.set(file.path, file.after);
+        return { path: file.path, isNew: before === null || before === "", ...lineChangeCounts(before, file.after) };
+      }) });
+    }
+  }
+  return events;
+}
+
 interface TreeNode { name: string; path: string; children: TreeNode[]; file?: BuildFile }
 function fileTree(files: readonly BuildFile[]): TreeNode[] {
   const root: TreeNode = { name: "", path: "", children: [] };
@@ -78,7 +122,7 @@ function lineStats(file: BuildFile) {
   return { label: `${after} lines`, tone: "text-zinc-500" };
 }
 
-export function AgentBuildWorkspace({ actions, live, onHide }: { actions: readonly BuildWorkspaceAction[]; live: boolean; onHide?: () => void }) {
+export function AgentBuildWorkspace({ actions, live, onHide, focus }: { actions: readonly BuildWorkspaceAction[]; live: boolean; onHide?: () => void; focus?: { path: string; nonce: number } | null }) {
   const state = useMemo(() => buildWorkspaceState(actions), [actions]);
   const tree = useMemo(() => fileTree(state.files), [state.files]);
   const newest = state.files.reduce<BuildFile | null>((latest, file) => !latest || file.order > latest.order ? file : latest, null);
@@ -93,6 +137,13 @@ export function AgentBuildWorkspace({ actions, live, onHide }: { actions: readon
     // Like an IDE following the agent: open each file as it is written, until the person picks one.
     if (newest && (followNewest.current || !selected)) setSelected(newest.path);
   }, [newest, selected]);
+  useEffect(() => {
+    // A file card in the chat was clicked: open that file's changes and stop following new writes.
+    if (!focus) return;
+    followNewest.current = false;
+    setSelected(focus.path);
+    setView("changes");
+  }, [focus]);
   const file = state.files.find(entry => entry.path === selected) ?? newest;
   const isNew = file ? file.before === null || file.before === "" : false;
 
@@ -156,4 +207,51 @@ function CodeView({ text, label, added }: { text: string; label: string; added: 
   return <div tabIndex={0} aria-label={label} className="overflow-auto rounded-lg border border-white/6 bg-black/30 font-mono text-[12px] leading-5">
     {lines.map((line, index) => <div key={index} className={`flex ${added ? "bg-emerald-400/5" : ""}`}><span className="w-12 shrink-0 select-none pr-3 text-right text-zinc-600">{index + 1}</span><span className="whitespace-pre text-zinc-200">{line || " "}</span></div>)}
   </div>;
+}
+
+/** A write the Agent ran, shown inline in the chat. File rows open that file's changes in the build workspace. */
+export function BuildWriteCard({ event, onOpenFile }: { event: BuildWriteEvent; onOpenFile?: (path: string) => void }) {
+  if (event.kind === "branch") {
+    return <div className="agent-write-card" role="group" aria-label="Branch created">
+      <GitBranch size={13} aria-hidden="true" /><span>Created branch <code>{event.branch}</code>{event.baseBranch ? <> from <code>{event.baseBranch}</code></> : null}</span>
+    </div>;
+  }
+  if (event.kind === "pull_request") {
+    return <div className="agent-write-card" role="group" aria-label="Pull request opened">
+      <GitPullRequest size={13} aria-hidden="true" /><span>Opened <a href={event.href} target="_blank" rel="noreferrer">pull request #{event.number}</a></span>
+    </div>;
+  }
+  return <div className="agent-write-card agent-write-card-files" role="group" aria-label={`Committed ${event.files.length} file${event.files.length === 1 ? "" : "s"} to ${event.branch}`}>
+    <ul>
+      {event.files.map(file => <li key={file.path}>
+        <button data-help-id="agent.build.chat-file" type="button" disabled={!onOpenFile} onClick={() => onOpenFile?.(file.path)} title={`Open ${file.path} in the build workspace`}>
+          <FileCode2 size={13} aria-hidden="true" />
+          <span className="agent-write-card-verb">{file.isNew ? "Created" : "Edited"}</span>
+          <span className="agent-write-card-path">{file.path}</span>
+          <span className="agent-write-card-added" aria-label={`${file.added} lines added`}>+{file.added}</span>
+          <span className="agent-write-card-removed" aria-label={`${file.removed} lines removed`}>−{file.removed}</span>
+        </button>
+      </li>)}
+    </ul>
+  </div>;
+}
+
+/** Pure: place each write card between the chat turns it happened between, by time. Undated cards go last. */
+export function interleaveWrites<T extends { createdAt?: string | null }>(turns: readonly T[], events: readonly BuildWriteEvent[]): Array<{ kind: "turn"; turn: T } | { kind: "write"; event: BuildWriteEvent }> {
+  const time = (value: string | null | undefined) => { const parsed = value ? Date.parse(value) : NaN; return Number.isFinite(parsed) ? parsed : null; };
+  const pending = [...events];
+  const output: Array<{ kind: "turn"; turn: T } | { kind: "write"; event: BuildWriteEvent }> = [];
+  for (const turn of turns) {
+    const turnTime = time(turn.createdAt);
+    if (turnTime !== null) {
+      while (pending.length > 0) {
+        const eventTime = time(pending[0].createdAt);
+        if (eventTime === null || eventTime > turnTime) break;
+        output.push({ kind: "write", event: pending.shift()! });
+      }
+    }
+    output.push({ kind: "turn", turn });
+  }
+  for (const event of pending) output.push({ kind: "write", event });
+  return output;
 }

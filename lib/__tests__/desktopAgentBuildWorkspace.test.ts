@@ -2,7 +2,7 @@
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { AgentBuildWorkspace, buildWorkspaceState, type BuildWorkspaceAction } from "../../desktop/src/components/AgentBuildWorkspace";
+import { AgentBuildWorkspace, BuildWriteCard, buildWorkspaceState, buildWriteEvents, interleaveWrites, lineChangeCounts, type BuildWorkspaceAction } from "../../desktop/src/components/AgentBuildWorkspace";
 
 const repo = "acme/api";
 const branch: BuildWorkspaceAction = { id: "a1", toolName: "create_github_branch", status: "executed", argsJson: { repositoryFullName: repo, baseBranch: "main", newBranchName: "v19/limits" }, resultJson: {} };
@@ -53,5 +53,54 @@ describe("Build workspace view", () => {
   it("explains the dev and production boundary", () => {
     render(createElement(AgentBuildWorkspace, { actions: [], live: false }));
     expect(screen.getByText(/Merging, staging and production wait for an approval/)).toBeTruthy();
+  });
+});
+
+describe("Inline write cards in the chat", () => {
+  it("counts added and removed lines like a diff summary", () => {
+    expect(lineChangeCounts(null, "a\nb\n")).toEqual({ added: 2, removed: 0 });
+    expect(lineChangeCounts("a\nb\nc", "a\nB\nc\nd")).toEqual({ added: 2, removed: 1 });
+    expect(lineChangeCounts("same", "same")).toEqual({ added: 0, removed: 0 });
+  });
+
+  it("turns each executed write into one card, measuring a rewrite against the Agent's previous version", () => {
+    const events = buildWriteEvents([
+      branch,
+      commit("a2", [{ path: "src/limit.ts", content: "one\ntwo", base: "" }, { path: "src/app.ts", content: "x\ny", base: "x" }]),
+      commit("a3", [{ path: "src/limit.ts", content: "one\nthree", base: "one\ntwo" }]),
+      { ...commit("skipped", [{ path: "src/no.ts", content: "n", base: "" }]), status: "proposed" },
+      pr,
+    ]);
+    expect(events.map(event => event.kind)).toEqual(["branch", "files", "files", "pull_request"]);
+    const [, first, second] = events;
+    expect(first.kind === "files" && first.files).toEqual([
+      { path: "src/limit.ts", isNew: true, added: 2, removed: 0 },
+      { path: "src/app.ts", isNew: false, added: 1, removed: 0 },
+    ]);
+    expect(second.kind === "files" && second.files).toEqual([{ path: "src/limit.ts", isNew: false, added: 1, removed: 1 }]);
+  });
+
+  it("places cards between the turns they happened between, undated ones last", () => {
+    const turns = [{ id: "u", createdAt: "2026-12-05T10:00:00Z" }, { id: "a", createdAt: "2026-12-05T10:02:00Z" }];
+    const events = buildWriteEvents([{ ...branch, createdAt: "2026-12-05T10:01:00Z" }, { ...pr, createdAt: undefined }]);
+    expect(interleaveWrites(turns, events).map(entry => entry.kind === "turn" ? entry.turn.id : entry.event.kind)).toEqual(["u", "branch", "a", "pull_request"]);
+  });
+
+  it("opens the clicked file in the build workspace", () => {
+    const [, files] = buildWriteEvents([branch, commit("a2", [{ path: "src/limit.ts", content: "v1", base: "" }])]);
+    const opened: string[] = [];
+    render(createElement(BuildWriteCard, { event: files, onOpenFile: (path: string) => opened.push(path) }));
+    fireEvent.click(screen.getByRole("button", { name: /src\/limit\.ts/ }));
+    expect(opened).toEqual(["src/limit.ts"]);
+    expect(screen.getByText("Created")).toBeTruthy();
+    expect(screen.getByLabelText("1 lines added")).toBeTruthy();
+  });
+
+  it("switches the workspace to a file when the chat asks it to", () => {
+    const actions = [branch, commit("a2", [{ path: "src/limit.ts", content: "limit", base: "" }, { path: "src/app.ts", content: "app", base: "" }])];
+    const { rerender } = render(createElement(AgentBuildWorkspace, { actions, live: false }));
+    rerender(createElement(AgentBuildWorkspace, { actions, live: false, focus: { path: "src/limit.ts", nonce: 1 } }));
+    const tree = screen.getByRole("tree");
+    expect(within(tree).getByRole("treeitem", { selected: true }).textContent).toContain("limit.ts");
   });
 });

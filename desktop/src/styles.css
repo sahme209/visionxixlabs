@@ -666,6 +666,27 @@ html[data-theme="light"] [data-catalog-provider="github"] { filter: brightness(0
 .agent-assistant-message { padding:4px 0 18px; }
 .agent-assistant-message p { line-height:1.8; }
 .agent-assistant-message pre { max-width:100%; overflow-x:auto; }
+/* Copy, edit and retry: quiet until you hover or tab to a message, like Claude and ChatGPT. */
+.agent-user-message, .agent-assistant-message { position:relative; }
+.agent-message-actions { display:flex; gap:2px; margin-top:6px; opacity:0; transition:opacity 120ms ease; }
+.agent-message-actions-user { position:absolute; right:0; top:100%; margin-top:4px; }
+.agent-user-message:hover .agent-message-actions, .agent-assistant-message:hover .agent-message-actions, .agent-message-actions:focus-within { opacity:1; }
+.agent-message-actions-latest { opacity:1; }
+.agent-message-actions button { display:inline-flex; height:26px; width:26px; align-items:center; justify-content:center; border-radius:6px; color:rgb(var(--neutral-zinc-500)); }
+.agent-message-actions button:hover:not(:disabled) { background:rgb(var(--neutral-white) / 0.06); color:rgb(var(--neutral-zinc-100)); }
+.agent-message-actions button:disabled { opacity:0.35; cursor:not-allowed; }
+.agent-message-actions button:focus-visible { outline:2px solid rgb(var(--neutral-white) / 0.5); outline-offset:1px; }
+.agent-edit-message { border:1px solid rgb(var(--neutral-white) / 0.14); border-radius:16px; background:rgb(var(--neutral-white) / 0.05); padding:10px 12px; }
+.agent-edit-message textarea { width:100%; resize:vertical; background:transparent; color:rgb(var(--neutral-zinc-100)); font-size:14px; line-height:1.6; outline:none; }
+.agent-edit-message-actions { display:flex; align-items:center; gap:8px; margin-top:8px; font-size:11px; color:rgb(var(--neutral-zinc-500)); }
+.agent-edit-message-actions span { flex:1; }
+.agent-edit-message-actions button { border-radius:8px; padding:5px 12px; font-size:12px; color:rgb(var(--neutral-zinc-300)); }
+.agent-edit-message-actions button:hover:not(:disabled) { background:rgb(var(--neutral-white) / 0.06); }
+.agent-edit-message-actions .agent-edit-message-send { background:rgb(var(--neutral-white) / 0.9); color:rgb(10 9 8); font-weight:500; }
+.agent-edit-message-actions .agent-edit-message-send:hover:not(:disabled) { background:rgb(var(--neutral-white)); }
+.agent-edit-message-actions button:disabled { opacity:0.4; cursor:not-allowed; }
+@media (prefers-reduced-motion: reduce) { .agent-message-actions { transition:none; } }
+
 .bot-workspace-context { background:rgb(var(--neutral-white) / 0.015); }
 
 .bot-task-workbench > aside { background:rgb(var(--axiom-bg-elev)); }

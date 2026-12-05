@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 import { createElement } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-const m = vi.hoisted(() => ({ invoke: vi.fn(), preferences: vi.fn(), client: { subscribeContext: () => () => {}, getContextRevision: () => 0, config: {} as { sessionToken?: string }, hasAuth: vi.fn(), verifyCurrentCredential: vi.fn(), listWorkspaceMembers: vi.fn(), listAgentConversations: vi.fn(), getAgentConversation: vi.fn(), aiProviderStatus: vi.fn(), listAgentSkills: vi.fn(), listGithubRepositories: vi.fn(), listGithubBranches: vi.fn(), listGithubFiles: vi.fn(), listEnvironments: vi.fn(), sendAgentMessage: vi.fn(), createAgentConversation: vi.fn(), approveAgentAction: vi.fn(), rejectAgentAction: vi.fn(), deploymentRequests: vi.fn(), listDeploymentExecutions: vi.fn(), airflowConnection: vi.fn(), listAirflowAutomations: vi.fn() } }));
+const m = vi.hoisted(() => ({ invoke: vi.fn(), preferences: vi.fn(), client: { subscribeContext: () => () => {}, getContextRevision: () => 0, config: {} as { sessionToken?: string }, hasAuth: vi.fn(), verifyCurrentCredential: vi.fn(), listWorkspaceMembers: vi.fn(), listAgentConversations: vi.fn(), getAgentConversation: vi.fn(), aiProviderStatus: vi.fn(), listAgentSkills: vi.fn(), listGithubRepositories: vi.fn(), listGithubBranches: vi.fn(), listGithubFiles: vi.fn(), listEnvironments: vi.fn(), sendAgentMessage: vi.fn(), createAgentConversation: vi.fn(), forkAgentConversation: vi.fn(), approveAgentAction: vi.fn(), rejectAgentAction: vi.fn(), deploymentRequests: vi.fn(), listDeploymentExecutions: vi.fn(), airflowConnection: vi.fn(), listAirflowAutomations: vi.fn() } }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: m.invoke }));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: m.client }));
 vi.mock("../../../desktop/src/lib/useNativeMenuActions", () => ({ useNativeMenuActions: vi.fn() }));
@@ -1509,4 +1509,43 @@ it("does not continue on its own outside Build mode", async () => {
   await screen.findByText("Out of steps");
   await new Promise(resolve => setTimeout(resolve, 50));
   expect(m.client.sendAgentMessage).toHaveBeenCalledTimes(1);
+});
+describe("editing and retrying messages", () => {
+  const savedTurns = [
+    { id: "turn-u1", role: "user", content: "Add rate limits", createdAt: "2026-10-16T00:01:00Z" },
+    { id: "turn-a1", role: "assistant", content: "Done on v19/limits.", createdAt: "2026-10-16T00:02:00Z" },
+  ];
+  beforeEach(() => {
+    m.client.getAgentConversation.mockResolvedValue({ ok: true, data: { ...summary, turns: savedTurns, actions: [] } });
+    m.client.forkAgentConversation.mockResolvedValue({ ok: true, data: { id: "conversation-2", title: "Saved chat (edited)", createdAt: "2026-10-16T00:03:00Z", forkedFrom: "conversation-1", copiedTurns: 0 } });
+  });
+  it("edits a sent message by branching the conversation before it and sending the new text", async () => {
+    render(createElement(AgentChatView));
+    await screen.findByText("Done on v19/limits.");
+    fireEvent.click(screen.getByRole("button", { name: "Edit message" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Edited message" }), { target: { value: "Add rate limits to login only" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send edited message" }));
+    await waitFor(() => expect(m.client.sendAgentMessage).toHaveBeenCalledTimes(1));
+    expect(m.client.forkAgentConversation).toHaveBeenCalledWith("conversation-1", "turn-u1");
+    expect(m.client.sendAgentMessage.mock.calls[0][0]).toBe("conversation-2");
+    expect(m.client.sendAgentMessage.mock.calls[0][1]).toBe("Add rate limits to login only");
+  });
+  it("retries the latest response by resending the last message on a new branch", async () => {
+    render(createElement(AgentChatView));
+    await screen.findByText("Done on v19/limits.");
+    fireEvent.click(screen.getByRole("button", { name: "Retry response" }));
+    await waitFor(() => expect(m.client.sendAgentMessage).toHaveBeenCalledTimes(1));
+    expect(m.client.forkAgentConversation).toHaveBeenCalledWith("conversation-1", "turn-u1");
+    expect(m.client.sendAgentMessage.mock.calls[0].slice(0, 2)).toEqual(["conversation-2", "Add rate limits"]);
+  });
+  it("keeps the conversation when the branch cannot be made", async () => {
+    m.client.forkAgentConversation.mockResolvedValue({ ok: false, error: "conversation_fork_unconfirmed" });
+    render(createElement(AgentChatView));
+    await screen.findByText("Done on v19/limits.");
+    fireEvent.click(screen.getByRole("button", { name: "Retry response" }));
+    await waitFor(() => expect(m.client.forkAgentConversation).toHaveBeenCalled());
+    await new Promise(resolve => setTimeout(resolve, 30));
+    expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
+    expect(screen.getByText("Done on v19/limits.")).toBeTruthy();
+  });
 });
