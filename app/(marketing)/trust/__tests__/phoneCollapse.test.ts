@@ -11,7 +11,7 @@ const list = (n: number) => createElement("ul", { className: "phone-collapse-ite
 
 describe("PhoneCollapse", () => {
   it("keeps every item in the page and toggles with an expanded state", () => {
-    const { container } = render(createElement(PhoneCollapse, { total: 9, noun: "answers", limit: 4 }, list(9)));
+    const { container } = render(createElement(PhoneCollapse, { total: 9, noun: "answers", limit: 4, children: list(9) }));
     expect(container.querySelectorAll("li")).toHaveLength(9);
     const wrap = container.querySelector(".phone-collapse")!;
     expect(wrap.getAttribute("data-open")).toBe("false");
@@ -23,13 +23,13 @@ describe("PhoneCollapse", () => {
   });
 
   it("shows no button when nothing is hidden", () => {
-    render(createElement(PhoneCollapse, { total: 3, noun: "items", limit: 4 }, list(3)));
+    render(createElement(PhoneCollapse, { total: 3, noun: "items", limit: 4, children: list(3) }));
     expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("opens itself when the URL points at a hidden item", () => {
     window.location.hash = "#item-7";
-    const { container } = render(createElement(PhoneCollapse, { total: 9, noun: "items", limit: 4 }, list(9)));
+    const { container } = render(createElement(PhoneCollapse, { total: 9, noun: "items", limit: 4, children: list(9) }));
     expect(container.querySelector(".phone-collapse")!.getAttribute("data-open")).toBe("true");
   });
 
