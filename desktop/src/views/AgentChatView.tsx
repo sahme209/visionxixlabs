@@ -42,6 +42,8 @@ import { agentSessionStatus, type AgentSessionStatus } from "../lib/agentFleet";
 import { APP_CONTROL_EXCLUDE_ATTR, collectAppSnapshot } from "../lib/appControlRunner";
 import { useAppRecorder } from "../lib/appControlRecorder";
 import { AgentPlaybooksSection, AgentTeachLayer } from "../components/AgentPlaybooks";
+import { AgentApprovalRules, useAgentAskFirst } from "../components/AgentApprovalRules";
+import { AgentRoutinesSection } from "../components/AgentRoutines";
 import type { AppControlView, AppRunReport } from "../../../lib/axiom/agentRuntime/appControl";
 
 /**
@@ -162,6 +164,9 @@ const TOOL_LABELS: Record<string, string> = {
   merge_github_pull_request: "Merge a pull request",
   deploy_hosting_app: "Deploy with V19 Hosting",
   list_hosting_apps: "List hosted apps",
+  list_agent_routines: "List routines",
+  create_agent_routine: "Set up a routine",
+  manage_agent_routine: "Change a routine",
   trigger_aws_deploy: "Restart AWS ECS service",
   read_github_file: "Read a repository file",
   create_environment: "Create an environment",
@@ -435,6 +440,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     try { if (operationPreferenceKey) window.localStorage.setItem(operationPreferenceKey, operationMode); }
     catch { /* A storage failure must not interrupt the Agent. */ }
   }, [operationPreferenceKey, operationMode]);
+  const [askFirst, setAskFirstRule] = useAgentAskFirst(operationPreferenceKey?.replace("axiom.workspace.operation-mode.v1:", "axiom.workspace.agent-rules.v1:") ?? null);
   const [modelCallLimit, setModelCallLimit] = useState("");
   // Plan mode ends with a sign-off, like Claude Code's plan approval: nothing is built until the person says so.
   const [planSignOff, setPlanSignOff] = useState<{ conversationId: string; reply: string } | null>(null);
@@ -1103,7 +1109,8 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   const webDetail = evidenceActions.some(isWebResearchAction) ? 1 : 0;
   const detailCount = webDetail + evidenceUsed.length + (latestUsage ? 1 : 0);
   // With App control available the panel also holds Playbooks, so it can always be opened.
-  const detailsAvailable = detailCount > 0 || Boolean(appControl);
+  // Always available: approval rules (Build) and routines live here even before any evidence.
+  const detailsAvailable = true;
   // Opening the workspace narrows the chat; keep the latest message in view.
   useEffect(() => {
     if (!showBuildWorkspace) return;
@@ -1121,7 +1128,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   }, [input]);
   function jumpToLatest() { followsLatest.current = true; setNewActivity(false); scrollRef.current?.scrollTo({top: scrollRef.current.scrollHeight, behavior: "smooth"}); }
 
-  const requestKey = JSON.stringify([repositoryFullName.trim(), branch.trim(), environmentId, composerMode, composerMode === "code" ? filePath.trim() : "", operationMode, agentProfile, selectedModel, maxDecisionSteps]);
+  const requestKey = JSON.stringify([repositoryFullName.trim(), branch.trim(), environmentId, composerMode, composerMode === "code" ? filePath.trim() : "", operationMode, agentProfile, selectedModel, maxDecisionSteps, operationMode === "build" ? askFirst : []]);
   const selectedModelUnavailable = modelOptions.find(option => option.key === selectedModel)?.unavailableReason;
   const currentQueue = queuedMessages.filter(message => message.conversationId === conversationId);
   const retainedRequest = conversationId ? retainedRequests.get(conversationId) : undefined;
@@ -1272,6 +1279,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         ...(composerMode === "code" && filePath.trim() ? { filePath: filePath.trim() } : {}),
         mode: composerMode,
         operationMode,
+        ...(operationMode === "build" && askFirst.length ? { askFirst } : {}),
         ...(maxDecisionSteps !== undefined ? { maxDecisionSteps } : {}),
         agentProfile,
       }, choice.preferredModel, { signal: controller.signal, onDraft: text => { if (owned() && !controller.signal.aborted) setStreamingDraft(text); }, onActivity: activity => {
@@ -1854,6 +1862,8 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           <AgentWebSources key={`web-${conversationId}`} actions={evidenceActions} />
           {evidenceUsed.length > 0 && <EvidencePanel actions={evidenceUsed} />}
           {latestUsage && <UsageReceipt usage={latestUsage} />}
+          <AgentRoutinesSection revision={turns.length} onOpenConversation={id => void openConversation(id)} />
+          {operationMode === "build" && <AgentApprovalRules askFirst={askFirst} onChange={setAskFirstRule} disabled={sending} />}
           {appControl && <AgentPlaybooksSection recorder={recorder} revision={playbookRevision} onChanged={() => setPlaybookRevision(value => value + 1)} onRun={playbook => {
             if (!conversationId) return;
             setQueuedMessages(current => [...current, { id: ++nextQueueId.current, conversationId, instruction: `Run my playbook ${JSON.stringify(playbook.name)} in the app.`, requestKey }]);

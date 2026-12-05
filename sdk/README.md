@@ -1180,7 +1180,7 @@ access.review_completed            audit.retention_purged      audit.legal_hold_
 audit.legal_hold_released          evidence.pack_delivered     evidence.delivery_failed
 identity.scim_provisioned          identity.scim_deprovisioned identity.scim_reactivated
 status.incident_updated            status.maintenance_updated
-access.review_started              access.review_overdue
+access.review_started              access.review_overdue       security.network_access_blocked
 ```
 
 `status.incident_updated` and `status.maintenance_updated` report V19's own public status page
@@ -1289,6 +1289,11 @@ your identity provider's SCIM change is saved (never for a change that was rolle
 `{ identityId, externalId, userName, active }`. Deprovisioning adds `{ sessionsRevoked,
 membershipSuspended, keysRevoked }`; a user brought back after a delete adds `restoredAfterDelete`.
 Reactivation never restores access by itself; an owner or admin re-admits the person.
+
+`security.network_access_blocked` fires when the workspace network allow list is enforced and a
+person (cockpit or desktop app) or an API key connects from outside it: `{ subject, ip, surface
+("browser" | "desktop" | "api_key") }`. `subject` is a user id or `api_key:<id>`. It fires on the
+first refusal for that person, address and surface, then at most once an hour while it continues.
 
 `pipeline.stage_decision_recorded` fires once per vote on a paused
 awaiting_approval stage — terminal or partial. Payload includes

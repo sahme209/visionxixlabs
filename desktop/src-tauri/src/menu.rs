@@ -79,43 +79,43 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&PredefinedMenuItem::select_all(app, None)?)
         .build()?;
 
-    // View — quick jump shortcuts to the most-used sidebar destinations.
+    // View — quick jump shortcuts in the same order as the tab row (⌘1 is the first tab).
     // These dispatch a frontend event the App component listens for.
     let view_submenu = SubmenuBuilder::new(app, "View")
         // Order and shortcuts mirror DESKTOP_VIEW_SHORTCUTS in
         // desktop/src/lib/customerNavigation.ts (checked by tests).
         .item(&MenuItem::with_id(
             app,
-            "menu_view_agent",
-            "Agent",
+            "menu_view_deployment_requests",
+            "Deployments",
             true,
             Some("CmdOrCtrl+1"),
         )?)
         .item(&MenuItem::with_id(
             app,
-            "menu_view_deployment_requests",
-            "Deployments",
+            "menu_view_tickets",
+            "Tickets",
             true,
             Some("CmdOrCtrl+2"),
         )?)
         .item(&MenuItem::with_id(
             app,
-            "menu_view_repositories",
-            "Repositories",
+            "menu_view_agent",
+            "Agent",
             true,
             Some("CmdOrCtrl+3"),
         )?)
         .item(&MenuItem::with_id(
             app,
-            "menu_view_docs",
-            "Documentation",
+            "menu_view_bot",
+            "Runbooks",
             true,
             Some("CmdOrCtrl+4"),
         )?)
         .item(&MenuItem::with_id(
             app,
-            "menu_view_bot",
-            "Runbooks",
+            "menu_view_repositories",
+            "Repositories",
             true,
             Some("CmdOrCtrl+5"),
         )?)
@@ -135,8 +135,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         )?)
         .item(&MenuItem::with_id(
             app,
-            "menu_view_tickets",
-            "Tickets",
+            "menu_view_docs",
+            "Documentation",
             true,
             Some("CmdOrCtrl+8"),
         )?)

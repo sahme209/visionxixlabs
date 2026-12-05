@@ -286,6 +286,24 @@ export const TOOL_REGISTRY: readonly ToolDefinition[] = [
     riskLevel: "low",
   },
   {
+    name: "list_agent_routines",
+    description: "List the person's scheduled Agent tasks and watches in this workspace: name, what it does, when it runs next, whether it is paused, and its last result. Read only.",
+    argsSchemaHint: "{}",
+    riskLevel: "low",
+  },
+  {
+    name: "create_agent_routine",
+    description: "Set up a routine for the person who is asking: a scheduled task (kind schedule: repeat an instruction on a cadence and report back, e.g. a weekday 9am summary of failed deploys) or a watch (kind watch: check something read-only on a cadence and alert the person only when it needs attention, e.g. production error rate above 2%). Runs use the person's access, never change anything on their own (a needed change becomes a proposal for approval) and use AI credits each run. Write the instruction so it makes sense on its own later. Use the person's time zone when they give one.",
+    argsSchemaHint: '{ "kind": "schedule|watch", "name": "short name", "instruction": "what to do or check each time", "cadence": "schedule: hourly|daily|weekdays|weekly; watch: every_15_minutes|hourly|daily", "atHour": 9, "atMinute": 0, "dayOfWeek": "0-6, Sunday is 0 (weekly only)", "timezone": "IANA name, e.g. America/New_York (optional, default UTC)" }',
+    riskLevel: "low",
+  },
+  {
+    name: "manage_agent_routine",
+    description: "Pause, resume or delete one of the person's routines (ids come from list_agent_routines). Only the person who created a routine, or a workspace owner or admin, can change it.",
+    argsSchemaHint: '{ "routineId": "from list_agent_routines", "action": "pause|resume|delete" }',
+    riskLevel: "low",
+  },
+  {
     name: "merge_github_pull_request",
     description: "Merge an open pull request on a tenant-connected GitHub repository through V19's governed path: checks on the exact head commit must have passed, and a person must approve that exact commit in V19 (Deployments → Approvals). The first call asks for the approval and returns waitingForApproval; call it again once it is approved. A new push needs a new approval. You never approve your own request.",
     argsSchemaHint: '{ "repositoryFullName": "owner/repo", "pullRequestNumber": 12, "mergeMethod": "squash|merge|rebase (optional, default squash)", "reason": "optional, why this change should ship" }',

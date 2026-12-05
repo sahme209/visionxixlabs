@@ -361,6 +361,40 @@ interface LegacyApiErrorBody {
   issues?: Array<{ field?: string; message?: string }>;
 }
 
+/** A GitHub repository's open pull requests, with V19's merge check (v19/merge-check) on each. */
+export interface GithubPullRepository {
+  repository: string;
+  ok: boolean;
+  error?: string;
+  pulls: Array<{ number: number; title: string; author: string; targetBranch: string; headSha: string; draft: boolean; mergeCheck: string | null }>;
+}
+
+/** One GitHub pull request as V19 shows it. */
+export interface GithubPullDetail {
+  repository: string;
+  number: number;
+  title: string;
+  body: string;
+  author: string;
+  htmlUrl: string;
+  open: boolean;
+  merged: boolean;
+  draft: boolean;
+  fork: boolean;
+  headRef: string;
+  headSha: string;
+  targetBranch: string;
+  verdict: { state: "success" | "pending" | "failure"; description: string; reasons: string[]; environments: string[]; approvedIn?: "server" | "v19" };
+  requirements: Array<{ label: string; state: "ok" | "waiting" | "failed"; detail: string }>;
+  statusPosted: "posted" | "unchanged" | "not_posted";
+  checks: Array<{ name: string; state: string; description: string }>;
+  reviews: Array<{ reviewer: string; state: string; onLatestCommit: boolean }>;
+  commits: Array<{ sha: string; message: string; author: string; date: string | null }>;
+  files: Array<{ path: string; status: string; additions: number; deletions: number; patch: string | null; previousPath: string | null }>;
+  filesComplete: boolean;
+  approvals: Array<{ id: string; environment: string; status: string; approvals: number; required: number }>;
+}
+
 export function legacyApiError(body: LegacyApiErrorBody, status: number): string {
   const issues = body.issues
     ?.filter((issue) => typeof issue.message === "string")
@@ -605,6 +639,23 @@ export interface EnterpriseAiUsageView {
   totalBilledCents: number;
   workspaces: Array<{ organizationId: string; billedCents: number; budgetCents: number | null; percentOfBudget: number | null; status: "no_budget" | "ok" | "warning" | "at_limit" }>;
   lines: Array<{ organizationId: string; person: string; billedCents: number; inputTokens: number; outputTokens: number; calls: number }>;
+}
+
+/** One routine as GET /api/desktop/agent/routines returns it (lib/axiom/agentRuntime/routineStore.ts routineView). */
+export interface AgentRoutineSummary {
+  id: string;
+  kind: "schedule" | "watch" | string;
+  name: string;
+  instruction: string;
+  when: string;
+  status: "active" | "paused";
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  lastResult: "ok" | "alert" | "proposal" | "failed" | null;
+  lastSummary: string | null;
+  runs: number;
+  conversationId: string;
+  createdByUserId: string;
 }
 
 export class DesktopClient {
@@ -1508,6 +1559,25 @@ export class DesktopClient {
     return this.post("/api/desktop/github/pull-request", input);
   }
 
+  listGithubPulls(): Promise<ApiResult<{ repositories: GithubPullRepository[] }>> {
+    return this.get("/api/desktop/github/pulls");
+  }
+
+  readGithubPull(repository: string, number: number): Promise<ApiResult<GithubPullDetail>> {
+    const [owner, repo] = repository.split("/");
+    return this.get(`/api/desktop/github/pulls/${encodeURIComponent(owner ?? "")}/${encodeURIComponent(repo ?? "")}/${number}`);
+  }
+
+  requestGithubMergeApproval(repository: string, number: number): Promise<ApiResult<{ requests: Array<{ id: string; environment: string; status: string; created: boolean }> }>> {
+    const [owner, repo] = repository.split("/");
+    return this.post(`/api/desktop/github/pulls/${encodeURIComponent(owner ?? "")}/${encodeURIComponent(repo ?? "")}/${number}/approval`, {});
+  }
+
+  mergeGithubPull(repository: string, number: number, input: { style: "squash" | "merge" | "rebase"; headSha: string }): Promise<ApiResult<{ mergeCommitSha: string; environments: string[] }>> {
+    const [owner, repo] = repository.split("/");
+    return this.post(`/api/desktop/github/pulls/${encodeURIComponent(owner ?? "")}/${encodeURIComponent(repo ?? "")}/${number}/merge`, input);
+  }
+
   mintGithubCloneToken(input: { repositoryFullName: string; purpose?: "clone" | "pull" | "push"; branch?: string }): Promise<ApiResult<{ cloneUrl: string }>> {
     return this.post("/api/desktop/github/clone-token", input);
   }
@@ -1729,7 +1799,7 @@ export class DesktopClient {
     return this.post("/api/desktop/deploy-approvals", input);
   }
 
-  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; changeTicket?: string; releaseRequestId?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; provenance?: { signer: string; sourceRepository: string; sourceCommit: string; predicateType: string; slsa: boolean }; bypassAgreed?: { soleAdmin: boolean; expiresAt?: string | null }; changeTicketRequired?: "jira" | "servicenow"; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; sbomChange?: SbomChange; risk?: { level: "low" | "medium" | "high" | "critical"; reasons: string[] } }>> {
+  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; changeTicket?: string; releaseRequestId?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; provenance?: { signer: string; sourceRepository: string; sourceCommit: string; predicateType: string; slsa: boolean }; bypassAgreed?: { soleAdmin: boolean; expiresAt?: string | null }; changeTicketRequired?: "jira" | "servicenow"; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; sbomChange?: SbomChange; agentsInChange?: string[]; risk?: { level: "low" | "medium" | "high" | "critical"; reasons: string[] } }>> {
     return this.post("/api/desktop/environments/deploy/preflight", input);
   }
 
@@ -1791,6 +1861,8 @@ export class DesktopClient {
     operationMode?: "build" | "plan" | "inspect" | "engineer" | "deepops";
     maxDecisionSteps?: number;
     agentProfile?: AgentProfileId;
+    /** The person's "Always ask" rules; they can only make the Agent ask more. */
+    askFirst?: ReadonlyArray<"branches" | "commits" | "pull_requests">;
   }, preferredModel?: string, streaming?: { signal: AbortSignal; onDraft: (text: string) => void; onActivity?: (activity: AgentToolActivity) => void }, images?: ReadonlyArray<{ name: string; mediaType: string; data: string }>, appScreen?: { snapshot: AppSnapshot; lastRun?: AppRunReport }): Promise<ApiResult<{
     reply: string;
     issue?: AgentMessageIssue;
@@ -1825,6 +1897,15 @@ export class DesktopClient {
 
   deleteAgentPlaybook(id: string): Promise<ApiResult<{ id: string }>> {
     return this.delete(`/api/desktop/agent/playbooks/${encodeURIComponent(id)}`);
+  }
+
+  /** The person's scheduled Agent tasks and watches (owners and admins see all). */
+  listAgentRoutines(): Promise<ApiResult<{ routines: AgentRoutineSummary[] }>> {
+    return this.get("/api/desktop/agent/routines");
+  }
+
+  manageAgentRoutine(id: string, action: "pause" | "resume" | "delete"): Promise<ApiResult<unknown>> {
+    return this.patch(`/api/desktop/agent/routines/${encodeURIComponent(id)}`, { action });
   }
 
   /** Records what happened when the Agent operated the app. Grants nothing. */
@@ -1952,7 +2033,7 @@ export class DesktopClient {
   }
 
   listBranchPolicies(): Promise<ApiResult<{
-    policies: Array<{ id: string; repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireTestsPassing: boolean; requireSignedCommits?: boolean; requireIndependentApprover?: boolean; requiredCheckNames?: string[]; requirePromotionFromEnvironmentId: string | null }>;
+    policies: Array<{ id: string; repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireTestsPassing: boolean; requireSignedCommits?: boolean; requireIndependentApprover?: boolean; requireHumanReviewForAgentChanges?: boolean; requiredCheckNames?: string[]; requirePromotionFromEnvironmentId: string | null }>;
   }>> {
     return this.get("/api/desktop/branch-policies");
   }
@@ -1961,7 +2042,7 @@ export class DesktopClient {
     return this.delete(`/api/desktop/branch-policies?id=${encodeURIComponent(id)}`);
   }
 
-  createBranchPolicy(input: { repositoryId: string; environmentId: string; branchPattern: string; requirePrLink?: boolean; requireReleaseTag?: boolean; requireCodeowners?: boolean; requireChangeTicket?: boolean; requireTestsPassing?: boolean; requireSignedCommits?: boolean; requireIndependentApprover?: boolean; requiredCheckNames?: string[]; requirePromotionFromEnvironmentId?: string }): Promise<ApiResult<{ id: string }>> {
+  createBranchPolicy(input: { repositoryId: string; environmentId: string; branchPattern: string; requirePrLink?: boolean; requireReleaseTag?: boolean; requireCodeowners?: boolean; requireChangeTicket?: boolean; requireTestsPassing?: boolean; requireSignedCommits?: boolean; requireIndependentApprover?: boolean; requireHumanReviewForAgentChanges?: boolean; requiredCheckNames?: string[]; requirePromotionFromEnvironmentId?: string }): Promise<ApiResult<{ id: string }>> {
     return this.post("/api/desktop/branch-policies", input);
   }
 
@@ -2845,7 +2926,7 @@ export class DesktopClient {
   }
 
   /** The setup guide's four steps for this workspace, with the same done states and summaries as the cockpit's /control/setup. */
-  setupProgress(): Promise<ApiResult<{ steps: Array<{ id: "connect" | "environments" | "deploy" | "team"; done: boolean; summary: string | null }>; done: number; total: number }>> {
+  setupProgress(): Promise<ApiResult<{ steps: Array<{ id: "connect" | "environments" | "deploy" | "team"; title?: string; done: boolean; summary: string | null }>; done: number; total: number }>> {
     return this.get("/api/desktop/setup");
   }
 

@@ -959,7 +959,7 @@ it('marks approval and readiness unavailable when the selected directory refresh
   await screen.findByRole('region', {name:'Recorded approvals'});
   releaseListingAvailable = false;
   fireEvent.click(screen.getByRole('button', {name:'Refresh'}));
-  await screen.findByText(/Showing the last successfully loaded records/);
+  await screen.findByText(/Showing the last loaded records/);
   const releases = screen.getByRole('navigation', {name:'Select a release'});
   fireEvent.click(within(releases).getByRole('button', {name:/Payments staging.*PR review:\s*Unavailable.*Requester: Unavailable/}));
   const approvals = within(screen.getByRole('region', {name:'Recorded approvals'}));

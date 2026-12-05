@@ -3,22 +3,25 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { approvalsOf, decide } from "@/lib/releaseops/deployApprovals";
 import { readSoloWorkspaceFacts, soloSelfApprovalDecision, type SoloWorkspaceRepo } from "@/lib/releaseops/soloSelfApproval";
-import { approverWroteChange, independentApproverRequired } from "@/lib/releaseops/independentApprovalGate";
+import { approverWroteChange, separationRulesFor } from "@/lib/releaseops/independentApprovalGate";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 
 /**
  * Separation of duties at approval time: where a deploy rule for this GitHub repository and environment
- * requires an independent approver, someone who wrote, committed or opened the change can't approve it.
+ * requires an independent approver (always, or when an AI coding agent worked on the change), someone
+ * who wrote, committed or opened the change can't approve it.
  * Checked before the request is locked, since it reads GitHub. Deploys check it again.
  */
 async function independenceRefusal(organizationId: string, id: string, userId: string): Promise<{ status: number; error: string; message: string } | null> {
   const row = await prisma.deployApprovalRequest.findFirst({ where: { id, organizationId }, select: { kind: true, environmentId: true, repositoryFullName: true, commitSha: true } });
   if (!row || row.kind === "bypass" || row.kind === "merge") return null;
   const ref = parseRepositoryFullName(row.repositoryFullName);
-  if (!ref || !(await independentApproverRequired(organizationId, row.environmentId, ref.owner, ref.repo))) return null;
+  if (!ref) return null;
+  const rules = await separationRulesFor(organizationId, row.environmentId, ref.owner, ref.repo);
+  if (!rules.independentApprover && !rules.agentChanges) return null;
   const token = await resolveTenantScopedToken(organizationId, ref);
   if (!token.ok) return { status: 409, error: "change_writers_unverifiable", message: "This environment requires an approver who didn't work on the change, and V19 can't reach the repository on GitHub to check who did. Reconnect GitHub, then approve." };
-  const refusal = await approverWroteChange({ organizationId, environmentId: row.environmentId, owner: ref.owner, repo: ref.repo, commitSha: row.commitSha, userId, installationToken: token.token });
+  const refusal = await approverWroteChange({ organizationId, environmentId: row.environmentId, owner: ref.owner, repo: ref.repo, commitSha: row.commitSha, userId, rules, installationToken: token.token });
   return refusal ? { status: refusal.error === "approver_wrote_change" ? 403 : 409, ...refusal } : null;
 }
 
@@ -92,6 +95,10 @@ export async function decideDeployApproval(input: { organizationId: string; user
       subjectKind: "environment", subjectId: outcome.row.environmentId,
       summary: bypass ? `${body.decision === "approve" ? "Agreed to" : "Refused"} an emergency bypass for ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} requested by ${outcome.row.requestedBy}` : `${outcome.self ? (body.decision === "approve" ? "Self-approved (only member of a one-person workspace, fresh sign-in)" : "Withdrew own request for") : body.decision === "approve" ? "Approved" : "Rejected"} ${outcome.row.kind === "merge" ? "merging" : "deploying"} ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} (${outcome.approvals}/${outcome.row.requiredApprovals})`,
       actorUserId: userId, detailJson: { requestId: outcome.row.id, kind: outcome.row.kind, selfApproved: outcome.self, note: typeof body.note === "string" ? body.note.trim().slice(0, 2000) : null } }).catch(() => undefined);
+    // A merge approval on a GitHub pull request: update its v19/merge-check status now, not at the next 5-minute run.
+    if (outcome.row.kind === "merge" && outcome.row.repositoryFullName.startsWith("github:")) {
+      await import("@/lib/connectors/github/githubMergeCheckRun").then((m) => m.recheckGithubCommit(organizationId, outcome.row.repositoryFullName, outcome.row.commitSha)).catch(() => undefined);
+    }
     return { ok: true, status: outcome.result, approvals: outcome.approvals, requiredApprovals: outcome.row.requiredApprovals, kind: outcome.row.kind };
   } catch {
     return { ok: false, httpStatus: 503, error: "deploy_approvals_unavailable" };
