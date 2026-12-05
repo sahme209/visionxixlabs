@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentProps, type Key
 import { LayoutList, Plus, X } from "lucide-react";
 import { AgentChatView } from "./AgentChatView";
 import "./AgentFleet.css";
+import { AgentFigure, agentFigureState } from "../components/AgentFigure";
 import { desktopClient } from "../lib/desktopClient";
 import type { AgentDraftRequest } from "../lib/agentDraftRequest";
 import { AGENT_STATE_LABEL, MAX_FLEET_AGENTS, fleetCounts, sortFleet, type AgentSessionStatus } from "../lib/agentFleet";
@@ -113,7 +114,7 @@ export function AgentFleet(props: AgentChatViewProps) {
         <ul className="agent-fleet-list" aria-label="Open agents, the ones that need you first">
           {sortFleet(agents.map(agent => ({ ...agent, status: statusFor(agent.key) }))).map(agent => <li key={agent.key} className="agent-fleet-row" data-selected={agent.key === selected || undefined}>
             <button data-help-id="agent.fleet.open" type="button" disabled={selectedDriving && agent.key !== selected} onClick={() => select(agent.key)} className="agent-fleet-row-main">
-              <span className="agent-fleet-dot" data-state={agent.status?.state ?? "idle"} aria-hidden="true" />
+              <AgentFigure state={agentFigureState(agent.status)} size={20} className="agent-fleet-row-figure" />
               <span className="agent-fleet-row-text">
                 <span className="agent-fleet-row-title">{titleOf(agent.key)}</span>
                 <span className="agent-fleet-row-detail">{agent.status?.detail ?? "Starting…"}</span>

@@ -1,7 +1,7 @@
 {
   "format": "axiom.public-guide-headings/1",
   "scope": "Literal summaries and headings only; no body, private knowledge or answers",
-  "navigationSha256": "2eea676e0ef88cdd5a1a3f3a7a955f484983d6eb0a1a3ded1e2ea25eb6c69994",
+  "navigationSha256": "7b6485e5b0fbcf0367e535137bac484e45aaa4c2a84842d440e22b03ef04b04b",
   "guides": [
     {
       "href": "/docs",
@@ -79,7 +79,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "3d308424c1b41b21adfa5b843382dae154526bfaf28adef02092fe12d721c0e4",
+      "sourceSha256": "e29aad594f64ead532b3dc58e326fcf37c6a6a5e4de336a29f47083c08e96369",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -506,16 +506,20 @@
     {
       "href": "/docs/mcp-tools",
       "source": "app/docs/mcp-tools/page.tsx",
-      "sourceSha256": "91b03d9b9a934609cff9c73adc3da03860b14560cbfd3b18203122a4e9689404",
+      "sourceSha256": "79df8a13822bdc56e527519910f1d24b83c8e40fd5b45993ed0266d2f6d658b0",
       "fields": [
-        "Search official documentation, within a fixed boundary.",
-        "Control → MCP tools offers Microsoft Learn documentation search. It does not inspect your Azure account or connect arbitrary MCP servers.",
+        "Connect your team's services, on your terms.",
+        "Connectors let the V19 Agent use services such as Jira, Linear, Notion, Sentry or Stripe. Admins connect each one once and decide what the Agent may do with it; every call is recorded.",
+        "Connect a service from Apps & Skills",
+        "Decide what the Agent may do with each connector",
+        "The Agent suggests connectors when it needs one",
+        "Connector history",
         "Prepare Microsoft Learn documentation search",
         "Search with a public technical topic",
         "Two different MCP directions",
         "If a request is unavailable",
         "Browse the public MCP server registry",
-        "Add hosted servers to your workspace"
+        "Add servers from the registry in the cockpit"
       ]
     },
     {
@@ -553,7 +557,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "0e1b99c59ba584acc21cb039b99696ec024748848eef2b73b44e529ad8d1edfd",
+      "sourceSha256": "a96efd909e5a47abbb3968f42216ded3855b5e3a80e04ec4f0d346888f76ed03",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",
@@ -638,7 +642,7 @@
     {
       "href": "/docs/troubleshooting",
       "source": "app/docs/troubleshooting/page.tsx",
-      "sourceSha256": "dc4f0ab98412b1bf46f581a9a5f902b8000fcc0ea7ce2f90ee69af0e105cf9d2",
+      "sourceSha256": "a17cc12acf8966a41821244682a8f07e4517f0c3162680a643df2845929ccb0c",
       "fields": [
         "Troubleshooting",
         "Start with the visible problem. Installation, connection readiness, approval, and execution are separate checks.",
@@ -653,7 +657,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "886db0e662d5fd0205ba9e311806ac300eede2d2369cb96ba00dfd2e5e006640",
+      "sourceSha256": "a784721a60ab65d5ce5a9f1df1d646d5d48c7b5c1e300b88d70fe9a941cef89d",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",

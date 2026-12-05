@@ -104,6 +104,34 @@ export interface DesktopClientConfig {
 export type CollaborationValidationResult={ok:true;data:{status:'active'}}|{ok:false;error:string;errorCode:string;outcomeUnconfirmed:boolean;retryAllowed:false};
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
+export type ConnectorState = "not_connected" | "connected" | "needs_reconnect" | "pending_sign_in" | "blocked";
+export type ConnectorMode = "allowed" | "reads" | "ask" | "blocked";
+export type ConnectorConnection =
+  | { kind: "remote"; registryName: string; url: string }
+  | { kind: "local"; registryName: string; packageType: string; package: string; repositoryUrl: string | null }
+  | { kind: "via"; via: string }
+  | { kind: "native"; destination: string };
+export interface ConnectorLastCheck { at: string | null; outcome: string | null; detail: string | null }
+export interface MarketplaceConnector {
+  id: string; name: string; publisher: string; category: string; status: "tested" | "official" | "community"; auth: "oauth" | "token" | "none"; summary: string;
+  connection: ConnectorConnection; state: ConnectorState; mode: ConnectorMode; serverId: string | null; toolCount: number; readOnlyToolCount: number;
+  lastCheck: ConnectorLastCheck | null; request: { at: string; note: string | null; byYou: boolean } | null;
+}
+export interface MarketplaceCustomServer { id: string; key: string; title: string; host: string; state: ConnectorState; mode: ConnectorMode; toolCount: number; readOnlyToolCount: number; authKind: string; lastCheck: ConnectorLastCheck | null }
+export interface ConnectorMarketplaceData { connectors: MarketplaceConnector[]; custom: MarketplaceCustomServer[]; canManage: boolean }
+export type ConnectorActionInput =
+  | { action: "connect"; connectorId: string; token?: string }
+  | { action: "connect_custom"; url: string; title?: string; token?: string }
+  | { action: "disconnect"; serverId: string }
+  | { action: "set_mode"; key: string; mode: ConnectorMode }
+  | { action: "request"; connectorId: string; note?: string };
+export type ConnectorActionResult =
+  | { status: "connected"; serverId: string; tools: number; readOnlyTools: number }
+  | { status: "sign_in"; serverId: string; authorizationUrl: string }
+  | { status: "token_required"; serverId: string | null; detail: string }
+  | { mode: ConnectorMode }
+  | Record<string, never>;
+
 export type CredentialFailureKind = "unavailable" | "rejected" | "invalid" | "canceled";
 export type CredentialVerificationResult = { ok: true; data: VerifiedDesktopIdentity } | { ok: false; error: string; failureKind: CredentialFailureKind };
 
@@ -1412,6 +1440,14 @@ export class DesktopClient {
 
   microsoftLearn(input: {action: "check"} | {action: "search"; query: string}): Promise<ApiResult<{searchAvailable: true} | {results: Array<{title: string; excerpt: string; url: string}>}>> {
     return this.post("/api/desktop/mcp/microsoft-learn", input);
+  }
+
+  listConnectors(): Promise<ApiResult<ConnectorMarketplaceData>> {
+    return this.get("/api/desktop/connectors");
+  }
+
+  connectorAction(input: ConnectorActionInput): Promise<ApiResult<ConnectorActionResult>> {
+    return this.post("/api/desktop/connectors", input);
   }
 
   updateAgentSkill(skillId: string, action: "install" | "enable" | "disable" | "remove"): Promise<ApiResult<{ skillId: string; status: string }>> {

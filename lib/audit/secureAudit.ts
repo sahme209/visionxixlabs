@@ -189,6 +189,12 @@ export type AuditAction =
   | "connector.pause"
   | "connector.resume"
   | "mcp.documentation_read"
+  // Connector marketplace: sign-in, admin policy, member requests and every Agent tool call.
+  | "connector.connect"
+  | "connector.disconnect"
+  | "connector.policy_update"
+  | "connector.request"
+  | "connector.tool_call"
   | "skill.install"
   | "skill.enable"
   | "skill.disable"

@@ -30,7 +30,7 @@ describe("checkMcpServer", () => {
       return json({ jsonrpc: "2.0", id: 2, result: { tools: [{ name: "search_docs" }, { name: "fetch" }, { name: "bad name; rm" }, { name: "search_docs" }] } });
     });
     const r = await checkMcpServer("https://mcp.example.com/mcp", { fetchImpl: fetchImpl as unknown as typeof fetch, lookup: publicDns });
-    expect(r).toEqual({ outcome: "ok", detail: "2 tools listed.", serverName: "Docs", tools: ["search_docs", "fetch"] });
+    expect(r).toEqual({ outcome: "ok", detail: "2 tools listed.", serverName: "Docs", tools: ["search_docs", "fetch"], readOnlyTools: ["search_docs", "fetch"] });
     for (const [, init] of fetchImpl.mock.calls) {
       expect(init).toMatchObject({ method: "POST", redirect: "error", credentials: "omit" });
       expect(Object.keys(init!.headers as object).map((h) => h.toLowerCase())).not.toContain("authorization");
