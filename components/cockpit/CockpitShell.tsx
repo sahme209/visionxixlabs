@@ -1,43 +1,154 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { LogOut, Search } from "lucide-react";
-import { COCKPIT_NAV_GROUPS as groups } from "./cockpitNavigation";
+import { Bell, ChevronDown, CircleHelp, LogOut, Menu, Search, X } from "lucide-react";
+import { COCKPIT_NAV_GROUPS as groups, COCKPIT_NAV_ITEMS, COCKPIT_TABS, cockpitPathActive } from "./cockpitNavigation";
 import { CockpitCommandMenu } from "./CockpitCommandMenu";
+import { reviewQueueItems, type CockpitReviewQueue } from "@/lib/cockpit/reviewQueueItems";
 
-export function CockpitShell({ children, email, workspace, roles = [], workspaceOptions = [], currentWorkspace = "" }: { children?: ReactNode; email: string; workspace?: string; roles?: string[]; workspaceOptions?: { id: string; label: string; role: string }[]; currentWorkspace?: string }) {
-  const pathname = usePathname();
+/** Closes an open <details> menu on outside click or Escape, returning focus to its summary. */
+function useMenu() {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const outside = (event: PointerEvent) => { const menu = ref.current; if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) menu.open = false; };
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, []);
+  const onKeyDown = (event: KeyboardEvent<HTMLDetailsElement>) => {
+    if (event.key === "Escape" && event.currentTarget.open) { event.preventDefault(); event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus(); }
+  };
+  return { ref, onKeyDown };
+}
+
+const menuPanel = "absolute right-0 top-[calc(100%+8px)] z-40 w-[300px] max-w-[calc(100vw-24px)] rounded-xl border border-white/10 bg-[#171717] p-3 text-left shadow-2xl shadow-black/40";
+const iconButton = "relative grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-md border border-white/10 text-zinc-300 hover:bg-white/5 hover:text-white [&::-webkit-details-marker]:hidden list-none";
+
+/**
+ * The cockpit frame: a top bar with what every page needs (menu, home, workspace / page, search,
+ * the review bell, help, account), a tab row for everyday pages, and the full menu behind ☰.
+ * Pages get the whole width; nothing that used to be in the sidebar is gone.
+ */
+export function CockpitShell({ children, email, workspace, roles = [], workspaceOptions = [], currentWorkspace = "", reviewQueue }: { children?: ReactNode; email: string; workspace?: string; roles?: string[]; workspaceOptions?: { id: string; label: string; role: string }[]; currentWorkspace?: string; reviewQueue?: CockpitReviewQueue }) {
+  const pathname = usePathname() ?? "";
   const [commandRequest, setCommandRequest] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const drawer = useRef<HTMLDivElement>(null);
+  const workspaceMenu = useMenu(), reviewMenu = useMenu(), accountMenu = useMenu();
   const openCommands = () => setCommandRequest(value => value + 1);
   const endSession = () => void signOut({callbackUrl:"/"});
   const showWorkspaceSwitch = workspaceOptions.length > 1 || (workspaceOptions.length > 0 && !workspaceOptions.some(option => option.id === currentWorkspace));
-  const active = (href: string) => href === "/control" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+  const active = (href: string) => cockpitPathActive(pathname, href);
+  const current = COCKPIT_NAV_ITEMS.find(item => active(item.href));
+  const extraTab = current && !COCKPIT_TABS.some(tab => tab.href === current.href) ? current : undefined;
+  const review = reviewQueueItems(reviewQueue);
+  const reviewTotal = review.reduce((sum, item) => sum + item.count, 0);
+  const reviewKnown = !!reviewQueue && Object.values(reviewQueue).some(value => value !== undefined);
+  const reviewLabel = reviewTotal ? `Waiting for review: ${reviewTotal}` : "Nothing waiting for review";
+
+  // Navigating closes every menu.
+  useEffect(() => {
+    setMenuOpen(false);
+    for (const menu of [workspaceMenu, reviewMenu, accountMenu]) if (menu.ref.current) menu.ref.current.open = false;
+  }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!menuOpen) return;
+    drawer.current?.querySelector<HTMLElement>('[aria-current="page"], a, button')?.focus();
+    const button = menuButton.current;
+    return () => { if (button?.isConnected) button.focus(); };
+  }, [menuOpen]);
+  const onDrawerKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape") { event.preventDefault(); setMenuOpen(false); return; }
+    if (event.key !== "Tab" || !drawer.current) return;
+    const focusable = [...drawer.current.querySelectorAll<HTMLElement>("a, button")];
+    const first = focusable[0], last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+  };
+
+  const tab = (href: string, label: string, Icon: (typeof COCKPIT_TABS)[number]["icon"]) => (
+    <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
+      className={`relative my-1 flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2.5 text-[13px] transition hover:bg-white/5 hover:text-white ${active(href) ? "font-medium text-white after:absolute after:inset-x-1.5 after:-bottom-[5px] after:h-0.5 after:rounded-full after:bg-orange-400" : "text-zinc-400"}`}>
+      <Icon aria-hidden size={15} strokeWidth={1.6} />{label}
+    </Link>
+  );
+
   return <div className="cockpit-shell min-h-screen bg-black text-zinc-100 selection:bg-orange-400/25">
     <a href="#cockpit-content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3 focus:text-black">Skip to content</a>
-    <aside className="cockpit-sidebar border-b border-white/8 bg-[#111111] lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-[264px] lg:flex-col lg:border-b-0 lg:border-r">
-      <Link href="/control" className="flex h-[72px] items-center gap-2.5 px-5 text-sm font-semibold tracking-tight"><Image src="/vision-xix-logo.png" width={28} height={28} alt="" className="h-7 w-7" /><span>V19 <span className="ml-1 text-zinc-400 font-normal">Control</span></span></Link>
-      <div className={`mx-3 rounded-lg border border-white/8 bg-white/2.5 px-3 py-2.5 ${showWorkspaceSwitch ? "block" : "hidden lg:block"}`}>{showWorkspaceSwitch ? <form action="/api/account/workspace" method="post" className="space-y-2">
-        <label htmlFor="active-workspace" className="sr-only">Active workspace</label>
-        <select id="active-workspace" name="organizationId" defaultValue={currentWorkspace} className="w-full min-w-0 rounded-sm border border-white/10 bg-[#151719] px-2 py-1.5 text-xs">
-          {!workspaceOptions.some(option => option.id === currentWorkspace) && <option value={currentWorkspace} disabled>Workspace access unavailable</option>}
-          {workspaceOptions.map(option => <option key={option.id} value={option.id}>{option.label} · {option.role}</option>)}
-        </select>
-        <button type="submit" className="rounded-sm border border-white/10 px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/5">Open workspace</button>
-      </form> : <p className="truncate text-xs font-medium">{workspace || "Workspace"}</p>}<p className="mt-1 text-[11px] text-zinc-400">{roles.length ? roles.join(", ") : "Role unavailable"}</p></div>
-      <button type="button" onClick={openCommands} aria-keyshortcuts="Meta+K Control+K" className="mx-3 mt-3 hidden min-h-9 w-[calc(100%-1.5rem)] items-center gap-2 rounded-md border border-white/10 px-3 text-left text-xs text-zinc-300 hover:bg-white/5 lg:flex"><Search aria-hidden size={14} />Search and commands<kbd aria-hidden="true" className="ml-auto rounded-sm border border-white/15 px-1.5 py-0.5 text-[10px] text-zinc-400">⌘K</kbd></button>
-      <nav aria-label="V19 cockpit" className="flex gap-1 overflow-x-auto px-3 pb-3 lg:mt-4 lg:block lg:flex-1 lg:space-y-4 lg:overflow-y-auto">
-        {groups.map(group => <div key={group.label} className="flex shrink-0 gap-1 lg:block"><p className="mb-2 hidden px-3 text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-400 lg:block">{group.label}</p>{group.items.map(({href,label,icon:Icon}) => <Link key={href} href={href} aria-current={active(href) ? "page" : undefined} className={`flex min-h-[34px] items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-2 text-[13px] transition focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-orange-400 ${active(href) ? "bg-white/8 text-white" : "text-zinc-400 hover:bg-white/4 hover:text-zinc-100"}`}><Icon aria-hidden size={15} strokeWidth={1.6} />{label}</Link>)}</div>)}
+    <header className="cockpit-topbar sticky top-0 z-30 border-b border-white/8 bg-[#111111]">
+      <div className="flex h-14 items-center justify-between gap-3 px-3 sm:px-5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <button ref={menuButton} type="button" aria-label="Open navigation menu" aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)} className={iconButton}><Menu aria-hidden size={16} /></button>
+          <Link href="/control" aria-label="V19 Control overview" className="shrink-0 rounded-md p-0.5"><Image src="/brand/v19-mark.svg" width={30} height={28} alt="" className="h-7 w-[30px]" /></Link>
+          <details ref={workspaceMenu.ref} onKeyDown={workspaceMenu.onKeyDown} className="relative min-w-0">
+            <summary aria-label={`Workspace: ${workspace || "Workspace"}`} className="flex min-w-0 cursor-pointer list-none items-center gap-1.5 rounded-md px-1.5 py-1 text-[13px] text-zinc-300 hover:bg-white/5 hover:text-white [&::-webkit-details-marker]:hidden">
+              <span className="max-w-[180px] truncate">{workspace || "Workspace"}</span><ChevronDown aria-hidden size={13} className="shrink-0 text-zinc-400" />
+            </summary>
+            <div className={`${menuPanel} left-0 right-auto`}>
+              {showWorkspaceSwitch ? <form action="/api/account/workspace" method="post" className="space-y-2">
+                <label htmlFor="active-workspace" className="text-[11px] text-zinc-400">Active workspace</label>
+                <select id="active-workspace" name="organizationId" defaultValue={currentWorkspace} className="w-full min-w-0 rounded-sm border border-white/10 bg-[#151719] px-2 py-1.5 text-xs">
+                  {!workspaceOptions.some(option => option.id === currentWorkspace) && <option value={currentWorkspace} disabled>Workspace access unavailable</option>}
+                  {workspaceOptions.map(option => <option key={option.id} value={option.id}>{option.label} · {option.role}</option>)}
+                </select>
+                <button type="submit" className="rounded-sm border border-white/10 px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/5">Open workspace</button>
+              </form> : <p className="truncate text-xs font-medium">{workspace || "Workspace"}</p>}
+              <p className="mt-2 text-[11px] text-zinc-400">Your role: {roles.length ? roles.join(", ") : "Role unavailable"}</p>
+            </div>
+          </details>
+          <span aria-hidden="true" className="hidden text-zinc-500 sm:inline">/</span>
+          <span className="hidden truncate text-[13px] font-semibold text-white sm:inline">{current?.label ?? "V19 Control"}</span>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <button type="button" onClick={openCommands} aria-keyshortcuts="Meta+K Control+K" aria-label="Search and commands" className="flex h-8 items-center gap-2 rounded-md border border-white/10 px-2 text-left text-xs text-zinc-300 hover:bg-white/5 md:w-[260px] md:px-3"><Search aria-hidden size={14} /><span className="hidden md:inline">Search and commands</span><kbd aria-hidden="true" className="ml-auto hidden rounded-sm border border-white/15 px-1.5 py-0.5 text-[10px] text-zinc-400 md:inline">⌘K</kbd></button>
+          {reviewKnown && <details ref={reviewMenu.ref} onKeyDown={reviewMenu.onKeyDown} className="relative">
+            <summary aria-label={reviewLabel} title={reviewLabel} className={iconButton}>
+              <Bell aria-hidden size={15} />
+              {reviewTotal > 0 && <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 min-w-4 rounded-full bg-amber-300 px-1 text-center text-[10px] font-bold leading-4 text-black ring-2 ring-[#111111]">{reviewTotal > 99 ? "99+" : reviewTotal}</span>}
+            </summary>
+            <div className={menuPanel} role="group" aria-label="Waiting for review">
+              <p className="mb-2 text-xs font-semibold text-white">Waiting for review</p>
+              {review.length === 0 ? <p className="text-xs leading-5 text-zinc-400">Nothing is waiting. Deploy approvals, agent actions and policy changes for this workspace show here.</p>
+                : <ul className="grid gap-1">{review.map(item => <li key={item.key}><Link href={item.href} className="flex items-center gap-2.5 rounded-lg bg-white/3 px-2.5 py-2 text-[12.5px] text-zinc-200 hover:bg-white/8"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-amber-300" /><span className="flex-1">{item.label[0].toUpperCase() + item.label.slice(1)}</span><span className="text-[11px] text-zinc-400">Review</span></Link></li>)}</ul>}
+            </div>
+          </details>}
+          <Link href="/account/help" aria-label="Help" title="Help" aria-current={active("/account/help") ? "page" : undefined} className={iconButton}><CircleHelp aria-hidden size={15} /></Link>
+          <details ref={accountMenu.ref} onKeyDown={accountMenu.onKeyDown} className="relative">
+            <summary aria-label={`Account menu for ${email}`} className="grid h-8 w-8 cursor-pointer list-none place-items-center rounded-full bg-orange-400/10 text-[10px] font-medium text-orange-200 hover:bg-orange-400/20 [&::-webkit-details-marker]:hidden">{email.slice(0,2).toUpperCase()}</summary>
+            <div className={menuPanel}>
+              <p className="truncate text-xs font-medium text-white" title={email}>{email}</p>
+              <p className="mt-1 text-[11px] text-zinc-400">{workspace || "Workspace"} · {roles.length ? roles.join(", ") : "Role unavailable"}</p>
+              <div className="mt-3 grid gap-0.5 border-t border-white/8 pt-2 text-[12.5px]">
+                <Link href="/control/settings" className="rounded-md px-2 py-1.5 text-zinc-200 hover:bg-white/5">Settings & sessions</Link>
+                <Link href="/control/plans" className="rounded-md px-2 py-1.5 text-zinc-200 hover:bg-white/5">Review plans</Link>
+                <button type="button" title="Ends this browser session. Paired desktop sessions can be revoked in Settings." onClick={endSession} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-zinc-200 hover:bg-white/5"><LogOut aria-hidden size={13} />Sign out</button>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+      <nav aria-label="Cockpit sections" className="flex h-10 items-stretch gap-0.5 overflow-x-auto px-3 [scrollbar-width:none] sm:px-5">
+        {COCKPIT_TABS.map(item => tab(item.href, item.label, item.icon))}
+        {extraTab && <><span aria-hidden="true" className="mx-1 my-3 w-px shrink-0 bg-white/10" />{tab(extraTab.href, extraTab.label, extraTab.icon)}</>}
       </nav>
-      <div className="hidden space-y-3 border-t border-white/8 p-4 lg:block"><Link href="/control/plans" className="flex min-h-9 items-center justify-center rounded-md border border-white/10 text-xs text-zinc-200 hover:bg-white/5">Review plans</Link><div className="flex items-center gap-2"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-orange-400/10 text-[10px] text-orange-200">{email.slice(0,2).toUpperCase()}</span><span className="truncate text-[11px] text-zinc-400" title={email}>{email}</span><button type="button" aria-label="Sign out" title="Ends this browser session. Paired desktop sessions can be revoked in Settings." onClick={endSession} className="ml-auto rounded-sm p-2 text-zinc-400 hover:bg-white/5 hover:text-white"><LogOut size={14} /></button></div></div>
-    </aside>
-    <div className="lg:pl-[264px]">
-      <header className="flex h-12 items-center lg:hidden justify-between border-b border-white/6 px-5 text-xs text-zinc-400 sm:px-8"><span>Workspace <span aria-hidden="true" className="mx-2 text-zinc-400">/</span><span className="text-zinc-300">{groups.flatMap(g=>g.items).find(i=>active(i.href))?.label ?? "V19 Control"}</span></span><span className="flex items-center gap-1"><button type="button" onClick={openCommands} aria-label="Search and commands" className="rounded-sm p-2 text-zinc-300 hover:bg-white/5"><Search aria-hidden size={15} /></button><button type="button" onClick={endSession} title="Ends this browser session; paired devices remain signed in." className="rounded-sm px-2 py-1.5 text-zinc-300 hover:bg-white/5">Sign out</button></span></header>
-      <main id="cockpit-content" className="cockpit-content w-full min-w-0 px-5 py-8 sm:px-8 lg:px-8 lg:py-8 [&_h1]:text-2xl [&_h1]:font-medium [&_h1]:tracking-[-0.035em] [&_h1]:leading-tight [&_h2]:tracking-tight">{children}</main>
+    </header>
+    <div className="cockpit-drawer fixed inset-0 z-50" hidden={!menuOpen} onKeyDown={onDrawerKeyDown}>
+      <div aria-hidden="true" className="absolute inset-0 bg-black/50" onClick={() => setMenuOpen(false)} />
+      <div ref={drawer} role="dialog" aria-modal="true" aria-label="Navigation menu" className="cockpit-sidebar absolute inset-y-0 left-0 flex w-[280px] max-w-[calc(100vw-48px)] flex-col border-r border-white/8 bg-[#111111] shadow-2xl shadow-black/50">
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/8 px-4">
+          <Link href="/control" onClick={() => setMenuOpen(false)} className="flex items-center gap-2.5 text-sm font-semibold tracking-tight"><Image src="/brand/v19-mark.svg" width={30} height={28} alt="" className="h-7 w-[30px]" /><span>V19 <span className="ml-1 font-normal text-zinc-400">Control</span></span></Link>
+          <button type="button" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)} className="grid h-8 w-8 place-items-center rounded-md text-zinc-400 hover:bg-white/5 hover:text-white"><X aria-hidden size={16} /></button>
+        </div>
+        <nav aria-label="V19 cockpit" className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
+          {groups.map(group => <div key={group.label}><p className="mb-2 px-3 text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-400">{group.label}</p>{group.items.map(({href,label,icon:Icon}) => <Link key={href} href={href} onClick={() => setMenuOpen(false)} aria-current={active(href) ? "page" : undefined} className={`flex min-h-[34px] items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-2 text-[13px] transition ${active(href) ? "bg-white/8 text-white" : "text-zinc-400 hover:bg-white/4 hover:text-zinc-100"}`}><Icon aria-hidden size={15} strokeWidth={1.6} />{label}</Link>)}</div>)}
+        </nav>
+      </div>
     </div>
+    <main id="cockpit-content" className="cockpit-content w-full min-w-0 px-5 py-8 sm:px-8 lg:py-8 [&_h1]:text-2xl [&_h1]:font-medium [&_h1]:tracking-[-0.035em] [&_h1]:leading-tight [&_h2]:tracking-tight">{children}</main>
     <CockpitCommandMenu onSignOut={endSession} openRequest={commandRequest} />
   </div>;
 }
