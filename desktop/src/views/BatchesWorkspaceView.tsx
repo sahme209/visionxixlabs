@@ -1,4 +1,5 @@
 import {batchHistoryExclusionLimit, type BatchHistoryCursor} from "../../../lib/desktop/batchHistoryContract";
+import { SkeletonRows } from "../components/SkeletonRows";
 import {useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent} from "react";
 import {Check, CircleCheck, Clock3, RefreshCw, Search, ShieldCheck, TriangleAlert} from "lucide-react";
 import {z} from "zod";
@@ -478,7 +479,7 @@ function ReleaseDependencies({active = true, canRead, canCheckReadiness, ownerCo
             setRefresh(value => value + 1);
           }}><RefreshCw size={15} aria-hidden="true"/></button>
         </div>
-        {current === undefined && <p role="status">Loading release dependencies…</p>}
+        {current === undefined && <SkeletonRows rows={3} label="Loading release dependencies…" />}
         {current === null && <p ref={directoryError} tabIndex={-1} role="alert">Release requests could not be verified. Refresh to try again.</p>}
         {checkingSelection && <p role="status">Checking the selected release version…</p>}
         {current && !visible.length && !checkingSelection && !selectionUnavailable && !selectionHidden && <p role="status">{linked.length

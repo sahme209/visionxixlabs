@@ -79,3 +79,12 @@ it("says which part did not happen when creating environments is refused, and of
   expect(screen.queryByRole("button", { name: "Create Staging and Production" })).toBeNull();
   expect(screen.getByRole("button", { name: "Create environments" })).toBeTruthy();
 });
+
+it("shows what the workspace records say under each step, the same summaries as the cockpit setup guide", async () => {
+  render(createElement(SetupChecklist, { workspace: "ws_notes", onOpen: vi.fn(), read: async () => ({ ...state({ github: true }), notes: { github: "GitHub connected as acme, selected repositories.", approver: "An owner or admin invitation is waiting to be accepted. This step is done once someone accepts." } }) }));
+  await screen.findByRole("heading", { name: "Get set up" });
+  expect(screen.getByText("GitHub connected as acme, selected repositories.")).toBeTruthy();
+  expect(screen.getByText(/invitation is waiting to be accepted/)).toBeTruthy();
+  // A pending invite is not an approver: the step stays to do.
+  expect(screen.getByRole("button", { name: "Invite a teammate" })).toBeTruthy();
+});

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { workspaceLabel } from "@/lib/founder/business";
 import { HEALTH_LABEL, type HealthBand } from "@/lib/founder/operations";
-import { FILTER_TEXT, SORT_TEXT, type CustomerFilter, type CustomerList, type CustomerSort } from "@/lib/founder/customerList";
+import { FILTER_TEXT, QUIET_DAYS, SORT_TEXT, daysQuiet, isGoneQuiet, type CustomerFilter, type CustomerList, type CustomerSort } from "@/lib/founder/customerList";
 
 const BAND_TONE: Record<HealthBand, string> = { healthy: "bg-emerald-400/15 text-emerald-200", watch: "bg-amber-300/15 text-amber-100", at_risk: "bg-rose-400/15 text-rose-100", new: "bg-sky-400/15 text-sky-100" };
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(cents / 100);
@@ -17,6 +17,8 @@ const href = (filter: CustomerFilter, sort: CustomerSort) => {
 /** Every customer workspace, filterable and sortable from the address bar. Read-only. */
 export function CustomerListView({ list }: { list: CustomerList | null }) {
   if (list === null) return <p role="status" className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-5 text-sm text-amber-100">The workspace list could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>;
+  const asOf = new Date(list.asOf);
+  const quietText = (r: CustomerList["rows"][number]) => { const d = daysQuiet(r, asOf); return d === null ? "never used" : `quiet ${d} days`; };
   return (
     <section aria-labelledby="customers-heading" className="space-y-3">
       <div className="flex flex-wrap items-end gap-3">
@@ -29,6 +31,7 @@ export function CustomerListView({ list }: { list: CustomerList | null }) {
       <nav aria-label="Filter" className="flex flex-wrap gap-1.5 text-xs">{(Object.keys(FILTER_TEXT) as CustomerFilter[]).map((f) => (
         <Link key={f} href={href(f, list.sort)} aria-current={f === list.filter ? "true" : undefined} className={`rounded-full border px-2.5 py-1 ${f === list.filter ? "border-white/30 bg-white/10 text-zinc-50" : "border-white/10 text-zinc-400 hover:text-white"}`}>{FILTER_TEXT[f]} <span className="tabular-nums text-zinc-500">{list.counts[f]}</span></Link>
       ))}</nav>
+      {list.filter === "gone_quiet" && list.rows.length > 0 ? <p className="rounded-xl border border-amber-500/20 bg-amber-500/[0.06] px-4 py-3 text-sm text-amber-100">These workspaces pay but have not used V19 for {QUIET_DAYS} days or more, the earliest sign of a cancellation. Start with <Link href={href("gone_quiet", "paid")} className="underline underline-offset-4">the ones that paid most</Link>, and open each one for its members and history before you reach out.</p> : null}
       {list.rows.length === 0 ? <p className="text-sm text-zinc-400">No workspace matches this filter.</p> : (
         <div className="overflow-x-auto rounded-2xl border border-white/8 bg-[#0f0f0f]">
           <table className="w-full min-w-[720px] text-left text-sm">
@@ -44,7 +47,7 @@ export function CustomerListView({ list }: { list: CustomerList | null }) {
                 <td className="px-2 py-2 capitalize text-zinc-300">{r.tier ?? "free"}{r.planStatus === "trialing" ? " (trial)" : r.planStatus === "past_due" ? " (payment failed)" : ""}</td>
                 <td className="px-2 py-2 text-right tabular-nums text-zinc-300">{r.members}</td>
                 <td className="px-2 py-2 text-right tabular-nums text-zinc-200">{usd(r.paid12mCents)}</td>
-                <td className="px-2 py-2 text-zinc-400">{date(r.lastActiveAt)}</td>
+                <td className="px-2 py-2 text-zinc-400">{date(r.lastActiveAt)}{isGoneQuiet(r, asOf) ? <span className="ml-1.5 rounded bg-amber-500/10 px-1.5 py-0.5 text-[11px] text-amber-200">{quietText(r)}</span> : null}</td>
                 <td className="px-4 py-2 text-zinc-500">{date(r.createdAt)}</td>
               </tr>
             ))}</tbody>

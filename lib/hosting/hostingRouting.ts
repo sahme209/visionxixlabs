@@ -8,6 +8,7 @@ export const MAX_REDIRECTS = 50;
 export const MAX_HEADERS = 20;
 export const MIN_PASSWORD_CHARS = 8;
 export const PROTECTION_USER = "v19";
+export const MAX_IP_RULES = 100;
 
 /** "/old", "/blog/*" (any path under /blog). */
 const FROM_RE = /^\/[A-Za-z0-9._~\/-]{0,200}(\*)?$/;
@@ -18,17 +19,21 @@ const HEADER_NAME_RE = /^[A-Za-z0-9-]{1,64}$/;
 const HEADER_VALUE_RE = /^[\x20-\x21\x23-\x5b\x5d-\x7a\x7c\x7e]{1,512}$/;
 const RESERVED_HEADERS = new Set(["host", "content-length", "transfer-encoding", "connection", "upgrade", "set-cookie", "www-authenticate", "server", "date"]);
 const STATUSES = [301, 302, 307, 308] as const;
+/** One IPv4 or IPv6 address, optionally with a CIDR prefix length ("203.0.113.7", "10.0.0.0/8", "2001:db8::/32"). */
+const IP_RE = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?:\/(?:3[0-2]|[12]?\d))?|[0-9a-f:]{2,39}(?:\/(?:12[0-8]|1[01]\d|\d?\d))?)$/;
 
 export type RedirectStatus = (typeof STATUSES)[number];
 export interface Redirect { from: string; to: string; status: RedirectStatus }
 export interface HeaderRule { path: string; name: string; value: string }
 /** "previews": pull-request previews only. "non_production": previews and every environment that isn't production. */
 export type ProtectionScope = "previews" | "non_production";
-export interface RoutingRules { redirects: Redirect[]; headers: HeaderRule[]; protect: ProtectionScope }
+/** blockIps: always refused. allowIps: when any are listed, only those may reach the app. */
+export interface Firewall { blockIps: string[]; allowIps: string[] }
+export interface RoutingRules { redirects: Redirect[]; headers: HeaderRule[]; protect: ProtectionScope; firewall: Firewall }
 
-export const EMPTY_ROUTING: RoutingRules = { redirects: [], headers: [], protect: "previews" };
+export const EMPTY_ROUTING: RoutingRules = { redirects: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [] } };
 
-export type RoutingError = "redirect_invalid" | "too_many_redirects" | "header_invalid" | "too_many_headers" | "protection_invalid" | "password_too_short";
+export type RoutingError = "redirect_invalid" | "too_many_redirects" | "header_invalid" | "too_many_headers" | "protection_invalid" | "password_too_short" | "firewall_invalid";
 
 export function redirectOk(r: { from: string; to: string; status: number }): boolean {
   if (!FROM_RE.test(r.from) || !TO_RE.test(r.to) || !(STATUSES as readonly number[]).includes(r.status)) return false;
@@ -36,6 +41,21 @@ export function redirectOk(r: { from: string; to: string; status: number }): boo
   // A "*" in the destination needs one in the source to fill it.
   if (r.to.endsWith("*") && !r.from.endsWith("*")) return false;
   return r.from !== r.to;
+}
+
+export function ipRuleOk(ip: string): boolean {
+  if (!IP_RE.test(ip)) return false;
+  if (!ip.includes(":")) return ip.includes(".");
+  const addr = ip.split("/")[0];
+  const groups = addr.split(":");
+  return addr.split("::").length <= 2 && groups.length >= 3 && groups.length <= 8 && groups.every((g) => g.length <= 4);
+}
+
+function cleanIps(v: unknown): string[] | null {
+  if (v === undefined) return [];
+  if (!Array.isArray(v) || v.length > MAX_IP_RULES) return null;
+  const out = v.map((x) => (typeof x === "string" ? x.trim().toLowerCase() : ""));
+  return out.every(ipRuleOk) ? [...new Set(out)] : null;
 }
 
 export function headerOk(h: { path: string; name: string; value: string }): boolean {
@@ -47,7 +67,9 @@ export function routingOf(raw: unknown): RoutingRules {
   const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const redirects = Array.isArray(o.redirects) ? o.redirects.map(cleanRedirect).filter((r): r is Redirect => r !== null && redirectOk(r)).slice(0, MAX_REDIRECTS) : [];
   const headers = Array.isArray(o.headers) ? o.headers.map(cleanHeader).filter((h): h is HeaderRule => h !== null && headerOk(h)).slice(0, MAX_HEADERS) : [];
-  return { redirects, headers, protect: o.protect === "non_production" ? "non_production" : "previews" };
+  const fw = o.firewall && typeof o.firewall === "object" ? (o.firewall as Record<string, unknown>) : {};
+  const keep = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && ipRuleOk(x)).slice(0, MAX_IP_RULES) : []);
+  return { redirects, headers, protect: o.protect === "non_production" ? "non_production" : "previews", firewall: { blockIps: keep(fw.blockIps), allowIps: keep(fw.allowIps) } };
 }
 
 function cleanRedirect(v: unknown): Redirect | null {
@@ -79,12 +101,16 @@ export function validateRouting(raw: Record<string, unknown>): { ok: true; rules
   if (cleanH.some((h) => !h || !headerOk(h))) return { ok: false, error: "header_invalid" };
   const protect = raw.protect === undefined ? "previews" : raw.protect;
   if (protect !== "previews" && protect !== "non_production") return { ok: false, error: "protection_invalid" };
+  const fwRaw = raw.firewall === undefined ? {} : raw.firewall && typeof raw.firewall === "object" && !Array.isArray(raw.firewall) ? (raw.firewall as Record<string, unknown>) : null;
+  const blockIps = fwRaw ? cleanIps(fwRaw.blockIps) : null;
+  const allowIps = fwRaw ? cleanIps(fwRaw.allowIps) : null;
+  if (!blockIps || !allowIps) return { ok: false, error: "firewall_invalid" };
   let password: string | null | undefined;
   if (raw.password === undefined) password = undefined;
   else if (raw.password === null || raw.password === "") password = null;
   else if (typeof raw.password === "string" && raw.password.length >= MIN_PASSWORD_CHARS && raw.password.length <= 128) password = raw.password;
   else return { ok: false, error: "password_too_short" };
-  return { ok: true, rules: { redirects: cleanR as Redirect[], headers: cleanH as HeaderRule[], protect }, password };
+  return { ok: true, rules: { redirects: cleanR as Redirect[], headers: cleanH as HeaderRule[], protect, firewall: { blockIps, allowIps } }, password };
 }
 
 /** Whether a slot sits behind the password: previews always (when one is set), other environments by scope. */
@@ -94,16 +120,18 @@ export function protectedSlot(scope: ProtectionScope, kind: string, tier: string
 }
 
 /** What the agent receives for one slot. */
-export interface AgentRouting { redirects: Redirect[]; headers: HeaderRule[]; basicAuth: { user: string; hash: string } | null }
+export interface AgentRouting { redirects: Redirect[]; headers: HeaderRule[]; basicAuth: { user: string; hash: string } | null; firewall: Firewall }
 
 export function agentRouting(rules: RoutingRules, passwordHash: string | null, kind: string, tier: string | null): AgentRouting {
   const guarded = Boolean(passwordHash) && protectedSlot(rules.protect, kind, tier);
-  return { redirects: rules.redirects, headers: rules.headers, basicAuth: guarded && passwordHash ? { user: PROTECTION_USER, hash: passwordHash } : null };
+  return { redirects: rules.redirects, headers: rules.headers, firewall: rules.firewall, basicAuth: guarded && passwordHash ? { user: PROTECTION_USER, hash: passwordHash } : null };
 }
 
 /** Short description of a change, for the audit log. */
 export function describeRouting(rules: RoutingRules, passwordSet: boolean): string {
   const parts = [`${rules.redirects.length} redirect${rules.redirects.length === 1 ? "" : "s"}`, `${rules.headers.length} header rule${rules.headers.length === 1 ? "" : "s"}`];
+  const ipRules = rules.firewall.blockIps.length + rules.firewall.allowIps.length;
+  if (ipRules) parts.push(`${ipRules} IP rule${ipRules === 1 ? "" : "s"}`);
   parts.push(passwordSet ? `password on ${rules.protect === "previews" ? "previews" : "previews and non-production environments"}` : "no password");
   return parts.join(", ");
 }

@@ -1,4 +1,5 @@
 import { reportedTokenText } from "../lib/aiUsageText";
+import { SkeletonRows } from "../components/SkeletonRows";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ViewShell } from "../components/Primitives";
 import { desktopClient } from "../lib/desktopClient";
@@ -179,7 +180,7 @@ function ScopedAiCallLog({ revision }: { revision: number }) {
         </div>
       )}
 
-      {loading && <div className="glass-card p-4 text-sm text-zinc-400">Loading call log…</div>}
+      {loading && <div className="glass-card p-4"><SkeletonRows rows={5} label="Loading call log…" /></div>}
       {!loading && networkError && (
         <div className="glass-card p-4 text-sm text-rose-300 border border-rose-500/20">{networkError}</div>
       )}

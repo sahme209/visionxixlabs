@@ -958,6 +958,56 @@ describe("runDecisionLoop Build mode", () => {
     expect(result).not.toHaveProperty("continuable");
   });
 
+  it("lets the model search the web without workspace approval and turns a credit refusal into a tool error", async () => {
+    const { GovernedAiCallRefusal } = await import("../governedAiCallRefusal");
+    mocks.readWorkspaceAgentIdentity.mockResolvedValue({ enabled: true, allowedTools: [] });
+    const extract = vi.fn()
+      .mockResolvedValueOnce({ action: "call_tool", toolName: "search_web", args: { query: "node lts" }, message: "Searching" })
+      .mockResolvedValueOnce({ action: "call_tool", toolName: "search_web", args: { query: "node lts again" }, message: "Searching again" })
+      .mockResolvedValueOnce({ action: "respond", message: "Node 24 is LTS.\n\nSources\n- [Node](https://nodejs.org)" });
+    const search = vi.fn()
+      .mockResolvedValueOnce({ results: [{ url: "https://nodejs.org/en/about/previous-releases", title: "Releases", excerpts: ["24 LTS"] }] })
+      .mockRejectedValueOnce(new GovernedAiCallRefusal("workspace_ai_credit_pool_exhausted"));
+    mocks.resolveGovernedAiCall.mockResolvedValue({ ...governed(extract), search });
+    const seen: Array<{ ok: boolean; result?: unknown; error?: string }> = [];
+    const executeReadOnlyTool = vi.fn(async (_name: string, args: Record<string, unknown>, research?: { searchWeb?: (q: string) => Promise<{ ok: boolean; result?: unknown; error?: string }> }) => {
+      const outcome = await research!.searchWeb!(String(args.query));
+      seen.push(outcome);
+      return outcome as { ok: true; result: unknown } | { ok: false; error: string };
+    });
+    const result = await runDecisionLoop({
+      organizationId: "o", userId: "actor", correlationId: "research", transcript: [{ role: "user", content: "What is the current Node LTS?" }],
+      operationMode: "build", executeDevWrite: vi.fn(), executeReadOnlyTool, isProdEnvironmentTarget: noopProdCheck,
+    });
+    expect(result).toMatchObject({ kind: "final" });
+    expect(search.mock.calls.map(call => call[1])).toEqual(["research:search:1", "research:search:2"]);
+    expect(seen[0]).toEqual({ ok: true, result: { kind: "web_search", query: "node lts", results: [{ title: "Releases", url: "https://nodejs.org/en/about/previous-releases", excerpt: "24 LTS" }] } });
+    expect(seen[1]).toEqual({ ok: false, error: "workspace_ai_credit_pool_exhausted" });
+  });
+
+  it("keeps web research out of a skill that narrows the tool ceiling", async () => {
+    mocks.readWorkspaceAgentIdentity.mockResolvedValue({ enabled: true, allowedTools: ["list_environments"] });
+    const extract = vi.fn(async () => ({ action: "call_tool", toolName: "search_web", args: { query: "anything" }, message: "Searching" }));
+    mocks.resolveGovernedAiCall.mockResolvedValue({ ...governed(extract), search: vi.fn() });
+    const executeReadOnlyTool = vi.fn(noopReadOnly);
+    const result = await runDecisionLoop({
+      organizationId: "o", userId: "actor", correlationId: "ceiling", transcript: [],
+      operationMode: "inspect", inspectionToolNames: ["list_environments"], executeReadOnlyTool, isProdEnvironmentTarget: noopProdCheck,
+    });
+    expect(result).toMatchObject({ kind: "error", error: "agent_tool_not_allowed" });
+    expect(executeReadOnlyTool).not.toHaveBeenCalled();
+  });
+
+  it("tells the model how to research, talk and flag governance concerns without refusing", async () => {
+    const prompts: string[] = [];
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return { action: "respond", message: "ok" }; }));
+    await runDecisionLoop({ organizationId: "o", userId: "actor", correlationId: "framing", transcript: [{ role: "user", content: "hi" }], operationMode: "inspect", executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
+    expect(prompts[0]).toContain("search_web");
+    expect(prompts[0]).toContain("Sources");
+    expect(prompts[0]).toContain("Governance check");
+    expect(prompts[0]).toMatch(/never (refuse|withhold)/i);
+  });
+
   it("gives Build mode the largest step budget", () => {
     expect(resolveAgentEffortProfile("build")).toEqual({ label: "Build", maxDecisionIterations: 12 });
   });

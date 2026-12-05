@@ -63,3 +63,10 @@ export function finalPhrases(event: { resultIndex: number; results: ArrayLike<Ar
   }
   return out;
 }
+
+/** How to start the operating system's own dictation, which types into the focused field. */
+export function systemDictationHint(platform: string = typeof navigator === "undefined" ? "" : `${navigator.platform} ${navigator.userAgent}`): string {
+  if (/mac/i.test(platform)) return "Press the Fn (Globe) key twice, then speak. Your words appear in the message box for you to review.";
+  if (/win/i.test(platform)) return "Press Windows key + H, then speak. Your words appear in the message box for you to review.";
+  return "Start your system's dictation, then speak. Your words appear in the message box for you to review.";
+}

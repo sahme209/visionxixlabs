@@ -49,6 +49,7 @@ import { EvidencePackButton } from "../components/EvidencePackDownload";
 import { StatusIconChip, runResultTone } from "../components/StatusBadge";
 import { RunGrid } from "../components/RunGrid";
 import { PipelineRunMap } from "../components/PipelineRunMap";
+import { PipelineSpeedPanel } from "../components/PipelineSpeedPanel";
 import { createReleaseClosureDrafts, type ReleaseClosureDraft } from "../lib/releaseClosureDrafts";
 import { plainError } from "../lib/errorMessages";
 import { defaultIntakeWindow, intakeServerIssue, isV19ManagedWorkflowInput, pullRequestUrlIssue, repositoryUrlIssue, windowIssue } from "../lib/releaseIntakeValidation";
@@ -437,9 +438,9 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
     { id: "releases" as const, label: "Planned releases", count: requests.length || undefined, hint: "Releases with a change window, owners, validation and rollback plan" },
   ], [deployArea, runningCount, requests.length]);
   // Runs splits into its own sub-tabs so the page never turns into one long scroll.
-  type RunsSection = "pipeline" | "environments" | "history";
+  type RunsSection = "pipeline" | "speed" | "environments" | "history";
   const runsSectionsId = useId();
-  const [runsSection, setRunsSectionState] = useState<RunsSection>(() => readRememberedTab<RunsSection>(RUNS_SECTION_KEY, ["pipeline", "environments", "history"], "pipeline"));
+  const [runsSection, setRunsSectionState] = useState<RunsSection>(() => readRememberedTab<RunsSection>(RUNS_SECTION_KEY, ["pipeline", "speed", "environments", "history"], "pipeline"));
   const setRunsSection = useCallback((next: RunsSection) => { setRunsSectionState(next); writeRememberedTab(RUNS_SECTION_KEY, next); }, []);
   /** Set by the sidebar's failed-run count: opens the newest failed run once runs have loaded. */
   const openFailedRunWhenLoaded = useRef(false);
@@ -901,11 +902,15 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
       <PageTabPanel tabsPrefix={pageTabsId} id="runs" current={pageTab}>
         <PageTabs idPrefix={runsSectionsId} label="Run views" className="studio-sub-tabs" current={runsSection} onChange={setRunsSection} tabs={[
           { id: "pipeline", label: "Live pipeline", hint: "Every stage of a CI run, with gated stages decided here" },
+          { id: "speed", label: "Speed", hint: "Push to result over 7 days: waiting vs running, and runner time V19 can give back" },
           { id: "environments", label: "By environment", hint: "What is deployed to each environment right now" },
           { id: "history", label: "Run history", hint: "What GitHub reported for recent deploy runs, with rollback and evidence" },
         ]} />
         <PageTabPanel tabsPrefix={runsSectionsId} id="pipeline" current={runsSection}>
           {!showForm && <PipelineRunMap onConnectGithub={onConnectGithub} />}
+        </PageTabPanel>
+        <PageTabPanel tabsPrefix={runsSectionsId} id="speed" current={runsSection}>
+          {!showForm && runsSection === "speed" && <PipelineSpeedPanel onConnectGithub={onConnectGithub} />}
         </PageTabPanel>
         <PageTabPanel tabsPrefix={runsSectionsId} id="environments" current={runsSection}>
           <EnvironmentBoard executions={executions} onSelectRun={openRun} />

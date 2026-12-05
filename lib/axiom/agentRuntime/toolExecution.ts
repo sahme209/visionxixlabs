@@ -1,4 +1,6 @@
 import { RUNBOOK_TRIGGERS, validateRunbook } from "@/lib/releaseops/runbookLibrary";
+import { parseWebPageArgs, parseWebSearchArgs } from "@/lib/ai/webResearch";
+import { fetchPublicWebPage } from "@/lib/ai/webPageFetch";
 import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
 /**
  * Executes the "low" risk, read-only tools. It never touches a write path.
@@ -126,13 +128,32 @@ export interface ToolExecutionRepo {
 
 export type ToolExecutionResult = { ok: true; result: unknown } | { ok: false; error: string };
 
+/** Web research hooks supplied by the decision loop. searchWeb is absent on lanes without hosted search. */
+export type WebResearchContext = {
+  searchWeb?: (query: string) => Promise<ToolExecutionResult>;
+  /** Test seam; production uses the public-only page reader. */
+  fetchPage?: (url: URL) => Promise<ToolExecutionResult>;
+};
+
 export async function executeReadOnlyTool(
   repo: ToolExecutionRepo,
   organizationId: string,
   toolName: string,
   args: Record<string, unknown>,
   cloudContext?: CloudObservationContext,
+  research?: WebResearchContext,
 ): Promise<ToolExecutionResult> {
+  if (toolName === "search_web") {
+    const parsed = parseWebSearchArgs(args);
+    if (!parsed.ok) return parsed;
+    if (!research?.searchWeb) return { ok: false, error: "web_search_needs_hosted_model" };
+    return research.searchWeb(parsed.query);
+  }
+  if (toolName === "read_web_page") {
+    const parsed = parseWebPageArgs(args);
+    if (!parsed.ok) return parsed;
+    return (research?.fetchPage ?? fetchPublicWebPage)(parsed.url);
+  }
   if (toolName === "update_plan") {
     const steps = parseAgentPlan(args);
     return steps ? { ok: true, result: { kind: "agent_plan", steps } } : { ok: false, error: "invalid_plan" };

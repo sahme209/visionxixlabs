@@ -39,6 +39,16 @@ const exampleCustomerCents = customerPriceCents(exampleProviderCents);
 
 const CREDIT_PACKS = ADD_ON_CATALOG.filter((pack) => pack.category === "ai_credits" && isOfferedAddOn(pack));
 
+const minimumTopUp = usd(AI_RATE_CARD.minimumTopUpCents).replace(/\.00$/, "");
+const PLAN_QUESTIONS: { q: string; a: string }[] = [
+  { q: "Does the price depend on how many people use V19?", a: "No. Every workspace has unlimited users. You pay only for AI you use, from a prepaid balance, and, from 1 July 2027, for production services above your free ones." },
+  { q: "Do I need a card to start?", a: "No. You can create a workspace and run governed deployments through your own runner without a card." },
+  { q: "Can I be charged more than I prepaid?", a: "No. The cost of each AI action is shown before it runs, and an action never costs more than the hold shown before it runs." },
+  { q: "Do credits expire, and can I get a refund?", a: `Paid credits never expire (bonus credit from larger packs expires 12 months after payment). Unused prepaid balance is refundable on request within ${AI_RATE_CARD.refundWindowDays} days of purchase.` },
+  { q: "Can I use my own AI provider key?", a: "Yes. Bring your own Anthropic or OpenAI key and V19 charges 10% of the provider's list price, paid from your prepaid balance." },
+  { q: "Do companies need a sales call or contract?", a: "No. Annual commitments start at $5,000 a year and are bought with a click on standard click-through terms. Every dollar becomes credit for AI and production services." },
+];
+
 export default async function PlansPage({ searchParams }: { searchParams?: Promise<{ plan?: string | string[]; interval?: string | string[]; checkout?: string | string[] }> }) {
   const params = await searchParams ?? {};
   const cancellationReturnContext = params.checkout === "canceled";
@@ -248,6 +258,24 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
           <PublicPlansCatalog ownedIntentState={ownedIntentState} ownedTestCheckout checkoutEnabled initialSelection={parsePublicPlanSelection(params)} workspace={workspace} />
         </section>
       )}
+
+      <section aria-labelledby="plans-faq-title" className="public-faq mx-auto max-w-[1200px] px-5 py-20 sm:px-8 lg:px-10">
+        <div className="public-faq-intro">
+          <h2 id="plans-faq-title" className="text-3xl font-semibold tracking-[-0.03em] text-white">Pricing questions</h2>
+          <p className="mt-4 text-sm leading-6 text-zinc-400">Minimum top-up {minimumTopUp}. <Link href="/docs/faq" className="underline underline-offset-4">All questions</Link></p>
+        </div>
+        <div className="divide-y divide-white/8 border-y border-white/8">
+          {PLAN_QUESTIONS.map((it) => (
+            <details key={it.q} className="group py-5">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[15px] text-zinc-100 [&::-webkit-details-marker]:hidden">
+                {it.q}
+                <span aria-hidden className="text-lg text-zinc-500 transition group-open:rotate-45 motion-reduce:transition-none">+</span>
+              </summary>
+              <p className="mt-3 text-sm leading-6 text-zinc-400">{it.a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
 
       <section className="mx-auto flex max-w-[1280px] flex-col gap-6 px-5 py-16 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:px-10">
         <div>

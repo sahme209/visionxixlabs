@@ -23,6 +23,11 @@ on:
       - 'prisma/**'
       - '.github/workflows/auth-recovery-rehearsal.yml'
 
+# A newer push to a PR cancels its older run; every main commit keeps its own run.
+concurrency:
+  group: auth-recovery-rehearsal-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 

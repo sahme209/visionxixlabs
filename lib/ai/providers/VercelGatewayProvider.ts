@@ -5,7 +5,7 @@ import { boundedAIInput } from "../inputByteBound";
 import { denyIsolatedExternalIO } from "@/lib/billing/isolatedApplication/runtime";
 import "server-only";
 
-import { generateText, streamText, Output, type TextStreamPart, type ToolSet } from "ai";
+import { generateText, streamText, Output, gateway as gatewayTools, isStepCount, type TextStreamPart, type ToolSet } from "ai";
 import { consumeSmallSonnetDispatch } from "@/lib/billing/smallSonnetRequest";
 import { boundedAIOutputTokens } from "@/lib/billing/requestReservationCents";
 import { redact } from "@/lib/security/redaction";
@@ -303,6 +303,57 @@ export class VercelGatewayProvider implements AIProvider {
       // Includes return()/break from a consumer after any partial text.
       controller.abort();
       await upstream?.return?.();
+    }
+  }
+
+  /**
+   * One governed web search: the selected model makes exactly one call to the AI Gateway's
+   * Parallel search tool (fast mode) and nothing else. The search runs inside this Gateway
+   * generation, so its fee is part of the generation cost that settlement reads. Returns the raw
+   * tool output for lib/ai/webResearch.normalizeWebSearchOutput.
+   */
+  async searchWebOnce(query: string, options: AIRequestOptions & { abortSignal?: AbortSignal }): Promise<{ output: unknown; response: AITextResponse }> {
+    denyIsolatedExternalIO();assertOnlineAIDispatch();
+    if (!this.isConfigured()) throw new AIProviderError({ provider: this.name, kind: "not_configured", message: "AI Gateway is not configured" });
+    const model = this.model(options);
+    const startedAt = Date.now();
+    const correlationTag = options.correlationId ? `correlation:${options.correlationId}`.slice(0, 64) : "request:unattributed";
+    try {
+      const prompt = boundedAIInput(`Search the web for current, reliable information about: ${redact(query)}`).prompt;
+      const result = await generateText({
+        model,
+        system: "Call web_search exactly once. Use the request as the objective and give two or three short keyword queries. Do not answer from memory.",
+        prompt,
+        tools: { web_search: gatewayTools.tools.parallelSearch({ mode: "fast", maxResults: 8, excerpts: { maxCharsPerResult: 1_200 } }) },
+        toolChoice: { type: "tool", toolName: "web_search" },
+        stopWhen: isStepCount(1),
+        maxOutputTokens: 400,
+        maxRetries: 0,
+        abortSignal: AbortSignal.any([AbortSignal.timeout(options.timeoutMs ?? 45_000), ...(options.abortSignal ? [options.abortSignal] : [])]),
+        providerOptions: {
+          gateway: {
+            user: options.organizationId,
+            tags: ["product:axiom-agent", "tool:web_search", correlationTag],
+            ...(options.byok ? { byok: options.byok } : {}),
+            ...(options.gatewayOnly ? { only: [...options.gatewayOnly] } : {}),
+          },
+        },
+      });
+      const generationId = (result.providerMetadata?.gateway as { generationId?: unknown } | undefined)?.generationId;
+      if (typeof generationId !== "string" || !generationId || ![result.usage.inputTokens, result.usage.outputTokens].every(n => Number.isSafeInteger(n) && n! >= 0)) {
+        throw new AIProviderError({ provider: this.name, kind: "bad_response", message: "AI Gateway search is missing metering evidence" });
+      }
+      const toolResult = result.content.find(part => part.type === "tool-result" && part.toolName === "web_search") as { output?: unknown } | undefined;
+      return {
+        output: toolResult?.output,
+        response: {
+          text: "", provider: this.name, model, latencyMs: Date.now() - startedAt, finishReason: "stop", gatewayGenerationId: generationId,
+          usage: { promptTokens: result.usage.inputTokens, completionTokens: result.usage.outputTokens, totalTokens: result.usage.totalTokens },
+        },
+      };
+    } catch (error) {
+      if (error instanceof AIProviderError) throw error;
+      throw new AIProviderError({ provider: this.name, kind: "network", message: "AI Gateway search failed", retryable: false, latencyMs: Date.now() - startedAt });
     }
   }
 
