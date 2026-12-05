@@ -74,8 +74,8 @@ export function SignalConnectionsPanel(props: { connected: Connected[]; canManag
               <p className="mt-0.5 text-xs text-zinc-500">{f.purpose} · last checked {props.connected.find((c) => c.provider === f.id)?.lastValidated}</p>
             </div>
             {props.canManage && <span className="flex gap-2">
-              <button type="button" disabled={busy} onClick={() => void start(f)} className="rounded-md border border-white/12 px-2.5 py-1 text-xs text-zinc-200 disabled:opacity-50">Replace key</button>
-              <button type="button" disabled={busy} onClick={() => void disconnect(f)} aria-label={`Disconnect ${f.label}`} className="rounded-md border border-white/12 px-2.5 py-1 text-xs text-zinc-200 disabled:opacity-50">Disconnect</button>
+              <button type="button" disabled={busy} onClick={() => void start(f)} className="cockpit-btn cockpit-btn-sm disabled:opacity-50">Replace key</button>
+              <button type="button" disabled={busy} onClick={() => void disconnect(f)} aria-label={`Disconnect ${f.label}`} className="cockpit-btn cockpit-btn-sm disabled:opacity-50">Disconnect</button>
             </span>}
           </li>))}</ul>
       )}
@@ -101,8 +101,8 @@ export function SignalConnectionsPanel(props: { connected: Connected[]; canManag
             </label>))}
           {message && <p role={message.tone === "bad" ? "alert" : "status"} className={`text-xs ${message.tone === "bad" ? "text-amber-300" : "text-emerald-300"}`}>{message.text}</p>}
           <div className="flex gap-2">
-            <button type="submit" disabled={busy || !complete} className="rounded-md bg-white px-3 py-1.5 text-xs font-medium text-black disabled:opacity-50">{busy ? "Checking…" : isConnected(open.id) ? "Replace" : "Connect read-only"}</button>
-            <button type="button" onClick={() => { clearSecrets(open); setOpen(null); }} className="rounded-md border border-white/12 px-3 py-1.5 text-xs text-zinc-200">Cancel</button>
+            <button type="submit" disabled={busy || !complete} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">{busy ? "Checking…" : isConnected(open.id) ? "Replace" : "Connect read-only"}</button>
+            <button type="button" onClick={() => { clearSecrets(open); setOpen(null); }} className="cockpit-btn">Cancel</button>
           </div>
         </form>
       )}

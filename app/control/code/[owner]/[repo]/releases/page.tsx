@@ -31,7 +31,7 @@ export default async function CodeReleasesPage({ params, searchParams }: { param
           ))}
         </nav>
         {canMerge && (tab === "releases"
-          ? <Link href={codeNewReleasePath(owner, repo)} className="rounded-lg bg-emerald-500/90 px-3 py-1.5 text-[13px] font-medium text-black hover:bg-emerald-400">Draft a new release</Link>
+          ? <Link href={codeNewReleasePath(owner, repo)} className="cockpit-btn cockpit-btn-primary">Draft a new release</Link>
           : <NewTagForm repository={`${owner}/${repo}`} branches={branches} tags={tags.map((row) => row.name)} defaultTarget={meta.defaultBranch} />)}
       </div>
       {tab === "releases" ? (releases.length === 0
@@ -41,8 +41,8 @@ export default async function CodeReleasesPage({ params, searchParams }: { param
         : <TagList owner={owner} name={repo} tags={tags} />}
       {(page > 1 || hasMore) && (
         <nav aria-label="Pages" className="flex justify-center gap-2">
-          {page > 1 && <Link href={pageHref(page - 1)} className="rounded-lg border border-white/12 px-3 py-1 text-[13px] text-zinc-200 hover:bg-white/5">Newer</Link>}
-          {hasMore && <Link href={pageHref(page + 1)} className="rounded-lg border border-white/12 px-3 py-1 text-[13px] text-zinc-200 hover:bg-white/5">Older</Link>}
+          {page > 1 && <Link href={pageHref(page - 1)} className="cockpit-btn cockpit-btn-sm">Newer</Link>}
+          {hasMore && <Link href={pageHref(page + 1)} className="cockpit-btn cockpit-btn-sm">Older</Link>}
         </nav>
       )}
     </div>

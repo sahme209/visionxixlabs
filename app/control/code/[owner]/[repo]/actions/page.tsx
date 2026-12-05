@@ -64,7 +64,7 @@ export default async function CodeActionsPage({ params, searchParams }: { params
                   {branches.map((row) => <option key={row.name} value={row.name}>{row.name}</option>)}
                 </select>
               </label>
-              <button type="submit" className="rounded-lg border border-white/12 px-2 py-1 text-xs text-zinc-200 hover:bg-white/5">Filter</button>
+              <button type="submit" className="cockpit-btn cockpit-btn-sm">Filter</button>
             </form>
             {canMerge && <RunWorkflowButton repository={`${owner}/${repo}`} workflows={workflows.filter((row) => row.state === "active").map((row) => ({ id: row.id, name: row.name }))} branches={branches.map((row) => row.name)} defaultBranch={branch && branches.some((row) => row.name === branch) ? branch : meta?.defaultBranch ?? branches[0]?.name ?? "main"} />}
           </div>

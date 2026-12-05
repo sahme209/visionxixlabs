@@ -2,7 +2,7 @@
 import {useEffect,useState} from 'react';
 import type {InvoicePage} from '@/lib/billing/invoicePage';
 type Page=InvoicePage & {state:'verified'|'no_customer'};
-const button='inline-flex min-h-8 items-center rounded-full border border-white/15 px-3.5 text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-40';
+const button='cockpit-btn';
 function trustedLink(value:string|null,hosts:string[]):string|undefined{if(!value)return;try{const url=new URL(value);if(url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&hosts.includes(url.hostname))return url.toString();}catch{}}
 function amount(value:number,currency:string){return currency==='usd'?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(value/100):`${value.toLocaleString()} ${currency.toUpperCase()} minor units`;}
 export function InvoicePanel({canRead}:{canRead:boolean}){

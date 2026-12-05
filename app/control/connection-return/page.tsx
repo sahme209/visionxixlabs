@@ -95,8 +95,8 @@ export default async function AuthSuccessPage({ searchParams }: { searchParams: 
             <h1 className="mt-4 max-w-xl text-3xl font-semibold tracking-[-0.045em] sm:text-4xl">A clear home for your release workspace.</h1>
             <p className="mt-5 max-w-xl text-sm leading-7 text-zinc-400 sm:text-base">Review account context, connection posture, and guidance here. The installed V19 remains the focused environment for governed release records, approvals, and operations.</p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/control/desktop" className="inline-flex min-h-11 items-center rounded-xl bg-zinc-100 px-4 text-sm font-semibold text-zinc-950 transition hover:bg-white">Download V19</Link>
-              <Link href="/account/integrations" className="inline-flex min-h-11 items-center rounded-xl border border-white/10 px-4 text-sm font-medium text-zinc-200 transition hover:bg-white/6">Review connections</Link>
+              <Link href="/control/desktop" className="cockpit-btn cockpit-btn-primary">Download V19</Link>
+              <Link href="/account/integrations" className="cockpit-btn">Review connections</Link>
             </div>
           </div>
           <aside className="rounded-3xl border border-emerald-400/15 bg-emerald-400/4.5 p-6 sm:p-7">

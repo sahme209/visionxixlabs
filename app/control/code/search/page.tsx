@@ -50,7 +50,7 @@ export default async function CodeSearchPage({ searchParams }: { searchParams: P
         <span className="sr-only">Search</span>
         <input name="q" defaultValue={q} autoFocus={!q} placeholder={kind === "code" ? "Search code, e.g. retry lang:ts repo:api" : `Search ${kind === "pulls" ? "pull requests" : "issues"}, e.g. currency repo:api`} className="w-full bg-transparent text-[14px] text-zinc-100 outline-none placeholder:text-zinc-600" />
       </label>
-      <button type="submit" className="rounded-lg bg-white/10 px-3 py-1.5 text-[13px] text-zinc-100 hover:bg-white/15">Search</button>
+      <button type="submit" className="cockpit-btn">Search</button>
     </form>
   );
 

@@ -38,7 +38,7 @@ export async function PreviewEnvironmentsSection({ organizationId, canManage, re
                     <span className="text-zinc-300"> · .github/workflows/{r.workflowFile}</span>
                     <span className="block text-xs text-zinc-400">{r.requiredLabel ? `Pull requests labeled "${r.requiredLabel}"` : "Every same-repository pull request"} · closes after {r.ttlHours} hours idle · up to {r.maxActive} open</span>
                   </div>
-                  {canManage && <form method="post" action="/api/control/services/preview-environments"><input type="hidden" name="action" value="delete" /><input type="hidden" name="id" value={r.id} /><button type="submit" className="rounded-full border border-white/15 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Turn off</button></form>}
+                  {canManage && <form method="post" action="/api/control/services/preview-environments"><input type="hidden" name="action" value="delete" /><input type="hidden" name="id" value={r.id} /><button type="submit" className="cockpit-btn cockpit-btn-sm">Turn off</button></form>}
                 </div>
                 {mine.length > 0 && (
                   <ul className="mt-2 space-y-1 text-xs text-zinc-400">
@@ -60,7 +60,7 @@ export async function PreviewEnvironmentsSection({ organizationId, canManage, re
           <label className="text-xs text-zinc-400">Close after hours with no deploy<input name="ttlHours" type="number" min={1} max={720} step={1} defaultValue={72} className={input} /></label>
           <label className="text-xs text-zinc-400">Most open previews<input name="maxActive" type="number" min={1} max={50} step={1} defaultValue={10} className={input} /></label>
           <label className="text-xs text-zinc-400">Deploy as API key<select name="apiKeyId" required className={input}>{options.deployKeys.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</select></label>
-          <div className="sm:col-span-2"><button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Turn on preview environments</button></div>
+          <div className="sm:col-span-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Turn on preview environments</button></div>
         </form>))}
     </section>
   );
