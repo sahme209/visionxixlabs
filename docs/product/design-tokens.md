@@ -30,3 +30,4 @@ The short finding: they use very few values and use them everywhere.
 - Loading: one pattern. A `<p role="status">` sentence with class `craft-loading` (desktop) or `cockpit-loading` (cockpit); CSS draws three soft bars under it. No bare "Loading…" lines.
 - Empty: a short "No … yet" sentence uses `craft-empty-line` (desktop) or `cockpit-empty-line` (cockpit): 13px quiet ink with a small hollow mark. Big page-level empty states keep `craft-state` / `cockpit-empty`.
 - Cockpit: `cockpit-btn cockpit-btn-quiet` for Refresh/Reload utilities. A page with several cards that each download a file keeps one white button; the rest are outlined.
+- Spacing guard rail: layout gaps and paddings use 4/8/12/16/24/32 (no `-5`, `-7`, `-10`, `-3.5` steps); 2px and 6px steps stay only inside chips and controls. Light theme: every page uses `--craft-canvas`; never fall back to a dark literal for text colour.

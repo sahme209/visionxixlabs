@@ -35,7 +35,7 @@ export default async function CodeNewIssuePage({ params, searchParams }: { param
     const template = chosenTemplate ? templates.find((row) => row.fileName === chosenTemplate) ?? null : null;
     if (templates.length > 0 && !template && chosenTemplate !== "blank") {
       return (
-        <div className="space-y-5">
+        <div className="space-y-4">
           <CodeRepoHeader owner={owner} name={repo} repo={meta} active="issues" trail={[{ label: "Issues", href: codeIssuesPath(owner, repo) }, { label: "New" }]} />
           <h1 className="text-xl font-medium text-zinc-100">New issue</h1>
           <p className="text-[13px] text-zinc-400">Pick a template. They come from this repository&apos;s <code className="font-mono">ISSUE_TEMPLATE</code> folder on {meta?.defaultBranch ?? "the default branch"}.</p>
@@ -56,7 +56,7 @@ export default async function CodeNewIssuePage({ params, searchParams }: { param
       );
     }
     return (
-      <div className="space-y-5">
+      <div className="space-y-4">
         <CodeRepoHeader owner={owner} name={repo} repo={meta} active="issues" trail={[{ label: "Issues", href: codeIssuesPath(owner, repo) }, { label: "New" }]} />
         <h1 className="text-xl font-medium text-zinc-100">New issue{template ? <span className="ml-2 text-[14px] font-normal text-zinc-400">from “{template.name}”</span> : null}</h1>
         <NewIssueForm key={template?.fileName ?? "blank"} template={template ? { name: template.name, title: template.title, labels: template.labels, content: template.content, fields: template.fields } : null} repository={`${opened.registered.owner}/${opened.registered.name}`} labels={labels.map((label) => ({ name: label.name, color: label.color, description: label.description }))} issueHrefPrefix={`${codeRepoPath(owner, repo)}/issues/`} assignable={assignable.filter((login) => login.toLowerCase() !== botLogin)} milestones={milestones.map((row) => ({ id: row.id, title: row.title, state: row.state, dueOn: row.dueOn }))} />

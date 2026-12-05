@@ -3,10 +3,10 @@ import {createElement} from "react";
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {cleanup, fireEvent, render, screen, within} from "@testing-library/react";
 
-const m = vi.hoisted(() => ({deploy: vi.fn(), gateway: vi.fn(), runs: vi.fn(), tickets: vi.fn()}));
+const m = vi.hoisted(() => ({deploy: vi.fn(), gateway: vi.fn(), runs: vi.fn(), tickets: vi.fn(), changes: vi.fn()}));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({desktopClient: {
   config: {apiBase: "https://workspace.example.test", sessionToken: "t"},
-  listDeployApprovalsToDecide: m.deploy, listGatewayRequestsToDecide: m.gateway, listDeploymentExecutions: m.runs,
+  listDeployApprovalsToDecide: m.deploy, listGatewayRequestsToDecide: m.gateway, listDeploymentExecutions: m.runs, getProductionChanges: m.changes,
 }}));
 vi.mock("../../../desktop/src/lib/ticketDirectoryClient", () => ({readTicketDirectory: m.tickets}));
 
@@ -40,6 +40,17 @@ it("counts pending approvals, failed runs still failing and open tickets assigne
   expect(counts.failedRuns).toBe(1); // acme/api failed, then succeeded later
   expect(counts.tickets).toBe(1);
   expect(counts.items.map(item => item.id)).toEqual(["approval:a1", "gateway:g1", "run:r1", "ticket:i1"]);
+});
+
+it("counts unexplained production changes nobody has reviewed, for this workspace only", async () => {
+  const observed = (id: string, over: Record<string, unknown> = {}) => ({id, provider: "aws", environment: "prod", actor: "ana", action: "PutRule", resource: "sg-1", occurredAt: "2030-01-02T10:00:00Z", explained: false, explainedBy: null, reason: "", acknowledgedNote: null, acknowledgedAt: null, ...over});
+  m.changes.mockResolvedValue({ok: true, data: {canAcknowledge: true, workspaceId: "ws", counts: {}, changes: [], observed: [observed("c1"), observed("c2", {explained: true}), observed("c3", {acknowledgedAt: "2030-01-02T11:00:00Z"})]}});
+  const counts = await readNeedsYou(identity, new AbortController().signal, NOW);
+  expect(counts.changes).toBe(1);
+  expect(counts.items.find(item => item.kind === "change")).toEqual({id: "change:c1", kind: "change", title: "ana changed sg-1 in prod"});
+  expect(needsYouBadges("changes", counts)).toEqual([expect.objectContaining({count: 1, tone: "red", intent: {view: "changes", filter: "review"}})]);
+  m.changes.mockResolvedValue({ok: true, data: {canAcknowledge: true, workspaceId: "other", counts: {}, changes: [], observed: [observed("c1")]}});
+  expect((await readNeedsYou(identity, new AbortController().signal, NOW)).changes).toBeUndefined();
 });
 
 it("leaves a count unknown (never 0) when its read fails or is not for this person", async () => {

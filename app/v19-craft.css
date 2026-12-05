@@ -678,3 +678,20 @@ body:has(.site-navigation) .integration-catalog-cell > div:last-child p { paddin
   body:has(.site-navigation) .integration-catalog-cell > div:last-child p { padding-block: 13px; }
   body:has(.site-navigation) .integration-catalog-details, body:has(.site-navigation) .integration-catalog-cell > div:last-child { margin-top: 2px; }
 }
+
+/* ── Round 16: an "On this page" bar for long pages ─────────────────────────
+   Sticks under the site navigation. The page keeps its depth, and a reader
+   can reach any part in one click. Sticky needs a main that clips sideways
+   without becoming a scroll container. */
+body:has(.site-navigation) main:has(> .craft-page-nav) { overflow: visible; overflow-x: clip; }
+body:has(.site-navigation) .craft-page-nav { position: sticky; top: 56px; z-index: 30; border-bottom: 1px solid var(--craft-line); background: rgb(10 9 8 / .86); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+body:has(.site-navigation) .craft-page-nav ul { display: flex; gap: 4px; max-width: 1224px; margin-inline: auto; padding: 8px; overflow-x: auto; scrollbar-width: none; }
+body:has(.site-navigation) .craft-page-nav ul::-webkit-scrollbar { display: none; }
+body:has(.site-navigation) .craft-page-nav a { display: inline-flex; align-items: center; min-height: 32px; padding-inline: 12px; border-radius: 99px; font-size: 13px; font-weight: 500; color: var(--craft-muted); white-space: nowrap; transition: color 120ms var(--craft-ease), background-color 120ms var(--craft-ease); }
+body:has(.site-navigation) .craft-page-nav a:hover { color: var(--craft-ink); background: rgb(255 255 255 / .06); }
+body:has(.site-navigation) main:has(> .craft-page-nav) :is(section, h2, details)[id] { scroll-margin-top: 72px; }
+@media (min-width: 640px) { body:has(.site-navigation) .craft-page-nav ul { padding-inline: 20px; } }
+@media (min-width: 1024px) { body:has(.site-navigation) .craft-page-nav ul { padding-inline: 28px; } }
+@media (min-width: 1304px) { body:has(.site-navigation) .craft-page-nav ul { padding-inline: 0; } }
+@media (pointer: coarse) { body:has(.site-navigation) .craft-page-nav a { min-height: 44px; } }
+@media (min-width: 1280px) { body:has(.site-navigation) .craft-page-nav { top: 64px; } }

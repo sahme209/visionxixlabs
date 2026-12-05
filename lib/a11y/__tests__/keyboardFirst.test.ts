@@ -97,7 +97,7 @@ describe("desktop shortcuts", () => {
     const fromMenu = Object.fromEntries(declared.map(([, id, key]) => [customerViewForMenuAction(routed.get(id)), key]));
     const expected = Object.fromEntries(Object.entries(DESKTOP_VIEW_SHORTCUTS).filter(([, key]) => key !== ","));
     expect(fromMenu).toEqual(expected);
-    expect(declared).toHaveLength(8);
+    expect(declared).toHaveLength(9);
     expect(menu).toMatch(/"menu_open_settings",[\s\S]{0,80}Some\("CmdOrCtrl\+,"\)/);
   });
   it("uses the customer-facing Runbooks name in the native menu", () => {
@@ -117,8 +117,8 @@ describe("accessibility statement honesty", () => {
   it("lists the shortcuts that the product actually ships", () => {
     const listed = ACCESSIBILITY_SHORTCUTS.flatMap(group => group.shortcuts.map(([keys]) => keys)).join(" ");
     for (const item of COCKPIT_NAV_ITEMS.filter(item => ["o", "r", "m", "u"].includes(item.goKey ?? ""))) expect(listed).toContain(item.goKey!);
-    expect(listed).toContain("⌘1 – ⌘8");
-    expect(Object.values(DESKTOP_VIEW_SHORTCUTS).filter(key => /\d/.test(key))).toHaveLength(8);
+    expect(listed).toContain("⌘1 – ⌘9");
+    expect(Object.values(DESKTOP_VIEW_SHORTCUTS).filter(key => /\d/.test(key))).toHaveLength(9);
   });
   it("only claims Supports for criteria with an automated or structural check", () => {
     const supported = ACCESSIBILITY_CRITERIA.filter(row => row.status === "Supports").map(row => row.id).sort();

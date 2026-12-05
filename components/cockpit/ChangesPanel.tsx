@@ -35,7 +35,7 @@ export function ChangesPanel() {
   if (!data) return <p role="status" className="cockpit-loading mt-6">Loading…</p>;
   const c = data.counts;
   return (
-    <section className="mt-8 space-y-10">
+    <section className="mt-8 space-y-8">
       {error && <p className="text-sm text-red-300">{error}</p>}
       <dl className="grid gap-3 sm:grid-cols-4">
         {[["Unexplained production changes (30 days)", c.unexplained30d], ["Changes seen in audit logs (30 days)", c.observed30d], ["Changes refused at a gate (30 days)", c.blocked30d], ["Changes halted by a health check (30 days)", c.halted30d]].map(([label, value]) => (

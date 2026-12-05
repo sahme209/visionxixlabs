@@ -44,6 +44,9 @@ import { APP_CONTROL_TOOL, parseAppRunReport, parseAppSnapshot } from "@/lib/axi
 import { listAgentPlaybooks } from "@/lib/axiom/agentRuntime/agentPlaybooks";
 import { SELF_GATED_SHIPPING_TOOLS } from "@/lib/axiom/agentRuntime/devSandbox";
 import { deployHostingAppForAgent, mergePullRequestForAgent } from "@/lib/axiom/agentRuntime/agentShipping";
+import { ROUTINE_TOOLS } from "@/lib/axiom/agentRuntime/routines";
+import { executeRoutineTool, type RoutineRepo } from "@/lib/axiom/agentRuntime/routineStore";
+import { parseAskFirstRules, type AgentAskFirstRule } from "@/lib/axiom/agentRuntime/approvalRules";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -138,6 +141,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       operationMode?: unknown;
       maxDecisionSteps?: unknown;
       agentProfile?: unknown;
+      askFirst?: unknown;
     };
   } | null;
   const validatedProfile = resolveAgentProfile(body?.workspaceContext?.agentProfile);
@@ -187,6 +191,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       : rawContext?.operationMode === "ask"
       ? "inspect"
       : "deepops";
+  const parsedAskFirst = parseAskFirstRules(rawContext?.askFirst);
+  if (!parsedAskFirst) return NextResponse.json({ ok: false, error: "invalid_approval_rules" }, { status: 400 });
+  const askFirst: readonly AgentAskFirstRule[] = parsedAskFirst;
   if ((repositoryFullName && !parseRepositoryFullName(repositoryFullName)) || branch.length > 240 || /[\0\r\n]/.test(branch)) {
     return NextResponse.json({ ok: false, error: "invalid_workspace_context" }, { status: 400 });
   }
@@ -219,7 +226,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       organizationId, actorUserId: String(actor.userId), correlationId: String(correlationId),
       kind: "agent.profile_selected", subjectKind: "agent_conversation", subjectId: conversationId,
       summary: `Selected ${profile.label}`,
-      detailJson: { agentProfile: profile.id, operationMode, ...(maxDecisionSteps !== undefined ? { maxDecisionSteps } : {}) },
+      detailJson: { agentProfile: profile.id, operationMode, ...(askFirst.length ? { askFirst } : {}), ...(maxDecisionSteps !== undefined ? { maxDecisionSteps } : {}) },
     });
     streaming?.abortSignal.throwIfAborted();
     const invokedSkillId = parseSkillInvocation(message);
@@ -314,6 +321,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       preferredProvider,
       preferredModel: selectedModel,
       operationMode: effectiveMode,
+      ...(askFirst.length ? { askFirst } : {}),
       maxDecisionSteps: typeof maxDecisionSteps === "number" ? maxDecisionSteps : undefined,
       agentProfile: profile.id,
       initialToolCall,
@@ -330,6 +338,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           : awsScopeMismatch ? "observed_aws_account_required" : undefined;
         const result = scopeError
           ? {ok: false as const, error: scopeError}
+          : ROUTINE_TOOLS.has(toolName)
+          ? await executeRoutineTool(prisma as unknown as RoutineRepo, { organizationId, userId: String(actor.userId), role: actor.role }, toolName, args, event => appendAuditEvent(prisma as unknown as AuditEventRepo, {
+            organizationId, actorUserId: String(actor.userId), correlationId: String(correlationId), subjectKind: "agent_routine", ...event,
+          }).then(() => undefined))
           : await executeReadOnlyTool(prisma as unknown as ToolExecutionRepo, organizationId, toolName, args, {
             principal: { organizationId, userId: String(actor.userId), sessionId: actor.id },
             repo: prisma as unknown as EnrollmentRepo,

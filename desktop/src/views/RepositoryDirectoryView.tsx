@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, ChevronDown, CircleCheck, Clock, Columns3, GitBr
 import { z } from "zod";
 import { DesktopDialog } from "../components/DesktopDialog";
 import { CloneRepositoryPanel } from "../components/CloneRepositoryPanel";
+import { PullRequestsPanel } from "../components/pulls/PullRequestsPanel";
 import { desktopClient } from "../lib/desktopClient";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
 import { subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigationIntent";
@@ -166,6 +167,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
   onRegister?: () => void;
 }) {
   const [directory, setDirectory] = useState<Directory>({state: "loading"});
+  const [section, setSection] = useState<"repositories" | "pulls">("repositories");
   const [refresh, setRefresh] = useState(0);
   const [query, setQuery] = useState("");
   const [provider, setProvider] = useState("");
@@ -276,6 +278,11 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
         {onRegister && <button type="button" className="btn-primary" onClick={onRegister}>Register a repository</button>}
       </div>
     </header>
+    {canRead && <div role="tablist" aria-label="Repositories or pull requests" className="studio-repository-sections mb-4 flex gap-1">
+      <button type="button" role="tab" aria-selected={section === "repositories"} className={section === "repositories" ? "btn-secondary" : "btn-secondary btn-quiet"} onClick={() => setSection("repositories")}>Repositories</button>
+      <button type="button" role="tab" aria-selected={section === "pulls"} className={section === "pulls" ? "btn-secondary" : "btn-secondary btn-quiet"} onClick={() => setSection("pulls")}>Pull requests</button>
+    </div>}
+    {canRead && section === "pulls" ? <PullRequestsPanel active={active} /> : <>
     {active && cloneOpen && <DesktopDialog label="Clone a repository to this computer" role="dialog" onClose={() => setCloneOpen(false)}>
       <h2 className="text-lg font-medium">Clone to this computer</h2>
       <p className="mb-4 mt-1 text-[13px] text-zinc-400">Copies a repository V19 can read into a folder on this computer, using a short-lived token.</p>
@@ -442,7 +449,8 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
             : <span>Time unavailable</span>}
         </p>}
       </section>
-      <button type="button" className="btn-secondary mt-5" onClick={() => setInspectedId(undefined)}>Close repository details</button>
+      <button type="button" className="btn-secondary mt-4" onClick={() => setInspectedId(undefined)}>Close repository details</button>
     </DesktopDialog>}
+    </>}
   </section>;
 }

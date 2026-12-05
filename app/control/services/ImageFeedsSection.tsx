@@ -67,7 +67,7 @@ export async function ImageFeedsSection({ organizationId, canManage, selectedFee
   const message = result ? RESULT[result] ?? null : null;
 
   return (
-    <section id="image-feeds" aria-labelledby="image-feeds-heading" className="mt-10 rounded-xl border border-white/8 p-4">
+    <section id="image-feeds" aria-labelledby="image-feeds-heading" className="mt-8 rounded-xl border border-white/8 p-4">
       <h2 id="image-feeds-heading" className="text-base font-medium">Image feeds</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-400">See the newest versions of a container image, which commit CI built each digest from, and where each one is deployed. Feeds are read-only and V19 stores no registry password: ECR, Azure Container Registry and Artifact Registry are read with a short-lived V19 identity your cloud trusts (issuer <code>{issuerUrl()}</code>, subject <code>{feedSubject(organizationId, "<feed name>")}</code>), and public images on Docker Hub, GHCR, Quay, ECR Public, MCR and GitLab with the registry&apos;s anonymous pull token. Owners and admins can add feeds.</p>
       {message && <p role="status" className="mt-2 text-sm text-zinc-300">{message}{detail ? ` ${detail}` : ""}</p>}

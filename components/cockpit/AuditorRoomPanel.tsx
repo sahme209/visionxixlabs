@@ -68,7 +68,7 @@ export function AuditorRoomPanel({ live }: { live: boolean }) {
   }
 
   return (
-    <section id="auditor-room" aria-labelledby="insights-auditor-room" className="mt-10">
+    <section id="auditor-room" aria-labelledby="insights-auditor-room" className="mt-8">
       <h2 id="insights-auditor-room" className="text-base font-medium">Auditor room</h2>
       <p className="mt-2 max-w-2xl text-sm text-zinc-400">
         Your auditor will test samples from this pack. Give them their own room instead of screenshots: read-only, one framework and period, a reproducible random sample with the full evidence for each change, and every view written to your audit log. Open {AUDITOR_ROOM.openDays} days; close it any time.

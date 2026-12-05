@@ -17,7 +17,7 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "bcf3a79c85955834157566da845bbd838c2343757d5165928af055f40adbc554",
+      "sourceSha256": "0c49be0160f9f7a09a96e72ed501f00e5831527514918c356fd154e7544405fe",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
@@ -79,7 +79,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "f2588f927e9dbb29d87c9068daa5e54da825e5d0c6fd038c9615919e14df02b4",
+      "sourceSha256": "3d308424c1b41b21adfa5b843382dae154526bfaf28adef02092fe12d721c0e4",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -653,7 +653,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "0e7d9200f812b3fa89dc2f434047f09c82925cfcde7a6b55d49c21d8227170de",
+      "sourceSha256": "886db0e662d5fd0205ba9e311806ac300eede2d2369cb96ba00dfd2e5e006640",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",

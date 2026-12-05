@@ -1,5 +1,5 @@
 /**
- * GET/POST /api/desktop/changes — production changes in the desktop app (Tickets → Production changes),
+ * GET/POST /api/desktop/changes — production changes in the desktop app (the Changes tab),
  * with the same rules as the cockpit's Changes page (lib/changes/changesHttp.ts). Desktop sessions only.
  * Any member reads; only owners and admins record a review of an unexplained change.
  */

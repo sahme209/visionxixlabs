@@ -4,7 +4,8 @@
  * the hint changes; nothing is persisted.
  */
 export type NavigationIntent =
-  | { view: "tickets"; filter: "assigned_to_me" | "production_changes" }
+  | { view: "tickets"; filter: "assigned_to_me" }
+  | { view: "changes"; filter: "review" }
   | { view: "deployment-requests"; filter: "approvals_waiting" | "failed_runs" | "runs" | "releases" | "scheduled" | "deploy" }
   | { view: "deployment-requests"; filter: "run"; runId: string }
   | { view: "repository-workspace"; filter: "review_requested" };

@@ -49,7 +49,7 @@ export function AuditEvidencePanel({ records }: { records: AuditEvidenceRecord[]
       </label>
       <button type="button" disabled={!query && outcome === "all"} onClick={() => { setQuery(""); setOutcome("all"); setPage(0); }} className={buttonClass}>Clear audit filters</button>
     </div>
-    {records.length === 0 ? <p className="cockpit-empty mt-5">No audit records have been written for this organization.</p> : filtered.length === 0 ? <p className="cockpit-empty mt-5">No matching audit records.</p> : <ul className="mt-4 divide-y divide-white/6 border-y border-white/6">
+    {records.length === 0 ? <p className="cockpit-empty mt-4">No audit records have been written for this organization.</p> : filtered.length === 0 ? <p className="cockpit-empty mt-4">No matching audit records.</p> : <ul className="mt-4 divide-y divide-white/6 border-y border-white/6">
       {visible.map(record => <li key={record.id} className="py-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
