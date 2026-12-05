@@ -9,7 +9,8 @@ export default function GovernanceApprovalsDocsPage() {
  return <>
   <DocHeader kicker="Workspace · Approvals" title="Decide pending Agent actions."
    summary="Control → Governance lists Agent actions waiting for a decision, your workspace's roles and each environment's approval policy." />
-  <DocFigure src="/docs/cockpit/governance.webp" alt="The Governance page in the V19 cockpit in a browser" caption="Governance in the cockpit (browser), shown for a new sample workspace. Your workspace shows its own records and the controls your role allows." width={1600} height={1000} />
+  <p>Governance has four tabs: <em>Approvals</em> (with a count of what waits, shown in red when a high-risk Agent action is among them), <em>Approvers</em>, <em>Environment rules</em> and <em>Policy as code</em>. The summary cards above the tabs, and links to a heading on this page, open the tab that holds it.</p>
+  <DocFigure src="/docs/whats-new/2026-12-05/cockpit-governance-tabs.webp" alt="The Governance page in the V19 cockpit on the Approvals tab" caption="Governance in the cockpit (browser) for a sample workspace with nothing waiting. Your workspace shows its own records and the controls your role allows." width={1600} height={1000} />
   <DocSection id="who" kicker="01" title="Who can decide">
    <p>Owners, admins, operators and security reviewers can record an approval. Nobody can approve their own proposal: another authorized reviewer must. The person who proposed an action can always cancel it.</p>
    <DocFigure src="/docs/walkthrough/first-deploy-4-refused.webp" alt="A self-approval refused in the sample first deploy" caption="The sample first deploy shows the same rule for deployments: the requester's own approval is refused and recorded. Sample data." width={1600} height={705} />

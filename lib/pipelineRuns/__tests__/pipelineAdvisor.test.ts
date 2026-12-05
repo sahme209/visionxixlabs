@@ -108,6 +108,32 @@ describe("adviseFromRuns", () => {
     expect(adviseFromRuns({ samples, windowDays: 7, defaultBranch: "main", workflowFiles: {} })).toEqual([]);
   });
 
+  it("blames the repository's own job count only when its own jobs filled the runners during the waits", () => {
+    // Run 1 keeps 12 Linux jobs (another Linux label, same limit) busy from minute 0 to 30; runs 2-4 each
+    // queue one ubuntu-latest job that waits 8 min inside that window.
+    const busy = sample(1, { created: 0, jobs: Array.from({ length: 12 }, () => ({ s: 0, e: 30, label: "ubuntu-24.04" })) });
+    const waiting = [2, 3, 4].map((id) => sample(id, { created: id, branch: `b${id}`, jobs: [{ queued: id, s: id + 8, e: id + 12 }] }));
+    const own = adviseFromRuns({ samples: [busy, ...waiting], windowDays: 7, defaultBranch: "main", workflowFiles: {} }).find((x) => x.kind === "slow_runner_start")!;
+    expect(own.measured).toContain("a median of 12 of this repository's own jobs were already running (most at once: 12)");
+    expect(own.fix).toContain("Your own jobs fill the account's limit (GitHub Free runs at most 20 jobs at once)");
+    expect(own.fix).toContain("Most runner time: CI (");
+
+    // Same waits with only 2 of its own jobs running: the cause is named as elsewhere, never the repository's job count.
+    const light = sample(1, { created: 0, jobs: [{ s: 0, e: 30, label: "ubuntu-24.04" }, { s: 0, e: 30, label: "ubuntu-24.04" }] });
+    const other = adviseFromRuns({ samples: [light, ...waiting], windowDays: 7, defaultBranch: "main", workflowFiles: {} }).find((x) => x.kind === "slow_runner_start")!;
+    expect(other.measured).toContain("a median of 2 of this repository's own jobs");
+    expect(other.fix).toContain("other repositories on the same account, or GitHub's shared runner pool");
+    expect(other.fix).not.toContain("Your own jobs");
+  });
+
+  it("counts macOS jobs against the macOS limit only", () => {
+    const linux = sample(1, { created: 0, jobs: Array.from({ length: 15 }, () => ({ s: 0, e: 30 })) });
+    const mac = [2, 3, 4].map((id) => sample(id, { created: id, branch: `b${id}`, jobs: [{ queued: id, s: id + 9, e: id + 12, label: "macos-latest" }] }));
+    const f = adviseFromRuns({ samples: [linux, ...mac], windowDays: 7, defaultBranch: "main", workflowFiles: {} }).find((x) => x.workflowName === "macos-latest")!;
+    expect(f.measured).toContain("a median of 0 of this repository's own macOS jobs");
+    expect(f.fix).not.toContain("Your own jobs");
+  });
+
   it("orders findings by measured minutes and skips unreadable workflow files", () => {
     const samples = [sample(1, { created: 0, jobs: [{ s: 10, e: 20 }] }), sample(2, { created: 5, jobs: [{ s: 21, e: 31 }] })];
     expect(adviseFromRuns({ samples, windowDays: 7, defaultBranch: "main", workflowFiles: { [PATH]: null } })).toEqual([]);

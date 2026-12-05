@@ -8,7 +8,7 @@
  */
 
 import { parse as parseYaml } from "yaml";
-import { measureRun, stat, type SpeedSample } from "./pipelineSpeed";
+import { measureRun, measuredSpanDays, stat, type SpeedSample } from "./pipelineSpeed";
 import type { ProviderRun } from "./runGraph";
 
 export type AdvisorFindingKind = "add_concurrency" | "cache_dependencies" | "limit_push_trigger" | "slow_runner_start";
@@ -43,6 +43,13 @@ const INSTALL_STEP = /\b(npm (ci|install|i)|pnpm (i|install)|yarn( install)?$|ya
 const MIN_INSTALL_MINUTES = 1;
 const MIN_RUNNER_WAIT_MINUTES = 5;
 const MIN_JOBS = 3;
+/**
+ * Own-load rule for slow_runner_start: when, halfway through the typical wait, this repository alone
+ * already ran this many jobs of the same runner family, the wait is attributed to the repository's
+ * own job count. 10 is half of GitHub Free's limit of 20 concurrent jobs (macOS: 5, so 3).
+ */
+const OWN_LOAD_JOBS = 10;
+const OWN_LOAD_MACOS_JOBS = 3;
 
 const ms = (s: string | null | undefined): number | null => {
   if (!s) return null;
@@ -50,6 +57,7 @@ const ms = (s: string | null | undefined): number | null => {
   return Number.isNaN(t) ? null : t;
 };
 const round1 = (n: number) => Math.round(n * 10) / 10;
+const median = (v: number[]) => stat(v)?.median ?? 0;
 const fmt = (n: number) => (n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString("en-US"));
 
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
@@ -129,7 +137,9 @@ export function adviseFromRuns(input: {
   workflowFiles: Record<string, string | null>;
 }): AdvisorFinding[] {
   const { samples, defaultBranch } = input;
-  const days = input.windowDays > 0 ? input.windowDays : 1;
+  // Rates use the days the measured runs actually cover (at least 1), not the whole window.
+  const spanDays = Math.min(input.windowDays > 0 ? input.windowDays : Infinity, measuredSpanDays(samples));
+  const days = Math.max(1, spanDays);
   const measured = new Map(samples.map((s) => [s.run.id, measureRun(s)] as const).filter((e): e is [number, NonNullable<ReturnType<typeof measureRun>>] => e[1] !== null));
   const nameOf = new Map<string, string>();
   for (const { run } of samples) if (run.path) nameOf.set(run.path, run.name ?? run.path);
@@ -167,16 +177,26 @@ export function adviseFromRuns(input: {
 
   // Dependency install steps per workflow file, and how long jobs waited for a runner per label.
   const installs = new Map<string, number[]>();
-  const runnerWaits = new Map<string, number[]>();
+  const runnerWaits = new Map<string, Array<{ created: number; started: number }>>();
+  // Every job interval this repository ran on GitHub-hosted runners, by family (macOS has its own limit).
+  const running: Array<{ s: number; e: number; mac: boolean }> = [];
+  // Jobs per run and runner minutes per workflow, to name where the load comes from.
+  const load = new Map<string, { name: string; jobs: number[]; minutes: number }>();
   for (const { run, jobs } of samples) {
     if (!measured.has(run.id) || !jobs) continue;
+    let ran = 0, ranMinutes = 0;
     for (const job of jobs) {
       if (job.conclusion === "skipped") continue;
-      const created = ms(job.created_at), started = ms(job.started_at);
+      const created = ms(job.created_at), started = ms(job.started_at), completed = ms(job.completed_at);
       const label = job.labels?.[0];
+      const hosted = !job.labels?.includes("self-hosted");
       // Self-hosted runners wait for the customer's own machines; only GitHub-hosted labels are advised on.
-      if (label && created !== null && started !== null && started >= created && !job.labels?.includes("self-hosted")) {
-        runnerWaits.set(label, [...(runnerWaits.get(label) ?? []), (started - created) / 60_000]);
+      if (label && created !== null && started !== null && started >= created && hosted) {
+        runnerWaits.set(label, [...(runnerWaits.get(label) ?? []), { created, started }]);
+      }
+      if (hosted && started !== null && completed !== null && completed > started) {
+        running.push({ s: started, e: completed, mac: /macos/i.test(label ?? "") });
+        ran++; ranMinutes += (completed - started) / 60_000;
       }
       if (!run.path) continue;
       for (const step of job.steps ?? []) {
@@ -185,10 +205,14 @@ export function adviseFromRuns(input: {
         installs.set(run.path, [...(installs.get(run.path) ?? []), (e - s) / 60_000]);
       }
     }
+    if (run.path && ran > 0) {
+      const cur = load.get(run.path) ?? { name: run.name ?? run.path, jobs: [], minutes: 0 };
+      load.set(run.path, { name: cur.name, jobs: [...cur.jobs, ran], minutes: cur.minutes + ranMinutes });
+    }
   }
 
   const findings: AdvisorFinding[] = [];
-  const perDay = (n: number) => `${fmt(n / days)} runner-min a day`;
+  const perDay = (n: number) => spanDays >= 1 ? `${fmt(n / days)} runner-min a day` : `in runs from the last ${fmt(spanDays * 24)} hours`;
   for (const [path, text] of Object.entries(input.workflowFiles)) {
     const facts = text ? workflowFileFacts(text, defaultBranch) : null;
     if (!facts) continue;
@@ -234,16 +258,30 @@ export function adviseFromRuns(input: {
     }
   }
 
-  for (const [label, waits] of runnerWaits) {
-    const s = stat(waits);
+  const runningAt = (t: number, mac: boolean) => running.filter((j) => j.mac === mac && j.s <= t && t < j.e).length;
+  const heaviest = [...load.values()].sort((a, b) => b.minutes - a.minutes).slice(0, 2)
+    .map((w) => `${w.name} (${Math.round(median(w.jobs))} jobs a run)`);
+  for (const [label, entries] of runnerWaits) {
+    const s = stat(entries.map((w) => (w.started - w.created) / 60_000));
     if (!s || s.count < MIN_JOBS || s.median < MIN_RUNNER_WAIT_MINUTES) continue;
+    const mac = /macos/i.test(label);
+    // How many of this repository's own jobs were running halfway through each wait of a minute or more.
+    const busy = entries.filter((w) => w.started - w.created >= 60_000)
+      .map((w) => runningAt((w.created + w.started) / 2, mac));
+    const busyMedian = busy.length ? median(busy) : 0;
+    const ownLoad = busy.length > 0 && busyMedian >= (mac ? OWN_LOAD_MACOS_JOBS : OWN_LOAD_JOBS);
+    const loadSentence = busy.length
+      ? ` While they waited, a median of ${Math.round(busyMedian)} of this repository's own ${mac ? "macOS " : ""}jobs were already running (most at once: ${Math.max(...busy)}).`
+      : "";
     findings.push({
       kind: "slow_runner_start", workflowName: label, workflowPath: null,
       title: `Jobs on ${label} wait for a runner`,
-      measured: `Jobs on ${label} waited ${fmt(s.median)} min (median, ${fmt(s.p90)} min at p90) for a GitHub runner to pick them up, across ${s.count} jobs.`,
-      fix: "Your account's runner limit is full at these times: cancel replaced runs, run the heaviest jobs only on the default branch, or trim matrix jobs that rarely fail.",
+      measured: `Jobs on ${label} waited ${fmt(s.median)} min (median, ${fmt(s.p90)} min at p90) for a GitHub runner to pick them up, across ${s.count} jobs.${loadSentence}`,
+      fix: ownLoad
+        ? `Your own jobs fill the account's limit (GitHub Free runs at most ${mac ? 5 : 20} ${mac ? "macOS " : ""}jobs at once), so run fewer jobs per run: fold short jobs into longer ones, trim matrix legs that rarely fail, and cancel replaced runs.${heaviest.length ? ` Most runner time: ${heaviest.join(", ")}.` : ""}`
+        : "Few of this repository's jobs were running while these waited, so the queue is likely jobs from other repositories on the same account, or GitHub's shared runner pool. Check the account's other repositories, or use larger or self-hosted runners for the slowest-starting jobs.",
       snippet: null,
-      minutes: round1(waits.reduce((a, b) => a + b, 0)),
+      minutes: round1(entries.reduce((a, w) => a + (w.started - w.created) / 60_000, 0)),
     });
   }
 

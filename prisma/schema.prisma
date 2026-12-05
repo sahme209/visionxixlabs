@@ -6869,9 +6869,37 @@ model AccessReviewCampaign {
   digest            String?
   signature         String?
   signingKeyId      String?
+  /// Set when a recurring schedule opened this review (AccessReviewSchedule.id).
+  scheduleId        String?
+  /// When the one overdue reminder was sent (owners/admins emailed, access.review_overdue webhook).
+  remindedAt        DateTime?
 
   @@index([organizationId, status])
   @@index([organizationId, createdAt])
+  @@index([status, dueAt])
+}
+
+/// Recurring access reviews: one schedule per workspace. The hourly evidence-schedules cron opens a
+/// campaign at the start of each period and sends one reminder when a review is past due.
+model AccessReviewSchedule {
+  id              String    @id @default(cuid())
+  organizationId  String    @unique
+  enabled         Boolean   @default(true)
+  /// monthly | quarterly | semiannual | annual
+  cadence         String
+  dueDays         Int       @default(14)
+  unusedDays      Int       @default(90)
+  nextRunAt       DateTime?
+  lastRunAt       DateTime?
+  /// opened | skipped_open_review | failed
+  lastStatus      String?
+  lastCampaignId  String?
+  createdByUserId String
+  updatedByUserId String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([enabled, nextRunAt])
 }
 
 model AccessReviewItem {

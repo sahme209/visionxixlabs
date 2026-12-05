@@ -30,6 +30,15 @@ export function minutes(value: number | null | undefined): string {
 
 /** Mirrors lib/pipelineRuns/pipelineSpeedWording.ts formatRunnerMinutes. */
 export const runnerMinutes = (value: number) => `${Math.round(value).toLocaleString("en-US")} runner-min`;
+// Same rules as lib/pipelineRuns/pipelineSpeedWording.ts (formatGiveBack): "a day" only when the
+// measured runs cover a day or more; otherwise the total for the hours they cover.
+export const spanHours = (hours: number) => (hours < 1 ? `${Math.max(1, Math.round(hours * 60))} min` : `${hours < 10 ? hours.toFixed(1) : Math.round(hours)} hours`);
+export function giveBack(s: { recoverableRunnerMinutes?: number; recoverableRunnerMinutesPerDay: number; measuredSpanHours?: number | null }): string {
+  const hours = s.measuredSpanHours;
+  if (hours == null || hours >= 24 || s.recoverableRunnerMinutes == null) return `${runnerMinutes(s.recoverableRunnerMinutesPerDay)} a day`;
+  return `${runnerMinutes(s.recoverableRunnerMinutes)} in the last ${spanHours(hours)}`;
+}
+const spanNote = (s: { measuredSpanHours?: number | null }) => (s.measuredSpanHours != null && s.measuredSpanHours < 24 ? `, covering the last ${spanHours(s.measuredSpanHours)}` : "");
 
 const statLine = (s: PipelineSpeedStat | null) => (s ? `p90 ${minutes(s.p90)}` : "No finished runs yet");
 
@@ -101,7 +110,7 @@ export function PipelineSpeedPanel({ onConnectGithub }: { onConnectGithub?: () =
           </dl>
           <div className="run-map-gate run-map-saving">
             <div>
-              <p className="lead">Runner time V19 can give back: {runnerMinutes(s.recoverableRunnerMinutesPerDay)} a day</p>
+              <p className="lead">Runner time V19 can give back: {giveBack(s)}</p>
               <p className="sub">{s.superseded.runs} run{s.superseded.runs === 1 ? "" : "s"} still ran after a newer push replaced them ({runnerMinutes(s.superseded.runnerMinutes)}); {s.repeatBuilds.runs} repeat build{s.repeatBuilds.runs === 1 ? "" : "s"} of the same commit ({runnerMinutes(s.repeatBuilds.runnerMinutes)}). V19 promotes one build from staging to production instead of rebuilding.</p>
               <p className="sub">Saved by V19 this week: {report.cancelledByV19} replaced run{report.cancelledByV19 === 1 ? "" : "s"} cancelled.</p>
             </div>
@@ -149,7 +158,7 @@ export function PipelineSpeedPanel({ onConnectGithub }: { onConnectGithub?: () =
             <pre className="mono"><code>{CONCURRENCY_SNIPPET}</code></pre>
           </details>}
           <p className="run-map-note">
-            Measured from GitHub&apos;s timestamps for {s.runsMeasured} of {s.runsSeen} runs{report.truncated ? " (older runs in the window were not read)" : ""}. Waiting to start covers a free runner and GitHub environment reviews. A default-branch run already in progress is never cancelled.
+            Measured from GitHub&apos;s timestamps for {s.runsMeasured} of {s.runsSeen} runs{spanNote(s)}{report.truncated ? " (older runs in the window were not read)" : ""}. Waiting to start covers a free runner and GitHub environment reviews. A default-branch run already in progress is never cancelled.
             {data?.repository ? <> <ExternalLink href={`https://github.com/${data.repository}/actions`}>Open Actions on GitHub</ExternalLink></> : null}
           </p>
         </div>

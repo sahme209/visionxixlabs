@@ -38,7 +38,17 @@ export interface PipelineSpeedSummary {
   waitingShare: number | null;
   superseded: { runs: number; runnerMinutes: number };
   repeatBuilds: { runs: number; runnerMinutes: number };
-  /** (superseded + repeat-build runner minutes) / window days. */
+  /**
+   * Hours from the oldest measured run's creation to the newest measured run's result. A busy
+   * repository's newest runs can span far less than the window; null without measured runs.
+   */
+  measuredSpanHours: number | null;
+  /** Superseded + repeat-build runner minutes in the measured runs. */
+  recoverableRunnerMinutes: number;
+  /**
+   * recoverableRunnerMinutes / measured days, never fewer than 1 day: a span of a few hours is not
+   * scaled up to a day (that would overstate), nor spread over the whole window (that would understate).
+   */
   recoverableRunnerMinutesPerDay: number;
   workflows: WorkflowSpeed[];
   /** Runs still queued or running that a newer run of the same workflow and branch already replaced. */
@@ -172,7 +182,8 @@ export function summarizePipelineSpeed(input: { samples: SpeedSample[]; windowDa
     runningMedian: stat(ms_.map((m) => m.running))!.median,
   })).sort((a, b) => b.toResultMedian * b.runs - a.toResultMedian * a.runs).slice(0, 6);
 
-  const days = windowDays > 0 ? windowDays : 1;
+  const spanDays = measuredSpanDays(samples);
+  const recoverable = supersededMinutes + repeatMinutes;
   return {
     windowDays,
     runsSeen: samples.length,
@@ -183,10 +194,25 @@ export function summarizePipelineSpeed(input: { samples: SpeedSample[]; windowDa
     waitingShare: totalWall > 0 ? Math.round((all.reduce((s, m) => s + m.waiting, 0) / totalWall) * 100) / 100 : null,
     superseded: { runs: supersededRuns, runnerMinutes: round1(supersededMinutes) },
     repeatBuilds: { runs: repeatRuns, runnerMinutes: round1(repeatMinutes) },
-    recoverableRunnerMinutesPerDay: round1((supersededMinutes + repeatMinutes) / days),
+    measuredSpanHours: all.length ? round1(spanDays * 24) : null,
+    recoverableRunnerMinutes: round1(recoverable),
+    recoverableRunnerMinutesPerDay: round1(recoverable / Math.max(1, spanDays)),
     workflows,
     cancelCandidates: cancelCandidates.slice(0, 50),
   };
+}
+
+/** Days covered by the measured runs (oldest created to newest result); 0 without measured runs. */
+export function measuredSpanDays(samples: SpeedSample[]): number {
+  let first = Infinity, last = -Infinity;
+  for (const sample of samples) {
+    const m = measureRun(sample);
+    const created = ms(sample.run.created_at);
+    if (!m || created === null) continue;
+    first = Math.min(first, created);
+    last = Math.max(last, created + m.toResult * 60_000);
+  }
+  return last > first ? (last - first) / 86_400_000 : 0;
 }
 
 /** Median minutes a V19 approval waited for its decision; null without decided requests. */

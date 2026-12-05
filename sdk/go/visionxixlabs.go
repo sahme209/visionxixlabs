@@ -957,6 +957,7 @@ type AccessReviewCampaign struct {
 	CompletedAt *string `json:"completedAt"`
 	Digest      *string `json:"digest"`
 	Signed      bool    `json:"signed"`
+	Scheduled   bool    `json:"scheduled"`
 	Progress    struct {
 		Total   int `json:"total"`
 		Decided int `json:"decided"`
@@ -1029,6 +1030,33 @@ func (c *Client) ListAccessReviews(ctx context.Context) ([]AccessReviewCampaign,
 		return nil, err
 	}
 	return out.Data.Campaigns, nil
+}
+
+// AccessReviewSchedule is the workspace's recurring access review schedule.
+type AccessReviewSchedule struct {
+	Enabled        bool    `json:"enabled"`
+	Cadence        string  `json:"cadence"` // monthly | quarterly | semiannual | annual
+	DueDays        int     `json:"dueDays"`
+	UnusedDays     int     `json:"unusedDays"`
+	NextRunAt      *string `json:"nextRunAt"`
+	LastRunAt      *string `json:"lastRunAt"`
+	LastStatus     *string `json:"lastStatus"` // opened | skipped_open_review | failed
+	LastCampaignID *string `json:"lastCampaignId"`
+	UpdatedAt      string  `json:"updatedAt"`
+}
+
+// GetAccessReviewSchedule reads the recurring access review schedule (nil when none was ever set).
+// Required scope: audit:read.
+func (c *Client) GetAccessReviewSchedule(ctx context.Context) (*AccessReviewSchedule, error) {
+	var out struct {
+		Data struct {
+			Schedule *AccessReviewSchedule `json:"schedule"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/access-reviews", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data.Schedule, nil
 }
 
 // GetAccessReviewCertification returns a completed review's signed certification report as raw JSON, so
