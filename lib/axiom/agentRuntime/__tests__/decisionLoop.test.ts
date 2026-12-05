@@ -1094,4 +1094,17 @@ describe("runDecisionLoop taught playbooks", () => {
     expect(result).toMatchObject({ kind: "final" });
     expect(prompts[1]).toContain("app_control_playbook_not_found");
   });
+
+  it("fills a playbook's values from the request, and sends the model back to ask when one is missing", async () => {
+    const valued = { ...playbook, name: "Release", plan: { summary: "Release", steps: [{ action: "type" as const, target: "deploy.title", text: "Release {Version}" }] } };
+    const extract = vi.fn()
+      .mockResolvedValueOnce({ action: "call_tool", toolName: "operate_desktop_app", args: { playbook: "Release" }, message: "x" })
+      .mockResolvedValueOnce({ action: "call_tool", toolName: "operate_desktop_app", args: { playbook: "Release", values: { version: "2.15" } }, message: "Running it with 2.15." });
+    const prompts: string[] = [];
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return extract(); }));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "release" }], operationMode: "build", maxDecisionSteps: 2, appScreen: { ...screen, playbooks: [valued] }, executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
+    expect(prompts[1]).toContain("app_control_playbook_values_missing");
+    expect(prompts[1]).toContain('"Version"');
+    expect(result).toMatchObject({ kind: "app_control", playbook: "Release", plan: { steps: [{ action: "type", target: "deploy.title", text: "Release 2.15" }] } });
+  });
 });
