@@ -23,7 +23,7 @@ import { resolveAgentProfile, profileToolNames, type AgentProfileId } from "./ag
 import { isBoundedAwsObservation } from "./cloudObservationPolicy";
 import { classifyDevSandboxWrite, DEV_SANDBOX_REFUSAL_TEXT } from "./devSandbox";
 
-import { APP_CONTROL_TOOL, appControlPrompt, findPlaybook, firstUnknownTarget, parseAppControlPlan, type AppControlMode, type AppControlPlan, type AppPlaybook, type AppRunReport, type AppSnapshot } from "./appControl";
+import { APP_CONTROL_TOOL, appControlPrompt, fillPlaybookValues, findPlaybook, firstUnknownTarget, parseAppControlPlan, type AppControlMode, type AppControlPlan, type AppPlaybook, type AppRunReport, type AppSnapshot } from "./appControl";
 import { findTool, toolCatalogPrompt, classifyRisk, WEB_RESEARCH_TOOL_NAMES, type ToolRiskLevel } from "./tools";
 import { normalizeWebSearchOutput } from "@/lib/ai/webResearch";
 import type { WebResearchContext } from "./toolExecution";
@@ -499,8 +499,12 @@ export async function runDecisionLoop(input: {
       // runs rather than against this one screen. Its steps were revalidated when it was loaded.
       const playbookName = (decision.args ?? {}).playbook;
       const playbook = playbookName === undefined ? null : findPlaybook(input.appScreen!.playbooks ?? [], playbookName);
+      const filled = playbook ? fillPlaybookValues(playbook.plan, (decision.args ?? {}).values) : null;
       const parsed = playbookName !== undefined
-        ? playbook ? { ok: true as const, plan: playbook.plan } : { ok: false as const, error: "app_control_playbook_not_found", detail: `No saved playbook is named ${JSON.stringify(playbookName)}.` }
+        ? !playbook ? { ok: false as const, error: "app_control_playbook_not_found", detail: `No saved playbook is named ${JSON.stringify(playbookName)}.` }
+          : filled!.ok ? { ok: true as const, plan: filled!.plan }
+          : "missing" in filled! ? { ok: false as const, error: "app_control_playbook_values_missing", detail: `Ask the person for ${filled!.missing.map(name => JSON.stringify(name)).join(", ")} before running it, then pass them in "values".` }
+          : filled!
         : parseAppControlPlan(decision.args ?? {});
       const unknownTarget = parsed.ok && !playbook ? firstUnknownTarget(parsed.plan, input.appScreen!.snapshot) : null;
       if (!parsed.ok || unknownTarget) {

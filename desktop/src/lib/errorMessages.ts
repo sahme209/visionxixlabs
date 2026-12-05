@@ -13,9 +13,10 @@ const MESSAGES: Record<string, string> = {
   // Agent playbooks (Teach mode)
   playbook_name_taken: "A playbook with this name already exists. Choose another name.",
   playbook_limit_reached: "This workspace already has 50 playbooks. Remove one you no longer use, then save again.",
-  playbook_storage_unavailable: "Playbooks couldn't be saved right now. Your recording is kept; try Save again in a moment.",
-  playbook_owner_required: "Only the person who taught this playbook, or a workspace owner or admin, can remove it.",
+  playbook_storage_unavailable: "Playbooks couldn't be saved right now. Nothing was lost; try again in a moment.",
+  playbook_owner_required: "Only the person who taught this playbook, or a workspace owner or admin, can change or remove it.",
   invalid_playbook_name: "Give the playbook a name of up to 60 characters.",
+  invalid_playbook_values: "A playbook can ask for at most 8 different values.",
   app_control_target_blocked: "This recording includes a control only a person may use, such as an approval or a key. Record the task without it.",
   app_control_too_many_steps: "A playbook can have up to 12 steps. Record a shorter task.",
   app_control_plan_invalid: "This recording couldn't be saved as a playbook. Record the task again.",

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Circle, Play, Trash2 } from "lucide-react";
-import { APP_CONTROL_MAX_STEPS, type AppControlStep, type AppPlaybook } from "../../../lib/axiom/agentRuntime/appControl";
+import { ArrowDown, ArrowUp, Circle, Pencil, Play, Trash2, X } from "lucide-react";
+import { APP_CONTROL_MAX_STEPS, playbookValueNames, type AppControlStep, type AppPlaybook } from "../../../lib/axiom/agentRuntime/appControl";
 import { APP_CONTROL_EXCLUDE_ATTR, describeAppStep } from "../lib/appControlRunner";
 import { desktopClient } from "../lib/desktopClient";
 import { plainError } from "../lib/errorMessages";
@@ -13,6 +13,7 @@ export function AgentPlaybooksSection({ recorder, revision, onRun, onChanged }: 
   const [playbooks, setPlaybooks] = useState<AppPlaybook[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -43,20 +44,99 @@ export function AgentPlaybooksSection({ recorder, revision, onRun, onChanged }: 
       {playbooks === null ? <p className="mt-2 text-[11px] text-zinc-500">Loading playbooks…</p>
         : playbooks.length === 0 ? <p className="mt-2 text-[11px] text-zinc-500">No playbooks yet.</p>
         : <ul className="mt-2 space-y-2">
-          {playbooks.map(playbook => <li key={playbook.id} className="rounded-md bg-white/[0.03] px-2.5 py-2">
-            <div className="flex items-start justify-between gap-2">
+          {playbooks.map(playbook => { const values = playbookValueNames(playbook.plan); return <li key={playbook.id} className="rounded-md bg-white/[0.03] px-2.5 py-2">
+            {editing === playbook.id ? <PlaybookEditor playbook={playbook} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); onChanged(); }} /> : <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="truncate text-xs text-zinc-100">{playbook.name}</p>
                 <p className="text-[11px] text-zinc-500">{playbook.description ? `${playbook.description} · ` : ""}{playbook.plan.steps.length} step{playbook.plan.steps.length === 1 ? "" : "s"}</p>
+                {values.length > 0 && <p className="text-[11px] text-zinc-500">Asks for {values.join(", ")}</p>}
               </div>
               <div className="flex shrink-0 gap-1">
                 <button data-help-id="agent.playbooks.run" type="button" aria-label={`Run ${playbook.name}`} onClick={() => onRun(playbook)} className="rounded-md p-1 text-zinc-300 hover:bg-white/6 hover:text-white"><Play size={13} aria-hidden /></button>
+                <button data-help-id="agent.playbooks.edit" type="button" aria-label={`Edit ${playbook.name}`} disabled={editing !== null} onClick={() => setEditing(playbook.id)} className="rounded-md p-1 text-zinc-400 hover:bg-white/6 hover:text-white disabled:opacity-50"><Pencil size={13} aria-hidden /></button>
                 <button data-help-id="agent.playbooks.forget" type="button" aria-label={`Remove ${playbook.name}`} disabled={removing === playbook.id} onClick={() => void remove(playbook)} className="rounded-md p-1 text-zinc-400 hover:bg-white/6 hover:text-white disabled:opacity-50"><Trash2 size={13} aria-hidden /></button>
               </div>
-            </div>
-          </li>)}
+            </div>}
+          </li>; })}
         </ul>}
     </section>
+  );
+}
+
+/** The field name a recorded typing or choosing step was given, read back from its note. */
+function fieldLabel(step: AppControlStep): string | null {
+  if (step.action !== "type" && step.action !== "select") return null;
+  return step.note?.match(/(?:into|in) “([^”]+)”$/)?.[1] ?? null;
+}
+
+/** Inline editor for one playbook: rename it, reorder or remove steps, change typed text. */
+function PlaybookEditor({ playbook, onCancel, onSaved }: { playbook: AppPlaybook; onCancel: () => void; onSaved: () => void }) {
+  const [name, setName] = useState(playbook.name);
+  const [description, setDescription] = useState(playbook.description);
+  const [steps, setSteps] = useState<AppControlStep[]>(playbook.plan.steps);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const values = playbookValueNames({ summary: name, steps });
+
+  function move(index: number, by: -1 | 1) {
+    setSteps(current => { const next = [...current]; const [step] = next.splice(index, 1); next.splice(index + by, 0, step); return next; });
+  }
+  function editText(index: number, text: string) {
+    setSteps(current => current.map((step, at) => {
+      if (at !== index || (step.action !== "type" && step.action !== "select")) return step;
+      // The recorded note quotes the old text ("Type “2.14” into “Title”"); rebuild it around the new text.
+      const label = fieldLabel(step);
+      const { note: _old, ...rest } = step;
+      const next = step.action === "type" ? { ...rest, text } as AppControlStep : { ...rest, value: text } as AppControlStep;
+      return label ? { ...next, note: describeAppStep(next, new Map([[step.target, label]])).slice(0, 160) } : next;
+    }));
+  }
+
+  async function save() {
+    if (!name.trim()) { setError("Give the playbook a name."); return; }
+    if (steps.length === 0) { setError("Keep at least one step, or remove the playbook instead."); return; }
+    setSaving(true);
+    const result = await desktopClient.updateAgentPlaybook(playbook.id, { name: name.trim(), description: description.trim(), steps });
+    setSaving(false);
+    if (!result.ok) { setError(plainError(result.error, "The changes couldn't be saved. Try again shortly.")); return; }
+    onSaved();
+  }
+
+  const field = "mt-1 block h-7 w-full rounded-md border border-white/10 bg-[#0f0e0d] px-2 text-xs text-zinc-100";
+  const stepField = "mt-1 ml-5 block h-7 w-[calc(100%-1.25rem)] rounded-md border border-white/10 bg-[#0f0e0d] px-2 text-xs text-zinc-100";
+  return (
+    <form aria-label={`Edit ${playbook.name}`} onSubmit={event => { event.preventDefault(); void save(); }} onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); onCancel(); } }}>
+      <label className="block text-[11px] text-zinc-400">Name
+        <input data-help-id="agent.playbooks.edit-name" autoFocus value={name} maxLength={60} onChange={event => setName(event.target.value)} className={field} />
+      </label>
+      <label className="mt-2 block text-[11px] text-zinc-400">When to use it (optional)
+        <input data-help-id="agent.playbooks.edit-description" value={description} maxLength={200} onChange={event => setDescription(event.target.value)} className={field} />
+      </label>
+      <p className="mt-2 text-[11px] text-zinc-400">Steps</p>
+      <ol className="mt-1 space-y-1">
+        {steps.map((step, index) => {
+          const editable = step.action === "type" || step.action === "select";
+          const fieldName = fieldLabel(step) ?? (editable ? step.target : "");
+          const label = editable ? `${step.action === "type" ? "Type into" : "Choose in"} “${fieldName}”` : describeAppStep(step);
+          return <li key={index} className="rounded-md border border-white/6 px-2 py-1.5">
+            <div className="flex items-center gap-1.5">
+              <span className="w-4 shrink-0 text-[11px] text-zinc-500">{index + 1}.</span>
+              <span className="min-w-0 flex-1 truncate text-xs text-zinc-300" title={label}>{label}</span>
+              <button type="button" aria-label={`Move step ${index + 1} up`} disabled={index === 0} onClick={() => move(index, -1)} className="rounded p-0.5 text-zinc-400 hover:bg-white/6 hover:text-white disabled:opacity-30"><ArrowUp size={12} aria-hidden /></button>
+              <button type="button" aria-label={`Move step ${index + 1} down`} disabled={index === steps.length - 1} onClick={() => move(index, 1)} className="rounded p-0.5 text-zinc-400 hover:bg-white/6 hover:text-white disabled:opacity-30"><ArrowDown size={12} aria-hidden /></button>
+              <button type="button" aria-label={`Remove step ${index + 1}`} onClick={() => setSteps(current => current.filter((_, at) => at !== index))} className="rounded p-0.5 text-zinc-400 hover:bg-white/6 hover:text-white"><X size={12} aria-hidden /></button>
+            </div>
+            {editable && <input aria-label={`Text for step ${index + 1}`} value={step.action === "type" ? step.text : step.value} maxLength={2000} onChange={event => editText(index, event.target.value)} className={stepField} />}
+          </li>;
+        })}
+      </ol>
+      <p className="mt-2 text-[11px] leading-4 text-zinc-500">Put a name in braces, like {"{Release name}"}, where a value changes each time. The Agent fills it from your request or asks you before it runs.{values.length > 0 ? ` This playbook asks for ${values.join(", ")}.` : ""}</p>
+      {error && <p role="alert" className="mt-2 text-[11px] text-amber-300">{error}</p>}
+      <div className="mt-2 flex justify-end gap-2">
+        <button type="button" className="btn-secondary text-xs" onClick={onCancel}>Cancel</button>
+        <button data-help-id="agent.playbooks.edit-save" type="submit" className="btn-primary text-xs" disabled={saving}>{saving ? "Saving…" : "Save changes"}</button>
+      </div>
+    </form>
   );
 }
 
@@ -109,7 +189,7 @@ export function AgentTeachLayer({ recorder, onSaved }: { recorder: Recorder; onS
           <label className="mt-2 block text-xs text-zinc-400">When to use it (optional)
             <input value={description} maxLength={200} onChange={event => setDescription(event.target.value)} placeholder="Opens Deployments and fills in a staging deploy of main" className="mt-1 block h-8 w-full rounded-md border border-white/10 bg-[#0f0e0d] px-2 text-xs text-zinc-100" />
           </label>
-          <p className="mt-2 text-[11px] leading-4 text-zinc-500">Text you typed is saved with the playbook, so leave secrets out. Everyone in this workspace can run it when App control is on.</p>
+          <p className="mt-2 text-[11px] leading-4 text-zinc-500">Text you typed is saved with the playbook, so leave secrets out. Everyone in this workspace can run it when App control is on. To have it ask for a value each time, edit it after saving.</p>
           {error && <p role="alert" className="mt-2 text-[11px] text-amber-300">{error}</p>}
           <div className="mt-3 flex justify-end gap-2">
             <button type="button" className="btn-secondary" onClick={discard}>Discard</button>
