@@ -60,7 +60,7 @@ export function OrganizationSessionsPanel() {
           <h2 id="organization-sessions-heading" className="text-base font-medium">Active desktop sessions</h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-500">Organization administrators can revoke a paired workstation immediately. Device fingerprints and bearer tokens are never displayed.</p>
         </div>
-        <button type="button" onClick={() => void load()} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/4">Refresh</button>
+        <button type="button" onClick={() => void load()} className="cockpit-btn">Refresh</button>
       </div>
       {loading && <p className="mt-5 text-sm text-zinc-500">Verifying sessions…</p>}
       {error && <p role="status" className="mt-5 text-sm text-rose-300">{error}</p>}

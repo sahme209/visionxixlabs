@@ -36,11 +36,11 @@ export function PolicyAsCodePanel({ ownersAndAdmins }: { ownersAndAdmins?: numbe
     <section aria-labelledby="policy-as-code-heading" className="border-t border-white/8 py-7">
       <h2 id="policy-as-code-heading" className="text-base font-medium">Policy as code</h2>
       <p className="mt-1 max-w-2xl text-sm leading-6 text-zinc-400">Download this workspace’s policy rules as a file to review and version in Git. Paste a changed file to preview its effect, then request it as a change. A different owner or admin approves it before it applies; previewing never changes a rule.</p>
-      <a href="/api/control/policy/export" className="mt-4 inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-sm text-zinc-200 hover:bg-white/5">Download policy file</a>
+      <a href="/api/control/policy/export" className="cockpit-btn mt-4">Download policy file</a>
       <label className="mt-5 block text-xs text-zinc-400" htmlFor="policy-file-text">Proposed policy file (JSON)</label>
       <textarea id="policy-file-text" value={text} onChange={(e) => setText(e.target.value)} rows={6} spellCheck={false}
         className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 p-3 font-mono text-xs text-zinc-200" placeholder='{"kind":"v19.policy","version":1,"rules":[…]}' />
-      <button type="button" onClick={() => void compare()} disabled={!text.trim() || state.kind === "busy"} className="mt-3 inline-flex min-h-9 items-center rounded-lg bg-zinc-100 px-3 text-sm font-medium text-zinc-950 disabled:opacity-50">
+      <button type="button" onClick={() => void compare()} disabled={!text.trim() || state.kind === "busy"} className="cockpit-btn cockpit-btn-primary mt-3 disabled:opacity-50">
         {state.kind === "busy" ? "Comparing…" : "Preview changes"}
       </button>
       <div aria-live="polite" className="mt-4 text-sm">
@@ -64,7 +64,7 @@ export function PolicyAsCodePanel({ ownersAndAdmins }: { ownersAndAdmins?: numbe
           <p className="text-xs text-zinc-400">This is a preview. To apply it, request the change; a different owner or admin must approve it.</p>
           {noReviewer && <p role="note" className="rounded-lg border border-white/10 bg-white/4 p-3 text-xs leading-5 text-amber-200">You are the only owner or admin, so nobody can approve this request yet. <Link href="/control/members#invite-heading" className="underline underline-offset-2">Invite a second admin</Link> first.</p>}
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" disabled={noReviewer || requestState.kind === "busy" || requestState.kind === "sent"} onClick={() => void requestChange()} className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-sm text-zinc-200 disabled:opacity-50">{requestState.kind === "busy" ? "Requesting…" : requestState.kind === "sent" ? "Change requested" : "Request this change"}</button>
+            <button type="button" disabled={noReviewer || requestState.kind === "busy" || requestState.kind === "sent"} onClick={() => void requestChange()} className="cockpit-btn disabled:opacity-50">{requestState.kind === "busy" ? "Requesting…" : requestState.kind === "sent" ? "Change requested" : "Request this change"}</button>
             {requestState.kind === "error" && <span className="text-xs text-amber-300">{requestState.message}</span>}
           </div>
         </div>}
@@ -121,8 +121,8 @@ function PolicyChangeRequests({ refresh }: { refresh: number }) {
                 </ul></details>}
             </div>
             {r.status === "pending" && r.proposedByUserId !== data.viewerUserId && <div className="flex gap-2">
-              <button type="button" onClick={() => void decide(r.id, "approve")} className="inline-flex min-h-8 items-center rounded-lg bg-zinc-100 px-3 text-xs font-medium text-zinc-950">Approve and apply</button>
-              <button type="button" onClick={() => void decide(r.id, "reject")} className="inline-flex min-h-8 items-center rounded-lg border border-white/12 px-3 text-xs text-zinc-200">Reject</button>
+              <button type="button" onClick={() => void decide(r.id, "approve")} className="cockpit-btn cockpit-btn-primary">Approve and apply</button>
+              <button type="button" onClick={() => void decide(r.id, "reject")} className="cockpit-btn">Reject</button>
             </div>}
           </li>))}
       </ul>

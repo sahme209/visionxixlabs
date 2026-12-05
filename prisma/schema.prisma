@@ -6422,11 +6422,11 @@ model ExternalDeployGate {
   organizationId   String
   apiKeyId         String
   gatewayRequestId String
-  /// azure_devops
+  /// azure_devops | gitlab
   provider         String
-  /// Provider-side identity of this check, unique per provider (Azure: planId:taskInstanceId).
+  /// Provider-side identity of this check, unique per provider (Azure: planId:taskInstanceId; GitLab: origin:projectId:deploymentId).
   externalKey      String
-  /// Where and how to report the decision, encrypted with the credential vault (holds the provider's job token).
+  /// Where and how to report the decision, encrypted with the credential vault (Azure: holds the job token).
   callbackEncrypted String   @db.Text
   /// Readable label for people: organization/project and pipeline run.
   label            String
@@ -6447,6 +6447,27 @@ model ExternalDeployGate {
   @@index([state, nextAttemptAt])
   @@index([gatewayRequestId])
   @@index([organizationId, createdAt])
+}
+
+/// A workspace's link to another CI/CD system that V19 acts in to release held deployments
+/// (GitLab: a bot user that is the protected environment's approver).
+model ExternalGateConnection {
+  id               String    @id @default(cuid())
+  organizationId   String
+  /// gitlab
+  provider         String
+  /// https origin, e.g. https://gitlab.com
+  baseUrl          String
+  /// The approver user's access token, encrypted with the credential vault.
+  tokenEncrypted   String    @db.Text
+  /// Username the token belongs to, read from the provider when connected.
+  accountName      String
+  createdByUserId  String
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([organizationId, provider, baseUrl])
 }
 
 /// LOCAL proposed platform-only Governance storage. No production migration is

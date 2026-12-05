@@ -110,7 +110,7 @@ describe("settleGate", () => {
   it("retries a failed report with backoff, and gives up once the job token has expired", async () => {
     m.getRequest.mockResolvedValue({ status: "approved", mayProceed: true, reason: "approved" });
     expect(await settleGate(gateRow() as never, now, vi.fn().mockResolvedValue({ ok: false, status: 503 }))).toBe("retry");
-    expect(m.update.mock.calls.at(-1)![0].data).toMatchObject({ attempts: 1, lastError: "azure_http_503", nextAttemptAt: new Date(now.getTime() + 60_000) });
+    expect(m.update.mock.calls.at(-1)![0].data).toMatchObject({ attempts: 1, lastError: "azure_devops_http_503", nextAttemptAt: new Date(now.getTime() + 60_000) });
     expect(await settleGate(gateRow({ expiresAt: now }) as never, now, vi.fn())).toBe("gave_up");
   });
 

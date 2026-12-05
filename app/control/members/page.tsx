@@ -216,7 +216,7 @@ export default async function TeamPage({
           <p className="text-[13px] text-amber-100">{pendingRefusal ? <>An invitation to <span className="break-all font-medium">{pendingRefusal.email}</span> is already pending. No second link was created.</> : "An invitation to that email is already pending. No second link was created."} Resend to issue a fresh link, or cancel the pending invite.</p>
           {pendingRefusal && (
             <div className="mt-3 flex flex-wrap gap-2">
-              <form action="/api/team/invite" method="POST"><input type="hidden" name="email" value={pendingRefusal.email} /><input type="hidden" name="role" value={pendingRefusal.role} /><input type="hidden" name="resend" value="1" /><button type="submit" className="h-8 rounded-lg border border-white/10 px-3 text-xs text-zinc-100 hover:bg-white/6">Resend invite</button></form>
+              <form action="/api/team/invite" method="POST"><input type="hidden" name="email" value={pendingRefusal.email} /><input type="hidden" name="role" value={pendingRefusal.role} /><input type="hidden" name="resend" value="1" /><button type="submit" className="cockpit-btn">Resend invite</button></form>
               <form action="/api/team/invite/revoke" method="POST"><input type="hidden" name="email" value={pendingRefusal.email} /><button type="submit" className="h-8 rounded-lg border border-rose-400/30 px-3 text-xs text-rose-200 hover:bg-rose-500/10">Cancel invite</button></form>
             </div>
           )}
@@ -334,7 +334,7 @@ export default async function TeamPage({
                             <option key={r} value={r}>{ROLE_LABEL[r].label}</option>
                           ))}
                         </select>
-                        <button type="submit" className="h-8 rounded-lg border border-white/10 px-3 text-xs text-zinc-200 hover:bg-white/6 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-400">
+                        <button type="submit" className="cockpit-btn">
                           Update
                         </button>
                       </form>

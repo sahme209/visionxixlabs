@@ -264,7 +264,7 @@ export default async function InsightsPage() {
           <label className="text-xs text-zinc-400">Format
             <select name="format" defaultValue="zip" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200"><option value="zip">Zip for auditors</option><option value="json">JSON only</option></select>
           </label>
-          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download evidence pack</button>
+          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download evidence pack</button>
         </form>
       </section>
 
@@ -281,7 +281,7 @@ export default async function InsightsPage() {
           <label className="text-xs text-zinc-400">Format
             <select name="format" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200"><option value="csv">CSV</option><option value="json">JSON</option></select>
           </label>
-          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download report</button>
+          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download report</button>
         </form>
       </section>
 
@@ -301,7 +301,7 @@ export default async function InsightsPage() {
           <label className="text-xs text-zinc-400">Format
             <select name="format" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200"><option value="json">JSON (full)</option><option value="csv">CSV (controls)</option></select>
           </label>
-          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download pack</button>
+          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download pack</button>
         </form>
       </section>
 
@@ -328,7 +328,7 @@ export default async function InsightsPage() {
           <label className="text-xs text-zinc-400">Failure rate 0–1 (optional)
             <input type="number" name="changeFailureRate" min="0" max="1" step="0.01" placeholder="measured" className="mt-1 block w-28 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
           </label>
-          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download estimate</button>
+          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download estimate</button>
         </form>
       </section>
 
@@ -342,7 +342,7 @@ export default async function InsightsPage() {
           <label className="text-xs text-zinc-400">Format
             <select name="format" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200"><option value="csv">CSV</option><option value="json">JSON</option></select>
           </label>
-          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download review</button>
+          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download review</button>
         </form>
       </section>
 
