@@ -828,8 +828,10 @@ public struct EvidenceSchedulesResponse: Decodable {
 
 public struct AccessReviewsResponse: Decodable {
     public struct Progress: Decodable { public let total: Int; public let decided: Int; public let keep: Int; public let revoke: Int; public let change: Int; public let percent: Int }
-    public struct Campaign: Decodable { public let id: String; public let name: String; public let status: String; public let dueAt: String?; public let completedAt: String?; public let digest: String?; public let signed: Bool; public let progress: Progress }
-    public struct Payload: Decodable { public let campaigns: [Campaign] }
+    public struct Campaign: Decodable { public let id: String; public let name: String; public let status: String; public let dueAt: String?; public let completedAt: String?; public let digest: String?; public let signed: Bool; public let scheduled: Bool?; public let progress: Progress }
+    /// The recurring schedule; nil when none was ever set. cadence: monthly | quarterly | semiannual | annual.
+    public struct Schedule: Decodable { public let enabled: Bool; public let cadence: String; public let dueDays: Int; public let unusedDays: Int; public let nextRunAt: String?; public let lastRunAt: String?; public let lastStatus: String?; public let lastCampaignId: String? }
+    public struct Payload: Decodable { public let campaigns: [Campaign]; public let schedule: Schedule? }
     public let ok: Bool
     public let data: Payload
 }
