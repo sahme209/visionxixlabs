@@ -640,3 +640,41 @@ body:has(.site-navigation) :is(input, select, textarea):focus-visible { outline-
 @media (max-width: 639px) {
   body:has(.site-navigation) .site-footer nav li > a { display: flex; align-items: center; min-height: 44px; padding-block: 6px; line-height: 1.35; }
 }
+
+/* ── Round 15: a catalog you can scan ───────────────────────────────────────
+   94 connectors made the page about 13,000px tall on a laptop and 21,000px on
+   a phone. Each cell now puts the logo beside the name and the guide link
+   beside the details, so the same information takes about half the height:
+   three columns on a laptop, two on a tablet, one list on a phone. */
+body:has(.site-navigation) .integration-catalog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+body:has(.site-navigation) .integration-catalog-cell:nth-child(n) { border-right: 1px solid var(--craft-line); }
+body:has(.site-navigation) .integration-catalog-cell:nth-child(3n) { border-right: 0; }
+body:has(.site-navigation) .integration-catalog-cell { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; grid-template-areas: "logo head head" "logo ops ops" "det det link"; grid-template-rows: auto 1fr auto; column-gap: 12px; padding: 16px 18px 6px; }
+body:has(.site-navigation) .integration-catalog-cell .integration-catalog-logo { grid-area: logo; align-self: start; width: 36px; height: 36px; margin: 2px 0 0; padding: 6px; border-radius: 6px; }
+body:has(.site-navigation) .integration-catalog-cell .integration-catalog-mark { width: 22px; height: 22px; }
+body:has(.site-navigation) .integration-catalog-cell:hover .integration-catalog-logo { transform: none; }
+body:has(.site-navigation) .integration-catalog-heading { grid-area: head; min-width: 0; flex-direction: row; align-items: center; }
+body:has(.site-navigation) .integration-catalog-heading h3 { font-size: 15px; }
+body:has(.site-navigation) .integration-catalog-operations { grid-area: ops; margin-top: 4px; font-size: 12px; line-height: 1.5; }
+body:has(.site-navigation) .integration-catalog-operations ul { flex-direction: row; }
+body:has(.site-navigation) .integration-catalog-operations li + li::before { content: "·"; }
+body:has(.site-navigation) .integration-catalog-details { grid-area: det; margin-top: 6px; min-width: 0; }
+body:has(.site-navigation) .integration-catalog-details summary { min-height: 36px; white-space: nowrap; }
+body:has(.site-navigation) .integration-catalog-details p { padding-bottom: 10px; }
+body:has(.site-navigation) .integration-catalog-cell > div:last-child { grid-area: link; align-self: start; margin-top: 6px; padding-top: 0; }
+body:has(.site-navigation) .integration-catalog-cell > div:last-child a { min-height: 36px; font-size: 13px; white-space: nowrap; }
+body:has(.site-navigation) .integration-catalog-cell > div:last-child p { padding-block: 9px; white-space: nowrap; }
+@media (max-width: 1000px) {
+  body:has(.site-navigation) .integration-catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body:has(.site-navigation) .integration-catalog-cell:nth-child(n) { border-right: 1px solid var(--craft-line); }
+  body:has(.site-navigation) .integration-catalog-cell:nth-child(2n) { border-right: 0; }
+}
+@media (max-width: 700px) {
+  body:has(.site-navigation) .integration-catalog-grid { grid-template-columns: minmax(0, 1fr); }
+  body:has(.site-navigation) .integration-catalog-cell:nth-child(n) { border-right: 0; padding: 14px 16px 2px; }
+}
+@media (max-width: 700px), (pointer: coarse) {
+  body:has(.site-navigation) .integration-catalog-details summary, body:has(.site-navigation) .integration-catalog-cell > div:last-child a { min-height: 44px; }
+  body:has(.site-navigation) .integration-catalog-cell > div:last-child p { padding-block: 13px; }
+  body:has(.site-navigation) .integration-catalog-details, body:has(.site-navigation) .integration-catalog-cell > div:last-child { margin-top: 2px; }
+}

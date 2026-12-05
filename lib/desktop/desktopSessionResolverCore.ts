@@ -58,6 +58,8 @@ export interface SessionResolverDependencies {
  readCustomRoleRestriction?: (userId: string, organizationId: string) => Promise<{ removed: string[] } | "unavailable">;
  /** The workspace's session length limit in hours (null = none). Desktop sessions older than it must sign in again. */
  readSessionPolicyHours?: (organizationId: string) => Promise<number | null>;
+ /** The workspace IP allow list: false refuses this desktop request. Never throws (a failure allows). */
+ checkNetworkAccess?: (organizationId: string, userId: string, sourceIp: string | null) => Promise<boolean>;
 }
 export function createDesktopSessionResolverCore(deps: SessionResolverDependencies, authenticateApiKey: ApiAuthenticator | null, log: { info: (message: string, fields: any) => void; error: (message: string, fields: any) => void }) {
  const { tokenCodec: { verifyDesktopToken }, sessions: { resolveActiveSession, touchDesktopSession }, readActiveWorkspaceRole, readDesktopCommercialAccess } = deps;
@@ -127,6 +129,11 @@ export function createDesktopSessionResolverCore(deps: SessionResolverDependenci
                 log.info("desktop session older than the workspace session limit", { route: options.route, organizationId: session.organizationId });
                 return undefined;
             }
+        }
+        // The workspace IP allow list applies to the desktop app the same as the cockpit.
+        if (deps.checkNetworkAccess && !(await deps.checkNetworkAccess(String(session.organizationId), String(session.userId), clientIp(request)))) {
+            log.info("desktop request from outside the workspace network allow list", { route: options.route, organizationId: session.organizationId });
+            return undefined;
         }
         let role = await readActiveWorkspaceRole(String(session.userId), String(session.organizationId));
         if (options.requireWorkspaceMembership !== false && !role) {
