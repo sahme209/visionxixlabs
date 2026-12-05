@@ -33,7 +33,7 @@ export function ApiKeysManager() {
   const now = Date.now();
   return (
     <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-      <section aria-label="Create an API key" className="rounded-xl border border-white/8 p-5">
+      <section aria-label="Create an API key" className="rounded-xl border border-white/8 p-4">
         <h2 className="text-sm font-medium text-zinc-100">Create a key</h2>
         <button type="button" onClick={() => { setName(RELEASE_AGENT.name); setScopes([...RELEASE_AGENT.scopes]); setDays(RELEASE_AGENT.days); }} className="mt-3 rounded-md border border-white/10 px-3 py-1.5 text-xs text-zinc-200">Release agent preset</button>
         <p className="mt-1 text-xs text-zinc-500">For releasing without the desktop app: deploys as you through every gate (merged pull request, tests, signed build, promotion order, approvals), and you can never approve its deployments yourself. Revoke it here at any time.</p>
@@ -51,7 +51,7 @@ export function ApiKeysManager() {
         {error && <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}
         {secret && <div role="status" className="mt-4 rounded-md border border-white/10 bg-white/4 p-3"><p className="text-xs text-amber-200">Copy this key now. It will not be shown again.</p><code className="mt-2 block break-all font-mono text-xs text-zinc-100">{secret}</code></div>}
       </section>
-      <section aria-label="Workspace API keys" className="rounded-xl border border-white/8 p-5">
+      <section aria-label="Workspace API keys" className="rounded-xl border border-white/8 p-4">
         <h2 className="text-sm font-medium text-zinc-100">Keys</h2>
         {keys === null ? <p className="mt-3 text-sm text-zinc-500">Loading…</p> : keys.length === 0 ? <p className="mt-3 text-sm text-zinc-500">No keys yet.</p> :
           <ul className="mt-3 divide-y divide-white/6">{keys.map((k) => {

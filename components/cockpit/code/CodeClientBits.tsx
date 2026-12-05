@@ -140,7 +140,7 @@ export function AiSummaryPanel({ repository, number, fallback }: { repository: s
       {state.kind === "done" ? (
         <div className="space-y-2">
           <SummaryText text={state.text} />
-          <p className="text-[11px] text-zinc-500">{state.aiUsed ? `Written by AI${state.model ? ` (${state.model})` : ""} from the diff and V19's risk check. Check it against the files before relying on it.` : "AI isn't available right now, so this summary comes from V19's risk check alone."}{state.partial ? " The diff was too long to read in full." : ""}</p>
+          <p className="text-[12px] text-zinc-500">{state.aiUsed ? `Written by AI${state.model ? ` (${state.model})` : ""} from the diff and V19's risk check. Check it against the files before relying on it.` : "AI isn't available right now, so this summary comes from V19's risk check alone."}{state.partial ? " The diff was too long to read in full." : ""}</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -190,7 +190,7 @@ export function CommentForm({ repository, number }: { repository: string; number
       <label htmlFor={`comment-${number}`} className="text-xs font-medium text-zinc-300">Add a comment</label>
       <textarea id={`comment-${number}`} value={text} onChange={(event) => setText(event.target.value)} rows={4} maxLength={20000} placeholder="Leave a comment. Markdown works." className="mt-2 w-full resize-y rounded-lg border border-white/10 bg-black/30 p-2 text-[13px] text-zinc-100 placeholder:text-zinc-600" />
       <div className="mt-2 flex items-center justify-between gap-2">
-        <p className="text-[11px] text-zinc-500">Posted by V19 with your name at the top, and recorded in the audit trail.</p>
+        <p className="text-[12px] text-zinc-500">Posted by V19 with your name at the top, and recorded in the audit trail.</p>
         <button type="button" disabled={state.kind === "busy" || text.trim().length === 0} onClick={() => void send()} className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Comment"}</button>
       </div>
       {state.kind === "error" && <p role="alert" className="mt-2 text-xs text-amber-200">{state.text}</p>}
@@ -322,9 +322,9 @@ function LineCommentBox({ target, path, side, line, lineText, colSpan, onClose }
         <div className="flex flex-wrap items-center gap-3">
           <label htmlFor={`lc-${path}-${side}-${line}`} className="text-xs text-zinc-400">{formLabel}</label>
           {canRange && (
-            <label className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+            <label className="flex items-center gap-1.5 text-[12px] text-zinc-500">
               From line
-              <input type="number" min={Math.max(1, line - MAX_RANGE_LINES + 1)} max={line} value={first} onChange={(event) => setStart(Number(event.target.value) || null)} className="w-16 rounded-md border border-white/10 bg-black/40 px-1.5 py-0.5 font-mono text-[11px] text-zinc-100" />
+              <input type="number" min={Math.max(1, line - MAX_RANGE_LINES + 1)} max={line} value={first} onChange={(event) => setStart(Number(event.target.value) || null)} className="w-16 rounded-md border border-white/10 bg-black/40 px-1.5 py-0.5 font-mono text-[12px] text-zinc-100" />
               <span>to {line}</span>
             </label>
           )}
@@ -338,7 +338,7 @@ function LineCommentBox({ target, path, side, line, lineText, colSpan, onClose }
               <FilePen aria-hidden className="h-3.5 w-3.5" />Suggest a change
             </button>
           )}
-          <span className="text-[11px] text-zinc-500">Posted by V19 with your name, on commit {target.headSha.slice(0, 7)}.</span>
+          <span className="text-[12px] text-zinc-500">Posted by V19 with your name, on commit {target.headSha.slice(0, 7)}.</span>
         </div>
         {state.kind === "error" && <p role="alert" className="mt-2 text-xs text-amber-200">{state.text}</p>}
       </td>
@@ -386,7 +386,7 @@ export function OpenPullForm({ repository, base, head, defaultTitle, needsTicket
         <button type="button" disabled={state.kind === "busy" || title.trim().length === 0} onClick={() => void open()} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-[13px] font-medium text-white hover:bg-emerald-400 disabled:opacity-50">
           <GitPullRequest aria-hidden className="h-4 w-4" />{state.kind === "busy" ? "Opening…" : "Open pull request"}
         </button>
-        <span className="text-[11px] text-zinc-500">Opened by V19 with your name in the description, and recorded in the audit trail.</span>
+        <span className="text-[12px] text-zinc-500">Opened by V19 with your name in the description, and recorded in the audit trail.</span>
       </div>
       {state.kind === "error" && <p role="alert" className="text-xs text-amber-200">{state.text}{state.number ? <> <a href={`${pullHrefPrefix}${state.number}`} className="underline">Open #{state.number}</a></> : null}</p>}
     </div>

@@ -4,7 +4,7 @@ import { RETENTION_CHOICES, RETENTION_COOLING_OFF_DAYS, retentionErrorText, rete
 
 const day = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(iso)) : null);
 const field = "mt-1 block w-full rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[12px] text-zinc-100";
-const btn = "rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50";
+const btn = "rounded-md border border-white/10 px-2.5 py-1 text-[12px] text-zinc-200 hover:bg-white/6 disabled:opacity-50";
 
 /**
  * Audit retention and legal holds in Settings → Audit. Same rules as the cockpit: owners set the

@@ -36,7 +36,7 @@ export function AxiomBotDraftTask({ownerKey,draft,onDraftChange,active=true,onSa
    </div>
    {onSave&&<div className="space-y-2"><button type="button" className="btn-primary disabled:opacity-40" disabled={editingDisabled||saveDisabled||Boolean(error)||!value.title.trim()||!value.task.trim()} onClick={()=>{if(!editingDisabled&&!saveDisabled&&!error&&value.title.trim()&&value.task.trim())onSave(value)}}>Save task draft</button><p className="text-xs text-zinc-500">Save uploads this draft to your signed-in workspace. It does not start a task.</p></div>}
    {error&&<p id={errorId} role="alert" className="text-xs text-amber-300">{error}</p>}
-   <p className="text-[11px] text-zinc-500">Title: 200 characters. Task and context: 4,000 characters each. Combined data: 16 KiB. These are V19 input limits, not provider work or spending limits.</p>
+   <p className="text-[12px] text-zinc-500">Title: 200 characters. Task and context: 4,000 characters each. Combined data: 16 KiB. These are V19 input limits, not provider work or spending limits.</p>
   </>}
 
  </section>;

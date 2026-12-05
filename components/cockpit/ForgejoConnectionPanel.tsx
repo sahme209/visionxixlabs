@@ -10,7 +10,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 const endpoint = "/api/dashboard/forgejo-connection";
 const actionClass = "rounded-md border border-white/15 bg-white/5 px-3 py-1.5 text-[12px] text-zinc-100 hover:bg-white/10 disabled:opacity-50";
-const fieldClass = "mt-1 w-full rounded-md border border-white/15 bg-zinc-950 px-3 py-2 text-[12.5px] text-zinc-100";
+const fieldClass = "mt-1 w-full rounded-md border border-white/15 bg-zinc-950 px-3 py-2 text-[13px] text-zinc-100";
 
 interface Status {
   connected: boolean;
@@ -62,21 +62,21 @@ function StandbyCopies() {
   return (
     <div className="mt-3 border-t border-white/6 pt-3">
       <h3 className="text-[12px] font-semibold text-zinc-100">Standby copies</h3>
-      <p className="text-[11.5px] text-zinc-400">
+      <p className="text-[12px] text-zinc-400">
         Pull mirrors on this server. Each is a full copy of a repository hosted elsewhere, so work can continue if that host is down.
         The original stays the main copy.
       </p>
-      {failed && <p className="mt-1 text-[11.5px] text-zinc-300">V19 couldn&apos;t read the mirrors on this server. Check the token can list repositories.</p>}
-      {!failed && copies === null && <p className="mt-1 text-[11.5px] text-zinc-400">Checking…</p>}
+      {failed && <p className="mt-1 text-[12px] text-zinc-300">V19 couldn&apos;t read the mirrors on this server. Check the token can list repositories.</p>}
+      {!failed && copies === null && <p className="mt-1 text-[12px] text-zinc-400">Checking…</p>}
       {copies?.length === 0 && (
-        <p className="mt-1 text-[11.5px] text-zinc-400">
+        <p className="mt-1 text-[12px] text-zinc-400">
           No pull mirrors yet. In Forgejo choose New migration, tick &quot;This repository will be a mirror&quot;, and it shows up here.
         </p>
       )}
       {copies && copies.length > 0 && (
         <ul className="mt-2 space-y-1.5">
           {copies.map((copy) => (
-            <li key={copy.fullName} className="text-[11.5px]">
+            <li key={copy.fullName} className="text-[12px]">
               <a href={copy.htmlUrl} target="_blank" rel="noreferrer" className="font-medium text-zinc-100 underline-offset-2 hover:underline">{copy.fullName}</a>
               {copy.originalUrl && <span className="text-zinc-400"> · copy of {copy.originalUrl}</span>}
               <span className={`block ${STATE_TONE[copy.state]}`}>{copy.summary}</span>
@@ -178,10 +178,10 @@ export function ForgejoConnectionPanel() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="forgejo-connection-title" className="text-[13px] font-semibold text-zinc-100">Self-hosted Git server</h2>
-          <p className="text-[11.5px] text-zinc-400">
+          <p className="text-[12px] text-zinc-400">
             Optional. Connect your own Forgejo or Gitea server to govern repositories that don&apos;t live on GitHub.
           </p>
-          <p className="mt-1 text-[11.5px] text-zinc-300">{status ? label : "Checking…"}</p>
+          <p className="mt-1 text-[12px] text-zinc-300">{status ? label : "Checking…"}</p>
         </div>
         <div className="flex gap-2">
           {!open && (
@@ -196,12 +196,12 @@ export function ForgejoConnectionPanel() {
       </div>
       {open && (
         <form onSubmit={connect} className="mt-3 grid gap-3 sm:grid-cols-2">
-          <label className="block text-[11px] text-zinc-400">
+          <label className="block text-[12px] text-zinc-400">
             Server address
             <input className={fieldClass} type="url" required placeholder="https://git.example.com"
               value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} disabled={busy} />
           </label>
-          <label className="block text-[11px] text-zinc-400">
+          <label className="block text-[12px] text-zinc-400">
             Access token (read access to repositories; write access too if you want the merge check)
             <input className={fieldClass} type="password" required autoComplete="off"
               value={token} onChange={(e) => setToken(e.target.value)} disabled={busy} />
@@ -217,7 +217,7 @@ export function ForgejoConnectionPanel() {
         </form>
       )}
       {status?.connected && !open && <StandbyCopies />}
-      <p role="status" aria-live="polite" className="mt-2 text-[11.5px] text-zinc-300">{message}</p>
+      <p role="status" aria-live="polite" className="mt-2 text-[12px] text-zinc-300">{message}</p>
     </section>
   );
 }

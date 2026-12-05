@@ -88,14 +88,14 @@ export function AuthCompanionHeader({ email }: { email: string | null }) {
     <header className="rounded-2xl border border-white/8 bg-black/20 p-3 shadow-[0_20px_80px_rgba(0,0,0,0.16)] backdrop-blur-md sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:gap-4">
       <div className="flex items-center justify-between gap-3 sm:justify-start">
         <Link href="/auth/success" className="group inline-flex items-center gap-2.5 px-2 py-1.5 text-zinc-100">
-          <span className="grid h-6 w-6 place-items-center rounded-md border border-white/10 bg-white/4 text-[10px] font-semibold text-zinc-200">A</span>
+          <span className="grid h-6 w-6 place-items-center rounded-md border border-white/10 bg-white/4 text-[12px] font-semibold text-zinc-200">A</span>
           <span>
             <span className="block text-sm font-semibold tracking-tight">V19</span>
-            <span className="block text-[9px] uppercase tracking-[0.16em] text-zinc-500">Web companion</span>
+            <span className="block text-[11px] uppercase tracking-[0.16em] text-zinc-500">Web companion</span>
           </span>
         </Link>
         <div className="flex items-center gap-1.5 sm:hidden">
-          <span className="rounded-full border border-emerald-400/15 bg-emerald-400/5 px-2 py-1 text-[9px] font-medium uppercase tracking-[0.12em] text-emerald-200">Pilot</span>
+          <span className="rounded-full border border-emerald-400/15 bg-emerald-400/5 px-2 py-1 text-[11px] font-medium uppercase tracking-[0.12em] text-emerald-200">Pilot</span>
           <button
             ref={mobileMenuButton}
             type="button"
@@ -128,7 +128,7 @@ export function AuthCompanionHeader({ email }: { email: string | null }) {
 
       <div className="hidden min-w-0 items-center justify-between gap-3 px-1 sm:mt-0 sm:flex sm:justify-end">
         <span className="hidden max-w-48 truncate text-xs text-zinc-500 lg:block" title={email ?? undefined}>{email}</span>
-        <span className="hidden rounded-full border border-emerald-400/15 bg-emerald-400/5 px-2 py-1 text-[9px] font-medium uppercase tracking-[0.12em] text-emerald-200 sm:inline">Pilot access</span>
+        <span className="hidden rounded-full border border-emerald-400/15 bg-emerald-400/5 px-2 py-1 text-[11px] font-medium uppercase tracking-[0.12em] text-emerald-200 sm:inline">Pilot access</span>
         <button
           type="button"
           onClick={() => signOut({ callbackUrl: "/" })}
@@ -171,7 +171,7 @@ export function AuthCompanionHeader({ email }: { email: string | null }) {
               </button>
             </div>
             {activeDesktopSessionCount ? (
-              <p className="mt-2 text-[11px] leading-snug text-zinc-500">
+              <p className="mt-2 text-[12px] leading-snug text-zinc-500">
                 Sign out only ends this browser session — {activeDesktopSessionCount} paired desktop session{activeDesktopSessionCount === 1 ? "" : "s"} stay signed in. Revoke from{" "}
                 <Link href="/account" className="text-zinc-400 hover:text-white">Settings</Link> if needed.
               </p>

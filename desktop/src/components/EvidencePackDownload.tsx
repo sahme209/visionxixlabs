@@ -38,10 +38,10 @@ export function EvidencePackButton({ repository, commit }: { repository: string;
   const [note, setNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   if (!commit || !SHA.test(commit) || !REPO.test(repository)) return null;
   return <span className="flex flex-col items-end gap-1">
-    <button type="button" className="text-[11px] font-medium text-zinc-300 hover:text-white disabled:opacity-50" disabled={busy} onClick={async () => { setBusy(true); setNote(null); try { setNote(await download(repository, commit)); } catch { setNote({ tone: "error", text: "The evidence pack couldn't be exported. Try again shortly." }); } finally { setBusy(false); } }}>
+    <button type="button" className="text-[12px] font-medium text-zinc-300 hover:text-white disabled:opacity-50" disabled={busy} onClick={async () => { setBusy(true); setNote(null); try { setNote(await download(repository, commit)); } catch { setNote({ tone: "error", text: "The evidence pack couldn't be exported. Try again shortly." }); } finally { setBusy(false); } }}>
       {busy ? "Preparing evidence…" : "Download evidence pack"}
     </button>
-    {note && <span role={note.tone === "error" ? "alert" : "status"} className={`max-w-xs text-right text-[10px] ${note.tone === "error" ? "text-rose-300" : "text-zinc-400"}`}>{note.text}</span>}
+    {note && <span role={note.tone === "error" ? "alert" : "status"} className={`max-w-xs text-right text-[12px] ${note.tone === "error" ? "text-rose-300" : "text-zinc-400"}`}>{note.text}</span>}
   </span>;
 }
 

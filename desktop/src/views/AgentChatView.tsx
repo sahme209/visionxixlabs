@@ -38,6 +38,7 @@ import { normalizeAiProviderStatus } from "../lib/aiProviderStatus";
 import { FileDiff } from "../components/FileDiff";
 import { plainError } from "../lib/errorMessages";
 import { AppControlDoneCard, AppControlOverlay, type AppRunRequest } from "../components/AppControlOverlay";
+import { agentSessionStatus, type AgentSessionStatus } from "../lib/agentFleet";
 import { APP_CONTROL_EXCLUDE_ATTR, collectAppSnapshot } from "../lib/appControlRunner";
 import { useAppRecorder } from "../lib/appControlRecorder";
 import { AgentPlaybooksSection, AgentTeachLayer } from "../components/AgentPlaybooks";
@@ -250,30 +251,34 @@ export function agentContextStorageKeys(apiBase: string | undefined, identity: P
   return { repositoryKey: `${ACTIVE_REPOSITORY_KEY}${scope}`, environmentKey: `${ACTIVE_ENVIRONMENT_KEY}${scope}` };
 }
 
-export function AgentChatView({ onOpenSettings, identity, active = true, compact = false, deferNewConversation = false, requestedSkill, requestedLocalCode, requestedAirflow, requestedDraft, onDraftLoaded, onReviewLocalEdit, appControl }: { onOpenSettings?: (destination: AgentSettingsDestination) => void; identity?: VerifiedDesktopIdentity; active?: boolean; compact?: boolean; deferNewConversation?: boolean; requestedSkill?: AgentSkillRequest; requestedLocalCode?: AgentLocalCodeRequest; requestedAirflow?: AgentAirflowRequest; requestedDraft?: AgentDraftRequest; onDraftLoaded?: (draft: AgentDraftRequest) => void; onReviewLocalEdit?: (edit: LocalCodingProposal, edits?: LocalCodingProposal[]) => void; appControl?: AgentAppControl }) {
+export function AgentChatView({ onOpenSettings, identity, active = true, compact = false, deferNewConversation = false, requestedSkill, requestedLocalCode, requestedAirflow, requestedDraft, onDraftLoaded, onReviewLocalEdit, appControl, initialConversation, visible = true, onStatus }: { initialConversation?: string; visible?: boolean; onStatus?: (status: AgentSessionStatus) => void; onOpenSettings?: (destination: AgentSettingsDestination) => void; identity?: VerifiedDesktopIdentity; active?: boolean; compact?: boolean; deferNewConversation?: boolean; requestedSkill?: AgentSkillRequest; requestedLocalCode?: AgentLocalCodeRequest; requestedAirflow?: AgentAirflowRequest; requestedDraft?: AgentDraftRequest; onDraftLoaded?: (draft: AgentDraftRequest) => void; onReviewLocalEdit?: (edit: LocalCodingProposal, edits?: LocalCodingProposal[]) => void; appControl?: AgentAppControl }) {
   const context = desktopClient.config;
   const workspace = identity?.organizationId;
   const [scope, setScope] = useState(() => ({ context, workspace, generation: 0 }));
   if (scope.context !== context || scope.workspace !== workspace) {
     setScope({ context, workspace, generation: scope.generation + 1 });
-    return <AgentChatSession key={scope.generation + 1} onOpenSettings={onOpenSettings} identity={identity} active={active} compact={compact} deferNewConversation={deferNewConversation} requestedSkill={requestedSkill} requestedLocalCode={requestedLocalCode} requestedAirflow={requestedAirflow} requestedDraft={requestedDraft} onDraftLoaded={onDraftLoaded} onReviewLocalEdit={onReviewLocalEdit} appControl={appControl} />;
+    return <AgentChatSession key={scope.generation + 1} onOpenSettings={onOpenSettings} identity={identity} active={active} compact={compact} deferNewConversation={deferNewConversation} requestedSkill={requestedSkill} requestedLocalCode={requestedLocalCode} requestedAirflow={requestedAirflow} requestedDraft={requestedDraft} onDraftLoaded={onDraftLoaded} onReviewLocalEdit={onReviewLocalEdit} appControl={appControl} initialConversation={initialConversation} visible={visible} onStatus={onStatus} />;
   }
-  return <AgentChatSession key={scope.generation} onOpenSettings={onOpenSettings} identity={identity} active={active} compact={compact} deferNewConversation={deferNewConversation} requestedSkill={requestedSkill} requestedLocalCode={requestedLocalCode} requestedAirflow={requestedAirflow} requestedDraft={requestedDraft} onDraftLoaded={onDraftLoaded} onReviewLocalEdit={onReviewLocalEdit} appControl={appControl} />;
+  return <AgentChatSession key={scope.generation} onOpenSettings={onOpenSettings} identity={identity} active={active} compact={compact} deferNewConversation={deferNewConversation} requestedSkill={requestedSkill} requestedLocalCode={requestedLocalCode} requestedAirflow={requestedAirflow} requestedDraft={requestedDraft} onDraftLoaded={onDraftLoaded} onReviewLocalEdit={onReviewLocalEdit} appControl={appControl} initialConversation={initialConversation} visible={visible} onStatus={onStatus} />;
 }
 
-function AgentChatSession({ onOpenSettings, identity, active: shownActive, compact = false, deferNewConversation = false, requestedSkill, requestedLocalCode, requestedAirflow, requestedDraft, onDraftLoaded, onReviewLocalEdit, appControl }: { onOpenSettings?: (destination: AgentSettingsDestination) => void; identity?: VerifiedDesktopIdentity; active: boolean; compact?: boolean; deferNewConversation?: boolean; requestedSkill?: AgentSkillRequest; requestedLocalCode?: AgentLocalCodeRequest; requestedAirflow?: AgentAirflowRequest; requestedDraft?: AgentDraftRequest; onDraftLoaded?: (draft: AgentDraftRequest) => void; onReviewLocalEdit?: (edit: LocalCodingProposal, edits?: LocalCodingProposal[]) => void; appControl?: AgentAppControl }) {
+function AgentChatSession({ onOpenSettings, identity, active: shownActive, compact = false, deferNewConversation = false, requestedSkill, requestedLocalCode, requestedAirflow, requestedDraft, onDraftLoaded, onReviewLocalEdit, appControl, initialConversation, visible = true, onStatus }: { initialConversation?: string; visible?: boolean; onStatus?: (status: AgentSessionStatus) => void; onOpenSettings?: (destination: AgentSettingsDestination) => void; identity?: VerifiedDesktopIdentity; active: boolean; compact?: boolean; deferNewConversation?: boolean; requestedSkill?: AgentSkillRequest; requestedLocalCode?: AgentLocalCodeRequest; requestedAirflow?: AgentAirflowRequest; requestedDraft?: AgentDraftRequest; onDraftLoaded?: (draft: AgentDraftRequest) => void; onReviewLocalEdit?: (edit: LocalCodingProposal, edits?: LocalCodingProposal[]) => void; appControl?: AgentAppControl }) {
   const chatOptions=useDismissibleDetails();
   // App control: while the Agent is operating the app, the chat keeps working even though the
   // person is looking at another screen.
   const [appRun, setAppRun] = useState<AppRunRequest | null>(null);
   const [driving, setDriving] = useState(false);
+  const [sending, setSending] = useState(false);
+  // Work keeps going when you look at another screen or another agent, like Claude, Codex or Grok:
+  // a running request finishes instead of being stopped. Nothing new starts while the Agent is out of view.
+  const active = shownActive || driving || sending;
   const [appDone, setAppDone] = useState<string | null>(null);
   const appContinues = useRef(0);
   const appLabels = useRef<Map<string, string>>(new Map());
-  const active = shownActive || driving;
   const recorder = useAppRecorder(appControl?.view);
   const [playbookRevision, setPlaybookRevision] = useState(0);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const initialConversationRef = useRef(initialConversation);
   const canBootstrapConversation = useRef(!deferNewConversation);
   canBootstrapConversation.current = !deferNewConversation;
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
@@ -371,7 +376,6 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   const processedSkillRequest = useRef<AgentSkillRequest | undefined>(undefined);
   const processedAirflow = useRef<AgentAirflowRequest | undefined>(undefined);
   const processedLocalCode = useRef<AgentLocalCodeRequest | undefined>(undefined);
-  const [sending, setSending] = useState(false);
   const [queuedMessages, setQueuedMessages] = useState<QueuedAgentMessage[]>([]);
   const [pendingImages, setPendingImages] = useState<ComposerImage[]>([]);
   const [imageNotice, setImageNotice] = useState<string | null>(null);
@@ -525,7 +529,10 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         } else {
           setConversations(conversationList.data.conversations);
           setHistoryCursor(conversationList.data.nextCursor ?? null);
-          const mostRecent = conversationList.data.conversations[0];
+          // A dashboard agent opens the conversation it was started for ("new" = a fresh one);
+          // otherwise the most recent conversation reopens, as before.
+          const start = initialConversationRef.current;
+          const mostRecent = start === "new" ? undefined : start ? { id: start } : conversationList.data.conversations[0];
           if (mostRecent) {
             const conversation = await desktopClient.getAgentConversation(mostRecent.id);
             if (cancelled || generation !== conversationEpoch.current || context !== desktopClient.config) return;
@@ -541,7 +548,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             } else {
               setError("The most recent Agent conversation could not be reopened.");
             }
-          } else if (canBootstrapConversation.current) {
+          } else if (canBootstrapConversation.current || start === "new") {
             const created = await desktopClient.createAgentConversation();
             if (cancelled || generation !== conversationEpoch.current || context !== desktopClient.config) return;
             if (created.ok) {
@@ -613,12 +620,14 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     });
     return () => { cancelled = true; };
   }, [modelAttempt, preferenceKey]);
+  // Model choices refresh on focus only while this chat is on screen; work running off-screen keeps the
+  // model it started with and makes no background reads.
   useEffect(() => {
-    if (!active) return;
+    if (!shownActive) return;
     const refresh = () => setModelAttempt(attempt => attempt + 1);
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
-  }, [active]);
+  }, [shownActive]);
 
   useEffect(() => {
     if (!active) return;
@@ -671,7 +680,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   useEffect(() => {
     if (!homeDraftReady || !requestedDraft || input.trim()) return;
     if (requestedDraft.context !== desktopClient.config || requestedDraft.revision !== desktopClient.getContextRevision()) return;
-    setOperationMode("inspect");
+    if (!requestedDraft.keepMode) setOperationMode("inspect");
     setComposerMode("chat");
     setInput(requestedDraft.text);
     // Home's "Ask the Agent" and plan hand-off send right away; other drafts wait for the person.
@@ -1159,6 +1168,16 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     if (!shownActive) setAppDone(note);
   }
 
+  /** Stop: end the stream now. The saved conversation must be reloaded before new work, as after any interruption. */
+  function stopResponse() {
+    const current = messageAbort.current;
+    if (!current) return;
+    current.abort();
+    setQueuePaused(true);
+    setSending(false); setStreamingDraft("");
+    setError("Request stopped. Completed work remains recorded; reload this conversation before trying again.");
+  }
+
   async function send(queued?: QueuedAgentMessage) {
     if (transportContext !== desktopClient.config) return;
     const images = queued ? queued.images ?? [] : pendingImages;
@@ -1539,7 +1558,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           {sending && operationMode === "build" && <div role="group" aria-label="Agent response in progress" className="agent-assistant-message w-full min-w-0 text-sm leading-7 text-zinc-100">
             <div className="flex items-center justify-between gap-4">
               <p role="status" className="flex items-center gap-2 text-xs text-zinc-400"><span className="agent-build-live-dot" aria-hidden="true" />{buildActions.length > 0 ? "V19 is building" : streamingDraft ? "V19 is answering" : "V19 is thinking"}<span className="text-zinc-500 tabular-nums" aria-hidden="true">{formatElapsed(elapsed)}</span></p>
-              <button data-help-id="agent.workspace.stop-response" type="button" onClick={() => messageAbort.current?.abort()} aria-label="Stop response" className="rounded-sm border border-white/15 px-2 py-1 text-xs text-zinc-300">Stop</button>
+              <button data-help-id="agent.workspace.stop-response" type="button" onClick={stopResponse} aria-label="Stop response" className="rounded-sm border border-white/15 px-2 py-1 text-xs text-zinc-300">Stop</button>
             </div>
             {streamingDraft && <p className="mt-2 whitespace-pre-wrap wrap-break-word text-zinc-200">{streamingDraft}<span className="agent-stream-caret" aria-hidden="true" /></p>}
           </div>}
@@ -1803,11 +1822,21 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
       </div>
     </div>
   );
+  // The Agents dashboard shows each open agent's state without opening it.
+  const statusTitle = conversations.find(conversation => conversation.id === conversationId)?.title ?? turns.find(turn => turn.role === "user")?.content.replace(/\s+/g, " ").trim().slice(0, 80) ?? null;
+  const lastReply = [...turns].reverse().find(turn => turn.role === "assistant")?.content ?? null;
+  const runningActivity = [...toolActivity].reverse().find(activity => activity.state === "running");
+  const activityText = runningActivity ? AGENT_TOOL_ACTIVITY_LABELS[runningActivity.toolName] ?? null : streamingDraft ? "Writing a reply…" : null;
+  const statusKey = JSON.stringify(agentSessionStatus({ conversationId, title: statusTitle, sending, driving, awaitingApproval: Boolean(pendingProposal), problem: error ?? (latestIssue ? "The last request needs attention" : null), activity: activityText, lastReply }));
+  const onStatusRef = useRef(onStatus);
+  onStatusRef.current = onStatus;
+  useEffect(() => { onStatusRef.current?.(JSON.parse(statusKey) as AgentSessionStatus); }, [statusKey]);
+
   // Build mode works like an IDE agent: once it starts writing files, the
   // conversation moves to a side column and the main area shows the files it
   // writes, live. Hidden in the split view, which already has its own editor.
   const canShowBuildWorkspace = operationMode === "build" && !compact && buildFileCount > 0;
-  return <div {...{ [APP_CONTROL_EXCLUDE_ATTR]: "" }} className={`agent-build-layout${showBuildWorkspace ? " agent-build-layout-open" : ""}`}>
+  return <div {...{ [APP_CONTROL_EXCLUDE_ATTR]: "" }} hidden={!visible} style={visible ? undefined : { display: "none" }} className={`agent-build-layout${showBuildWorkspace ? " agent-build-layout-open" : ""}`}>
     {appControl && <AgentTeachLayer recorder={recorder} onSaved={() => setPlaybookRevision(value => value + 1)} />}
     {appRun && appControl && <AppControlOverlay run={appRun} labels={appLabels.current} openView={appControl.openView} onFinished={finishAppRun} />}
     {appDone && !appRun && !shownActive && appControl && <AppControlDoneCard text={appDone} onOpenAgent={() => { setAppDone(null); appControl.openView("agent"); }} onDismiss={() => setAppDone(null)} />}

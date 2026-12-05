@@ -59,7 +59,7 @@ const RUN: Record<string, { label: string; tone: Tone }> = { requested: { label:
 
 export function Panel({ title, note, actions, children }: { title: string; note?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   return (
-    <section className="hosting-card p-5">
+    <section className="hosting-card p-4">
       <div className="flex flex-wrap items-start gap-3"><div className="min-w-0"><h2 className="text-sm font-medium">{title}</h2>{note && <p className="mt-1 text-xs text-zinc-400">{note}</p>}</div>{actions && <div className="ml-auto flex flex-wrap gap-2">{actions}</div>}</div>
       <div className="mt-4">{children}</div>
     </section>
@@ -240,7 +240,7 @@ function AlertHistory({ alerts }: { alerts: AlertRow[] }) {
             <span className="ml-2"><StatusPill label={a.state === "firing" ? "Firing" : a.state === "resolved" ? `Resolved${lasted ? ` after ${lasted}` : ""}` : "Notice"} tone={tone} /></span>
             <span className="ml-2 text-xs text-zinc-500">{timeAgo(a.startedAt)}</span>
             <p className="text-xs text-zinc-400">{a.summary}{a.resolvedSummary ? ` ${a.resolvedSummary}` : ""}</p>
-            <p className="text-[11px] text-zinc-500">{sent ? `Sent to ${sent}` : "Not sent: no destination was set"}</p>
+            <p className="text-[12px] text-zinc-500">{sent ? `Sent to ${sent}` : "Not sent: no destination was set"}</p>
           </li>
         );
       })}
@@ -319,7 +319,7 @@ export function JobsTab({ ops, act, busy }: { ops: Ops | null; act: OpsAction; b
             {jobs.map((j, i) => (
               <div key={i} className="hosting-raised grid gap-3 p-3 sm:grid-cols-[10rem_11rem_1fr_auto]">
                 <label className="hosting-field">Name<input className="hosting-input hosting-mono" value={j.name} placeholder="nightly-report" onChange={(e) => set(i, { name: e.target.value.toLowerCase() })} /></label>
-                <label className="hosting-field">Schedule<input className="hosting-input hosting-mono" value={j.schedule} placeholder="*/15 * * * *" onChange={(e) => set(i, { schedule: e.target.value })} /><span className="mt-1 block text-[11px] text-zinc-500">{describeCron(j.schedule)}</span></label>
+                <label className="hosting-field">Schedule<input className="hosting-input hosting-mono" value={j.schedule} placeholder="*/15 * * * *" onChange={(e) => set(i, { schedule: e.target.value })} /><span className="mt-1 block text-[12px] text-zinc-500">{describeCron(j.schedule)}</span></label>
                 <label className="hosting-field">Command<input className="hosting-input hosting-mono" value={j.command} placeholder="node scripts/report.js" onChange={(e) => set(i, { command: e.target.value })} /></label>
                 <button type="button" className="hosting-btn hosting-btn-quiet self-center text-xs" onClick={() => setDraft(jobs.filter((_, k) => k !== i))} aria-label={`Remove job ${j.name || i + 1}`}>Remove</button>
               </div>

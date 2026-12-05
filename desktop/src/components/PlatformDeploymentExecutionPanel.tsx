@@ -36,7 +36,7 @@ function ExactDeployment({action,currentUserId,canExecute,canPrepare,client,reco
   finally{running.current=false;if(owns())setBusy(false)}
  }
  if(stale||revision!==owner.revision||!owns())return <p role="status">Account or action changed. Reopen the original deployment.</p>;
- return <section aria-label="Exact generated-site execution" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-5 space-y-5">
+ return <section aria-label="Exact generated-site execution" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-4 space-y-5">
   <header><p className="text-xs uppercase tracking-wider text-zinc-400">Deployment · requester confirmation</p><h2 className="mt-2 text-xl font-medium">One reviewed deployment, one saved receipt</h2><p className="mt-2 text-sm text-zinc-400">The server rechecks both people, exact source, native qualification and target availability before a send. A request receipt records acceptance, not a ready website.</p></header>
   <PlatformActionSummary action={action}/>
   <button type="button" className="btn-secondary" disabled={busy} onClick={()=>void run('history')}>Read original deployment receipts</button>

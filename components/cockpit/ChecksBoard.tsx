@@ -129,7 +129,7 @@ export function ChecksBoard() {
         </ul>)}
 
       {board.canEdit ? (
-        <form className="rounded-xl border border-white/8 bg-[#111111] p-5" onSubmit={(e) => { e.preventDefault(); void send("POST", { check: { key: draft.key.trim(), name: draft.name.trim(), kind: draft.kind, stage: draft.stage, mode: draft.mode, spec: specFrom(draft) }, enabled: draft.enabled, ...(editing ? { expectedVersion: draft.expectedVersion } : {}) }); }}>
+        <form className="rounded-xl border border-white/8 bg-[#111111] p-4" onSubmit={(e) => { e.preventDefault(); void send("POST", { check: { key: draft.key.trim(), name: draft.name.trim(), kind: draft.kind, stage: draft.stage, mode: draft.mode, spec: specFrom(draft) }, enabled: draft.enabled, ...(editing ? { expectedVersion: draft.expectedVersion } : {}) }); }}>
           <h2 className="text-base font-medium">{editing ? `Edit ${draft.name}` : "Add a check"}</h2>
           {!editing && <CheckLibraryPicker existing={new Set(board.checks.map((c) => c.key))} onPick={(e) => { setMessages(e.edit?.length ? [`Change the example ${e.edit.join(" and ")} before adding this check.`] : []); setDraft({ key: e.check.key, name: e.check.name, kind: e.check.kind, stage: e.check.stage, mode: e.check.mode, enabled: true, fields: fieldsFrom({ ...e.check, enabled: true, version: 1 } as Check) }); }} />}
           {!editing && <DraftWithAi onDraft={(d) => setDraft({ key: d.key, name: d.name, kind: d.kind, stage: d.stage, mode: d.mode, enabled: true, fields: fieldsFrom({ ...d, enabled: true, version: 1 } as Check) })} />}
@@ -170,7 +170,7 @@ function WorkflowPreview({ revision }: { revision: string }) {
     fetch("/api/control/checks/workflow", { cache: "no-store" }).then((r) => r.json()).then((b) => b?.ok ? setState({ kind: "ready", yaml: b.data.yaml, path: b.data.path, skipped: b.data.skipped }) : setState({ kind: "error" })).catch(() => setState({ kind: "error" }));
   }, [open, state.kind]);
   return (
-    <details className="rounded-xl border border-white/8 bg-[#111111] p-5" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+    <details className="rounded-xl border border-white/8 bg-[#111111] p-4" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary className="cursor-pointer text-base font-medium">CI workflow for these checks</summary>
       <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">A GitHub Actions workflow that runs the CI-runnable checks in your repository when you start it for a stage. Review it and add it through a pull request; V19 does not write it to your repository.</p>
       {state.kind === "loading" && <p className="mt-3 text-sm text-zinc-400">Generating…</p>}
@@ -284,7 +284,7 @@ function AgentPullRequestPrompt({ path }: { path: string }) {
     <div className="mt-3 rounded-lg border border-white/8 p-3 text-xs">
       <p className="text-zinc-200">Have the Agent open it as a pull request</p>
       <p className="mt-1 leading-5 text-zinc-400">In the desktop app, ask the Agent with the prompt below and put your repository in place of the placeholder. It reads this workflow, then proposes a branch, a commit and a pull request; each one waits for a person&apos;s approval, like any other change.</p>
-      <pre className="mt-2 whitespace-pre-wrap rounded-md bg-black/40 p-2 font-mono text-[11px] text-zinc-300">{text}</pre>
+      <pre className="mt-2 whitespace-pre-wrap rounded-md bg-black/40 p-2 font-mono text-[12px] text-zinc-300">{text}</pre>
       <button type="button" className="mt-2 inline-flex min-h-8 items-center rounded-lg border border-white/12 px-3 text-zinc-200" onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => setCopied(false)); }}>{copied ? "Copied" : "Copy prompt"}</button>
     </div>
   );

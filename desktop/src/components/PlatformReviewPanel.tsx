@@ -57,7 +57,7 @@ function ExactPlatformReview({imageClient,templateClient,deploymentClient,action
   finally{if(owns())setBusy(false);running.current=false}
  }
  if(revision!==owner.revision||desktopClient.config!==owner.config)return <p role="status">Account context changed. Load the saved platform action again.</p>;
- return <section aria-label="Exact platform review" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-5 space-y-4">
+ return <section aria-label="Exact platform review" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-4 space-y-4">
   <header className="flex items-start justify-between gap-4"><div><p className="text-xs uppercase tracking-wider text-zinc-400">Platform operation</p><h2 className="mt-1 text-lg font-medium">Review the exact change</h2><p className="mt-2 text-sm text-zinc-400">{action.status} · version {action.version} · {action.attemptCount} attempt recorded</p></div><button className="btn-secondary" disabled={busy} onClick={()=>void run('inspect')}>Inspect saved action</button></header>
   <p className="text-sm text-zinc-400">Approval records an independent decision. It does not execute a change or establish current source validation.</p>
   {action.status==='unknown'&&<p role="alert" className="rounded-lg border border-white/10 p-3 text-sm">The outcome is unknown. Do not resend or create a replacement action. Inspect the original record before recovery.</p>}
