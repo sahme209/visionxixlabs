@@ -91,3 +91,30 @@ it('formats run ages', () => {
   expect(commandAge('2026-12-05T09:00:00Z', now)).toBe('3 h ago');
   expect(commandAge('bad', now)).toBe('');
 });
+
+it('finds a Settings section by its words and opens that exact section', () => {
+  const onOpenSettings = vi.fn(), onOpenChange = vi.fn();
+  render(createElement(WorkspaceCommands, {open: true, onOpenChange, onNavigate: vi.fn(), onOpenSettings}));
+  expect(screen.queryByRole('option', {name: /^Settings: /})).toBeNull();
+  fireEvent.change(screen.getByRole('combobox'), {target: {value: 'legal hold'}});
+  const option = screen.getByRole('option', {name: 'Settings: Audit'});
+  expect(option.textContent).toContain('Settings → Team & security → Audit');
+  fireEvent.click(option);
+  expect(onOpenSettings).toHaveBeenCalledWith('audit');
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+});
+
+it('lists no Settings sections when the app cannot open them', () => {
+  render(createElement(WorkspaceCommands, {open: true, onOpenChange: vi.fn(), onNavigate: vi.fn()}));
+  fireEvent.change(screen.getByRole('combobox'), {target: {value: 'audit'}});
+  expect(screen.queryByRole('option', {name: /^Settings: /})).toBeNull();
+});
+
+it('offers actions that open the exact screen where the work starts', () => {
+  const navigate = vi.fn();
+  render(createElement(WorkspaceCommands, {open: true, onOpenChange: vi.fn(), onNavigate: navigate}));
+  fireEvent.change(screen.getByRole('combobox'), {target: {value: 'ship'}});
+  fireEvent.click(screen.getByRole('option', {name: 'Start a deploy'}));
+  expect(navigate).toHaveBeenCalledWith('deployment-requests');
+  expect(takeNavigationIntent('deployment-requests')).toEqual({view: 'deployment-requests', filter: 'deploy'});
+});
