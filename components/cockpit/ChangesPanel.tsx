@@ -48,7 +48,7 @@ export function ChangesPanel() {
           <p className="mt-1 text-sm text-zinc-400">A watch that sends nothing looks just like a safe account, so check any account marked below. Quiet can be normal for an idle account.</p>
           <ul className="mt-3 space-y-2">
             {data.watches!.map((w) => (
-              <li key={w.environmentId} className={`rounded-xl border p-4 text-sm ${w.state === "receiving" ? "border-white/10" : "border-amber-400/40"}`}>
+              <li key={w.environmentId} className={`rounded-xl border p-4 text-sm ${w.state === "receiving" ? "border-white/10" : "border-white/10"}`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="font-medium">{w.environment}</span>
                   <span className="text-xs text-zinc-500">{w.state === "never" ? "Nothing received yet" : w.state === "quiet" ? `Quiet since ${new Date(w.lastSeenAt!).toLocaleDateString()}` : `Last change ${new Date(w.lastSeenAt!).toLocaleString()}`}</span>
@@ -66,7 +66,7 @@ export function ChangesPanel() {
         {data.observed.length === 0 ? <p className="mt-2 text-sm text-zinc-500">Nothing yet.</p> : (
           <ul className="mt-3 space-y-2">
             {data.observed.map((o) => (
-              <li key={o.id} className={`rounded-xl border p-4 text-sm ${o.explained ? "border-white/10" : o.acknowledgedAt ? "border-white/20" : "border-amber-400/40"}`}>
+              <li key={o.id} className={`rounded-xl border p-4 text-sm ${o.explained ? "border-white/10" : o.acknowledgedAt ? "border-white/20" : "border-white/10"}`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="font-medium">{o.explained ? "Explained" : o.acknowledgedAt ? "Unexplained, reviewed" : "Unexplained"} · {o.environment}</span>
                   <span className="text-xs text-zinc-500">{PROVIDER[o.provider] ?? o.provider} · {new Date(o.occurredAt).toLocaleString()}</span>

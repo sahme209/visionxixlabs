@@ -138,7 +138,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
         {health === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Delivery health could not be read.</p>
           : health.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No environments yet.</p>
           : <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{health.map((h) => (
-            <li key={h.environmentId} className={`rounded-xl border p-4 ${h.health === "failing" ? "border-rose-400/30" : h.health === "degraded" ? "border-amber-300/30" : "border-white/8"}`}>
+            <li key={h.environmentId} className={`rounded-xl border p-4 ${h.health === "failing" ? "border-rose-400/30" : h.health === "degraded" ? "border-white/10" : "border-white/8"}`}>
               <div className="flex items-center justify-between gap-2"><p className="truncate text-sm text-zinc-100">{h.name}</p><StatusDot tone={HEALTH[h.health].tone} label={HEALTH[h.health].label} className="text-xs" /></div>
               <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
                 <div><dt className="text-zinc-500">Runs</dt><dd className="tabular-nums text-zinc-200">{h.runs}</dd></div>
@@ -154,7 +154,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           <h2 id="scorecards-heading" className="text-base font-medium">Scorecards</h2>
           <p className="mt-1 max-w-2xl text-sm text-zinc-400">Six checks per service from recorded data: ownership, guardrails, delivery and open incidents. Unknown never counts as a pass. Weakest first.</p>
           <ul className="mt-3 grid gap-3 md:grid-cols-2">{data.scorecards.map((c) => (
-            <li key={c.repository} className={`rounded-xl border p-4 ${c.grade === "weak" ? "border-rose-400/30" : c.grade === "fair" ? "border-amber-300/30" : "border-white/8"}`}>
+            <li key={c.repository} className={`rounded-xl border p-4 ${c.grade === "weak" ? "border-rose-400/30" : c.grade === "fair" ? "border-white/10" : "border-white/8"}`}>
               <div className="flex items-center justify-between gap-2">
                 <p className="truncate font-mono text-xs text-zinc-100">{c.repository}</p>
                 <span className="flex shrink-0 items-center gap-2 text-xs"><span className="tabular-nums text-zinc-300">{c.passed}/{c.known}</span><StatusDot tone={GRADE[c.grade].tone} label={GRADE[c.grade].label} /></span>

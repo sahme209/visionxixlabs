@@ -158,7 +158,7 @@ export function DownloadContent({ cockpit = false }: { cockpit?: boolean }) {
         <section className={cockpit ? "mb-6" : "mx-auto max-w-[1280px] px-5 pb-10 pt-24 sm:px-8 sm:pb-14 lg:pt-28 lg:px-10"}>
           <div className={cockpit ? "max-w-3xl" : "grid gap-6 border-b border-white/[0.07] pb-12 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end lg:gap-16"}>
             <div>
-            {!cockpit && <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-orange-300">V19 for desktop</p>}
+            {!cockpit && <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-400">V19 for desktop</p>}
             <h1 className={cockpit ? "text-white" : "mt-5 text-[clamp(2.5rem,5vw,4.5rem)] font-medium leading-[1.05] tracking-tighter text-white"}>
               {cockpit ? "Desktop & provider setup" : <>Work where<br />engineering happens.</>}
             </h1>
@@ -279,13 +279,13 @@ export function DownloadContent({ cockpit = false }: { cockpit?: boolean }) {
         <section className={cockpit ? "rounded-xl border border-white/8 bg-white/1.5" : "border-y border-white/[0.07] bg-[#131313]"}>
           <div className={cockpit ? "grid gap-4 p-5" : "mx-auto grid max-w-[1280px] gap-8 px-5 py-12 sm:px-8 md:grid-cols-[1fr_auto] md:items-center lg:px-10"}>
             <div>
-              <p className="text-[11px] uppercase tracking-[0.2em] text-orange-300">Release integrity</p>
+              <p className="text-[11px] uppercase tracking-[0.2em] text-zinc-400">Release integrity</p>
               <h2 className={cockpit ? "mt-2 text-sm font-medium text-zinc-100" : "mt-4 text-2xl font-medium tracking-[-0.035em] text-white sm:text-3xl"}>Every download resolves from the live release manifest.</h2>
               <p className={cockpit ? "mt-2 max-w-2xl text-xs leading-5 text-zinc-500" : "mt-4 max-w-2xl leading-7 text-zinc-400"}>Check checksums and signatures in the release record where provided. Signing labels report the manifest; they do not replace verifying locally.</p>
             </div>
             <div className="space-y-3 text-sm text-zinc-400">
               <p className="flex items-center gap-3"><ShieldCheckIcon className="h-5 w-5 text-zinc-400" /> Review signing and notarization per installer</p>
-              <p className="flex items-center gap-3"><ShieldCheckIcon className="h-5 w-5 text-orange-300" /> Review published SHA-256 digests</p>
+              <p className="flex items-center gap-3"><ShieldCheckIcon className="h-5 w-5 text-zinc-400" /> Review published SHA-256 digests</p>
               {manifest?.htmlUrl ? <a href={manifest.htmlUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-zinc-200 hover:text-white">View release record <ArrowRightIcon className="h-4 w-4" /></a> : null}
             </div>
           </div>
