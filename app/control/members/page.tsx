@@ -212,7 +212,7 @@ export default async function TeamPage({
         </section>
       )}
       {errorRaw === "invite_pending" && (
-        <section role="alert" aria-live="assertive" className="mb-6 rounded-md border border-amber-400/30 bg-amber-400/6 p-4">
+        <section role="alert" aria-live="assertive" className="mb-6 rounded-md border border-white/10 bg-white/4 p-4">
           <p className="text-[12.5px] text-amber-100">{pendingRefusal ? <>An invitation to <span className="break-all font-medium">{pendingRefusal.email}</span> is already pending. No second link was created.</> : "An invitation to that email is already pending. No second link was created."} Resend to issue a fresh link, or cancel the pending invite.</p>
           {pendingRefusal && (
             <div className="mt-3 flex flex-wrap gap-2">

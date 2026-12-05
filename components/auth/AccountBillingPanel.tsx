@@ -42,7 +42,7 @@ export function AccountBillingPanel({
 
   return (
     <aside className="rounded-2xl border border-white/8 bg-white/2.5 p-5">
-      <p className="text-[10px] uppercase tracking-[0.18em] text-orange-300">Workspace plan</p>
+      <p className="text-[10px] uppercase tracking-[0.18em] text-zinc-400">Workspace plan</p>
       <div className="mt-3 flex items-center justify-between gap-3">
         <h2 className="text-xl font-medium tracking-[-0.03em] text-zinc-100">{planLabel}</h2>
         {status !== "no_plan" && <span className="rounded-full border border-white/8 bg-white/3 px-2.5 py-1 text-[9px] uppercase tracking-[0.12em] text-zinc-400">{status.replaceAll("_", " ")}</span>}

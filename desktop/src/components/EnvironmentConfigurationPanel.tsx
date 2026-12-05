@@ -84,7 +84,7 @@ export function EnvironmentConfigurationPanel({ environmentId }: { environmentId
             <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
               <input aria-label="Variable name" value={key} onChange={(e) => setKey(e.target.value)} placeholder="API_URL" spellCheck={false} className="rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[12px] text-zinc-200" />
               <input aria-label="Value for this environment" value={value} onChange={(e) => setValue(e.target.value)} placeholder="https://api.example.com or secret://aws-sm/prod/db" spellCheck={false} className="rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[12px] text-zinc-200" />
-              <button type="button" disabled={busy || !key.trim() || !value} onClick={() => void save()} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{own(key.trim()) ? "Update" : "Set for this environment"}</button>
+              <button type="button" disabled={busy || !key.trim() || !value} onClick={() => void save()} className="btn-primary btn-sm">{own(key.trim()) ? "Update" : "Set for this environment"}</button>
             </div>
           ) : <p className="mt-2 text-[11px] text-zinc-500">Only owners and admins can change configuration.</p>}
           {note && <p role="status" className={`mt-2 ${note.tone === "error" ? "text-amber-300" : "text-zinc-300"}`}>{note.text}</p>}
