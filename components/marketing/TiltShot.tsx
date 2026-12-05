@@ -7,7 +7,7 @@ import { useEffect, useRef } from "react";
  * A large product screenshot that starts tilted back and settles flat as it
  * scrolls into view. Static (flat) for reduced motion.
  */
-export function TiltShot({ src, alt, caption }: { src: string; alt: string; caption?: string }) {
+export function TiltShot({ src, alt, caption, width = 1600, height = 1000, priority = true }: { src: string; alt: string; caption?: string; width?: number; height?: number; priority?: boolean }) {
   const ref = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -31,7 +31,7 @@ export function TiltShot({ src, alt, caption }: { src: string; alt: string; capt
   return (
     <figure ref={ref} className="v19-tilt">
       <div className="v19-tilt-frame">
-        <Image src={src} alt={alt} width={1600} height={1000} sizes="(min-width: 1280px) 1180px, 94vw" priority />
+        <Image src={src} alt={alt} width={width} height={height} sizes="(min-width: 1280px) 1180px, 94vw" priority={priority} />
       </div>
       {caption && <figcaption className="v19-tilt-caption">{caption}</figcaption>}
     </figure>
