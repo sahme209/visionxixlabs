@@ -86,11 +86,11 @@ export default async function CodeIssuesPage({ params, searchParams }: { params:
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link href={codeIssuePath(owner, repo, issue.number)} className="text-[14px] font-medium text-zinc-100 hover:text-sky-200">{issue.title}</Link>
-                    {issue.labels.slice(0, 5).map((entry) => <Link key={entry.name} href={href({ label: entry.name, page: null })} className="rounded-full border px-2 py-px text-[11px]" style={labelStyle(entry.color)}>{entry.name}</Link>)}
+                    {issue.labels.slice(0, 5).map((entry) => <Link key={entry.name} href={href({ label: entry.name, page: null })} className="rounded-full border px-2 py-px text-[12px]" style={labelStyle(entry.color)}>{entry.name}</Link>)}
                   </div>
                   <p className="mt-1 text-[12px] text-zinc-500">#{issue.number} {issue.state === "closed" ? `closed ${relativeTime(issue.closedAt)}` : `opened ${relativeTime(issue.createdAt)}`} by {openedInV19By(issue.body)?.name ?? issue.authorLogin}{issue.milestone && <> · <Link href={href({ milestone: issue.milestone.title, page: null })} className="inline-flex items-center gap-1 hover:text-zinc-300"><Flag aria-hidden className="h-3 w-3" />{issue.milestone.title}</Link></>}</p>
                 </div>
-                {issue.assignees.length > 0 && <span className="flex shrink-0 items-start gap-1">{issue.assignees.slice(0, 3).map((login) => <Link key={login} href={href({ assignee: login, page: null })} title={`Assigned to ${login}`} className="inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-white/15 bg-white/5 px-1.5 text-[10px] uppercase text-zinc-300 hover:border-sky-300/40">{login.slice(0, 2)}</Link>)}</span>}
+                {issue.assignees.length > 0 && <span className="flex shrink-0 items-start gap-1">{issue.assignees.slice(0, 3).map((login) => <Link key={login} href={href({ assignee: login, page: null })} title={`Assigned to ${login}`} className="inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-white/15 bg-white/5 px-1.5 text-[11px] uppercase text-zinc-300 hover:border-sky-300/40">{login.slice(0, 2)}</Link>)}</span>}
                 {issue.comments > 0 && <span className="inline-flex shrink-0 items-start gap-1 text-[12px] text-zinc-500"><MessageSquare aria-hidden className="mt-0.5 h-3.5 w-3.5" />{issue.comments}</span>}
               </li>
             ))}

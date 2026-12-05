@@ -63,7 +63,7 @@ export function RunWorkflowButton({ repository, workflows, branches, defaultBran
           <label className="block text-[12px] text-zinc-400">Inputs <span className="text-zinc-600">(optional, name=value per line)</span>
             <textarea value={inputs} onChange={(event) => setInputs(event.target.value)} rows={2} placeholder="suite=payments" className="mt-1 w-full rounded-md border border-white/10 bg-black/40 px-2 py-1 font-mono text-[12px] text-zinc-100 placeholder:text-zinc-600" />
           </label>
-          <p className="text-[11px] text-zinc-500">The workflow must have <code className="font-mono">on: workflow_dispatch</code>. Starting it is recorded in the audit log.</p>
+          <p className="text-[12px] text-zinc-500">The workflow must have <code className="font-mono">on: workflow_dispatch</code>. Starting it is recorded in the audit log.</p>
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => void run()} disabled={busy || !workflow || !ref} className="rounded-lg bg-emerald-500 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-400 disabled:opacity-50">{busy ? "Starting…" : "Run"}</button>
             <button type="button" onClick={() => setOpen(false)} className="text-xs text-zinc-400 hover:text-white">Cancel</button>
@@ -125,8 +125,8 @@ export function JobLogViewer({ sections, durations }: { sections: LogSection[]; 
                 {expanded ? <ChevronDown aria-hidden className="h-3.5 w-3.5 text-zinc-500" /> : <ChevronRight aria-hidden className="h-3.5 w-3.5 text-zinc-500" />}
                 <span aria-label={section.status} className={`w-3 text-center ${STEP_TONE[section.status]}`}>{STEP_MARK[section.status]}</span>
                 <span className="flex-1 truncate">{section.title}</span>
-                {q && <span className="text-[11px] text-zinc-500">{lines.length} match{lines.length === 1 ? "" : "es"}</span>}
-                <span className="text-[11px] tabular-nums text-zinc-500">{durations[index]}</span>
+                {q && <span className="text-[12px] text-zinc-500">{lines.length} match{lines.length === 1 ? "" : "es"}</span>}
+                <span className="text-[12px] tabular-nums text-zinc-500">{durations[index]}</span>
               </button>
               {expanded && (
                 <pre className="overflow-x-auto bg-black/40 py-1.5 font-mono text-[12px] leading-5">

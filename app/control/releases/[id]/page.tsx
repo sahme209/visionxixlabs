@@ -14,7 +14,7 @@ const releaseStatus = new Map([
 ]);
 
 function Unavailable({ message }: { message: string }) {
-  return <section className="max-w-2xl rounded-lg border border-white/10 p-5">
+  return <section className="max-w-2xl rounded-lg border border-white/10 p-4">
     <h1 className="text-xl font-semibold">Release unavailable</h1>
     <p className="mt-2 text-sm text-zinc-300">{message}</p>
   </section>;
@@ -38,7 +38,7 @@ export default async function LinkedReleasePage({ params }: { params: Promise<{ 
       <h1 className="mt-2 text-2xl font-semibold">{release.releaseTag ?? "Untagged release"}</h1>
       {release.summary && <p className="mt-2 break-words text-sm text-zinc-300">{release.summary}</p>}
     </div>
-    <dl className="space-y-4 rounded-lg border border-white/10 p-5 text-sm">
+    <dl className="space-y-4 rounded-lg border border-white/10 p-4 text-sm">
       <div><dt className="text-zinc-300">Status</dt><dd>{releaseStatus.get(release.status) ?? "Unknown"}</dd></div>
       <div><dt className="text-zinc-300">Release ID</dt><dd className="break-all font-mono">{release.id}</dd></div>
       <div><dt className="text-zinc-300">Commit</dt><dd className="break-all font-mono">{release.commitSha ?? "Awaiting a recorded commit"}</dd></div>

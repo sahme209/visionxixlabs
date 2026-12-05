@@ -29,7 +29,7 @@ function MakeItReal({ steps }: { steps: FirstDeployStep[] | null }) {
     <div>
       <div className="flex items-center gap-3">
         <span aria-hidden="true" className="relative h-9 w-9 shrink-0 rounded-full" style={{ background: `conic-gradient(rgb(228 228 231) ${pct}%, rgb(255 255 255 / 0.08) 0)` }}>
-          <span className="absolute inset-[3px] flex items-center justify-center rounded-full bg-zinc-950 text-[10px] tabular-nums text-zinc-300">{done}/{total}</span>
+          <span className="absolute inset-[3px] flex items-center justify-center rounded-full bg-zinc-950 text-[12px] tabular-nums text-zinc-300">{done}/{total}</span>
         </span>
         <div>
           <h4 className="text-sm font-medium text-zinc-100">Now do it for real</h4>
@@ -40,7 +40,7 @@ function MakeItReal({ steps }: { steps: FirstDeployStep[] | null }) {
         <ol className="mt-3 grid gap-2 sm:grid-cols-2">
           {steps.map((s, i) => (
             <li key={s.id} className="flex gap-2.5 rounded-xl bg-white/[0.03] p-3">
-              <span aria-hidden="true" className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] ${s.done ? "bg-zinc-200 text-zinc-900" : "border border-white/20 text-zinc-400"}`}>{s.done ? "✓" : i + 1}</span>
+              <span aria-hidden="true" className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[12px] ${s.done ? "bg-zinc-200 text-zinc-900" : "border border-white/20 text-zinc-400"}`}>{s.done ? "✓" : i + 1}</span>
               <div className="min-w-0">
                 <p className={`text-[13px] ${s.done ? "text-zinc-400 line-through" : "text-zinc-100"}`}>{s.title}<span className="sr-only">{s.done ? " (done)" : " (to do)"}</span></p>
                 {!s.done && <Link href={s.href} className="mt-1 inline-flex text-xs text-zinc-300 underline underline-offset-4">{s.action}</Link>}

@@ -78,7 +78,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "0fba57c5231a7e5ea874e663191cd27e57e4f2a5efd8b63f81ddab407e2064ef",
+      "sourceSha256": "5a20e5cd6f2b971d547a5b035d1b1821ace8eeac506b9d08c4106a89614ade7b",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -650,7 +650,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "8bce711a73ae455724296a35d1dc2756b46ea4f98deb0fc0ec417f26e9c45489",
+      "sourceSha256": "d198ff1259c941b848d97d867c39ed58ffff49ebff29ff28c870253573997a4e",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",

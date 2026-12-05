@@ -1,0 +1,29 @@
+# Design tokens for the desktop app and cockpit
+
+Owner request, 5 December 2026: study what makes Grok, Claude, Cursor, Linear, Vercel and Raycast
+look premium, and apply the principles to V19 without copying their branding. The study and the
+measurements are in the project doc "V19 design principles: what premium apps do, measured".
+The short finding: they use very few values and use them everywhere.
+
+## The values
+
+| Token | Values | Where |
+|---|---|---|
+| Spacing | 4, 8, 12, 16, 24, 32, 48 px | 6 px only inside a control. Page gutter 32, card padding 16, row padding 12. |
+| Text size | 12 (meta), 13 (body, controls), 15 (section title), 18 (desktop page title), 24 (cockpit page title) | 11 px only for uppercase eyebrows, keyboard hints and count badges. Nothing smaller. |
+| Weight | 400 body, 500 labels and buttons, 600 titles | |
+| Corner radius | 6 px controls and chips, 12 px cards, menus and windows, full for pills and avatars | 4 px and below only for tiny marks (bars, keyboard hints). |
+| Control height | 32 default, 28 compact (`.btn-sm`), 40 hero | |
+| Motion | .12s hover and press, .18s menus and panels, .24s windows and layout | Easing `cubic-bezier(.2, 0, 0, 1)`. Entrance animations may run longer. |
+| Outline | One border per region | A bordered group inside a bordered card is a quiet fill, not a second outline. |
+| Primary action | One white button per view | Everything else is secondary or text. Destructive is red text. |
+| Warnings | Ink text with a small amber dot | Never amber text or a tinted banner. |
+
+## Where they live
+
+- Desktop: `desktop/src/styles/craft.css` (`--craft-*`, and the Tailwind radius variables
+  `--radius-sm` to `--radius-3xl` mapped to 6 and 12 px).
+- Guard: `lib/cockpit/__tests__/designTokens.test.ts` fails when desktop or cockpit code adds a text size
+  under 12 px, a radius other than 6 or 12 px, or a transition time other than .12s, .18s or .24s.
+- The Agent tab files are owned by the agent thread and are outside the guard until they adopt the tokens.
+- Cockpit: `components/cockpit/cockpit.css` sets the same radius variables on `.cockpit-shell`; the guard covers `components/cockpit`, `components/auth` and `app/control` too.

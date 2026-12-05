@@ -41,11 +41,11 @@ export function AccountBillingPanel({
   }
 
   return (
-    <aside className="rounded-2xl border border-white/8 bg-white/2.5 p-5">
-      <p className="text-[10px] uppercase tracking-[0.18em] text-zinc-400">Workspace plan</p>
+    <aside className="rounded-2xl border border-white/8 bg-white/2.5 p-4">
+      <p className="text-[11px] uppercase tracking-[0.18em] text-zinc-400">Workspace plan</p>
       <div className="mt-3 flex items-center justify-between gap-3">
         <h2 className="text-xl font-medium tracking-[-0.03em] text-zinc-100">{planLabel}</h2>
-        {status !== "no_plan" && <span className="rounded-full border border-white/8 bg-white/3 px-2.5 py-1 text-[9px] uppercase tracking-[0.12em] text-zinc-400">{status.replaceAll("_", " ")}</span>}
+        {status !== "no_plan" && <span className="rounded-full border border-white/8 bg-white/3 px-2.5 py-1 text-[11px] uppercase tracking-[0.12em] text-zinc-400">{status.replaceAll("_", " ")}</span>}
       </div>
       <p className="mt-3 text-sm leading-6 text-zinc-500">
         {billingEnabled && hasStripeCustomer ? "Manage invoices and payment methods in the secure billing portal." : billingEnabled ? "There is nothing to manage yet. Payment details appear here after your first purchase." : "Free to explore with approvals, audit history and recovery included. Prepaid AI credits are not on sale yet, so no charge can be started here."}

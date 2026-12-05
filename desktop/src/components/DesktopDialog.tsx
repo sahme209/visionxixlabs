@@ -71,7 +71,7 @@ export function DesktopDialog({ label, onClose, busy = false, side = false, over
       aria-modal="true"
       aria-label={label}
       tabIndex={-1}
-      className={`w-full max-w-md border border-white/10 p-5 shadow-2xl ${side ? "overflow-y-auto bg-axiom-bg-elev" : "rounded-xl bg-[#181a1d]"}`}
+      className={`w-full max-w-md border border-white/10 p-4 shadow-2xl ${side ? "overflow-y-auto bg-axiom-bg-elev" : "rounded-xl bg-[#181a1d]"}`}
       onKeyDown={event => {
         if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
         if (event.key === "Escape") {

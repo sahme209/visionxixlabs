@@ -41,7 +41,7 @@ export function PlatformPreparationPanel({sourceClient,client,canPrepare,onSaved
   finally{running.current=false;if(owns())setBusy(false)}
  }
  const current=revision===owner.revision&&owns(),locked=Boolean(reference)||!canPrepare||!current;
- return <section aria-label="Prepare platform proposal" className="rounded-xl border border-white/10 p-5 space-y-4">
+ return <section aria-label="Prepare platform proposal" className="rounded-xl border border-white/10 p-4 space-y-4">
   <header><h2 className="text-lg font-medium">Prepare an exact growth change</h2><p className="text-sm text-zinc-400">Select existing source records. The server derives the content and account revision; no action is approved here.</p></header>
   {!current&&<p role="alert">Account context changed. Retain the original reference; reopen the workflow in the current session.</p>}
   {sourceClient&&<PlatformSourcePicker client={sourceClient} disabled={locked} onSelect={(kind,id)=>{if(owns()&&!ref.current&&!held.current&&canPrepare){if(kind==='drafts')setDraftId(id);else if(kind==='accounts')setConnectionId(id)}}}/>}

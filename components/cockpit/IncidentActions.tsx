@@ -140,7 +140,7 @@ export function IncidentActions({ incidentId, reference }: { incidentId: string;
           </select>
         </label>
         <button type="submit" className={button} disabled={busy || !owner}>{busy ? "Saving…" : "Save owner"}</button>
-        {detail.candidatesLimited && <p className="w-full text-[11px] text-zinc-500">Showing the first 100 people who can own incidents.</p>}
+        {detail.candidatesLimited && <p className="w-full text-[12px] text-zinc-500">Showing the first 100 people who can own incidents.</p>}
       </form>}
       {!detail.canChangeStatus && <p className="text-xs text-zinc-500">Owners, admins and operators can change status and assign owners.</p>}
 
@@ -152,7 +152,7 @@ export function IncidentActions({ incidentId, reference }: { incidentId: string;
           <p className="mt-1 text-zinc-500">{n.authoredByYou ? "You" : "Workspace member"} · <time dateTime={n.recordedAt}>{new Date(n.recordedAt).toLocaleString()}</time>
             {n.evidence && <> · Release evidence <code>{n.evidence.commit.slice(0, 12)}</code></>}</p>
         </li>)}</ul>
-        {detail.notesLimited && <p className="text-[11px] text-zinc-500">Showing the latest 20 updates.</p>}
+        {detail.notesLimited && <p className="text-[12px] text-zinc-500">Showing the latest 20 updates.</p>}
         {detail.canAddUpdate && <form className="space-y-2" onSubmit={(event) => {
           event.preventDefault();
           const body = note.trim();
