@@ -190,3 +190,9 @@
 @media (prefers-reduced-motion: reduce) { .cockpit-subtabs > button, .cockpit-card-table tbody tr { transition: none; } }
 /* Summary cards that carry a state show it before hover: a dot in the card's colour beside the label. */
 .cockpit-pulse-trio .cockpit-pulse-card dt::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 7px; border-radius: 999px; background: var(--tone); }
+/* Sections behind a tab row: the first one starts flush under the tabs, the rest keep their rule. */
+.cockpit-section-panel { margin-top: 20px; }
+.cockpit-section-panel > section:first-child:not(.cockpit-card, [class*="rounded"]) { border-top: 0; padding-top: 0; }
+.cockpit-section-panel > .cockpit-card + section { margin-top: 4px; border-top: 0; }
+.cockpit-empty[data-tone="amber"] { border-color: color-mix(in srgb, #fbbf24 28%, transparent); color: #fde68a; }
+.cockpit-empty[data-tone="amber"]::before { background: #fbbf24; }

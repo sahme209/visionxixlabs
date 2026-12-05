@@ -91,7 +91,7 @@ export const DESKTOP_TILES: readonly ScreenTile[] = [
   { src: "/docs/desktop/tickets.webp", title: "Tickets", body: "Jira and ServiceNow tickets kept in step with what shipped.", href: "/docs/integration-setup", wide: false, focus: "center 15%" },
 ];
 export function DesktopScreens() {
-  return <ScreenGallery id="desktop-screens-title" eyebrow="The desktop app" title="What you are installing" lead="The V19 desktop app on macOS, Windows and Linux, shown with a sample workspace." tiles={DESKTOP_TILES} />;
+  return <ScreenGallery id="desktop-screens-title" eyebrow="Screen by screen" title="Five screens, each with its guide" lead="Open any screen to read how it works. Shown with a sample workspace." tiles={DESKTOP_TILES} />;
 }
 
 export const CONNECT_TILES: readonly ScreenTile[] = [

@@ -24,6 +24,7 @@ import { cookies } from "next/headers";
 import { ROLE_LABEL, ASSIGNABLE_ROLES, type InviteRole } from "@/lib/workforce/domains/inviteLinks";
 import { BROWSER_NAVIGATION_FIELDS, matchesBrowserNavigationMembership, parseBrowserNavigationArrival, parseBrowserNavigationIntent } from "@/lib/desktop/browserNavigationIntent";
 import { TeamInviteButton } from "@/components/workforce/TeamInviteButton";
+import { SectionTabs } from "@/components/cockpit/SectionTabs";
 import { CustomRolesPanel } from "@/components/cockpit/CustomRolesPanel";
 import { RoleTemplatesPanel } from "@/components/cockpit/RoleTemplatesPanel";
 import { findRoleTemplate, templateForRole } from "@/lib/members/roleTemplates";
@@ -168,7 +169,7 @@ export default async function TeamPage({
 
   return (
     <div className="w-full min-w-0">
-      <header className="mb-7"><h1>Members</h1><p className="mt-3 text-sm leading-6 text-zinc-400">Invite teammates and manage roles in your workspace.</p></header>
+      <header><h1>Members</h1><p className="mt-1 text-sm leading-6 text-zinc-400">Invite teammates and manage roles in your workspace.</p></header>
 
       {accessRequests.length > 0 && (
         <section aria-label="Access requests" className="mb-6 rounded-md border border-sky-400/20 bg-sky-400/4 p-4">
@@ -227,6 +228,7 @@ export default async function TeamPage({
         </section>
       )}
 
+      <SectionTabs label="Members sections" keepMounted items={[{ id: "people", label: "People", count: canManage ? invites.length : 0, content: <>
       {canManage && (() => {
         const prompt = { ...secondAdminPrompt(members), pendingAdminInvites: pendingAdminInvites(invites) };
         return prompt.show ? (
@@ -358,15 +360,6 @@ export default async function TeamPage({
         </ul>
       </section>
 
-      {!membersUnavailable && (
-        <section aria-labelledby="custom-roles-heading" className="mb-6 rounded-xl border border-white/8 bg-white/1.5 p-5">
-          <h2 id="custom-roles-heading" className="text-sm font-medium text-zinc-100">Custom roles</h2>
-          <div className="mt-3"><CustomRolesPanel members={members.filter((m) => m.acceptedAt).map((m) => ({ userId: m.userId, email: m.email, role: m.role }))} /></div>
-        </section>
-      )}
-
-      {!membersUnavailable && <RoleTemplatesPanel canInvite={canManage} />}
-
       {/* Invite */}
       {canManage && (
         <section className="mb-6 rounded-xl border border-white/8 bg-white/1.5 p-5">
@@ -398,6 +391,16 @@ export default async function TeamPage({
         </section>
       )}
 
+      </> }, { id: "roles", label: "Roles", content: <>
+      {!membersUnavailable && (
+        <section aria-labelledby="custom-roles-heading" className="mb-6 rounded-xl border border-white/8 bg-white/1.5 p-5">
+          <h2 id="custom-roles-heading" className="text-sm font-medium text-zinc-100">Custom roles</h2>
+          <div className="mt-3"><CustomRolesPanel members={members.filter((m) => m.acceptedAt).map((m) => ({ userId: m.userId, email: m.email, role: m.role }))} /></div>
+        </section>
+      )}
+
+      {!membersUnavailable && <RoleTemplatesPanel canInvite={canManage} />}
+
       <details className="mb-6 rounded-xl border border-white/8 bg-white/1.5 p-5">
         <summary className="cursor-pointer text-sm font-medium text-zinc-200 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-400">Role permissions</summary>
         <dl className="mt-4 space-y-4">
@@ -418,6 +421,7 @@ export default async function TeamPage({
           </table>
         </div>
       </details>
+      </> }]} />
     </div>
   );
 }

@@ -99,6 +99,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: "${{ inputs.commit }}", persist-credentials: false }
+      # V19 starts production releases on GitHub only after its own rules pass, and GitHub's production
+      # environment reviewers back that up. V19 Code (Forgejo/Gitea) has no environment reviewers, so a
+      # production run there waits for a person's approval in V19 before anything is built or promoted.
+      - name: Ask V19 for a person's approval (servers without environment reviewers)
+        if: inputs.environment == 'production' && github.server_url != 'https://github.com'
+        env:
+          V19_GATE_COMMIT: ${{ inputs.commit }}
+        run: bash scripts/v19-gate/gate.sh request v19-self-release production "Release commit ${COMMIT:0:12} to production"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: "24" }
       # Builds run here on GitHub's free runner, not on Vercel's paid build machines: Vercel only

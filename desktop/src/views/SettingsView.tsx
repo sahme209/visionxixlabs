@@ -1126,6 +1126,10 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
   const [pendingRemoval, setPendingRemoval] = useState<string | null>(null);
   const [pendingCancel, setPendingCancel] = useState<string | null>(null);
   const [memberNote, setMemberNote] = useState<string | null>(null);
+  // Resend/cancel feedback sits under Pending invitations, next to the buttons that caused it.
+  const [inviteNoteState, setInviteNoteState] = useState<{ scope: typeof scope; text: string } | null>(null);
+  const setInviteNote = (text: string | null) => setInviteNoteState(text === null ? null : { scope, text });
+  const inviteNote = inviteNoteState?.scope === scope ? inviteNoteState.text : null;
   async function removeMember(userId: string) {
     setPendingRemoval(null); setMemberNote(null); setRoleSaved(null);
     if (!canManage || savingUserId || userId === currentUserId || desktopClient.config !== context || desktopClient.getContextRevision() !== revision) return;
@@ -1143,7 +1147,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
     }
   }
   async function cancelInvite(email: string) {
-    setPendingCancel(null); setMemberNote(null);
+    setPendingCancel(null); setInviteNote(null);
     if (!canManage || savingUserId) return;
     setInviteAction("cancel");
     setSaving({ scope, userId: `invite:${email}` });
@@ -1153,7 +1157,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       setSaving(null);
       if (!result.ok) { setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "The invitation could not be cancelled. Try again shortly.") })); return; }
       setResentLink((prev) => prev?.email === email ? null : prev);
-      setMemberNote(`Cancelled the invitation for ${email}. Every link sent to that address stops working.`);
+      setInviteNote(`Cancelled the invitation for ${email}. Every link sent to that address stops working.`);
       load();
     } catch { if (activeScope.current === scope) setSaving(null); }
   }
@@ -1162,7 +1166,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
   const [inviteAction, setInviteAction] = useState<"resend" | "cancel">("resend");
   const busyInvite = savingUserId?.startsWith("invite:") ? savingUserId.slice("invite:".length) : null;
   async function resendInvite(email: string) {
-    setPendingCancel(null); setMemberNote(null); setResentLink(null);
+    setPendingCancel(null); setInviteNote(null); setResentLink(null);
     if (!canManage || savingUserId) return;
     setInviteAction("resend");
     setSaving({ scope, userId: `invite:${email}` });
@@ -1172,8 +1176,8 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       setSaving(null);
       if (!result.ok) { setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "The invitation could not be resent. Try again shortly.") })); return; }
       const expires = new Date(result.data.expiresAt).toLocaleDateString();
-      if (result.data.emailed) setMemberNote(`Sent ${email} a fresh invitation link. It expires ${expires}. Earlier links keep working until they expire; cancel to stop all of them.`);
-      else if (result.data.inviteUrl) { setResentLink({ scope, email, url: result.data.inviteUrl }); setMemberNote(`Made a fresh link for ${email}, but email isn't set up for this workspace. Copy the link and send it to them. It expires ${expires}.`); }
+      if (result.data.emailed) setInviteNote(`Sent ${email} a fresh invitation link. It expires ${expires}. Earlier links keep working until they expire; cancel to stop all of them.`);
+      else if (result.data.inviteUrl) { setResentLink({ scope, email, url: result.data.inviteUrl }); setInviteNote(`Made a fresh link for ${email}, but email isn't set up for this workspace. Copy the link and send it to them. It expires ${expires}.`); }
       load();
     } catch { if (activeScope.current === scope) setSaving(null); }
   }
@@ -1281,7 +1285,8 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
           : pendingCancel === invite.email
           ? <div role="group" aria-label={`Confirm cancelling the invitation for ${invite.email}`} className="flex items-center gap-2"><span className="text-[11px] text-zinc-400">Every link to this address stops working.</span><button type="button" disabled={Boolean(savingUserId)} onClick={() => void cancelInvite(invite.email)} className="rounded-md border border-rose-500/40 px-2.5 py-1 text-[11px] text-rose-200">Cancel invitation</button><button type="button" onClick={() => setPendingCancel(null)} className="px-2.5 py-1 text-[11px] text-zinc-400">Keep</button></div>
           : <div className="flex items-center gap-2"><button data-help-id="settings.workspace.invite-resend" type="button" aria-label={`Resend invitation to ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => void resendInvite(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 disabled:opacity-50">Resend</button><button data-help-id="settings.workspace.invite-cancel" type="button" aria-label={`Cancel invitation for ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => setPendingCancel(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 disabled:opacity-50">Cancel</button></div>} />; })}
-      {resentLink && <ActionRow title={`Fresh link for ${resentLink.email}`} detail={resentLink.url} action={<button type="button" onClick={() => void navigator.clipboard.writeText(resentLink.url).then(() => setMemberNote(`Copied the link for ${resentLink.email}.`), () => undefined)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300">Copy link</button>} />}
+      {resentLink && <ActionRow title={`Fresh link for ${resentLink.email}`} detail={resentLink.url} action={<button type="button" onClick={() => void navigator.clipboard.writeText(resentLink.url).then(() => setInviteNote(`Copied the link for ${resentLink.email}.`), () => undefined)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300">Copy link</button>} />}
+      {inviteNote && <p role="status" className="px-4 py-2 text-[12px] text-zinc-300">{inviteNote}</p>}
     </Group>}
     <Group label="Authority model">
       <ActionRow title="Read" detail="Workspace and repository context without changes." action={<span className="text-xs text-zinc-500">All accepted roles</span>} />
