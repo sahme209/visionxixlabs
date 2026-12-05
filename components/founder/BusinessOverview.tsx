@@ -8,12 +8,27 @@ import { ARR_GOAL_CENTS, REVENUE_MULTIPLE, formatMonths, growthPlan, valuationEs
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: cents < 10_000 ? 2 : 0 }).format(cents / 100);
 const num = (n: number) => n.toLocaleString("en-US");
 
-function Kpi({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "good" | "bad" | null }) {
+/** A small trend line under a KPI; decorative, the number above carries the meaning. */
+function Spark({ values, tone }: { values: number[]; tone?: "good" | "bad" | null }) {
+  if (values.length < 2 || values.every((v) => v === 0)) return null;
+  const max = Math.max(...values), min = Math.min(...values), w = 120, h = 28;
+  const pts = values.map((v, i) => `${((i / (values.length - 1)) * w).toFixed(1)},${(h - 2 - ((v - min) / (max - min || 1)) * (h - 4)).toFixed(1)}`).join(" ");
+  const stroke = tone === "bad" ? "stroke-rose-300" : "stroke-sky-300";
   return (
-    <div className="rounded-xl border border-white/8 bg-white/[0.02] px-4 py-3">
-      <p className="text-xs text-zinc-400">{label}</p>
-      <p className="mt-1 text-2xl font-medium tabular-nums tracking-tight text-zinc-50">{value}</p>
-      {sub && <p className={`mt-0.5 text-xs ${tone === "good" ? "text-emerald-300" : tone === "bad" ? "text-rose-300" : "text-zinc-500"}`}>{sub}</p>}
+    <svg aria-hidden viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="mt-2 h-7 w-full">
+      <polyline points={`0,${h} ${pts} ${w},${h}`} className={`${tone === "bad" ? "fill-rose-300/10" : "fill-sky-300/10"} stroke-none`} />
+      <polyline points={pts} fill="none" strokeWidth={1.5} vectorEffect="non-scaling-stroke" className={stroke} />
+    </svg>
+  );
+}
+
+function Kpi({ label, value, sub, tone, spark }: { label: string; value: string; sub?: string; tone?: "good" | "bad" | null; spark?: number[] }) {
+  return (
+    <div className="group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-b from-white/[0.04] to-white/[0.01] px-4 pb-3 pt-3.5 transition hover:border-white/15">
+      <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-500">{label}</p>
+      <p className="mt-1.5 text-[26px] font-semibold leading-none tabular-nums tracking-tight text-zinc-50">{value}</p>
+      {sub && <p className={`mt-1.5 text-xs ${tone === "good" ? "text-emerald-300" : tone === "bad" ? "text-rose-300" : "text-zinc-500"}`}>{sub}</p>}
+      {spark && <Spark values={spark} tone={tone} />}
     </div>
   );
 }
@@ -70,9 +85,9 @@ export function BusinessOverview({ data, autopilot, lead }: { data: Overview; au
       {lead}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi label="Revenue, last 30 days" value={r ? usd(r.last30Cents) : "Unavailable"} sub={r ? (r.changePct === null ? "No revenue in the 30 days before" : `${r.changePct >= 0 ? "+" : ""}${r.changePct}% on the 30 days before`) : undefined} tone={r?.changePct == null ? null : r.changePct >= 0 ? "good" : "bad"} />
+        <Kpi label="Revenue, last 30 days" value={r ? usd(r.last30Cents) : "Unavailable"} sub={r ? (r.changePct === null ? "No revenue in the 30 days before" : `${r.changePct >= 0 ? "+" : ""}${r.changePct}% on the 30 days before`) : undefined} tone={r?.changePct == null ? null : r.changePct >= 0 ? "good" : "bad"} spark={r?.daily.map((d) => d.value)} />
         <Kpi label="Recurring, from active plans" value={r ? `${usd(r.mrrListCents)}/mo` : "Unavailable"} sub={r ? `${r.paidWorkspaces} paying workspace${r.paidWorkspaces === 1 ? "" : "s"}, at list price` : undefined} />
-        <Kpi label="Workspaces" value={c ? num(c.workspaces) : "Unavailable"} sub={c ? `+${c.new30} in 30 days · ${c.funnel.steps[3]?.count ?? 0} active this week` : undefined} />
+        <Kpi label="Workspaces" value={c ? num(c.workspaces) : "Unavailable"} sub={c ? `+${c.new30} in 30 days · ${c.funnel.steps[3]?.count ?? 0} active this week` : undefined} spark={c?.signupsWeekly.map((w) => w.count)} />
         <Kpi label="AI margin, 30 days" value={ai ? (ai.marginPct === null ? "No AI billed" : `${ai.marginPct}%`) : "Unavailable"} sub={ai ? `${usd(ai.billedCents)} billed · ${usd(ai.costCents)} cost · ${num(ai.calls30)} calls` : undefined} tone={ai?.marginPct == null ? null : ai.marginPct >= 0 ? "good" : "bad"} />
       </div>
 

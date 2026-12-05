@@ -8,6 +8,7 @@
 import type { ChannelQuality } from "./channelQuality";
 import type { FunnelReport } from "./funnelStages";
 import type { TrendSeries } from "./trends";
+import type { RevenueMovement } from "./revenueMovement";
 
 export type MoveArea = "activation" | "revenue" | "retention" | "growth" | "product" | "reliability";
 export interface Move {
@@ -32,6 +33,8 @@ export interface MovesInput {
   openIncidents: number;
   trends: readonly TrendSeries[] | null;
   remindersOn: boolean;
+  /** Revenue movement from Money by month; optional for older callers. */
+  movement?: RevenueMovement | null;
 }
 export interface Moves { you: Move[]; v19: Move[] }
 
@@ -103,6 +106,9 @@ export function nextMoves(i: MovesInput): Moves {
   if (page) you.push({ id: "fix-page", who: "you", priority: 2, area: "product", title: `Fix ${page.page}`, detail: `${plural(page.count, "frustrated or negative report")} about this page in 30 days.`, href: "/founder/week", hrefLabel: "This week" });
   const signups = i.trends?.find((t) => t.key === "workspaces");
   if (signups && signups.changePct !== null && signups.changePct <= -20) you.push({ id: "signups-slowing", who: "you", priority: 2, area: "growth", title: `New workspaces down ${Math.abs(signups.changePct)}% in 4 weeks`, detail: `${signups.last4} in the last 4 weeks against ${signups.prev4} before. Post where your best channel lives this week.`, href: "/founder/channels", hrefLabel: "Where customers come from" });
+  const mv = i.movement;
+  if (mv?.concentration && mv.concentration.workspaces >= 2 && mv.concentration.top1 >= 0.4) you.push({ id: "concentration", who: "you", priority: 2, area: "revenue", title: `${Math.round(mv.concentration.top1 * 100)}% of revenue comes from one customer`, detail: "Losing that account would undo most of the year. Keep it close, and put this week's sales effort into the next five customers.", href: "/founder/money", hrefLabel: "Where the money comes from" });
+  if (mv?.yearOverYearKept != null && mv.yearOverYearKept < 0.8) you.push({ id: "retention", who: "you", priority: 1, area: "retention", title: `Customers from a year ago now pay ${Math.round(mv.yearOverYearKept * 100)}% of what they did`, detail: "Revenue from existing customers is shrinking, so new sales only refill the bucket. Find out which accounts paid less and why.", href: "/founder/money", hrefLabel: "Where the change came from" });
   you.push(...channelAdvice(i.channels));
   const order = (a: Move, b: Move) => a.priority - b.priority;
   return { you: you.sort(order).slice(0, 8), v19: v19.sort(order).slice(0, 6) };
