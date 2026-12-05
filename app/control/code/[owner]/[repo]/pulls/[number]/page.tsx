@@ -66,6 +66,8 @@ export default async function CodePullPage({ params, searchParams }: { params: P
   if (!loaded.ok) return <CodeUnavailable title={`${owner}/${repo}#${number}`} message={FORGEJO_ERROR_TEXT[loaded.error] ?? FORGEJO_ERROR_TEXT.forgejo_api_failed} action={{ href: codePullsPath(owner, repo), label: "Back to pull requests" }} />;
   const data = loaded.data;
   const { pull, verdict, risk, meta } = data;
+  const writers = new Set([pull.authorLogin, ...(data.contributors?.logins ?? [])].map((login) => login.toLowerCase()));
+  const signedRecords = Boolean(process.env.AUDIT_SIGNING_KEY && process.env.AUDIT_SIGNING_KEY.trim().length >= 32);
   const repository = `${data.repository.owner}/${data.repository.name}`;
   const requirements = requirementsFor(data);
   const pendingApprovals = data.approvals.filter((approval) => approval.status === "pending");
@@ -105,6 +107,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
           <span className="text-emerald-300">+{risk.totals.additions}</span><span className="text-rose-300">−{risk.totals.deletions}</span>
           <span className="ml-auto flex items-center gap-2">
             <a href={codeChangeRecordPath(owner, repo, pull.number)} download title="Who wrote it, which commits, who reviewed which commit, the merge check, owners, risk, V19 approvals and every V19 action, with a SHA-256 digest" className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><Download aria-hidden className="h-3.5 w-3.5" />Change record</a>
+            {signedRecords && <a href={codeChangeRecordPath(owner, repo, pull.number, "signed")} download title="The change record's JSON with V19's Ed25519 signature, to check offline against the key at /api/trust/change-record-key" className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><ShieldCheck aria-hidden className="h-3.5 w-3.5" />Signed copy</a>}
             <Link href={hostingDeployPath(owner, repo, pull.headRef)} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><Rocket aria-hidden className="h-3.5 w-3.5" />Deploy this branch</Link>
             <a href={pull.htmlUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5">On server<ExternalLink aria-hidden className="h-3 w-3" /></a>
           </span>
@@ -173,7 +176,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
                   return (
                     <li key={`r${review.id}`} className="relative">
                       <span aria-hidden className={`absolute -left-[1.4rem] top-1.5 h-2.5 w-2.5 rounded-full ${approved ? "bg-emerald-400" : changes ? "bg-rose-400" : "bg-zinc-500"}`} />
-                      <p className="text-[12px] text-zinc-400"><span className="font-medium text-zinc-200">{review.login}</span> {approved ? "approved these changes" : changes ? "requested changes" : "reviewed"} {relativeTime(review.submittedAt)}{review.commitId && review.commitId !== pull.headSha ? <> on an older commit <span className="text-amber-200">(doesn&apos;t count for the latest)</span></> : null}{review.stale ? " (dismissed)" : ""}{isBot ? " (V19's account, never counted)" : ""}</p>
+                      <p className="text-[12px] text-zinc-400"><span className="font-medium text-zinc-200">{review.login}</span> {approved ? "approved these changes" : changes ? "requested changes" : "reviewed"} {relativeTime(review.submittedAt)}{review.commitId && review.commitId !== pull.headSha ? <> on an older commit <span className="text-amber-200">(doesn&apos;t count for the latest)</span></> : null}{review.stale ? " (dismissed)" : ""}{isBot ? " (V19's account, never counted)" : ""}{approved && !isBot && writers.has(review.login.toLowerCase()) ? <span className="text-zinc-500"> (wrote or committed part of this change, so it doesn&apos;t count)</span> : null}</p>
                       {review.body.trim() && <div className="mt-2 rounded-xl border border-white/10 px-4 py-3"><CodeMarkdown source={review.body} /></div>}
                     </li>
                   );
@@ -214,7 +217,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
             {pull.state === "open" && (
               <section className={`rounded-xl border p-4 ${ready ? "border-emerald-400/30 bg-emerald-400/[0.04]" : verdict?.state === "failure" ? "border-rose-400/25 bg-rose-400/[0.03]" : "border-white/10 bg-white/4"}`}>
                 <div className="flex items-start gap-3">
-                  {ready ? <ShieldCheck aria-hidden className="mt-0.5 h-5 w-5 text-emerald-300" /> : <ShieldAlert aria-hidden className={`mt-0.5 h-5 w-5 ${verdict?.state === "failure" ? "text-rose-300" : "text-amber-200"}`} />}
+                  {ready ? <ShieldCheck aria-hidden className="mt-0.5 h-5 w-5 text-emerald-300" /> : <ShieldAlert aria-hidden className={`mt-0.5 h-5 w-5 ${verdict?.state === "failure" ? "text-rose-300" : "text-zinc-300"}`} />}
                   <div className="min-w-0 flex-1">
                     <h2 className="text-[14px] font-medium text-zinc-100">{ready ? "Ready to merge" : pull.mergeable === false ? "This branch has conflicts" : verdict?.state === "failure" ? "Merging is blocked" : "Waiting on the merge check"}</h2>
                     <p className="mt-0.5 text-[12px] text-zinc-400">{data.environments.length > 0 ? `${pull.baseRef} feeds ${data.environments.join(", ")}. V19's rules for those environments decide.` : `No V19 deploy rule covers ${pull.baseRef}; only the server's own branch protection applies.`}</p>

@@ -12,10 +12,14 @@ export function requirementsFor(data: { rules: readonly MergeCheckRule[]; verdic
   const applying = data.rules.filter((rule) => data.environments.includes(rule.environmentName));
   const has = (reason: MergeCheckReason) => verdict.reasons.includes(reason);
   const items: Requirement[] = [];
-  items.push(has("changes_requested")
+  items.push(has("contributors_unverifiable")
+    ? { label: "Review", state: "failed", detail: REASON_TEXT.contributors_unverifiable }
+    : has("changes_requested")
     ? { label: "Review", state: "failed", detail: REASON_TEXT.changes_requested }
+    : has("approval_from_contributor")
+      ? { label: "Review", state: "waiting", detail: `${(verdict.ignoredApprovals ?? []).join(", ") || "The approver"} wrote or committed part of this change, so that approval doesn't count. Needs someone else, on the server or in V19` }
     : has("approval_missing")
-      ? { label: "Review", state: "waiting", detail: "Needs an approval on the latest commit from someone other than the author, on the server or in V19" }
+      ? { label: "Review", state: "waiting", detail: "Needs an approval on the latest commit from someone who didn't write or commit any of it, on the server or in V19" }
       : { label: "Review", state: "ok", detail: verdict.approvedIn === "v19" ? "Approved in V19 for every environment" : "Approved on the latest commit" });
   if (applying.some((rule) => rule.requireCodeOwners)) {
     items.push(has("code_owners_unverifiable") ? { label: "Code owners", state: "failed", detail: REASON_TEXT.code_owners_unverifiable }

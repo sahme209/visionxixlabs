@@ -7,7 +7,7 @@ import { approvalsOf, approverGroupFor, requiredApprovalsFor } from "@/lib/relea
 import { readGroupMembers, readMembership } from "@/lib/releaseops/approverGroupStore";
 import { approvalsStillValid, eligibleApprovers } from "@/lib/releaseops/approverGroups";
 import { loadForgejoCredential } from "./forgejoConnection";
-import { createForgejoMergeCheckClient, type ForgejoOpenPullRequest } from "./forgejoMergeCheckClient";
+import { createForgejoMergeCheckClient, type ForgejoOpenPullRequest, type PullForApproval } from "./forgejoMergeCheckClient";
 
 /**
  * Approving a V19 Code pull request from inside V19.
@@ -114,13 +114,14 @@ export async function requestForgejoMergeApproval(input: {
  * environment's current rule: enough approvals (at least one), from people
  * who may approve now (the current approver group, or owners and admins),
  * still in the workspace. An approval whose approver has the pull request
- * author's email doesn't count: nobody approves their own change.
+ * author's email, or the email on any of its commits, doesn't count: nobody
+ * approves a change they wrote or committed part of.
  */
 export async function v19ApprovedEnvironmentsFor(
   organizationId: string,
   owner: string,
   name: string,
-  pull: Pick<ForgejoOpenPullRequest, "headSha" | "authorEmail">,
+  pull: Pick<PullForApproval, "headSha" | "authorEmail" | "contributorEmails">,
   now: Date = new Date(),
 ): Promise<string[]> {
   const rows = await prisma.deployApprovalRequest.findMany({
@@ -130,7 +131,7 @@ export async function v19ApprovedEnvironmentsFor(
     take: 50,
   });
   if (rows.length === 0) return [];
-  const authorEmail = pull.authorEmail.trim().toLowerCase();
+  const writers = new Set([pull.authorEmail, ...(pull.contributorEmails ?? [])].map((email) => email.trim().toLowerCase()).filter(Boolean));
   const membership = await readMembership(organizationId);
   const approvedIds = new Set<string>();
   for (const row of rows) {
@@ -141,7 +142,7 @@ export async function v19ApprovedEnvironmentsFor(
     const approvals = approvalsOf(row.approvals) as Array<{ userId: string; email?: string }>;
     if (approvals.length < required) continue;
     if (approvals.some((approval) => approval.userId === row.requestedBy)) continue;
-    if (authorEmail && approvals.some((approval) => (approval.email ?? "").trim().toLowerCase() === authorEmail)) continue;
+    if (approvals.some((approval) => writers.has((approval.email ?? "").trim().toLowerCase()))) continue;
     const eligible = eligibleApprovers({ groupMembers: await readGroupMembers(organizationId, groupId), ownersAndAdmins: membership.ownersAndAdmins, acceptedMembers: membership.accepted, requestedBy: row.requestedBy });
     if (!approvalsStillValid(approvals.map((approval) => approval.userId), eligible)) continue;
     approvedIds.add(row.environmentId);

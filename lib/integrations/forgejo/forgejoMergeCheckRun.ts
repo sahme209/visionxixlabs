@@ -87,7 +87,7 @@ export async function runForgejoMergeChecksForOrganization(
           outcome: outcome.verdict.state === "success" ? "ok" : "blocked",
           summary: `V19 merge check on ${name}#${outcome.number}: ${outcome.verdict.state} (${outcome.verdict.description})`,
           actorUserId: opts.actorUserId ?? null,
-          detailJson: { number: outcome.number, headSha: outcome.headSha, state: outcome.verdict.state, reasons: outcome.verdict.reasons, environments: outcome.verdict.environments, approvedIn: outcome.verdict.approvedIn ?? null, filesWaitingForOwners: outcome.verdict.filesWaitingForOwners ?? [] },
+          detailJson: { number: outcome.number, headSha: outcome.headSha, state: outcome.verdict.state, reasons: outcome.verdict.reasons, environments: outcome.verdict.environments, approvedIn: outcome.verdict.approvedIn ?? null, filesWaitingForOwners: outcome.verdict.filesWaitingForOwners ?? [], ignoredApprovals: outcome.verdict.ignoredApprovals ?? [] },
         });
       }
     } catch (error) {

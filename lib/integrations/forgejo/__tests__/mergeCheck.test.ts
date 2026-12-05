@@ -155,3 +155,36 @@ describe("decideMergeCheck: code owners and approvals given in V19", () => {
     expect(verdict).toMatchObject({ state: "pending", reasons: ["code_owner_approval_missing"], approvedIn: "v19" });
   });
 });
+
+describe("separation of duties", () => {
+  it("ignores approvals from commit authors and committers, case-insensitively", () => {
+    const verdict = decideMergeCheck(input({ contributors: { complete: true, logins: ["dana", "LEE"] } }));
+    expect(verdict).toMatchObject({ state: "pending", reasons: ["approval_from_contributor"], ignoredApprovals: ["lee"] });
+    expect(verdict.description).toContain("wrote or committed");
+  });
+
+  it("counts an approval from someone outside the change", () => {
+    const verdict = decideMergeCheck(input({ contributors: { complete: true, logins: ["dana"] } }));
+    expect(verdict).toMatchObject({ state: "success", approvedIn: "server" });
+    expect(verdict.ignoredApprovals).toBeUndefined();
+  });
+
+  it("fails closed when the list of commits is incomplete", () => {
+    const verdict = decideMergeCheck(input({ contributors: { complete: false, logins: ["dana"] } }));
+    expect(verdict).toMatchObject({ state: "failure", reasons: ["contributors_unverifiable"] });
+  });
+
+  it("doesn't let a contributor stand in as a code owner", () => {
+    const verdict = decideMergeCheck(input({
+      rules: [{ ...prodRule, requireCodeOwners: true }],
+      contributors: { complete: true, logins: ["lee"] },
+      reviews: [{ reviewerLogin: "lee", state: "APPROVED", commitId: HEAD, dismissed: false }, { reviewerLogin: "sam", state: "APPROVED", commitId: HEAD, dismissed: false }],
+      codeOwners: { fileFound: true, complete: true, files: [{ path: "a.ts", owners: ["lee"] }] },
+    }));
+    expect(verdict).toMatchObject({ state: "pending", reasons: ["code_owner_approval_missing"], filesWaitingForOwners: ["a.ts"], ignoredApprovals: ["lee"] });
+  });
+
+  it("keeps the old behaviour when no commit list is given", () => {
+    expect(decideMergeCheck(input()).state).toBe("success");
+  });
+});

@@ -18,6 +18,14 @@ describe("requirementsFor", () => {
     expect(items[0].detail).toBe("Approved in V19 for every environment");
   });
 
+  it("explains an approval that didn't count, and an unreadable commit list", () => {
+    const ignored = requirementsFor({ rules: [rule], environments: ["Production"], verdict: verdict(["approval_from_contributor"], { ignoredApprovals: ["lee"] }) });
+    expect(ignored[0]).toMatchObject({ label: "Review", state: "waiting" });
+    expect(ignored[0].detail).toMatch(/^lee wrote or committed part of this change/);
+    const unreadable = requirementsFor({ rules: [rule], environments: ["Production"], verdict: verdict(["contributors_unverifiable"]) });
+    expect(unreadable[0]).toMatchObject({ label: "Review", state: "failed" });
+  });
+
   it("is empty when no rule applies or the pull request is closed", () => {
     expect(requirementsFor({ rules: [rule], environments: [], verdict: verdict([]) })).toEqual([]);
     expect(requirementsFor({ rules: [rule], environments: ["Production"], verdict: null })).toEqual([]);

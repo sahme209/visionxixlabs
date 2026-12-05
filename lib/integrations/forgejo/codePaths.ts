@@ -79,7 +79,7 @@ export function codeInsightsPath(owner: string, name: string): string {
   return `${codeRepoPath(owner, name)}/insights`;
 }
 
-export function codeChangeRecordPath(owner: string, name: string, number: number, format: "md" | "json" = "md"): string {
+export function codeChangeRecordPath(owner: string, name: string, number: number, format: "md" | "json" | "signed" = "md"): string {
   return `/api/dashboard/forgejo-code/evidence?${new URLSearchParams({ repository: `${owner}/${name}`, number: String(number), format }).toString()}`;
 }
 
