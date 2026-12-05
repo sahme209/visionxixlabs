@@ -9,6 +9,8 @@ import { SkeletonRows } from "./SkeletonRows";
 import { desktopClient, type AccessReviewCampaignView, type AccessReviewItemView, type PrivilegedAccessData } from "../lib/desktopClient";
 import { BREAK_GLASS_MAX_MINUTES, ELEVATABLE_ROLES, MIN_MINUTES, privilegedAccessErrorText } from "../../../lib/iam/privilegedAccess";
 import { BUILT_IN_ROLES, accessReviewErrorText } from "../../../lib/iam/accessReviewShared";
+import { lastRunText, reviewScheduleSummary, type ReviewScheduleView } from "../../../lib/iam/accessReviewSchedule";
+import { openCockpitPage } from "../lib/cockpitLinks";
 
 const ROLE_LABEL: Record<string, string> = { admin: "Admin", operator: "Operator", security_reviewer: "Security reviewer", finance_viewer: "Finance viewer" };
 const field = "mt-1 block w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-xs text-zinc-100";
@@ -126,6 +128,7 @@ export function PrivilegedAccessPanel() {
 
 function AccessReviewsDesktop() {
   const [campaigns, setCampaigns] = useState<AccessReviewCampaignView[] | null>(null);
+  const [schedule, setSchedule] = useState<ReviewScheduleView | null>(null);
   const [detail, setDetail] = useState<{ campaign: AccessReviewCampaignView; items: AccessReviewItemView[] } | null>(null);
   const [name, setName] = useState("Quarterly access review");
   const [edits, setEdits] = useState<Record<string, { newRole: string; note: string }>>({});
@@ -134,7 +137,7 @@ function AccessReviewsDesktop() {
 
   const load = useCallback(async () => {
     const r = await desktopClient.listAccessReviews();
-    if (r.ok) setCampaigns(r.data.campaigns);
+    if (r.ok) { setCampaigns(r.data.campaigns); setSchedule(r.data.schedule ?? null); }
     else setNote({ tone: "error", text: accessReviewErrorText(r.error) });
   }, []);
   const open = useCallback(async (id: string) => { const r = await desktopClient.getAccessReview(id); if (r.ok) setDetail(r.data); }, []);
@@ -164,6 +167,7 @@ function AccessReviewsDesktop() {
     <div className="space-y-3">
       <h3 className="text-sm font-medium text-zinc-100">Access reviews</h3>
       <p className="text-xs text-zinc-400">Certify who still needs access. Decide keep, remove or change for each person, then complete to apply and get a report signed with V19&apos;s published key.</p>
+      <p className="text-xs text-zinc-400">{reviewScheduleSummary(schedule)}{lastRunText(schedule) ? ` ${lastRunText(schedule)}` : ""} <button type="button" className="underline" onClick={() => void openCockpitPage("/control/access#access-reviews")}>{schedule?.enabled ? "Change the schedule in the cockpit" : "Set up recurring reviews in the cockpit"}</button></p>
       {!campaigns.some((c) => c.status === "open") && (
         <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void act({ action: "create", name }, "Review started."); }}>
           <label className="min-w-[12rem] flex-1 text-xs text-zinc-400">Name<input className={field} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></label>
@@ -172,7 +176,7 @@ function AccessReviewsDesktop() {
       )}
       <ul className="space-y-2">{campaigns.map((c) => (
         <li key={c.id} className="flex flex-wrap items-center gap-2 rounded-md border border-white/10 p-3 text-xs">
-          <span className="min-w-0 flex-1 text-zinc-100">{c.name} <span className="text-zinc-400">· {c.status} · {c.progress.decided}/{c.progress.total} decided{c.signed ? " · signed" : ""}</span></span>
+          <span className="min-w-0 flex-1 text-zinc-100">{c.name} <span className="text-zinc-400">· {c.status}{c.scheduled ? " · scheduled" : ""}{c.overdue ? " · overdue" : ""} · {c.progress.decided}/{c.progress.total} decided{c.signed ? " · signed" : ""}</span></span>
           <button type="button" className="btn-secondary" onClick={() => void open(c.id)}>{c.status === "open" ? "Review" : "View"}</button>
           {c.status === "completed" && <button type="button" className="btn-secondary" onClick={() => void saveReport(c.id)}>Save signed report</button>}
         </li>))}</ul>

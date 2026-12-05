@@ -47,6 +47,8 @@ export const WEBHOOK_EVENT_CATALOG: readonly WebhookEventEntry[] = [
   { kind: "access.elevation_requested", group: "Workspace", description: "A member asked for time-limited higher access." },
   { kind: "access.elevation_activated", group: "Workspace", description: "Time-limited higher access was approved and started." },
   { kind: "access.break_glass", group: "Workspace", description: "Someone used break-glass access; it needs review." },
+  { kind: "access.review_started", group: "Workspace", description: "An access review was opened, by hand or by the recurring schedule." },
+  { kind: "access.review_overdue", group: "Workspace", description: "An access review passed its due date with decisions still open (sent once)." },
   { kind: "access.review_completed", group: "Workspace", description: "An access review was completed and signed." },
   { kind: "audit.retention_purged", group: "Workspace", description: "Audit history older than the retention period was removed; the seals still verify." },
   { kind: "audit.legal_hold_placed", group: "Workspace", description: "A legal hold now keeps a range of audit history from removal." },

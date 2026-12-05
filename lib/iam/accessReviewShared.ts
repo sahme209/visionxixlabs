@@ -2,6 +2,8 @@
  * The parts of access review campaigns that the cockpit and desktop screens need in the browser: the role
  * list and the plain-language error text. No Node APIs here.
  */
+import { reviewScheduleErrorText } from "./accessReviewSchedule";
+
 export const BUILT_IN_ROLES = ["owner", "admin", "operator", "security_reviewer", "finance_viewer", "read_only"] as const;
 export type BuiltInRole = (typeof BUILT_IN_ROLES)[number];
 
@@ -28,6 +30,7 @@ export function accessReviewErrorText(error: string | undefined): string {
     case "decisions_pending": return "Decide on everyone before completing the review.";
     case "would_remove_last_owner": return "This would leave the workspace without an owner. Keep at least one owner.";
     case "workspace_admin_required": return "Only workspace owners and admins can do that.";
+    case "invalid_cadence": case "invalid_due_days": case "due_after_next_review": return reviewScheduleErrorText(error);
     default: return "Access reviews are unavailable right now. Try again shortly.";
   }
 }

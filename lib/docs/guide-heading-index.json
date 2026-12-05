@@ -326,7 +326,7 @@
     {
       "href": "/docs/permissions-model",
       "source": "app/docs/permissions-model/page.tsx",
-      "sourceSha256": "ca82c011269585319ddc9dd59e4d37f89569963cf82d88e64c771ab221325ab2",
+      "sourceSha256": "f5ed7d4750ece9f0e600e54fb72da9039e4dd513f602f6f550a199bf5240ca36",
       "fields": [
         "Each capability has its own authority boundary.",
         "Signing in, reading a repository, proposing a write, approving it, and deploying are separate permissions. V19 does not treat one successful connection as authority for everything else.",

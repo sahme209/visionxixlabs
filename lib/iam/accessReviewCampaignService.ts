@@ -12,18 +12,19 @@ import {
   buildCertificationReport, campaignProgress, certificationDigest, checkCampaignInput, checkCompletion, checkItemDecision,
   type CampaignProgress, type CertificationReport, type ReportItem,
 } from "./accessReviewCampaign";
+import { SCHEDULER_ACTOR } from "./accessReviewSchedule";
 
 type Db = any; // the generated Prisma client (or a test double with the same calls)
 export type Signer = (input: { organizationId: string; campaignId: string; digest: string; now: Date }) => Promise<{ jws: string; keyId: string } | null>;
 type Snapshot = (organizationId: string, now: Date, unusedDays: number) => Promise<AccessReviewExport & { truncated: boolean }>;
-type Dispatch = (input: { organizationId: string; eventKind: "access.review_completed"; data: Record<string, unknown> }) => Promise<unknown>;
+type Dispatch = (input: { organizationId: string; eventKind: "access.review_completed" | "access.review_started"; data: Record<string, unknown> }) => Promise<unknown>;
 
 export type ServiceResult<T> = { ok: true; value: T } | { ok: false; error: string; status: number };
 const fail = (error: string, status: number) => ({ ok: false as const, error, status });
 
 export interface CampaignSummary {
   id: string; name: string; status: string; dueAt: string | null; overdue: boolean; unusedDays: number; createdAt: string; createdByUserId: string;
-  completedAt: string | null; completedByUserId: string | null; digest: string | null; signed: boolean; progress: CampaignProgress;
+  completedAt: string | null; completedByUserId: string | null; digest: string | null; signed: boolean; scheduled: boolean; progress: CampaignProgress;
 }
 export interface CampaignItemView {
   id: string; userId: string; userLabel: string; role: string; customRoleId: string | null; grantedAt: string | null; lastActivityAt: string | null;
@@ -46,7 +47,7 @@ export function createAccessReviewCampaignService(db: Db, deps: { snapshot: Snap
     return {
       id: c.id, name: c.name, status: c.status, dueAt: iso(c.dueAt), overdue: c.status === "open" && !!c.dueAt && c.dueAt.getTime() < now.getTime(), unusedDays: c.unusedDays,
       createdAt: c.createdAt.toISOString(), createdByUserId: c.createdByUserId, completedAt: iso(c.completedAt), completedByUserId: c.completedByUserId ?? null,
-      digest: c.digest ?? null, signed: !!c.signature, progress: campaignProgress(items),
+      digest: c.digest ?? null, signed: !!c.signature, scheduled: !!c.scheduleId, progress: campaignProgress(items),
     };
   }
 
@@ -61,6 +62,24 @@ export function createAccessReviewCampaignService(db: Db, deps: { snapshot: Snap
   async function requireAdmin(organizationId: string, userId: string): Promise<string | null> {
     const role = await memberRole(organizationId, userId);
     return role === "owner" || role === "admin" ? role : null;
+  }
+
+  async function open(organizationId: string, actorUserId: string, check: { name: string; dueAt: Date | null; unusedDays: number }, now: Date, scheduleId: string | null): Promise<ServiceResult<CampaignSummary>> {
+    if (await db.accessReviewCampaign.findFirst({ where: { organizationId, status: "open" }, select: { id: true } })) return fail("campaign_already_open", 409);
+    const snap = await deps.snapshot(organizationId, now, check.unusedDays);
+    const campaign = await db.$transaction(async (tx: Db) => {
+      const c = await tx.accessReviewCampaign.create({ data: { organizationId, name: check.name, dueAt: check.dueAt, unusedDays: check.unusedDays, createdByUserId: actorUserId, createdAt: now, ...(scheduleId ? { scheduleId } : {}) } });
+      // Everyone with a membership row, including outstanding invitations (revoking one withdraws it).
+      const rows = snap.members.map((m) => ({
+        campaignId: c.id, organizationId, userId: m.userId, userLabel: m.name ? `${m.name} <${m.email}>` : m.email, role: m.role, customRoleId: m.customRoleId,
+        grantedAt: new Date(m.grantedAt), lastActivityAt: m.lastActivityAt ? new Date(m.lastActivityAt) : null, recommendation: m.recommendation, reason: m.reason,
+      }));
+      if (rows.length) await tx.accessReviewItem.createMany({ data: rows, skipDuplicates: true });
+      return c;
+    });
+    await audit(organizationId, "access_review.started", campaign.id, `Started access review "${check.name}" for ${snap.members.length} member${snap.members.length === 1 ? "" : "s"}`, actorUserId, { members: snap.members.length, truncated: snap.truncated, dueAt: iso(check.dueAt), unusedDays: check.unusedDays, totals: snap.totals });
+    if (deps.dispatch) { try { await deps.dispatch({ organizationId, eventKind: "access.review_started", data: { campaignId: campaign.id, name: check.name, dueAt: iso(check.dueAt), members: snap.members.length, scheduled: !!scheduleId } }); } catch { /* best-effort */ } }
+    return { ok: true, value: summarize(campaign, snap.members.map(() => ({ decision: "pending" })), now) };
   }
 
   return {
@@ -84,20 +103,19 @@ export function createAccessReviewCampaignService(db: Db, deps: { snapshot: Snap
       if (!(await requireAdmin(organizationId, actorUserId))) return fail("workspace_admin_required", 403);
       const check = checkCampaignInput(input, now);
       if (!check.ok) return fail(check.error, 400);
-      if (await db.accessReviewCampaign.findFirst({ where: { organizationId, status: "open" }, select: { id: true } })) return fail("campaign_already_open", 409);
-      const snap = await deps.snapshot(organizationId, now, check.unusedDays);
-      const campaign = await db.$transaction(async (tx: Db) => {
-        const c = await tx.accessReviewCampaign.create({ data: { organizationId, name: check.name, dueAt: check.dueAt, unusedDays: check.unusedDays, createdByUserId: actorUserId, createdAt: now } });
-        // Everyone with a membership row, including outstanding invitations (revoking one withdraws it).
-        const rows = snap.members.map((m) => ({
-          campaignId: c.id, organizationId, userId: m.userId, userLabel: m.name ? `${m.name} <${m.email}>` : m.email, role: m.role, customRoleId: m.customRoleId,
-          grantedAt: new Date(m.grantedAt), lastActivityAt: m.lastActivityAt ? new Date(m.lastActivityAt) : null, recommendation: m.recommendation, reason: m.reason,
-        }));
-        if (rows.length) await tx.accessReviewItem.createMany({ data: rows, skipDuplicates: true });
-        return c;
-      });
-      await audit(organizationId, "access_review.started", campaign.id, `Started access review "${check.name}" for ${snap.members.length} member${snap.members.length === 1 ? "" : "s"}`, actorUserId, { members: snap.members.length, truncated: snap.truncated, dueAt: iso(check.dueAt), unusedDays: check.unusedDays, totals: snap.totals });
-      return { ok: true, value: summarize(campaign, snap.members.map(() => ({ decision: "pending" })), now) };
+      return open(organizationId, actorUserId, check, now, null);
+    },
+
+    /**
+     * Opens a review on behalf of a recurring schedule (no person starts it; the audit actor is the
+     * scheduler). Same snapshot, rules and report as a review started by hand. Refuses with
+     * campaign_already_open rather than stacking a second open review.
+     */
+    async openScheduled(organizationId: string, input: { name: string; dueAt: Date; unusedDays: number; scheduleId: string }): Promise<ServiceResult<CampaignSummary>> {
+      const now = clock();
+      const check = checkCampaignInput({ name: input.name, dueAt: input.dueAt.toISOString(), unusedDays: input.unusedDays }, now);
+      if (!check.ok) return fail(check.error, 400);
+      return open(organizationId, SCHEDULER_ACTOR, check, now, input.scheduleId);
     },
 
     async decide(organizationId: string, campaignId: string, itemId: string, actorUserId: string, input: { decision: unknown; newRole?: unknown; note?: unknown }): Promise<ServiceResult<CampaignItemView>> {
