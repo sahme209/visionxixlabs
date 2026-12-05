@@ -188,6 +188,18 @@ change is audited (`deployment.annotated`) with the tags and the note's kind, no
 `annotateDeployment()` / `getDeploymentAnnotations()` / `findDeploymentsByTag()` (Python
 `annotate_deployment`, Go `AnnotateDeployment`, Swift `annotateDeployment`).
 
+## AI usage export (FinOps)
+
+Pull AI usage into your cost tools with a key holding `usage:read`. `view=records` returns 50 calls per
+page (provider, model, input and output tokens, settled cost in cents), newest first; page with `offset`
+in steps of 50 and add `format=csv` for a spreadsheet-safe file. `view=analytics` returns the month's
+totals by day and by model (or `group=provider`). Months go back 12. Responses never include prompts,
+who made a call, provider costs or metadata.
+
+```ts
+const { data } = await client.getUsage({ view: "analytics", month: "2026-12" });
+```
+
 ## Deployment status badges: `/api/v1/badges`
 
 Show what is deployed where in a README, wiki or status page. An owner or admin key with `badge:manage`
@@ -1040,6 +1052,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `GET /api/v1/audit/retention` | `audit:read` | `getAuditRetention()` (and Python/Go/Swift equivalents) |
 | `GET /api/v1/compliance/evidence-schedules` | `audit:read` | `listEvidenceSchedules()` / `getEvidenceDelivery()` (and Python/Go equivalents; Swift `listEvidenceSchedules`) |
 | `GET/POST /api/v1/runbooks/runs` | `runbook:request` | `listRunbookRuns()` / `requestRunbookRun()` (and Python/Go/Swift equivalents); always waits for a person's approval |
+| `GET /api/v1/usage` | `usage:read` | `getUsage()` / `get_usage()` / `GetUsage(ctx)` / Swift `getUsageRecords()` |
 | `GET/PUT/DELETE /api/v1/badges` | `badge:manage` (writes need an owner or admin key) | `listBadges()` / `setBadge()` / `revokeBadge()` (and Python/Go/Swift equivalents) |
 | `GET /api/badges/{token}.svg` | none (public, token-addressed) | Embed the URL in a README |
 | `GET/PUT/DELETE /api/v1/certificates` | `cert:read` (read), `cert:manage` (write) | `listCertificates()` / `setCertificate()` / `archiveCertificate()` (and Python/Go/Swift equivalents) |
@@ -1132,7 +1145,18 @@ certificate.expiring               certificate.expired         slo.budget_reset
 access.elevation_requested         access.elevation_activated  access.break_glass
 access.review_completed            audit.retention_purged      audit.legal_hold_placed
 audit.legal_hold_released          evidence.pack_delivered     evidence.delivery_failed
+identity.scim_provisioned          identity.scim_deprovisioned identity.scim_reactivated
+status.incident_updated            status.maintenance_updated
 ```
+
+`status.incident_updated` and `status.maintenance_updated` report V19's own public status page
+(visionxixlabs.com/status) to every endpoint subscribed to them. An incident event fires when an
+incident opens, gets an update or resolves, automatic or published by V19: `{ incidentId, notice
+("opened" | "updated" | "resolved"), title, impact, status, components, startedAt, update: { status,
+body, at }, url }`. A maintenance event fires when a window is scheduled, an hour before, at the
+start, at the end or when cancelled: `{ maintenanceId, notice ("scheduled" | "reminder" | "started"
+| "completed" | "cancelled"), title, body, components, scheduledFor, scheduledUntil, url }`. They are
+queued and sent by the regular delivery run with the usual signing and retries.
 
 `certificate.expiring` and `certificate.expired` fire from the daily certificate check, once per
 certificate and level: `{ name, environment, subject, source, host, notAfter, daysLeft }`.
@@ -1222,6 +1246,12 @@ and stored, and written to your bucket when the schedule has one. `evidence.deli
 fires when the pack couldn't be built, or was kept in V19 because the bucket refused it. Payload:
 `{ deliveryId, scheduleId, name, framework, period, from, to, status, digest, signed, objectKey,
 error, downloadPath }`.
+
+`identity.scim_provisioned`, `identity.scim_deprovisioned` and `identity.scim_reactivated` fire after
+your identity provider's SCIM change is saved (never for a change that was rolled back):
+`{ identityId, externalId, userName, active }`. Deprovisioning adds `{ sessionsRevoked,
+membershipSuspended, keysRevoked }`; a user brought back after a delete adds `restoredAfterDelete`.
+Reactivation never restores access by itself; an owner or admin re-admits the person.
 
 `pipeline.stage_decision_recorded` fires once per vote on a paused
 awaiting_approval stage — terminal or partial. Payload includes

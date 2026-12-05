@@ -139,6 +139,7 @@ export default function SsoSetupPage() {
           ]}
         />
         <p>Deactivating someone in your directory signs them out of every desktop session at once and suspends their membership. See <Link href="/docs/members#scim" className="underline underline-offset-2">Members: SCIM</Link> for the full behavior.</p>
+        <p><strong>Check that it keeps working.</strong> Control → Settings → Security shows SCIM provisioning as Connected, Needs attention or Not set up, with when your identity provider last connected, how many people are active or removed, and the last directory changes. It asks for attention when no SCIM key works, when the key expires within 14 days, or when your provider has never connected, because a directory that stops reaching V19 means people who leave keep their access. Okta only connects when something changes, so a quiet week is normal there. To react in your own systems, subscribe a webhook to <code>identity.scim_provisioned</code>, <code>identity.scim_deprovisioned</code> and <code>identity.scim_reactivated</code>; they fire only after the change is saved.</p>
       </DocSection>
 
       <DocSection id="troubleshooting" title="If sign-in is refused" kicker="09">

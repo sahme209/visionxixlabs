@@ -1,0 +1,263 @@
+/**
+ * Pipeline speed advisor (pure). Looks at a repository's workflow files next to the runs V19 just
+ * measured and lists the changes that would make its pipeline faster or cheaper, each with what it
+ * cost in the measured window and the exact YAML to add.
+ *
+ * A finding only appears when the measurement shows a real cost: a workflow without a
+ * `concurrency` setting is only flagged when replaced runs of it actually ran. Nothing is projected.
+ */
+
+import { parse as parseYaml } from "yaml";
+import { measureRun, stat, type SpeedSample } from "./pipelineSpeed";
+import type { ProviderRun } from "./runGraph";
+
+export type AdvisorFindingKind = "add_concurrency" | "cache_dependencies" | "limit_push_trigger" | "slow_runner_start";
+
+export interface AdvisorFinding {
+  kind: AdvisorFindingKind;
+  workflowName: string;
+  /** .github/workflows/… when known; null for runner findings that span workflows. */
+  workflowPath: string | null;
+  title: string;
+  /** What was measured, in one sentence. */
+  measured: string;
+  /** What to change, in one sentence. */
+  fix: string;
+  /** YAML to add or change; null when the fix is not a YAML edit. */
+  snippet: string | null;
+  /** Runner minutes (or minutes waited, for slow_runner_start) in the window; used for ordering. */
+  minutes: number;
+}
+
+export interface WorkflowFileFacts {
+  hasConcurrency: boolean;
+  /** Any dependency cache: actions/cache, setup-* with `cache:`, setup-go (caches by default), ruby bundler-cache. */
+  hasCache: boolean;
+  /** First setup action seen, to pick the right cache line. */
+  setupAction: "node" | "python" | "java" | "dotnet" | "ruby" | null;
+  /** Triggers on push to any branch (no branch filter, or a filter beyond the default branch) and on pull_request. */
+  pushAndPullRequest: boolean;
+}
+
+const INSTALL_STEP = /\b(npm (ci|install|i)|pnpm (i|install)|yarn( install)?$|yarn install|bun install|pip install|poetry install|uv sync|bundle install|composer install|go mod download|dotnet restore|mvn (-B )?(dependency|install)|gradle.*dependencies|install dependencies|install deps)\b/i;
+const MIN_INSTALL_MINUTES = 1;
+const MIN_RUNNER_WAIT_MINUTES = 5;
+const MIN_JOBS = 3;
+
+const ms = (s: string | null | undefined): number | null => {
+  if (!s) return null;
+  const t = Date.parse(s);
+  return Number.isNaN(t) ? null : t;
+};
+const round1 = (n: number) => Math.round(n * 10) / 10;
+const fmt = (n: number) => (n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString("en-US"));
+
+const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
+
+/** Reads the parts of a workflow file the advisor needs; null when it isn't a readable workflow. */
+export function workflowFileFacts(yamlText: string, defaultBranch: string | null): WorkflowFileFacts | null {
+  let doc: unknown;
+  try { doc = parseYaml(yamlText, { maxAliasCount: 50 }); } catch { return null; }
+  const root = obj(doc);
+  if (!root) return null;
+  const jobs = obj(root.jobs);
+  if (!jobs) return null;
+
+  let hasCache = false;
+  let setupAction: WorkflowFileFacts["setupAction"] = null;
+  for (const job of Object.values(jobs)) {
+    const steps = obj(job)?.steps;
+    if (!Array.isArray(steps)) continue;
+    for (const raw of steps) {
+      const step = obj(raw);
+      const uses = typeof step?.uses === "string" ? step.uses.toLowerCase() : "";
+      const withs = obj(step?.with) ?? {};
+      if (!uses) continue;
+      if (uses.startsWith("actions/cache")) hasCache = true;
+      const m = /^actions\/setup-(node|python|java|dotnet|go)@/.exec(uses) ?? (uses.startsWith("ruby/setup-ruby@") ? [uses, "ruby"] : null);
+      if (!m) continue;
+      if (m[1] === "go") { hasCache = true; continue; }
+      setupAction ??= m[1] as WorkflowFileFacts["setupAction"];
+      if (withs.cache !== undefined && withs.cache !== false && withs.cache !== "") hasCache = true;
+      if (withs["bundler-cache"] === true || withs["bundler-cache"] === "true") hasCache = true;
+    }
+  }
+
+  // `on` parses as the key "on" (YAML 1.2), but some files quote it or use `true`.
+  const on = root.on ?? root["true"];
+  const events: Record<string, unknown> = typeof on === "string" ? { [on]: null }
+    : Array.isArray(on) ? Object.fromEntries(on.filter((e): e is string => typeof e === "string").map((e) => [e, null]))
+    : obj(on) ?? {};
+  const hasPr = "pull_request" in events || "pull_request_target" in events;
+  let pushAll = false;
+  if ("push" in events) {
+    const push = obj(events.push);
+    const branches = push?.branches;
+    if (!push || (branches === undefined && push["branches-ignore"] === undefined && push.tags === undefined)) pushAll = true;
+    else if (Array.isArray(branches)) pushAll = branches.some((b) => typeof b === "string" && b !== defaultBranch && !/^(release|v?\d)/i.test(b));
+    else if (push["branches-ignore"] !== undefined) pushAll = true;
+  }
+
+  return { hasConcurrency: root.concurrency !== undefined, hasCache, setupAction, pushAndPullRequest: hasPr && pushAll };
+}
+
+function cacheSnippet(setup: WorkflowFileFacts["setupAction"]): string {
+  switch (setup) {
+    case "node": return "- uses: actions/setup-node@v4\n  with:\n    node-version: 24\n    cache: npm   # or pnpm / yarn";
+    case "python": return "- uses: actions/setup-python@v5\n  with:\n    python-version: '3.12'\n    cache: pip   # or poetry / pipenv";
+    case "java": return "- uses: actions/setup-java@v4\n  with:\n    distribution: temurin\n    java-version: 21\n    cache: maven   # or gradle / sbt";
+    case "dotnet": return "- uses: actions/setup-dotnet@v4\n  with:\n    cache: true";
+    case "ruby": return "- uses: ruby/setup-ruby@v1\n  with:\n    bundler-cache: true";
+    default: return "- uses: actions/cache@v4\n  with:\n    path: <your dependency folder>\n    key: deps-${{ runner.os }}-${{ hashFiles('<your lock file>') }}";
+  }
+}
+
+export const ADVISOR_CONCURRENCY_SNIPPET = `concurrency:
+  group: \${{ github.workflow }}-\${{ github.ref }}
+  cancel-in-progress: \${{ github.event_name == 'pull_request' }}`;
+
+function lineKey(run: ProviderRun): string | null {
+  if (!run.event || !["push", "pull_request", "pull_request_target"].includes(run.event) || !run.head_branch) return null;
+  return `${run.path ?? run.name ?? ""}\u0000${run.head_branch}\u0000${run.event}`;
+}
+
+export function adviseFromRuns(input: {
+  samples: SpeedSample[];
+  windowDays: number;
+  defaultBranch: string | null;
+  /** Workflow file text by path (.github/workflows/…); missing or null = not readable. */
+  workflowFiles: Record<string, string | null>;
+}): AdvisorFinding[] {
+  const { samples, defaultBranch } = input;
+  const days = input.windowDays > 0 ? input.windowDays : 1;
+  const measured = new Map(samples.map((s) => [s.run.id, measureRun(s)] as const).filter((e): e is [number, NonNullable<ReturnType<typeof measureRun>>] => e[1] !== null));
+  const nameOf = new Map<string, string>();
+  for (const { run } of samples) if (run.path) nameOf.set(run.path, run.name ?? run.path);
+
+  // Replaced runs that ran anyway, per workflow file (same rule as the speed summary).
+  const replaced = new Map<string, { runs: number; minutes: number }>();
+  const lines = new Map<string, ProviderRun[]>();
+  for (const { run } of samples) { const k = lineKey(run); if (k) lines.set(k, [...(lines.get(k) ?? []), run]); }
+  for (const runs of lines.values()) {
+    runs.sort((a, b) => (ms(a.created_at) ?? 0) - (ms(b.created_at) ?? 0) || a.id - b.id);
+    runs.forEach((run, i) => {
+      const m = measured.get(run.id);
+      if (!m || !run.path || !runs.slice(i + 1).some((n) => (ms(n.created_at) ?? Infinity) < m.firstStart)) return;
+      const cur = replaced.get(run.path) ?? { runs: 0, minutes: 0 };
+      replaced.set(run.path, { runs: cur.runs + 1, minutes: cur.minutes + m.runnerMinutes });
+    });
+  }
+
+  // The same commit built twice by the same workflow through a push and a pull request.
+  const repeats = new Map<string, { runs: number; minutes: number }>();
+  const byCommit = new Map<string, Array<{ run: ProviderRun; first: number; minutes: number }>>();
+  for (const { run } of samples) {
+    const m = measured.get(run.id);
+    if (!m || !run.path || !run.head_sha || !["push", "pull_request", "pull_request_target"].includes(run.event ?? "")) continue;
+    const k = `${run.path}\u0000${run.head_sha}`;
+    byCommit.set(k, [...(byCommit.get(k) ?? []), { run, first: m.firstStart, minutes: m.runnerMinutes }]);
+  }
+  for (const group of byCommit.values()) {
+    if (group.length < 2 || new Set(group.map((g) => g.run.event)).size < 2) continue;
+    group.sort((a, b) => a.first - b.first);
+    const path = group[0].run.path!;
+    const cur = repeats.get(path) ?? { runs: 0, minutes: 0 };
+    repeats.set(path, { runs: cur.runs + group.length - 1, minutes: cur.minutes + group.slice(1).reduce((s, g) => s + g.minutes, 0) });
+  }
+
+  // Dependency install steps per workflow file, and how long jobs waited for a runner per label.
+  const installs = new Map<string, number[]>();
+  const runnerWaits = new Map<string, number[]>();
+  for (const { run, jobs } of samples) {
+    if (!measured.has(run.id) || !jobs) continue;
+    for (const job of jobs) {
+      if (job.conclusion === "skipped") continue;
+      const created = ms(job.created_at), started = ms(job.started_at);
+      const label = job.labels?.[0];
+      // Self-hosted runners wait for the customer's own machines; only GitHub-hosted labels are advised on.
+      if (label && created !== null && started !== null && started >= created && !job.labels?.includes("self-hosted")) {
+        runnerWaits.set(label, [...(runnerWaits.get(label) ?? []), (started - created) / 60_000]);
+      }
+      if (!run.path) continue;
+      for (const step of job.steps ?? []) {
+        const s = ms(step.started_at), e = ms(step.completed_at);
+        if (s === null || e === null || e < s || !INSTALL_STEP.test(step.name)) continue;
+        installs.set(run.path, [...(installs.get(run.path) ?? []), (e - s) / 60_000]);
+      }
+    }
+  }
+
+  const findings: AdvisorFinding[] = [];
+  const perDay = (n: number) => `${fmt(n / days)} runner-min a day`;
+  for (const [path, text] of Object.entries(input.workflowFiles)) {
+    const facts = text ? workflowFileFacts(text, defaultBranch) : null;
+    if (!facts) continue;
+    const name = nameOf.get(path) ?? path;
+
+    const r = replaced.get(path);
+    if (!facts.hasConcurrency && r && r.minutes > 0) {
+      findings.push({
+        kind: "add_concurrency", workflowName: name, workflowPath: path,
+        title: `Stop replaced ${name} runs`,
+        measured: `${r.runs} ${name} run${r.runs === 1 ? "" : "s"} had already been replaced by a newer push before they started, and still used ${fmt(r.minutes)} runner-min (${perDay(r.minutes)}).`,
+        fix: `Add a concurrency group at the top of ${path} so a newer pull request push replaces the older run; runs on ${defaultBranch ?? "your default branch"} still all finish.`,
+        snippet: ADVISOR_CONCURRENCY_SNIPPET,
+        minutes: round1(r.minutes),
+      });
+    }
+
+    const inst = installs.get(path);
+    const instStat = inst ? stat(inst) : null;
+    if (!facts.hasCache && instStat && instStat.count >= MIN_JOBS && instStat.median >= MIN_INSTALL_MINUTES) {
+      const total = inst!.reduce((s, v) => s + v, 0);
+      findings.push({
+        kind: "cache_dependencies", workflowName: name, workflowPath: path,
+        title: `Cache dependencies in ${name}`,
+        measured: `Installing dependencies took ${fmt(instStat.median)} min (median) in ${instStat.count} jobs, ${fmt(total)} runner-min in total, and ${path} has no dependency cache.`,
+        fix: "Turn on the dependency cache in the setup step so repeat installs reuse downloaded packages.",
+        snippet: cacheSnippet(facts.setupAction),
+        minutes: round1(total),
+      });
+    }
+
+    const rep = repeats.get(path);
+    if (facts.pushAndPullRequest && rep && rep.minutes > 0) {
+      const branch = defaultBranch ?? "main";
+      findings.push({
+        kind: "limit_push_trigger", workflowName: name, workflowPath: path,
+        title: `Build each commit once in ${name}`,
+        measured: `${rep.runs} commit${rep.runs === 1 ? " was" : "s were"} built twice, once for the branch push and once for its pull request, using ${fmt(rep.minutes)} extra runner-min.`,
+        fix: `Run ${name} on pushes to ${branch} only and on pull requests, so a pull request branch is built once.`,
+        snippet: `on:\n  push:\n    branches: [${branch}]\n  pull_request:`,
+        minutes: round1(rep.minutes),
+      });
+    }
+  }
+
+  for (const [label, waits] of runnerWaits) {
+    const s = stat(waits);
+    if (!s || s.count < MIN_JOBS || s.median < MIN_RUNNER_WAIT_MINUTES) continue;
+    findings.push({
+      kind: "slow_runner_start", workflowName: label, workflowPath: null,
+      title: `Jobs on ${label} wait for a runner`,
+      measured: `Jobs on ${label} waited ${fmt(s.median)} min (median, ${fmt(s.p90)} min at p90) for a GitHub runner to pick them up, across ${s.count} jobs.`,
+      fix: "Your account's runner limit is full at these times: cancel replaced runs, run the heaviest jobs only on the default branch, or trim matrix jobs that rarely fail.",
+      snippet: null,
+      minutes: round1(waits.reduce((a, b) => a + b, 0)),
+    });
+  }
+
+  return findings.sort((a, b) => b.minutes - a.minutes).slice(0, 8);
+}
+
+/** Workflow files worth reading: the ones with the most measured runner time (valid paths only). */
+export function workflowPathsToRead(samples: SpeedSample[], limit = 8): string[] {
+  const minutes = new Map<string, number>();
+  for (const s of samples) {
+    const p = s.run.path;
+    if (!p || !/^\.github\/workflows\/[A-Za-z0-9._/-]+\.ya?ml$/.test(p) || p.includes("..")) continue;
+    const m = measureRun(s);
+    minutes.set(p, (minutes.get(p) ?? 0) + (m?.runnerMinutes ?? 0));
+  }
+  return [...minutes.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([p]) => p);
+}

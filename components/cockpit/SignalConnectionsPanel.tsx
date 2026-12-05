@@ -13,7 +13,9 @@ const ERRORS: Record<string, string> = {
   cross_origin_refused: "Open the cockpit from its own address and try again.",
 };
 const errorText = (code: string | undefined, label: string) =>
-  ERRORS[code ?? ""] ?? (code?.endsWith("_connection_changed") ? `${label} changed while you were connecting. Try again.` : `${label} could not be connected. Check the details and that the key can read (${code ?? "error"}).`);
+  ERRORS[code ?? ""] ?? (code?.endsWith("_connection_changed") ? `${label} changed while you were connecting. Try again.`
+    : code === "credentials_required" ? `Enter every required field for ${label}.`
+    : `${label} didn't accept these details. Check each field and that the key has the read access named in its label. Nothing was saved.`);
 
 /**
  * Connect and disconnect read-only release-signal tools from the cockpit, with the same forms and server
@@ -97,13 +99,14 @@ export function SignalConnectionsPanel(props: { connected: Connected[]; canManag
                 ? <select value={values[f.name] ?? ""} onChange={(e) => setValues({ ...values, [f.name]: e.target.value })} className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100">{f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
                 : <input type={f.secret ? "password" : "text"} value={values[f.name] ?? ""} onChange={(e) => setValues({ ...values, [f.name]: e.target.value })} placeholder={f.placeholder} autoComplete="off" spellCheck={false} className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100" />}
             </label>))}
+          {message && <p role={message.tone === "bad" ? "alert" : "status"} className={`text-xs ${message.tone === "bad" ? "text-amber-300" : "text-emerald-300"}`}>{message.text}</p>}
           <div className="flex gap-2">
             <button type="submit" disabled={busy || !complete} className="rounded-md bg-white px-3 py-1.5 text-xs font-medium text-black disabled:opacity-50">{busy ? "Checking…" : isConnected(open.id) ? "Replace" : "Connect read-only"}</button>
             <button type="button" onClick={() => { clearSecrets(open); setOpen(null); }} className="rounded-md border border-white/12 px-3 py-1.5 text-xs text-zinc-200">Cancel</button>
           </div>
         </form>
       )}
-      {message && <p role={message.tone === "bad" ? "alert" : "status"} className={`text-xs ${message.tone === "bad" ? "text-amber-300" : "text-emerald-300"}`}>{message.text}</p>}
+      {message && !open && <p role={message.tone === "bad" ? "alert" : "status"} className={`text-xs ${message.tone === "bad" ? "text-amber-300" : "text-emerald-300"}`}>{message.text}</p>}
     </div>
   );
 }

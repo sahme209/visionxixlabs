@@ -122,11 +122,32 @@ export function PipelineSpeedPanel({ onConnectGithub }: { onConnectGithub?: () =
               <ul>{s.workflows.map(w => <li key={w.workflowName}><span className="title">{w.workflowName}</span><span className="sub">{w.runs} runs · waiting {minutes(w.waitingMedian)} · running {minutes(w.runningMedian)}</span><span className="time">{minutes(w.toResultMedian)}</span></li>)}</ul>
             </section>
           )}
-          <details className="run-map-detail">
+          {(report.advice ?? []).length > 0 && (
+            <section className="run-map-detail" aria-label="What to fix">
+              <header><h3>What to fix</h3><span className="sub">From your workflow files and the runs above</span></header>
+              <ol className="run-map-advice">
+                {(report.advice ?? []).map(f => (
+                  <li key={`${f.kind}:${f.workflowPath ?? f.workflowName}`}>
+                    <p className="title">{f.title}</p>
+                    <p className="sub">{f.measured}</p>
+                    <p>{f.fix}</p>
+                    {f.snippet && (
+                      <details>
+                        <summary>Show the YAML{f.workflowPath ? ` for ${f.workflowPath}` : ""}</summary>
+                        <pre className="mono"><code>{f.snippet}</code></pre>
+                      </details>
+                    )}
+                    {f.workflowPath && data?.repository ? <ExternalLink href={`https://github.com/${data.repository}/blob/HEAD/${f.workflowPath}`}>Open {f.workflowPath} on GitHub</ExternalLink> : null}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+          {!(report.advice ?? []).some(f => f.kind === "add_concurrency") && <details className="run-map-detail">
             <summary>Stop replaced runs in the workflow itself</summary>
             <p className="sub">Add this to each workflow: a newer push to a pull request cancels the older run, and the default branch keeps every run.</p>
             <pre className="mono"><code>{CONCURRENCY_SNIPPET}</code></pre>
-          </details>
+          </details>}
           <p className="run-map-note">
             Measured from GitHub&apos;s timestamps for {s.runsMeasured} of {s.runsSeen} runs{report.truncated ? " (older runs in the window were not read)" : ""}. Waiting to start covers a free runner and GitHub environment reviews. A default-branch run already in progress is never cancelled.
             {data?.repository ? <> <ExternalLink href={`https://github.com/${data.repository}/actions`}>Open Actions on GitHub</ExternalLink></> : null}

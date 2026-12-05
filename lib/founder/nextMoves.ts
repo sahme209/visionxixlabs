@@ -10,6 +10,8 @@ import type { FunnelReport } from "./funnelStages";
 import type { TrendSeries } from "./trends";
 import type { RevenueMovement } from "./revenueMovement";
 import type { ProductUsage } from "./productUsage";
+import type { AiEconomics } from "./aiEconomics";
+import type { FeedbackReview } from "./feedbackReview";
 
 export type MoveArea = "activation" | "revenue" | "retention" | "growth" | "product" | "reliability";
 export interface Move {
@@ -38,6 +40,10 @@ export interface MovesInput {
   movement?: RevenueMovement | null;
   /** Deployments and V19 Hosting across workspaces; optional for older callers. */
   usage?: ProductUsage | null;
+  /** AI cost against what was billed, by workspace; optional for older callers. */
+  ai?: AiEconomics | null;
+  /** Customer feedback over 12 weeks; optional for older callers. */
+  feedback?: FeedbackReview | null;
 }
 export interface Moves { you: Move[]; v19: Move[] }
 
@@ -120,7 +126,39 @@ export function nextMoves(i: MovesInput): Moves {
     if (u.hosting.failed30 >= 3) you.push({ id: "rollout-failures", who: "you", priority: 2, area: "product", title: `${plural(u.hosting.failed30, "hosting rollout")} failed in 30 days`, detail: `Latest reason: ${u.hosting.recentFailures[0]?.reason ?? "none recorded"}. Repeated rollout failures make hosting feel unreliable.`, href: "/founder/usage", hrefLabel: "Latest failed rollouts" });
     if (u.prev30.workspaces >= 5 && u.last30.workspaces <= u.prev30.workspaces * 0.7) you.push({ id: "deployers-dropping", who: "you", priority: 2, area: "retention", title: `Workspaces deploying fell from ${u.prev30.workspaces} to ${u.last30.workspaces}`, detail: "Fewer customers ran a deployment this month than last. Those who stopped are the next cancellations; reach out before they do.", href: "/founder/usage", hrefLabel: "Product usage" });
   }
+  you.push(...aiMoves(i.ai ?? null), ...feedbackMoves(i.feedback ?? null));
   you.push(...channelAdvice(i.channels));
   const order = (a: Move, b: Move) => a.priority - b.priority;
   return { you: you.sort(order).slice(0, 8), v19: v19.sort(order).slice(0, 6) };
+}
+
+const dollars = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** AI moves: workspaces whose AI cost more than they were billed, and AI calls that were never billed. */
+export function aiMoves(ai: AiEconomics | null): Move[] {
+  if (!ai) return [];
+  const out: Move[] = [];
+  const loss = ai.losing.reduce((t, w) => t + w.lossCents, 0);
+  const worst = ai.losing[0];
+  if (worst && loss >= 100) out.push({ id: "ai-losing-workspaces", who: "you", priority: 2, area: "revenue", title: `${plural(ai.losing.length, "workspace")} cost more in AI than ${ai.losing.length === 1 ? "it" : "they"} paid`, detail: `${dollars(loss)} lost in 30 days. The biggest gap is ${dollars(worst.lossCents)} on one workspace over ${plural(worst.calls, "call")}. Check its model choice or move it to a plan that covers its use.`, href: `/founder/workspaces/${encodeURIComponent(worst.org)}`, hrefLabel: "Open the biggest gap" });
+  const u = ai.unsettled;
+  if (u.failed >= 5 || u.costCents >= 500) out.push({ id: "ai-unbilled", who: "you", priority: 2, area: "revenue", title: `${plural(u.calls, "AI call")} not billed yet`, detail: `${dollars(u.costCents)} of provider cost is still pending or failed to bill${u.failed > 0 ? `, ${plural(u.failed, "call")} failed` : ""}. Failed billing means V19 paid for usage nobody was charged for.`, href: "/founder/ai", hrefLabel: "AI margins" });
+  const cost = ai.last30.costCents, prevCost = ai.prev30.costCents, billed = ai.last30.billedCents, prevBilled = ai.prev30.billedCents;
+  if (prevCost >= 1_000 && prevBilled > 0 && cost >= prevCost * 1.5 && billed / prevBilled < (cost / prevCost) * 0.8) out.push({ id: "ai-cost-outpacing", who: "you", priority: 2, area: "revenue", title: `AI cost grew ${Math.round((cost / prevCost - 1) * 100)}%, billing only ${Math.round((billed / prevBilled - 1) * 100)}%`, detail: `Provider cost went from ${dollars(prevCost)} to ${dollars(cost)} in 30 days. If this continues, margin shrinks with every new customer.`, href: "/founder/ai", hrefLabel: "Cost by model" });
+  return out;
+}
+
+/** Feedback moves: frustration rising in the last 4 weeks, and a word frustrated customers keep repeating. */
+export function feedbackMoves(fb: FeedbackReview | null): Move[] {
+  if (!fb) return [];
+  const out: Move[] = [];
+  const sum = (ws: FeedbackReview["weekly"]) => ws.reduce((t, w) => ({ total: t.total + w.happy + w.neutral + w.frustrated, frustrated: t.frustrated + w.frustrated }), { total: 0, frustrated: 0 });
+  const last = sum(fb.weekly.slice(-4)), before = sum(fb.weekly.slice(-8, -4));
+  if (last.frustrated >= 3 && last.total >= 5 && before.total >= 5) {
+    const now = last.frustrated / last.total, then = before.frustrated / before.total;
+    if (now - then >= 0.15) out.push({ id: "frustration-rising", who: "you", priority: 2, area: "product", title: `Frustrated feedback rose to ${Math.round(now * 100)}% from ${Math.round(then * 100)}%`, detail: `${plural(last.frustrated, "frustrated message")} in the last 4 weeks. Read them together: a recent release or one broken page usually explains most of it.`, href: "/founder/feedback?sentiment=frustrated", hrefLabel: "Read frustrated feedback" });
+  }
+  const theme = fb.themes.find((t) => t.count >= 3);
+  if (theme) out.push({ id: "feedback-theme", who: "you", priority: 2, area: "product", title: `Frustrated customers keep mentioning "${theme.word}"`, detail: `${plural(theme.count, "frustrated message")} in the last 12 weeks use this word. One fix here answers all of them.`, href: "/founder/feedback?sentiment=frustrated", hrefLabel: "Read them" });
+  return out;
 }

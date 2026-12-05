@@ -366,6 +366,12 @@ export interface StartCodingRunInput {
   idempotencyKey?: string;
 }
 
+/** One AI call in the usage ledger. settledCents is null until the provider's cost is final. */
+export interface UsageRecord { id: string; createdAt: string; provider: string | null; model: string | null; status: string; inputTokens: number; outputTokens: number; settledCents: number | null }
+export interface UsageRecordsPage { month: string; offset: number; hasMore: boolean; rows: UsageRecord[] }
+export interface UsageTotals { calls: number; inputTokens: number; outputTokens: number; settledCents: number; pendingCalls: number }
+export interface UsageAnalytics { month: string; group: "model" | "provider"; totals: UsageTotals; days: Array<UsageTotals & { day: string }>; groups: Array<UsageTotals & { label: string | null }>; groupsLimited: boolean }
+
 export class VXLApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -513,6 +519,17 @@ export class VisionXIXLabs {
     if (input.outageHours !== undefined) q.set("outageHours", String(input.outageHours));
     if (input.changeFailureRate !== undefined) q.set("changeFailureRate", String(input.changeFailureRate));
     return this.get(`/api/v1/insights/downtime-avoided?${q.toString()}`);
+  }
+
+  /**
+   * GET /api/v1/usage — AI usage for FinOps tools. view "records": 50 calls per page (provider, model, tokens,
+   * settled cost in cents), newest first; page with offset (steps of 50). view "analytics": the month's totals by
+   * day and by model or provider. No prompts, people or provider costs. Scope: usage:read.
+   */
+  getUsage(input: { view?: "records" | "analytics"; month?: string; status?: "settled" | "pending" | "failed"; offset?: number; group?: "model" | "provider" } = {}): Promise<{ ok: true; data: UsageRecordsPage | UsageAnalytics }> {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(input)) if (v !== undefined) q.set(k, String(v));
+    return this.get(`/api/v1/usage${q.size ? `?${q.toString()}` : ""}`);
   }
 
   /** GET /api/v1/environments/{slug}/slo — the environment's error budget and whether production deploys are blocked. Scope: slo:report. */
