@@ -24,6 +24,7 @@ import type { DeploymentCheckGateRepo } from "@/lib/releaseops/deploymentCheckGa
 import type { RingGateRepo } from "@/lib/releaseops/ringGate";
 import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabilityWarning";
 import { approvalRequestStatus, bypassAgreement, findUsableApproval } from "@/lib/releaseops/deployApprovals";
+import { checkIndependentApprovers } from "@/lib/releaseops/independentApprovalGate";
 import { assessDeployRisk, deployApprovalsRequired } from "@/lib/releaseops/deployRisk";
 import { readErrorBudget } from "@/lib/slo/sloSampleStore";
 import { decideVersionRule } from "@/lib/releaseops/versionRule";
@@ -214,6 +215,14 @@ export async function POST(request: NextRequest): Promise<Response> {
     else if (requiredApprovals > 0) {
       const approval = await findUsableApproval({ organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, now: new Date(), deployerUserId: String(session.userId), requiredApprovals }).catch(() => null);
       if (!approval) blockers.push({ error: "deploy_approval_required", requiredApprovals, message: await approvalRequestStatus({ organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, deployerUserId: String(session.userId), requiredApprovals, now: new Date() }).catch(() => undefined) });
+      else if ("requireIndependentApprover" in decision && decision.requireIndependentApprover) {
+        const independence = await checkIndependentApprovers({ organizationId, environmentId, owner: parsed.owner, repo: parsed.repo, commitSha: decision.sourceCommitSha, approverUserIds: approval.approverUserIds, requiredApprovals, installationToken: token.token });
+        if (!independence.ok) blockers.push({ error: independence.error, message: independence.message });
+      }
+    }
+    // Same rule as the deploy: an independent-approver deploy rule needs an approval rule to act on.
+    if (requiredApprovals === 0 && "requireIndependentApprover" in decision && decision.requireIndependentApprover) {
+      blockers.push({ error: "independent_approval_rule_missing", message: "This repository's deploy rule requires an approver who didn't work on the change, but the environment requires no approval. An owner sets an approval rule under Governance → Environment approvals." });
     }
     // Same certificate gate the deploy applies (cert-gate:on), so readiness doesn't promise a deploy
     // that will be refused after an approval was spent on it.

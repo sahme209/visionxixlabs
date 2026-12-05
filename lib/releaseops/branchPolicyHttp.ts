@@ -28,7 +28,7 @@ const repo = () => prisma as unknown as BranchEnvironmentPolicyRepo;
 export type BranchPolicyBody = {
   repositoryId?: unknown; environmentId?: unknown; branchPattern?: unknown;
   requireReleaseTag?: unknown; requireCodeowners?: unknown; requirePrLink?: unknown; requireChangeTicket?: unknown;
-  requirePromotionFromEnvironmentId?: unknown; requireTestsPassing?: unknown; requireSignedCommits?: unknown; requiredCheckNames?: unknown; priority?: unknown;
+  requirePromotionFromEnvironmentId?: unknown; requireTestsPassing?: unknown; requireSignedCommits?: unknown; requireIndependentApprover?: unknown; requiredCheckNames?: unknown; priority?: unknown;
 } | null;
 
 /** Production rules can't be weaker than this; the same check in both apps. */
@@ -83,6 +83,7 @@ export async function createBranchPolicy(ctx: BranchPolicyCaller, body: BranchPo
     requireChangeTicket: body?.requireChangeTicket === true,
     requireTestsPassing: body?.requireTestsPassing === true,
     requireSignedCommits: body?.requireSignedCommits === true,
+    requireIndependentApprover: body?.requireIndependentApprover === true,
     requiredCheckNames: normalizeRequiredCheckNames(body?.requiredCheckNames),
     ...(typeof body?.requirePromotionFromEnvironmentId === "string" ? { requirePromotionFromEnvironmentId: body.requirePromotionFromEnvironmentId } : {}),
     ...(typeof body?.priority === "number" ? { priority: body.priority } : {}),
