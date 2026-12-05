@@ -63,7 +63,7 @@ it("refreshes shared billing on focus without opening a portal or granting acces
 });
 it("keeps the verified balance on screen and skips a re-read when the window regains focus within a minute",async()=>{
  mocks.usage.mockResolvedValueOnce(modern()).mockResolvedValue(modern("Pro",150));await showPlan(identity("trial","active"));
- fireEvent.focus(window);expect(screen.getByText("$2.00",{exact:true})).toBeTruthy();expect(screen.queryByText("Verifying…",{exact:true})).toBeNull();expect(mocks.usage).toHaveBeenCalledTimes(1);
+ fireEvent.focus(window);expect(screen.getByText("$2.00",{exact:true})).toBeTruthy();expect(screen.queryByText("Checking…",{exact:true})).toBeNull();expect(mocks.usage).toHaveBeenCalledTimes(1);
 });
 it("keeps unavailable allowance distinct from an exhausted allowance",async()=>{
  const response=modern();response.data.billingSnapshot.allowance={available:false} as never;mocks.usage.mockResolvedValue(response);await showPlan(identity("trial","active"));
@@ -79,7 +79,7 @@ it("does not publish an old account's delayed billing response after a credentia
 
 it("does not show cached subscription claims or a portal action while current billing is unverified",async()=>{
  mocks.usage.mockReturnValue(new Promise(()=>{}));render(createElement(SettingsView,{identity:identity("trial","active"),initialSection:"plan"}));
- expect(screen.getByText("Verifying…",{exact:true})).toBeTruthy();expect(screen.queryByText("trial",{exact:true})).toBeNull();expect(screen.queryByRole("button",{name:"Open billing"})).toBeNull();
+ expect(screen.getByText("Checking…",{exact:true})).toBeTruthy();expect(screen.queryByText("trial",{exact:true})).toBeNull();expect(screen.queryByRole("button",{name:"Open billing"})).toBeNull();
 });
 it("re-verifies a stale allowance instead of showing it as unavailable, and can refresh explicitly", async () => {
   vi.useFakeTimers();
@@ -90,7 +90,7 @@ it("re-verifies a stale allowance instead of showing it as unavailable, and can 
     expect(screen.getByText("$2.00", { exact: true })).toBeTruthy();
     await act(async () => { await vi.advanceTimersByTimeAsync(5 * 60 * 1000); });
     expect(screen.queryByText("$2.00", { exact: true })).toBeNull();
-    expect(screen.queryByText("Billing verification unavailable")).toBeNull();
+    expect(screen.queryByText("Couldn't check plan and usage")).toBeNull();
     expect(screen.getByText("$1.50", { exact: true })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Refresh plan and usage" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
@@ -102,7 +102,7 @@ it("re-verifies a stale allowance instead of showing it as unavailable, and can 
 });
 it("fails closed on a malformed current snapshot",async()=>{
  const response=modern();response.data.billingSnapshot.version=2;mocks.usage.mockResolvedValue(response);render(createElement(SettingsView,{identity:identity("trial","active"),initialSection:"plan"}));
- await screen.findByText("Billing verification unavailable");expect(screen.queryByText("Free",{exact:true})).toBeNull();expect(screen.queryByRole("button",{name:"Open billing"})).toBeNull();expect(mocks.portal).not.toHaveBeenCalled();
+ await screen.findByText("Couldn't check plan and usage");expect(screen.getByRole("button",{name:"Try again"})).toBeTruthy();expect(screen.queryByText("Free",{exact:true})).toBeNull();expect(screen.queryByRole("button",{name:"Open billing"})).toBeNull();expect(mocks.portal).not.toHaveBeenCalled();
 });
 it.each(["operator","read_only"] as const)("does not offer the verified portal action to %s",async role=>{
  const response=modern();response.data.billingSnapshot.plan.hasCustomer=true;mocks.usage.mockResolvedValue(response);await showPlan({...identity("trial","active"),role});
