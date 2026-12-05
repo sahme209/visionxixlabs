@@ -472,7 +472,7 @@ function ReleaseDependencies({active = true, canRead, canCheckReadiness, ownerCo
             <input ref={searchField} type="search" aria-label="Search release dependencies" aria-keyshortcuts="/" placeholder="Search releases" value={query} onChange={event => setQuery(event.target.value)} />
             <kbd aria-hidden="true">/</kbd>
           </label>
-          <button ref={refreshButton} type="button" className="btn-secondary studio-batches-refresh" aria-label="Refresh dependencies" title="Refresh dependencies" aria-disabled={current === undefined || checkingSelection} onClick={() => {
+          <button ref={refreshButton} type="button" className="btn-secondary btn-quiet studio-batches-refresh" aria-label="Refresh dependencies" title="Refresh dependencies" aria-disabled={current === undefined || checkingSelection} onClick={() => {
             if (current === undefined || checkingSelection) return;
             if (!selected && detail) setSelected({id: detail.row.id, version: detail.row.version});
             setData(undefined);

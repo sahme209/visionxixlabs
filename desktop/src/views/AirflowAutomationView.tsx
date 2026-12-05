@@ -208,7 +208,7 @@ function AirflowWorkspaceView({onInspect, active}: AirflowViewProps & {active: b
       { id: "automations", label: "Automations", count: automations.length || undefined, hint: "Rules that start work after a DAG finishes or on a schedule" },
       { id: "approvals", label: "Approvals", count: pendingApprovals || undefined, live: pendingApprovals > 0, countLabel: pendingApprovals ? `${pendingApprovals} waiting for approval` : undefined, hint: "Actions waiting for a person to approve" },
       { id: "connection", label: "Airflow connection", hint: "The Airflow endpoint Batches runs and follows" },
-    ]} /><button type="button" aria-label="Refresh Airflow workspace" disabled={busy || refreshing} onClick={() => void load()} className={button}><RefreshCw className={`mr-1 inline h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />{refreshing ? "Refreshing…" : "Refresh"}</button></div>
+    ]} /><button type="button" aria-label="Refresh Airflow workspace" disabled={busy || refreshing} onClick={() => void load()} className="btn-secondary btn-quiet"><RefreshCw className={`mr-1 inline h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />{refreshing ? "Refreshing…" : "Refresh"}</button></div>
     <div role="tabpanel" id={pageTabPanelId(batchTabsId, tab)} aria-labelledby={pageTabId(batchTabsId, tab)}>
     {dagState === "unavailable" && connection?.connected && <ReadNotice className="mt-4" text="Couldn’t check the DAG catalog. Try again before running or configuring a DAG." busy={refreshing} onRetry={() => void load()} />}
     {automationState === "unavailable" && <ReadNotice className="mt-4" text="Couldn’t check automation history. Try again before reviewing or changing rules and approvals." busy={refreshing} onRetry={() => void load()} />}

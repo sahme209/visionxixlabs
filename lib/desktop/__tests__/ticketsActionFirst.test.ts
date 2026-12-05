@@ -14,7 +14,7 @@ vi.mock("../../../desktop/src/lib/ticketDirectoryClient", () => ({
   readTicketReleaseLinks: vi.fn(), readIncidentRelease: vi.fn(),
 }));
 import {TICKETS_TAB_KEY, TicketsDirectoryView, ticketTab} from "../../../desktop/src/views/TicketsDirectoryView";
-import {setNavigationIntent} from "../../../desktop/src/lib/navigationIntent";
+import {setNavigationIntent, takeNavigationIntent} from "../../../desktop/src/lib/navigationIntent";
 import type {VerifiedDesktopIdentity} from "../../../desktop/src/lib/desktopClient";
 import type {TicketRecord} from "../../../lib/tauri/ticketDirectoryContract";
 
@@ -132,4 +132,15 @@ it("applies the assigned_to_me hint when it arrives while Tickets is already ope
   expect(screen.getByRole("button", {name: /^My work/}).getAttribute("aria-pressed")).toBe("true");
   expect(tab("Open").getAttribute("aria-selected")).toBe("true");
   expect(rowTitles()).toEqual(["mine-open"]);
+});
+
+it("leaves the Production changes hint for the page and asks the page to show Tickets for Assigned to me", async () => {
+  const onShowTickets = vi.fn();
+  render(createElement(TicketsDirectoryView, {identity, revision: 1, onOpenReleases: vi.fn(), onShowTickets}));
+  await screen.findByRole("navigation", {name: "Select a ticket"});
+  act(() => setNavigationIntent({view: "tickets", filter: "production_changes"}));
+  expect(onShowTickets).not.toHaveBeenCalled();
+  expect(takeNavigationIntent("tickets", "production_changes")).toEqual({view: "tickets", filter: "production_changes"});
+  act(() => setNavigationIntent({view: "tickets", filter: "assigned_to_me"}));
+  expect(onShowTickets).toHaveBeenCalledTimes(1);
 });

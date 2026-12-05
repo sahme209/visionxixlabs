@@ -25,12 +25,12 @@ it.each([
  render(await StatusPage());
  expect(build).toHaveBeenCalledTimes(1);
  expect(screen.getByRole('heading',{level:1,name:label})).toBeDefined();
- expect(screen.getByRole('heading',{level:2,name:'Components · 3'})).toBeDefined();
+ expect(screen.getByRole('heading',{level:2,name:'Components'})).toBeDefined();
  const rows=screen.getAllByRole('article');
  expect(rows).toHaveLength(3);
  components.forEach((component,index)=>{
   expect(within(rows[index]).getByRole('heading',{level:3,name:component.label})).toBeDefined();
-  expect(within(rows[index]).getByText(component.verdict)).toBeDefined();
+  expect(within(rows[index]).getByText(({operational:'Operational',degraded:'Degraded',down:'Down',unknown:'Not checked'} as Record<string,string>)[component.verdict])).toBeDefined();
   expect(within(rows[index]).getByText(component.detail)).toBeDefined();
  });
  expect(document.querySelector('time')?.dateTime).toBe('2026-11-14T20:00:00.000Z');
@@ -45,10 +45,10 @@ it('says all systems operational only when every component reads operational, an
  render(await StatusPage());
  expect(screen.getByRole('heading',{level:1,name:'All systems operational'})).toBeDefined();
  cleanup();
- build.mockResolvedValue({generatedAt:'2026-11-14T20:00:00.000Z',overall:'operational',components:[{id:'billing_plane',label:'Billing',verdict:'operational',detail:'Billing tables reachable.'},{id:'autonomy_loop',label:'Agent decision records',verdict:'unknown',detail:'No decision was recorded in the last 24 hours.',informational:true}]});
+ build.mockResolvedValue({generatedAt:'2026-11-14T20:00:00.000Z',overall:'operational',components:[{id:'billing_plane',label:'Billing',verdict:'operational',detail:'Billing tables reachable.'},{id:'autonomy_loop',label:'Agent activity',verdict:'unknown',detail:'No decision was recorded in the last 24 hours.',informational:true}]});
  render(await StatusPage());
  expect(screen.queryByRole('heading',{level:1,name:'All systems operational'})).toBeNull();
  expect(screen.getByRole('heading',{level:1,name:'Services operational'})).toBeDefined();
- expect(screen.getByText(/Agent decision records has no recent data/)).toBeDefined();
- expect(screen.getByText(/not counted toward overall status/)).toBeDefined();
+ expect(screen.getByText(/Agent activity has no recent data/)).toBeDefined();
+ expect(screen.getByText(/doesn.t count toward the overall status/)).toBeDefined();
 });
