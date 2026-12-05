@@ -613,3 +613,18 @@ body:has(.site-navigation) main input:is([type="checkbox"], [type="radio"]) { ac
 /* Round 12: status tags read as words, not as tracked monospace capitals.
    Ids such as INF-01 keep the monospace face because they are data. */
 body:has(.site-navigation) main :is(span, dd, p, figcaption).uppercase:is(.tracking-wider, [class*="tracking-[0.14em]"]):is(.font-mono, figcaption) { font-family: var(--font-inter), Inter, sans-serif; text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; }
+
+/* Round 13: on phones the screenshot gallery is one swipe row instead of a
+   tall stack, with the next tile peeking in so the swipe is obvious. */
+@media (max-width: 639px) {
+  body:has(.site-navigation) main .public-bento { padding-block: 56px; }
+  body:has(.site-navigation) main .public-bento > ul {
+    display: flex; gap: 12px; margin-inline: -20px; padding: 0 20px 4px;
+    overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scroll-padding-inline: 20px;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    border: 0; border-radius: 0; background: none;
+  }
+  body:has(.site-navigation) main .public-bento > ul::-webkit-scrollbar { display: none; }
+  body:has(.site-navigation) main .public-bento > ul > li { flex: 0 0 84%; scroll-snap-align: start; }
+  body:has(.site-navigation) main .public-bento > ul > li > a.group { border: 1px solid var(--craft-line); border-radius: var(--craft-radius); }
+}
