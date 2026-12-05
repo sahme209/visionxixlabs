@@ -10,7 +10,7 @@ const primary = "inline-flex min-h-8 items-center rounded-full bg-zinc-100 px-3.
 const secondary = "inline-flex min-h-8 items-center rounded-full bg-white/5 px-3.5 text-[13px] text-zinc-200 hover:bg-white/10";
 const textLink = "text-xs text-zinc-300 underline underline-offset-4 hover:text-zinc-100";
 
-export function SetupGuideClient({ guide, environments, canManage }: { guide: SetupGuide; environments: string[]; canManage: boolean }) {
+export function SetupGuideClient({ guide, environments, canManage, firstReceipt = null }: { guide: SetupGuide; environments: string[]; canManage: boolean; firstReceipt?: ReactNode }) {
   const pct = Math.round((guide.done / guide.total) * 100);
   return (
     <div className="mt-6 grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
@@ -51,6 +51,7 @@ export function SetupGuideClient({ guide, environments, canManage }: { guide: Se
             {s.id === "connect" && <ConnectStep done={s.done} canManage={canManage} />}
             {s.id === "environments" && <EnvironmentsStep existing={environments} canManage={canManage} />}
             {s.id === "deploy" && <DeployStep done={s.done} />}
+            {s.id === "deploy" && s.done && firstReceipt && <div className="mt-4">{firstReceipt}</div>}
             {s.id === "team" && <TeamStep canManage={canManage} />}
           </StepCard>
         ))}
