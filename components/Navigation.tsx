@@ -254,7 +254,7 @@ export function Navigation() {
           role="dialog"
           aria-modal="true"
           aria-label="Site navigation"
-          className="fixed inset-0 overflow-y-auto bg-[#090a08] px-5 pb-6 xl:hidden"
+          className="fixed inset-0 overflow-y-auto bg-[#090a08] px-5 pb-6 xl:hidden site-mobile-menu"
         >
           <div className="mx-auto flex max-w-lg flex-col">
             <div className="flex min-h-16 items-center justify-between gap-4 border-b border-white/[0.07]">
@@ -266,7 +266,7 @@ export function Navigation() {
             </div>
             <div className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]" role="group" aria-label="Primary links">
               {mobileLinks.map((item) => (
-                <Link key={item.href} href={item.href} prefetch={false} onClick={closeMenu} aria-current={currentPage(item.href)} className="flex min-h-12 items-center px-1 text-base font-medium text-zinc-200 transition hover:text-white">
+                <Link key={item.href} href={item.href} prefetch={false} onClick={closeMenu} aria-current={currentPage(item.href)} className="flex min-h-14 items-center px-1 text-[22px] font-medium tracking-[-0.02em] text-zinc-200 transition hover:text-white">
                   {item.label}
                 </Link>
               ))}
