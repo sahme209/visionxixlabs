@@ -311,7 +311,7 @@
     {
       "href": "/docs/permissions-model",
       "source": "app/docs/permissions-model/page.tsx",
-      "sourceSha256": "15ffcbcb552976ddc8e9671359624c95b8e631d378f7613293faf368207703e0",
+      "sourceSha256": "da4ca372da46f1cf5e0dfbc7eb25471bd96dba76eb04299017aa7fdb811e6b95",
       "fields": [
         "Each capability has its own authority boundary.",
         "Signing in, reading a repository, proposing a write, approving it, and deploying are separate permissions. V19 does not treat one successful connection as authority for everything else.",
@@ -321,6 +321,7 @@
         "Role templates",
         "GitHub repository scope",
         "Agent authority",
+        "Build mode: build freely in dev, ship governed",
         "AWS ECS authority",
         "Custom roles",
         "Trust questions"

@@ -26,7 +26,8 @@ import { isAgentMessageIssue, AGENT_STREAM_CONTENT_TYPE, AGENT_TOOL_ACTIVITY_FEA
 import { isConcreteGatewayModelId } from "@/lib/ai/gatewayModelCatalog";
 import { prisma } from "@/lib/db";
 import { agentActionDigest, approvalExpiry } from "@/lib/axiom/agentRuntime/proposalIntegrity";
-import { runDecisionLoop, type ConversationTurnInput } from "@/lib/axiom/agentRuntime/decisionLoop";
+import { MAX_AGENT_DECISION_STEPS, runDecisionLoop, type ConversationTurnInput } from "@/lib/axiom/agentRuntime/decisionLoop";
+import { executeApprovedAction, type ActionExecutionRepo } from "@/lib/axiom/agentRuntime/actionApprovalResponder";
 import { isBoundedAwsObservation } from "@/lib/axiom/agentRuntime/cloudObservationPolicy";
 import type { EnrollmentRepo } from "@/lib/cloud/aws/enrollment/service";
 import { executeReadOnlyTool, isProdEnvironmentTarget, type ToolExecutionRepo, type ProdEnvironmentCheckRepo } from "@/lib/axiom/agentRuntime/toolExecution";
@@ -51,11 +52,11 @@ const AI_ERROR_MESSAGES: Record<string, string> = {
   workspace_ai_credit_pool_exhausted: "I couldn't reserve enough available AI credits for this request. No model request was sent for this step. Review Plan & usage; the required request hold may exceed the remaining balance.",
   workspace_ai_credit_budget_exceeded: "This request would exceed the workspace's monthly AI budget. No model request was sent for this step.",
   workspace_ai_invoice_overdue: "AI work is paused because a V19 invoice for this workspace is past due. Deployments are not affected. A workspace owner can pay it from Usage & billing.",
-  workspace_agent_disabled: "The workspace Agent is disabled by organization policy. An owner can enable it in V19 Control.",
+  workspace_agent_disabled: "The workspace Agent is turned off. An owner or admin can turn it on in V19 Control → AI agents → Set up for building.",
   workspace_agent_policy_unavailable: "I couldn't verify this workspace's Agent permissions, so no AI or tool action was attempted.",
   agent_tool_not_allowed: "Organization policy does not allow this Agent to use the requested tool.",
   decision_malformed: "I couldn't form a safe action from the model response after retrying. No change was made. Try once more or choose a different enabled model.",
-  invalid_decision_limit: "Choose a model-call limit between 1 and 6.",
+  invalid_decision_limit: "Choose a model-call limit between 1 and 12.",
   max_iterations_exceeded: "This request needed too many steps to resolve — try breaking it into a smaller request.",
 };
 
@@ -148,7 +149,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const selectedModel = typeof preferredModel === "string" ? preferredModel : undefined;
   const rawContext = body?.workspaceContext;
   const maxDecisionSteps = rawContext?.maxDecisionSteps;
-  if (maxDecisionSteps !== undefined && (typeof maxDecisionSteps !== "number" || !Number.isInteger(maxDecisionSteps) || maxDecisionSteps < 1 || maxDecisionSteps > 6)) {
+  if (maxDecisionSteps !== undefined && (typeof maxDecisionSteps !== "number" || !Number.isInteger(maxDecisionSteps) || maxDecisionSteps < 1 || maxDecisionSteps > MAX_AGENT_DECISION_STEPS)) {
     return NextResponse.json({ ok: false, error: "invalid_decision_limit" }, { status: 400 });
   }
   const repositoryFullName = typeof rawContext?.repositoryFullName === "string" ? rawContext.repositoryFullName.trim() : "";
@@ -158,7 +159,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const mode = rawContext?.mode === "code" ? "code" : "chat";
   // Keep accepting the former internal labels from already-installed desktop
   // clients, but give the product-facing modes explicit, enforceable meaning.
-  const operationMode = rawContext?.operationMode === "inspect" || rawContext?.operationMode === "engineer" || rawContext?.operationMode === "deepops"
+  const operationMode = rawContext?.operationMode === "build" || rawContext?.operationMode === "inspect" || rawContext?.operationMode === "engineer" || rawContext?.operationMode === "deepops"
     ? rawContext.operationMode
     : rawContext?.operationMode === "ask" || rawContext?.operationMode === "plan"
       ? "inspect"
@@ -347,6 +348,41 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         return result;
       },
       isProdEnvironmentTarget: (toolName, args) => isProdEnvironmentTarget(prisma as unknown as ProdEnvironmentCheckRepo, organizationId, args),
+      // Build mode: development writes on the Agent's own v19/* branches run
+      // now, for members who may write to GitHub. The decision loop's pure
+      // devSandbox kernel decides which writes qualify; everything else is
+      // still returned as a proposal for a person to approve.
+      ...(effectiveMode === "build" && actor.credentialKind === "desktop_session" && actor.capabilities.includes("github:write") ? {
+        executeDevWrite: async (toolName: string, args: Record<string, unknown>) => {
+          toolsUsedThisTurn.push(toolName);
+          const signal = streaming?.abortSignal ?? request.signal;
+          const reviewed = await prepareProposalArgsForReview(organizationId, toolName, args, prisma, signal);
+          const result = reviewed.ok
+            ? await executeApprovedAction(prisma as unknown as ActionExecutionRepo, organizationId, toolName, reviewed.args, String(actor.userId), `agent_dev_write_${randomUUID()}`)
+            : { ok: false as const, error: reviewed.error };
+          const recordedArgs = reviewed.ok ? reviewed.args : args;
+          await prisma.agentActionProposal.create({
+            data: {
+              organizationId, conversationId, proposedByUserId: String(actor.userId),
+              toolName, argsJson: recordedArgs as Prisma.InputJsonValue, riskLevel: "medium",
+              status: result.ok ? "executed" : "failed",
+              resultJson: result.ok ? (result.result as Prisma.InputJsonValue) : undefined,
+              errorMessage: result.ok ? null : result.error,
+              executedAt: new Date(),
+              actionDigest: agentActionDigest({ organizationId, conversationId, proposedByUserId: String(actor.userId), toolName, args: recordedArgs }),
+              passport: buildChangePassport({ origin: "v19_agent", agent: profile.id, model: selectedModel ?? null, tools: [...toolsUsedThisTurn], ownerUserId: String(actor.userId), createdAt: new Date() }) as unknown as Prisma.InputJsonValue,
+            },
+          });
+          await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+            organizationId, actorUserId: String(actor.userId), correlationId: String(correlationId),
+            kind: result.ok ? "agent.dev_write_executed" : "agent.dev_write_failed", subjectKind: "agent_conversation", subjectId: conversationId,
+            summary: `Build mode ${toolName.replaceAll("_", " ")} on ${typeof args.repositoryFullName === "string" ? args.repositoryFullName : "repository"}`,
+            detailJson: { toolName, branch: args.branch ?? args.newBranchName ?? args.head ?? null, ok: result.ok, ...(result.ok ? {} : { error: result.error }) },
+          }).catch(() => undefined);
+          if (result.ok) await rememberToolContext(memoryRepo, organizationId, recordedArgs).catch(() => undefined);
+          return result;
+        },
+      } : {}),
     });
 
     streaming?.abortSignal.throwIfAborted();

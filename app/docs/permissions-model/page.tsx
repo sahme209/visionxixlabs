@@ -55,6 +55,12 @@ export default function PermissionsModelPage() {
         <p>The decision loop may execute registered low-risk reads. Medium- and high-risk tools create proposals. In the separate-execution preview, an authorized independent reviewer records the decision, then the original requester uses Execute when the action is supported and current checks pass. An approval record is not evidence that a provider action ran.</p>
       </DocSection>
 
+      <DocSection id="build-mode" title="Build mode: build freely in dev, ship governed" kicker="03b">
+        <p>In the desktop Agent, Build is the default mode. The Agent answers any question like a general assistant, reads your repositories and can take text files you attach. When you ask for a change, it creates its own branch named <code>v19/…</code>, commits there and opens a pull request straight away, without an approval each time. Each of these writes is recorded with its result and appears in the audit log.</p>
+        <p>Some things still stop for a person, even in Build mode: committing to any other branch, changing CI/CD or repository automation files (for example anything under <code>.github/</code>), merging (the Agent has no merge tool, so your repository&apos;s pull-request rules decide), deploying, creating environments or deployment targets, connecting an identity provider and anything aimed at production. Only members whose role may write to GitHub (owners, admins and operators) get Build mode writes.</p>
+        <p>An owner or admin controls it in V19 Control → AI agents: <strong>Set up for building</strong> turns the Agent on with read tools, branch, commit and pull-request tools and Build mode in one click, and the <strong>Build mode</strong> switch turns it off so every write becomes a proposal again. The same page chooses which leading models people can pick (Anthropic, OpenAI, Google and xAI), paid from workspace credits or the workspace&apos;s own provider key.</p>
+      </DocSection>
+
       <DocSection id="aws" title="AWS ECS authority" kicker="04">
         <p>V19 dispatches the tenant workflow; GitHub Actions OIDC assumes the environment&apos;s configured AWS role. AWS permissions therefore remain constrained by both the GitHub trust subject and the role policy.</p>
       </DocSection>
