@@ -447,7 +447,7 @@ function MetricsTab({ data }: { data: Detail }) {
         const disk = l && l.diskTotalMb ? (l.diskUsedMb / l.diskTotalMb) * 100 : 0;
         return (
           <Section key={m.serverId} title={`Server ${m.serverName}`} note="Last 6 hours, one sample a minute.">
-            <div className="grid gap-5 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-3">
               <div><p className="hosting-eyebrow">CPU</p><p className="hosting-kpi">{l ? Math.round(l.cpuPercent) : 0}%</p><Sparkline values={m.points.map((p) => p.cpuPercent)} max={100} label="Server CPU" /></div>
               <div><p className="hosting-eyebrow">Memory</p><p className="hosting-kpi">{Math.round(mem)}%</p><Sparkline values={m.points.map((p) => p.memoryPercent)} max={100} label="Server memory" /></div>
               <div><p className="hosting-eyebrow">Disk</p><p className="hosting-kpi">{Math.round(disk)}%</p><div className="mt-3"><Meter percent={disk} label="Disk used" /></div></div>

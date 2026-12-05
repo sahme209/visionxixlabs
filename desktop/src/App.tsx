@@ -25,6 +25,7 @@ import { SettingsView, type SettingsSection } from "./views/SettingsView";
 import { PluginsSkillsView } from "./views/PluginsSkillsView";
 import { AgentPlanContextView } from "./views/AgentPlanContextView";
 import { TicketsWorkspace, ticketsSectionTabs } from "./views/TicketsWorkspace";
+import { ChangesView } from "./views/ChangesView";
 import { PageTabs } from "./components/PageTabs";
 import { CHANGE_REQUEST_TABS_PREFIX } from "./lib/changeRequestTabs";
 import { RepositoryDirectoryView } from "./views/RepositoryDirectoryView";
@@ -43,7 +44,7 @@ import { useNativeMenuActions, useUpdateMenuCheck } from "./lib/useNativeMenuAct
 import { viewerRestriction } from "./lib/viewerAccess";
 
 /** Only verified, customer-reachable desktop destinations belong here. */
-export type CustomerView = "agent" | "axiom-bot" | "deployment-requests" | "tickets" | "airflow-automation" | "repository-workspace" | "plugins-skills" | "docs" | "settings";
+export type CustomerView = "agent" | "axiom-bot" | "deployment-requests" | "tickets" | "changes" | "airflow-automation" | "repository-workspace" | "plugins-skills" | "docs" | "settings";
 
 /**
  * Dormant source modules remain type-checked for requirements recovery, but
@@ -322,7 +323,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
   const [settingsDestination, setSettingsDestination] = useState<SettingsSection | undefined>();
   // The release screen has two faces: Deployments (operate) and Tickets → Change requests (changes).
   const [releaseMode, setReleaseMode] = useState<"operate" | "changes">("operate");
-  const [ticketsSectionRequest, setTicketsSectionRequest] = useState<{ section: "tickets" | "changes"; nonce: number }>();
+  const [ticketsSectionRequest, setTicketsSectionRequest] = useState<{ section: "tickets"; nonce: number }>();
   const performNavigate = useCallback((view: CustomerView, planner?: AgentDraftRequest, planRelease?: SavedReleaseLink, usageOpener?: HTMLButtonElement) => {
     if (planner) setPlannerRequest(planner);
     setTicketPlanReturn(undefined);
@@ -373,6 +374,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
     && releaseEntry.revision === contextRevision && releaseEntry.identityKey === identityKey;
   const activeReleaseEntry = ownsReleaseEntry && !welcomeVisible ? releaseEntry : undefined;
   const ticketsActive = !welcomeVisible && activeView === "tickets";
+  const changesActive = !welcomeVisible && activeView === "changes";
   const ownsParkedTicketDrafts = ticketDraftOwner?.context === verifiedConfig && verifiedConfig === desktopClient.config &&
     ticketDraftOwner.revision === contextRevision && ticketDraftOwner.identityKey === identityKey;
   const ownsTicketPlanReturn = !welcomeVisible && activeView === "agent" && ticketPlanReturn?.context === desktopClient.config
@@ -591,6 +593,11 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
                 navigate("agent", {text, ...owner});
                 setTicketPlanReturn(owner);
               }} />
+          </WorkspaceViewBoundary>
+        </div>}
+        {pageView === "changes" && <div hidden={!changesActive && underView !== "changes"} inert={underView === "changes"} className={changesActive || underView === "changes" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+          <WorkspaceViewBoundary key={JSON.stringify([identityKey, contextRevision])} onReturnToAgent={() => navigate("agent")}>
+            <ChangesView active={changesActive} revision={contextRevision} />
           </WorkspaceViewBoundary>
         </div>}
         {(pageView === "airflow-automation" || keepBatchesForRelease) && <div hidden={!batchesActive && underView !== "airflow-automation"} inert={underView === "airflow-automation"} className={batchesActive || underView === "airflow-automation" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>

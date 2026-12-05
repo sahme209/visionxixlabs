@@ -39,9 +39,9 @@ export default async function CodeActionsPage({ params, searchParams }: { params
   const filters = { workflow, branch, status };
   const chip = (active: boolean) => `rounded-full border px-2.5 py-0.5 text-[12px] ${active ? "border-sky-400/50 text-sky-100" : "border-white/10 text-zinc-300 hover:bg-white/5"}`;
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <CodeRepoHeader owner={owner} name={repo} repo={meta} active="actions" trail={[{ label: "Actions" }]} />
-      <div className="grid gap-5 lg:grid-cols-[14rem_1fr]">
+      <div className="grid gap-4 lg:grid-cols-[14rem_1fr]">
         <nav aria-label="Workflows" className="space-y-1">
           <p className="px-2 text-[11px] uppercase tracking-wide text-zinc-500">Workflows</p>
           <Link href={codeActionsPath(owner, repo, { branch, status })} aria-current={!workflow ? "page" : undefined} className={`block rounded-lg px-2 py-1.5 text-[13px] ${!workflow ? "bg-white/[0.06] text-zinc-100" : "text-zinc-400 hover:bg-white/[0.03] hover:text-white"}`}>All workflows</Link>
@@ -94,7 +94,7 @@ export default async function CodeActionsPage({ params, searchParams }: { params
                   </li>
                 );
               })}
-              {runs.length === 0 && <li className="px-4 py-10 text-center text-[13px] text-zinc-400"><PlayCircle aria-hidden className="mx-auto mb-2 h-6 w-6 text-zinc-600" />No runs{workflow || branch || status ? " match these filters" : " yet"}.</li>}
+              {runs.length === 0 && <li className="px-4 py-8 text-center text-[13px] text-zinc-400"><PlayCircle aria-hidden className="mx-auto mb-2 h-6 w-6 text-zinc-600" />No runs{workflow || branch || status ? " match these filters" : " yet"}.</li>}
             </ul>
           </div>
           <div className="flex items-center justify-between text-[12px] text-zinc-400">
