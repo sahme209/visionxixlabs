@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createElement } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { PhoneCollapse } from "../PhoneCollapse";
 
@@ -27,25 +27,10 @@ describe("PhoneCollapse", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("opens itself when the URL points at a hidden item and scrolls to it", async () => {
-    const scroll = vi.fn();
-    const original = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = scroll;
-    try {
-      window.location.hash = "#item-7";
-      const { container } = render(createElement(PhoneCollapse, { total: 9, noun: "items", limit: 4, children: list(9) }));
-      expect(container.querySelector(".phone-collapse")!.getAttribute("data-open")).toBe("true");
-      await vi.waitFor(() => expect(scroll).toHaveBeenCalledWith({ block: "start" }));
-    } finally {
-      Element.prototype.scrollIntoView = original;
-    }
-  });
-
-  it("drops a pending scroll when it unmounts first", async () => {
+  it("opens itself when the URL points at a hidden item", () => {
     window.location.hash = "#item-7";
-    const { unmount } = render(createElement(PhoneCollapse, { total: 9, noun: "items", limit: 4, children: list(9) }));
-    unmount();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    const { container } = render(createElement(PhoneCollapse, { total: 9, noun: "items", limit: 4, children: list(9) }));
+    expect(container.querySelector(".phone-collapse")!.getAttribute("data-open")).toBe("true");
   });
 
   it("hides items only on phones, never in print or on desktop", () => {

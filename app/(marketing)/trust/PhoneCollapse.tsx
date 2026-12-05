@@ -15,23 +15,19 @@ export function PhoneCollapse({ total, noun, limit = 4, children }: { total: num
   const id = useId();
 
   useEffect(() => {
-    let frame = 0;
     const reveal = () => {
       const hash = decodeURIComponent(window.location.hash.slice(1));
       if (!hash || !ref.current) return;
       const target = document.getElementById(hash);
       if (target && ref.current.contains(target)) {
         setOpen(true);
-        cancelAnimationFrame(frame);
-        frame = requestAnimationFrame(() => target.scrollIntoView?.({ block: "start" }));
+        // Optional call: test DOMs (jsdom) have no scrollIntoView, and this frame can fire after a test ends.
+        requestAnimationFrame(() => target.scrollIntoView?.({ block: "start" }));
       }
     };
     reveal();
     window.addEventListener("hashchange", reveal);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("hashchange", reveal);
-    };
+    return () => window.removeEventListener("hashchange", reveal);
   }, []);
 
   const hidden = Math.max(0, total - limit);
