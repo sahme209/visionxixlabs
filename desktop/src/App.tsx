@@ -23,7 +23,9 @@ import { DocsView } from "./views/DocsView";
 import { SettingsView, type SettingsSection } from "./views/SettingsView";
 import { PluginsSkillsView } from "./views/PluginsSkillsView";
 import { AgentPlanContextView } from "./views/AgentPlanContextView";
-import { TicketsWorkspace } from "./views/TicketsWorkspace";
+import { TicketsWorkspace, ticketsSectionTabs } from "./views/TicketsWorkspace";
+import { PageTabs } from "./components/PageTabs";
+import { CHANGE_REQUEST_TABS_PREFIX } from "./lib/changeRequestTabs";
 import { RepositoryDirectoryView } from "./views/RepositoryDirectoryView";
 import { RepositoryWorkspaceView } from "./views/RepositoryWorkspaceView";
 import { BatchesWorkspaceView } from "./views/BatchesWorkspaceView";
@@ -311,6 +313,9 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
   const [editRequest, setEditRequest] = useState<LocalEditRequest>();
   const [settingsUsageRequest, setSettingsUsageRequest] = useState(0);
   const [settingsDestination, setSettingsDestination] = useState<SettingsSection | undefined>();
+  // The release screen has two faces: Deployments (operate) and Tickets → Change requests (changes).
+  const [releaseMode, setReleaseMode] = useState<"operate" | "changes">("operate");
+  const [ticketsSectionRequest, setTicketsSectionRequest] = useState<{ section: "tickets" | "changes"; nonce: number }>();
   const performNavigate = useCallback((view: CustomerView, planner?: AgentDraftRequest, planRelease?: SavedReleaseLink, usageOpener?: HTMLButtonElement) => {
     if (planner) setPlannerRequest(planner);
     setTicketPlanReturn(undefined);
@@ -320,6 +325,8 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
       settingsReturnView.current = activeView;
       settingsReturnHome.current = welcomeVisible;
     }
+    // Opening Deployments shows its operate face, unless a release plan is open there (that stays on Change requests).
+    if (view === "deployment-requests" && !(activeView === "deployment-requests" && releaseIntakeOpen)) setReleaseMode("operate");
     setReleaseEntry(undefined);
     setBatchEntry(undefined);
     setBotAppsReturn(null);
@@ -335,7 +342,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
     if (usageOpener) setSettingsUsageRequest(value => value + 1);
     setSettingsDestination(usageOpener ? "plan" : undefined);
     setActiveView(view);
-  }, [activeView, welcomeVisible, verifiedConfig, contextRevision, identityKey]);
+  }, [activeView, welcomeVisible, verifiedConfig, contextRevision, identityKey, releaseIntakeOpen]);
   const navigate = useCallback((view: CustomerView, planner?: AgentDraftRequest, planRelease?: SavedReleaseLink, usageOpener?: HTMLButtonElement) => {
     if (activeView === "deployment-requests" && releaseIntakeOpen && view !== activeView) {
       if (verifiedConfig !== desktopClient.config || contextRevision !== desktopClient.getContextRevision()) return;
@@ -404,6 +411,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
   function selectSavedRelease(release: SavedReleaseLink, origin?: "home" | "agent" | "airflow-automation" | "tickets", section?: "evidence" | "logs" | "review") {
     if (verifiedConfig !== desktopClient.config || contextRevision !== desktopClient.getContextRevision()) return;
     navigate("deployment-requests");
+    setReleaseMode("changes");
     setReleaseEntry({
       release: activeView === "deployment-requests" && releaseIntakeOpen ? undefined : release,
       origin,
@@ -489,7 +497,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
       <Sidebar identity={identity} open={menuOpen} onClose={() => setMenuOpen(false)} activeView={activeView} onNavigate={navigate} homeVisible={welcomeVisible} onOpenWelcome={openWelcome}
         onOpenSettings={section => { navigate("settings"); setSettingsDestination(section); }} onOpenDocs={() => navigate("docs")} onOpenCommands={() => setCommandsOpen(true)} />
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
-        <TopBar onOpenHelp={() => navigate("docs")} welcome={welcomeVisible} splitActive={splitVisible} onToggleSplit={workspaceVisible ? () => {setRepositoryVisited(true); setLocalEditorVisited(true); setSplitWorkspace(value => !value);} : undefined} activeView={activeView} identity={identity} onOpenCommands={() => setCommandsOpen(true)}
+        <TopBar onOpenHelp={() => navigate("docs")} welcome={welcomeVisible} splitActive={splitVisible} onToggleSplit={workspaceVisible ? () => {setRepositoryVisited(true); setLocalEditorVisited(true); setSplitWorkspace(value => !value);} : undefined} activeView={activeView === "deployment-requests" && releaseMode === "changes" ? "tickets" : activeView} identity={identity} onOpenCommands={() => setCommandsOpen(true)}
           onOpenMenu={() => setMenuOpen(true)} menuOpen={menuOpen} onNavigate={navigate} onOpenWelcome={openWelcome} needsYou={needsYou} onOpenNeedsYou={openNeedsYou} onSignOut={() => void onSignOut()}
           usage={canReadUsage ? desktopUsage : undefined} onOpenUsage={button => {
             if (!desktopUsage.loading && !desktopUsage.usage?.billingSnapshot?.allowance.available) desktopUsage.refresh();
@@ -499,7 +507,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
         <AppUpdateBanner />
         {identity.kind === "api_key" && <div role="status" className="shrink-0 border-b border-amber-500/20 bg-amber-500/8 px-4 py-2 text-[12px] text-amber-200">Recovery access: signed in with a workspace API key, not a person. Screens that need a paired desktop session (people, approvals, deployments, settings) show as unavailable. Sign out and use Log in for full access.</div>}
         <main id="studio-workspace-content" ref={content} tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col focus:outline-hidden">
-        <div hidden={!welcomeVisible} className={welcomeVisible ? "flex min-h-0 flex-1 flex-col" : "hidden"}><WelcomeView active={welcomeVisible} returnActivity={returnActivity?.config === verifiedConfig && returnActivity.revision === contextRevision && returnActivity.identityKey === identityKey ? returnActivity.release : undefined} key={JSON.stringify([contextRevision, identityKey])} displayName={identity.displayName} releaseConfig={verifiedConfig} releaseOwner={JSON.stringify([contextRevision, identityKey])} contextAccess={identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read") ? {repositories: identity.capabilities.includes("github:read")} : undefined} plannerDrafts={homeDraftsOwned ? homeDrafts.drafts : undefined} onEditPlannerDraft={updateHomeDraft} onReviewPlan={reviewPlan} onOpenSavedRelease={openSavedRelease} onBot={() => navigate("axiom-bot")} onBuild={() => navigate("agent")} onAutomate={() => navigate("airflow-automation")} onDeploy={() => navigate("deployment-requests")} workspace={identity.organizationId} askWorkspaceUse={identity.workspaceNamed === false} releasePlanBlockedReason={viewerRestriction(identity.role, "plan_release")} onOpenSetup={(identity.role === "owner" || identity.role === "admin") ? destination => { if (destination === "deployments") { navigate("deployment-requests"); return; } navigate("settings"); setSettingsDestination(destination); } : undefined} /></div>
+        <div hidden={!welcomeVisible} className={welcomeVisible ? "flex min-h-0 flex-1 flex-col" : "hidden"}><WelcomeView active={welcomeVisible} returnActivity={returnActivity?.config === verifiedConfig && returnActivity.revision === contextRevision && returnActivity.identityKey === identityKey ? returnActivity.release : undefined} key={JSON.stringify([contextRevision, identityKey])} displayName={identity.displayName} releaseConfig={verifiedConfig} releaseOwner={JSON.stringify([contextRevision, identityKey])} contextAccess={identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read") ? {repositories: identity.capabilities.includes("github:read")} : undefined} plannerDrafts={homeDraftsOwned ? homeDrafts.drafts : undefined} onEditPlannerDraft={updateHomeDraft} onReviewPlan={reviewPlan} onOpenSavedRelease={openSavedRelease} onBot={() => navigate("axiom-bot")} onBuild={() => navigate("agent")} onAutomate={() => navigate("airflow-automation")} onDeploy={() => navigate("deployment-requests")} onOpenChangeRequests={() => { navigate("deployment-requests"); setReleaseMode("changes"); }} workspace={identity.organizationId} askWorkspaceUse={identity.workspaceNamed === false} releasePlanBlockedReason={viewerRestriction(identity.role, "plan_release")} onOpenSetup={(identity.role === "owner" || identity.role === "admin") ? destination => { if (destination === "deployments") { navigate("deployment-requests"); return; } navigate("settings"); setSettingsDestination(destination); } : undefined} /></div>
         <div hidden={!workspaceVisible} style={{display: workspaceVisible ? "flex" : "none"}} className={`engineering-panes min-h-0 flex-1 ${splitVisible ? "engineering-panes-split" : "flex-col"}`}>
         <div hidden={!splitVisible && activeView !== "agent"} style={{ display: splitVisible || activeView === "agent" ? "flex" : "none" }} className={`min-h-0 min-w-0 flex-1 flex-col ${splitVisible ? "engineering-agent-pane" : ""}${ownsAgentPlan && agentPlanActive ? " studio-agent-plan-pane" : ""}`}>
           {agentVisited && <WorkspaceViewBoundary onReturnToAgent={() => navigate("agent")}>
@@ -551,6 +559,8 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
             <TicketsWorkspace active={ticketsActive} identity={identity} revision={contextRevision}
               onParkedDraftsChange={onParkedTicketDraftsChange}
               onOpenReleases={() => navigate("deployment-requests")}
+              onOpenChangeRequests={() => { navigate("deployment-requests"); setReleaseMode("changes"); }}
+              requestedSection={ticketsSectionRequest}
               onOpenSavedDraft={release => {if (ticketsActive) selectSavedRelease(release, "tickets");}}
               onPrepareRemediation={(incident, release) => {
                 if (!ticketsActive || desktopClient.config !== verifiedConfig || desktopClient.getContextRevision() !== contextRevision) return;
@@ -577,7 +587,10 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
           </WorkspaceViewBoundary>
         </div>}
         {activeView !== "agent" && activeView !== "repository-workspace" && activeView !== "axiom-bot" && activeView !== "docs" && activeView !== "tickets" && activeView !== "airflow-automation" && <div hidden={welcomeVisible} style={{display: welcomeVisible ? "none" : "flex"}} className="flex min-h-0 flex-1 flex-col"><WorkspaceViewBoundary key={activeView} onReturnToAgent={() => navigate("agent")}>
-          {activeView === "deployment-requests" && <DeploymentRequestsView key={identityKey} needsYou={needsYou} ownerEmail={identity.email} planBlockedReason={viewerRestriction(identity.role, "plan_release")} deployBlockedReason={viewerRestriction(identity.role, "deploy")} onConnectGithub={() => { navigate("settings"); setSettingsDestination("integrations"); }} deployArea={identity.kind === "desktop_session" ? <DeployLauncher identity={identity} active={!welcomeVisible && !ownsReleaseNavigation} approvalsWaiting={needsYou.approvals} onOpenEnvironments={() => { navigate("settings"); setSettingsDestination("environments"); }} /> : undefined} pendingPlaybookAttempts={playbookAttempts} releaseClosureDrafts={releaseClosureDrafts} active={!welcomeVisible && !ownsReleaseNavigation} onIntakeOpenChange={setReleaseIntakeOpen} onInspectReleaseBatches={canReadReleaseBatches ? inspectReleaseBatches : undefined} savedRelease={activeReleaseEntry?.release} savedReleaseSection={activeReleaseEntry?.section} onRecoverSavedRelease={activeReleaseEntry?.origin ? {
+          {activeView === "deployment-requests" && <DeploymentRequestsView key={identityKey} mode={releaseMode} onModeChange={setReleaseMode}
+            changesNav={<PageTabs idPrefix={CHANGE_REQUEST_TABS_PREFIX} label="Tickets sections" className="studio-sub-tabs" current="change-requests" tabs={ticketsSectionTabs()}
+              onChange={section => { if (section === "change-requests") return; setTicketsSectionRequest({ section, nonce: Date.now() }); navigate("tickets"); }} />}
+            needsYou={needsYou} ownerEmail={identity.email} planBlockedReason={viewerRestriction(identity.role, "plan_release")} deployBlockedReason={viewerRestriction(identity.role, "deploy")} onConnectGithub={() => { navigate("settings"); setSettingsDestination("integrations"); }} deployArea={identity.kind === "desktop_session" ? <DeployLauncher identity={identity} active={!welcomeVisible && !ownsReleaseNavigation} approvalsWaiting={needsYou.approvals} onOpenEnvironments={() => { navigate("settings"); setSettingsDestination("environments"); }} /> : undefined} pendingPlaybookAttempts={playbookAttempts} releaseClosureDrafts={releaseClosureDrafts} active={!welcomeVisible && !ownsReleaseNavigation} onIntakeOpenChange={setReleaseIntakeOpen} onInspectReleaseBatches={canReadReleaseBatches ? inspectReleaseBatches : undefined} savedRelease={activeReleaseEntry?.release} savedReleaseSection={activeReleaseEntry?.section} onRecoverSavedRelease={activeReleaseEntry?.origin ? {
             label: {home: "Return to Home activity", agent: "Return to Agent", "airflow-automation": "Return to Batches", tickets: "Return to source ticket"}[activeReleaseEntry.origin],
             run: returnToReleaseOrigin,
             returnWhenAvailable: true,
