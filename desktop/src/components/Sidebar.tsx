@@ -1,51 +1,57 @@
-import { Bookmark, BookOpen, GitBranch, House, Layers, LayoutGrid, Settings, Sparkles, X, Zap, Ticket } from "lucide-react";
+import { BookOpen, Building2, Command, CreditCard, ExternalLink, KeyRound, Layers, Link2, ScrollText, Server, ShieldCheck, Users, X } from "lucide-react";
 import { workspaceLabel } from "../lib/workspaceLabel";
 import { useEffect, useRef, type ComponentType, type KeyboardEvent, type SVGProps } from "react";
 import type { VerifiedDesktopIdentity } from "../lib/desktopClient";
 import type { CustomerView } from "../App";
 import { CUSTOMER_NAVIGATION } from "../lib/customerNavigation";
 import { DESKTOP_VERSION } from "../lib/desktopMetadata";
-import type { NeedsYouCounts } from "../lib/needsYouCounts";
-import type { NavigationIntent } from "../lib/navigationIntent";
+import { openCockpitPage } from "../lib/cockpitLinks";
+import type { SettingsSection } from "../views/SettingsView";
 
 export { needsYouBadges } from "../lib/needsYouBadges";
-import { needsYouBadges } from "../lib/needsYouBadges";
-
-interface NavItem {
-  id: CustomerView;
-  label: string;
-  title?: string;
-  Icon: ComponentType<SVGProps<SVGSVGElement>>;
-}
-
-interface NavGroup {
-  kind: "deployment" | "workspace" | "utility";
-  label: string;
-  items: NavItem[];
-  defaultCollapsed?: boolean;
-}
-
-const customerIcons: Record<(typeof CUSTOMER_NAVIGATION)[number]["items"][number]["id"], ComponentType<SVGProps<SVGSVGElement>>> = {
-  agent: Sparkles, "axiom-bot": Bookmark, "deployment-requests": Layers, tickets: Ticket, "airflow-automation": LayoutGrid,
-  "repository-workspace": GitBranch, "plugins-skills": Zap, docs: BookOpen, settings: Settings,
-};
-export const CUSTOMER_NAV_GROUPS: NavGroup[] = CUSTOMER_NAVIGATION.map(group => ({
-  ...group, items: group.items.map(item => ({ ...item, Icon: customerIcons[item.id] })),
-}));
 
 /**
- * The full navigation menu behind the ☰ button in the top bar (like a repository host's menu):
- * every destination grouped, with its "needs you" counts. Closed by default so pages get the
- * full width; the tab row under the top bar covers everyday switching. Opening it never
- * navigates; choosing a row navigates and closes it. Escape, the backdrop and ⌘\ close it too.
+ * The ☰ menu. The tab row under the top bar already lists every daily page, so the menu never
+ * repeats it: it holds the workspace, admin shortcuts straight into the right Settings section,
+ * cockpit-only pages (setup, admin and compliance work, per docs/product/desktop-cockpit-parity.md)
+ * and help. Opening it never navigates; choosing a row acts and closes it. Escape, the backdrop
+ * and ⌘\ close it too.
  */
-export function Sidebar({ activeView, onNavigate, onOpenWelcome, homeVisible = false, open = false, onClose, identity, needsYou, onOpenNeedsYou }: { activeView: CustomerView; onNavigate: (view: CustomerView) => void; onOpenWelcome?: () => void; homeVisible?: boolean; open?: boolean; onClose?: () => void; identity?: VerifiedDesktopIdentity; needsYou?: NeedsYouCounts; onOpenNeedsYou?: (intent: NavigationIntent) => void }) {
+export const MENU_ADMIN: readonly { section: SettingsSection; label: string; detail: string; Icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
+  { section: "permissions", label: "Team & permissions", detail: "Members, roles and invitations", Icon: Users },
+  { section: "environments", label: "Environments", detail: "Where you deploy and who approves", Icon: Server },
+  { section: "checks", label: "Approval checks", detail: "What must pass before a deploy", Icon: ShieldCheck },
+  { section: "access", label: "Privileged access", detail: "Time-limited elevated access and reviews", Icon: KeyRound },
+  { section: "audit", label: "Audit", detail: "Who did what, signed and exportable", Icon: ScrollText },
+  { section: "api-keys", label: "API keys", detail: "Keys for CI and scripts", Icon: KeyRound },
+  { section: "integrations", label: "Integrations", detail: "GitHub, Slack, Teams, cloud accounts", Icon: Link2 },
+  { section: "plan", label: "Plan & usage", detail: "Credits, usage and billing", Icon: CreditCard },
+];
+
+export const MENU_COCKPIT: readonly { path: string; label: string; detail: string }[] = [
+  { path: "/control/governance", label: "Governance", detail: "Approval policies and approver groups" },
+  { path: "/control/insights", label: "Insights", detail: "Delivery metrics and evidence packs" },
+  { path: "/control/services", label: "Services", detail: "Secrets, promotion and service settings" },
+  { path: "/control/hosting", label: "Hosting", detail: "Apps on your own cloud servers" },
+  { path: "/control/import", label: "Import pipelines", detail: "From Harness, Octopus, Actions, GitLab, Jenkins" },
+  { path: "/control/trust-tools", label: "Trust tools", detail: "Seal and verify the audit log" },
+];
+
+/** Every page in the tab row; the menu must not list any of them (a test checks). */
+export const TAB_ROW_LABELS: readonly string[] = ["Home", ...CUSTOMER_NAVIGATION.flatMap(group => group.items.map(item => item.label)).filter(label => label !== "Documentation")];
+
+export function Sidebar({ onOpenWelcome, open = false, onClose, identity, onOpenSettings, onOpenDocs, onOpenCommands }: {
+  activeView?: CustomerView; onNavigate?: (view: CustomerView) => void; onOpenWelcome?: () => void; homeVisible?: boolean;
+  open?: boolean; onClose?: () => void; identity?: VerifiedDesktopIdentity;
+  onOpenSettings?: (section: SettingsSection) => void; onOpenDocs?: () => void; onOpenCommands?: () => void;
+  needsYou?: unknown; onOpenNeedsYou?: unknown;
+}) {
   const panel = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
   useEffect(() => {
     if (!open) return;
     opener.current = document.activeElement;
-    panel.current?.querySelector<HTMLElement>('[aria-current="page"], button')?.focus();
+    panel.current?.querySelector<HTMLElement>("nav button")?.focus();
     return () => { if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus(); };
   }, [open]);
   const close = () => onClose?.();
@@ -59,24 +65,7 @@ export function Sidebar({ activeView, onNavigate, onOpenWelcome, homeVisible = f
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   };
-
-  const row = (item: NavItem) => {
-    const isActive = !homeVisible && activeView === item.id;
-    const badges = needsYouBadges(item.id, needsYou);
-    const summary = badges.map(badge => badge.label).join(", ");
-    return (
-      <div key={item.id} className="studio-rail-item-row">
-        <button title={summary ? `${item.title ?? item.label} · ${summary}` : item.title ?? item.label} type="button" aria-current={isActive ? "page" : undefined} onClick={() => go(() => onNavigate(item.id))} className="sidebar-item w-full">
-          <span className="studio-rail-icon"><item.Icon aria-hidden className="h-4 w-4 shrink-0" /></span>
-          <span>{item.label}</span>
-        </button>
-        {badges.length > 0 && <span className="studio-rail-badges">
-          {badges.map(badge => <button key={badge.key} type="button" className="studio-rail-badge" data-tone={badge.tone} aria-label={`${badge.label}. Open ${item.label}`} title={badge.label}
-            onClick={() => go(() => onOpenNeedsYou ? onOpenNeedsYou(badge.intent) : onNavigate(item.id))}>{badge.count > 99 ? "99+" : badge.count}</button>)}
-        </span>}
-      </div>
-    );
-  };
+  const role = identity?.role === "owner" ? "Owner" : identity?.role === "admin" ? "Administrator" : identity?.role ? identity.role.replaceAll("_", " ") : undefined;
 
   return (
     <div className="studio-drawer" hidden={!open} onKeyDown={onKeyDown}>
@@ -89,25 +78,38 @@ export function Sidebar({ activeView, onNavigate, onOpenWelcome, homeVisible = f
           </button>
           <button type="button" onClick={close} aria-label="Close navigation menu" aria-keyshortcuts="Escape" title="Close (Esc)" className="studio-rail-toggle ml-auto"><X aria-hidden="true" size={16} /></button>
         </div>
-        {identity && <p className="studio-drawer-workspace truncate" title={identity.organizationId}><Layers aria-hidden="true" size={14} />{workspaceLabel(identity)}</p>}
+        {identity && <div className="studio-drawer-workspace" title={identity.organizationId}>
+          <Layers aria-hidden="true" size={14} />
+          <span className="truncate">{workspaceLabel(identity)}</span>
+          {role && <small className="studio-drawer-role">{role}</small>}
+        </div>}
         <div className="flex-1 min-h-0 overflow-y-auto">
-          <nav aria-label="V19 workspace" className="px-3 studio-rail-nav">
-            {CUSTOMER_NAV_GROUPS.filter(group => group.kind !== "utility").map(group => (
-              <div key={group.kind}>
-                <p className="studio-rail-eyebrow text-zinc-500 px-3 mb-3">{group.label}</p>
-                <div className="studio-rail-rows">
-                  {group.kind === "deployment" && onOpenWelcome && (
-                    <button type="button" title="Home" onClick={() => go(onOpenWelcome)} aria-current={homeVisible ? "page" : undefined} className="sidebar-item w-full">
-                      <House aria-hidden="true" className="h-4 w-4 shrink-0" /><span>Home</span>
-                    </button>
-                  )}
-                  {group.items.map(row)}
-                </div>
-              </div>
-            ))}
+          {onOpenSettings && <nav aria-label="Workspace admin" className="px-3 studio-rail-nav">
+            <p className="studio-rail-eyebrow text-zinc-500 px-3 mb-3">Workspace admin</p>
+            <div className="studio-rail-rows">
+              {MENU_ADMIN.map(item => <button key={item.section} type="button" className="sidebar-item w-full" title={item.detail} onClick={() => go(() => onOpenSettings(item.section))}>
+                <span className="studio-rail-icon"><item.Icon aria-hidden className="h-4 w-4 shrink-0" /></span>
+                <span>{item.label}</span>
+              </button>)}
+            </div>
+          </nav>}
+          <nav aria-label="Web cockpit" className="px-3 studio-rail-nav">
+            <p className="studio-rail-eyebrow text-zinc-500 px-3 mb-3">In the web cockpit</p>
+            <div className="studio-rail-rows">
+              {MENU_COCKPIT.map(item => <button key={item.path} type="button" className="sidebar-item w-full" title={item.detail} aria-label={`${item.label} (opens in your browser)`} onClick={() => go(() => void openCockpitPage(item.path).catch(() => undefined))}>
+                <span className="studio-rail-icon"><Building2 aria-hidden className="h-4 w-4 shrink-0" /></span>
+                <span>{item.label}</span>
+                <ExternalLink aria-hidden="true" size={12} className="ml-auto opacity-60" />
+              </button>)}
+            </div>
           </nav>
-          <nav aria-label="Workspace utilities" className="px-3 studio-rail-utilities studio-rail-rows">
-            {CUSTOMER_NAV_GROUPS.filter(group => group.kind === "utility").flatMap(group => group.items).map(row)}
+          <nav aria-label="Help" className="px-3 studio-rail-utilities studio-rail-rows">
+            {onOpenDocs && <button type="button" className="sidebar-item w-full" onClick={() => go(onOpenDocs)}>
+              <span className="studio-rail-icon"><BookOpen aria-hidden className="h-4 w-4 shrink-0" /></span><span>Documentation</span>
+            </button>}
+            {onOpenCommands && <button type="button" className="sidebar-item w-full" title="Every page, action and shortcut" onClick={() => go(onOpenCommands)}>
+              <span className="studio-rail-icon"><Command aria-hidden className="h-4 w-4 shrink-0" /></span><span>Commands and shortcuts</span>
+            </button>}
           </nav>
         </div>
         <p className="studio-drawer-version">V19 {DESKTOP_VERSION}</p>

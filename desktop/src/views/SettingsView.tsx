@@ -54,14 +54,13 @@ import {
   Settings2,
   Search,
   ShieldCheck,
-  Trees,
   ScrollText,
   ArrowUpRight,
   X,
 } from "lucide-react";
 import { normalizeTags, splitTagText } from "../../../lib/releaseops/environmentTags";
 import { formatInRuleZone, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
-import { ApiKeysSection, DeploymentChecksSection, RolloutsSection, TenantsSection } from "../components/WorkspaceAdminSections";
+import { ApiKeysSection, DeploymentChecksSection, TenantsSection } from "../components/WorkspaceAdminSections";
 import { inviteExpiryLabel, inviteSentLabel } from "../../../lib/members/pendingInvites";
 import { desktopClient, type ServiceDeploymentTarget, type HostingTargetView, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember, type WorkspaceCustomRole, type PendingWorkspaceInvite } from "../lib/desktopClient";
 import { StatusIconChip } from "../components/StatusBadge";
@@ -120,7 +119,6 @@ type Section =
   | "ai-calls"
   | "permissions"
   | "git"
-  | "worktrees"
   | "integrations"
   | "environments"
   | "identity"
@@ -128,8 +126,9 @@ type Section =
   | "access"
   | "api-keys"
   | "checks"
-  | "tenants"
-  | "rollouts";
+  | "tenants";
+/** A Settings section other screens (the ☰ menu, Agent, Home setup) can open directly. */
+export type SettingsSection = Section;
 
 const sectionKeywords: Record<Section, string> = {
   general: "startup notifications account installed desktop version updates releases about",
@@ -141,7 +140,6 @@ const sectionKeywords: Record<Section, string> = {
   "ai-calls": "AI call log provider calls latency tokens errors timeouts circuit breaker engines",
   permissions: "roles members organization access governance",
   git: "source control branches attribution pull requests",
-  worktrees: "isolated workspace cleanup storage",
   integrations: "connections connectors providers",
   environments: "cloud deployment AWS Azure",
   identity: "OIDC SAML SCIM enterprise authentication sign-in single sign-on approve from chat slack microsoft teams votes enterprise admins linked workspaces",
@@ -150,7 +148,6 @@ const sectionKeywords: Record<Section, string> = {
   "api-keys": "API keys tokens CI automation scopes permissions revoke secrets:read deploy:request",
   checks: "deployment checks blocking advisory CI results tests scans",
   tenants: "tenants customers rings rollout dedicated environments",
-  rollouts: "rollouts canary blue-green blue green traffic progressive delivery pause promote abort metrics",
 };
 
 type SettingsGroup = "account" | "team" | "ai" | "delivery";
@@ -177,9 +174,7 @@ const sections: Array<{ id: Section; label: string; icon: typeof CircleUserRound
   { id: "environments", group: "delivery", label: "Environments", icon: Server },
   { id: "checks", group: "delivery", label: "Checks", icon: ShieldCheck },
   { id: "tenants", group: "delivery", label: "Tenants", icon: Server },
-  { id: "rollouts", group: "delivery", label: "Live rollouts", icon: Server },
   { id: "git", group: "delivery", label: "Git & PRs", icon: GitBranch },
-  { id: "worktrees", group: "delivery", label: "Worktrees", icon: Trees },
   { id: "integrations", group: "delivery", label: "Integrations", icon: Link2 },
 ];
 const sectionIds = sections.map(section => section.id);
@@ -195,7 +190,7 @@ function rememberedSection(group: SettingsGroup): Section {
   return stored && groupOf(stored) === group ? stored : firstSectionOf(group);
 }
 
-export function SettingsView({ identity, initialSection, onClose, onOpenRepository, onOpenDeployments, onSignOut, desktopUsage, usageRequest }: { onOpenDeployments?: () => void; onSignOut?: () => Promise<void>; identity: VerifiedDesktopIdentity; initialSection?: "models" | "agents" | "plan" | "integrations" | "environments" | "permissions" | "git"; desktopUsage?: DesktopUsageRead; usageRequest?: number; onOpenRepository?: () => void; onClose?: () => void }) {
+export function SettingsView({ identity, initialSection, onClose, onOpenDeployments, onSignOut, desktopUsage, usageRequest }: { onOpenDeployments?: () => void; onSignOut?: () => Promise<void>; identity: VerifiedDesktopIdentity; initialSection?: Section; desktopUsage?: DesktopUsageRead; usageRequest?: number; onClose?: () => void }) {
   const [governancePreview, setGovernancePreview] = useState<"records" | "limits">();
   const [search, setSearch] = useState("");
   const [rememberedGroup, rememberGroup] = useRememberedTab<SettingsGroup>(SETTINGS_GROUP_STORAGE_KEY, settingsGroupIds, "account");
@@ -436,12 +431,10 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
             <SectionHeading title="Privileged access" detail="Ask for a higher role for a limited time with a reason; another owner or admin approves it and it ends on its own. Owners and admins also review break-glass use and run access reviews. Same rules as the cockpit; API keys never get an elevation." />
             <PrivilegedAccessPanel />
           </section>}
-          {active === "worktrees" && <WorktreesSection onOpenRepository={onOpenRepository} />}
           {active === "integrations" && <IntegrationsSection identity={identity} />}
           {active === "api-keys" && <ApiKeysSection canManage={identity.role === "owner" || identity.role === "admin"} />}
           {active === "checks" && <DeploymentChecksSection />}
           {active === "tenants" && <TenantsSection />}
-          {active === "rollouts" && <RolloutsSection />}
           </fieldset>
           </PageTabPanel>
         </div></div>
@@ -2850,15 +2843,6 @@ function LabeledTextArea({ label, value, onChange, disabled = false }: { label: 
       />
     </label>
   );
-}
-
-function WorktreesSection({ onOpenRepository }: {onOpenRepository?: () => void}) {
-  return <div>
-    <SectionHeading title="Worktrees" detail="Isolate tasks in separate local checkouts and branches without changing the original working tree." />
-    <Notice title="Managed in GitHub repositories" detail="Open a repository and expand Workspaces to create or switch checkouts. New checkouts start at the selected checkout’s committed HEAD; uncommitted edits stay in their original checkout. Removing a checkout preserves its branch and commits and refuses changed, untracked, ignored or locked state." />
-    <Group label="Local limits"><InfoRow label="Maximum checkouts per repository" value="25" /><InfoRow label="Combined file bytes per repository" value="50 GB" /></Group>
-    {onOpenRepository && <button data-help-id="settings.workspace.repository-workspaces-open" type="button" onClick={onOpenRepository} className="btn-secondary">Open repository workspaces</button>}
-  </div>;
 }
 
 function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }) {
