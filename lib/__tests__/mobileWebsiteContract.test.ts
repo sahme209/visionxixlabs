@@ -21,7 +21,7 @@ describe("mobile website contract", () => {
 
     expect(source("app/orbit-public.css")).toContain(".public-home-actions :is(a) { min-height:44px;");
     expect(page).toContain("Download V19");
-    expect(page).toContain("<DemoStage>");
+    expect(page).toContain("<DemoStage chips>");
     expect(source("components/marketing/v19demo/DemoStage.tsx")).toContain("Explore the scripted tour");
   });
 

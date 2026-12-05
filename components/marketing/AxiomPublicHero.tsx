@@ -13,7 +13,7 @@ export function AxiomPublicHero() {
         <Link className="orbit-secondary" href="/product">Explore V19</Link>
       </div>
     </header>
-    <DemoStage><HeroAppDemo /></DemoStage>
+    <DemoStage chips><HeroAppDemo /></DemoStage>
     <p className="public-home-availability">What you can do depends on your installed version and your workspace permissions. <Link href="/security">Assess security boundaries</Link>{" · "}<Link href="/docs/approval-workflow">Read the approval workflow</Link>.</p>
   </section>;
 }

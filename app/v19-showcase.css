@@ -347,3 +347,22 @@ i[data-tone="blue"] { background: var(--v19-blue); }
   .v19-ctl-copy { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .v19-ctl-shot { animation: none; } }
+
+/* ── Floating status chips around the hero demo (decorative) ────────── */
+.v19-chips { display: none; }
+@media (min-width: 1180px) {
+  .v19-chips { display: block; position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+  .v19-chip { position: absolute; display: grid; grid-template-columns: 10px auto; column-gap: 10px; align-items: center; padding: 12px 16px 12px 14px; border-radius: 14px; background: #161514e6; border: 1px solid #ffffff1c; box-shadow: 0 24px 60px -20px #000c, 0 0 0 1px #0006; backdrop-filter: blur(14px); animation: v19-chip-in .9s cubic-bezier(.2,.8,.2,1) both, v19-chip-float 6s ease-in-out infinite; }
+  .v19-chip i { grid-row: span 2; width: 8px; height: 8px; border-radius: 99px; }
+  .v19-chip b { font-size: 13px; font-weight: 600; color: #f4f3f1; white-space: nowrap; }
+  .v19-chip small { font: 11px/1.4 var(--font-mono, ui-monospace), monospace; color: #8f8e8b; white-space: nowrap; }
+  .v19-chip[data-tone="green"] i { background: var(--v19-green); box-shadow: 0 0 0 4px #3ecf8e26; }
+  .v19-chip[data-tone="amber"] i { background: var(--v19-amber); box-shadow: 0 0 0 4px #f5b54426; }
+  .v19-chip[data-tone="blue"] i { background: var(--v19-blue); box-shadow: 0 0 0 4px #5aa7ff26; }
+  .v19-chip[data-i="0"] { left: -48px; top: 22%; animation-delay: .9s, 1.8s; }
+  .v19-chip[data-i="1"] { right: -56px; top: 46%; animation-delay: 1.2s, 0s; }
+  .v19-chip[data-i="2"] { left: -24px; bottom: 16%; animation-delay: 1.5s, 3.2s; }
+}
+@keyframes v19-chip-in { from { opacity: 0; transform: translateY(16px) scale(.96); filter: blur(6px); } }
+@keyframes v19-chip-float { 50% { translate: 0 -8px; } }
+@media (prefers-reduced-motion: reduce) { .v19-chip { animation: none !important; } }
