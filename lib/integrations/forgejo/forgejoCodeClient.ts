@@ -282,6 +282,7 @@ export interface CodeRepository {
   cloneUrl: string | null;
 }
 
+export interface CodeCommitStat extends CodeCommit { additions: number; deletions: number }
 export interface CodeBranch { name: string; protected: boolean; sha: string | null; message: string; updatedAt: string | null }
 export interface CodeTreeEntry {
   name: string;
@@ -502,6 +503,21 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
     };
   }
 
+  function toRelease(row: z.infer<typeof releaseSchema>): CodeRelease {
+    return {
+      id: row.id,
+      tag: row.tag_name,
+      target: row.target_commitish ?? null,
+      name: (row.name || row.tag_name).slice(0, 300),
+      body: row.body ?? "",
+      draft: Boolean(row.draft),
+      prerelease: Boolean(row.prerelease),
+      publishedAt: row.published_at ?? row.created_at ?? null,
+      author: row.author?.login ?? null,
+      assets: (row.assets ?? []).map((asset) => ({ id: asset.id, name: asset.name, size: asset.size ?? 0, downloads: asset.download_count ?? 0, url: asset.browser_download_url && sameServer(asset.browser_download_url) ? asset.browser_download_url : null })),
+    };
+  }
+
   function toCommit(row: z.infer<typeof commitSchema>): CodeCommit {
     return {
       sha: row.sha,
@@ -666,6 +682,22 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       return (rows ?? []).map(toCommit);
     },
 
+    /** Commits with their line counts (for contributor activity); 50 a page. */
+    async listCommitStats(ref: string, page = 1): Promise<CodeCommitStat[]> {
+      const safeRef = cleanRef(ref);
+      if (!safeRef) return [];
+      const rows = await api.getJson(`${repoPath}/commits`, { sha: safeRef, limit: "50", page: String(Math.max(1, Math.min(1000, Math.floor(page) || 1))), stat: "true", verification: "false", files: "false" }, z.array(commitDetailSchema.pick({ sha: true, commit: true, author: true, parents: true, stats: true })).max(100), { allowMissing: true, limit: 8 * 1024 * 1024 });
+      return (rows ?? []).map((row) => ({ ...toCommit(row as z.infer<typeof commitSchema>), additions: row.stats?.additions ?? 0, deletions: row.stats?.deletions ?? 0 }));
+    },
+
+    /** The commit a branch, tag or SHA points at; null when it doesn't exist. */
+    async resolveRef(ref: string): Promise<string | null> {
+      const safeRef = cleanRef(ref);
+      if (!safeRef) return null;
+      const rows = await api.getJson(`${repoPath}/commits`, { sha: safeRef, limit: "1", stat: "false", verification: "false", files: "false" }, z.array(commitSchema).max(5), { allowMissing: true });
+      return rows?.[0]?.sha ?? null;
+    },
+
     /** One commit with its stats, files, committer and signature check; null when the SHA isn't in this repository. */
     async getCommit(sha: string): Promise<CodeCommitDetail | null> {
       if (!COMMIT_SHA.test(sha)) return null;
@@ -708,18 +740,7 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
     /** Releases with their notes and files, newest first (drafts only show when V19's token can push). */
     async listReleases(page = 1): Promise<CodeRelease[]> {
       const rows = await api.getJson(`${repoPath}/releases`, { limit: "20", page: String(Math.max(1, Math.min(200, page))) }, z.array(releaseSchema).max(50), { allowMissing: true, limit: 4 * 1024 * 1024 });
-      return (rows ?? []).map((row) => ({
-        id: row.id,
-        tag: row.tag_name,
-        target: row.target_commitish ?? null,
-        name: (row.name || row.tag_name).slice(0, 300),
-        body: row.body ?? "",
-        draft: Boolean(row.draft),
-        prerelease: Boolean(row.prerelease),
-        publishedAt: row.published_at ?? row.created_at ?? null,
-        author: row.author?.login ?? null,
-        assets: (row.assets ?? []).map((asset) => ({ id: asset.id, name: asset.name, size: asset.size ?? 0, downloads: asset.download_count ?? 0, url: asset.browser_download_url && sameServer(asset.browser_download_url) ? asset.browser_download_url : null })),
-      }));
+      return (rows ?? []).map(toRelease);
     },
 
     /** Creates a branch at an exact commit. */
@@ -727,6 +748,42 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       const safe = cleanRef(name);
       if (!safe || !COMMIT_SHA.test(sha)) throw new Error("forgejo_not_found");
       await api.write("POST", `${repoPath}/branches`, { new_branch_name: safe, old_ref_name: sha });
+    },
+
+    /** Creates a tag at an exact commit; with a message it is an annotated tag. */
+    async createTag(name: string, sha: string, message: string): Promise<void> {
+      const safe = cleanRef(name);
+      if (!safe || !COMMIT_SHA.test(sha)) throw new Error("forgejo_not_found");
+      await api.write("POST", `${repoPath}/tags`, { tag_name: safe, target: sha, message: message.slice(0, 10_000) });
+    },
+
+    /** Creates a release on a tag. A new tag is made at `target` when the tag doesn't exist yet. Returns the release id. */
+    async createRelease(input: { tag: string; target: string; name: string; body: string; draft: boolean; prerelease: boolean }): Promise<number | null> {
+      const safe = cleanRef(input.tag);
+      const target = cleanRef(input.target);
+      if (!safe || !target) throw new Error("forgejo_not_found");
+      const row = await api.write("POST", `${repoPath}/releases`, { tag_name: safe, target_commitish: target, name: input.name.slice(0, 300), body: input.body.slice(0, 100_000), draft: input.draft, prerelease: input.prerelease });
+      const id = (row as { id?: unknown } | null)?.id;
+      return typeof id === "number" && Number.isInteger(id) ? id : null;
+    },
+
+    /** Publishes a draft release (or turns a pre-release into a full one). */
+    async updateRelease(id: number, change: { draft?: boolean; prerelease?: boolean }): Promise<void> {
+      checkNumber(id);
+      await api.write("PATCH", `${repoPath}/releases/${id}`, change);
+    },
+
+    /** Deletes a release; its tag stays. */
+    async deleteRelease(id: number): Promise<void> {
+      checkNumber(id);
+      await api.write("DELETE", `${repoPath}/releases/${id}`);
+    },
+
+    /** One release by id; null when gone. */
+    async getRelease(id: number): Promise<CodeRelease | null> {
+      checkNumber(id);
+      const row = await api.getJson(`${repoPath}/releases/${id}`, {}, releaseSchema, { allowMissing: true, limit: 4 * 1024 * 1024 });
+      return row ? toRelease(row) : null;
     },
 
     /** Deletes a branch. The caller must have refused the default branch and protected branches first. */
