@@ -37,6 +37,13 @@ const TONE: Record<StatusVerdict, string> = {
   unknown:     "border-zinc-500/30 bg-zinc-500/4 text-zinc-300",
 };
 
+const VERDICT_LABEL: Record<StatusVerdict, string> = {
+  operational: "Operational",
+  degraded: "Degraded",
+  down: "Down",
+  unknown: "Not checked",
+};
+
 const ICON: Record<StatusVerdict, typeof CheckCircleIcon> = {
   operational: CheckCircleIcon,
   degraded:    ExclamationTriangleIcon,
@@ -149,7 +156,7 @@ export default async function StatusPage() {
         </div>
 
         <section aria-labelledby="status-components">
-        <h2 id="status-components" className="text-xl font-medium mb-6">Components · {report.components.length}</h2>
+        <h2 id="status-components" className="text-xl font-medium mb-6">Components</h2>
         <div className="public-status-components">
           {report.components.map((c) => {
             const CIcon = ICON[c.verdict];
@@ -164,13 +171,13 @@ export default async function StatusPage() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap mb-0.5">
                     <h3 className="text-[15px] font-medium text-white tracking-tight">{c.label}</h3>
-                    <span className={`text-[11px] border rounded-md px-2 py-0.5 ${TONE[c.verdict]}`}>
-                      {c.verdict}
+                    <span className={`text-xs font-medium border rounded-full px-2.5 py-0.5 ${TONE[c.verdict]}`}>
+                      {VERDICT_LABEL[c.verdict]}
                     </span>
-                    {inMaintenance.has(c.id) && <span className="text-[11px] border border-white/15 rounded-md px-2 py-0.5 text-zinc-300">in maintenance</span>}
+                    {inMaintenance.has(c.id) && <span className="text-xs border border-white/15 rounded-full px-2.5 py-0.5 text-zinc-300">In maintenance</span>}
                   </div>
                   <p className="text-sm text-zinc-400 leading-7">{c.detail}</p>
-                  {c.informational && <p className="text-xs text-zinc-500">Shown for transparency; not counted toward overall status.</p>}
+                  {c.informational && <p className="text-xs text-zinc-400">Shown for information. It doesn&apos;t count toward the overall status.</p>}
                   {history && !c.informational ? (() => {
                     const cb = componentDailyBars(history.samples, history.incidents, c.id, now);
                     const cs = uptimeSummary(cb, now);
