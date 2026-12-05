@@ -15,5 +15,5 @@ export default async function HostedAppPage({ params, searchParams }: { params: 
   if (!context.isAuthenticated || !context.organizationId) redirect(`/auth/signin?callbackUrl=${encodeURIComponent(`/control/hosting/apps/${appId}`)}`);
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(appId)) redirect("/control/hosting");
   const deploy = /^[\w./-]{1,250}$/.test(one(query.deploy)) && !one(query.deploy).includes("..") ? one(query.deploy) : "";
-  return <AppPage appId={appId} initialTab={one(query.tab)} initialDeployRef={deploy} notice={one(query.notice).slice(0, 300)} />;
+  return <AppPage appId={appId} initialTab={one(query.tab)} initialDeployRef={deploy} notice={one(query.notice).slice(0, 300)} initialRollout={/^[A-Za-z0-9_-]{1,64}$/.test(one(query.rollout)) ? one(query.rollout) : null} />;
 }

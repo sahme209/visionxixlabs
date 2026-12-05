@@ -4,6 +4,7 @@
  * Opened from /control/hosting/new?repo=<owner/name>&ref=<branch> (V19 Code's "Deploy" link): when the repository
  * is already an app, it opens that app with the deploy dialog ready for the branch instead.
  */
+import { AutoBuildFields, autoBuildPayload, EMPTY_AUTO_BUILD, type AutoBuildValue } from "@/components/cockpit/hosting/BuildFields";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -21,7 +22,8 @@ export function NewAppWizard({ initialRepo, initialRef }: { initialRepo: string;
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
-  const [buildMode, setBuildMode] = useState<"dockerfile" | "image">("dockerfile");
+  const [buildMode, setBuildMode] = useState<"auto" | "dockerfile" | "image">("auto");
+  const [autoBuild, setAutoBuild] = useState<AutoBuildValue>(EMPTY_AUTO_BUILD);
   const [dockerfilePath, setDockerfilePath] = useState("Dockerfile");
   const [imageRepository, setImageRepository] = useState("");
   const [port, setPort] = useState("3000");
@@ -67,7 +69,7 @@ export function NewAppWizard({ initialRepo, initialRef }: { initialRepo: string;
   async function submit(deployNow: boolean) {
     setBusy(true); setMessage(null);
     const created = await api<{ appId: string }>("/api/control/hosting", { method: "POST", json: {
-      action: "create_app", name: name.trim() || undefined, slug: effectiveSlug, repositoryFullName: repo, buildMode, dockerfilePath, imageRepository, port: Number(port), healthPath, previewsEnabled,
+      action: "create_app", name: name.trim() || undefined, slug: effectiveSlug, repositoryFullName: repo, buildMode, dockerfilePath, imageRepository, ...autoBuildPayload(autoBuild), port: Number(port), healthPath, previewsEnabled,
       previewServerId: chosen[0]?.[1].serverId || undefined,
       placements: chosen.map(([environmentId, p]) => ({ environmentId, serverId: p.serverId, domains: p.domains })),
     } });
@@ -80,7 +82,7 @@ export function NewAppWizard({ initialRepo, initialRef }: { initialRepo: string;
     router.push(`/control/hosting/apps/${appId}`);
   }
 
-  const canSubmit = REPO_RE.test(repo) && chosen.length > 0 && chosen.every(([, p]) => p.serverId) && (buildMode === "dockerfile" ? dockerfilePath.trim() : imageRepository.trim());
+  const canSubmit = REPO_RE.test(repo) && chosen.length > 0 && chosen.every(([, p]) => p.serverId) && (buildMode === "auto" || (buildMode === "dockerfile" ? dockerfilePath.trim() : imageRepository.trim()));
 
   return (
     <form className="hosting mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]" onSubmit={(e) => { e.preventDefault(); void submit(true); }}>
@@ -103,15 +105,18 @@ export function NewAppWizard({ initialRepo, initialRef }: { initialRepo: string;
         <section className="hosting-card space-y-4 p-5" aria-labelledby="new-app-build">
           <h2 id="new-app-build" className="text-sm font-medium">Build</h2>
           <div className="hosting-segment" role="group" aria-label="How the app is built">
+            <button type="button" aria-pressed={buildMode === "auto"} onClick={() => setBuildMode("auto")}>Automatic</button>
             <button type="button" aria-pressed={buildMode === "dockerfile"} onClick={() => setBuildMode("dockerfile")}>Build from Dockerfile</button>
             <button type="button" aria-pressed={buildMode === "image"} onClick={() => setBuildMode("image")}>Run an image CI built</button>
           </div>
-          {buildMode === "dockerfile" ? (
+          {buildMode === "auto" ? (
+            <AutoBuildFields value={autoBuild} onChange={setAutoBuild} />
+          ) : buildMode === "dockerfile" ? (
             <label className="hosting-field">Dockerfile path<input className="hosting-input hosting-mono" value={dockerfilePath} onChange={(e) => setDockerfilePath(e.target.value)} /></label>
           ) : (
             <label className="hosting-field">Image repository (no tag)<input className="hosting-input hosting-mono" value={imageRepository} onChange={(e) => setImageRepository(e.target.value)} placeholder="ghcr.io/acme/web" /></label>
           )}
-          <p className="text-xs text-zinc-400">{buildMode === "dockerfile" ? "The server downloads the exact commit and builds it. A commit is built once per server: promoting it or rolling back to it reuses that image." : "Each deploy runs the exact image digest your CI reported for the commit (build-once check)."}</p>
+          <p className="text-xs text-zinc-400">{buildMode !== "image" ? "The server downloads the exact commit and builds it. A commit is built once per server: promoting it or rolling back to it reuses that image." : "Each deploy runs the exact image digest your CI reported for the commit (build-once check)."}</p>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="hosting-field">Port the app listens on<input className="hosting-input" inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value)} /></label>
             <label className="hosting-field">Health check path<input className="hosting-input hosting-mono" value={healthPath} onChange={(e) => setHealthPath(e.target.value)} placeholder="/api/status" /></label>
@@ -146,7 +151,7 @@ export function NewAppWizard({ initialRepo, initialRef }: { initialRepo: string;
         <div className="hosting-card p-4 text-sm">
           <p className="hosting-eyebrow">Summary</p>
           <p className="hosting-mono mt-2 truncate text-zinc-100">{repo || "owner/name"}</p>
-          <p className="mt-1 text-xs text-zinc-400">{buildMode === "dockerfile" ? `Built from ${dockerfilePath || "Dockerfile"}` : imageRepository || "Prebuilt image"} · port {port || "?"}</p>
+          <p className="mt-1 text-xs text-zinc-400">{buildMode === "auto" ? `Framework detected automatically${autoBuild.rootDirectory.trim() ? ` in ${autoBuild.rootDirectory.trim()}` : ""}` : buildMode === "dockerfile" ? `Built from ${dockerfilePath || "Dockerfile"}` : imageRepository || "Prebuilt image"} · port {port || "?"}</p>
           <ul className="mt-3 space-y-1 text-xs">
             {chosen.length === 0 ? <li className="text-zinc-500">No environment chosen</li> : chosen.map(([id, p]) => {
               const env = data.environments.find((e) => e.id === id); const server = servers.find((s) => s.id === p.serverId);

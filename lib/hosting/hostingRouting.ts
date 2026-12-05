@@ -1,0 +1,109 @@
+/**
+ * V19 Hosting routing rules an app's servers apply in front of it: redirects, response headers and password
+ * protection for previews (and optionally every environment except production). Pure; the agent re-checks every
+ * value against the same patterns before writing its Caddy configuration.
+ */
+
+export const MAX_REDIRECTS = 50;
+export const MAX_HEADERS = 20;
+export const MIN_PASSWORD_CHARS = 8;
+export const PROTECTION_USER = "v19";
+
+/** "/old", "/blog/*" (any path under /blog). */
+const FROM_RE = /^\/[A-Za-z0-9._~\/-]{0,200}(\*)?$/;
+/** "/new", "/news/*" (keeps what "*" matched), or "https://example.com/path". */
+const TO_RE = /^(?:\/[A-Za-z0-9._~\/%-]{0,300}|https:\/\/[A-Za-z0-9.-]{1,253}(?::\d{1,5})?(?:\/[A-Za-z0-9._~\/%-]{0,300})?)(\*)?$/;
+const HEADER_NAME_RE = /^[A-Za-z0-9-]{1,64}$/;
+/** Printable ASCII without quotes, backslashes or braces (they would end the value in the server's configuration). */
+const HEADER_VALUE_RE = /^[\x20-\x21\x23-\x5b\x5d-\x7a\x7c\x7e]{1,512}$/;
+const RESERVED_HEADERS = new Set(["host", "content-length", "transfer-encoding", "connection", "upgrade", "set-cookie", "www-authenticate", "server", "date"]);
+const STATUSES = [301, 302, 307, 308] as const;
+
+export type RedirectStatus = (typeof STATUSES)[number];
+export interface Redirect { from: string; to: string; status: RedirectStatus }
+export interface HeaderRule { path: string; name: string; value: string }
+/** "previews": pull-request previews only. "non_production": previews and every environment that isn't production. */
+export type ProtectionScope = "previews" | "non_production";
+export interface RoutingRules { redirects: Redirect[]; headers: HeaderRule[]; protect: ProtectionScope }
+
+export const EMPTY_ROUTING: RoutingRules = { redirects: [], headers: [], protect: "previews" };
+
+export type RoutingError = "redirect_invalid" | "too_many_redirects" | "header_invalid" | "too_many_headers" | "protection_invalid" | "password_too_short";
+
+export function redirectOk(r: { from: string; to: string; status: number }): boolean {
+  if (!FROM_RE.test(r.from) || !TO_RE.test(r.to) || !(STATUSES as readonly number[]).includes(r.status)) return false;
+  if (r.from.includes("//") || r.from.split("/").includes("..")) return false;
+  // A "*" in the destination needs one in the source to fill it.
+  if (r.to.endsWith("*") && !r.from.endsWith("*")) return false;
+  return r.from !== r.to;
+}
+
+export function headerOk(h: { path: string; name: string; value: string }): boolean {
+  return FROM_RE.test(h.path) && HEADER_NAME_RE.test(h.name) && !RESERVED_HEADERS.has(h.name.toLowerCase()) && HEADER_VALUE_RE.test(h.value) && h.value.trim() === h.value;
+}
+
+/** Saved rules (tolerant of old or hand-edited JSON: anything invalid is dropped). */
+export function routingOf(raw: unknown): RoutingRules {
+  const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const redirects = Array.isArray(o.redirects) ? o.redirects.map(cleanRedirect).filter((r): r is Redirect => r !== null && redirectOk(r)).slice(0, MAX_REDIRECTS) : [];
+  const headers = Array.isArray(o.headers) ? o.headers.map(cleanHeader).filter((h): h is HeaderRule => h !== null && headerOk(h)).slice(0, MAX_HEADERS) : [];
+  return { redirects, headers, protect: o.protect === "non_production" ? "non_production" : "previews" };
+}
+
+function cleanRedirect(v: unknown): Redirect | null {
+  if (!v || typeof v !== "object") return null;
+  const r = v as Record<string, unknown>;
+  const status = r.status === undefined ? 308 : Number(r.status);
+  if (typeof r.from !== "string" || typeof r.to !== "string") return null;
+  return { from: r.from.trim(), to: r.to.trim(), status: status as RedirectStatus };
+}
+
+function cleanHeader(v: unknown): HeaderRule | null {
+  if (!v || typeof v !== "object") return null;
+  const h = v as Record<string, unknown>;
+  if (typeof h.name !== "string" || typeof h.value !== "string") return null;
+  return { path: typeof h.path === "string" && h.path.trim() ? h.path.trim() : "/*", name: h.name.trim(), value: h.value.trim() };
+}
+
+/** Validates what the cockpit sends. `password`: undefined keeps the saved one, null or "" removes it. */
+export function validateRouting(raw: Record<string, unknown>): { ok: true; rules: RoutingRules; password: string | null | undefined } | { ok: false; error: RoutingError } {
+  const redirects = raw.redirects === undefined ? [] : Array.isArray(raw.redirects) ? raw.redirects : null;
+  if (!redirects) return { ok: false, error: "redirect_invalid" };
+  if (redirects.length > MAX_REDIRECTS) return { ok: false, error: "too_many_redirects" };
+  const cleanR = redirects.map(cleanRedirect);
+  if (cleanR.some((r) => !r || !redirectOk(r))) return { ok: false, error: "redirect_invalid" };
+  const headers = raw.headers === undefined ? [] : Array.isArray(raw.headers) ? raw.headers : null;
+  if (!headers) return { ok: false, error: "header_invalid" };
+  if (headers.length > MAX_HEADERS) return { ok: false, error: "too_many_headers" };
+  const cleanH = headers.map(cleanHeader);
+  if (cleanH.some((h) => !h || !headerOk(h))) return { ok: false, error: "header_invalid" };
+  const protect = raw.protect === undefined ? "previews" : raw.protect;
+  if (protect !== "previews" && protect !== "non_production") return { ok: false, error: "protection_invalid" };
+  let password: string | null | undefined;
+  if (raw.password === undefined) password = undefined;
+  else if (raw.password === null || raw.password === "") password = null;
+  else if (typeof raw.password === "string" && raw.password.length >= MIN_PASSWORD_CHARS && raw.password.length <= 128) password = raw.password;
+  else return { ok: false, error: "password_too_short" };
+  return { ok: true, rules: { redirects: cleanR as Redirect[], headers: cleanH as HeaderRule[], protect }, password };
+}
+
+/** Whether a slot sits behind the password: previews always (when one is set), other environments by scope. */
+export function protectedSlot(scope: ProtectionScope, kind: string, tier: string | null): boolean {
+  if (kind === "preview") return true;
+  return scope === "non_production" && tier !== "prod";
+}
+
+/** What the agent receives for one slot. */
+export interface AgentRouting { redirects: Redirect[]; headers: HeaderRule[]; basicAuth: { user: string; hash: string } | null }
+
+export function agentRouting(rules: RoutingRules, passwordHash: string | null, kind: string, tier: string | null): AgentRouting {
+  const guarded = Boolean(passwordHash) && protectedSlot(rules.protect, kind, tier);
+  return { redirects: rules.redirects, headers: rules.headers, basicAuth: guarded && passwordHash ? { user: PROTECTION_USER, hash: passwordHash } : null };
+}
+
+/** Short description of a change, for the audit log. */
+export function describeRouting(rules: RoutingRules, passwordSet: boolean): string {
+  const parts = [`${rules.redirects.length} redirect${rules.redirects.length === 1 ? "" : "s"}`, `${rules.headers.length} header rule${rules.headers.length === 1 ? "" : "s"}`];
+  parts.push(passwordSet ? `password on ${rules.protect === "previews" ? "previews" : "previews and non-production environments"}` : "no password");
+  return parts.join(", ");
+}
