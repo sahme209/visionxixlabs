@@ -129,7 +129,7 @@ export function HostingOverview() {
 
       <section aria-labelledby="hosting-servers-heading">
         <h2 id="hosting-servers-heading" className="text-base font-medium">Servers</h2>
-        {servers.length === 0 ? <p className="mt-2 text-sm text-zinc-400">No servers yet.</p> : (
+        {servers.length === 0 ? <p className="cockpit-empty-line mt-2">No servers yet.</p> : (
           <ul className="mt-3 grid gap-3 lg:grid-cols-2">
             {servers.map((s) => {
               const health = SERVER_HEALTH[s.health] ?? SERVER_HEALTH.waiting_for_agent;

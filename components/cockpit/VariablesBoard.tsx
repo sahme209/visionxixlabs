@@ -222,7 +222,7 @@ function VariableSetsPanel({ board, onChanged }: { board: Board; onChanged: () =
       <h2 id="variable-sets-heading" className="text-base font-medium">Variable sets</h2>
       <p className="mt-1 text-sm text-zinc-400">A set is a shared group of variables. It applies to every environment whose tags match its selector, so a new environment tagged region:eu picks up the EU set without copying values. An environment override still wins over a set; a set wins over the workspace default.</p>
       {conflicts.length > 0 && <ul className="mt-3 list-disc rounded-lg border border-white/10 bg-white/4 p-4 pl-8 text-sm text-amber-100/90">{conflicts.map((c) => <li key={`${c.env}-${c.key}`}><span className="font-mono">{c.key}</span> has different values in sets {c.sets.join(" and ")} for {c.env}; the set listed last applies. Add an environment override or remove one value.</li>)}</ul>}
-      {sets.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No variable sets yet.</p> : (
+      {sets.length === 0 ? <p className="cockpit-empty-line mt-3">No variable sets yet.</p> : (
         <ul className="mt-3 divide-y divide-white/[0.07] rounded-xl border border-white/8">{sets.map((v) => (
           <li key={v.slug} className="flex flex-wrap items-start gap-3 px-4 py-3 text-sm">
             <div className="min-w-0 flex-1"><p className="text-zinc-100">{v.name} <span className="font-mono text-xs text-zinc-400">set:{v.slug}</span></p>

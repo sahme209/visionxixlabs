@@ -1,5 +1,6 @@
 import { isolatedRuntimeRequested } from "@/lib/billing/isolatedApplication/runtime";
 import { readProductionServiceUsage } from "@/lib/billing/productionServiceUsage";
+import { serviceSavingsCents } from "@/lib/billing/servicePricing";
 import { CommitmentOffers, CreditPacks } from "@/components/billing/CreditPacks";
 import { PayByInvoice } from "@/components/billing/PayByInvoice";
 import { findAddOn } from "@/lib/billing/addOnCatalog";
@@ -143,7 +144,7 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
   const transactionSection = (<> <section className="mt-6" aria-labelledby="transactions-heading">
         <div className="flex items-end justify-between gap-3"><div><h2 id="transactions-heading" className="text-lg font-medium">Credit transactions</h2><p className="mt-1 text-xs text-zinc-500">Checkout amounts and confirmed payments are shown separately.</p></div>{canManage && <Link href="/control/plans" className="text-xs text-zinc-200 hover:text-white">Review plans →</Link>}</div>
         <div className="mt-3 overflow-hidden rounded-xl border border-white/8 bg-[#171717]">
-          {unavailable ? <p className="px-5 py-6 text-sm text-zinc-500">Credit transactions are unavailable.</p> : transactions.length === 0 ? <p className="px-5 py-6 text-sm text-zinc-500">No credit transactions recorded.</p> : transactions.map((transaction) => (
+          {unavailable ? <p className="px-5 py-6 text-sm text-zinc-500">Credit transactions are unavailable.</p> : transactions.length === 0 ? <p className="cockpit-empty-line px-5 py-6">No credit transactions recorded.</p> : transactions.map((transaction) => (
             <div key={transaction.id} className="flex flex-col justify-between gap-2 border-b border-white/6 px-5 py-4 last:border-b-0 sm:flex-row sm:items-center"><div><p className="text-sm text-zinc-200">{findAddOn(transaction.sku)?.displayName ?? transaction.sku.replaceAll("_", " ")}</p><p className="mt-1 text-[12px] text-zinc-600">{transaction.createdAt.toLocaleString()} · {transaction.sku === CREDIT_INVOICE.sku ? (transaction.status === "refunded" ? "invoice credit removed" : "on invoice") : transaction.status.replaceAll("_", " ")}</p></div><p className="text-xs text-zinc-400">{creditTransactionSummary(transaction)}</p></div>
           ))}
         </div>
@@ -186,6 +187,7 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
 <section aria-labelledby="services-heading" className="mt-5 rounded-xl border border-white/8 bg-[#171717] p-4">
   <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end"><div><h2 id="services-heading" className="text-base font-medium">Production services this month</h2><p className="mt-1 text-xs text-zinc-500">Repositories V19 deployed to a production environment in {period.key}. You are never charged per user.</p></div><span className="text-2xl tabular-nums">{services ? services.services : "Unavailable"}</span></div>
   {services && <p className="mt-3 text-xs leading-5 text-zinc-400">{services.freeServices} free{services.freeServices > 10 ? " for life (early sign-up)" : ""}. {services.reason === "within_free" ? "Nothing to pay." : services.reason === "before_charging_starts" ? `At list price this month would be ${money(services.listCents)}; charging starts 1 July 2027, so nothing is charged now.` : services.reason === "import_grace" ? `List price ${money(services.listCents)}, waived during your import period.` : `${money(services.chargedCents)} from your prepaid balance.`} <a href="/plans#services" className="underline underline-offset-4">Service prices</a></p>}
+  {services && serviceSavingsCents(services) > 0 && <p className="mt-2 text-xs leading-5 text-zinc-300">Free this month: {money(serviceSavingsCents(services))} of production services at list price, not charged.</p>}
 </section>
 {starter && <section aria-labelledby="starter-heading" className="mt-5 rounded-xl border border-white/8 bg-[#171717] p-4">
   <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end"><div><h2 id="starter-heading" className="text-base font-medium">Free starter actions</h2><p className="mt-1 text-xs text-zinc-500">{STARTER.bankActions} once plus {STARTER.monthlyActions} every month, used only when you have no credit. They run on {STARTER_LABEL}, not on the model you chose.</p></div><span className="text-2xl tabular-nums">{starter.total}</span></div>

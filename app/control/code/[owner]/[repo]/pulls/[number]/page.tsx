@@ -163,7 +163,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
           <div className="min-w-0 space-y-4">
             <article className="overflow-hidden rounded-xl border border-white/10">
               <header className="border-b border-white/10 bg-white/[0.03] px-4 py-2 text-[12px] text-zinc-400"><span className="font-medium text-zinc-200">{pull.authorLogin}</span> opened this {relativeTime(pull.createdAt)}</header>
-              <div className="px-4 py-4">{pull.body.trim() ? <CodeMarkdown source={pull.body} /> : <p className="text-[13px] italic text-zinc-500">No description provided.</p>}</div>
+              <div className="px-4 py-4">{pull.body.trim() ? <CodeMarkdown source={pull.body} /> : <p className="cockpit-empty-line">No description provided.</p>}</div>
             </article>
 
             <ol className="space-y-3 border-l border-white/10 pl-4">
@@ -274,7 +274,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
             )}
 
             <Card title="Checks" icon={<CheckCircle2 aria-hidden className="h-4 w-4 text-zinc-400" />}>
-              {data.statuses.length === 0 ? <p className="text-[12px] text-zinc-500">No checks reported on the latest commit.</p> : (
+              {data.statuses.length === 0 ? <p className="cockpit-empty-line">No checks reported on the latest commit.</p> : (
                 <ul className="space-y-2">
                   {data.statuses.map((status) => (
                     <li key={status.context} className="flex gap-2 text-[12px]">

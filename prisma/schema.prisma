@@ -3641,6 +3641,49 @@ model HostingServer {
   @@index([organizationId])
 }
 
+/// A hosting server V19 runs on its own AWS account for a customer who paid for it (lib/hosting/managedServers.ts).
+/// The machine starts only after payment and stops when the paid time ends; nothing runs unpaid.
+model ManagedServer {
+  id              String    @id @default(cuid())
+  organizationId  String
+  name            String
+  /// small | medium | large
+  size            String
+  region          String
+  /// The HostingServer row the agent enrolls into; set when the machine is first launched.
+  hostingServerId String?   @unique
+  instanceId      String?
+  /// none | pending | running | stopping | stopped | terminated, as AWS last reported it.
+  machineState    String    @default("none")
+  /// Bumped on each launch so AWS idempotency never starts two machines for one launch.
+  generation      Int       @default(0)
+  lastReconciledAt DateTime?
+  lastError       String?
+  cancelledAt     DateTime?
+  deletedAt       DateTime?
+  /// The paidUntil date the last renewal reminder was sent for.
+  lastReminderFor DateTime?
+  createdBy       String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  periods         ManagedServerPeriod[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@index([deletedAt])
+}
+
+/// One paid period (one AddOnPurchase) of a managed server.
+model ManagedServerPeriod {
+  id              String        @id @default(cuid())
+  managedServerId String
+  purchaseId      String        @unique
+  createdAt       DateTime      @default(now())
+  server          ManagedServer @relation(fields: [managedServerId], references: [id], onDelete: Cascade)
+
+  @@index([managedServerId])
+}
+
 /// A hosted app: one repository V19 builds and runs on hosting servers, across environments and pull-request previews.
 model HostingApp {
   id                 String   @id @default(cuid())

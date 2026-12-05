@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { COCKPIT_NAV_ITEMS, type CockpitNavItem } from "./cockpitNavigation";
+import { COCKPIT_SECTIONS, sectionHref } from "./cockpitSections";
 import type { CockpitReviewItem } from "@/lib/cockpit/reviewQueueItems";
 import type { RunListItem } from "@/lib/pipelineRuns/runGraph";
 
@@ -21,7 +22,7 @@ export const SINGLE_KEY_STORAGE_KEY = "v19.cockpit.singleKeyShortcuts";
 export const RECENT_COMMANDS_STORAGE_KEY = "v19.cockpit.commands.recent";
 const GO_WINDOW_MS = 1500;
 const RECENT_LIMIT = 5;
-const COMMAND_GROUPS = ["Needs you", "Recent", "Do", "Go to", "Runs", "Account"] as const;
+const COMMAND_GROUPS = ["Needs you", "Recent", "Do", "Go to", "Sections", "Runs", "Account"] as const;
 
 type CommandGroup = typeof COMMAND_GROUPS[number];
 type RunTone = "ok" | "bad" | "live" | "wait" | "idle";
@@ -123,6 +124,7 @@ function cockpitBaseCommands(review: CockpitReviewItem[]): Command[] {
     ...review.map(item => ({ kind: "open" as const, group: "Needs you" as const, key: `review-${item.key}`, label: item.label, description: "Review now", href: REVIEW_TARGET[item.key], keywords: "approve review waiting pending" })),
     ...QUICK_ACTIONS.map(action => ({ kind: "open" as const, group: "Do" as const, ...action })),
     ...COCKPIT_NAV_ITEMS.map(item => ({ kind: "navigate" as const, group: "Go to" as const, key: item.href, label: `Go to ${item.label}`, description: item.goKey ? `Shortcut: g then ${item.goKey}` : item.href, item })),
+    ...COCKPIT_SECTIONS.map(section => ({ kind: "open" as const, group: "Sections" as const, key: `section-${section.id}`, label: section.label, description: `${section.pageLabel} → ${section.label}`, href: sectionHref(section), keywords: `${section.pageLabel} ${section.keywords ?? ""}` })),
     { kind: "action", group: "Account", key: "shortcuts", label: "Show keyboard shortcuts", description: "Shortcut: ?", run: "shortcuts" },
     { kind: "action", group: "Account", key: "signout", label: "Sign out of this browser", description: "Paired desktop sessions stay signed in", run: "signout" },
   ];
@@ -213,9 +215,11 @@ export function CockpitCommandMenu({ onSignOut, openRequest = 0, review = [] }: 
   const needle = query.trim().toLowerCase();
   const all = cockpitCommands(review, needle ? [] : recent);
   const runHits = (runs ?? []).filter(command => matches(command, needle)).slice(0, needle ? 6 : 3);
-  const listed = all.filter(command => matches(command, needle));
+  // Page sections only appear once something is typed, so the empty menu stays short.
+  const listed = all.filter(command => command.group !== "Sections" && matches(command, needle));
+  const sectionHits = needle ? all.filter(command => command.group === "Sections" && matches(command, needle)).slice(0, 6) : [];
   // Group order: runs sit after destinations and before account actions.
-  const results = COMMAND_GROUPS.flatMap(group => group === "Runs" ? runHits : listed.filter(command => command.group === group));
+  const results = COMMAND_GROUPS.flatMap(group => group === "Runs" ? runHits : group === "Sections" ? sectionHits : listed.filter(command => command.group === group));
   const active = results[Math.min(selected, Math.max(0, results.length - 1))];
 
   function choose(command: Command | undefined) {
@@ -226,6 +230,8 @@ export function CockpitCommandMenu({ onSignOut, openRequest = 0, review = [] }: 
       const href = command.kind === "navigate" ? command.item.href : command.href;
       // The Runs page reads its run from the address once, so a different run on the same page needs a full load.
       if (command.group === "Runs" && window.location.pathname === "/control/runs") window.location.assign(href);
+      // A section on this page: change the hash so its tab opens and it scrolls into view.
+      else if (command.group === "Sections" && href.split("#")[0] === window.location.pathname) window.location.hash = href.split("#")[1];
       else router.push(href);
       return;
     }

@@ -44,7 +44,7 @@ export function ReleaseHealthPanel({ defaultRelease, commit, rollback = null }: 
           {d.verification.missing.length > 0 && <p className="text-zinc-500">Not available: {d.verification.missing.join(", ")}.</p>}
           {d.verification.verdict === "unhealthy" && (rollback
             ? <button data-help-id="settings.workspace.release-health-rollback" type="button" onClick={rollback.prepare} className="mt-1 rounded-md border border-rose-400/30 px-2.5 py-1 text-[12px] text-rose-100 hover:bg-rose-400/10">Prepare rollback to <span className="font-mono">{rollback.commit.slice(0, 12)}</span></button>
-            : <p className="text-zinc-400">No earlier good version is recorded here to roll back to.</p>)}
+            : <p className="craft-empty-line">No earlier good version is recorded here to roll back to.</p>)}
         </div>}
       </div>
     </div>);

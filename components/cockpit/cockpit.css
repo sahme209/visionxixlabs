@@ -243,3 +243,10 @@ p.cockpit-loading::after {
 }
 @keyframes cockpit-loading-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { p.cockpit-loading::after { animation: none; } }
+
+/* Empty line: "No … yet" sentences share one size, ink and a small hollow mark. */
+p.cockpit-empty-line { font-size: 13px; line-height: 20px; color: #a1a1aa; }
+p.cockpit-empty-line::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 8px; border-radius: 50%;
+  border: 1.5px solid currentColor; opacity: .7; vertical-align: 1px;
+}

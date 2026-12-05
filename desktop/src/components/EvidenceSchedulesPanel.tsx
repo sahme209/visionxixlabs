@@ -56,7 +56,7 @@ export function EvidenceSchedulesPanel({ canManage }: { canManage: boolean }) {
     {!loaded && <p role="status" className="craft-loading mt-2">Loading schedules…</p>}
     {loaded && !loaded.ok && <p role="alert" className="mt-2 text-xs text-rose-300">{loaded.error === "audit_access_required" ? "Only people who can read audit evidence can see evidence schedules." : "Evidence schedules couldn't be loaded. Try again."}</p>}
     {loaded?.ok && <>
-      {loaded.data.schedules.length === 0 && <p className="mt-3 text-xs text-zinc-500">No schedules yet.</p>}
+      {loaded.data.schedules.length === 0 && <p className="craft-empty-line mt-3">No schedules yet.</p>}
       {loaded.data.schedules.length > 0 && <ul className="mt-3 space-y-2">
         {loaded.data.schedules.map((s) => <li key={s.id} className="rounded-lg border border-white/8 bg-black/15 p-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">

@@ -74,7 +74,7 @@ export function AuditRetentionPanel({ role }: { role: string | null | undefined 
       {view && (
         <div className="mt-3">
           <p className="text-zinc-300">Legal holds</p>
-          {active.length === 0 && <p className="text-zinc-500">No active legal holds.</p>}
+          {active.length === 0 && <p className="craft-empty-line">No active legal holds.</p>}
           <ul className="mt-1 space-y-1.5">
             {active.map((h) => (
               <li key={h.id} className="rounded-md border border-white/8 p-2">

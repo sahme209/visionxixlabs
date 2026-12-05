@@ -70,7 +70,7 @@ export function PrivilegedAccessBoard({ reviews }: { reviews?: ReactNode } = {})
 
   const reviewsOnly = reviews ? <section aria-label="Access reviews" className="mt-6">{reviews}</section> : null;
   if (data === null) return <><div className="cockpit-card" aria-busy="true"><p role="status" className="cockpit-loading">Loading time-limited access…</p></div>{reviewsOnly}</>;
-  if (data === "error") return <><div className="cockpit-card" data-tone="amber"><p role="alert" className="text-sm text-amber-200">Time-limited access could not be loaded.</p><p className="mt-1 text-xs text-zinc-400">Nothing was changed. Refresh the page to try again.</p></div>{reviewsOnly}</>;
+  if (data === "error") return <><div className="cockpit-card" data-tone="amber"><p role="alert" className="text-sm text-amber-200">Time-limited access could not be loaded.</p><p className="cockpit-empty-line mt-1">Nothing was changed. Refresh the page to try again.</p></div>{reviewsOnly}</>;
   const { policy } = data;
   const open = data.mine.find((g) => g.status === "pending" || g.status === "active") ?? null;
   const cap = form.breakGlass ? Math.min(BREAK_GLASS_MAX_MINUTES, policy.maxMinutes) : policy.maxMinutes;

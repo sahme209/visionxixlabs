@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { currentContext } from "@/lib/auth/currentContext";
 import { CockpitPageHeader } from "@/components/cockpit/CockpitPageHeader";
 import { HostingOverview } from "@/components/cockpit/hosting/HostingOverview";
+import { ManagedServerPanel } from "@/components/cockpit/hosting/ManagedServerPanel";
 import "@/components/cockpit/hosting.css";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +23,7 @@ export default async function HostingPage() {
         </>}
       />
       <HostingOverview />
+      <ManagedServerPanel />
     </div>
   );
 }
