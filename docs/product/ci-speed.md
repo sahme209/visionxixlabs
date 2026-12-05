@@ -48,3 +48,26 @@ and the saving is about 0.65 min per job).
 
 Self-hosted runners would remove the concurrency limit but cost money; they belong to the
 "Move off Vercel gradually" plan.
+
+## In the product: Pipeline speed
+
+Cockpit: top of Control → Runs. Desktop: Deployments → Runs → Speed. For one connected GitHub
+repository, over the last 7 days (`lib/pipelineRuns/pipelineSpeed.ts`, pure; read boundary
+`pipelineSpeedReader.ts`, cached 10 min, up to 300 runs and the jobs of the 120 newest finished runs):
+
+- Push to result, waiting to start (a free runner or a GitHub environment review) and running:
+  median and p90, from job timestamps. Gaps between dependent jobs count as waiting. Re-runs are
+  measured from their own first job.
+- Waiting on V19 approvals: median time from request to decision (agent gateway records for the repo).
+- Runner time V19 can give back: finished runs a newer push of the same workflow, branch and event
+  had already replaced before they started, plus repeat builds of the same commit by the same
+  workflow. Schedules and manual runs never count as replaced.
+- Cancel replaced runs (owners and admins; `POST /api/control|desktop/pipeline-speed/cancel-superseded`):
+  queued or running runs with a newer sibling. A default-branch run already in progress is never
+  cancelled. Each cancel is audited as `pipeline_run.cancel` ("because a newer run replaced it");
+  "Saved by V19 this week" counts those audit events.
+- The concurrency snippet that stops replaced PR runs in the workflow itself.
+
+Honesty rules: every number says how many runs it measured; runs without readable jobs are
+counted as seen, never estimated. No website claim of "faster than GitHub" until we have a
+before/after measurement (our own: compare the week after PR 742 with Dec 2-5) or a customer's.

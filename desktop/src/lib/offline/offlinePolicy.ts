@@ -12,7 +12,7 @@
 export type OfflineActionClass = "deploy" | "change";
 
 const NEVER_CACHE = /\/(?:session|sessions|api-keys|pair|identity|identity-providers|credentials?|secrets?|tokens?|auth|access|handoff|mcp|billing|crash-reports)(?:\/|$|\?)/i;
-const DEPLOY_LIKE = /\/(?:deploy[a-z-]*|deployments?|executions?|execute|rollouts?|rollback|releases?|merge[a-z-]*|promot[a-z-]*|restart|runs?|pipeline-runs|batch|airflow)(?:\/|$|\?)/i;
+const DEPLOY_LIKE = /\/(?:deploy[a-z-]*|deployments?|executions?|execute|rollouts?|rollback|releases?|merge[a-z-]*|promot[a-z-]*|restart|runs?|pipeline-runs|cancel-superseded|batch|airflow)(?:\/|$|\?)/i;
 
 /** True when a successful GET response for this path may be saved for offline reading. */
 export function isOfflineCacheablePath(path: string): boolean {

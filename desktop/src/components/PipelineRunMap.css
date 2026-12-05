@@ -196,3 +196,9 @@ html[data-theme="light"] .run-map-node .meta.now, html[data-theme="light"] .run-
 .run-map-debug { display: inline-flex; align-items: center; gap: .35rem; font-size: .75rem; color: var(--text-muted, #a1a1aa); cursor: pointer; }
 html[data-theme="light"] .run-map-log-tools input { background: #fff; }
 html[data-theme="light"] .run-map-debug { color: #52525b; }
+
+/* Pipeline speed: runner time V19 can give back */
+.run-map-saving { border-color: rgba(125, 211, 252, .3); background: rgba(125, 211, 252, .04); }
+.run-map-saving .lead { color: #bae6fd; }
+.run-map-detail pre { overflow-x: auto; font-size: .72rem; padding: .6rem .75rem; border-radius: .45rem; background: rgba(0,0,0,.3); }
+.run-map-detail summary { cursor: pointer; font-size: .8rem; }
