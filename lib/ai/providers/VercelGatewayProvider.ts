@@ -22,6 +22,22 @@ import {
 
 const SERVICE_DEFAULT = "service-default";
 
+/** With images, the prompt becomes one user message of text plus image parts.
+ * Without images the payload is unchanged ({ prompt, system }). */
+function withImages(payload: { prompt: string; system?: string }, images: AIRequestOptions["images"]) {
+  if (!images?.length) return payload;
+  return {
+    ...(payload.system === undefined ? {} : { system: payload.system }),
+    messages: [{
+      role: "user" as const,
+      content: [
+        { type: "text" as const, text: payload.prompt },
+        ...images.map(image => ({ type: "image" as const, image: image.data, mediaType: image.mediaType })),
+      ],
+    }],
+  };
+}
+
 /** Internal stream envelope. A terminal event is accounting evidence, not an
  * admission grant. Text is display-only and never an executable Agent action. */
 export type GatewayAdmittedStreamChunk =
@@ -92,6 +108,9 @@ export class VercelGatewayProvider implements AIProvider {
 
   private async generateTextWithRetries(prompt: string, options?: AIRequestOptions, maxRetries?: 0): Promise<AITextResponse> {
     denyIsolatedExternalIO();assertOnlineAIDispatch();
+    if (options?.images?.length && (options.codingDispatch || options.smallAgentDispatch)) {
+      throw new AIProviderError({ provider: this.name, kind: "bad_response", message: "images are not admitted on this dispatch" });
+    }
     if (options?.codingDispatch && (options.smallAgentDispatch || options.smallAgent55Dispatch)) {
       throw new AIProviderError({ provider: this.name, kind: "bad_response", message: "coding dispatch cannot be mixed with extraction dispatch" });
     }
@@ -119,7 +138,7 @@ export class VercelGatewayProvider implements AIProvider {
         model,
         // Scrub after composing schema/label instructions, including callers
         // that reach this provider without going through the manager.
-        ...(coding ? { prompt: coding.prompt, ...(coding.system === undefined ? {} : { system: coding.system }) } : payload),
+        ...(coding ? { prompt: coding.prompt, ...(coding.system === undefined ? {} : { system: coding.system }) } : withImages(payload, options?.images)),
         temperature: coding?.temperature ?? options?.temperature,
         maxOutputTokens: coding?.maxOutputTokens ?? options?.maxTokens,
         ...(maxRetries === 0 || bounded || coding ? { maxRetries: 0 } : {}),
@@ -219,6 +238,9 @@ export class VercelGatewayProvider implements AIProvider {
     try {
       signal.throwIfAborted();
       const payload = boundedAIInput(prompt, options?.system);
+      if (options?.images?.length && options.smallAgentDispatch) {
+        throw new AIProviderError({ provider: this.name, kind: "bad_response", message: "images are not admitted on this dispatch" });
+      }
       const bounded = options?.smallAgentDispatch
         ? consumeSmallSonnetDispatch(options.smallAgentDispatch, { ...options, model, prompt: redact(prompt), system: options.system === undefined ? undefined : redact(options.system) })
         : undefined;
@@ -230,7 +252,7 @@ export class VercelGatewayProvider implements AIProvider {
         // logs raw upstream payloads, which may contain prompts or account data.
         onError: () => {},
         model,
-        ...payload,
+        ...withImages(payload, options?.images),
         temperature: options?.temperature,
         maxOutputTokens: maxTokens,
         maxRetries: 0,
