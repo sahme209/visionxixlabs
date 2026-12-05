@@ -59,7 +59,7 @@ export function EvidenceSchedulesPanel() {
   const { schedules, deliveries, destinations } = listing.data;
 
   return shell(<>
-    {schedules.length === 0 ? <p className="mt-4 text-xs text-zinc-500">No schedules yet.</p> : <ul className="mt-4 max-w-3xl divide-y divide-white/8 rounded-lg border border-white/8">
+    {schedules.length === 0 ? <p className="cockpit-empty-line mt-4">No schedules yet.</p> : <ul className="mt-4 max-w-3xl divide-y divide-white/8 rounded-lg border border-white/8">
       {schedules.map((s) => <li key={s.id} className="p-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-zinc-100">{s.name}</span>

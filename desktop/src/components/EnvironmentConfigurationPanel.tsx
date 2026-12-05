@@ -60,7 +60,7 @@ export function EnvironmentConfigurationPanel({ environmentId }: { environmentId
             </p>
           )}
           {view.conflicts.length > 0 && <p className="mt-1 text-amber-300">Variable sets disagree on {view.conflicts.map((c) => `${c.key} (${c.sets.join(", ")})`).join("; ")}. The set with the more specific selector wins; fix the sets in the cockpit.</p>}
-          {view.variables.length === 0 ? <p className="mt-2 text-zinc-500">No configuration yet.</p> : (
+          {view.variables.length === 0 ? <p className="craft-empty-line mt-2">No configuration yet.</p> : (
             <table className="mt-2 w-full table-fixed text-left">
               <thead><tr className="text-[12px] text-zinc-500"><th className="w-1/4 font-normal">Name</th><th className="font-normal">Value</th><th className="w-1/5 font-normal">From</th>{view.canEdit && <th className="w-16 font-normal"><span className="sr-only">Actions</span></th>}</tr></thead>
               <tbody>

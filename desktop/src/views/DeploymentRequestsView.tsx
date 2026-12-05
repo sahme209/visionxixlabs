@@ -1919,7 +1919,7 @@ function GitHubEvidenceCard({ evidence }: { evidence: GitHubReleaseEvidence }) {
         ))}
       </ul>
       {evidence.pullRequests.length === 0 && (
-        <p className="mt-3 text-[12px] text-zinc-500">No matching production pull request was recorded for this request.</p>
+        <p className="craft-empty-line mt-3">No matching production pull request was recorded for this request.</p>
       )}
     </div>
   );

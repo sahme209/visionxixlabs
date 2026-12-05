@@ -154,7 +154,7 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
           {load.state === "error" && <Problem what="This workspace's keys" onRetry={reload} />}
           {load.state === "ready" && (
             <div className={panel}>
-              {active.length === 0 ? <p className="p-4 text-xs text-zinc-500">No active keys. Create one for a CI pipeline or a coding agent with New key.</p> : active.map((k) => {
+              {active.length === 0 ? <p className="craft-empty-line p-4">No active keys. Create one for a CI pipeline or a coding agent with New key.</p> : active.map((k) => {
                 const expiry = expiryText(k.expiresAt, now);
                 return (
                   <div key={k.id} className="flex flex-wrap items-center gap-4 border-b border-white/4.5 px-4 py-3 last:border-b-0">
@@ -231,7 +231,7 @@ export function DeploymentChecksSection() {
           {checks.state === "loading" && <SkeletonRows rows={3} label="Loading checks…" />}
           {checks.state === "error" && <Problem what="Checks" onRetry={reload} />}
           {checks.state === "ready" && (checks.data.checks.length === 0
-            ? <p className="text-xs text-zinc-500">No checks yet. Add one in the cockpit, or keep them in Git as checks as code.</p>
+            ? <p className="craft-empty-line">No checks yet. Add one in the cockpit, or keep them in Git as checks as code.</p>
             : <ul className={panel}>{checks.data.checks.map((c: WorkspaceDeploymentCheck) => (
                 <li key={c.key} className="border-b border-white/4.5 px-4 py-3 text-xs last:border-b-0">
                   <p className="text-sm text-zinc-200">{c.name} <span className="font-mono text-xs text-zinc-500">{c.key}</span></p>
@@ -264,7 +264,7 @@ export function WorkspaceRunbooksSection() {
           {runbooks.state === "loading" && <SkeletonRows rows={3} label="Loading runbooks…" />}
           {runbooks.state === "error" && <Problem what="Runbooks" onRetry={reload} />}
           {runbooks.state === "ready" && (runbooks.data.runbooks.length === 0
-            ? <p className="text-xs text-zinc-500">No runbooks yet.</p>
+            ? <p className="craft-empty-line">No runbooks yet.</p>
             : <ul className={panel}>{runbooks.data.runbooks.map((r: WorkspaceRunbook) => (
                 <li key={r.key} className="border-b border-white/4.5 px-4 py-3 text-xs last:border-b-0">
                   <p className="text-sm text-zinc-200">{r.title} <span className="font-mono text-xs text-zinc-500">{r.key} v{r.version}</span>{!r.enabled && <span className="ml-2 text-zinc-500">turned off</span>}</p>
@@ -298,10 +298,10 @@ export function TenantsSection() {
         const shown = load.data.tenants.filter((t: WorkspaceTenant) => showArchived || !t.archived);
         const archived = load.data.tenants.length - load.data.tenants.filter((t) => !t.archived).length;
         return <>
-          {shown.length === 0 ? <p className="text-xs text-zinc-500">No tenants yet.</p> : <ul className={panel}>{shown.map((t) => (
+          {shown.length === 0 ? <p className="craft-empty-line">No tenants yet.</p> : <ul className={panel}>{shown.map((t) => (
             <li key={t.slug} className="border-b border-white/4.5 px-4 py-3 text-xs last:border-b-0">
               <p className="text-sm text-zinc-200">{t.name} <span className="font-mono text-xs text-zinc-500">{t.slug}</span> <span className="text-zinc-500">{t.ring === null ? "no ring" : `ring ${t.ring}`}</span>{t.archived && <span className="ml-2 text-zinc-500">archived</span>}</p>
-              {t.environments.length === 0 ? <p className="mt-1 text-zinc-500">No environments.</p> : <ul className="mt-2 space-y-1">{t.environments.map((e) => (
+              {t.environments.length === 0 ? <p className="craft-empty-line mt-1">No environments.</p> : <ul className="mt-2 space-y-1">{t.environments.map((e) => (
                 <li key={e.slug} className="text-zinc-400"><span className="text-zinc-300">{e.name}</span> <span className="text-zinc-500">({e.tier})</span>: {e.releases.length === 0 ? <span className="text-zinc-500">nothing deployed yet</span> : e.releases.map((rel) => `${rel.repository} ${(rel.commit ?? rel.ref ?? "").slice(0, 12)}`).join(", ")}</li>
               ))}</ul>}
             </li>
@@ -347,7 +347,7 @@ export function RolloutsSection() {
       {message && <p role="status" className="text-xs text-zinc-300">{message}</p>}
       {load.state === "loading" && <SkeletonRows rows={3} label="Loading rollouts…" />}
       {load.state === "error" && <Problem what="Rollouts" onRetry={() => setAttempt((a) => a + 1)} />}
-      {load.state === "ready" && (load.data.rollouts.length === 0 ? <p className="text-xs text-zinc-500">No rollouts are running.</p> : <ul className={panel}>{load.data.rollouts.map((r) => {
+      {load.state === "ready" && (load.data.rollouts.length === 0 ? <p className="craft-empty-line">No rollouts are running.</p> : <ul className={panel}>{load.data.rollouts.map((r) => {
         const finished = r.progress.phase === "finished";
         return (
           <li key={r.executionId} className="border-b border-white/4.5 px-4 py-3 text-xs last:border-b-0">

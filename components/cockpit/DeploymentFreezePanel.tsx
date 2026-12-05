@@ -107,7 +107,7 @@ export function DeploymentFreezePanel() {
   return (
     <section aria-labelledby="deployment-freeze-heading" className="mt-6 rounded-2xl bg-[#111111] p-4">
       <h2 id="deployment-freeze-heading" className="text-xs font-normal text-zinc-400">Deployment freeze</h2>
-      {data.freezes.length === 0 ? <p className="mt-3 text-sm text-zinc-300">No environment is frozen right now.</p> : (
+      {data.freezes.length === 0 ? <p className="cockpit-empty-line mt-3">No environment is frozen right now.</p> : (
         <ul aria-label="Active freezes" className="mt-3 space-y-2 text-sm">{data.freezes.map((f) => (
           <li key={`${f.reason}-${f.until}`} className="flex flex-wrap items-center gap-3 text-zinc-200">
             <span>{f.environments.join(", ")} frozen: {f.reason}, until {when(f.until)}.</span>

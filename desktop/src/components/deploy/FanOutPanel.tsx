@@ -124,7 +124,7 @@ export function FanOutPanel({ environments, onDeployed, blockedReason }: { envir
         </label>
         <div aria-live="polite" className="mt-3">
           {!plan.ok ? <p className="text-amber-300">Use key:value terms, for example tenant:* region:eu.</p>
-            : plan.plan.matched === 0 ? <p className="text-zinc-400">No environments match.</p>
+            : plan.plan.matched === 0 ? <p className="craft-empty-line">No environments match.</p>
             : !rollout ? <ol className="space-y-1.5">{plan.plan.rings.map((r) => <li key={String(r.ring)}><span className="text-zinc-400">{r.ring === null ? "No ring (last)" : `Ring ${r.ring}`}:</span> <span className="text-zinc-200">{r.environments.map((e) => e.name).join(", ")}</span></li>)}</ol>
             : <ol className="space-y-2">{rollout.rings.map((r) => (
                 <li key={String(r.ring)}>

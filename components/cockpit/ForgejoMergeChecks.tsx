@@ -116,7 +116,7 @@ export function ForgejoMergeChecks() {
               {!repo.ok ? (
                 <p role="alert" className="mt-1 text-[12px] text-rose-300">{ERROR_TEXT[repo.error] ?? ERROR_TEXT.forgejo_api_failed}</p>
               ) : repo.outcomes.length === 0 ? (
-                <p className="mt-1 text-[12px] text-zinc-400">No open pull requests.</p>
+                <p className="cockpit-empty-line mt-1">No open pull requests.</p>
               ) : (
                 <ul className="mt-1 space-y-1">
                   {repo.outcomes.map((outcome) => (

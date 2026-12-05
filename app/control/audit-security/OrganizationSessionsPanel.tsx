@@ -64,7 +64,7 @@ export function OrganizationSessionsPanel() {
       </div>
       {loading && <p className="mt-5 text-sm text-zinc-500">Verifying sessions…</p>}
       {error && <p role="status" className="mt-5 text-sm text-rose-300">{error}</p>}
-      {!loading && !error && sessions.length === 0 && <p className="mt-5 text-sm text-zinc-500">No active desktop sessions were found for this organization.</p>}
+      {!loading && !error && sessions.length === 0 && <p className="cockpit-empty-line mt-5">No active desktop sessions were found for this organization.</p>}
       {!loading && sessions.length > 0 && (
         <ul className="mt-5 divide-y divide-white/[0.07] border-y border-white/[0.07]">
           {sessions.map((session) => (

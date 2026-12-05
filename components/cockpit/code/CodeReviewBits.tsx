@@ -353,7 +353,7 @@ function PeopleChecklist({ people, selected, onToggle, idPrefix }: { people: str
 function MilestoneSelect({ id, milestones, value, onChange }: { id: string; milestones: MilestoneOption[]; value: number; onChange: (id: number) => void }) {
   const open = milestones.filter((row) => row.state === "open");
   const closed = milestones.filter((row) => row.state === "closed");
-  if (milestones.length === 0) return <p className="text-[12px] text-zinc-500">No milestones yet. Add them on the server.</p>;
+  if (milestones.length === 0) return <p className="cockpit-empty-line">No milestones yet. Add them on the server.</p>;
   return (
     <select id={id} value={value} onChange={(event) => onChange(Number(event.target.value))} className="w-full rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-[12px] text-zinc-100">
       <option value={0}>No milestone</option>
@@ -378,7 +378,7 @@ export function IssueAssigneesEditor({ repository, number, assignable, current }
   if (!editing) {
     return (
       <div>
-        {current.length === 0 ? <p className="text-[12px] text-zinc-500">No one yet.</p> : <ul className="space-y-0.5 text-[12px] text-zinc-200">{current.map((login) => <li key={login}>{login}</li>)}</ul>}
+        {current.length === 0 ? <p className="cockpit-empty-line">No one yet.</p> : <ul className="space-y-0.5 text-[12px] text-zinc-200">{current.map((login) => <li key={login}>{login}</li>)}</ul>}
         <button type="button" onClick={() => { setChosen(new Set(current)); setEditing(true); }} className="mt-2 text-[12px] text-sky-200 hover:underline">Edit assignees</button>
         {state.kind === "error" && <p role="alert" className="mt-1 text-xs text-amber-200">{state.text}</p>}
       </div>
