@@ -9,6 +9,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { api, errorText, SERVER_HEALTH, StatusDot } from "./hostingUi";
+import { SetupAssist } from "@/components/cockpit/SetupAssist";
+import type { SetupValues } from "@/lib/setupAssist/setupAssist";
 import type { Overview } from "./HostingOverview";
 
 const REPO_RE = /^[\w.-]{1,100}\/[\w.-]{1,100}$/;
@@ -82,12 +84,38 @@ export function NewAppWizard({ initialRepo, initialRef }: { initialRepo: string;
     router.push(`/control/hosting/apps/${appId}`);
   }
 
+  function applyAgent(v: SetupValues) {
+    if (typeof v.repositoryFullName === "string") setRepo(v.repositoryFullName);
+    if (typeof v.name === "string") setName(v.name);
+    if (typeof v.slug === "string") { setSlug(v.slug); setSlugTouched(true); }
+    if (typeof v.ref === "string") setRef(v.ref);
+    if (v.buildMode === "auto" || v.buildMode === "dockerfile" || v.buildMode === "image") setBuildMode(v.buildMode);
+    if (typeof v.dockerfilePath === "string") setDockerfilePath(v.dockerfilePath);
+    if (typeof v.imageRepository === "string") setImageRepository(v.imageRepository);
+    if (typeof v.port === "number") setPort(String(v.port));
+    if (typeof v.healthPath === "string") setHealthPath(v.healthPath);
+    if (typeof v.previewsEnabled === "boolean") setPreviewsEnabled(v.previewsEnabled);
+    const envIds = Array.isArray(v.environmentIds) ? v.environmentIds : null;
+    const serverId = typeof v.serverId === "string" ? v.serverId : null;
+    const domains = typeof v.domains === "string" ? v.domains : null;
+    if (envIds || serverId || domains) setPlacements((all) => Object.fromEntries(Object.entries(all).map(([id, p]) => {
+      const on = envIds ? envIds.includes(id) : p.on;
+      return [id, { on, serverId: on && serverId ? serverId : p.serverId, domains: on && domains !== null && envIds?.[0] === id ? domains : p.domains }];
+    })));
+  }
+
   const canSubmit = REPO_RE.test(repo) && chosen.length > 0 && chosen.every(([, p]) => p.serverId) && (buildMode === "auto" || (buildMode === "dockerfile" ? dockerfilePath.trim() : imageRepository.trim()));
 
   return (
     <form className="hosting mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]" onSubmit={(e) => { e.preventDefault(); void submit(true); }}>
       <div className="space-y-6">
         {message && <p role="alert" className="rounded-lg border border-white/10 bg-white/4 p-3 text-sm text-amber-100">{message}</p>}
+
+        <SetupAssist task="hosting_new_app" onApply={applyAgent} options={{
+          repositoryFullName: (data.repositories ?? []).map((r) => ({ value: r.fullName, label: `${r.fullName} (default branch ${r.defaultBranch})` })),
+          environmentIds: data.environments.map((e) => ({ value: e.id, label: `${e.name} (${e.tier})` })),
+          serverId: servers.map((s) => ({ value: s.id, label: `${s.name} (${(SERVER_HEALTH[s.health] ?? SERVER_HEALTH.waiting_for_agent).label.toLowerCase()}${s.facts.architecture ? `, ${s.facts.architecture}` : ""})` })),
+        }} />
 
         <section className="hosting-card space-y-4 p-4" aria-labelledby="new-app-source">
           <h2 id="new-app-source" className="text-sm font-medium">Repository</h2>

@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-const m = vi.hoisted(() => ({ ctx: vi.fn(), row: vi.fn(), env: vi.fn(), group: vi.fn(), update: vi.fn(async () => ({})), audit: vi.fn(async () => true), independentRequired: vi.fn(async () => false), wroteChange: vi.fn(async () => null as null | { error: string; message: string }) }));
-vi.mock("@/lib/releaseops/independentApprovalGate", () => ({ independentApproverRequired: m.independentRequired, approverWroteChange: m.wroteChange }));
+const m = vi.hoisted(() => ({ ctx: vi.fn(), row: vi.fn(), env: vi.fn(), group: vi.fn(), update: vi.fn(async () => ({})), audit: vi.fn(async () => true), independentRequired: vi.fn(async (..._a: unknown[]): Promise<{ independentApprover: boolean; agentChanges: boolean }> => ({ independentApprover: false, agentChanges: false })), wroteChange: vi.fn(async () => null as null | { error: string; message: string }) }));
+vi.mock("@/lib/releaseops/independentApprovalGate", () => ({ separationRulesFor: m.independentRequired, approverWroteChange: m.wroteChange }));
 vi.mock("@/lib/connectors/github/resolveTenantScopedToken", () => ({ parseRepositoryFullName: (n: string) => { const [owner, repo] = n.split("/"); return owner && repo ? { owner, repo } : null; }, resolveTenantScopedToken: async () => ({ ok: true, token: "t" }) }));
 vi.mock("@/lib/auth/currentContext", () => ({ currentContext: m.ctx }));
 vi.mock("@/lib/auth/requestOrigin", () => ({ isSameOriginRequest: () => true }));
@@ -82,13 +82,13 @@ it("round 19/21: an emergency bypass on a PCI or PHI environment needs a member 
 
 it("separation of duties: where the deploy rule requires an independent approver, someone who worked on the change can't approve it", async () => {
   m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "o", userId: "b1", roles: ["member"] });
-  m.independentRequired.mockResolvedValue(true);
+  m.independentRequired.mockResolvedValue({ independentApprover: true, agentChanges: false });
   m.wroteChange.mockResolvedValue({ error: "approver_wrote_change", message: "You worked on this change." });
   const refused = await decide();
   expect(refused.status).toBe(403);
   expect(await refused.json()).toMatchObject({ error: "approver_wrote_change", message: "You worked on this change." });
   expect(m.update).not.toHaveBeenCalled();
-  expect(m.wroteChange).toHaveBeenCalledWith(expect.objectContaining({ owner: "acme", repo: "app", commitSha: "c".repeat(40), userId: "b1" }));
+  expect(m.wroteChange).toHaveBeenCalledWith(expect.objectContaining({ owner: "acme", repo: "app", commitSha: "c".repeat(40), userId: "b1", rules: { independentApprover: true, agentChanges: false } }));
   // A colleague who didn't work on it approves.
   m.wroteChange.mockResolvedValue(null);
   expect((await decide()).status).toBe(200);
@@ -96,5 +96,5 @@ it("separation of duties: where the deploy rule requires an independent approver
   m.wroteChange.mockClear();
   await decide("reject");
   expect(m.wroteChange).not.toHaveBeenCalled();
-  m.independentRequired.mockResolvedValue(false);
+  m.independentRequired.mockResolvedValue({ independentApprover: false, agentChanges: false });
 });
