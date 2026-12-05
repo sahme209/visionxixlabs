@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { describeWait, followUps, V19_SUPPORT_ACTOR, type FollowUpState, type LeadFollowUp } from "@/lib/founder/leadFollowUps";
+import { BTN_PRIMARY, BTN_SECONDARY } from "./buttons";
 
 const SOURCE_LABEL: Record<string, string> = {
   "website-request": "Website form",
@@ -68,8 +69,8 @@ export function ContactRequests({ initial, initialVersion, now }: { initial: Lea
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                {!r.answered && <a href={`mailto:${r.email}`} className="rounded-md border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/5">Reply by email</a>}
-                {r.answered?.by !== V19_SUPPORT_ACTOR && <button type="button" disabled={busy !== null} onClick={() => mark(r.id, !r.answered)} className="rounded-md border border-white/10 px-2 py-1 text-zinc-300 hover:bg-white/5 disabled:opacity-50">
+                {!r.answered && <a href={`mailto:${r.email}`} className={BTN_PRIMARY}>Reply by email</a>}
+                {r.answered?.by !== V19_SUPPORT_ACTOR && <button type="button" disabled={busy !== null} onClick={() => mark(r.id, !r.answered)} className={BTN_SECONDARY}>
                   {busy === r.id ? "Saving…" : r.answered ? "Mark waiting" : "Mark answered"}
                 </button>}
               </div>

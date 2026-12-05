@@ -68,6 +68,9 @@ describe("RunTheBusiness", () => {
     expect(within(box).getByText("1 waiting for you, oldest first. V19 Support answered the rest on its own.")).toBeTruthy();
     expect(within(box).getByText(/waiting 30 hours/)).toBeTruthy();
     expect(within(box).getByRole("link", { name: "Reply by email" }).getAttribute("href")).toBe("mailto:dana@example.test");
+    // The reply is the one thing the request asks for, so it is the solid primary button; marking is secondary.
+    expect(within(box).getByRole("link", { name: "Reply by email" }).className).toContain("bg-white text-black");
+    expect(within(box).getByRole("button", { name: "Mark answered" }).className).toContain("border-white/15");
     fireEvent.click(within(box).getByRole("button", { name: "Mark answered" }));
     await waitFor(() => expect(within(box).getByText(/^Every request has been answered\./)).toBeTruthy());
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ leadId: "lead_old", answered: true, expectedVersion: 2 });
