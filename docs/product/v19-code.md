@@ -77,6 +77,17 @@ Better than a plain "required reviews" setting:
 
 - An approval only counts on the exact head commit, from someone other than the author; dismissed or
   stale approvals never count, and a reviewer's latest review wins (a later "request changes" blocks).
+- **Separation of duties** (December 5, 2026): an approval also doesn't count from anyone who wrote or
+  committed any commit in the pull request (commit author or committer, matched to a server login),
+  so pushing a commit onto a colleague's branch and then approving it gets nothing past the check.
+  GitHub only offers "the most recent pusher can't approve"; earlier pushers and commit authors still
+  count there. The check says *Waiting: approvals from people who wrote or committed commits in it
+  don't count* and names them (`ignoredApprovals`, also in the audit detail). The same applies to
+  code owners (a contributor can't approve their own file as its owner) and to approvals given in
+  V19 (an approver whose email is on any commit doesn't count). V19 reads up to 250 commits
+  (`GET /pulls/{n}/commits`); more, or a failed read, blocks with *couldn't read every commit*
+  instead of guessing. A commit brought in by merging the target branch into the pull request also
+  counts its author as a contributor (stricter, never looser).
 - A change-ticket rule (CHG / INC / REQ number in the title, description or a label) is enforced
   before merge, not only at deploy time.
 - Required tests use the same `requiredCheckNames` as deploys; V19's own status is never counted.
@@ -98,7 +109,7 @@ Better than a plain "required reviews" setting:
   decide in Governance or in the desktop app's Approvals, with a written reason, exactly like a
   deploy approval. It covers the head commit only, needs at least one approver, never the asker,
   must meet the environment's current rule when the check runs, and doesn't count if an approver has
-  the pull request author's email. Stored as `DeployApprovalRequest` kind `merge` with subject
+  the pull request author's email or the email on any of its commits. Stored as `DeployApprovalRequest` kind `merge` with subject
   `forgejo:owner/name`, so it can never be used as a deploy approval. It doesn't replace code owners:
   those still approve on the server, because V19 can't match a V19 person to a server login.
 
@@ -222,13 +233,27 @@ Samir: "take things to the very next advanced, powerful level". First big step f
 - **Needs attention** across every repository on the Code home (see the table above). The pure decision
   is `lib/integrations/forgejo/codeQueue.ts`; the loader is `loadWorkspaceQueue` in `forgejoWorkspace.ts`.
 - **Change record** per pull request: the **Change record** button (or
-  `GET /api/dashboard/forgejo-code/evidence?repository=&number=&format=md|json`, any workspace member)
+  `GET /api/dashboard/forgejo-code/evidence?repository=&number=&format=md|json|signed`, any workspace member)
   downloads one file with the pull request's identity, base/head, commits, every review and whether it
   was on the head commit, V19's merge check and its reasons, code owners per file, risk flags, checks,
   V19 approvals with notes, and every `forgejo.*` V19 action on it, ending with a SHA-256 of the JSON
   body so a stored copy can be checked against a fresh download. Each download is audited as
   `forgejo.change_record_exported` with the digest. Built by `changeEvidence.ts` (pure). This is the
   evidence an auditor asks for in a change review; GitHub has no equivalent export.
+- **Signed change records and separation of duties in the record** (December 5, 2026; record
+  version 2). The record now has a *Separation of duties* section: who wrote or committed the change,
+  whose approvals counted, whose didn't and why, who merged it and whether they also wrote part of it,
+  and whether the rule was met. When the server has `AUDIT_SIGNING_KEY` set, V19 signs the JSON body
+  with **Ed25519** (key derived from that secret with HKDF, `changeRecordSigning.ts`; no second secret).
+  **Signed copy** on the pull request page (`format=signed`) downloads one file holding the exact JSON
+  text and its signature; the public key is published, unauthenticated, at
+  `GET /api/trust/change-record-key`. Anyone can then check a record **offline, without V19**:
+  `node scripts/forge/verify-change-record.mjs <file>.signed.json <publicKey>` (Node built-ins only),
+  or any Ed25519 tool with the PEM. Pin the public key once; a record signed with any other key is
+  refused. This is the independent, customer-held evidence of who approved each production change
+  that no forge's own audit log gives (GitHub keeps Git events 7 days and other audit events 180 days,
+  inside GitHub). Each download is generated fresh, so a signature matches only the JSON from the same
+  download.
 - **Insights**, **Go to file** and the **board across repositories** (table above).
 
 - **Actions** tab per repository (`/control/code/{owner}/{repo}/actions`): runs newest first with
