@@ -13,7 +13,7 @@ const data: FounderOperations = {
   money: { openInvoices: 2, openInvoiceCents: 120_000, overdueInvoices: 1, overdueInvoiceCents: 20_000, pastDuePlans: 0, trialsEndingSoon: 3, cancellingPlans: 1, refunds30: 1, refunds30Cents: 1_500, openDisputes: 0, openDisputeCents: 0, lostDisputes: 0, lastStripeEventAt: now, stripeEvents7: 12, stripeEventTypes7: [{ type: "invoice.paid", count: 9 }] },
   platform: null,
   checklist: { state: { done: { w9: { at: now, by: "founder@example.test" } } }, version: 4 },
-  customers: { rows: [{ organizationId: "org_paying_abc123", score: 30, band: "at_risk", reasons: ["Card payment failed", "No activity in 30 days"], paying: true, tier: "pro", lastActiveAt: null, deployments30: 0, aiCalls30: 0, members: 2 }], bands: { healthy: 4, watch: 1, at_risk: 1, new: 2 }, payingAtRisk: 1 },
+  customers: { rows: [{ organizationId: "org_paying_abc123", score: 30, band: "at_risk", reasons: ["Card payment failed", "No activity for over 30 days"], paying: true, tier: "pro", lastActiveAt: null, deployments30: 0, aiCalls30: 0, members: 2 }], bands: { healthy: 4, watch: 1, at_risk: 1, new: 2 }, payingAtRisk: 1 },
   releases: { latest: { version: "0.1.31", publishedAt: now, url: "https://example.test/r", downloads: 42, byPlatform: [{ platform: "Mac", downloads: 30 }, { platform: "Windows", downloads: 12 }] }, daysSinceLatest: 0, releases30: 3, downloadsAllTime: 120, recent: [{ version: "0.1.31", publishedAt: now, url: "https://example.test/r", downloads: 42, byPlatform: [{ platform: "Mac", downloads: 30 }, { platform: "Windows", downloads: 12 }] }] },
   updateRollout: {},
   website: { commit: "abc1234", ref: "main", deploymentId: "dpl_x" },
@@ -39,7 +39,7 @@ describe("RunTheBusiness", () => {
     expect(within(attention).getByText(/1 paying workspace at risk/)).toBeTruthy();
     const health = screen.getByRole("region", { name: "Customer health" });
     expect(within(health).getByText("Workspace …abc123")).toBeTruthy();
-    expect(within(health).getByText("Card payment failed · No activity in 30 days")).toBeTruthy();
+    expect(within(health).getByText("Card payment failed · No activity for over 30 days")).toBeTruthy();
     expect(within(health).getByRole("link", { name: "See every workspace" }).getAttribute("href")).toBe("/founder/workspaces");
     const costs = screen.getByRole("region", { name: "Monthly costs and margin" });
     expect(within(costs).getByText("−$25.00")).toBeTruthy();

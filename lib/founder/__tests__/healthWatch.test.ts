@@ -3,7 +3,7 @@ import type { WorkspaceHealth } from "../operations";
 import { healthAlert, healthChanges, healthWatchDue, readHealthSnapshot, snapshotOf } from "../healthWatch";
 
 const ws = (id: string, band: WorkspaceHealth["band"], over: Partial<WorkspaceHealth> = {}): WorkspaceHealth => ({
-  organizationId: id, score: band === "at_risk" ? 40 : band === "watch" ? 60 : 90, band, reasons: band === "at_risk" ? ["Card payment failed", "No activity in 14 days"] : [],
+  organizationId: id, score: band === "at_risk" ? 40 : band === "watch" ? 60 : 90, band, reasons: band === "at_risk" ? ["Card payment failed", "No activity for over 14 days"] : [],
   paying: true, tier: "team", lastActiveAt: null, deployments30: 0, aiCalls30: 0, members: 2, ...over,
 });
 
@@ -25,7 +25,7 @@ describe("health watch", () => {
     expect(c.payingAtRisk).toBe(2);
     const alert = healthAlert(c)!;
     expect(alert.subject).toBe("[V19 customers] 1 paying customer now at risk");
-    expect(alert.text).toContain("Workspace …aaaaa1 (team plan, score 40): Card payment failed; No activity in 14 days.");
+    expect(alert.text).toContain("Workspace …aaaaa1 (team plan, score 40): Card payment failed; No activity for over 14 days.");
     expect(alert.text).toContain("/founder/workspaces/org_aaaaaa1");
     expect(alert.text).toContain('Back from "At risk": Workspace …bbbbb2, Workspace …ddddd4');
     expect(alert.text).toContain("Nothing was changed or sent to them.");
