@@ -33,11 +33,11 @@ export function PolicyAsCodePanel({ ownersAndAdmins }: { ownersAndAdmins?: numbe
   }
   const d = state.kind === "diff" ? state.diff : null;
   return (
-    <section aria-labelledby="policy-as-code-heading" className="border-t border-white/8 py-7">
+    <section aria-labelledby="policy-as-code-heading" className="border-t border-white/8 py-6">
       <h2 id="policy-as-code-heading" className="text-base font-medium">Policy as code</h2>
       <p className="mt-1 max-w-2xl text-sm leading-6 text-zinc-400">Download this workspace’s policy rules as a file to review and version in Git. Paste a changed file to preview its effect, then request it as a change. A different owner or admin approves it before it applies; previewing never changes a rule.</p>
       <a href="/api/control/policy/export" className="cockpit-btn mt-4">Download policy file</a>
-      <label className="mt-5 block text-xs text-zinc-400" htmlFor="policy-file-text">Proposed policy file (JSON)</label>
+      <label className="mt-4 block text-xs text-zinc-400" htmlFor="policy-file-text">Proposed policy file (JSON)</label>
       <textarea id="policy-file-text" value={text} onChange={(e) => setText(e.target.value)} rows={6} spellCheck={false}
         className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 p-3 font-mono text-xs text-zinc-200" placeholder='{"kind":"v19.policy","version":1,"rules":[…]}' />
       <button type="button" onClick={() => void compare()} disabled={!text.trim() || state.kind === "busy"} className="cockpit-btn cockpit-btn-primary mt-3 disabled:opacity-50">

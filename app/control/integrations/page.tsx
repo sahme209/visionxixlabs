@@ -154,9 +154,9 @@ export default async function ControlIntegrationsPage() {
           ))}
         </dl>
       )}
-      {unavailable && <div role="alert" className="mt-8 border-y border-white/8 py-5 text-sm text-zinc-400">Connection records are temporarily unavailable. No cached state is being shown.</div>}
+      {unavailable && <div role="alert" className="mt-8 border-y border-white/8 py-4 text-sm text-zinc-400">Connection records are temporarily unavailable. No cached state is being shown.</div>}
 
-      <section className="mt-7" aria-labelledby="source-control-heading">
+      <section className="mt-6" aria-labelledby="source-control-heading">
         <h2 id="source-control-heading" className="mb-3 text-[13px] font-medium text-zinc-100">Source control</h2>
         <div className="grid gap-x-6 gap-y-1 md:grid-cols-2 2xl:grid-cols-3">
           <IntegrationRow icon={ICONS.github} name="GitHub" status={githubStatus} description="Repository context, reviewed code changes, and release workflows." details={github ? `${titleCase(github.repositorySelection)} repository access · Last read-only validation: ${formatTime(github.lastSeenAt)}` : "No GitHub App installation recorded."} action={canManage ? <IntegrationConnectionAction provider="github" label="GitHub" connected={Boolean(github && github.status !== "revoked")} suspended={github?.status === "suspended"} installationRowId={github?.id} /> : undefined} />
@@ -212,7 +212,7 @@ export default async function ControlIntegrationsPage() {
         </div>
       </section>
 
-      <div className="mt-8 border-y border-white/8 py-5 text-xs leading-5 text-zinc-500">Granting access isn&apos;t the same as a working connection: a connection shows as active only after V19 checks it. Airflow is still set up in the desktop app.</div>
+      <div className="mt-8 border-y border-white/8 py-4 text-xs leading-5 text-zinc-500">Granting access isn&apos;t the same as a working connection: a connection shows as active only after V19 checks it. Airflow is still set up in the desktop app.</div>
     </div>
   );
 }

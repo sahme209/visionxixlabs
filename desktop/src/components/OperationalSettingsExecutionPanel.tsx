@@ -32,7 +32,7 @@ export function OperationalSettingsExecutionPanel({action,currentUserId,canExecu
   finally{running.current=false;if(owns())setBusy(false)}
  }
  if(revision!==owner.revision||!owns())return <p role="status">Account or saved action changed. Reopen the original requester step.</p>;
- return <section aria-label="Exact requester settings step" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-4 space-y-5">
+ return <section aria-label="Exact requester settings step" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-4 space-y-4">
   <header><p className="text-xs uppercase tracking-wider text-zinc-400">Requester confirmation · prepared locally</p><h2 className="mt-2 text-xl font-medium">{isClaim?'Claim the approved settings action':'Send one exact setting'}</h2><p className="mt-2 text-sm text-zinc-400">Each step is separate. Current server permissions, source, custody and provider qualification remain required. Nothing advances automatically or deploys the application.</p></header>
   <button type="button" className="btn-secondary" disabled={busy} onClick={()=>void run('load')}>Inspect exact settings before continuing</button>
   {manifest&&<><p>Project: {manifest.target.projectId} · Team: {manifest.target.teamId}</p><ol className="space-y-3">{manifest.settings.map((setting,index)=><li key={setting.artifactId} className="rounded-lg border border-white/10 p-3"><h3 className="font-medium">{setting.name}</h3><p>{setting.environment} · {settingsNativeProfile({type:setting.type,sensitivity:setting.sensitivity}).visibility} · {action.effects[index].status}</p>{!isClaim&&index===nextIndex&&<p>This is the only next setting selected for sending.</p>}</li>)}</ol>

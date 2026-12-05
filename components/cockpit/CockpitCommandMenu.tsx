@@ -271,7 +271,7 @@ export function CockpitCommandMenu({ onSignOut, openRequest = 0, review = [] }: 
               </button>)}
             </div>;
           })}
-        </div> : <p id="cockpit-command-results" role="status" className="px-5 py-6 text-sm text-zinc-400">No matching commands.</p>}
+        </div> : <p id="cockpit-command-results" role="status" className="px-4 py-6 text-sm text-zinc-400">No matching commands.</p>}
         {runs === null && <p role="status" className="border-t border-white/10 px-4 py-2 text-[12px] text-zinc-400">Runs could not be loaded. Pages and actions still work.</p>}
         <p aria-hidden="true" className="border-t border-white/10 px-4 py-2 text-[12px] text-zinc-400">↑ ↓ move · Enter open · Esc close · ? all shortcuts</p>
       </div>

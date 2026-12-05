@@ -19,11 +19,12 @@ The placement list in code is `desktop/src/lib/cockpitParity.ts`. The test `lib/
 | `/control/governance` Governance | Both | Deployments → Approvals (decide deploy approvals); Settings → Environments (branch deploy rules) | Approval policy proposals, approver groups, policy as code. Branch deploy rules are editable in both (new in the cockpit, 2026-12-05) |
 | `/control/runs` Runs | Both | Deployments → Runs | |
 | `/control/tickets` Tickets | Both | Tickets | |
-| `/control/changes` Changes | Both (new in desktop, 2026-12-05) | Tickets → Production changes: review unexplained changes, governed changes, watch health | Setting up cloud change watches (AWS, Azure, Google Cloud, Kubernetes) |
+| `/control/changes` Changes | Both (new in desktop, 2026-12-05) | Changes tab (beside Tickets, ⌘3): review unexplained changes, governed changes, watch health | Setting up cloud change watches (AWS, Azure, Google Cloud, Kubernetes) |
 | `/control/insights` Insights | Cockpit, linked | | Delivery metrics and reports; evidence packs for one release are also downloadable from Deployments. Auditor Room (paid add-on, switched off) lives here, under the regulator evidence pack |
 | `/control/services` Services | Cockpit, linked | | Built-in secrets, automatic promotion, per-service settings |
 | `/control/import` Import | Cockpit, linked | | One-time pipeline migration |
 | `/control/variables` Variables | Both | Settings → Environments → Configuration (per-environment values) | Workspace defaults and variable sets |
+| `/control/pulls` Pull requests | Both (new, 2026-12-05) | Repositories → Pull requests: diff, checks, V19 merge check, ask for approval, merge | Same as desktop |
 | `/control/code` Code | Cockpit, linked | Repositories covers GitHub; V19 Code review moves to desktop when customers move to V19 Code | V19 Code browsing, pull request review and merge |
 | `/control/hosting` Hosting | Cockpit, linked | | Early version; apps on your own servers. V19-run servers (paid add-on, switched off) are offered here |
 | `/control/checks` Checks | Both | Settings → Checks | |

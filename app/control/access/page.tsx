@@ -18,7 +18,7 @@ export default async function AccessPage() {
   const isAdmin = isAdminOrOwner({ email: context.email, roles: context.roles });
   return (
     <div className="w-full min-w-0">
-      <div className="mb-5">
+      <div className="mb-4">
         <h1>Privileged access</h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Nobody needs standing admin rights. Ask for a higher role for a limited time with a reason; another owner or admin approves it, it applies to the cockpit and the desktop app, and it ends on its own. Break-glass access, when allowed, starts at once and is reviewed afterwards. Every request, decision and review is in the audit log, and API keys never get an elevation.</p>
       </div>

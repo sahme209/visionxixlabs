@@ -24,7 +24,7 @@ export function BatchProviderConnections() {
           <p className="mt-1 text-sm text-zinc-400">Read-only. The Agent can inspect flows, jobs and runs; it cannot start, retry or cancel anything.</p>
         </div>
       </div>
-      <div className="mt-5 grid gap-3 lg:grid-cols-3">{PROVIDERS.map((p) => <ProviderCard key={p.id} provider={p} />)}</div>
+      <div className="mt-4 grid gap-3 lg:grid-cols-3">{PROVIDERS.map((p) => <ProviderCard key={p.id} provider={p} />)}</div>
     </section>
   );
 }

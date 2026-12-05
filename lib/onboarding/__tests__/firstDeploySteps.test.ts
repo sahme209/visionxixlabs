@@ -15,6 +15,14 @@ describe("first deployment steps", () => {
     const all = firstDeploySteps({ sourceConnections: 1, environments: 2, deployments: 3, approvers: 2 });
     expect(showFirstDeploySteps(all)).toBe(false);
   });
+  it("counts the approver step as done for a one-person workspace, where the owner self-approves", () => {
+    const solo = firstDeploySteps({ sourceConnections: 1, environments: 2, deployments: 1, approvers: 1, soloOwner: true });
+    const team = solo.find((s) => s.id === "team")!;
+    expect(team).toMatchObject({ title: "Approve your own deploys", done: true });
+    expect(showFirstDeploySteps(solo)).toBe(false);
+    // A team of two where only one can approve still needs a second approver.
+    expect(firstDeploySteps({ sourceConnections: 1, environments: 2, deployments: 1, approvers: 1, soloOwner: false }).find((s) => s.id === "team")).toMatchObject({ title: "Add an approver", done: false });
+  });
 });
 
 describe("starting points", () => {

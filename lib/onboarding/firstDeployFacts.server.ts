@@ -25,7 +25,11 @@ export async function readFirstDeployFacts(organizationId: string): Promise<Firs
       prisma.deploymentExecution.count({ where: { organizationId } }),
       prisma.orgMembership.count({ where: { organizationId, acceptedAt: { not: null }, role: { in: ["owner", "admin"] } } }),
     ]);
-    return { sourceConnections: github + gitlab + forgejo, environments, deployments, approvers };
+    // A one-person workspace can approve its own deploys (lib/releaseops/soloSelfApproval.ts): the
+    // same rule as the approval itself, so the step is done exactly when self-approval is allowed.
+    const members = await prisma.orgMembership.findMany({ where: { organizationId, acceptedAt: { not: null } }, take: 2, select: { role: true } });
+    const soloOwner = members.length === 1 && members[0].role === "owner";
+    return { sourceConnections: github + gitlab + forgejo, environments, deployments, approvers, soloOwner };
   } catch {
     return null;
   }

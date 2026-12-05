@@ -134,13 +134,13 @@ it("applies the assigned_to_me hint when it arrives while Tickets is already ope
   expect(rowTitles()).toEqual(["mine-open"]);
 });
 
-it("leaves the Production changes hint for the page and asks the page to show Tickets for Assigned to me", async () => {
+it("leaves the Changes tab hint for that tab and asks the page to show Tickets for Assigned to me", async () => {
   const onShowTickets = vi.fn();
   render(createElement(TicketsDirectoryView, {identity, revision: 1, onOpenReleases: vi.fn(), onShowTickets}));
   await screen.findByRole("navigation", {name: "Select a ticket"});
-  act(() => setNavigationIntent({view: "tickets", filter: "production_changes"}));
+  act(() => setNavigationIntent({view: "changes", filter: "review"}));
   expect(onShowTickets).not.toHaveBeenCalled();
-  expect(takeNavigationIntent("tickets", "production_changes")).toEqual({view: "tickets", filter: "production_changes"});
+  expect(takeNavigationIntent("changes", "review")).toEqual({view: "changes", filter: "review"});
   act(() => setNavigationIntent({view: "tickets", filter: "assigned_to_me"}));
   expect(onShowTickets).toHaveBeenCalledTimes(1);
 });

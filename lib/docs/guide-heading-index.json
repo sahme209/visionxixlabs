@@ -17,7 +17,7 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "bcf3a79c85955834157566da845bbd838c2343757d5165928af055f40adbc554",
+      "sourceSha256": "0c49be0160f9f7a09a96e72ed501f00e5831527514918c356fd154e7544405fe",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
@@ -79,7 +79,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "f2588f927e9dbb29d87c9068daa5e54da825e5d0c6fd038c9615919e14df02b4",
+      "sourceSha256": "3d308424c1b41b21adfa5b843382dae154526bfaf28adef02092fe12d721c0e4",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -653,7 +653,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6",
+      "sourceSha256": "e0a30e56beb8a0e32585c69fd49cfec444d35fcd3811654c78bc13b0970a48b5",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -695,7 +695,7 @@
     {
       "href": "/docs/status-notifications",
       "source": "app/docs/status-notifications/page.tsx",
-      "sourceSha256": "ab4e0bda79dd6ce32348c66f17a94eaba45095f58b9682c06e5aa995606f0350",
+      "sourceSha256": "b3c42c0b3a74308e15fe1d82eaca72657c66ed4f954f24b5f66b9d608fd5702b",
       "fields": [
         "Hear about V19's own status.",
         "The status page at /status shows V19's components, the last 90 days and past incidents. Incidents open, update and resolve on their own from an hourly check, and maintenance windows start and finish on schedule. You can follow both by email, webhook, feed or badge.",

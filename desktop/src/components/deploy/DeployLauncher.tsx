@@ -5,6 +5,7 @@
  * tenant rings; and decide or follow deploy approvals. Environments, variables, approvals, change
  * windows and targets are configured in Settings → Environments.
  */
+import { Notice } from "../Notice";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { PageTabPanel, PageTabs } from "../PageTabs";
 import { DEPLOY_CHANGE_EVENT, DEPLOY_SECTION_EVENT, matchEnvironment, type DeployChangeTarget, type DeploySection } from "../../lib/deploymentEvents";
@@ -75,7 +76,7 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
         ]} />
         <p className="text-xs text-zinc-500">Environments, approval rules and change windows are set in {onOpenEnvironments ? <button type="button" className="underline decoration-white/20 underline-offset-2 hover:text-zinc-300" onClick={onOpenEnvironments}>Settings → Environments</button> : "Settings → Environments"}.</p>
       </div>
-      {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
+      {error && <Notice onRetry={load}>{error}</Notice>}
       <PageTabPanel tabsPrefix={sectionsId} id="deploy" current={shown} className="space-y-4">
         {changeTarget && environments !== null && (
           <div role="status" className="studio-deploy-change flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/4 px-4 py-3 text-[12px] text-zinc-300">

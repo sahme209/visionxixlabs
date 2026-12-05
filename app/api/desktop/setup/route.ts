@@ -20,6 +20,6 @@ export async function GET(request: NextRequest): Promise<Response> {
   const guide = buildSetupGuide(facts, details);
   return NextResponse.json({
     ok: true,
-    data: { steps: guide.steps.map((s) => ({ id: s.id, done: s.done, summary: s.summary })), done: guide.done, total: guide.total },
+    data: { steps: guide.steps.map((s) => ({ id: s.id, title: s.title, done: s.done, summary: s.summary })), done: guide.done, total: guide.total },
   }, { headers: { "Cache-Control": "private, no-store" } });
 }

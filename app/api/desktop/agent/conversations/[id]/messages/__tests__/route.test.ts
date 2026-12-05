@@ -103,6 +103,19 @@ describe("POST /api/desktop/agent/conversations/[id]/messages", () => {
     expect((await POST(request({ message: "hi", workspaceContext: { maxDecisionSteps: 1 } }), params)).status).toBe(200);
     expect(mocks.runDecisionLoop).toHaveBeenCalledWith(expect.objectContaining({ maxDecisionSteps: 1 }));
   });
+  it.each(["commits", ["deploys"], [1], {}])("refuses malformed approval rules before creating a turn: %j", async askFirst => {
+    const { POST } = await import("../route");
+    const response = await POST(request({ message: "hi", workspaceContext: { operationMode: "build", askFirst } }), params);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: "invalid_approval_rules" });
+    expect(mocks.createTurn).not.toHaveBeenCalled(); expect(mocks.runDecisionLoop).not.toHaveBeenCalled();
+  });
+  it("passes the person's Always ask rules to the governed runtime", async () => {
+    mocks.runDecisionLoop.mockResolvedValue({ kind: "final", message: "Done" });
+    const { POST } = await import("../route");
+    expect((await POST(request({ message: "hi", workspaceContext: { askFirst: ["commits"] } }), params)).status).toBe(200);
+    expect(mocks.runDecisionLoop).toHaveBeenCalledWith(expect.objectContaining({ askFirst: ["commits"] }));
+  });
   it("passes a validated profile into the real dispatch boundary and audits only non-sensitive selection fields", async () => {
     mocks.runDecisionLoop.mockResolvedValue({ kind: "final", message: "Reviewed" });
     const { POST } = await import("../route");

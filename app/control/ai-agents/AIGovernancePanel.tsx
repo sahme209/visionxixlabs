@@ -89,7 +89,7 @@ export function AIGovernancePanel() {
     }
   }
 
-  if (!data) return <div className="mt-10 border-y border-white/8 py-6 text-sm text-zinc-500">{error || "Loading verified organization policy…"}</div>;
+  if (!data) return <div className="mt-8 border-y border-white/8 py-6 text-sm text-zinc-500">{error || "Loading verified organization policy…"}</div>;
 
   const offline = data.installationAIMode === "offline";
   const localModels = data.customerHostedModels ?? [];
@@ -157,7 +157,7 @@ export function AIGovernancePanel() {
       {notice && <p role="status" className="mb-4 rounded-lg border border-emerald-400/20 bg-emerald-400/4 px-4 py-3 text-xs text-emerald-200">{notice}</p>}
       {error && <div role="alert" className="mb-4 rounded-lg border border-red-400/20 px-4 py-3 text-xs leading-5 text-red-300">{error}</div>}
       {!data.canManage && <p className="mb-4 text-xs leading-5 text-zinc-400">You can inspect this policy. An organization owner or admin must change it.</p>}
-      <div role="tablist" aria-label="Agent settings" className="cockpit-subtabs mb-5">
+      <div role="tablist" aria-label="Agent settings" className="cockpit-subtabs mb-4">
         {views.map((label, index) => <button key={label} type="button" role="tab" ref={element => { tabRefs.current[index] = element; }} id={`agent-tab-${index}`} aria-controls={`agent-panel-${index}`} aria-selected={view === index} tabIndex={view === index ? 0 : -1} disabled={Boolean(saving)} onClick={() => selectView(index)} onKeyDown={event => {
           if (saving) return;
           const next = event.key === "ArrowRight" ? (index + 1) % views.length : event.key === "ArrowLeft" ? (index + views.length - 1) % views.length : event.key === "Home" ? 0 : event.key === "End" ? views.length - 1 : null;
