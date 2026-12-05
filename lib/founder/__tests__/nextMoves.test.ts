@@ -29,7 +29,7 @@ describe("nextMoves", () => {
   it("splits at-risk accounts between automatic billing notices and personal outreach", () => {
     const m = nextMoves(base({ atRisk: [{ label: "W1", reason: "Payment past due" }, { label: "W2", reason: "Paid plan, no activity in 14 days" }] }));
     expect(m.v19.map((x) => x.id)).toEqual(["billing-notices"]);
-    expect(m.you.find((x) => x.id === "idle-paying")?.href).toBe("/founder/workspaces?filter=gone_quiet&sort=paid");
+    expect(m.you.find((x) => x.id === "idle-paying")?.href).toBe("/founder/outreach");
   });
   it("flags falling revenue, AI sold below cost, open incidents, repeated questions, bad pages and slowing sign-ups", () => {
     const old = Array.from({ length: 10 }, (_, i) => ws(`o${i}`, { createdAt: ago(35 + i) }));

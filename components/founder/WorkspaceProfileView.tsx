@@ -3,7 +3,7 @@ import { HEALTH_LABEL, type HealthBand } from "@/lib/founder/operations";
 import { workspaceLabel } from "@/lib/founder/business";
 import type { WorkspaceProfile } from "@/lib/founder/workspaceLookup";
 import { accountTimeline, nextBestAction, type NextAction, type TimelineEvent } from "@/lib/founder/accountInsights";
-import { BTN_PRIMARY } from "./buttons";
+import { ACTION_TONE, ActionButton, DraftEmail } from "./DraftEmail";
 
 const BAND_TONE: Record<HealthBand, string> = { healthy: "bg-emerald-400/15 text-emerald-200", watch: "bg-white/[0.04] text-zinc-100", at_risk: "bg-rose-400/15 text-rose-100", new: "bg-sky-400/15 text-sky-100" };
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
@@ -130,11 +130,6 @@ export function WorkspaceProfileView({ p, now = new Date() }: { p: WorkspaceProf
   );
 }
 
-const ACTION_TONE: Record<NextAction["tone"], { label: string; cls: string; dot: string }> = {
-  urgent: { label: "Do now", cls: "border-rose-300/30", dot: "bg-rose-400" },
-  opportunity: { label: "Opportunity", cls: "border-white/12", dot: "bg-sky-400" },
-  steady: { label: "Keep it healthy", cls: "border-white/12", dot: "bg-emerald-400" },
-};
 
 /** The one thing most worth doing on this account, with the place to do it. */
 function NextActionCard({ a }: { a: NextAction }) {
@@ -144,14 +139,8 @@ function NextActionCard({ a }: { a: NextAction }) {
       <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.12em] text-zinc-400"><span aria-hidden className={`h-1.5 w-1.5 rounded-full ${t.dot}`} />Next best action · {t.label}</p>
       <h2 id="next-action-heading" className="mt-1 text-lg font-semibold tracking-tight text-zinc-50">{a.title}</h2>
       <p className="mt-1 max-w-3xl text-sm text-zinc-300">{a.detail}</p>
-      {a.draft && (
-        <figure aria-label="Draft email" className="mt-4 max-w-3xl rounded-xl border border-white/10 bg-black/30 p-4 text-sm">
-          <figcaption className="text-xs text-zinc-500">Draft from this account&apos;s records · to {a.draft.to} · subject &ldquo;{a.draft.subject}&rdquo;</figcaption>
-          <p className="mt-2 whitespace-pre-line leading-relaxed text-zinc-200">{a.draft.body}</p>
-        </figure>
-      )}
-      {a.href && a.hrefLabel && <a href={a.href} {...(a.href.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {})} className={`mt-3 ${BTN_PRIMARY}`}>{a.draft ? "Open the draft in email" : a.hrefLabel}<span aria-hidden>→</span></a>}
-      {a.draft && <p className="mt-2 text-xs text-zinc-500">Opens in your own mail app, ready to edit. Nothing is sent until you send it.</p>}
+      {a.draft && <DraftEmail draft={a.draft} />}
+      <ActionButton a={a} />
     </section>
   );
 }
