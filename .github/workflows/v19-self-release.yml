@@ -73,7 +73,10 @@ jobs:
           case "$status" in identical|ahead) ;; *) echo "::error::$COMMIT is not on main ($status)"; exit 1;; esac
           # Release runs (this one and earlier ones, e.g. one started before CI finished) are check
           # runs on the same commit too. They are not the commit's CI, so leave them out.
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT/check-runs?per_page=100" --jq '[.check_runs[] | select(.name != "Verify the release" and (.name | startswith("Release to ") | not))]')
+          # So are runs started by hand or on a schedule on main (desktop builds, the Oracle server
+          # retry): only runs started by the push to main are the commit's CI.
+          not_ci=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$COMMIT&per_page=100" --jq '[.workflow_runs[] | select(.event != "push") | .check_suite_id]')
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT/check-runs?per_page=100" --jq '[.check_runs[] | select(.name != "Verify the release" and (.name | startswith("Release to ") | not))]' | jq --argjson skip "$not_ci" '[.[] | select(.check_suite.id as $id | $skip | index($id) | not)]')
           failing=$(jq '[.[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out")] | length' <<<"$runs")
           pending=$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")
           [ "$failing" = "0" ] && [ "$pending" = "0" ] || { echo "::error::$COMMIT has $failing failing and $pending unfinished checks. A cancelled check usually means a newer merge replaced its waiting run: release the newest main commit, or re-run that run first."; exit 1; }
