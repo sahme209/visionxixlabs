@@ -1906,6 +1906,11 @@ export class DesktopClient {
     return this.post("/api/desktop/workspace-members/invites/cancel", { email });
   }
 
+  /** Send a pending invitation again with a fresh 7-day link (owners and admins). inviteUrl comes back only when email isn't configured. */
+  resendWorkspaceInvite(email: string): Promise<ApiResult<{ email: string; role: string; emailed: boolean; expiresAt: string; inviteUrl?: string }>> {
+    return this.post("/api/desktop/workspace-members/invites/resend", { email });
+  }
+
   /** Give a member a workspace custom role, or clear it with null (owners and admins). */
   assignWorkspaceCustomRole(userId: string, customRoleId: string | null): Promise<ApiResult<{ userId: string; customRoleId: string | null }>> {
     return this.post("/api/desktop/workspace-members/custom-role", { userId, customRoleId });

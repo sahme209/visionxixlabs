@@ -12,7 +12,8 @@ import type { FirstDeployFacts } from "./firstDeploySteps";
 import type { SetupDetails } from "./setupGuide";
 import type { FirstDeploy } from "./firstReceipt";
 import { deploymentOutcomeLabel } from "@/lib/releaseops/deploymentOutcomeLabel";
-import { INVITE_LIFETIME_DAYS, pendingInvites, type PendingInvite } from "@/lib/members/pendingInvites";
+import type { PendingInvite } from "@/lib/members/pendingInvites";
+import { readPendingWorkspaceInvites } from "@/lib/members/pendingInvites.server";
 
 export async function readFirstDeployFacts(organizationId: string): Promise<FirstDeployFacts | null> {
   try {
@@ -67,15 +68,7 @@ export async function readSetupDetails(organizationId: string): Promise<SetupDet
  */
 export async function readPendingAdminInvites(organizationId: string, now = new Date()): Promise<PendingInvite[]> {
   try {
-    const since = new Date(now.getTime() - INVITE_LIFETIME_DAYS * 86_400_000);
-    const [rows, memberships, voids] = await Promise.all([
-      prisma.secureAuditRecord.findMany({ where: { organizationId, action: "members.invite", outcome: "success", occurredAt: { gte: since } }, orderBy: { occurredAt: "desc" }, take: 200, select: { occurredAt: true, detail: true } }),
-      prisma.orgMembership.findMany({ where: { organizationId }, take: 500, select: { userId: true } }),
-      prisma.auditEvent.findMany({ where: { organizationId, kind: { in: ["member.removed", "invite.revoked"] }, createdAt: { gte: since } }, orderBy: { createdAt: "asc" }, take: 200, select: { subjectId: true, createdAt: true } }),
-    ]);
-    const users = memberships.length ? await prisma.user.findMany({ where: { id: { in: memberships.map((m) => m.userId) } }, select: { email: true } }) : [];
-    const emails = users.map((u) => u.email).filter((e): e is string => Boolean(e));
-    return pendingInvites(rows, emails, now, new Map(voids.map((v) => [v.subjectId, v.createdAt] as const))).filter((i) => i.role === "owner" || i.role === "admin");
+    return (await readPendingWorkspaceInvites(organizationId, now)).filter((i) => i.role === "owner" || i.role === "admin");
   } catch {
     return [];
   }
