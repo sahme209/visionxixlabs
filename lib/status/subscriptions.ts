@@ -1,0 +1,88 @@
+/**
+ * Email subscriptions to the public status page (pure). Anyone can ask for incident emails;
+ * nothing is sent until they open the confirm link (double opt-in), every email carries a
+ * one-click unsubscribe, and the wording only reports what was measured or published.
+ * Subscribers are stored as Lead rows with source "status_subscriber".
+ */
+
+export const STATUS_SUBSCRIBER_SOURCE = "status_subscriber";
+/** At most one confirm email per address in this window, so the form can't be used to flood an inbox. */
+export const CONFIRM_RESEND_MS = 10 * 60 * 1000;
+/** Most subscribers one incident email goes to in one run (the rest wait for the next update). */
+export const NOTIFY_BATCH_MAX = 2_000;
+/** Time one run may spend sending, so it finishes inside the cron or request time limit. */
+export const NOTIFY_TIME_BUDGET_MS = 45_000;
+
+export interface SubscriberState { confirmedAt: string | null; unsubscribedAt: string | null; confirmSentAt: string | null }
+
+export function readSubscriber(raw: unknown): SubscriberState {
+  const s = raw && typeof raw === "object" ? (raw as { statusSubscription?: unknown }).statusSubscription : null;
+  const o = s && typeof s === "object" && !Array.isArray(s) ? (s as Record<string, unknown>) : {};
+  const iso = (v: unknown) => (typeof v === "string" && Number.isFinite(Date.parse(v)) ? v : null);
+  return { confirmedAt: iso(o.confirmedAt), unsubscribedAt: iso(o.unsubscribedAt), confirmSentAt: iso(o.confirmSentAt) };
+}
+
+/** Subscribed when the latest confirm is after the latest unsubscribe. */
+export const isActive = (s: SubscriberState) => s.confirmedAt !== null && (s.unsubscribedAt === null || s.confirmedAt > s.unsubscribedAt);
+
+/** Lower-cased, trimmed address, or null when it is not a plausible single email address. */
+export function normalizeEmail(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const e = v.trim().toLowerCase();
+  return e.length <= 254 && /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[a-z]{2,}$/.test(e) ? e : null;
+}
+
+export type SubscribeDecision = "send_confirm" | "already_subscribed" | "recently_sent";
+
+export function decideSubscribe(state: SubscriberState | null, now: Date): SubscribeDecision {
+  if (state && isActive(state)) return "already_subscribed";
+  if (state?.confirmSentAt && now.getTime() - Date.parse(state.confirmSentAt) < CONFIRM_RESEND_MS) return "recently_sent";
+  return "send_confirm";
+}
+
+export function confirmEmail(confirmUrl: string): { subject: string; text: string } {
+  return {
+    subject: "Confirm V19 status emails",
+    text: [
+      "Someone (hopefully you) asked for emails when V19 has an incident.",
+      "",
+      `Confirm here: ${confirmUrl}`,
+      "",
+      "The link works for 7 days. If you didn't ask for this, ignore this email and nothing will be sent.",
+    ].join("\n"),
+  };
+}
+
+export type IncidentEmailKind = "opened" | "updated" | "resolved";
+const STATUS_TEXT: Record<string, string> = { investigating: "Investigating", identified: "Identified", monitoring: "Monitoring", resolved: "Resolved" };
+const IMPACT_TEXT: Record<string, string> = { minor: "Minor", major: "Major", critical: "Critical" };
+
+export interface IncidentEmailInput {
+  kind: IncidentEmailKind;
+  incident: { id: string; title: string; impact: string; status: string; startedAt: string };
+  update: { status: string; body: string; at: string };
+  siteUrl: string;
+  unsubscribeUrl: string;
+}
+
+export function incidentEmail(i: IncidentEmailInput): { subject: string; text: string } {
+  const prefix = i.kind === "resolved" ? "Resolved" : i.kind === "opened" ? "New incident" : "Update";
+  const status = STATUS_TEXT[i.update.status] ?? i.update.status;
+  const lines = [
+    `${i.incident.title}`,
+    `Status: ${status}. Impact: ${IMPACT_TEXT[i.incident.impact] ?? i.incident.impact}. Started ${i.incident.startedAt.replace("T", " ").slice(0, 16)} UTC.`,
+    "",
+    i.update.body.trim().slice(0, 4_000),
+    "",
+    `Full timeline: ${i.siteUrl}/status/incidents/${encodeURIComponent(i.incident.id)}`,
+    "",
+    `You get these because you subscribed on ${i.siteUrl}/status. Unsubscribe in one click: ${i.unsubscribeUrl}`,
+  ];
+  return { subject: `[V19 status] ${prefix}: ${i.incident.title}`.slice(0, 200), text: lines.join("\n") };
+}
+
+/** RFC 8058 one-click unsubscribe headers, so mail apps show their own unsubscribe button. */
+export const unsubscribeHeaders = (unsubscribeUrl: string): Record<string, string> => ({
+  "List-Unsubscribe": `<${unsubscribeUrl}>`,
+  "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+});

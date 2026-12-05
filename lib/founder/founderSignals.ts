@@ -16,7 +16,7 @@ export async function readFounderSignals(now = new Date()): Promise<FounderSigna
   const d7 = new Date(now.getTime() - 7 * DAY), d30 = new Date(now.getTime() - 30 * DAY);
   const [feedback, leads, deploys7, failed7, incidents, freezes, aiCost, agentPending, webhookFails, workspaces, newWorkspaces, revenue, unanswered, atRisk] = await Promise.all([
     safe(() => prisma.feedbackRecord.count({ where: { createdAt: { gte: d30 } } })),
-    safe(() => prisma.lead.count({ where: { createdAt: { gte: d30 } } })),
+    safe(() => prisma.lead.count({ where: { createdAt: { gte: d30 }, source: { not: "status_subscriber" } } })),
     safe(() => prisma.deploymentExecution.count({ where: { createdAt: { gte: d7 } } })),
     safe(() => prisma.deploymentExecution.count({ where: { createdAt: { gte: d7 }, status: "completed", conclusion: { in: ["failure", "timed_out", "startup_failure"] } } })),
     safe(() => prisma.deploymentIncident.count({ where: { status: "open" } })),
