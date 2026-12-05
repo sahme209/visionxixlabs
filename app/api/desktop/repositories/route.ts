@@ -16,6 +16,7 @@ import { buildRepositoryListResponse, type RepositoryListRepo } from "@/lib/rele
 import { buildRepositoryCreateResponse, type RepositoryCreateRepo } from "@/lib/releaseops/repositoryCreateResponder";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
+import { readLiveRepositorySignals } from "@/lib/releaseops/repositoryLiveSignals";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -29,7 +30,11 @@ export async function GET(request: NextRequest): Promise<Response> {
   if (!session) {
     return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
   }
-  const r = await buildRepositoryListResponse(prisma as unknown as RepositoryListRepo, String(session.organizationId));
+  const organizationId = String(session.organizationId);
+  // Workflow runs, open PRs and protection are read live from GitHub; recorded rows are the fallback.
+  const r = await buildRepositoryListResponse(prisma as unknown as RepositoryListRepo, organizationId, {
+    live: (row) => readLiveRepositorySignals(organizationId, row),
+  });
   return NextResponse.json(r.body, { status: r.status });
 }
 

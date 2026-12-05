@@ -7,6 +7,7 @@
  */
 
 import { isMissingTable } from "./releaseListResponder";
+import { classifyLiveProtection, type RepositorySignals, type SignalIssue } from "./githubRepositorySignals";
 
 /* ──────────────────────────────────────────────────────────────────
    Row + repo contract.
@@ -76,6 +77,30 @@ export interface RepositoryListRow {
     commitSha: string | null;
     syncedAtIso: string | null;
   } | null;
+  /**
+   * Where each fact came from. "live" = read from the provider just now,
+   * "recorded" = the last synced row, "unavailable" = could not be read; the
+   * matching number above is then only a recorded fallback and must not be
+   * shown as a real zero. Older desktop builds ignore this field.
+   */
+  signals: {
+    workflow: RepositorySignalState;
+    pullRequests: RepositorySignalState;
+    protection: RepositorySignalState;
+  };
+  /** Total workflow runs GitHub reports, when read live. */
+  totalWorkflowRuns: number | null;
+  /** True when GitHub returned a full page of open pull requests (100+). */
+  openPrCountCapped: boolean;
+}
+
+export type RepositorySignalState =
+  | { status: "live" | "recorded" }
+  | { status: "unavailable"; reason: string; fix: string };
+
+function stateOf(signal: { status: "live" } | { status: "unavailable"; issue: SignalIssue } | undefined): RepositorySignalState {
+  if (!signal) return { status: "recorded" };
+  return signal.status === "live" ? { status: "live" } : { status: "unavailable", reason: signal.issue.reason, fix: signal.issue.fix };
 }
 
 export type ListBody =
@@ -91,7 +116,7 @@ export interface ResponderResult { status: number; body: ListBody }
 export async function buildRepositoryListResponse(
   repo: RepositoryListRepo,
   organizationId: string,
-  opts: { now?: Date; correlationId?: string } = {},
+  opts: { now?: Date; correlationId?: string; live?: (row: RepositoryRow) => Promise<RepositorySignals | null> } = {},
 ): Promise<ResponderResult> {
   try {
     const now = opts.now ?? new Date();
@@ -100,7 +125,7 @@ export async function buildRepositoryListResponse(
       orderBy: { remoteName: "asc" },
     });
     const enriched: RepositoryListRow[] = await Promise.all(rows.map(async (r) => {
-      const [openPrCount, recentTagCount, lastRun] = await Promise.all([
+      const [openPrCount, recentTagCount, lastRun, live] = await Promise.all([
         repo.pullRequestRecord.count({ where: { organizationId, repositoryId: r.id, state: "open" } }),
         repo.releaseTagRecord.count({ where: { organizationId, repositoryId: r.id } }),
         repo.workflowRunRecord.findFirst({
@@ -111,27 +136,41 @@ export async function buildRepositoryListResponse(
             { id: "asc" },
           ],
         }),
+        opts.live ? opts.live(r).catch(() => null) : Promise.resolve(null),
       ]);
+      const liveWorkflow = live?.workflow.status === "live" ? live.workflow.value : null;
+      const livePrs = live?.pullRequests.status === "live" ? live.pullRequests.value : null;
+      const liveProtection = live?.protection.status === "live" ? live.protection.value : null;
+      const recordedWorkflow = lastRun
+        ? {
+            name: lastRun.workflowName,
+            state: lastRun.status as "queued" | "in_progress" | "completed",
+            conclusion: lastRun.conclusion,
+            startedAtIso: lastRun.startedAt ? lastRun.startedAt.toISOString() : null,
+            commitSha: lastRun.commitSha && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(lastRun.commitSha) ? lastRun.commitSha : null,
+            syncedAtIso: lastRun.lastSyncedAt?.toISOString() ?? null,
+          }
+        : null;
       return {
         id: r.id,
         provider: r.provider,
         displayName: `${r.remoteOwner}/${r.remoteName}`,
         remoteUrl: r.remoteUrl,
         defaultBranch: r.defaultBranch,
-        protectionStrength: classifyProtection(r),
+        protectionStrength: liveProtection ? classifyLiveProtection(liveProtection) : classifyProtection(r),
         flavorBadge: r.repoFlavor,
-        openPrCount,
+        openPrCount: livePrs ? livePrs.open : openPrCount,
         recentTagCount,
-        lastWorkflow: lastRun
-          ? {
-              name: lastRun.workflowName,
-              state: lastRun.status as "queued" | "in_progress" | "completed",
-              conclusion: lastRun.conclusion,
-              startedAtIso: lastRun.startedAt ? lastRun.startedAt.toISOString() : null,
-              commitSha: lastRun.commitSha && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(lastRun.commitSha) ? lastRun.commitSha : null,
-              syncedAtIso: lastRun.lastSyncedAt?.toISOString() ?? null,
-            }
-          : null,
+        lastWorkflow: liveWorkflow
+          ? liveWorkflow.latest && { ...liveWorkflow.latest, syncedAtIso: now.toISOString() }
+          : recordedWorkflow,
+        signals: {
+          workflow: stateOf(live?.workflow),
+          pullRequests: stateOf(live?.pullRequests),
+          protection: stateOf(live?.protection),
+        },
+        totalWorkflowRuns: liveWorkflow ? liveWorkflow.totalRuns : null,
+        openPrCountCapped: livePrs?.capped ?? false,
       };
     }));
     const byProvider: Record<string, number> = {};

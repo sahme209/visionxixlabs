@@ -6,7 +6,7 @@ const m=vi.hoisted(()=>({config:{sessionToken:'axm.desk.synthetic'},identity:{ki
 vi.mock('../../desktop/src/lib/desktopClient',()=>({desktopClient:{get config(){return m.config;},getContextRevision:()=>m.revision,subscribeContext:()=>()=>{},listSavedBotTasks:async()=>({ok:true,data:{tasks:[],nextCursor:null}}),hasAuth:()=>true}}));
 vi.mock('../../desktop/src/lib/credentialVerificationCoordinator',()=>({createCredentialVerificationCoordinator:(o:{onVerified:(v:unknown)=>void})=>({verify:async()=>{m.verify();o.onVerified(m.identity);},dispose:()=>{},invalidate:()=>{}})}));
 vi.mock('../../desktop/src/lib/preferences',()=>({readDesktopPreferences:async()=>({})}));
-vi.mock('../../desktop/src/lib/useNativeMenuActions',()=>({useNativeMenuActions:()=>{}}));
+vi.mock('../../desktop/src/lib/useNativeMenuActions',()=>({useNativeMenuActions:()=>{},useUpdateMenuCheck:()=>{}}));
 vi.mock('../../desktop/src/components/WorkspaceCommands',()=>({WorkspaceCommands:()=>null}));
 vi.mock('../../desktop/src/views/AgentChatView',()=>({AgentChatView:({active}:{active:boolean})=>{const[value,setValue]=useState('');return createElement('label',{},'Chat draft',createElement('input',{'aria-label':'Chat draft',value,onChange:(e:{target:{value:string}})=>setValue(e.target.value)}),createElement('span',{'data-testid':'chat-active'},String(active)));}}));
 vi.mock('../../desktop/src/views/DeploymentRequestsView',()=>({DeploymentRequestsView:()=>null}));

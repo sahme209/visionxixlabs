@@ -8,6 +8,7 @@ import { currentContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
 import { buildRepositoryListResponse } from "@/lib/releaseops/repositoryListResponder";
 import type { RepositoryListRepo } from "@/lib/releaseops/repositoryListResponder";
+import { readLiveRepositorySignals } from "@/lib/releaseops/repositoryLiveSignals";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export async function GET(_req: NextRequest) {
   const r = await buildRepositoryListResponse(
     prisma as unknown as RepositoryListRepo,
     ctx.organizationId,
+    { live: (row) => readLiveRepositorySignals(ctx.organizationId!, row) },
   );
   return NextResponse.json(r.body, { status: r.status });
 }
