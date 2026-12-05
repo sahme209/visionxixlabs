@@ -1234,6 +1234,39 @@ html[data-theme="light"] .studio-home-planner { border-color: rgb(var(--axiom-bo
 .studio-home-context-done { min-height: 32px; }
 .studio-home-plan-submit { grid-column: 2; grid-row: 1; display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 12px; border-radius: 5px; background: #e6e6e6; color: #171717; font-size: 12px; font-weight: 500; }
 .studio-home-plan-submit:disabled { opacity: .66; }
+/* Home plan: the steps a goal turns into, each one a real V19 action. */
+.home-plan { margin-top: 12px; border: 1px solid rgb(var(--axiom-border)); border-radius: 6px; background: rgb(var(--axiom-bg-elev)); }
+.home-plan-header { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: 12px; padding: 14px 16px 12px; border-bottom: 1px solid rgb(var(--axiom-border)); }
+.home-plan-kind { margin-bottom: 3px; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: rgb(var(--neutral-zinc-500)); }
+.home-plan-title { font-size: 14px; font-weight: 600; color: rgb(var(--neutral-zinc-100)); overflow-wrap: anywhere; }
+.home-plan-scope { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; font-size: 11.5px; color: rgb(var(--neutral-zinc-400)); font-family: var(--font-mono, ui-monospace, monospace); }
+.home-plan-progress { font-size: 11.5px; color: rgb(var(--neutral-zinc-400)); padding-top: 2px; white-space: nowrap; }
+.home-plan-close { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 4px; color: rgb(var(--neutral-zinc-400)); }
+.home-plan-close:hover { background: rgb(var(--neutral-white) / .06); color: rgb(var(--neutral-zinc-200)); }
+.home-plan-steps { list-style: none; margin: 0; padding: 4px 0; }
+.home-plan-step { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px; padding: 11px 16px; }
+.home-plan-step + .home-plan-step { border-top: 1px solid rgb(var(--axiom-border) / .6); }
+.home-plan-step-body { min-width: 0; }
+.home-plan-step-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: rgb(var(--neutral-zinc-200)); }
+.home-plan-step-state { font-size: 10.5px; font-weight: 400; color: rgb(var(--neutral-zinc-500)); }
+.home-plan-step[data-state="done"] .home-plan-step-state { color: rgb(74 222 128); }
+.home-plan-step[data-state="waiting"] .home-plan-step-state { color: rgb(251 191 36); }
+.home-plan-step[data-state="blocked"] .home-plan-step-state { color: rgb(248 113 113); }
+.home-plan-step[data-state="running"] .home-plan-step-state { color: rgb(96 165 250); }
+.home-plan-step-detail { margin-top: 3px; font-size: 12px; line-height: 1.45; color: rgb(var(--neutral-zinc-400)); overflow-wrap: anywhere; }
+.home-plan-step[data-state="skipped"] .home-plan-step-title { color: rgb(var(--neutral-zinc-400)); }
+.home-plan-step-action { display: flex; align-items: center; justify-content: flex-end; min-height: 28px; }
+.home-plan-inline { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.home-plan-action { min-height: 28px; padding: 0 10px; border: 1px solid rgb(var(--axiom-border)); border-radius: 5px; background: rgb(var(--neutral-white) / .05); color: rgb(var(--neutral-zinc-100)); font-size: 12px; white-space: nowrap; }
+.home-plan-action:hover:not(:disabled) { background: rgb(var(--neutral-white) / .1); }
+.home-plan-action:disabled { opacity: .5; cursor: not-allowed; }
+.home-plan-note { max-width: 240px; font-size: 11px; line-height: 1.4; color: rgb(var(--neutral-zinc-400)); text-align: right; }
+.home-plan-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid rgb(var(--axiom-border)); font-size: 11px; color: rgb(var(--neutral-zinc-500)); }
+.home-plan-footer > span { flex: 1 1 240px; }
+.home-plan-link { display: inline-flex; align-items: center; gap: 4px; color: rgb(var(--neutral-zinc-300)); font-size: 11.5px; }
+.home-plan-link:hover { color: rgb(var(--neutral-zinc-100)); }
+html[data-theme="light"] .home-plan-action { background: rgb(0 0 0 / .03); color: rgb(var(--neutral-zinc-800, 39 39 42)); }
+
 @media (max-width: 650px) {
   .studio-home-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 0; padding-block: 8px; }
   .studio-home-summary > div:nth-child(odd) { border-inline-start: 0; padding-inline-start: 0; }

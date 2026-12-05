@@ -61,7 +61,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "31e5864745e8cc2cd12b7bfc11aa53eb41c541d57f93d61d78431da00d03f522",
+      "sourceSha256": "b8e5c731f22ec0c6d031657e3e70e9c4d5ad916cb04cd65328715995223ed327",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -311,7 +311,7 @@
     {
       "href": "/docs/permissions-model",
       "source": "app/docs/permissions-model/page.tsx",
-      "sourceSha256": "7701148a0a499a548c95c97bb5ad790800ead266ee7ad11d3194db4d6d47fa82",
+      "sourceSha256": "a67e83c5166b991e27caeeea7604d9de345b49c689f0266bb2aca2bd0b1ca1e3",
       "fields": [
         "Each capability has its own authority boundary.",
         "Signing in, reading a repository, proposing a write, approving it, and deploying are separate permissions. V19 does not treat one successful connection as authority for everything else.",

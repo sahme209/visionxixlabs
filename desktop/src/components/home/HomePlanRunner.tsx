@@ -1,0 +1,292 @@
+/**
+ * Home plan: the steps that carry out a goal, each one a real V19 action. Change request, checks,
+ * approval request, governed deploy or exact rollback, run status and Agent hand-off all call the
+ * same server routes as Deployments and Tickets, so every policy, check, window and approval gate
+ * still applies. Nothing runs until the person presses that step's button.
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUpRight, RotateCcw, X } from "lucide-react";
+import { desktopClient, type DeploymentExecution } from "../../lib/desktopClient";
+import { humanError } from "../../lib/errorMessages";
+import { announceDeploymentStarted } from "../../lib/deploymentEvents";
+import { deployRefusalMessage } from "../deploy/deployShared";
+import { StatusIconChip, type StatusShape, type StatusTone } from "../StatusBadge";
+import { findRollbackTarget, type RollbackTarget } from "../../../../lib/releaseops/rollbackTarget";
+import { isScheduledDeployDue, nextOpeningAfterRefusal } from "../../../../lib/releaseops/scheduledDeploy";
+import { formatInRuleZone, parseChangeWindowRule } from "../../../../lib/releaseops/environmentChangeWindow";
+import { handoffText, planSteps, runStatusText, type PlanOutcome, type PlanStepId, type PlanTarget } from "../../lib/homePlan";
+import type { SavedReleaseLink } from "../../views/WelcomeView";
+
+type StepState =
+  | { kind: "todo" } | { kind: "running" } | { kind: "skipped"; message: string }
+  | { kind: "done"; message: string } | { kind: "waiting"; message: string } | { kind: "blocked"; message: string };
+
+type Blocker = { error: string; message?: string };
+const WINDOW_BLOCKERS = new Set(["outside_change_window", "deployment_freeze_active"]);
+const APPROVAL_BLOCKER = "deploy_approval_required";
+
+const visual: Record<StepState["kind"], { tone: StatusTone; shape: StatusShape; label: string }> = {
+  todo: { tone: "neutral", shape: "dot", label: "To do" },
+  running: { tone: "blue", shape: "running", label: "Running" },
+  skipped: { tone: "neutral", shape: "closed", label: "Not needed" },
+  done: { tone: "green", shape: "success", label: "Done" },
+  waiting: { tone: "amber", shape: "waiting", label: "Waiting" },
+  blocked: { tone: "red", shape: "failure", label: "Blocked" },
+};
+
+const blockerText = (blocker: Blocker, rule: unknown) => blocker.message?.trim() || deployRefusalMessage(blocker.error, rule);
+const short = (sha: string | null | undefined) => (sha ?? "").slice(0, 7);
+
+export function HomePlanRunner({ target, changeWindowRule, deployBlockedReason, active = true, onOpenRelease, onOpenDeployments, onHandOff, onClose }: {
+  target: PlanTarget;
+  changeWindowRule?: unknown;
+  /** Set when this person can't deploy or roll back; those steps show it instead of a button. */
+  deployBlockedReason?: string;
+  active?: boolean;
+  onOpenRelease?: (release: SavedReleaseLink) => void;
+  onOpenDeployments: () => void;
+  onHandOff: (text: string) => void;
+  onClose: () => void;
+}) {
+  const steps = useMemo(() => planSteps(target), [target]);
+  const owner = useRef(desktopClient.config);
+  const ownedNow = () => owner.current === desktopClient.config;
+  const [states, setStates] = useState<Partial<Record<PlanStepId, StepState>>>({});
+  const stateOf = (id: PlanStepId): StepState => states[id] ?? { kind: "todo" };
+  const setStep = (id: PlanStepId, state: StepState) => { if (ownedNow()) setStates((current) => ({ ...current, [id]: state })); };
+
+  const keys = useRef({ request: crypto.randomUUID(), deploy: crypto.randomUUID(), rollback: crypto.randomUUID() });
+  const [release, setRelease] = useState<SavedReleaseLink>();
+  const [readiness, setReadiness] = useState<{ commit: string; blockers: Blocker[] }>();
+  const [rollbackTarget, setRollbackTarget] = useState<Extract<RollbackTarget, { kind: "target" }>>();
+  const [confirmRollback, setConfirmRollback] = useState(false);
+  const [scheduledAt, setScheduledAt] = useState<string>();
+  const [execution, setExecution] = useState<DeploymentExecution | null>();
+  const environmentId = target.environment.id;
+  const ruleZone = (() => { const parsed = parseChangeWindowRule(changeWindowRule ?? null); return parsed.kind === "rule" ? parsed.rule.timeZone : undefined; })();
+
+  async function saveChangeRequest() {
+    setStep("change_request", { kind: "running" });
+    const repoName = target.repository.split("/").pop() || target.repository;
+    const title = target.text.trim().replace(/\s+/g, " ").slice(0, 200);
+    const details = [target.text.trim(), "", `Repository: ${target.repository}`, `Environment: ${target.environment.name} (${target.environment.slug})`,
+      ...(target.goal === "ship" ? [`Source: ${target.sourceKind ?? "branch"} ${target.sourceRef ?? "main"}`] : ["Goal: roll back to the last good version"]),
+      "", "Created from a Home plan in the V19 desktop app."].join("\n");
+    const result = await desktopClient.createReleaseResolutionDraft({ title, applications: [repoName], requestDetails: details }, keys.current.request)
+      .catch(() => ({ ok: false as const, error: "unavailable" }));
+    if (!result.ok) { setStep("change_request", { kind: "blocked", message: humanError(result.error, "The change request wasn't saved. Try again; it won't be saved twice.") }); return; }
+    if (ownedNow()) setRelease({ id: result.data.id, version: result.data.version });
+    setStep("change_request", { kind: "done", message: `Saved as a draft change request: "${result.data.title}". Submit it from the request when it's ready for review.` });
+  }
+
+  async function runChecks(after?: "approval") {
+    setStep("checks", { kind: "running" });
+    const result = await desktopClient.preflightAwsDeploy({ repositoryFullName: target.repository, environmentId, sourceRef: target.sourceRef ?? "main", sourceKind: target.sourceKind ?? "branch" })
+      .catch(() => ({ ok: false as const, error: "unavailable" }));
+    if (!result.ok) {
+      setStep("checks", { kind: "blocked", message: humanError(result.error, "V19 couldn't check this deployment. Check the repository, branch or tag and try again.") });
+      return;
+    }
+    const blockers = result.data.blockers ?? [];
+    if (!ownedNow()) return;
+    setReadiness({ commit: result.data.sourceCommitSha, blockers });
+    const commit = short(result.data.sourceCommitSha);
+    const risk = result.data.risk ? ` Risk: ${result.data.risk.level}.` : "";
+    const hard = blockers.filter((blocker) => blocker.error !== APPROVAL_BLOCKER && !WINDOW_BLOCKERS.has(blocker.error));
+    const needsApproval = blockers.some((blocker) => blocker.error === APPROVAL_BLOCKER);
+    const windowClosed = blockers.some((blocker) => WINDOW_BLOCKERS.has(blocker.error));
+    if (hard.length) {
+      setStep("checks", { kind: "blocked", message: `Commit ${commit} isn't ready: ${hard.map((blocker) => blockerText(blocker, changeWindowRule)).join(" ")}` });
+    } else {
+      const notes = [needsApproval ? "it needs approval" : "", windowClosed ? "the change window is closed now" : ""].filter(Boolean).join(" and ");
+      setStep("checks", { kind: "done", message: `Commit ${commit} passes the checks${notes ? `, but ${notes}` : ""}.${risk}` });
+    }
+    if (!needsApproval) {
+      setStep("approval", after === "approval"
+        ? { kind: "done", message: `Approved: ${commit} no longer needs approval.` }
+        : { kind: "skipped", message: `${target.environment.name} doesn't need approval for this commit.` });
+    } else if (after === "approval") {
+      setStep("approval", { kind: "waiting", message: "Still waiting for approvers. They decide under Deployments → Approvals, in Slack or Teams, or in the web cockpit." });
+    }
+  }
+
+  async function requestApproval() {
+    if (!readiness) return;
+    setStep("approval", { kind: "running" });
+    const reason = `Home plan: ${target.text.trim()}`.slice(0, 500);
+    const result = await desktopClient.requestDeployApproval({ environmentId, repositoryFullName: target.repository, commitSha: readiness.commit, reason })
+      .catch(() => ({ ok: false as const, error: "unavailable" }));
+    if (!result.ok) { setStep("approval", { kind: "blocked", message: humanError(result.error, "The approval request wasn't sent. Try again.") }); return; }
+    const request = result.data.request;
+    setStep("approval", { kind: "waiting", message: `${result.data.existing ? "Already requested" : "Requested"} for ${short(readiness.commit)}: ${request.approvals} of ${request.requiredApprovals} approvals. Approvers decide under Deployments → Approvals, in Slack or Teams, or in the web cockpit.` });
+  }
+
+  function trackExecution(next: DeploymentExecution | null, tracked: boolean, label: "deployment" | "rollback") {
+    if (!ownedNow()) return;
+    setExecution(next);
+    setStep("watch", next ? { kind: "running" } : { kind: "waiting", message: tracked ? `The ${label} started. Follow it in Deployments.` : `The ${label} started, but V19 can't follow this run from here. Follow it in Deployments.` });
+  }
+
+  async function deploy() {
+    setStep("deploy", { kind: "running" });
+    setScheduledAt(undefined);
+    const result = await desktopClient.triggerAwsDeploy({ repositoryFullName: target.repository, environmentId, sourceRef: target.sourceRef ?? "main", sourceKind: target.sourceKind ?? "branch", idempotencyKey: keys.current.deploy })
+      .catch(() => ({ ok: false as const, error: "unavailable" }));
+    if (!result.ok) {
+      const opening = nextOpeningAfterRefusal(result.error, changeWindowRule ?? null, new Date());
+      if (opening) { setStep("deploy", { kind: "waiting", message: `The change window is closed. It next opens ${formatInRuleZone(opening, ruleZone)}.` }); if (ownedNow()) setScheduledAt(opening); return; }
+      setStep("deploy", { kind: "blocked", message: deployRefusalMessage(result.error, changeWindowRule) });
+      if (result.error === APPROVAL_BLOCKER) void runChecks();
+      return;
+    }
+    keys.current.deploy = crypto.randomUUID();
+    announceDeploymentStarted();
+    setStep("deploy", { kind: "done", message: `Started ${result.data.sourceKind} ${result.data.sourceRef} in ${target.environment.name}.` });
+    trackExecution(result.data.execution, result.data.trackingAvailable, "deployment");
+  }
+
+  // "Deploy when the window opens": the app sends it again at the opening; every gate is checked then.
+  const [waitingForWindow, setWaitingForWindow] = useState(false);
+  useEffect(() => {
+    if (!waitingForWindow || !scheduledAt || !active) return;
+    const tick = () => { if (isScheduledDeployDue(scheduledAt, new Date())) { setWaitingForWindow(false); void deploy(); } };
+    const timer = window.setInterval(tick, 15_000);
+    tick();
+    return () => window.clearInterval(timer);
+  }, [waitingForWindow, scheduledAt, active]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function findVersion() {
+    setStep("find_version", { kind: "running" });
+    const result = await desktopClient.listDeploymentExecutions(environmentId).catch(() => ({ ok: false as const, error: "unavailable" }));
+    if (!result.ok) { setStep("find_version", { kind: "blocked", message: humanError(result.error, "Deployments for this environment couldn't be read. Try again.") }); return; }
+    const found = findRollbackTarget(result.data.executions, environmentId, target.repository);
+    if (found.kind === "none") {
+      setStep("find_version", { kind: "blocked", message: found.reason === "no_deployments"
+        ? `No deployments of ${target.repository} are recorded in ${target.environment.name}, so there is nothing to roll back.`
+        : `Only the version deployed now is recorded in ${target.environment.name}, so there is no earlier good version to roll back to.` });
+      return;
+    }
+    if (ownedNow()) setRollbackTarget(found);
+    const when = new Date(found.to.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    setStep("find_version", { kind: "done", message: `Last good version: ${short(found.to.sourceCommitSha)} (${found.to.sourceKind} ${found.to.sourceRef}), deployed ${when}. Now running: ${short(found.from.sourceCommitSha) || "unknown"}.` });
+  }
+
+  async function rollBack() {
+    if (!rollbackTarget) return;
+    setConfirmRollback(false);
+    setStep("rollback", { kind: "running" });
+    const result = await desktopClient.rollbackDeployment({ executionId: rollbackTarget.to.id, idempotencyKey: keys.current.rollback })
+      .catch(() => ({ ok: false as const, error: "unavailable" }));
+    if (!result.ok) {
+      const opening = nextOpeningAfterRefusal(result.error, changeWindowRule ?? null, new Date());
+      setStep("rollback", { kind: opening ? "waiting" : "blocked", message: opening ? `The change window is closed. It next opens ${formatInRuleZone(opening, ruleZone)}; roll back then, or use the audited emergency bypass in Deployments.` : deployRefusalMessage(result.error, changeWindowRule) });
+      return;
+    }
+    keys.current.rollback = crypto.randomUUID();
+    announceDeploymentStarted();
+    setStep("rollback", { kind: "done", message: `Started the rollback to ${short(result.data.rolledBackTo) || short(rollbackTarget.to.sourceCommitSha)}.` });
+    trackExecution(result.data.execution, result.data.trackingAvailable !== false, "rollback");
+  }
+
+  // Watch: follow the run every 5 seconds while Home is open, until it finishes.
+  useEffect(() => {
+    if (!execution || !active) return;
+    let live = true;
+    const observe = async () => {
+      const result = await desktopClient.observeDeploymentExecution(execution.id).catch(() => null);
+      if (!live || !ownedNow()) return;
+      const run = result?.ok ? result.data : execution;
+      const status = runStatusText(run.status, run.conclusion);
+      setStep("watch", status.finished ? { kind: status.ok ? "done" : "blocked", message: status.text } : { kind: "running" });
+      if (result?.ok && result.data.status !== execution.status) setExecution(result.data);
+      return status.finished;
+    };
+    void observe();
+    const timer = window.setInterval(() => { void observe().then((finished) => { if (finished) window.clearInterval(timer); }); }, 5000);
+    return () => { live = false; window.clearInterval(timer); };
+  }, [execution?.id, active]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const outcomes: PlanOutcome[] = steps.flatMap((step) => {
+    const state = stateOf(step.id);
+    return "message" in state ? [{ step: step.id, summary: `${step.title}: ${state.message}` }] : [];
+  });
+  const finished = steps.filter((step) => ["done", "skipped"].includes(stateOf(step.id).kind)).length;
+  const running = steps.some((step) => stateOf(step.id).kind === "running" && step.id !== "watch");
+  const checksDone = stateOf("checks").kind === "done";
+  const approvalClear = ["done", "skipped"].includes(stateOf("approval").kind);
+
+  function action(id: PlanStepId) {
+    const state = stateOf(id);
+    const button = (label: string, onClick: () => void, disabled = false, hint?: string) => <button type="button" className="home-plan-action" disabled={disabled || running || !active} title={hint} onClick={onClick}>{label}</button>;
+    const deployBlocked = deployBlockedReason ? <p className="home-plan-note">{deployBlockedReason}</p> : null;
+    switch (id) {
+      case "change_request":
+        if (state.kind === "done" && release && onOpenRelease) return button("Open request", () => onOpenRelease(release));
+        return state.kind === "done" ? null : button(state.kind === "blocked" ? "Try again" : "Save change request", () => void saveChangeRequest());
+      case "checks":
+        return button(readiness ? "Run checks again" : "Run checks", () => void runChecks());
+      case "approval":
+        if (state.kind === "waiting") return button("Check again", () => void runChecks("approval"));
+        if (!readiness || state.kind === "skipped" || state.kind === "done") return null;
+        if (!readiness.blockers.some((blocker) => blocker.error === APPROVAL_BLOCKER)) return null;
+        return button(state.kind === "blocked" ? "Try again" : "Request approval", () => void requestApproval());
+      case "deploy":
+        if (deployBlockedReason) return deployBlocked;
+        if (state.kind === "done") return null;
+        if (state.kind === "waiting" && scheduledAt) return waitingForWindow
+          ? <span className="home-plan-inline"><span className="home-plan-note">Deploys at the opening if V19 is still open.</span>{button("Cancel", () => setWaitingForWindow(false))}</span>
+          : <span className="home-plan-inline">{button("Deploy when the window opens", () => setWaitingForWindow(true))}{button("Try now", () => void deploy())}</span>;
+        return button("Deploy now", () => void deploy(), !checksDone || !approvalClear, !checksDone ? "Run the checks first." : !approvalClear ? "Get approval first." : undefined);
+      case "find_version":
+        return state.kind === "done" ? null : button(state.kind === "blocked" ? "Check again" : "Find version", () => void findVersion());
+      case "rollback":
+        if (deployBlockedReason) return deployBlocked;
+        if (state.kind === "done") return null;
+        if (!rollbackTarget) return button("Roll back", () => undefined, true, "Find the last good version first.");
+        return confirmRollback
+          ? <span className="home-plan-inline">{button(`Confirm: redeploy ${short(rollbackTarget.to.sourceCommitSha)}`, () => void rollBack())}{button("Cancel", () => setConfirmRollback(false))}</span>
+          : button(`Roll back to ${short(rollbackTarget.to.sourceCommitSha)}`, () => setConfirmRollback(true));
+      case "watch":
+        return state.kind === "todo" ? null : button("Open in Deployments", onOpenDeployments);
+      case "agent":
+        return button(state.kind === "done" ? "Hand off again" : "Hand off", () => {
+          onHandOff(handoffText(target, outcomes.filter((outcome) => outcome.step !== "agent")));
+          setStep("agent", { kind: "done", message: "Sent to the Agent with every step's outcome so far. Its answer is in the Agent tab." });
+        });
+    }
+  }
+
+  return <section className="home-plan" aria-label="Plan">
+    <header className="home-plan-header">
+      <div>
+        <p className="home-plan-kind">{target.goal === "rollback" ? "Roll back plan" : "Ship plan"}</p>
+        <h2 className="home-plan-title">{target.text.trim()}</h2>
+        <p className="home-plan-scope">
+          <span>{target.repository}</span><span aria-hidden="true">·</span><span>{target.environment.name}</span>
+          {target.goal === "ship" && <><span aria-hidden="true">·</span><span>{target.sourceKind === "tag" ? "tag" : "branch"} {target.sourceRef}</span></>}
+        </p>
+      </div>
+      <span className="home-plan-progress" aria-live="polite">{finished} of {steps.length} done</span>
+      <button type="button" className="home-plan-close" aria-label="Close plan" onClick={onClose}><X size={14} aria-hidden="true" /></button>
+    </header>
+    <ol className="home-plan-steps">
+      {steps.map((step, index) => {
+        const state = stateOf(step.id);
+        const look = visual[state.kind];
+        return <li key={step.id} className="home-plan-step" data-state={state.kind} aria-label={`Step ${index + 1}: ${step.title}, ${look.label}`}>
+          <StatusIconChip tone={look.tone} shape={look.shape} />
+          <div className="home-plan-step-body">
+            <p className="home-plan-step-title">{step.title}<span className="home-plan-step-state">{look.label}</span></p>
+            <p className="home-plan-step-detail" role={state.kind === "blocked" ? "alert" : undefined}>{"message" in state ? state.message : step.detail}</p>
+          </div>
+          <div className="home-plan-step-action">{action(step.id)}</div>
+        </li>;
+      })}
+    </ol>
+    <footer className="home-plan-footer">
+      <span>Every step goes through the same policy, checks, change windows and approvals as Deployments.</span>
+      <button type="button" className="home-plan-link" onClick={onOpenDeployments}>Deployments<ArrowUpRight size={12} aria-hidden="true" /></button>
+      <button type="button" className="home-plan-link" onClick={onClose}><RotateCcw size={12} aria-hidden="true" />New plan</button>
+    </footer>
+  </section>;
+}

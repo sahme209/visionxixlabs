@@ -717,8 +717,9 @@ it('shows the Settings membership failure without sample names', async () => {
 it('keeps both drafts when a Home plan meets the release intake guard', async () => {
   const title = await openIntake();
   fireEvent.click(screen.getByRole('button', {name: /^Home$/}));
+  fireEvent.click(screen.getByRole('button', {name: 'Investigate'}));
   fireEvent.change(screen.getByRole('textbox', {name: 'Planning request'}), {target: {value: 'Plan the reporting update'}});
-  fireEvent.click(screen.getByRole('button', {name: 'Create plan'}));
+  fireEvent.click(screen.getByRole('button', {name: 'Ask the Agent'}));
   const guard = screen.getByRole('alertdialog', {name: 'Leave this release plan?'});
   fireEvent.click(within(guard).getByRole('button', {name: 'Keep planning'}));
   expect(screen.getByRole('textbox', {name: 'Request title'})).toBe(title);

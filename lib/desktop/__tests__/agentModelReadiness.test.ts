@@ -1333,7 +1333,7 @@ it("observes review-only approval on focus without model continuation or an exec
  await screen.findByText("Approval recorded");expect(screen.queryByRole("button",{name:"Record approval"})).toBeNull();expect(screen.queryByRole("button",{name:/execute approved/i})).toBeNull();expect(m.client.sendAgentMessage).not.toHaveBeenCalled();expect(m.client.approveAgentAction).not.toHaveBeenCalled();
 });
 
-it("retains each Home planning intent and prepares an unsent Agent request", async () => {
+it("retains each Home planning intent and sends Investigate straight to the Agent", async () => {
   m.client.hasAuth.mockReturnValue(true);
   m.client.verifyCurrentCredential.mockResolvedValue({ok: true, data: {kind: "desktop_session", organizationId: "fixture-workspace", role: "owner", capabilities: [], access: {allowed: true}}});
   m.client.deploymentRequests.mockResolvedValue({ok: true, data: []});
@@ -1341,16 +1341,19 @@ it("retains each Home planning intent and prepares an unsent Agent request", asy
   const request = await screen.findByRole("textbox", {name: "Planning request"});
   expect(screen.getByRole<HTMLButtonElement>("button", {name: "Create plan"}).disabled).toBe(true);
   fireEvent.change(request, {target: {value: "Ship the approved billing update"}});
-  fireEvent.click(screen.getByRole("button", {name: "Investigate issue"}));
+  fireEvent.click(screen.getByRole("button", {name: "Investigate"}));
   expect((request as HTMLTextAreaElement).value).toBe("");
   fireEvent.change(request, {target: {value: "Check the staging timeout"}});
-  fireEvent.click(screen.getByRole("button", {name: "Plan a release"}));
+  fireEvent.click(screen.getByRole("button", {name: "Ship a change"}));
   expect((request as HTMLTextAreaElement).value).toBe("Ship the approved billing update");
-  fireEvent.click(screen.getByRole("button", {name: "Create plan"}));
-  const agent = await screen.findByRole<HTMLTextAreaElement>("textbox", {name: "Agent request"});
-  await waitFor(() => expect(agent.value).toBe("Prepare a release plan for review.\n\nShip the approved billing update"));
-  expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", {name: "Investigate"}));
+  expect((request as HTMLTextAreaElement).value).toBe("Check the staging timeout");
+  fireEvent.click(screen.getByRole("button", {name: "Ask the Agent"}));
+  await screen.findByRole<HTMLTextAreaElement>("textbox", {name: "Agent request"});
+  await waitFor(() => expect(m.client.sendAgentMessage).toHaveBeenCalled());
+  expect(m.client.sendAgentMessage.mock.calls[0][1]).toBe("Investigate the issue and distinguish verified findings from hypotheses.\n\nCheck the staging timeout");
   fireEvent.click(screen.getByRole("button", {name: "V19 home"}));
+  fireEvent.click(screen.getByRole("button", {name: "Ship a change"}));
   expect(screen.getByRole<HTMLTextAreaElement>("textbox", {name: "Planning request"}).value).toBe("Ship the approved billing update");
 });
 
@@ -1364,7 +1367,8 @@ it("carries only explicitly selected workspace context into the unsent Home draf
   // The owner setup checklist reads setup facts once; the planner itself loads nothing until a context is chosen.
   await screen.findByRole("heading", {name: "Get set up"});
   m.client.listGithubRepositories.mockClear(); m.client.listEnvironments.mockClear();
-  expect(document.getElementById(request.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Planning only. Nothing is deployed.");
+  expect(document.getElementById(request.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Builds the steps first. Nothing runs until you press a step.");
+  fireEvent.click(screen.getByRole("button", {name: "Investigate"}));
   fireEvent.change(request, {target: {value: "Review the release"}});
   const repositoryButton = screen.getByRole("button", {name: /^Choose repository/});
   fireEvent.click(repositoryButton);
@@ -1390,11 +1394,36 @@ it("carries only explicitly selected workspace context into the unsent Home draf
   expect(screen.getByRole("button", {name: /^Choose repository/}).textContent).toContain("fixture/repository");
   expect(screen.getByRole("button", {name: /^Choose environment/}).textContent).toContain("Development");
   expect((request as HTMLTextAreaElement).value).toBe("Review the release");
+  fireEvent.click(screen.getByRole("button", {name: "Ask the Agent"}));
+  await screen.findByRole<HTMLTextAreaElement>("textbox", {name: "Agent request"});
+  await waitFor(() => expect(m.client.sendAgentMessage).toHaveBeenCalled());
+  expect(m.client.sendAgentMessage.mock.calls[0][1]).toBe('Investigate the issue and distinguish verified findings from hypotheses.\n\nWorkspace repository: "fixture/repository"\nWorkspace environment: "development"\n\nReview the release');
+});
+
+it("turns a Home goal into a plan of real steps without running any of them", async () => {
+  m.client.hasAuth.mockReturnValue(true);
+  m.client.verifyCurrentCredential.mockResolvedValue({ok: true, data: {kind: "desktop_session", organizationId: "fixture-workspace", role: "owner", capabilities: ["workspace:read", "github:read"], access: {allowed: true}}});
+  m.client.deploymentRequests.mockResolvedValue({ok: true, data: []});
+  m.client.listEnvironments.mockResolvedValue({ok: true, data: {environments: [{id: "env-1", name: "Development", slug: "development", tier: "dev"}, {id: "env-2", name: "Production", slug: "production", tier: "production"}]}});
+  render(createElement(App));
+  const request = await screen.findByRole("textbox", {name: "Planning request"});
+  fireEvent.change(request, {target: {value: "Ship the billing fix"}});
   fireEvent.click(screen.getByRole("button", {name: "Create plan"}));
-  const agent = await screen.findByRole<HTMLTextAreaElement>("textbox", {name: "Agent request"});
-  await waitFor(() => expect(agent.value).toBe('Prepare a release plan for review.\n\nWorkspace repository: "fixture/repository"\nWorkspace environment: "development"\n\nReview the release'));
+  await waitFor(() => expect(document.getElementById(request.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Choose the environment for this plan, or name it in the goal."));
+  fireEvent.change(request, {target: {value: "Ship the billing fix to prod from v2.1.0"}});
+  fireEvent.click(screen.getByRole("button", {name: "Create plan"}));
+  const plan = await screen.findByRole("region", {name: "Plan"});
+  expect(within(plan).getByRole("heading").textContent).toBe("Ship the billing fix to prod from v2.1.0");
+  expect(plan.textContent).toContain("Ship plan");
+  expect(plan.textContent).toContain("fixture/repository");
+  expect(plan.textContent).toContain("tag v2.1.0");
+  expect(within(plan).getAllByRole("listitem").map(item => item.getAttribute("aria-label"))).toEqual([
+    "Step 1: Record a change request, To do", "Step 2: Run deployment checks, To do", "Step 3: Get approval, To do",
+    "Step 4: Deploy to Production, To do", "Step 5: Watch the deployment, To do", "Step 6: Hand off to the Agent, To do",
+  ]);
   expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
-  expect(m.client.createAgentConversation).not.toHaveBeenCalled();
+  fireEvent.click(within(plan).getByRole("button", {name: "Close plan"}));
+  expect(screen.queryByRole("region", {name: "Plan"})).toBeNull();
 });
 
 it("loads the Home environment catalog without GitHub authority", async () => {
@@ -1419,13 +1448,14 @@ it("keeps the existing Agent draft when a Home request arrives", async () => {
   fireEvent.click(screen.getByRole("button", {name: "V19 home"}));
   fireEvent.click(screen.getByRole("button", {name: "Ask V19"}));
   fireEvent.change(screen.getByRole("textbox", {name: "Planning request"}), {target: {value: "Describe staged release readiness"}});
-  fireEvent.click(screen.getByRole("button", {name: "Review question"}));
+  fireEvent.click(screen.getByRole("button", {name: "Ask the Agent"}));
   const agent = await screen.findByRole<HTMLTextAreaElement>("textbox", {name: "Agent request"});
   expect(agent.value).toBe("Keep this unsent request");
   expect(screen.getByText(/new request is ready once/)).toBeTruthy();
-  fireEvent.change(agent, {target: {value: ""}});
-  await waitFor(() => expect(agent.value).toBe("Describe staged release readiness"));
   expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
+  fireEvent.change(agent, {target: {value: ""}});
+  await waitFor(() => expect(m.client.sendAgentMessage).toHaveBeenCalled());
+  expect(m.client.sendAgentMessage.mock.calls[0][1]).toBe("Describe staged release readiness");
 });
 
 it("opens the selected Documentation stage as an unsent Agent draft", async () => {

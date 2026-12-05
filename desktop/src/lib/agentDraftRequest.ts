@@ -1,4 +1,4 @@
-export type HomePlanningIntent = "release" | "change" | "issue" | "ask";
+export type HomePlanningIntent = "release" | "rollback" | "issue" | "ask";
 
 export const HOME_DRAFT_MAX_LENGTH = 2000;
 
@@ -12,11 +12,13 @@ export interface AgentDraftRequest {
   context: object;
   revision: number;
   identityKey: string;
+  /** Send it as soon as the Agent is ready (Home's Ask the Agent and plan hand-off), instead of leaving it in the composer. */
+  send?: boolean;
 }
 
 const instructions: Record<HomePlanningIntent, string> = {
   release: "Prepare a release plan for review.",
-  change: "Analyze the proposed change and summarize its likely impact.",
+  rollback: "Prepare a rollback plan for review.",
   issue: "Investigate the issue and distinguish verified findings from hypotheses.",
   ask: "",
 };
