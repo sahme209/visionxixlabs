@@ -616,7 +616,7 @@
     {
       "href": "/docs/settings",
       "source": "app/docs/settings/page.tsx",
-      "sourceSha256": "31faa9cc274be687e04ac4b41a85c2bd74f223d65029be04d3c1d32b7c3d6e8a",
+      "sourceSha256": "ae54cec6772982e17a00b68b8f38ccda181c71d0c9f5367a59b651c5b508485d",
       "fields": [
         "Keep your profile and devices under control.",
         "Control → Settings & sessions contains Profile, Security and Sessions. Browser sign-in, workspace membership and paired desktop access are distinct.",
