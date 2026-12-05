@@ -54,7 +54,7 @@ export default function TrustSummaryPage() {
           <li>Self-assessments published: SOC 2 Trust Services Criteria, CSA CAIQ v4.1 and WCAG 2.2 AA, each with its gaps.</li>
           <li>CSA STAR Level 1: {csaStarStatusText()}</li>
           <li>Written security policies: version {SECURITY_POLICY_VERSION}, seven policies adopted {SECURITY_POLICY_ADOPTED}. Adoption is not an audit.</li>
-          <li>No uptime or support SLA is offered. Live status and 90-day history: {SITE}/status.</li>
+          <li>No uptime or support SLA is offered. Live status and 90-day history: {SITE}/status (history as CSV: {SITE}/status/history.csv).</li>
         </ul>
       </section>
 
