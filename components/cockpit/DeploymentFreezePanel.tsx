@@ -99,7 +99,7 @@ export function DeploymentFreezePanel() {
         </label>
         {endWhy.trim().length >= FREEZE_END_WHY_MIN_LENGTH && !check.ok && <p className="text-xs text-amber-300">{check.message}</p>}
         <div className="flex gap-3">
-          <button type="submit" disabled={busy || !check.ok} className="rounded-md border border-white/15 px-2.5 py-1 text-xs text-zinc-100 disabled:opacity-50">{kind === "end" ? "End freeze now" : "Cancel scheduled freeze"}</button>
+          <button type="submit" disabled={busy || !check.ok} className="cockpit-btn cockpit-btn-sm disabled:opacity-50">{kind === "end" ? "End freeze now" : "Cancel scheduled freeze"}</button>
           <button type="button" onClick={() => { setEnding(null); setEndWhy(""); }} className="text-xs text-zinc-400">Keep it</button>
         </div>
       </form>);
@@ -152,7 +152,7 @@ export function DeploymentFreezePanel() {
             </select></label>
           <label className="min-w-56 flex-1 text-xs text-zinc-400">Reason
             <input required minLength={3} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Incident 42: checkout errors" className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-1.5 text-sm text-zinc-100" /></label>
-          <button type="submit" disabled={busy || reason.trim().length < 3} className="inline-flex min-h-9 items-center rounded-lg bg-zinc-100 px-3 text-sm font-medium text-zinc-950 disabled:opacity-50">Freeze deployments</button>
+          <button type="submit" disabled={busy || reason.trim().length < 3} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">Freeze deployments</button>
         </form>)}
       <p aria-live="polite" className="mt-2 text-sm text-zinc-300">{message}</p>
       <IncidentAutoFreezeToggle />

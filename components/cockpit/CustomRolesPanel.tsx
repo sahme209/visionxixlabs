@@ -58,7 +58,7 @@ export function CustomRolesPanel({ members }: { members: Member[] }) {
           <fieldset className="mt-3"><legend className="text-xs text-zinc-400">Remove these capabilities</legend>
             <ul className="mt-2 grid gap-2 sm:grid-cols-2">{CAPABILITY_CATALOG.map((c) => <li key={c.id}><label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={draft.removed.has(c.id)} onChange={(e) => { const next = new Set(draft.removed); if (e.target.checked) next.add(c.id); else next.delete(c.id); setDraft({ ...draft, removed: next }); }} className="mt-0.5" /><span><span className="block text-zinc-100">{c.label}</span><span className="block text-zinc-500">{c.help}</span></span></label></li>)}</ul>
           </fieldset>
-          <div className="mt-3 flex gap-3"><button type="submit" disabled={busy} className="inline-flex min-h-9 items-center rounded-lg bg-zinc-100 px-3 text-sm font-medium text-zinc-950 disabled:opacity-50">{draft.id ? "Save role" : "Create role"}</button>{draft.id && <button type="button" onClick={() => setDraft({ name: "", description: "", removed: new Set() })} className="text-sm text-zinc-300">Cancel</button>}</div>
+          <div className="mt-3 flex gap-3"><button type="submit" disabled={busy} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">{draft.id ? "Save role" : "Create role"}</button>{draft.id && <button type="button" onClick={() => setDraft({ name: "", description: "", removed: new Set() })} className="text-sm text-zinc-300">Cancel</button>}</div>
         </form>)}
       {data.roles.length > 0 && (
         <div>

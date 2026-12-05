@@ -8,8 +8,8 @@ import { StatusDot } from './StatusDot';
 import { stateLabel, toneFor } from '@/lib/cockpit/statusTone';
 
 type Overview={connection:{status:string;version?:string|null;lastValidatedAt?:string|null;dagCount?:number|null};automations:Array<{id:string;name:string;dagId:string;enabled:boolean;triggerMode:string;scheduleCron:string|null;actionType:string;approvalRequired:boolean}>;executions:Array<{id:string;sourceDagId:string;sourceDagRunId:string;status:string;attempt:number;createdAt:string}>};
-const button='inline-flex min-h-8 items-center justify-center rounded-full border border-white/15 px-3.5 text-xs text-zinc-200 hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40';
-const primary='inline-flex min-h-8 items-center justify-center rounded-full bg-[#f3f3f3] px-3.5 text-[13px] text-black hover:bg-white disabled:cursor-not-allowed disabled:opacity-40';
+const button='cockpit-btn';
+const primary='cockpit-btn cockpit-btn-primary';
 export function AirflowConsole(){
  const [overview,setOverview]=useState<Overview|null>(null);
  const [dags,setDags]=useState<AirflowDag[]|null>(null);

@@ -33,7 +33,7 @@ export default async function CodeBoardPage({ params, searchParams }: { params: 
             {row.title}{row.state === "closed" ? " (closed)" : ""}
           </Link>
         ))}
-        <Link href={codeNewIssuePath(owner, repo)} className="ml-auto rounded-lg bg-emerald-500 px-3 py-1 text-xs font-medium text-emerald-950 hover:bg-emerald-400">New issue</Link>
+        <Link href={codeNewIssuePath(owner, repo)} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm ml-auto">New issue</Link>
       </div>
       <IssueBoard
         key={milestone ?? "all"}

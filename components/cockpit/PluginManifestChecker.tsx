@@ -19,7 +19,7 @@ export function PluginManifestChecker() {
       <div className="mt-3 flex flex-wrap gap-3 text-xs"><button type="button" onClick={() => { setText(JSON.stringify(EXAMPLE_PLUGIN_MANIFEST, null, 2)); setResult(null); }} className="text-zinc-300 underline underline-offset-4">Load the example manifest</button><a href="/docs/plugin-manifest" className="text-zinc-300 underline underline-offset-4">Manifest reference</a></div>
       <label htmlFor="plugin-manifest-text" className="mt-4 block text-xs text-zinc-400">Plugin manifest (JSON)</label>
       <textarea id="plugin-manifest-text" value={text} onChange={(e) => { setText(e.target.value); setResult(null); }} rows={8} spellCheck={false} className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 p-3 font-mono text-xs text-zinc-200" placeholder='{"kind":"v19.plugin","version":1,…}' />
-      <button type="button" disabled={!text.trim()} onClick={check} className="mt-3 inline-flex min-h-9 items-center rounded-full bg-white/5 px-4 text-sm text-zinc-200 hover:bg-white/10 disabled:opacity-50">Check manifest</button>
+      <button type="button" disabled={!text.trim()} onClick={check} className="cockpit-btn mt-3 disabled:opacity-50">Check manifest</button>
       <div aria-live="polite" className="mt-3 text-sm">
         {result && !result.ok && <ul className="list-disc space-y-1 pl-5 text-amber-300">{result.errors.map((e) => <li key={e}>{e}</li>)}</ul>}
         {result && result.ok && <div className="space-y-1 text-zinc-300">

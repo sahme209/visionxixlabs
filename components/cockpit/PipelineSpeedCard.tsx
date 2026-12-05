@@ -120,7 +120,7 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
             </div>
             {s.cancelCandidates.length > 0 && data?.repository
               ? (canCancel
-                ? <button type="button" disabled={busy} onClick={() => void cancel(data.repository!, s.cancelCandidates.length)} className="min-h-9 rounded-md border border-white/15 px-3 text-sm text-zinc-100 hover:border-white/30 disabled:opacity-50">{busy ? "Cancelling…" : `Cancel ${s.cancelCandidates.length} replaced run${s.cancelCandidates.length === 1 ? "" : "s"}`}</button>
+                ? <button type="button" disabled={busy} onClick={() => void cancel(data.repository!, s.cancelCandidates.length)} className="cockpit-btn disabled:opacity-50">{busy ? "Cancelling…" : `Cancel ${s.cancelCandidates.length} replaced run${s.cancelCandidates.length === 1 ? "" : "s"}`}</button>
                 : <span className="text-xs text-zinc-400">{s.cancelCandidates.length} replaced run{s.cancelCandidates.length === 1 ? "" : "s"} queued; an owner or admin can cancel</span>)
               : <span className="text-xs text-zinc-500">Nothing to cancel right now</span>}
           </div>
