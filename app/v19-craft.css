@@ -485,3 +485,23 @@ body:has(.site-navigation) .craft-hero-figure { display: none; }
     --hairline-stroke: 1;
   }
 }
+
+/* Round 5. Trust "At a glance": eight tiles in three columns left an empty slot, so the first tile takes two. */
+@media (min-width: 1024px) {
+  body:has(.site-navigation) main section:has(> #at-a-glance) > div.grid > a:first-child:nth-last-child(8) { grid-column: span 2; }
+}
+/* The one grey primary button (sponsorship form) matches every other primary action. */
+body:has(.site-navigation) main form button.bg-orange-400 { background: #f5f3ee; color: #0a0908; }
+body:has(.site-navigation) main form button.bg-orange-400:hover { background: #fff; }
+/* A primary action that is switched off still has to be readable. */
+body:has(.site-navigation) main button:disabled.disabled\:bg-zinc-800 { background: transparent; color: var(--craft-muted) !important; opacity: 1; border: 1px dashed var(--craft-line-strong); }
+/* The scroll hint only matters when the comparison table cannot fit; it stays for screen readers. */
+@media (min-width: 1100px) {
+  body:has(.site-navigation) main #comparison-scroll-hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* Walkthrough recordings carry a bright backdrop; mute it to sit with the neutral page. */
+body:has(.site-navigation) main .product-tour-frame video { filter: saturate(.35); }
+@media (min-width: 1400px) {
+  body:has(.site-navigation) main .public-detail-header:has(> .craft-hero-figure) { position: relative; }
+  body:has(.site-navigation) main .public-detail-header > .craft-hero-figure { top: 72px; }
+}

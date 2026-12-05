@@ -2,7 +2,7 @@
 import { createElement } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { TrustClient } from "../TrustClient";
 import { GET as getControlsCsv } from "../controls.csv/route";
 import { GET as getSubprocessorFeed } from "../subprocessors.xml/route";
@@ -26,6 +26,18 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const CERTIFICATION_CLAIM = /\b(SOC ?2 (Type I{1,2} )?(compliant|certified|report available)|ISO 27001 certified|STAR (certified|certification achieved)|audited by|we are compliant|guaranteed uptime)\b/i;
 
+/** Walks a URL path through the app folders, taking a [param] folder where no fixed one matches. */
+function resolveRouteDir(root: string, path: string): string | null {
+  let dir = root;
+  for (const seg of path.split("/").filter(Boolean)) {
+    if (existsSync(`${dir}/${seg}`)) { dir = `${dir}/${seg}`; continue; }
+    const dynamic = existsSync(dir) ? readdirSync(dir).find((d) => /^\[[^.].*\]$/.test(d)) : undefined;
+    if (!dynamic) return null;
+    dir = `${dir}/${dynamic}`;
+  }
+  return dir;
+}
+
 /** Every page path a control or document points at must exist, and every /trust anchor must be on the page. */
 function assertLinkTarget(href: string, trustIds: Set<string>) {
   const [pathAndQuery, hash] = href.split("#");
@@ -35,7 +47,7 @@ function assertLinkTarget(href: string, trustIds: Set<string>) {
   if (path === "/trust/dpa" && hash) { expect([...DPA_SECTIONS, ...DPA_ANNEXES].some((x) => x.id === hash), `missing #${hash} in the DPA`).toBe(true); return; }
   const policy = /^\/trust\/policies\/(pol-0[1-7]|all)$/.exec(path);
   if (policy) return;
-  const route = ["app", "app/(marketing)"].map((root) => `${root}${path}`).find((dir) => existsSync(`${dir}/page.tsx`) || existsSync(`${dir}/route.ts`));
+  const route = ["app", "app/(marketing)"].map((root) => resolveRouteDir(root, path)).find((dir) => dir && (existsSync(`${dir}/page.tsx`) || existsSync(`${dir}/route.ts`)));
   expect(route, `no page for ${path}`).toBeTruthy();
   if (hash && route) expect(readFileSync(`${route}/page.tsx`, "utf8"), `missing #${hash} on ${path}`).toMatch(new RegExp(`id(=|: )["\`{][^"\`]*${hash}`));
 }

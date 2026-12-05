@@ -35,6 +35,19 @@ function routeExists(href: string): boolean {
 describe("trust profile", () => {
   const profile = trustProfile();
 
+  it("publishes availability as measured, with no SLA, and every link resolves", () => {
+    const a = profile.availability;
+    expect(a.uptimeSla).toBe(false);
+    expect(a.statement).toMatch(/No contractual uptime or support SLA/);
+    expect(a.statement).toMatch(/never as up/);
+    expect(a.statuspageApi).toHaveLength(8);
+    const urls = [a.statusPage, a.uptimeHistoryCsv, a.statusJson, a.incidentFeed, a.badge, ...a.statuspageApi];
+    for (const u of urls) {
+      expect(u.startsWith(ORIGIN), u).toBe(true);
+      expect(routeExists(u), u).toBe(true);
+    }
+  });
+
   it("covers every control, answer, subprocessor, policy and document", () => {
     expect(profile.schema).toBe(TRUST_PROFILE_SCHEMA);
     expect(profile.controls.items).toHaveLength(TRUST_CONTROLS.length);
