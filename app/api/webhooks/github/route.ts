@@ -17,6 +17,8 @@ import { handlePreviewDeliveryNow } from "@/lib/releaseops/previewEnvironmentsSe
 import { handleHostingPreviewDelivery } from "@/lib/hosting/hostingApps";
 import { handleHostingPushDelivery } from "@/lib/hosting/hostingOpsStore";
 import { handleAutoCancelDelivery } from "@/lib/pipelineRuns/pipelineSpeedReader";
+import { handleGithubMergeCheckDelivery } from "@/lib/connectors/github/githubMergeCheckRun";
+import { mergeCheckTarget } from "@/lib/connectors/github/githubMergeCheckWebhook";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -82,6 +84,15 @@ export async function POST(req: NextRequest): Promise<Response> {
       });
     } catch (err) {
       console.error("[GitHub Webhook] preview environments could not be scheduled:", err instanceof Error ? err.name : "unknown");
+    }
+  }
+  // V19 merge check: a pull request, review or finished check re-checks that pull request after the answer.
+  // Runs on every verified delivery (re-checking is harmless); V19's own status never triggers it.
+  if (r.status < 500 && mergeCheckTarget(eventKind, payload)) {
+    try {
+      after(async () => { try { await handleGithubMergeCheckDelivery(eventKind, payload); } catch { /* the 5-minute run catches up */ } });
+    } catch (err) {
+      console.error("[GitHub Webhook] merge check could not be scheduled:", err instanceof Error ? err.name : "unknown");
     }
   }
   return NextResponse.json(r.body, { status: r.status });

@@ -1,4 +1,5 @@
 import { cockpitOrigin } from "../lib/cockpitOrigin";
+import { Notice } from "../components/Notice";
 import { SkeletonRows } from "../components/SkeletonRows";
 import { ReleaseClosureReceipt } from "../components/ReleaseClosureReceipt";
 import {changeDraftSourceSchema} from "../../../lib/tauri/ticketDirectoryContract";
@@ -1026,11 +1027,11 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
         {requests.length === 0 && directoryFreshness}
         {loading && requests.length === 0 && <SkeletonRows rows={4} label="Loading current workspace requests…"/>}
         {!loading && loadError && (
-          <StateCard tone="error">
+          <Notice onRetry={() => void load()}>
             {requests.length > 0
-              ? `Refresh failed: ${friendlyLoadError(loadError)} Showing the last successfully loaded records; they may be stale.`
+              ? `Refresh failed: ${friendlyLoadError(loadError)} Showing the last loaded records; they may be out of date.`
               : friendlyLoadError(loadError)}
-          </StateCard>
+          </Notice>
         )}
         {!loading && !loadError && !exactLookupFailed && requests.length === 0 && (
           <StateCard>
@@ -1225,11 +1226,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                     {(loadingHistory[evidenceKey] || loadingOperations[evidenceKey]) &&
                       <p role="status" className="craft-loading">Loading recorded release history…</p>}
                     {historyErrors[evidenceKey] && (
-                      <div className="mt-3">
-                        <p role="alert" className="mb-2 text-xs text-rose-300">{historyErrors[evidenceKey]}</p>
-                        <button type="button" className="btn-secondary"
-                          onClick={() => void loadReleaseHistory(request, "revision")}>Retry revision history</button>
-                      </div>
+                      <Notice className="mt-3" retryLabel="Retry revision history" onRetry={() => void loadReleaseHistory(request, "revision")}>{historyErrors[evidenceKey]}</Notice>
                     )}
                     {revisionHistory[evidenceKey]?.length > 0 && !historyErrors[evidenceKey] && (
                       <div className="mt-3 rounded-lg border border-white/15 bg-white/5 px-3 py-2">
@@ -1251,11 +1248,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                       </div>
                     )}
                     {operationErrors[evidenceKey] && (
-                      <div className="mt-3">
-                        <p role="alert" className="mb-2 text-xs text-rose-300">{operationErrors[evidenceKey]}</p>
-                        <button type="button" className="btn-secondary"
-                          onClick={() => void loadReleaseHistory(request, "operations")}>Retry operation history</button>
-                      </div>
+                      <Notice className="mt-3" retryLabel="Retry operation history" onRetry={() => void loadReleaseHistory(request, "operations")}>{operationErrors[evidenceKey]}</Notice>
                     )}
                     {operationLedger[evidenceKey] && !operationErrors[evidenceKey] && !loadingOperations[evidenceKey] && (
                       <div className="mt-3 rounded-lg border border-white/15 bg-white/5 px-3 py-2">
@@ -1411,9 +1404,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                     </p>
                 )}
                 {!reviewUnavailable && generationErrors[evidenceKey] && (
-                  <p role="alert" className="text-xs text-rose-300 mt-3">
-                    {generationErrors[evidenceKey]}
-                  </p>
+                  <Notice className="mt-3">{generationErrors[evidenceKey]}</Notice>
                 )}
                 {playbook && (
                   <div className="mt-4 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
@@ -2240,7 +2231,7 @@ export function DeploymentIntakeForm({ onCreated, revision, ownerEmail }: { onCr
         <Field label="Confirmed by" value={draft.factConfirmedBy} onChange={(value) => update("factConfirmedBy", value)} required />
       </Section>}
 
-      {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+      {error && <Notice>{error}</Notice>}
       <div className="flex items-center justify-between gap-3">
         <button data-help-id="releases.workspace.intake-back" type="button" disabled={step === 0 || submitting} onClick={() => { setStep((current) => Math.max(0, current - 1)); setError(undefined); }} className="btn-secondary disabled:opacity-40">Back</button>
         <p className="text-xs text-zinc-500">{completingResolutionDraft ? "This submits the completed release request and preserves the original draft. It does not deploy." : revision ? "Saves a new version and keeps the request history. It does not deploy." : "Saves this request to your workspace. It does not deploy."}</p>
@@ -2357,11 +2348,9 @@ function Check({ label, checked, onChange }: {
   );
 }
 
-function StateCard({ children, tone = "normal" }: {
-  children: React.ReactNode; tone?: "normal" | "error";
-}) {
+function StateCard({ children }: { children: React.ReactNode }) {
   return (
-    <div className={`glass-card p-4 text-sm border ${tone === "error" ? "text-rose-300 border-rose-500/20" : "text-zinc-400 border-white/5"}`}>
+    <div className="glass-card p-4 text-sm border text-zinc-400 border-white/5">
       {children}
     </div>
   );
