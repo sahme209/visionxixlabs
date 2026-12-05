@@ -7,9 +7,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
-import { prisma } from "@/lib/db";
-import { runGovernedDeploy } from "@/lib/releaseops/governedDeploy";
-import { createCockpitGithubWriteGuard, resolveCockpitDeployActor } from "@/lib/hosting/cockpitDeployAuthority";
+import { governedAppDeploy } from "@/lib/hosting/appDeploy";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,28 +17,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!isSameOriginRequest(request)) return NextResponse.json({ ok: false, error: "cross_origin_refused" }, { status: 403 });
   const c = await currentContext();
   if (!c.isAuthenticated || !c.organizationId || !c.userId) return NextResponse.json({ ok: false, error: "auth_required" }, { status: 401 });
-  const organizationId = String(c.organizationId), userId = String(c.userId);
-  const actor = await resolveCockpitDeployActor(organizationId, userId);
-  if (!actor.ok) return NextResponse.json({ ok: false, error: actor.error }, { status: actor.status });
   const { appId } = await params;
-  const app = /^[A-Za-z0-9_-]{1,64}$/.test(appId) ? await prisma.hostingApp.findFirst({ where: { id: appId, organizationId }, select: { repositoryFullName: true } }).catch(() => undefined) : null;
-  if (app === undefined) return NextResponse.json({ ok: false, error: "hosting_unavailable" }, { status: 503 });
-  if (!app) return NextResponse.json({ ok: false, error: "app_not_found" }, { status: 404 });
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  const environmentId = typeof body?.environmentId === "string" ? body.environmentId : "";
-  const ref = typeof body?.ref === "string" && body.ref.trim() ? body.ref.trim().slice(0, 250) : "main";
-  const target = environmentId ? await prisma.hostingTarget.findFirst({ where: { appId, organizationId, environmentId }, select: { id: true } }).catch(() => null) : null;
-  if (!target) return NextResponse.json({ ok: false, error: "app_not_in_environment" }, { status: 409 });
-  const inner = new Request(request.url, {
-    method: "POST",
-    headers: { "content-type": "application/json", "idempotency-key": request.headers.get("idempotency-key") ?? "" },
-    signal: request.signal,
-    body: JSON.stringify({
-      repositoryFullName: app.repositoryFullName, environmentId, sourceRef: ref, sourceKind: body?.refKind === "tag" ? "tag" : "branch",
-      ...(typeof body?.promotedFromExecutionId === "string" ? { promotedFromExecutionId: body.promotedFromExecutionId } : {}),
-      ...(typeof body?.changeTicket === "string" ? { changeTicket: body.changeTicket } : {}),
-      ...(typeof body?.stabilityReason === "string" ? { stabilityReason: body.stabilityReason } : {}),
-    }),
-  }) as unknown as NextRequest;
-  return runGovernedDeploy(inner, actor.actor, (profile) => createCockpitGithubWriteGuard(inner, { organizationId, userId }, profile));
+  const str = (k: string) => (typeof body?.[k] === "string" ? (body[k] as string) : undefined);
+  return governedAppDeploy({
+    organizationId: String(c.organizationId), userId: String(c.userId), appId, url: request.url, signal: request.signal,
+    idempotencyKey: request.headers.get("idempotency-key") ?? "",
+    input: { environmentId: str("environmentId") ?? "", ref: str("ref")?.trim() || "main", refKind: body?.refKind === "tag" ? "tag" : "branch", promotedFromExecutionId: str("promotedFromExecutionId"), changeTicket: str("changeTicket"), stabilityReason: str("stabilityReason") },
+  });
 }
