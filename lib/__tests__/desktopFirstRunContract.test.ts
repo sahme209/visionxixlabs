@@ -202,7 +202,8 @@ describe("desktop first-run contract", () => {
     // surfaces below.
     expect(app).toContain('useState<CustomerView>("agent")');
     expect(sidebar).toContain('import type { CustomerView } from "../App"');
-    expect(app).toContain("<AgentChatView ");
+    // The Agent tab hosts one or more agent chats through the Agents fleet.
+    expect(app).toContain("<AgentFleet ");
     expect(app).toContain("<DeploymentRequestsView ");
     expect(app).not.toContain('from "./lib/mockData"');
     expect(existsSync(join(root, "desktop/src/lib/mockData.ts"))).toBe(false);
