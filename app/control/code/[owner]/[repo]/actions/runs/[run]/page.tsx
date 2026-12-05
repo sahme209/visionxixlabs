@@ -28,7 +28,7 @@ export default async function CodeRunPage({ params, searchParams }: { params: Pr
   if (query.by === "number") redirect(codeRunPath(owner, repo, run.id, job?.id));
   const runSeconds = secondsBetween(run.startedAt, run.completedAt);
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <CodeRepoHeader owner={owner} name={repo} repo={meta} active="actions" trail={[{ label: "Actions", href: codeActionsPath(owner, repo) }, { label: `#${run.number}` }]} />
       <div className="flex flex-wrap items-start gap-3">
         <RunStateIcon status={run.status} conclusion={run.conclusion} className="mt-1 h-5 w-5" />
@@ -45,7 +45,7 @@ export default async function CodeRunPage({ params, searchParams }: { params: Pr
         </div>
         {run.htmlUrl && <a href={run.htmlUrl} target="_blank" rel="noreferrer noopener" className="cockpit-btn cockpit-btn-sm gap-1">On server<ExternalLink aria-hidden className="h-3 w-3" /></a>}
       </div>
-      <div className="grid gap-5 lg:grid-cols-[15rem_1fr]">
+      <div className="grid gap-4 lg:grid-cols-[15rem_1fr]">
         <nav aria-label="Jobs" className="space-y-1">
           <p className="px-2 text-[11px] uppercase tracking-wide text-zinc-500">Jobs</p>
           {jobs.map((row) => {

@@ -83,7 +83,7 @@ export function OpsStrip({ ops }: { ops: Ops | null }) {
     ["Bandwidth", s ? fmtBytes(s.bytesOut) : "—", null],
   ];
   return (
-    <dl className="hosting-strip mt-5" aria-label={live ? `Traffic of ${live.environmentName}, last 24 hours` : "Traffic"}>
+    <dl className="hosting-strip mt-4" aria-label={live ? `Traffic of ${live.environmentName}, last 24 hours` : "Traffic"}>
       {items.map(([k, v, tone]) => <div key={k}><dt>{k}</dt><dd className="flex items-center gap-2">{tone && <StatusDot tone={tone} />}{v}</dd></div>)}
       <div className="hosting-strip-note"><dt>Environment</dt><dd className="text-sm">{live?.environmentName ?? "—"}</dd></div>
     </dl>
@@ -537,7 +537,7 @@ export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActio
     <Panel title="Alerts" note="V19 watches every environment of this app and tells you when something is wrong, then again when it is fixed. Previews never alert."
       actions={ops.canEdit && <button type="button" className="hosting-btn" disabled={busy} onClick={async () => { const r = await act({ action: "alerts_test" }, "Test alert sent."); if (r.ok && Array.isArray(r.data?.delivered)) setTested((r.data.delivered as string[]).join(", ") || "nothing"); }}>Send test alert</button>}>
       {ops.canEdit && <SetupAssist task="hosting_alerts" className="mb-4" onApply={applyAgent} />}
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-2">
           <p className="hosting-eyebrow">When</p>
           {check("down", "An environment goes down", "Its health path fails two checks in a row (checked every minute).")}
@@ -618,7 +618,7 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
   return (
     <Panel title="Routing and protection" note="Applied by the server in front of the app, in every environment, within a minute of saving. No redeploy needed.">
       {ops.canEdit && <SetupAssist task="hosting_routing" className="mb-4" onApply={applyAgent} />}
-      <div className="space-y-5">
+      <div className="space-y-4">
         <div>
           <p className="hosting-eyebrow">Password protection</p>
           <p className="mt-1 text-xs text-zinc-400">{saved.passwordSet ? <>On for {saved.protect === "previews" ? "pull-request previews" : "previews and every environment except production"}. Visitors sign in with user <span className="hosting-mono">v19</span> and the password. V19 stores only a hash.</> : "Off. Set a password to keep previews (and optionally non-production environments) private. Health checks and V19's own probes are not affected."}</p>

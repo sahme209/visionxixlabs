@@ -2106,9 +2106,9 @@ export function DeploymentIntakeForm({ onCreated, revision, ownerEmail }: { onCr
   const parsedSource = changeDraftSourceSchema.safeParse(revision?.intake.sourceTicket);
   const source = parsedSource.success ? parsedSource.data : undefined;
   return (
-    <form onSubmit={(event) => void submit(event)} aria-busy={submitting} className="glass-card p-4 space-y-5">
+    <form onSubmit={(event) => void submit(event)} aria-busy={submitting} className="glass-card p-4 space-y-4">
       {submitting && <p role="status" className="text-sm text-zinc-300">Saving release details. Editing is paused. Leaving does not cancel this save; check saved requests before starting another.</p>}
-      <fieldset disabled={submitting} aria-label="Release intake fields" className="min-w-0 space-y-5 border-0 p-0">
+      <fieldset disabled={submitting} aria-label="Release intake fields" className="min-w-0 space-y-4 border-0 p-0">
       {revision?.intake.kind === "resolution_draft" && <aside className="rounded-lg border border-white/10 p-3 text-xs text-zinc-300"><p className="font-semibold">Original ticket request</p>{source && <p className="mt-1">{source.provider === "jira" ? "Jira" : "ServiceNow"} · {source.reference}</p>}<p className="mt-1 whitespace-pre-wrap">{textValue(revision.intake.requestDetails)}</p>{textValue(revision.intake.ticketUrl) && <p className="mt-1 break-all">{textValue(revision.intake.ticketUrl)}</p>}<p className="mt-2 text-zinc-500">The original draft remains in the immutable record. Complete every required release control before submission.</p></aside>}
       <div>
         <div className="flex items-center justify-between gap-3">

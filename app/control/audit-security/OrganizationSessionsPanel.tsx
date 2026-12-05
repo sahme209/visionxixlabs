@@ -62,11 +62,11 @@ export function OrganizationSessionsPanel() {
         </div>
         <button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-quiet">Refresh</button>
       </div>
-      {loading && <p className="mt-5 text-sm text-zinc-500">Verifying sessions…</p>}
-      {error && <p role="status" className="mt-5 text-sm text-rose-300">{error}</p>}
-      {!loading && !error && sessions.length === 0 && <p className="cockpit-empty-line mt-5">No active desktop sessions were found for this organization.</p>}
+      {loading && <p className="mt-4 text-sm text-zinc-500">Verifying sessions…</p>}
+      {error && <p role="status" className="mt-4 text-sm text-rose-300">{error}</p>}
+      {!loading && !error && sessions.length === 0 && <p className="cockpit-empty-line mt-4">No active desktop sessions were found for this organization.</p>}
       {!loading && sessions.length > 0 && (
-        <ul className="mt-5 divide-y divide-white/[0.07] border-y border-white/[0.07]">
+        <ul className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">
           {sessions.map((session) => (
             <li key={session.id} className="flex flex-col gap-4 py-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">

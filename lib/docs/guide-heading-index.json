@@ -17,7 +17,7 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "bcf3a79c85955834157566da845bbd838c2343757d5165928af055f40adbc554",
+      "sourceSha256": "0c49be0160f9f7a09a96e72ed501f00e5831527514918c356fd154e7544405fe",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
@@ -653,7 +653,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6",
+      "sourceSha256": "e0a30e56beb8a0e32585c69fd49cfec444d35fcd3811654c78bc13b0970a48b5",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",

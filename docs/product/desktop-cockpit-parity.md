@@ -19,7 +19,7 @@ The placement list in code is `desktop/src/lib/cockpitParity.ts`. The test `lib/
 | `/control/governance` Governance | Both | Deployments → Approvals (decide deploy approvals); Settings → Environments (branch deploy rules) | Approval policy proposals, approver groups, policy as code. Branch deploy rules are editable in both (new in the cockpit, 2026-12-05) |
 | `/control/runs` Runs | Both | Deployments → Runs | |
 | `/control/tickets` Tickets | Both | Tickets | |
-| `/control/changes` Changes | Both (new in desktop, 2026-12-05) | Tickets → Production changes: review unexplained changes, governed changes, watch health | Setting up cloud change watches (AWS, Azure, Google Cloud, Kubernetes) |
+| `/control/changes` Changes | Both (new in desktop, 2026-12-05) | Changes tab (beside Tickets, ⌘3): review unexplained changes, governed changes, watch health | Setting up cloud change watches (AWS, Azure, Google Cloud, Kubernetes) |
 | `/control/insights` Insights | Cockpit, linked | | Delivery metrics and reports; evidence packs for one release are also downloadable from Deployments. Auditor Room (paid add-on, switched off) lives here, under the regulator evidence pack |
 | `/control/services` Services | Cockpit, linked | | Built-in secrets, automatic promotion, per-service settings |
 | `/control/import` Import | Cockpit, linked | | One-time pipeline migration |

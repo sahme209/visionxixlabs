@@ -69,7 +69,7 @@ export default async function CodeIssuePage({ params }: { params: Promise<{ owne
   const opener = commentAuthor(issue.authorLogin, issue.body, botLogin);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <CodeRepoHeader owner={owner} name={repo} repo={meta} active="issues" trail={[{ label: "Issues", href: codeIssuesPath(owner, repo) }, { label: `#${number}` }]} />
       <div>
         <h1 className="text-2xl font-medium tracking-tight text-zinc-100">{issue.title} <span className="font-normal text-zinc-500">#{issue.number}</span></h1>
@@ -80,7 +80,7 @@ export default async function CodeIssuePage({ params }: { params: Promise<{ owne
         </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <div className="min-w-0 space-y-4">
           <article className="overflow-hidden rounded-xl border border-white/10">
             <header className="border-b border-white/10 bg-white/[0.03] px-4 py-2 text-[12px] text-zinc-400"><span className="font-medium text-zinc-200">{openedInV19?.name ?? opener.author}</span> opened this {relativeTime(issue.createdAt)}</header>

@@ -50,7 +50,7 @@ export function EvidenceSchedulesPanel() {
     setBusy(null);
   }
 
-  const shell = (children: ReactNode) => <section aria-labelledby="evidence-schedules-heading" className="mt-10">
+  const shell = (children: ReactNode) => <section aria-labelledby="evidence-schedules-heading" className="mt-8">
     <h2 id="evidence-schedules-heading" className="text-base font-medium">Scheduled evidence delivery</h2>
     <p className="mt-2 max-w-2xl text-sm text-zinc-400">Build the regulator evidence pack for every finished month, quarter or year without anyone remembering to. Each pack is signed with V19&apos;s published key (verify it at the issuer&apos;s JWKS), kept here for download and, if you pick one of your bucket audit streams, written to your own S3, Azure Blob or Google Cloud Storage bucket. Coverage is measured, not certified; your auditor decides.</p>
     {children}

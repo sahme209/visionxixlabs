@@ -75,7 +75,7 @@ export default async function CockpitPlansPage({searchParams}: {searchParams?: P
       </section>
       <p className="mt-6 text-xs text-zinc-400">Balance, holds and credit transactions are on <Link href="/control/usage-billing" className="underline underline-offset-4">Usage &amp; billing</Link>.</p>
       {isolated && (
-        <section aria-label="Owned TEST checkout rehearsal" className="mt-10 [&_section]:px-0 [&_section]:pb-0 [&_article]:min-h-0 [&_article]:rounded-xl [&_article]:p-5">
+        <section aria-label="Owned TEST checkout rehearsal" className="mt-8 [&_section]:px-0 [&_section]:pb-0 [&_article]:min-h-0 [&_article]:rounded-xl [&_article]:p-5">
           <p className="border-l-2 border-white/10 pl-3 text-xs leading-5 text-zinc-400">Owned TEST checkout rehearsal · synthetic test runtime only · no live billing</p>
           <PublicPlansCatalog checkoutEnabled={isSelfServiceBillingEnabled()} initialSelection={selection} workspace={workspace}/>
         </section>

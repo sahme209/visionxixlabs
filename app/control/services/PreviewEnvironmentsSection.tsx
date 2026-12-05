@@ -22,7 +22,7 @@ export async function PreviewEnvironmentsSection({ organizationId, canManage, re
   ]);
   const message = result ? RESULT[result] ?? null : null;
   return (
-    <section id="preview-environments" aria-labelledby="preview-environments-heading" className="mt-10 rounded-xl border border-white/8 p-4">
+    <section id="preview-environments" aria-labelledby="preview-environments-heading" className="mt-8 rounded-xl border border-white/8 p-4">
       <h2 id="preview-environments-heading" className="text-base font-medium">Preview environments</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-400">Give each pull request its own short-lived dev environment. When a pull request opens or gets a push, V19 creates an environment for it, points it at your preview workflow and deploys the pull request&apos;s branch through an API key, as that key&apos;s owner, with every gate applying. Only pull requests from branches in the same repository deploy; a fork&apos;s pull request never does. When the pull request closes, or nothing is deployed for the time to live, the environment closes: it keeps its history and takes no new deployments. Your workflow tears down the running resources, for example with a job on <code>pull_request: closed</code>; the environment input names the preview.</p>
       {message && <p role="status" className="mt-2 text-sm text-zinc-300">{message}</p>}

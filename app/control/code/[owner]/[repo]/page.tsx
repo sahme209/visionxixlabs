@@ -65,7 +65,7 @@ export default async function CodeRepositoryPage({ params, searchParams }: { par
     };
 
     return (
-      <div className="space-y-5">
+      <div className="space-y-4">
         <CodeRepoHeader owner={owner} name={repo} repo={meta} active="code" trail={crumbs} />
         <GoToFileShortcut href={codeFindPath(owner, repo, ref)} />
         <div className="flex flex-wrap items-center gap-2">
@@ -85,8 +85,8 @@ export default async function CodeRepositoryPage({ params, searchParams }: { par
             {branchPulls.map((pull) => <Link key={pull.number} href={`${codePullsPath(owner, repo)}/${pull.number}`} className="underline underline-offset-2">#{pull.number} {pull.title}</Link>)}
           </div>
         )}
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
-          <div className="min-w-0 space-y-5">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+          <div className="min-w-0 space-y-4">
             <div className="overflow-hidden rounded-xl border border-white/10">
               {latest && (
                 <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-white/[0.03] px-4 py-2 text-[12px]">
@@ -104,7 +104,7 @@ export default async function CodeRepositoryPage({ params, searchParams }: { par
             {readme && readmeFile?.kind === "text" && (
               <section className="overflow-hidden rounded-xl border border-white/10">
                 <h2 className="flex items-center gap-2 border-b border-white/10 bg-white/[0.03] px-4 py-2 text-[13px] font-medium"><BookOpen aria-hidden className="h-4 w-4 text-zinc-500" />{readme.name}</h2>
-                <div className="px-5 py-4">
+                <div className="px-4 py-4">
                   {/\.(md|markdown)$/i.test(readme.name) ? <CodeMarkdown source={readmeFile.text.slice(0, 200_000)} resolveLink={resolveLink} /> : <pre className="whitespace-pre-wrap font-mono text-[12px] text-zinc-300">{readmeFile.text.slice(0, 100_000)}</pre>}
                 </div>
               </section>

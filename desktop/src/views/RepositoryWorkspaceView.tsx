@@ -894,7 +894,7 @@ function RepositoryWorkspaceSession({ compact, revision, active, onAskAgent, edi
         <h2 id="repository-confirmation-title" className="text-base font-semibold text-white">{confirmation.title}</h2>
         <p className="mt-2 text-sm leading-6 text-zinc-400">{confirmation.description}</p>
         {confirmation.preview && <pre aria-label={confirmation.previewLabel ?? "Check output excerpt to prepare"} className="mt-3 max-h-48 overflow-auto whitespace-pre-wrap wrap-break-word text-xs text-zinc-300">{confirmation.preview}</pre>}
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-4 flex justify-end gap-2">
           <button type="button" autoFocus className="btn-secondary" onClick={() => setConfirmation(null)}>Cancel</button>
           <button type="button" className={confirmation.destructive ? "rounded-md bg-rose-500/90 px-3 py-2 text-xs font-medium text-white hover:bg-rose-400" : "btn-primary"} onClick={() => void confirmAction()}>{confirmation.confirmLabel}</button>
         </div>
