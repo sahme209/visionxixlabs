@@ -60,7 +60,7 @@ export default function Home() {
         <ScrollStory />
 
         <PublicFeatureSection labelledBy="public-features-title">
-          <div className="public-section-intro"><p>// Inside the workflow</p><h2 id="public-features-title">Frame the request.<br/><span>Follow the evidence.</span></h2></div>
+          <div className="public-section-intro"><p>Inside the workflow</p><h2 id="public-features-title">Frame the request.<br/><span>Follow the evidence.</span></h2></div>
           <p className="max-w-3xl text-sm leading-6 text-zinc-400">Illustrations with sample data. A recorded approval shows a person agreed; the deployment result and health checks are recorded separately, so you can tell what was approved from what actually happened.</p>
           <PublicFeaturePanel
             eyebrow="01 · Intake"
@@ -104,7 +104,7 @@ export default function Home() {
 
         <section className="px-5 py-24 sm:px-8 lg:px-10" aria-labelledby="public-benefits-title">
           <div className="mx-auto max-w-[1080px]">
-            <div className="public-section-intro"><p>// Built for engineering teams</p><h2 id="public-benefits-title">More context.<br/><span>Clearer decisions.</span></h2></div>
+            <div className="public-section-intro"><p>Built for engineering teams</p><h2 id="public-benefits-title">More context.<br/><span>Clearer decisions.</span></h2></div>
             <div className="mt-10 grid gap-4 md:grid-cols-3">
               {pillars.map(pillar=><EvidenceCard key={pillar.eyebrow} eyebrow={pillar.eyebrow} icon={<pillar.icon className="h-5 w-5" />} title={pillar.title} detail={pillar.copy} />)}
               <EvidenceCard icon={<ScaleIcon className="h-5 w-5" />} title="Policy stays in charge" detail="Local preferences cannot weaken your organization's approvals, permissions or production gates." />
@@ -117,7 +117,7 @@ export default function Home() {
         <HomeFaq />
 
         <section className="mx-auto max-w-[1128px] px-6 py-24 text-center">
-          <div className="rounded-xl bg-[#171615] px-6 py-16">
+          <div className="craft-closing rounded-xl bg-[#171615] px-6 py-16">
             <h2 className="text-4xl leading-tight">Start with your next release.</h2>
             <p className="mx-auto mt-5 max-w-xl text-base leading-6 text-zinc-400">Free to start. Download the desktop app, connect GitHub and run your first governed deployment.</p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-6">
