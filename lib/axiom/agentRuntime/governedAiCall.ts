@@ -55,6 +55,12 @@ export type GovernedAiCallResult =
       data: T;
       usage?: AITextResponse["usage"];
     }>;
+    /**
+     * One web search on its own credit hold, through the same live policy checks as extract.
+     * Absent on lanes without hosted search (the starter model and customer-hosted models).
+     * Returns the raw search tool output, or throws GovernedAiCallRefusal.
+     */
+    search?: (query: string, correlationId: string) => Promise<unknown>;
   }
   | { ok: false; error: GovernedAiCallError };
 
@@ -164,6 +170,38 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
         ? await current.manager.extractStructuredDataStreamingWithAdmission<T>(text, schemaHint, { ...options, abortSignal: streaming.abortSignal }, admission, streaming.onDraft)
         : await current.manager.extractStructuredDataWithAdmission<T>(text, schemaHint, options, admission);
       return { data: result.data, usage: result.usage };
+    },
+    search: async (rawQuery: string, correlationId: string) => {
+      streaming?.abortSignal.throwIfAborted();
+      // Only public search terms leave V19; anything that looks like a secret is masked first.
+      const query = redactSecrets(rawQuery).text;
+      const current = await currentDispatch(organizationId, preferredProvider, preferredModel);
+      if (!current.ok) throw new GovernedAiCallRefusal(current.error);
+      const byok = await readWorkspaceByokCredentials(organizationId).catch(() => {
+        throw new GovernedAiCallRefusal("workspace_ai_policy_unavailable");
+      });
+      await streaming?.beforeAdmission?.();
+      streaming?.abortSignal.throwIfAborted();
+      const admission = await admitGovernedExtract({ organizationId, userId, correlationId }).catch((error: unknown) => {
+        if (error instanceof Error && error.name === "AbortError") throw error;
+        if (error instanceof AICreditAdmissionRefusal) {
+          throw new GovernedAiCallRefusal(error.reason === "ai_workspace_budget_exceeded" ? "workspace_ai_credit_budget_exceeded" : error.reason === "ai_credit_invoice_overdue" ? "workspace_ai_invoice_overdue" : "workspace_ai_credit_pool_exhausted");
+        }
+        throw new AgentStreamInterrupted();
+      });
+      await streaming?.beforeAdmission?.();
+      streaming?.abortSignal.throwIfAborted();
+      return current.manager.searchWebWithAdmission(query, {
+        organizationId,
+        allowedProviders: current.policy.allowedProviders,
+        modelSelections: current.policy.modelSelections,
+        fallbackOrder: current.policy.fallbackOrder,
+        model: current.effectiveModel,
+        correlationId,
+        only: current.only,
+        ...(byok ? { byok } : {}),
+        ...(streaming ? { abortSignal: streaming.abortSignal } : {}),
+      }, admission);
     },
   };
 }
