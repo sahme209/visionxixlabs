@@ -35,6 +35,8 @@ export const AGENT_TOOL_ACTIVITY_LABELS: Readonly<Record<string, string>> = {
   search_github_code: "Searching repository code",
   read_github_file: "Reading repository file",
   read_github_checks: "Reading CI checks",
+  search_web: "Searching the web",
+  read_web_page: "Reading a web page",
   update_plan: "Updating the plan",
   preview_scim_lifecycle: "Previewing identity lifecycle",
 };
