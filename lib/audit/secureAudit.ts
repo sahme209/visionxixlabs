@@ -65,6 +65,10 @@ export type AuditAction =
   | "members.remove"
   // Audit data
   | "audit.export"
+  // Auditor Room (paid add-on): opened, viewed by the auditor, closed
+  | "auditor_room.requested"
+  | "auditor_room.viewed"
+  | "auditor_room.closed"
   // Copilot
   | "copilot.query"
   | "copilot.blocked"

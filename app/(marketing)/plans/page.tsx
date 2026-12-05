@@ -2,6 +2,7 @@ import { STARTER, STARTER_LABEL, starterLaneConfigured } from "@/lib/billing/sta
 import { ServicePriceEstimator } from "@/components/marketing/ServicePriceEstimator";
 import { PipeFlow } from "@/components/marketing/pipeKit/PipeFlow";
 import { EARLY_SIGNUP_RULE, SERVICE_PRICE_LIST } from "@/lib/billing/servicePricing";
+import { PAID_ADD_ONS, paidAddOnsLive } from "@/lib/billing/paidAddOns";
 import { creditCheckoutMode } from "@/lib/billing/stripeHelper";
 import { PREPAID_FLOW_STAGES } from "@/lib/marketing/prepaidFlowModel";
 import { ownedPlansBinding, ownedPlansIntentState } from "@/lib/billing/ownedCheckoutBridge/http";
@@ -158,6 +159,13 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
             <tbody>{SERVICE_PRICE_LIST.map((row) => <tr key={row.what} className="border-t border-white/7"><td className="px-4 py-3 text-zinc-200">{row.what}</td><td className="px-4 py-3 text-zinc-300">{row.price}</td></tr>)}</tbody>
           </table>
         </div>
+        {paidAddOnsLive() ? (
+          <div id="add-ons" className="mt-8">
+            <h3 className="text-base font-medium text-zinc-100">Optional add-ons</h3>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">Offered only where you need them, with the price on the button and the free way next to it. Nothing here is required.</p>
+            <ul className="mt-4 max-w-3xl space-y-2 text-sm">{PAID_ADD_ONS.filter((a) => a.stage === "built").map((a) => <li key={a.key} className="text-zinc-300"><span className="text-zinc-100">{a.name}</span>: {a.priceLine}. Offered in {a.placement}. Free way: {a.freePath.toLowerCase()}.</li>)}</ul>
+          </div>
+        ) : null}
       </section>
 
       <section id="ai-rates" aria-labelledby="ai-rates-heading" className="border-y border-white/[0.07] px-5 py-12 sm:px-8 lg:px-10 lg:py-16">
