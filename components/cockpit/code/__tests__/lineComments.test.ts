@@ -4,10 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 const refresh = vi.fn();
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
+const replace = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh, replace }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: unknown }) => createElement("a", { href, ...rest }, children as never) }));
 import { DiffFileCard } from "../CodeViews";
 import { OpenPullForm } from "../CodeClientBits";
+import { DiffLayoutToggle } from "../CodeReviewProgress";
 import { parseUnifiedDiff } from "@/lib/integrations/forgejo/unifiedDiff";
 import type { CodeLineComment } from "@/lib/integrations/forgejo/forgejoCodeClient";
 import { groupLineThreads } from "@/lib/integrations/forgejo/lineThreads";
@@ -83,3 +85,38 @@ describe("OpenPullForm", () => {
     expect(within(alert).getByRole("link", { name: "Open #8" }).getAttribute("href")).toBe("/p/8");
   });
 });
+
+describe("Split diff", () => {
+  it("puts the old line beside the new one, marks the changed word and comments on either side", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true, data: { reviewId: 5 } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const edited = parseUnifiedDiff("diff --git a/src/r.ts b/src/r.ts\n--- a/src/r.ts\n+++ b/src/r.ts\n@@ -1,2 +1,3 @@\n keep\n-retry(20)\n+retry(22)\n+added\n").files[0];
+    render(createElement(DiffFileCard, { file: edited, owners: [], flags: [], waitingForOwner: false, target, context, layout: "split", threads: groupLineThreads([comment({ id: 4, side: "old", line: 2, body: "Was 20 on purpose?", lineText: "retry(20)" })]) }));
+    const rows = screen.getAllByRole("row");
+    const changed = rows.find((row) => row.textContent?.includes("retry(20)") && row.textContent?.includes("retry(22)"));
+    expect(changed).toBeTruthy();
+    expect(changed!.querySelectorAll("td")).toHaveLength(4);
+    expect([...changed!.querySelectorAll(".bg-rose-400\\/30, .bg-emerald-400\\/30")].map((node) => node.textContent)).toEqual(["20", "22"]);
+    expect(rows[rows.indexOf(changed!) + 1].textContent).toContain("Was 20 on purpose?");
+    expect(rows.some((row) => row.textContent?.includes("added") && row.querySelectorAll("td").length === 4)).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Comment on new line 2 of src/r.ts" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Comment on new line 2 of src/r.ts" }), { target: { value: "Why 22?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(JSON.parse(String(((fetchMock.mock.calls[0] as unknown[])[1] as RequestInit).body))).toMatchObject({ side: "new", line: 2, body: "Why 22?" });
+    expect(screen.getByRole("button", { name: "Comment on old line 2 of src/r.ts" })).toBeTruthy();
+  });
+
+  it("remembers the chosen layout and reloads the page without ?diff", () => {
+    window.history.replaceState(null, "", "/control/code/acme/api/pulls/3?tab=files&diff=unified");
+    render(createElement(DiffLayoutToggle, { layout: "unified" }));
+    expect(screen.getByRole("button", { name: "unified" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "unified" }));
+    expect(replace).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "split" }));
+    expect(document.cookie).toContain("v19_diff_layout=split");
+    expect(replace).toHaveBeenCalledWith("/control/code/acme/api/pulls/3?tab=files");
+    expect(refresh).toHaveBeenCalled();
+  });
+});
+

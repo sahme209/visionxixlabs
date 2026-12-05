@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Archive, BookMarked, CircleDot, Copy, ExternalLink, GitPullRequest, Code2, KanbanSquare, Lock, RefreshCw } from "lucide-react";
-import { codeBoardPath, codeIssuesPath, codePullsPath, codeRepoPath } from "@/lib/integrations/forgejo/codePaths";
+import { Archive, BarChart3, BookMarked, CircleDot, Copy, ExternalLink, GitPullRequest, Code2, KanbanSquare, Lock, PlayCircle, RefreshCw, Search } from "lucide-react";
+import { CodeShortcut } from "./CodeFinder";
+import { codeActionsPath, codeBoardPath, codeInsightsPath, codeIssuesPath, codePullsPath, codeRepoPath, codeSearchPath } from "@/lib/integrations/forgejo/codePaths";
 import type { CodeRepository } from "@/lib/integrations/forgejo/forgejoCodeClient";
 import { CopyText } from "./CodeClientBits";
 
@@ -39,6 +40,7 @@ export const FORGEJO_ERROR_TEXT: Record<string, string> = {
   forgejo_write_denied: "V19's token can read but not write. Use a token with repository write access.",
   forgejo_conflict: "The server refused: it may have changed since you looked. Reload and try again.",
   forgejo_api_failed: "The server didn't answer as expected. Try again shortly.",
+  run_not_found: "That workflow run isn't on the server, or it's older than the runs V19 reads.",
 };
 
 export function CodeBreadcrumb({ owner, name, trail = [] }: { owner: string; name: string; trail?: Array<{ label: string; href?: string }> }) {
@@ -59,14 +61,15 @@ export function CodeBreadcrumb({ owner, name, trail = [] }: { owner: string; nam
   );
 }
 
-export function CodeRepoHeader({ owner, name, repo, active, trail }: { owner: string; name: string; repo: CodeRepository | null; active: "code" | "issues" | "pulls" | "board"; trail?: Array<{ label: string; href?: string }> }) {
-  const tab = (id: "code" | "issues" | "pulls" | "board", href: string, label: string, icon: ReactNode, count?: number) => (
+export function CodeRepoHeader({ owner, name, repo, active, trail }: { owner: string; name: string; repo: CodeRepository | null; active: "code" | "issues" | "pulls" | "actions" | "board" | "insights"; trail?: Array<{ label: string; href?: string }> }) {
+  const tab = (id: "code" | "issues" | "pulls" | "actions" | "board" | "insights", href: string, label: string, icon: ReactNode, count?: number) => (
     <Link href={href} aria-current={active === id ? "page" : undefined} className={`inline-flex items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-[13px] transition ${active === id ? "border-orange-400 text-zinc-100" : "border-transparent text-zinc-400 hover:border-white/20 hover:text-white"}`}>
       {icon}{label}{count !== undefined && count > 0 && <span className="rounded-full bg-white/10 px-1.5 text-[11px] text-zinc-200">{count}</span>}
     </Link>
   );
   return (
     <header className="border-b border-white/10">
+      <CodeShortcut keyName="/" href={codeSearchPath(`repo:${owner}/${name} `)} />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -80,6 +83,12 @@ export function CodeRepoHeader({ owner, name, repo, active, trail }: { owner: st
         </div>
         {repo && (
           <div className="flex flex-wrap items-center gap-2">
+            <form action="/control/code/search" role="search" className="flex items-center gap-1.5 rounded-lg border border-white/12 bg-black/30 px-2 py-1 focus-within:border-sky-400/50">
+              <input type="hidden" name="repo" value={`${owner}/${name}`} />
+              <Search aria-hidden className="h-3.5 w-3.5 text-zinc-500" />
+              <label className="sr-only" htmlFor="code-repo-search">Search this repository&apos;s code</label>
+              <input id="code-repo-search" name="q" placeholder="Search this repository" className="w-40 bg-transparent text-xs text-zinc-100 outline-none placeholder:text-zinc-500" />
+            </form>
             {repo.cloneUrl && <CopyText text={repo.cloneUrl} label="Copy clone URL" icon={<Copy aria-hidden className="h-3.5 w-3.5" />} />}
             <a href={repo.htmlUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5">Open on server<ExternalLink aria-hidden className="h-3 w-3" /></a>
           </div>
@@ -89,7 +98,9 @@ export function CodeRepoHeader({ owner, name, repo, active, trail }: { owner: st
         {tab("code", codeRepoPath(owner, name), "Code", <Code2 aria-hidden className="h-4 w-4" />)}
         {tab("issues", codeIssuesPath(owner, name), "Issues", <CircleDot aria-hidden className="h-4 w-4" />, repo?.openIssues)}
         {tab("pulls", codePullsPath(owner, name), "Pull requests", <GitPullRequest aria-hidden className="h-4 w-4" />, repo?.openPullRequests)}
+        {tab("actions", codeActionsPath(owner, name), "Actions", <PlayCircle aria-hidden className="h-4 w-4" />)}
         {tab("board", codeBoardPath(owner, name), "Board", <KanbanSquare aria-hidden className="h-4 w-4" />)}
+        {tab("insights", codeInsightsPath(owner, name), "Insights", <BarChart3 aria-hidden className="h-4 w-4" />)}
       </div>
     </header>
   );

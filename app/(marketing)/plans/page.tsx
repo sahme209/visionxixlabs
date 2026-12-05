@@ -1,4 +1,5 @@
 import { STARTER, STARTER_LABEL, starterLaneConfigured } from "@/lib/billing/starterActions";
+import { ServicePriceEstimator } from "@/components/marketing/ServicePriceEstimator";
 import { PipeFlow } from "@/components/marketing/pipeKit/PipeFlow";
 import { EARLY_SIGNUP_RULE, SERVICE_PRICE_LIST } from "@/lib/billing/servicePricing";
 import { creditCheckoutMode } from "@/lib/billing/stripeHelper";
@@ -140,6 +141,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
         <h2 id="services-heading" className="mt-3 text-2xl font-medium tracking-[-0.035em] text-zinc-100 sm:text-3xl">Priced per production service, not per person</h2>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">A production service is a repository V19 deploys to a production environment in a month. Charging starts 1 July 2027; until then every service is free. {EARLY_SIGNUP_RULE}</p>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-300">Switching from another tool? Each month your company runs 5 or more production services through V19, it gets $500 of AI credit automatically, for up to 5 months ($2,500). No form to fill in. Evaluating for a company? An owner can start a free evaluation with $100 of AI credit for 60 days in one click.</p>
+        <ServicePriceEstimator />
         <div className="mt-6 overflow-x-auto rounded-xl border border-white/9">
           <table className="w-full text-left text-sm">
             <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">What</th><th scope="col" className="px-4 py-3 font-medium">Price</th></tr></thead>

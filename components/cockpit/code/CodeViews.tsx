@@ -9,17 +9,21 @@ import { FLAG_LABEL, type PullRiskFlag } from "@/lib/integrations/forgejo/pullRi
 import { familyOf, highlightLine, TOKEN_CLASS, type Token } from "./highlight";
 import { formatBytes, relativeTime, shortSha } from "./codeFormat";
 import { CodeMarkdown } from "./CodeMarkdown";
-import { CommentableRow, DiffLinesProvider, type LineCommentTarget } from "./CodeClientBits";
+import { CommentableRow, DiffLinesProvider, SplitDiffRow, type LineCommentTarget, type SplitHalf } from "./CodeClientBits";
+import { changedSpans, markSpan, splitRows } from "@/lib/integrations/forgejo/splitDiff";
 import { ApplySuggestionButton, ThreadActions, type BatchSuggestion } from "./CodeReviewBits";
 import { Pill } from "./CodeChrome";
+import { ViewedCheckbox } from "./CodeReviewProgress";
 
 /** Server-rendered file tree, file and diff views for V19 Code. */
 
-function Tokens({ tokens }: { tokens: Token[] }) {
-  return <>{tokens.map((token, index) => token.kind === "plain" ? token.text : <span key={index} className={TOKEN_CLASS[token.kind]}>{token.text}</span>)}</>;
+function Tokens({ tokens, tone }: { tokens: Array<Token & { changed?: boolean }>; tone?: "add" | "del" }) {
+  const mark = tone === "add" ? "rounded-sm bg-emerald-400/30" : "rounded-sm bg-rose-400/30";
+  return <>{tokens.map((token, index) => token.changed ? <span key={index} className={`${mark} ${token.kind === "plain" ? "" : TOKEN_CLASS[token.kind]}`}>{token.text}</span> : token.kind === "plain" ? token.text : <span key={index} className={TOKEN_CLASS[token.kind]}>{token.text}</span>)}</>;
 }
 
-export function TreeTable({ entries, hrefFor, parentHref }: { entries: CodeTreeEntry[]; hrefFor: (entry: CodeTreeEntry) => string; parentHref?: string }) {
+/** Folder listing. With `commitTitles`, each row also shows its last change and when, like GitHub. */
+export function TreeTable({ entries, hrefFor, parentHref, commitTitles, now }: { entries: CodeTreeEntry[]; hrefFor: (entry: CodeTreeEntry) => string; parentHref?: string; commitTitles?: Record<string, string>; now?: Date }) {
   return (
     <div className="overflow-hidden rounded-xl border border-white/10">
       <ul className="divide-y divide-white/[0.06]">
@@ -30,8 +34,10 @@ export function TreeTable({ entries, hrefFor, parentHref }: { entries: CodeTreeE
             <li key={entry.path}>
               <Link href={hrefFor(entry)} className="flex items-center gap-3 px-4 py-2 text-[13px] hover:bg-white/[0.03]">
                 <Icon aria-hidden className={`h-4 w-4 shrink-0 ${entry.kind === "dir" ? "text-sky-300/80" : "text-zinc-500"}`} />
-                <span className="min-w-0 flex-1 truncate text-zinc-200">{entry.name}</span>
+                <span className={`min-w-0 truncate text-zinc-200 ${commitTitles ? "w-1/3 shrink-0" : "flex-1"}`}>{entry.name}</span>
+                {commitTitles && <span className="hidden min-w-0 flex-1 truncate text-[12px] text-zinc-500 md:block">{entry.lastCommitSha ? commitTitles[entry.lastCommitSha] ?? "" : ""}</span>}
                 {entry.kind === "file" && <span className="shrink-0 text-[11px] text-zinc-500">{formatBytes(entry.size)}</span>}
+                {commitTitles && <span className="hidden w-24 shrink-0 text-right text-[11px] text-zinc-500 sm:block">{relativeTime(entry.lastCommitAt ?? null, now)}</span>}
               </Link>
             </li>
           );
@@ -270,10 +276,10 @@ export function ThreadView({ thread, botLogin, lineText = null, outdated, contex
   );
 }
 
-function DiffThreadRow({ threads, botLogin, lineText, context, textAt }: { threads: LineThread[]; botLogin: string | null; lineText: string | null; context: ThreadContext | null; textAt: (line: number) => string | null }) {
+function DiffThreadRow({ threads, botLogin, lineText, context, textAt, colSpan = 3 }: { threads: LineThread[]; botLogin: string | null; lineText: string | null; context: ThreadContext | null; textAt: (line: number) => string | null; colSpan?: number }) {
   return (
     <tr>
-      <td colSpan={3} className="border-y border-white/10 bg-white/[0.02] px-3 py-2 font-sans">
+      <td colSpan={colSpan} className="border-y border-white/10 bg-white/[0.02] px-3 py-2 font-sans">
         <div className="max-w-3xl space-y-3">{threads.map((thread) => <ThreadView key={thread.rootId} thread={thread} botLogin={botLogin} lineText={lineText} outdated={false} context={context} textAt={textAt} />)}</div>
       </td>
     </tr>
@@ -295,7 +301,7 @@ function OtherThreads({ threads, botLogin, context }: { threads: LineThread[]; b
   );
 }
 
-export function DiffFileCard({ file, owners, flags, waitingForOwner, viewHref, threads = [], target = null, context = null, botLogin = null }: { file: DiffFile; owners: string[]; flags: PullRiskFlag[]; waitingForOwner: boolean; viewHref?: string; threads?: LineThread[]; target?: LineCommentTarget | null; context?: ThreadContext | null; botLogin?: string | null }) {
+export function DiffFileCard({ file, owners, flags, waitingForOwner, viewHref, threads = [], target = null, context = null, botLogin = null, viewed = null, layout = "unified" }: { layout?: "unified" | "split"; file: DiffFile; owners: string[]; flags: PullRiskFlag[]; waitingForOwner: boolean; viewHref?: string; threads?: LineThread[]; target?: LineCommentTarget | null; context?: ThreadContext | null; botLogin?: string | null; viewed?: { storageKey: string; digest: string } | null }) {
   // Conversations whose line still reads the same sit under it; the rest are listed below the diff.
   const shownSha = context?.headSha ?? null;
   const placed = new Set<number>();
@@ -325,36 +331,69 @@ export function DiffFileCard({ file, owners, flags, waitingForOwner, viewHref, t
         <ChangeBar additions={file.additions} deletions={file.deletions} />
         {flags.map((flag) => <Pill key={flag} tone={flag === "possible_secret" ? "rose" : "amber"}><ShieldAlert aria-hidden className="h-3 w-3" />{FLAG_LABEL[flag]}</Pill>)}
         {owners.length > 0 && <Pill tone={waitingForOwner ? "amber" : "violet"}><Users aria-hidden className="h-3 w-3" />{waitingForOwner ? "Waiting for " : "Owned by "}{owners.slice(0, 3).map((owner) => `@${owner}`).join(", ")}{owners.length > 3 ? ` +${owners.length - 3}` : ""}</Pill>}
-        {viewHref && <Link href={viewHref} className="ml-auto text-[11px] text-zinc-400 hover:text-white">View file</Link>}
+        <span className="ml-auto flex items-center gap-3">
+          {viewHref && <Link href={viewHref} className="text-[11px] text-zinc-400 hover:text-white">View file</Link>}
+          {viewed && <ViewedCheckbox storageKey={viewed.storageKey} path={file.path} digest={viewed.digest} />}
+        </span>
       </summary>
       {file.binary ? <p className="px-4 py-4 text-xs text-zinc-500">Binary file. Not shown.</p> : file.hunks.length === 0 ? <p className="px-4 py-4 text-xs text-zinc-500">No line changes (mode or rename only).</p> : (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse font-mono text-[12px] leading-5">
+          <table className={`w-full border-collapse font-mono text-[12px] leading-5 ${layout === "split" ? "table-fixed" : ""}`}>
+            {layout === "split" && <colgroup><col className="w-12" /><col /><col className="w-12" /><col /></colgroup>}
             <tbody>
               <DiffLinesProvider lines={Object.fromEntries(newText)}>
-              {file.hunks.map((hunk, h) => (
-                [
-                  <tr key={`h${h}`} className="bg-sky-400/[0.06]"><td colSpan={3} className="px-3 py-1 text-[11px] text-sky-200/80">{hunk.header}</td></tr>,
-                  ...hunk.lines.map((line, l) => {
-                    const forOld = line.kind === "del";
-                    const result = highlightLine(line.text, family, forOld ? oldBlock : newBlock);
-                    if (line.kind === "del") oldBlock = result.inBlock;
-                    else if (line.kind === "add") newBlock = result.inBlock;
-                    else if (line.kind === "context") { oldBlock = result.inBlock; newBlock = result.inBlock; }
-                    const bg = line.kind === "add" ? "bg-emerald-400/[0.09]" : line.kind === "del" ? "bg-rose-400/[0.09]" : "";
-                    const sign = line.kind === "add" ? "+" : line.kind === "del" ? "−" : line.kind === "meta" ? "" : " ";
-                    const side = line.kind === "del" ? "old" : "new";
-                    const anchorLine = line.kind === "meta" ? null : side === "old" ? line.oldNumber ?? null : line.newNumber ?? null;
-                    const thread = threadAt(side, anchorLine, line.kind === "meta" ? null : line.text);
+              {file.hunks.map((hunk, h) => {
+                // Highlight in file order (block comments carry across lines), then lay out.
+                const tokens = hunk.lines.map((line) => {
+                  const forOld = line.kind === "del";
+                  const result = highlightLine(line.text, family, forOld ? oldBlock : newBlock);
+                  if (line.kind === "del") oldBlock = result.inBlock;
+                  else if (line.kind === "add") newBlock = result.inBlock;
+                  else if (line.kind === "context") { oldBlock = result.inBlock; newBlock = result.inBlock; }
+                  return result.tokens;
+                });
+                const spans = changedSpans(hunk.lines);
+                const content = (l: number) => {
+                  const line = hunk.lines[l];
+                  return line.kind === "meta" ? line.text : <Tokens tokens={markSpan(tokens[l], spans.get(l))} tone={line.kind === "add" ? "add" : "del"} />;
+                };
+                const header = <tr key={`h${h}`} className="bg-sky-400/[0.06]"><td colSpan={layout === "split" ? 4 : 3} className="px-3 py-1 text-[11px] text-sky-200/80">{hunk.header}</td></tr>;
+                if (layout === "split") {
+                  return [header, ...splitRows(hunk.lines).map((row, r) => {
+                    if (row.kind === "meta") return <tr key={`${h}-${r}`}><td colSpan={4} className="px-3 italic text-zinc-500">{hunk.lines[row.index].text}</td></tr>;
+                    const half = (index: number | null, side: "old" | "new"): SplitHalf | null => {
+                      if (index === null) return null;
+                      const line = hunk.lines[index];
+                      const bg = line.kind === "add" ? "bg-emerald-400/[0.09]" : line.kind === "del" ? "bg-rose-400/[0.09]" : "";
+                      return { line: side === "old" ? line.oldNumber ?? null : line.newNumber ?? null, text: line.text, className: bg, content: content(index) };
+                    };
+                    const left = half(row.left, "old");
+                    const right = half(row.right, "new");
+                    const leftKind = row.left === null ? null : hunk.lines[row.left].kind;
+                    // Conversations sit under the row of their line: new side first, then old (removed) lines.
+                    const newThreads = threadAt("new", right?.line ?? null, right?.text ?? null);
+                    const oldThreads = leftKind === "del" ? threadAt("old", left?.line ?? null, left?.text ?? null) : [];
                     return [
-                      <CommentableRow key={`${h}-${l}`} target={target} path={file.path} side={side} line={anchorLine} lineText={line.kind === "meta" ? null : line.text} oldNumber={line.oldNumber ?? null} newNumber={line.newNumber ?? null} className={bg}>
-                        <td className={`whitespace-pre pr-4 ${line.kind === "meta" ? "italic text-zinc-500" : "text-zinc-200"}`}><span aria-hidden className={`inline-block w-4 select-none ${line.kind === "add" ? "text-emerald-300" : line.kind === "del" ? "text-rose-300" : "text-zinc-600"}`}>{sign}</span>{line.kind === "meta" ? line.text : <Tokens tokens={result.tokens} />}</td>
-                      </CommentableRow>,
-                      thread.length > 0 ? <DiffThreadRow key={`${h}-${l}-t`} threads={thread} botLogin={botLogin} lineText={line.kind === "meta" ? null : line.text} context={context} textAt={textAt} /> : null,
+                      <SplitDiffRow key={`${h}-${r}`} target={target} path={file.path} left={left} right={right} />,
+                      newThreads.length > 0 ? <DiffThreadRow key={`${h}-${r}-n`} threads={newThreads} botLogin={botLogin} lineText={right?.text ?? null} context={context} textAt={textAt} colSpan={4} /> : null,
+                      oldThreads.length > 0 ? <DiffThreadRow key={`${h}-${r}-o`} threads={oldThreads} botLogin={botLogin} lineText={left?.text ?? null} context={context} textAt={textAt} colSpan={4} /> : null,
                     ];
-                  }),
-                ]
-              ))}
+                  })];
+                }
+                return [header, ...hunk.lines.map((line, l) => {
+                  const bg = line.kind === "add" ? "bg-emerald-400/[0.09]" : line.kind === "del" ? "bg-rose-400/[0.09]" : "";
+                  const sign = line.kind === "add" ? "+" : line.kind === "del" ? "−" : line.kind === "meta" ? "" : " ";
+                  const side = line.kind === "del" ? "old" : "new";
+                  const anchorLine = line.kind === "meta" ? null : side === "old" ? line.oldNumber ?? null : line.newNumber ?? null;
+                  const thread = threadAt(side, anchorLine, line.kind === "meta" ? null : line.text);
+                  return [
+                    <CommentableRow key={`${h}-${l}`} target={target} path={file.path} side={side} line={anchorLine} lineText={line.kind === "meta" ? null : line.text} oldNumber={line.oldNumber ?? null} newNumber={line.newNumber ?? null} className={bg}>
+                      <td className={`whitespace-pre pr-4 ${line.kind === "meta" ? "italic text-zinc-500" : "text-zinc-200"}`}><span aria-hidden className={`inline-block w-4 select-none ${line.kind === "add" ? "text-emerald-300" : line.kind === "del" ? "text-rose-300" : "text-zinc-600"}`}>{sign}</span>{content(l)}</td>
+                    </CommentableRow>,
+                    thread.length > 0 ? <DiffThreadRow key={`${h}-${l}-t`} threads={thread} botLogin={botLogin} lineText={line.kind === "meta" ? null : line.text} context={context} textAt={textAt} /> : null,
+                  ];
+                })];
+              })}
               </DiffLinesProvider>
             </tbody>
           </table>
