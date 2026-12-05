@@ -124,8 +124,18 @@ export async function v19ApprovedEnvironmentsFor(
   pull: Pick<PullForApproval, "headSha" | "authorEmail" | "contributorEmails">,
   now: Date = new Date(),
 ): Promise<string[]> {
+  return v19ApprovedEnvironmentsForSubject(organizationId, mergeApprovalSubject(owner, name), pull, now);
+}
+
+/** The same, for any merge-approval subject (`forgejo:owner/name` or `github:owner/name`). */
+export async function v19ApprovedEnvironmentsForSubject(
+  organizationId: string,
+  subject: string,
+  pull: Pick<PullForApproval, "headSha" | "authorEmail" | "contributorEmails">,
+  now: Date = new Date(),
+): Promise<string[]> {
   const rows = await prisma.deployApprovalRequest.findMany({
-    where: { organizationId, repositoryFullName: mergeApprovalSubject(owner, name), commitSha: pull.headSha, kind: MERGE_APPROVAL_KIND, status: "approved", expiresAt: { gt: now } },
+    where: { organizationId, repositoryFullName: subject, commitSha: pull.headSha, kind: MERGE_APPROVAL_KIND, status: "approved", expiresAt: { gt: now } },
     orderBy: { createdAt: "desc" },
     select: { environmentId: true, requestedBy: true, approvals: true, approverGroupId: true },
     take: 50,

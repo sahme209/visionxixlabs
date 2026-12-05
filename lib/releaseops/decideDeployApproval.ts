@@ -95,6 +95,10 @@ export async function decideDeployApproval(input: { organizationId: string; user
       subjectKind: "environment", subjectId: outcome.row.environmentId,
       summary: bypass ? `${body.decision === "approve" ? "Agreed to" : "Refused"} an emergency bypass for ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} requested by ${outcome.row.requestedBy}` : `${outcome.self ? (body.decision === "approve" ? "Self-approved (only member of a one-person workspace, fresh sign-in)" : "Withdrew own request for") : body.decision === "approve" ? "Approved" : "Rejected"} ${outcome.row.kind === "merge" ? "merging" : "deploying"} ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} (${outcome.approvals}/${outcome.row.requiredApprovals})`,
       actorUserId: userId, detailJson: { requestId: outcome.row.id, kind: outcome.row.kind, selfApproved: outcome.self, note: typeof body.note === "string" ? body.note.trim().slice(0, 2000) : null } }).catch(() => undefined);
+    // A merge approval on a GitHub pull request: update its v19/merge-check status now, not at the next 5-minute run.
+    if (outcome.row.kind === "merge" && outcome.row.repositoryFullName.startsWith("github:")) {
+      await import("@/lib/connectors/github/githubMergeCheckRun").then((m) => m.recheckGithubCommit(organizationId, outcome.row.repositoryFullName, outcome.row.commitSha)).catch(() => undefined);
+    }
     return { ok: true, status: outcome.result, approvals: outcome.approvals, requiredApprovals: outcome.row.requiredApprovals, kind: outcome.row.kind };
   } catch {
     return { ok: false, httpStatus: 503, error: "deploy_approvals_unavailable" };

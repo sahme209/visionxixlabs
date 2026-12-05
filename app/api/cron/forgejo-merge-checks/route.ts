@@ -1,6 +1,8 @@
 /**
  * GET/POST /api/cron/forgejo-merge-checks — every 5 minutes, runs the V19
- * merge check for each workspace with an active Forgejo / Gitea connection.
+ * merge check for each workspace with an active Forgejo / Gitea connection,
+ * and for GitHub-hosted repositories that have a deploy rule (status
+ * v19/merge-check on every open pull request into a covered branch).
  * Bearer CRON_SECRET guard; 503 when unset. One workspace failing never stops
  * the others.
  */
@@ -9,6 +11,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { loadAppEnv } from "@/lib/config/env";
 import { prisma } from "@/lib/db";
 import { runForgejoMergeChecksForOrganization } from "@/lib/integrations/forgejo/forgejoMergeCheckRun";
+import { runGithubMergeChecksForOrganization } from "@/lib/connectors/github/githubMergeCheckRun";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -46,5 +49,25 @@ async function handle(req: NextRequest): Promise<NextResponse> {
       failed += 1;
     }
   }
-  return NextResponse.json({ ok: true, workspaces, posted, failed });
+  const github = await prisma.repository.findMany({
+    where: { provider: "github", branchEnvironmentPolicies: { some: { enabled: true } } },
+    distinct: ["organizationId"],
+    select: { organizationId: true },
+    take: 200,
+  }).catch(() => [] as Array<{ organizationId: string }>);
+  let githubWorkspaces = 0;
+  for (const { organizationId } of github) {
+    if (deadline.aborted) break;
+    try {
+      const repositories = await runGithubMergeChecksForOrganization(organizationId, { signal: deadline });
+      githubWorkspaces += 1;
+      for (const repository of repositories) {
+        if (repository.ok) posted += repository.outcomes.filter((outcome) => outcome.result === "posted").length;
+        else failed += 1;
+      }
+    } catch {
+      failed += 1;
+    }
+  }
+  return NextResponse.json({ ok: true, workspaces, githubWorkspaces, posted, failed });
 }
