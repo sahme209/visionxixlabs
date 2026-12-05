@@ -4,15 +4,15 @@
  */
 import { rankHealth, type HealthBand, type WorkspaceHealth } from "./operations";
 
-export type CustomerFilter = "all" | "paying" | "at_risk" | "watch" | "new" | "trial" | "never_active";
+export type CustomerFilter = "all" | "paying" | "at_risk" | "watch" | "new" | "trial" | "gone_quiet" | "never_active";
 export type CustomerSort = "attention" | "paid" | "active" | "newest";
 export const FILTER_TEXT: Record<CustomerFilter, string> = {
-  all: "All", paying: "Paying", at_risk: "At risk", watch: "Watch", new: "New", trial: "On trial", never_active: "Never active",
+  all: "All", paying: "Paying", at_risk: "At risk", watch: "Watch", new: "New", trial: "On trial", gone_quiet: "Paying, gone quiet", never_active: "Never active",
 };
 export const SORT_TEXT: Record<CustomerSort, string> = { attention: "Needs attention first", paid: "Paid most", active: "Recently active", newest: "Newest" };
 
 export interface CustomerRow extends WorkspaceHealth { createdAt: string; planStatus: string | null; paid12mCents: number }
-export interface CustomerList { rows: CustomerRow[]; total: number; shown: number; counts: Record<CustomerFilter, number>; filter: CustomerFilter; sort: CustomerSort }
+export interface CustomerList { rows: CustomerRow[]; total: number; shown: number; counts: Record<CustomerFilter, number>; filter: CustomerFilter; sort: CustomerSort; asOf: string }
 
 const isFilter = (v: unknown): v is CustomerFilter => typeof v === "string" && Object.hasOwn(FILTER_TEXT, v);
 const isSort = (v: unknown): v is CustomerSort => typeof v === "string" && Object.hasOwn(SORT_TEXT, v);
@@ -20,17 +20,29 @@ export const parseFilter = (v: unknown): CustomerFilter => (isFilter(v) ? v : "a
 export const parseSort = (v: unknown): CustomerSort => (isSort(v) ? v : "attention");
 
 const BANDS: HealthBand[] = ["at_risk", "watch", "new"];
-function matches(r: CustomerRow, f: CustomerFilter): boolean {
+/** Days a paying workspace may go without activity before it counts as gone quiet. */
+export const QUIET_DAYS = 14;
+/** Whole days since the workspace was last active, or null when it never was. */
+export function daysQuiet(r: Pick<CustomerRow, "lastActiveAt">, now: Date): number | null {
+  return r.lastActiveAt === null ? null : Math.max(0, Math.floor((now.getTime() - Date.parse(r.lastActiveAt)) / 86_400_000));
+}
+/** Paying, but no activity for QUIET_DAYS or more (or never): the earliest sign of a cancellation. */
+export function isGoneQuiet(r: CustomerRow, now: Date): boolean {
+  const d = daysQuiet(r, now);
+  return r.paying && (d === null || d >= QUIET_DAYS);
+}
+function matches(r: CustomerRow, f: CustomerFilter, now: Date): boolean {
   if (f === "all") return true;
   if (f === "paying") return r.paying;
   if (f === "trial") return r.planStatus === "trialing";
   if (f === "never_active") return r.lastActiveAt === null;
+  if (f === "gone_quiet") return isGoneQuiet(r, now);
   return BANDS.includes(f as HealthBand) && r.band === f;
 }
 
-export function customerList(all: CustomerRow[], filter: CustomerFilter, sort: CustomerSort, limit = 200): CustomerList {
-  const counts = Object.fromEntries((Object.keys(FILTER_TEXT) as CustomerFilter[]).map((f) => [f, all.filter((r) => matches(r, f)).length])) as Record<CustomerFilter, number>;
-  const picked = all.filter((r) => matches(r, filter));
+export function customerList(all: CustomerRow[], filter: CustomerFilter, sort: CustomerSort, limit = 200, now: Date = new Date()): CustomerList {
+  const counts = Object.fromEntries((Object.keys(FILTER_TEXT) as CustomerFilter[]).map((f) => [f, all.filter((r) => matches(r, f, now)).length])) as Record<CustomerFilter, number>;
+  const picked = all.filter((r) => matches(r, filter, now));
   const byId = (a: CustomerRow, b: CustomerRow) => a.organizationId.localeCompare(b.organizationId);
   const sorted =
     sort === "attention" ? (rankHealth(picked) as CustomerRow[]) :
@@ -38,7 +50,7 @@ export function customerList(all: CustomerRow[], filter: CustomerFilter, sort: C
     sort === "active" ? [...picked].sort((a, b) => (b.lastActiveAt ?? "").localeCompare(a.lastActiveAt ?? "") || byId(a, b)) :
     [...picked].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || byId(a, b));
   const rows = sorted.slice(0, limit);
-  return { rows, total: all.length, shown: rows.length, counts, filter, sort };
+  return { rows, total: all.length, shown: rows.length, counts, filter, sort, asOf: now.toISOString() };
 }
 
 const cell = (v: string | number | null) => {
