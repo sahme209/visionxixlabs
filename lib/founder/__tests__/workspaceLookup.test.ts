@@ -55,7 +55,7 @@ describe("workspaceProfile", () => {
     expect(p.automatic[0].text).toMatch(/Emailed 1 owner/);
   });
   it("totals the last 12 months of payments and lists support conversations newest first", () => {
-    const conv = (id: string, status: "resolved" | "escalated", lastAt: string) => ({ id, name: null, email: "owner@acme.test", channel: "email" as const, createdAt: lastAt, lastAt, status, topic: "Refund", escalation: null, lastActions: [], messages: [], customerMessages: 1, replies: 1, aiReworded: 0, waitingOnYou: status === "escalated", answeredAt: null });
+    const conv = (id: string, status: "resolved" | "escalated", lastAt: string) => ({ id, name: null, email: "owner@acme.test", channel: "email" as const, createdAt: lastAt, lastAt, status, topic: "Refund", escalation: null, lastActions: [], messages: [], customerMessages: 1, replies: 1, aiReworded: 0, waitingOnYou: status === "escalated", answeredAt: null, rating: null, ratingComment: null, firstReplySeconds: null, awaitingIncidentFix: false, docsGaps: [] });
     const p = workspaceProfile({ ...base,
       payments: [
         { source: "credits", at: daysAgo(10), cents: 10_000, refundedCents: 2_500 },

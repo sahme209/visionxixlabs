@@ -5,6 +5,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { readFollowUpState } from "./leadFollowUps";
+import { describeAnomaly, OPS_METRIC_LABEL, type OpsMetric } from "@/lib/ops/anomaly";
 import { readConversation, supportOverview, SUPPORT_SOURCES, type Conversation, type SupportOverview } from "./supportOverview";
 
 const DAY = 86_400_000;
@@ -22,11 +23,20 @@ async function answeredMarks() {
 /** Conversations active in the last 30 days. */
 export async function readSupportOverview(now = new Date()): Promise<SupportOverview | null> {
   try {
-    const [rows, answered] = await Promise.all([
+    const [rows, answered, alerts] = await Promise.all([
       prisma.lead.findMany({ where: { source: { in: SOURCES }, updatedAt: { gte: new Date(now.getTime() - 30 * DAY) } }, orderBy: { updatedAt: "desc" }, take: 500, select: SELECT }),
       answeredMarks(),
+      prisma.auditLog.findMany({ where: { action: "ops_anomaly_alert", createdAt: { gte: new Date(now.getTime() - 7 * DAY) } }, orderBy: { createdAt: "desc" }, take: 20, select: { createdAt: true, metadata: true } }).catch(() => []),
     ]);
-    return supportOverview(rows.map((r) => ({ ...r, ...iso(r) })), answered);
+    const overview = supportOverview(rows.map((r) => ({ ...r, ...iso(r) })), answered);
+    overview.unusualActivity = alerts.flatMap((a) => {
+      const m = a.metadata && typeof a.metadata === "object" ? (a.metadata as Record<string, unknown>) : null;
+      const metric = m?.metric as OpsMetric | undefined;
+      if (!m || !metric || !(metric in OPS_METRIC_LABEL) || (m.kind !== "spike" && m.kind !== "drop")) return [];
+      const detail = describeAnomaly({ metric, kind: m.kind, current: Number(m.current) || 0, baselineMedian: Number(m.baselineMedian) || 0, threshold: Number(m.threshold) || 0 });
+      return [{ label: OPS_METRIC_LABEL[metric], detail, at: a.createdAt.toISOString() }];
+    });
+    return overview;
   } catch {
     return null;
   }
