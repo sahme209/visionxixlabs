@@ -491,6 +491,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
       if (intent.filter === "runs") { setPageTab("runs"); return; }
       if (intent.filter === "releases") { setPageTab("releases"); return; }
       if (intent.filter === "scheduled") { setPageTab("scheduled"); return; }
+      if (intent.filter === "deploy") { if (deployArea) { setPageTab("deploy"); openDeploySection("deploy"); } else setPageTab("runs"); return; }
       reviewApprovals();
     };
     apply();

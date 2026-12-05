@@ -650,7 +650,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
             }}>Leave without saving</button>
           </div>
         </DesktopDialog>
-      ) : <WorkspaceCommands open={commandsOpen} onOpenChange={setCommandsOpen} onNavigate={navigate} needsYou={needsYou} onOpenRelease={identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read") ? release => selectSavedRelease(release) : undefined} />}
+      ) : <WorkspaceCommands open={commandsOpen} onOpenChange={setCommandsOpen} onNavigate={navigate} needsYou={needsYou} onOpenSettings={section => { navigate("settings"); setSettingsDestination(section); }} onOpenRelease={identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read") ? release => selectSavedRelease(release) : undefined} />}
     </div>
   );
 }
