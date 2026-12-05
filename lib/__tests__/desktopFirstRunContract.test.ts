@@ -144,7 +144,7 @@ describe("desktop first-run contract", () => {
     expect(settings).toContain("Access & usage");
     expect(settings).toContain("Current plan and AI allowance come from the same billing service as the web cockpit");
     expect(settings).not.toContain("Pilot access is no-charge");
-    expect(settings).toContain('Group label="Repositories"');
+    expect(settings).toContain('"Repositories"}>');
     expect(settings).toContain("A return from Checkout does not grant access by itself");
     expect(settings).not.toContain("Paste desktop pairing JSON");
     expect(settings).not.toContain("Save API key");
