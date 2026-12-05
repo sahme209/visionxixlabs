@@ -3,10 +3,10 @@ import type { ReactNode } from "react";
 import {
   ArrowRightIcon,
   ClockIcon,
-  CpuChipIcon,
+  DocumentCheckIcon,
+  EyeIcon,
   FingerPrintIcon,
   LinkIcon,
-  ScaleIcon,
   ShieldCheckIcon,
 } from "@heroicons/react/24/outline";
 import { Navigation } from "@/components/Navigation";
@@ -25,25 +25,14 @@ import { LaunchFilmSection } from "@/components/marketing/V19Films";
 
 const phases = ["Window", "Scope", "Execution", "Validation", "Recovery"];
 
-const pillars = [
-  {
-    icon: CpuChipIcon,
-    eyebrow: "AI",
-    title: "Context before action.",
-    copy: "Pick a repository and ask in plain language. The Agent reads the code and history, explains what it found, and asks before it changes anything.",
-  },
-  {
-    icon: ShieldCheckIcon,
-    eyebrow: "Governance",
-    title: "Authority stays explicit.",
-    copy: "Proposal, review, deployment and outcome are separate steps. Each person can do only what their workspace role allows.",
-  },
-  {
-    icon: LinkIcon,
-    eyebrow: "Integrations",
-    title: "Evidence after execution.",
-    copy: "Connect GitHub, your CI, ticketing and monitoring. Recorded checks and approvals, not a green light alone, decide what is ready.",
-  },
+/** Why a regulated team picks V19, in the order a buyer asks. Full answers live on /why. */
+const reasons = [
+  { icon: ShieldCheckIcon, title: "One gate for every change", copy: "Code deploys, config files, feature flags, database, IAM and AI agent actions follow the same change windows, tickets, approvals and staged rollout." },
+  { icon: EyeIcon, title: "The changes nobody approved", copy: "V19 reads your AWS, Azure, Google Cloud and Kubernetes audit logs. A production change with no approval behind it is flagged and counted." },
+  { icon: FingerPrintIcon, title: "Approved means exactly this", copy: "The approval is tied to the exact commit and image that ship. Nobody approves their own deploy, and an emergency bypass needs a second owner." },
+  { icon: DocumentCheckIcon, title: "Evidence your auditor can check", copy: "For any period, the regulator pack lists each control's coverage and every exception. It never marks a control passed; your auditor decides." },
+  { icon: LinkIcon, title: "Little to trust on day one", copy: "No agent in your network. Deploys run in your own GitHub Actions, and watch-only mode changes nothing while you see what V19 finds." },
+  { icon: ClockIcon, title: "Faster than a change board", copy: "Low-risk changes with full evidence can be approved by rule. Only risky ones wait for the people you name." },
 ];
 
 // Public and static. Signed-in visitors are redirected to /control per request in proxy.ts.
@@ -107,13 +96,11 @@ export default function Home() {
 
         <section className="px-5 py-24 sm:px-8 lg:px-10" aria-labelledby="public-benefits-title">
           <div className="mx-auto max-w-[1080px]">
-            <div className="public-section-intro"><p>Built for engineering teams</p><h2 id="public-benefits-title">More context.<br/><span>Clearer decisions.</span></h2></div>
+            <div className="public-section-intro"><p>Why V19</p><h2 id="public-benefits-title">Your tools show what they approved.<br/><span>V19 shows what nobody did.</span></h2></div>
             <div className="mt-10 grid gap-4 md:grid-cols-3">
-              {pillars.map(pillar=><EvidenceCard key={pillar.eyebrow} eyebrow={pillar.eyebrow} icon={<pillar.icon className="h-5 w-5" />} title={pillar.title} detail={pillar.copy} />)}
-              <EvidenceCard icon={<ScaleIcon className="h-5 w-5" />} title="Policy stays in charge" detail="Local preferences cannot weaken your organization's approvals, permissions or production gates." />
-              <EvidenceCard icon={<FingerPrintIcon className="h-5 w-5" />} title="Sign in through your browser" detail="Desktop sessions start in the system browser with an expiring, one-time, device-bound challenge." />
-              <EvidenceCard icon={<ClockIcon className="h-5 w-5" />} title="History survives reconnects" detail="Last-known records stay visible, clearly marked stale with the time of the last good response." />
+              {reasons.map((r) => <EvidenceCard key={r.title} icon={<r.icon className="h-5 w-5" />} title={r.title} detail={r.copy} />)}
             </div>
+            <p className="mt-8 text-sm leading-6 text-zinc-400"><Link href="/why" className="underline underline-offset-4 hover:text-zinc-200">Every follow-up question, answered</Link>, including what V19 does not do yet.</p>
           </div>
         </section>
 
