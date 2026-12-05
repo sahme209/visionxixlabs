@@ -3017,7 +3017,7 @@ export interface PipelineSpeedReport {
   summary: {
     windowDays: number; runsSeen: number; runsMeasured: number;
     toResult: PipelineSpeedStat | null; waitingToStart: PipelineSpeedStat | null; running: PipelineSpeedStat | null; waitingShare: number | null;
-    superseded: { runs: number; runnerMinutes: number }; repeatBuilds: { runs: number; runnerMinutes: number }; recoverableRunnerMinutesPerDay: number;
+    superseded: { runs: number; runnerMinutes: number }; repeatBuilds: { runs: number; runnerMinutes: number }; recoverableRunnerMinutesPerDay: number; recoverableRunnerMinutes?: number; measuredSpanHours?: number | null;
     workflows: Array<{ workflowName: string; runs: number; toResultMedian: number; waitingMedian: number; runningMedian: number }>;
     cancelCandidates: Array<{ runId: number; runNumber: number | null; workflowName: string; branch: string | null; status: string; replacedByRunId: number; url: string | null }>;
   };
