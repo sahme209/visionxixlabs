@@ -1,16 +1,19 @@
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 
-type Tone = "green" | "amber" | "red" | "blue" | "muted";
+export type Tone = "green" | "amber" | "red" | "blue" | "muted";
 export type PulseRun = { id: string; tone: "ok" | "bad" | "neutral"; outcome: string; environment: string; at: string };
 
-export function PulseCard({ href, label, tone, title, value, children }: { href: string; label: string; tone: Tone; title: string; value: ReactNode; children?: ReactNode }) {
+/** A summary card that opens what it summarises: a page (href) or an in-page view (onOpen). A card with neither stays static. */
+export function PulseCard({ href, onOpen, label, tone, title, value, active, children }: { href?: string; onOpen?: () => void; label: string; tone: Tone; title: string; value: ReactNode; active?: boolean; children?: ReactNode }) {
+  const arrow = <span aria-hidden="true">→</span>;
   return (
-    <div className="cockpit-pulse-card" data-tone={tone}>
+    <div className="cockpit-pulse-card" data-tone={tone} data-active={active ? "" : undefined}>
       <dt>{title}</dt>
       <dd className="cockpit-pulse-value">{value}</dd>
       {children}
-      <Link href={href} aria-label={label} className="cockpit-pulse-open"><span aria-hidden="true">→</span></Link>
+      {onOpen ? <button type="button" onClick={onOpen} aria-label={label} aria-pressed={active ? true : undefined} className="cockpit-pulse-open">{arrow}</button>
+        : href ? <Link href={href} aria-label={label} className="cockpit-pulse-open">{arrow}</Link> : null}
     </div>
   );
 }

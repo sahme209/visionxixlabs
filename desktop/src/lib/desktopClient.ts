@@ -1,3 +1,4 @@
+import type { RetentionViewData } from "../../../lib/audit/retentionShared";
 import { batchHistoryPageSchema, type BatchHistoryCursor, type BatchHistoryPage } from "../../../lib/desktop/batchHistoryContract";
 import { releaseClosureEvidenceSchema, type ReleaseClosureEvidence } from "../../../lib/tauri/releaseClosureEvidence";
 import { deploymentRequestSummarySchema, savedReleaseLocatorSchema, type DeploymentRequestSummary } from "../../../lib/tauri/deploymentRequestSummary";
@@ -131,7 +132,11 @@ export interface VerifiedDesktopIdentity {
   access: DesktopCommercialAccess;
 }
 
+export type { RetentionViewData } from "../../../lib/audit/retentionShared";
+
 export interface AuditIntegrityView {
+  /** Sealed windows whose history retention removed (the seals still verify). */
+  purgedSealCount?: number;
   intact: boolean;
   verdicts: Array<{ sequence: number; status: string }>;
   sealCount: number;
@@ -1797,6 +1802,16 @@ export class DesktopClient {
 
   verifyAuditIntegrity(): Promise<ApiResult<AuditIntegrityView>> {
     return this.get("/api/desktop/audit/integrity");
+  }
+
+  /** Audit retention policy, legal holds and what the next retention run would remove. */
+  getAuditRetention(): Promise<ApiResult<RetentionViewData>> {
+    return this.get("/api/desktop/audit/retention");
+  }
+
+  /** policy (owners) | hold (owners and admins) | release (owners) — same rules as the cockpit. */
+  auditRetentionAction(body: Record<string, unknown>): Promise<ApiResult<unknown>> {
+    return this.post("/api/desktop/audit/retention", body);
   }
 
   sealAudit(): Promise<ApiResult<{ sealed: { sequence: number; eventCount: number; sealHash: string; toCreatedAt: string } | null }>> {

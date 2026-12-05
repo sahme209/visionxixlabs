@@ -42,7 +42,7 @@ export function AuditIntegrityPanel() {
     void verify();
   }
 
-  const failed = view?.verdicts?.filter((v) => v.status !== "intact") ?? [];
+  const failed = view?.verdicts?.filter((v) => v.status !== "intact" && v.status !== "purged") ?? [];
   return (
     <section aria-label="Audit log integrity" className="mb-6 rounded-lg border border-white/8 p-4 text-[12px]">
       <h3 className="text-[13px] text-zinc-200">Audit log integrity</h3>
@@ -54,6 +54,7 @@ export function AuditIntegrityPanel() {
             {view.intact ? `Intact: ${view.sealCount} seal${view.sealCount === 1 ? "" : "s"} check out.` : `Altered: ${failed.length} seal${failed.length === 1 ? "" : "s"} no longer match (${failed.slice(0, 5).map((f) => `#${f.sequence} ${f.status.replaceAll("_", " ")}`).join(", ")}).`}
           </p>
           <p className="text-zinc-400">{unsealedSummary(view)}</p>
+          {(view.purgedSealCount ?? 0) > 0 && <p className="text-zinc-500">{view.purgedSealCount} older window{view.purgedSealCount === 1 ? "" : "s"} removed under the retention policy; their signed seals still check out.</p>}
           {!view.signingKeyConfigured && <p className="text-zinc-500">Seals are hashed but not signed on this service, so they prove the chain wasn&apos;t edited, not who sealed it.</p>}
         </div>
       )}

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { StatusDot } from "./StatusDot";
+import { RunsPulse } from "./RunsPulse";
 import type { StatusTone } from "@/lib/cockpit/statusTone";
 import type { EvidenceKind, RunAction, RunAnnotation, RunEvidence, RunGate, RunGraph, RunJob, RunListItem, RunNode, RunNodeStatus, RunStep } from "@/lib/pipelineRuns/runGraph";
 import type { JobLog } from "@/lib/pipelineRuns/logTail";
@@ -186,9 +187,13 @@ export function PipelineRunMap({ canDecide }: { canDecide: boolean }) {
     return () => clearInterval(timer);
   }, [live, repository, runId, reloadGraph]);
 
-  if (list.kind === "loading") return <p className="mt-6 text-sm text-zinc-500">Loading runs…</p>;
+  if (list.kind === "loading") return <RunsSkeleton />;
   if (list.kind === "error") return <p role="alert" className="mt-6 rounded-lg border border-white/10 p-4 text-sm text-zinc-300">{ERRORS[list.error] ?? "Runs could not be loaded."}</p>;
-  if (!list.data.repositories.length) return <p className="mt-6 rounded-lg border border-white/10 p-4 text-sm text-zinc-300">No GitHub repositories are connected yet. Connect the V19 GitHub App in <Link className="underline" href="/control/integrations">Integrations</Link> and your runs appear here.</p>;
+  if (!list.data.repositories.length) return (
+    <EmptyRuns title="No repositories connected yet" action={<Link className="cockpit-empty-action" href="/control/integrations">Connect GitHub in Integrations</Link>}>
+      Connect the V19 GitHub App and every workflow run shows up here live, stage by stage.
+    </EmptyRuns>
+  );
 
   return (
     <div className="mt-6 space-y-4">
@@ -206,10 +211,47 @@ export function PipelineRunMap({ canDecide }: { canDecide: boolean }) {
         </label>
         <button type="button" className="min-h-9 rounded-md border border-white/10 px-3 text-sm text-zinc-200 hover:bg-white/5" onClick={() => { reloadList(repository); if (repository && runId) reloadGraph(repository, runId); }}>Refresh</button>
       </div>
-      {!list.data.runs.length && <p className="text-sm text-zinc-400">No workflow runs yet in this repository.</p>}
-      {view?.kind === "loading" && <p className="text-sm text-zinc-500">Reading the run from GitHub…</p>}
+      {list.data.runs.length > 0 && <RunsPulse runs={list.data.runs} selectedId={runId} onOpen={setRunId} />}
+      {!list.data.runs.length && <EmptyRuns title="No workflow runs yet">Push a commit or start a workflow in {repository ?? "this repository"} and the run appears here as it starts.</EmptyRuns>}
+      {view?.kind === "loading" && <RunSkeleton />}
       {view?.kind === "error" && <p role="alert" className="rounded-lg border border-white/10 p-4 text-sm text-zinc-300">{ERRORS[view.error] ?? "This run could not be read."}</p>}
       {view?.kind === "ready" && repository && currentKey && <RunView graph={view.data} repository={repository} canDecide={canDecide} selected={selectedId} onSelect={(id) => setSelected(id ? { key: currentKey, id } : null)} onDecided={() => reloadGraph(repository, view.data.run.id)} onRunChanged={() => { reloadList(repository); reloadGraph(repository, view.data.run.id); }} />}
+    </div>
+  );
+}
+
+/** Placeholders shaped like the real page, so nothing jumps when data arrives. */
+function RunsSkeleton() {
+  return (
+    <div role="status" aria-live="polite" className="mt-6 space-y-4 cockpit-skeleton">
+      <span className="sr-only">Loading runs…</span>
+      <div aria-hidden="true" className="flex flex-wrap gap-3"><i className="h-9 w-56" /><i className="h-9 min-w-[18rem] flex-1" /><i className="h-9 w-20" /></div>
+      <div aria-hidden="true" className="cockpit-pulse">{[0, 1, 2, 3].map((k) => <i key={k} className="h-[118px] rounded-xl" />)}</div>
+      <RunSkeletonBody />
+    </div>
+  );
+}
+function RunSkeleton() {
+  return <div role="status" aria-live="polite" className="cockpit-skeleton"><span className="sr-only">Reading the run from GitHub…</span><RunSkeletonBody /></div>;
+}
+function RunSkeletonBody() {
+  return (
+    <div aria-hidden="true" className="space-y-4">
+      <i className="block h-[66px] rounded-xl" />
+      <div className="grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
+        <div className="space-y-2">{[0, 1, 2, 3, 4].map((k) => <i key={k} className="block h-8" />)}</div>
+        <i className="block h-[260px] rounded-xl" />
+      </div>
+    </div>
+  );
+}
+function EmptyRuns({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="cockpit-empty mt-6">
+      <svg aria-hidden="true" viewBox="0 0 40 40" className="cockpit-empty-mark"><circle cx="8" cy="20" r="4" /><circle cx="32" cy="10" r="4" /><circle cx="32" cy="30" r="4" /><path d="M12 20h6l6-10h4M18 20l6 10h4" /></svg>
+      <p className="cockpit-empty-title">{title}</p>
+      <p className="cockpit-empty-text">{children}</p>
+      {action}
     </div>
   );
 }

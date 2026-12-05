@@ -966,6 +966,58 @@ type AccessReviewCampaign struct {
 	} `json:"progress"`
 }
 
+// AuditLegalHold keeps a date range of audit history from removal while active.
+type AuditLegalHold struct {
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Reason      string  `json:"reason"`
+	Matter      *string `json:"matter"`
+	FromDate    *string `json:"fromDate"`
+	ToDate      *string `json:"toDate"`
+	CreatedAt   string  `json:"createdAt"`
+	ReleasedAt  *string `json:"releasedAt"`
+	ReleaseNote *string `json:"releaseNote"`
+	Active      bool    `json:"active"`
+}
+
+// AuditRetention is the workspace's audit retention policy, legal holds and next run.
+type AuditRetention struct {
+	Policy struct {
+		RetentionDays        *int    `json:"retentionDays"`
+		PendingRetentionDays *int    `json:"pendingRetentionDays"`
+		PendingEffectiveAt   *string `json:"pendingEffectiveAt"`
+		RequireStreamed      bool    `json:"requireStreamed"`
+		LastRunAt            *string `json:"lastRunAt"`
+		LastRunPurged        int     `json:"lastRunPurged"`
+		LastRunStoppedBy     *string `json:"lastRunStoppedBy"`
+	} `json:"policy"`
+	Holds           []AuditLegalHold `json:"holds"`
+	ActiveHoldCount int              `json:"activeHoldCount"`
+	Seals           struct {
+		Total          int     `json:"total"`
+		Purged         int     `json:"purged"`
+		OldestKeptFrom *string `json:"oldestKeptFrom"`
+	} `json:"seals"`
+	Next struct {
+		Cutoff    *string `json:"cutoff"`
+		Windows   int     `json:"windows"`
+		Held      int     `json:"held"`
+		StoppedBy string  `json:"stoppedBy"`
+	} `json:"next"`
+	SigningKeyConfigured bool `json:"signingKeyConfigured"`
+}
+
+// GetAuditRetention reads the audit retention policy and legal holds. Read-only. Required scope: audit:read.
+func (c *Client) GetAuditRetention(ctx context.Context) (*AuditRetention, error) {
+	var out struct {
+		Data AuditRetention `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/audit/retention", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 // ListAccessReviews lists access review campaigns. Required scope: audit:read.
 func (c *Client) ListAccessReviews(ctx context.Context) ([]AccessReviewCampaign, error) {
 	var out struct {

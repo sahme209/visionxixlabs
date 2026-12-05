@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { SkeletonRows } from "./SkeletonRows";
 import { API_KEY_SCOPE_LABELS } from "../../../lib/security/apiKeyScopeLabels";
 import { cockpitOrigin } from "../lib/cockpitOrigin";
 import { desktopClient, type WorkspaceApiKey, type WorkspaceDeploymentCheck, type WorkspaceRollout, type WorkspaceRunbook, type WorkspaceTenant } from "../lib/desktopClient";
@@ -126,7 +127,7 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
         {error && <p className="mt-3 text-xs text-amber-300">{error}</p>}
         <button type="button" disabled={busy || !name.trim() || scopes.length === 0} onClick={() => void create()} className={`mt-3 ${button}`}>Create key</button>
       </div>
-      {load.state === "loading" && <p className="text-xs text-zinc-500">Loading keys…</p>}
+      {load.state === "loading" && <SkeletonRows rows={3} label="Loading keys…" />}
       {load.state === "error" && <Problem what="This workspace's keys" onRetry={reload} />}
       {load.state === "ready" && (
         <div className={panel}>
@@ -159,7 +160,7 @@ export function DeploymentChecksSection() {
         <div className="flex items-baseline justify-between"><h3 className="text-sm text-zinc-200">Deployment checks</h3><CockpitLink path="/control/checks" label="Add or edit checks in the cockpit" /></div>
         <p className="mt-1 text-xs leading-5 text-zinc-500">Checks your CI reports for each commit. A blocking check must pass before V19 dispatches a deploy; an advisory one is shown but never blocks.</p>
         <div className="mt-3">
-          {checks.state === "loading" && <p className="text-xs text-zinc-500">Loading checks…</p>}
+          {checks.state === "loading" && <SkeletonRows rows={3} label="Loading checks…" />}
           {checks.state === "error" && <Problem what="Checks" onRetry={reload} />}
           {checks.state === "ready" && (checks.data.checks.length === 0
             ? <p className="text-xs text-zinc-500">No checks yet. Add one in the cockpit, or keep them in Git as checks as code.</p>
@@ -192,7 +193,7 @@ export function WorkspaceRunbooksSection() {
         <div className="flex items-baseline justify-between"><h3 className="text-sm text-zinc-200">Procedures with approvals</h3><CockpitLink path="/control/runbooks" label="Write or run runbooks in the cockpit" /></div>
         <p className="mt-1 text-xs leading-5 text-zinc-500">Your team&apos;s procedures for failed deploys, incidents and freezes, with the approval each step needs. A runbook with a workflow starts it only after its approvals are given.</p>
         <div className="mt-3">
-          {runbooks.state === "loading" && <p className="text-xs text-zinc-500">Loading runbooks…</p>}
+          {runbooks.state === "loading" && <SkeletonRows rows={3} label="Loading runbooks…" />}
           {runbooks.state === "error" && <Problem what="Runbooks" onRetry={reload} />}
           {runbooks.state === "ready" && (runbooks.data.runbooks.length === 0
             ? <p className="text-xs text-zinc-500">No runbooks yet.</p>
@@ -223,7 +224,7 @@ export function TenantsSection() {
         <p className="text-xs leading-5 text-zinc-400">Customers you run dedicated environments for. Their environments are tagged with the tenant and its rollout ring, so approvals, change windows, variable sets and ring-by-ring rollouts apply to them like any other environment.</p>
         <CockpitLink path="/control/tenants" label="Onboard tenants in the cockpit" />
       </div>
-      {load.state === "loading" && <p className="text-xs text-zinc-500">Loading tenants…</p>}
+      {load.state === "loading" && <SkeletonRows rows={3} label="Loading tenants…" />}
       {load.state === "error" && <Problem what="Tenants" onRetry={() => setAttempt((a) => a + 1)} />}
       {load.state === "ready" && (() => {
         const shown = load.data.tenants.filter((t: WorkspaceTenant) => showArchived || !t.archived);
@@ -276,7 +277,7 @@ export function RolloutsSection() {
         <button type="button" onClick={() => setAttempt((a) => a + 1)} className={button}>Refresh</button>
       </div>
       {message && <p role="status" className="text-xs text-zinc-300">{message}</p>}
-      {load.state === "loading" && <p className="text-xs text-zinc-500">Loading rollouts…</p>}
+      {load.state === "loading" && <SkeletonRows rows={3} label="Loading rollouts…" />}
       {load.state === "error" && <Problem what="Rollouts" onRetry={() => setAttempt((a) => a + 1)} />}
       {load.state === "ready" && (load.data.rollouts.length === 0 ? <p className="text-xs text-zinc-500">No rollouts are running.</p> : <ul className={panel}>{load.data.rollouts.map((r) => {
         const finished = r.progress.phase === "finished";

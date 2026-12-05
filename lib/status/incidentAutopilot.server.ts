@@ -8,6 +8,8 @@ import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/security/auditLog";
 import type { StatusComponent, StatusVerdict } from "./publicStatusBuilder";
 import { notifyStatusSubscribers } from "./subscriptions.server";
+import { activeMaintenance } from "./maintenance.server";
+import { componentsInMaintenance } from "./maintenance";
 import { INCIDENT_AUTOPILOT_ACTOR, planIncidentActions, type IncidentAction } from "./incidentAutopilot";
 
 export async function runIncidentAutopilot(input: { current: readonly StatusComponent[]; previousComponents: unknown }): Promise<IncidentAction[]> {
@@ -19,9 +21,12 @@ export async function runIncidentAutopilot(input: { current: readonly StatusComp
     }
   }
   const open = await prisma.statusIncident.findMany({ where: { resolvedAt: null }, select: { id: true, title: true, impact: true, status: true, components: true, createdByUserId: true } });
+  let maintenance = new Set<string>();
+  try { maintenance = componentsInMaintenance(await activeMaintenance(), new Date()); } catch { /* no window known: plan as usual */ }
   const actions = planIncidentActions({
     current: input.current,
     previous,
+    maintenance,
     open: open.map((i) => ({ ...i, components: Array.isArray(i.components) ? (i.components as unknown[]).filter((x): x is string => typeof x === "string") : [] })),
   });
   const actor = INCIDENT_AUTOPILOT_ACTOR;
