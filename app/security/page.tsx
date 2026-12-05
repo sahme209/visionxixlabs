@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { HeroAppDemo } from "@/components/marketing/v19demo/HeroAppDemo";
+import { DemoStage } from "@/components/marketing/v19demo/DemoStage";
 import Link from "next/link";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
@@ -31,6 +33,7 @@ export default function SecurityPage(){
  return <div className="axiom-canvas min-h-screen text-zinc-100"><Navigation/>
   <main className="public-reading-marketing-page">
    <PageHero eyebrow="V19 · Security" title="Know the boundary." muted="Verify the workflow." lead="See who can do what, what gets reviewed and what gets recorded, for every governed action." note="This page describes how V19's controls work and their known limits. It is not an independent security assessment; the Trust page has the self-assessment and vendor-review documents." />
+   <DemoStage className="v19-stage-inline" caption={<>See a boundary hold: the Agent builds freely on its own branch, then production waits for a second person. Sample data; nothing is deployed.</>}><HeroAppDemo /></DemoStage>
    <section aria-labelledby="action-assessment"><h2 id="action-assessment" className="text-xl font-medium tracking-tight">How to assess an action</h2><p className="mt-3 max-w-3xl text-[15px] leading-7 text-zinc-400">One action moves through five checks. Each one confirms something specific and passes it to the next. If a check fails, the action stops there.</p><div className="mt-6"><PipeFlow stages={SECURITY_ASSESSMENT_STAGES} label="How to assess an action" /></div></section>
    <SecurityScreens />
    <section aria-label="Where your data goes"><DataBoundaryDiagram /></section>
