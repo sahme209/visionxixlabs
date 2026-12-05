@@ -23,3 +23,13 @@ it('never turns an unread value into zero', () => {
   expect(screen.getAllByText('Unavailable')).toHaveLength(4);
   expect(screen.queryByText('0')).toBeNull();
 });
+import { GovernancePulse } from '@/components/cockpit/GovernancePulse';
+it('jumps from each governance card to the section that decides it', () => {
+  render(createElement(GovernancePulse, { deploys: [{ id: 'd1', label: 'web → Production', approvals: 1, required: 2 }], risks: { high: 1, medium: 0, low: 2 }, gateway: 0, environments: { total: 3, withRule: 1, prodWithoutRule: 1 } }));
+  const pulse = within(screen.getByLabelText('Governance pulse'));
+  expect(pulse.getByText('1/2')).toBeTruthy();
+  expect(pulse.getByText('Agent actions').nextElementSibling?.textContent).toBe('3');
+  expect(pulse.getByText('1 production without a rule')).toBeTruthy();
+  expect(pulse.getByRole('link', { name: 'Go to deployments waiting for approval' }).getAttribute('href')).toBe('#deploy-approvals-heading');
+  expect(pulse.getByRole('link', { name: 'Go to environment approval rules' }).getAttribute('href')).toBe('#environment-approvals-heading');
+});

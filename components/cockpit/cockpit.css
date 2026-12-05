@@ -80,3 +80,16 @@
   .cockpit-pulse-card:hover { transform: none; }
   .cockpit-pulse-strip > span, .cockpit-pulse-bar > span { animation: none; }
 }
+.cockpit-pulse-legend { display: flex; flex-wrap: wrap; gap: 2px 10px; white-space: normal; }
+.cockpit-pulse-legend > span::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 5px; border-radius: 2px; vertical-align: 1px; background: var(--dot, #71717a); }
+.cockpit-pulse-legend > span[data-tone="red"], .cockpit-pulse-bar > span[data-tone="red"] { --dot: var(--red); background: var(--dot); }
+.cockpit-pulse-legend > span { background: none !important; }
+.cockpit-pulse-legend > span[data-tone="amber"], .cockpit-pulse-bar > span[data-tone="amber"] { --dot: var(--amber); }
+.cockpit-pulse-legend > span[data-tone="blue"], .cockpit-pulse-bar > span[data-tone="blue"] { --dot: var(--blue); }
+.cockpit-pulse-bar > span[data-tone] { background: var(--dot); }
+.cockpit-pulse-meter { display: block; height: 5px; border-radius: 999px; background: rgb(255 255 255 / .08); overflow: hidden; }
+.cockpit-pulse-meter > span { display: block; width: var(--p); height: 100%; border-radius: inherit; background: var(--tone); transform-origin: left; animation: cockpit-pulse-grow .6s cubic-bezier(.2,.8,.2,1) both; }
+.cockpit-pulse-progress { display: grid; gap: 7px; font-size: 12px; color: #d4d4d8; }
+.cockpit-pulse-progress-label { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cockpit-pulse-progress-label b { font-weight: 500; color: #a1a1aa; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .cockpit-pulse-meter > span { animation: none; } }
