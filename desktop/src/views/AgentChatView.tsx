@@ -164,6 +164,8 @@ const TOOL_LABELS: Record<string, string> = {
   create_environment: "Create an environment",
   configure_deployment_target: "Configure a deployment target",
   connect_identity_provider: "Connect an identity provider",
+  request_connector_action: "Change something in a connected app",
+  find_connector: "Find a connector",
   preview_scim_lifecycle: "Preview SCIM lifecycle",
   list_integrations: "List integrations",
 };
@@ -195,6 +197,10 @@ function describeArgs(toolName: string, args: unknown): string {
       return `${a.environmentId}: ${a.ecsCluster}/${a.ecsService} in ${a.region}`;
     case "connect_identity_provider":
       return `${a.protocol}: ${a.issuerOrEntityId}`;
+    case "request_connector_action":
+      return `${a.server ?? "connector"} · ${a.tool ?? "tool"}${a.arguments && typeof a.arguments === "object" ? ` · ${JSON.stringify(a.arguments).slice(0, 160)}` : ""}`;
+    case "find_connector":
+      return `“${a.query ?? "connector"}”`;
     case "read_github_file":
       return `${a.repositoryFullName ?? "repository"} · ${a.branch ?? "branch"} · ${a.path ?? "file"}`;
     case "list_github_files":

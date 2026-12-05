@@ -6881,11 +6881,40 @@ model WorkspaceMcpServer {
   toolNames        String[]  @default([])
   /// Tools an owner or admin approved for agents to call. Always a subset of toolNames.
   allowedTools     String[]  @default([])
+  /// Connector marketplace id (lib/integrations/connectorMarketplace/catalog.ts); null for custom servers.
+  catalogId        String?
+  /// none | token | oauth — how V19 signs in to this server.
+  authKind         String    @default("none")
+  /// Context-bound encrypted JSON (token, or OAuth client + tokens). Never returned to any client.
+  credentialCiphertext String?
+  credentialSetAt  DateTime?
+  /// SHA-256 of a pending OAuth state, so the callback can find this row. Cleared when used.
+  oauthStateHash   String?   @unique
+  /// Tools the server marks read-only; "Reads only" mode runs only these without approval.
+  readOnlyTools    String[]  @default([])
   addedByUserId    String
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
   @@unique([organizationId, registryName])
+  @@index([organizationId])
+}
+
+/// What the Agent may do with one connector in a workspace (allowed | reads | ask | blocked), and a
+/// member's pending request to add it. Key: catalog id, or "mcp:<registryName>" for custom servers.
+model WorkspaceConnectorPolicy {
+  id                String    @id @default(cuid())
+  organizationId    String
+  connectorKey      String
+  mode              String    @default("reads")
+  requestedByUserId String?
+  requestedAt       DateTime?
+  requestNote       String?
+  updatedByUserId   String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([organizationId, connectorKey])
   @@index([organizationId])
 }
 

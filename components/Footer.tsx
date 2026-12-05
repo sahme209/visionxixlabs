@@ -31,7 +31,7 @@ const columns = [
     title: "Developers",
     links: [
       ["API keys", "/docs/api-keys"],
-      ["MCP tools", "/docs/mcp-tools"],
+      ["Connectors", "/docs/mcp-tools"],
       ["GitLab setup guide", "/docs/integration-setup#gitlab"],
     ],
   },

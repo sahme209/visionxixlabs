@@ -4,6 +4,7 @@ import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { prisma } from "@/lib/db";
 import { checkMcpServer } from "@/lib/integrations/mcp/mcpConnectionCheck";
+import { authorizationHeader, openCredential } from "@/lib/integrations/connectorMarketplace/connectorCredentials";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,8 +14,8 @@ const fail = (error: string, status: number) => NextResponse.json({ ok: false, e
 const MIN_INTERVAL_MS = 30_000;
 
 /**
- * Runs a connection check on one of the workspace's MCP servers: initialize and list tools, with no
- * credentials and no tool calls. Owners and admins only, at most once every 30 seconds per server.
+ * Runs a connection check on one of the workspace's MCP servers: initialize and list tools, sending
+ * only the connector's own saved sign-in (if any), with no tool calls. Owners and admins only, at most once every 30 seconds per server.
  * A server that no longer passes is disabled.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<NextResponse> {
@@ -26,12 +27,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!id || id.length > 64) return fail("mcp_server_not_found", 404);
   const organizationId = String(c.organizationId);
   try {
-    const server = await prisma.workspaceMcpServer.findFirst({ where: { id, organizationId }, select: { remoteUrl: true, lastCheckAt: true, allowedTools: true } });
+    const server = await prisma.workspaceMcpServer.findFirst({ where: { id, organizationId }, select: { remoteUrl: true, lastCheckAt: true, allowedTools: true, credentialCiphertext: true } });
     if (!server) return fail("mcp_server_not_found", 404);
     if (server.lastCheckAt && Date.now() - server.lastCheckAt.getTime() < MIN_INTERVAL_MS) return fail("check_rate_limited", 429);
     await prisma.workspaceMcpServer.updateMany({ where: { id, organizationId }, data: { lastCheckAt: new Date() } });
-    const result = await checkMcpServer(server.remoteUrl);
-    await prisma.workspaceMcpServer.updateMany({ where: { id, organizationId }, data: { lastCheckAt: new Date(), lastCheckOutcome: result.outcome, lastCheckDetail: result.detail.slice(0, 300), toolNames: result.tools, allowedTools: server.allowedTools.filter((t) => result.tools.includes(t)), ...(result.outcome === "ok" ? {} : { enabled: false }) } });
+    const authorization = server.credentialCiphertext ? authorizationHeader(openCredential(organizationId, id, server.credentialCiphertext)) : null;
+    const result = await checkMcpServer(server.remoteUrl, authorization ? { authorization } : {});
+    await prisma.workspaceMcpServer.updateMany({ where: { id, organizationId }, data: { lastCheckAt: new Date(), lastCheckOutcome: result.outcome, lastCheckDetail: result.detail.slice(0, 300), toolNames: result.tools, readOnlyTools: result.readOnlyTools ?? [], allowedTools: server.allowedTools.filter((t) => result.tools.includes(t)), ...(result.outcome === "ok" ? {} : { enabled: false }) } });
     return NextResponse.json({ ok: true, data: result }, { headers: noStore });
   } catch { return fail("mcp_check_unavailable", 503); }
 }

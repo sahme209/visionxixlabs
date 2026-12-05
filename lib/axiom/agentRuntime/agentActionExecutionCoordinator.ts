@@ -19,6 +19,8 @@ import {githubBranchReviewFromArgs,githubFileReviewFromArgs,githubFilesReviewFro
 import {isSensitiveRepositoryEvidencePath} from './repositoryEvidencePolicy';
 import {agentExecutionScopeSchema,type AgentExecutionScope} from './agentActionExecutionContract';
 import type {createAgentActionExecutionStore} from './agentActionExecutionStore';
+import {callWorkspaceMcpTool,validMcpArguments,type WorkspaceMcpRepo} from '@/lib/integrations/mcp/workspaceMcpCall';
+import {connectorCallAudit} from '@/lib/integrations/connectorMarketplace/connectorAudit';
 
 type Store=ReturnType<typeof createAgentActionExecutionStore>;
 type GuardRepo=Parameters<typeof createCurrentGithubWriteGuard>[2];
@@ -34,6 +36,9 @@ const databaseSchemas={
  configure_deployment_target:z.object({environmentId:exactText,roleArn:exactText,region:exactText,ecsCluster:exactText,ecsService:exactText}),
  connect_identity_provider:z.object({protocol:z.enum(['oidc','saml']),issuerOrEntityId:exactText,metadataDocument:z.string().min(1).max(1000000),managedDomains:z.array(exactText).min(1).max(100),roleMapping:z.array(z.object({claimKey:exactText,claimValue:exactText,role:z.enum(ALL_ORG_ROLES)})).min(1).max(100),requireMfaClaim:z.boolean()}),
 };
+const connectorActionSchema=z.object({server:text,tool:z.string().min(1).max(120),arguments:z.record(z.string(),z.unknown()).optional()}).strict();
+// Errors returned before V19 contacts the connector; anything else may have reached it.
+const CONNECTOR_PRE_DISPATCH=new Set(['invalid_mcp_call','mcp_arguments_refused','mcp_servers_unavailable','mcp_server_not_enabled','mcp_tool_not_approved','connector_blocked_by_admin','mcp_transport_unsupported','mcp_server_address_refused','connector_audit_unavailable']);
 const schemas={
  create_github_branch:z.object({...common,baseBranch:reference,newBranchName:reference}),
  commit_github_file:z.object({...common,branch:reference,path,content,message}),
@@ -43,6 +48,7 @@ const schemas={
 export function validateAgentActionExecutionInput(saved:Awaited<ReturnType<Store['inspectForExecution']>>){
  const args=z.record(z.string(),z.unknown()).parse(saved.args);
  if(saved.toolName==='trigger_aws_deploy'){agentDeploymentArgsSchema.parse(args);return args}
+ if(saved.toolName==='request_connector_action'){connectorActionSchema.parse(args);if(!validMcpArguments(args.arguments??{}))throw Error('agent_execution_review_unavailable');return args}
  if(Object.hasOwn(databaseSchemas,saved.toolName)){databaseSchemas[saved.toolName as keyof typeof databaseSchemas].parse(args);return args}
  if(!Object.hasOwn(schemas,saved.toolName))throw Error('agent_execution_tool_unavailable');
  const schema=schemas[saved.toolName as keyof typeof schemas];schema.parse(args);
@@ -72,6 +78,21 @@ export function createAgentActionExecutionCoordinator(request:NextRequest,princi
   const saved=await store.inspectForExecution(scope,id);
   const args=structuredClone(validateAgentActionExecutionInput(saved));
   if(saved.toolName==='trigger_aws_deploy')return executeStoredAgentDeployment(request,principal,repo,store,scope,id,saved);
+  if(saved.toolName==='request_connector_action'){
+   // A person approved this exact connector call. The admin's connector rule is checked
+   // again at call time (blocked still refuses); the call and its result are audited.
+   const claimed=await store.claim(scope,id);if(!claimed.claimed)return claimed.operation;
+   let outcome:'confirmed'|'refused'|'unknown'='refused';
+   try{
+    const current=await store.beforeDispatch(scope,claimed.claim);
+    if(sha256ContentHash(current)!==sha256ContentHash(saved))throw Error('agent_execution_source_changed');
+    request.signal.throwIfAborted();
+    const result=await callWorkspaceMcpTool(repo as unknown as WorkspaceMcpRepo,scope.organizationId,args,{approved:true,audit:connectorCallAudit(scope.organizationId,scope.actorUserId)});
+    const error=result.ok?null:result.error.split(':')[0];
+    outcome=result.ok?'confirmed':error&&CONNECTOR_PRE_DISPATCH.has(error)||error?.startsWith('connector_sign_in_expired')?'refused':'unknown';
+   }catch{outcome='refused'}
+   return store.complete(claimed.claim,outcome,{code:outcome==='confirmed'?'action_completed':outcome==='unknown'?'provider_outcome_unknown':'pre_dispatch_refused'});
+  }
   if(Object.hasOwn(databaseSchemas,saved.toolName)){
    const claimed=await store.claim(scope,id);if(!claimed.claimed)return claimed.operation;
    return store.applyDatabase(claimed.claim,async(tx,current)=>{

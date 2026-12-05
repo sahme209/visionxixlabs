@@ -1,7 +1,7 @@
 {
   "format": "axiom.public-guide-headings/1",
   "scope": "Literal summaries and headings only; no body, private knowledge or answers",
-  "navigationSha256": "2eea676e0ef88cdd5a1a3f3a7a955f484983d6eb0a1a3ded1e2ea25eb6c69994",
+  "navigationSha256": "7b6485e5b0fbcf0367e535137bac484e45aaa4c2a84842d440e22b03ef04b04b",
   "guides": [
     {
       "href": "/docs",
@@ -506,16 +506,20 @@
     {
       "href": "/docs/mcp-tools",
       "source": "app/docs/mcp-tools/page.tsx",
-      "sourceSha256": "91b03d9b9a934609cff9c73adc3da03860b14560cbfd3b18203122a4e9689404",
+      "sourceSha256": "79df8a13822bdc56e527519910f1d24b83c8e40fd5b45993ed0266d2f6d658b0",
       "fields": [
-        "Search official documentation, within a fixed boundary.",
-        "Control → MCP tools offers Microsoft Learn documentation search. It does not inspect your Azure account or connect arbitrary MCP servers.",
+        "Connect your team's services, on your terms.",
+        "Connectors let the V19 Agent use services such as Jira, Linear, Notion, Sentry or Stripe. Admins connect each one once and decide what the Agent may do with it; every call is recorded.",
+        "Connect a service from Apps & Skills",
+        "Decide what the Agent may do with each connector",
+        "The Agent suggests connectors when it needs one",
+        "Connector history",
         "Prepare Microsoft Learn documentation search",
         "Search with a public technical topic",
         "Two different MCP directions",
         "If a request is unavailable",
         "Browse the public MCP server registry",
-        "Add hosted servers to your workspace"
+        "Add servers from the registry in the cockpit"
       ]
     },
     {
