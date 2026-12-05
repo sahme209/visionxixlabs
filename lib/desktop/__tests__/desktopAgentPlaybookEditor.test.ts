@@ -68,3 +68,26 @@ describe("Editing a taught playbook", () => {
     expect(await screen.findByText("Asks for Version, Environment")).toBeTruthy();
   });
 });
+
+describe("Playbooks when the server can't list them", () => {
+  it("says plainly that playbooks aren't on this server yet, never 'HTTP 404'", async () => {
+    client.listAgentPlaybooks.mockResolvedValue({ ok: false, error: "HTTP 404" });
+    render(createElement(AgentPlaybooksSection, { recorder, revision: 0, onRun: vi.fn(), onChanged: vi.fn() }));
+    expect((await screen.findByRole("status")).textContent).toContain("aren't on your V19 server yet");
+    expect(screen.queryByText(/HTTP 404/)).toBeNull();
+    expect(screen.queryByText("No playbooks yet.")).toBeNull();
+    expect((screen.getByRole("button", { name: "Teach a task" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("offers Try again after a failed load and reloads", async () => {
+    client.listAgentPlaybooks.mockResolvedValueOnce({ ok: false, error: "HTTP 503" });
+    render(createElement(AgentPlaybooksSection, { recorder, revision: 0, onRun: vi.fn(), onChanged: vi.fn() }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Playbooks couldn't be loaded");
+    expect(alert.textContent).not.toContain("HTTP");
+    expect(screen.queryByText("No playbooks yet.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Start a deploy")).toBeTruthy();
+    expect(client.listAgentPlaybooks).toHaveBeenCalledTimes(2);
+  });
+});

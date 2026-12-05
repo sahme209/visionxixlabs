@@ -33,7 +33,7 @@ export function AgentKeyCheck() {
     {report && <div className="mt-4" role="status" aria-live="polite">
       <p className="text-xs text-zinc-200">{keyCheckSummary(report)}</p>
       {report.findings.length > 0 && <ul className="mt-3 space-y-2" aria-label="Keys found">
-        {report.findings.map((f, i) => <li key={`${f.location}-${f.label ?? ""}-${i}`} className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3">
+        {report.findings.map((f, i) => <li key={`${f.location}-${f.label ?? ""}-${i}`} className="rounded-lg border border-white/10 bg-white/4 p-3">
           <p className="text-xs text-zinc-100">{KEY_KIND_TITLE[f.kind]}{f.label ? <span className="text-zinc-400"> · {f.label}</span> : null}</p>
           <p className="mt-1 break-all font-mono text-[11px] text-zinc-400">{f.location}</p>
           <p className="mt-2 text-[11px] leading-5 text-zinc-300">{KEY_KIND_ADVICE[f.kind]}</p>
