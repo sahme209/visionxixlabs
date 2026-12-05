@@ -29,10 +29,11 @@ export function OverviewPulse({ runs, review, checks, workspace }: {
   const succeeded = recorded.filter((run) => run.tone === "ok").length;
   const rate = recorded.length ? Math.round((succeeded / recorded.length) * 100) : null;
   const waiting = review ? review.agentActions + review.policyChanges + review.firewallWarnings : null;
+  // Each kind opens the exact section where it is decided, not just the Governance page.
   const reviewParts = review ? ([
-    ["agent", review.agentActions, review.agentActions === 1 ? "agent action" : "agent actions"],
-    ["policy", review.policyChanges, review.policyChanges === 1 ? "policy change" : "policy changes"],
-    ["firewall", review.firewallWarnings, review.firewallWarnings === 1 ? "firewall warning" : "firewall warnings"],
+    ["firewall", review.firewallWarnings, review.firewallWarnings === 1 ? "firewall warning" : "firewall warnings", "/control/agent-gateway#agent-firewall-heading"],
+    ["agent", review.agentActions, review.agentActions === 1 ? "agent action" : "agent actions", "/control/governance#pending-approvals-heading"],
+    ["policy", review.policyChanges, review.policyChanges === 1 ? "policy change" : "policy changes", "/control/governance#policy-as-code-heading"],
   ] as const).filter(([, count]) => count > 0) : [];
   const passing = checks ? Math.max(0, checks.blocking - checks.failingLatest) : 0;
   return (
@@ -46,9 +47,9 @@ export function OverviewPulse({ runs, review, checks, workspace }: {
           <p className="cockpit-pulse-foot">{succeeded} of {recorded.length} finished runs succeeded · last {runs.length}</p>
         </> : <p className="cockpit-pulse-foot">{runs ? "No deployment recorded yet" : "Run history could not be read"}</p>}
       </PulseCard>
-      <PulseCard href="/control/governance" label="Open approvals and governance" title="Waiting for review" tone={waiting === null ? "muted" : waiting > 0 ? "amber" : "green"}
+      <PulseCard href={reviewParts[0]?.[3] ?? "/control/governance"} label={reviewParts.length ? `Open ${reviewParts[0][2]}` : "Open approvals and governance"} title="Waiting for review" tone={waiting === null ? "muted" : waiting > 0 ? "amber" : "green"}
         value={waiting === null ? "Unavailable" : waiting}>
-        {reviewParts.length > 0 ? <ul className="cockpit-pulse-list">{reviewParts.map(([key, count, noun]) => <li key={key}><span aria-hidden="true" data-tone={key === "firewall" ? "red" : "amber"} />{count} {noun}</li>)}</ul>
+        {reviewParts.length > 0 ? <ul className="cockpit-pulse-list">{reviewParts.map(([key, count, noun, href]) => <li key={key}><span aria-hidden="true" data-tone={key === "firewall" ? "red" : "amber"} /><Link href={href} className="hover:underline underline-offset-4">{count} {noun}</Link></li>)}</ul>
           : <p className="cockpit-pulse-foot">{review ? "Nothing waiting on a reviewer" : "Review queue could not be read"}</p>}
       </PulseCard>
       <PulseCard href="/control/checks" label="Open deployment checks" title="Blocking checks" tone={!checks ? "muted" : checks.failingLatest > 0 ? "red" : checks.blocking > 0 ? "green" : "muted"}

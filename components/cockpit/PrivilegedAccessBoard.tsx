@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { PulseCard } from "@/components/cockpit/OverviewPulse";
+import { SetupAssist } from "@/components/cockpit/SetupAssist";
 import { privilegedAccessErrorText, ELEVATABLE_ROLES, BREAK_GLASS_MAX_MINUTES, MIN_MINUTES } from "@/lib/iam/privilegedAccess";
 
 interface Grant {
@@ -136,6 +137,10 @@ export function PrivilegedAccessBoard({ reviews }: { reviews?: ReactNode } = {})
           </div>
         ) : (
           <form className="cockpit-card mt-3" onSubmit={(e) => { e.preventDefault(); void act({ action: "request", role: form.role, minutes: form.minutes, reason: form.reason, ticket: form.ticket || undefined, breakGlass: form.breakGlass }, form.breakGlass ? "Break-glass access is active. Another owner or admin will review it." : "Request sent. Another owner or admin decides.").then((ok) => { if (ok) setForm({ ...form, reason: "", ticket: "" }); }); }}>
+            <SetupAssist task="privileged_access_request" className="mb-3" onApply={(v) => setForm((f) => ({ ...f, ...(typeof v.role === "string" ? { role: v.role } : {}), ...(typeof v.minutes === "string" ? { minutes: Number(v.minutes) } : {}), ...(typeof v.reason === "string" ? { reason: v.reason } : {}), ...(typeof v.ticket === "string" ? { ticket: v.ticket } : {}) }))} options={{
+              role: policy.allowedRoles.map((r) => ({ value: r, label: ROLE_LABEL[r] ?? r })),
+              minutes: Array.from({ length: Math.floor(policy.maxMinutes / 15) }, (_, i) => String((i + 1) * 15)).filter((m) => Number(m) >= MIN_MINUTES).map((m) => ({ value: m, label: `${m} minutes` })),
+            }} />
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="text-xs text-zinc-400">Role<select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className={input}>{policy.allowedRoles.map((r) => <option key={r} value={r}>{ROLE_LABEL[r] ?? r}</option>)}</select></label>
               <label className="text-xs text-zinc-400">Minutes ({MIN_MINUTES}–{cap})<input type="number" min={MIN_MINUTES} max={cap} step={15} value={form.minutes} onChange={(e) => setForm({ ...form, minutes: Number(e.target.value) })} className={input} /></label>

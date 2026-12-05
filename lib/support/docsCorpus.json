@@ -1434,28 +1434,28 @@
    "title": "Get incident and maintenance emails",
    "text": "Enter your address under Subscribe and embed → Incident emails on the status page . V19 sends a confirmation link first; nothing else arrives until you open it. After that you get an email when an incident opens, when it gets an update and when it is resolved, whether V19 opened it automatically or a person published it. Scheduled maintenance sends an email when it is announced, about an hour before it starts (skipped when it was announced inside that hour), when it starts and when it completes or is cancelled.",
    "source": "app/docs/status-notifications/page.tsx",
-   "sourceSha256": "4d7ca5f34262744c21fc29e2182e4f62cd13544e169290bf79d1c6b8041dd5e5"
+   "sourceSha256": "ab4e0bda79dd6ce32348c66f17a94eaba45095f58b9682c06e5aa995606f0350"
   },
   {
    "href": "/docs/status-notifications#components",
    "title": "Choose which components you hear about",
-   "text": "Every status email ends with a link to your email settings. There you tick the components you care about, such as Billing or AI provider routing, and choose Save . You then only get incidents and maintenance that name one of them. Notices that name no component, such as a broad outage, still go to every subscriber. Ticking none or all of them means every component. Opening the settings page changes nothing. Unsubscribe from everything stops all status emails at once, and every email also has a one-click unsubscribe link. Saving your choices never re-subscribes an address that left; that needs a fresh confirmation from the status page.",
+   "text": "Every status email ends with a link to your email settings. There you tick the components you care about, such as Billing or AI models, and choose Save . You then only get incidents and maintenance that name one of them. Notices that name no component, such as a broad outage, still go to every subscriber. Ticking none or all of them means every component. Opening the settings page changes nothing. Unsubscribe from everything stops all status emails at once, and every email also has a one-click unsubscribe link. Saving your choices never re-subscribes an address that left; that needs a fresh confirmation from the status page.",
    "source": "app/docs/status-notifications/page.tsx",
-   "sourceSha256": "4d7ca5f34262744c21fc29e2182e4f62cd13544e169290bf79d1c6b8041dd5e5"
+   "sourceSha256": "ab4e0bda79dd6ce32348c66f17a94eaba45095f58b9682c06e5aa995606f0350"
   },
   {
    "href": "/docs/status-notifications#webhooks",
    "title": "Send status events to your pager or chat",
    "text": "Workspaces can receive V19's status as webhooks on the endpoints they already have. On Control → Webhooks , subscribe an endpoint to the events under V19 status : status.incident_updated : an incident opened, got an update or was resolved. status.maintenance_updated : a maintenance window was scheduled, is an hour away, started, completed or was cancelled. The payload carries the same facts as the email and a link to the public incident or maintenance page. Endpoints subscribed to all events ( * ) receive them too. Delivery uses the usual signing, retries and automatic switch-off, so a slow endpoint never delays the status page. Point the endpoint at a Slack, Discord or Google Chat incoming webhook to get a short message in that channel instead of JSON.",
    "source": "app/docs/status-notifications/page.tsx",
-   "sourceSha256": "4d7ca5f34262744c21fc29e2182e4f62cd13544e169290bf79d1c6b8041dd5e5"
+   "sourceSha256": "ab4e0bda79dd6ce32348c66f17a94eaba45095f58b9682c06e5aa995606f0350"
   },
   {
    "href": "/docs/status-notifications#feeds",
    "title": "Follow with a feed, JSON, a spreadsheet or a badge",
    "text": "/status/feed.xml : an Atom feed of incidents and updates for a feed reader or a Slack or Teams feed app. /api/status : the same report as the page, as JSON, for your monitoring. /status/api/v2/summary.json and /status/api/v2/status.json : the status in the Statuspage v2 JSON format that many status aggregators, chat apps and vendor-monitoring tools already read. Any site may fetch them, and they refresh every 60 seconds. The format has no \"unknown\", so a check that could not run is reported as degraded_performance with \"Could not be checked\", never as operational. Also in the Statuspage v2 format: components.json , incidents/unresolved.json , incidents.json , and scheduled-maintenances.json with its upcoming and active lists. They are built from the same load as summary.json and the page, so they agree. Resolved incidents and completed maintenance appear only in the recent lists (up to 50, newest first), and cancelled maintenance is never listed. /status/history.csv : the 90 daily bars from the status page as a spreadsheet, newest first, overall and for each counted component. Hours that have happened, hours checked, hours checked and operational, and hours not checked are separate columns, so a day with no checks never reads as a good day. Today counts only the hours so far. /status/badge.svg : a small badge for a README or wiki, with a Markdown and HTML snippet on the status page. The status page reports what V19 measured. V19 offers no uptime or support SLA, and the 90-day",
    "source": "app/docs/status-notifications/page.tsx",
-   "sourceSha256": "4d7ca5f34262744c21fc29e2182e4f62cd13544e169290bf79d1c6b8041dd5e5"
+   "sourceSha256": "ab4e0bda79dd6ce32348c66f17a94eaba45095f58b9682c06e5aa995606f0350"
   },
   {
    "href": "/docs/surfaces#desktop",
