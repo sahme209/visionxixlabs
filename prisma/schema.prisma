@@ -3845,6 +3845,90 @@ model HostingRollout {
   @@index([organizationId, appId, createdAt])
 }
 
+/// A folder uploaded with `vxl host deploy`: the gzip'd tar V19 hands the server to build (no top folder).
+/// Deleted together with its deployment.
+model HostingUpload {
+  id              String   @id @default(cuid())
+  organizationId  String
+  appId           String
+  rolloutId       String?  @unique
+  bytes           Bytes
+  sizeBytes       Int
+  /// sha256 of the gzip'd tar (also the deployment's commitSha), hex.
+  sha256          String
+  createdByUserId String?
+  apiKeyId        String?
+  createdAt       DateTime @default(now())
+
+  @@index([organizationId, appId, createdAt])
+}
+
+/// One-click database on a hosting server: a Postgres or Redis container the agent runs next to the apps,
+/// reachable only on the server's private network, with backups kept on the server.
+model HostingDatabase {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  serverId           String
+  /// Apps in this environment get the connection URL; null = every environment on the server.
+  environmentId      String?
+  /// "postgres" | "redis"
+  kind               String
+  slug               String
+  name               String
+  /// Encrypted with encryptField (context hosting-db:<id>). Never shown in lists.
+  passwordCiphertext String
+  /// Apps whose releases on this server receive envVar=<connection URL> from their next deploy.
+  appIds             String[]  @default([])
+  envVar             String
+  backupsEnabled     Boolean   @default(true)
+  backupHourUtc      Int       @default(3)
+  backupKeep         Int       @default(7)
+  /// [{ file, sizeBytes, at }] newest first, as the agent last reported them.
+  backups            Json?
+  lastBackupAt       DateTime?
+  lastBackupError    String?
+  backupRequestedAt  DateTime?
+  /// { file, requestedAt, byUserId } while a restore waits; cleared when the agent reports it.
+  restoreRequest     Json?
+  lastRestoreAt      DateTime?
+  lastRestoreError   String?
+  /// pending | running | failed | removing | removed
+  status             String    @default("pending")
+  reason             String?
+  createdByUserId    String
+  removedAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([organizationId, slug])
+  @@index([serverId])
+}
+
+/// Web analytics for one slot and clock minute, from the HTTPS proxy's access log (no script, no cookies).
+model HostingAnalyticsSample {
+  id             String   @id @default(cuid())
+  organizationId String
+  serverId       String
+  slot           String
+  at             DateTime
+  pageViews      Int
+  /// Visitors first seen this day (UTC) in this minute; adding minutes of one day gives that day's unique visitors.
+  visitors       Int
+  /// [{ path, count }]
+  topPages       Json
+  /// [{ host, count }]
+  referrers      Json
+  /// { desktop, mobile, tablet }
+  devices        Json
+  /// { name: count }
+  browsers       Json
+  /// { name: count }
+  os             Json
+
+  @@index([organizationId, slot, at])
+  @@index([serverId, at])
+}
+
 /// Credential-free observation record for a real deployment dispatched
 /// through the tenant's GitHub Actions workflow. The exact run ID prevents
 /// one repository's concurrent workflow runs from being confused.
@@ -7350,6 +7434,22 @@ model DesktopCrashReport {
 
   @@index([fingerprint, createdAt], map: "DesktopCrashReport_fingerprint_idx")
   @@index([createdAt], map: "DesktopCrashReport_createdAt_idx")
+}
+
+/// Pipeline speed: a repository where V19 cancels GitHub Actions runs a newer run of the same workflow,
+/// branch and event already replaced, as soon as GitHub reports the newer run. Row present = on.
+/// Cancels act as the owner/admin who switched it on (re-checked each time) and are audited.
+model PipelineAutoCancel {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  /// owner/name as stored on Repository (lowercased).
+  repositoryFullName String
+  enabledByUserId    String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([organizationId, repositoryFullName])
+  @@index([repositoryFullName])
 }
 
 /// Scheduled evidence delivery: a regulator evidence pack built for each finished month, quarter or

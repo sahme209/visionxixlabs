@@ -16,7 +16,7 @@ The placement list in code is `desktop/src/lib/cockpitParity.ts`. The test `lib/
 | Cockpit page | Where it lives | In the desktop app | Stays in the cockpit |
 |---|---|---|---|
 | `/control` Overview | Both | Home | |
-| `/control/governance` Governance | Both | Deployments → Approvals (decide deploy approvals) | Approval policy proposals, approver groups, policy as code |
+| `/control/governance` Governance | Both | Deployments → Approvals (decide deploy approvals); Settings → Environments (branch deploy rules) | Approval policy proposals, approver groups, policy as code. Branch deploy rules are editable in both (new in the cockpit, 2026-12-05) |
 | `/control/runs` Runs | Both | Deployments → Runs | |
 | `/control/tickets` Tickets | Both | Tickets | |
 | `/control/changes` Changes | Both (new in desktop, 2026-12-05) | Tickets → Production changes: review unexplained changes, governed changes, watch health | Setting up cloud change watches (AWS, Azure, Google Cloud, Kubernetes) |
@@ -29,11 +29,11 @@ The placement list in code is `desktop/src/lib/cockpitParity.ts`. The test `lib/
 | `/control/checks` Checks | Both | Settings → Checks | |
 | `/control/runbooks` Runbooks | Both | Runbooks | |
 | `/control/tenants` Tenants | Both | Settings → Tenants | |
-| `/control/ai-agents` AI & Agents | Both | Settings → Agents and Models | |
+| `/control/ai-agents` AI & Agents | Both | Settings → Agents, Models and AI calls | The AI call log is in both: cockpit AI & Agents → AI call log (`/control/ai-agents/calls`) |
 | `/control/agent-gateway` Agent gateway | Both | Deployments → Approvals (decide agent requests) | Agent firewall findings and agent scorecards |
 | `/control/trust-tools` Trust tools | Cockpit, linked | | Audit seals, rule replay, change preview |
 | `/control/airflow` Batches | Both | Batches | |
-| `/control/integrations` Integrations | Both | Settings → Integrations | |
+| `/control/integrations` Integrations | Both | Settings → Integrations | Release-signal tools can be connected in both (new in the cockpit, 2026-12-05) |
 | `/control/plugins` Apps & Skills | Both | Apps & Skills | |
 | `/control/members` Members | Both | Settings → Permissions | |
 | `/control/access` Privileged access | Both | Settings → Privileged access | |
@@ -52,12 +52,18 @@ Every "Cockpit, linked" page and every "Stays in the cockpit" part is listed in 
 |---|---|---|
 | Agent with local files, repositories and the free on-device V19 AI | Desktop only. It needs the person's computer. | By design |
 | Cloning and local editing of repositories | Desktop only, for the same reason | By design |
-| Branch rules per environment (which branches may deploy where) | Admin setup, so it belongs in the cockpit too | Next round |
-| Connecting release-signal tools (monitoring, incidents, errors, flags) | Admin setup, so it belongs in the cockpit too | Next round |
-| AI call log (every AI provider call, per engine) | Useful to admins and engineers alike, so both | Next round: the desktop screen exists but is not reachable, and the cockpit only has the older `/dashboard` page |
+| Branch deploy rules per environment (which branches may deploy where, and what each deploy must show) | Admin setup, so it belongs in the cockpit too | Done: cockpit Governance → Branch deploy rules. Same server checks as desktop (`lib/releaseops/branchPolicyHttp.ts`) |
+| Connecting release-signal tools (monitoring, incidents, errors, flags, CI) | Admin setup, so it belongs in the cockpit too | Done: cockpit Integrations → Release signals. Same forms and server checks as desktop (`desktop/src/lib/signalProviderForms.ts`, `lib/integrations/signals/signalConnectionHttp.ts`) |
+| AI call log (every AI provider call, per engine) | Useful to admins and engineers alike, so both | Done: desktop Settings → AI → AI calls, cockpit AI & Agents → AI call log |
 | Live rollouts, cloud accounts, company sign-in | Already in both | Done |
 
-## What changed in this round
+## Round 2 (2026-12-05): admin setup the cockpit was missing
+
+- **Branch deploy rules** can be added and removed in cockpit Governance, next to the promotion lifecycles they define. Production rules must still require a merged pull request, passing tests and promotion from an earlier environment, in both apps. Removing a rule pauses while Governance is enrolled. Each change is audited with the app it came from.
+- **Release-signal tools** can be connected, have their key replaced, or be disconnected from cockpit Integrations, with the same 26 forms as the desktop app. Owners and admins only; the server re-checks that the person is still an admin right before saving. Secrets are never shown or pre-filled.
+- **AI call log** is reachable in both apps. The desktop screen existed but had no way in; it is now Settings → AI → AI calls.
+
+## Round 1 (2026-12-05)
 
 - Desktop Tickets has two sub-tabs: Tickets and Production changes. Production changes uses the same server rules as the cockpit (`lib/changes/changesHttp.ts`), so any member can see changes and only owners and admins can record a review. A review is written to the audit log and the change stays unexplained in the record and the count.
 - Desktop links to the cockpit now open the V19 server the app is connected to, not always the hosted site.

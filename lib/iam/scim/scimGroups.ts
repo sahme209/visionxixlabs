@@ -6,7 +6,7 @@
  * lower a role but not raise one.
  */
 import { newAuditId } from "@/lib/audit/secureAudit";
-import { SCIM_ERROR_SCHEMA, SCIM_LIST_SCHEMA, type ScimContext, type ScimResult } from "./scimService";
+import { SCIM_ERROR_SCHEMA, SCIM_LIST_SCHEMA, patchOperations, type ScimContext, type ScimResult } from "./scimService";
 
 export const SCIM_GROUP_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:Group";
 export const MAPPABLE_ROLES = ["admin", "operator", "security_reviewer", "finance_viewer", "read_only"] as const;
@@ -127,9 +127,10 @@ export const excludesMembers = (excludedAttributes: string | null) => !!excluded
 export async function listGroups(db: ScimGroupDb, ctx: ScimContext, q: { filter: string | null; startIndex: string | null; count: string | null; excludedAttributes?: string | null }): Promise<ScimResult> {
   let where: Record<string, unknown> = { organizationId: ctx.organizationId };
   if (q.filter) {
-    const m = /^\s*(displayName|externalId)\s+eq\s+"((?:[^"\\]|\\.)*)"\s*$/i.exec(q.filter);
-    if (!m) return err(400, 'Only displayName eq "..." and externalId eq "..." filters are supported.', "invalidFilter");
-    where = { ...where, [m[1].toLowerCase() === "displayname" ? "displayName" : "externalId"]: m[2].replace(/\\(.)/g, "$1") };
+    const m = /^\s*(?:urn:ietf:params:scim:schemas:core:2\.0:Group:)?(displayName|externalId|id)\s+eq\s+"((?:[^"\\]|\\.)*)"\s*$/i.exec(q.filter);
+    if (!m) return err(400, 'Only displayName, externalId or id eq "..." filters are supported.', "invalidFilter");
+    const key = m[1].toLowerCase();
+    where = { ...where, [key === "displayname" ? "displayName" : key === "id" ? "id" : "externalId"]: m[2].replace(/\\(.)/g, "$1") };
   }
   const start = Math.max(1, Number.parseInt(q.startIndex ?? "1", 10) || 1);
   const count = Math.min(100, Math.max(0, Number.parseInt(q.count ?? "100", 10) || 0));
@@ -170,18 +171,28 @@ export async function replaceGroup(db: ScimGroupDb, ctx: ScimContext, id: string
 export async function patchGroup(db: ScimGroupDb, ctx: ScimContext, id: string, body: unknown, opts: { privilegeIncreaseAllowed: boolean }): Promise<ScimResult> {
   const row = await load(db, ctx, id);
   if (!row) return err(404, "Group not found.");
-  const ops = body && typeof body === "object" ? (body as { Operations?: unknown }).Operations : undefined;
-  if (!Array.isArray(ops) || ops.length === 0 || ops.length > 100) return err(400, "Operations must be a non-empty list.", "invalidSyntax");
+  const ops = patchOperations(body);
+  if (!ops || ops.length === 0 || ops.length > 100) return err(400, "Operations must be a non-empty list.", "invalidSyntax");
   let members = [...row.memberIds];
   let displayName = row.displayName;
+  // A path-less op carries a value object; split it into one step per attribute (Okta's rename sends { id, displayName }).
+  const steps: Array<Record<string, unknown>> = [];
   for (const raw of ops) {
     const op = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+    if (typeof op.path === "string" && op.path.trim()) { steps.push(op); continue; }
+    if (!op.value || typeof op.value !== "object" || Array.isArray(op.value)) { steps.push(op); continue; }
+    for (const [key, value] of Object.entries(op.value as Record<string, unknown>)) {
+      if (key.toLowerCase() === "id" || key.toLowerCase() === "schemas") continue; // the id can't change; Okta echoes it
+      steps.push({ op: op.op, path: key, value });
+    }
+  }
+  for (const op of steps) {
     const kind = typeof op.op === "string" ? op.op.toLowerCase() : "";
-    const path = typeof op.path === "string" ? op.path.trim() : "";
+    const path = typeof op.path === "string" ? op.path.trim().replace(/^urn:ietf:params:scim:schemas:core:2\.0:Group:/i, "") : "";
     const filtered = /^members\[value eq "([A-Za-z0-9_-]{1,64})"\]$/i.exec(path);
     if (kind === "remove" && filtered) { members = members.filter((m) => m !== filtered[1]); continue; }
-    if (path.toLowerCase() === "members" || (!path && op.value && typeof op.value === "object" && "members" in (op.value as object))) {
-      const value = path ? op.value : (op.value as { members?: unknown }).members;
+    if (path.toLowerCase() === "members") {
+      const value = op.value;
       const ids = parseMembers(value);
       if (ids === "invalid") return err(400, "members must be a list of { value: <user id> }.", "invalidValue");
       if (kind === "add") members = [...members, ...ids];
@@ -190,13 +201,13 @@ export async function patchGroup(db: ScimGroupDb, ctx: ScimContext, id: string, 
       else return err(400, `Unsupported PATCH operation "${String(op.op)}".`, "invalidSyntax");
       continue;
     }
-    if ((kind === "replace" || kind === "add") && (path.toLowerCase() === "displayname" || (!path && op.value && typeof op.value === "object" && "displayName" in (op.value as object)))) {
-      const v = path ? op.value : (op.value as { displayName?: unknown }).displayName;
+    if ((kind === "replace" || kind === "add") && path.toLowerCase() === "displayname") {
+      const v = op.value;
       if (typeof v !== "string" || !v.trim() || v.trim().length > 256) return err(400, "displayName must be text.", "invalidValue");
       displayName = v.trim();
       continue;
     }
-    if (path.toLowerCase() === "externalid") continue;
+    if (path.toLowerCase() === "externalid" || path.toLowerCase().startsWith("urn:ietf:params:scim:schemas:extension:")) continue;
     return err(400, `Unsupported PATCH path "${path || "(none)"}".`, "invalidPath");
   }
   if (displayName !== row.displayName && await db.scimGroup.findFirst({ where: { organizationId: ctx.organizationId, displayName, NOT: { id: row.id } } })) return err(409, "Another group already has this displayName.", "uniqueness");

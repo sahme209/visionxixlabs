@@ -61,6 +61,15 @@ export function PipelineSpeedPanel({ onConnectGithub }: { onConnectGithub?: () =
     if (res.ok) load(repository);
   };
 
+  const toggleAuto = async (repository: string, enabled: boolean) => {
+    setBusy(true);
+    setNotice(null);
+    const res = await Promise.resolve().then(() => desktopClient.setPipelineAutoCancel(repository, enabled)).catch(() => ({ ok: false as const, error: "github_unavailable" }));
+    setBusy(false);
+    if (res.ok) setState(cur => cur.kind === "ready" ? { kind: "ready", data: { ...cur.data, autoCancel: res.data.enabled } } : cur);
+    else setNotice(ERRORS[res.error] ?? "The setting could not be changed.");
+  };
+
   const data = state.kind === "ready" ? state.data : null;
   const report = data?.report ?? null;
   const s = report?.summary;
@@ -101,6 +110,10 @@ export function PipelineSpeedPanel({ onConnectGithub }: { onConnectGithub?: () =
                 ? <button type="button" className="btn-secondary" disabled={busy} onClick={() => cancel(data.repository!, s.cancelCandidates.length)}>{busy ? "Cancelling…" : `Cancel ${s.cancelCandidates.length} replaced run${s.cancelCandidates.length === 1 ? "" : "s"}`}</button>
                 : <span className="sub">Nothing to cancel right now</span>}
             </div>
+            <label className="run-map-auto">
+              <input type="checkbox" checked={Boolean(data?.autoCancel)} disabled={busy || !data?.repository} onChange={e => data?.repository && void toggleAuto(data.repository, e.target.checked)} />
+              <span>Cancel replaced runs automatically<span className="sub"> · as soon as GitHub reports the newer run; acts as you, owners and admins only</span></span>
+            </label>
             {notice && <p role="status" className="sub">{notice}</p>}
           </div>
           {s.workflows.length > 0 && (

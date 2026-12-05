@@ -16,6 +16,7 @@ import { fireGitDeployTriggersForDelivery } from "@/lib/releaseops/gitDeployTrig
 import { handlePreviewDeliveryNow } from "@/lib/releaseops/previewEnvironmentsServer";
 import { handleHostingPreviewDelivery } from "@/lib/hosting/hostingApps";
 import { handleHostingPushDelivery } from "@/lib/hosting/hostingOpsStore";
+import { handleAutoCancelDelivery } from "@/lib/pipelineRuns/pipelineSpeedReader";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -64,6 +65,8 @@ export async function POST(req: NextRequest): Promise<Response> {
         try { await fireGitDeployTriggersForDelivery(eventKind, payload); } catch { /* recorded per trigger */ }
         // V19 Hosting Git auto-deploy: a push to an environment's auto-deploy branch deploys it through every gate.
         if (eventKind === "push") { try { await handleHostingPushDelivery(eventKind, payload); } catch { /* recorded per environment */ } }
+        // Pipeline speed: cancel runs a newer run replaced, for repositories that switched it on.
+        if (eventKind === "workflow_run") { try { await handleAutoCancelDelivery(eventKind, payload); } catch { /* audited per run */ } }
       });
     } catch (err) {
       console.error("[GitHub Webhook] Git triggers could not be scheduled:", err instanceof Error ? err.name : "unknown");

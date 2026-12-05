@@ -1,0 +1,275 @@
+/* ──────────────────────────────────────────────────────────────────────────
+   V19 public craft layer (marketing pages only).
+
+   One type scale, one eyebrow, one section rhythm and one surface recipe for
+   every page that carries the public navigation. Pages keep their own markup;
+   this file settles the many one-off heading sizes, grey tones and card
+   styles into a single system. Loaded last so it wins over page utilities.
+
+   Scope: `body:has(.site-navigation) main`. Docs articles and legal reading
+   pages are left alone (they have their own reading rhythm).
+   ────────────────────────────────────────────────────────────────────────── */
+
+body:has(.site-navigation) {
+  /* Warm neutrals that sit with the #0a0908 canvas and the painted artwork. */
+  --craft-ink: #f6f3ec;
+  --craft-body: #c4c0b7;
+  --craft-muted: #a19d94;
+  --craft-faint: #7d7a73;
+  --craft-line: rgb(255 244 224 / .09);
+  --craft-line-strong: rgb(255 244 224 / .16);
+  --craft-surface: #151412;
+  --craft-surface-2: #1b1917;
+  /* Two tones lifted from the painting: lit cloud and far ridge. */
+  --craft-sun: #ecd2a4;
+  --craft-ridge: #9fb6c9;
+  --craft-radius: 16px;
+  --craft-radius-inner: 10px;
+  --craft-ease: cubic-bezier(.22, 1, .36, 1);
+  --craft-h1: clamp(2.5rem, 4.6vw, 3.875rem);
+  --craft-h2: clamp(2rem, 3.5vw, 3rem);
+  --craft-h2-minor: clamp(1.625rem, 2.5vw, 2.125rem);
+  --craft-lead: clamp(1rem, 1.15vw, 1.125rem);
+  --craft-section: clamp(72px, 9vw, 128px);
+}
+
+/* ── Warm the greys ─────────────────────────────────────────────────────────
+   Tailwind zinc is blue-grey; on a warm black it reads cold and washed out.
+   Small copy also moves up a step in contrast. */
+body:has(.site-navigation) :is(main, .site-footer, .site-footer-cta) :is(.text-zinc-50, .text-zinc-100, .text-white) { color: var(--craft-ink); }
+body:has(.site-navigation) :is(main, .site-footer, .site-footer-cta) :is(.text-zinc-200, .text-zinc-300) { color: var(--craft-body); }
+body:has(.site-navigation) :is(main, .site-footer, .site-footer-cta) .text-zinc-400 { color: var(--craft-muted); }
+body:has(.site-navigation) :is(main, .site-footer, .site-footer-cta) :is(.text-zinc-500, .text-zinc-600) { color: var(--craft-faint); }
+/* Light buttons keep dark labels. */
+body:has(.site-navigation) :is(main, .site-footer, .site-footer-cta) :is(.bg-white, .bg-zinc-100, .bg-zinc-50):is(.text-black, .text-zinc-950, .text-zinc-900) { color: #14120f; }
+
+/* ── Headings: two section tiers ────────────────────────────────────────────
+   Major: opens a band of the page. Minor: a block inside a band. Card, list,
+   table, disclosure and docs headings are not section headings. */
+body:has(.site-navigation) main :is(h1, h2, h3) { color: var(--craft-ink); }
+body:has(.site-navigation) main :is(.public-section-intro > h2, .v19-h2, h2:is(.text-3xl, .text-4xl, .sm\:text-4xl, .sm\:text-5xl, .md\:text-3xl, .md\:text-5xl)):not(:where(article, li, details, aside, table, form, [role="tabpanel"], .public-doc-layout, .public-reading-content) *) {
+  font-size: var(--craft-h2);
+  line-height: 1.06;
+  letter-spacing: -.042em;
+  font-weight: 500;
+  text-wrap: balance;
+}
+body:has(.site-navigation) main :is(.public-section-intro > h2, .v19-h2) > span { color: var(--craft-faint); }
+body:has(.site-navigation) main section h2:is(.text-lg, .text-xl, .text-2xl):not(.md\:text-3xl, .sm\:text-3xl, .sm\:text-4xl):not(:where(article, li, details, aside, table, form, [role="tabpanel"], .public-doc-layout, .public-reading-content, .public-feature-copy, .v19-estimator, .rounded-xl, .rounded-2xl, .rounded-lg) *),
+body:has(.site-navigation) main section h2:is(.sm\:text-3xl):not(.sm\:text-4xl):not(:where(article, li, details, aside, table, form, .public-doc-layout, .public-reading-content) *) {
+  font-size: var(--craft-h2-minor);
+  line-height: 1.12;
+  letter-spacing: -.035em;
+  font-weight: 500;
+  text-wrap: balance;
+}
+/* The sentence under a section heading is a lead, not a caption. */
+body:has(.site-navigation) main section :is(h2:is(.text-lg, .text-xl, .text-2xl, .text-3xl), .public-section-intro) + p:not(:where(article, li, details, aside, table, form, .public-doc-layout, .public-reading-content, .rounded-xl, .rounded-2xl, .rounded-lg) *),
+body:has(.site-navigation) main .v19-lead {
+  margin-top: 16px;
+  max-width: 62ch;
+  font-size: var(--craft-lead);
+  line-height: 1.6;
+  color: var(--craft-body);
+}
+body:has(.site-navigation) main .v19-gallery-head .v19-lead { margin-inline: auto; }
+body:has(.site-navigation) main .public-feature-section > .public-section-intro + p { margin-top: -14px; }
+
+/* Page titles share one scale with the home hero. */
+body:has(.site-navigation) .public-page-hero h1 { font-size: var(--craft-h1); line-height: 1.02; letter-spacing: -.045em; }
+body:has(.site-navigation) .public-page-hero h1 span { color: var(--craft-faint); }
+body:has(.site-navigation) .public-page-hero > div:last-child > p:first-child { color: var(--craft-body); font-size: var(--craft-lead); line-height: 1.6; }
+
+/* ── One eyebrow ────────────────────────────────────────────────────────────
+   Sentence case with a small dab in the painting's two tones in front. Replaces the mix of
+   tracked capitals, mono "//" comments and plain grey labels. */
+body:has(.site-navigation) main :is(.public-section-intro > p:first-child, .v19-eyebrow, .public-page-hero > div:first-child > p:first-child),
+body:has(.site-navigation) main section :is(p, span).uppercase:is([class*="tracking-[0.1"], [class*="tracking-[0.2"], .tracking-widest, .tracking-wider):not(:where(article, li, details, aside, table, form, button, a, [role="tabpanel"], .rounded-xl, .rounded-2xl, .rounded-lg) *) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-inter), Inter, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -.005em;
+  text-transform: none;
+  color: var(--craft-muted);
+}
+body:has(.site-navigation) main :is(.public-section-intro > p:first-child, .v19-eyebrow, .public-page-hero > div:first-child > p:first-child)::before,
+body:has(.site-navigation) main section :is(p, span).uppercase:is([class*="tracking-[0.1"], [class*="tracking-[0.2"], .tracking-widest, .tracking-wider):not(:where(article, li, details, aside, table, form, button, a, [role="tabpanel"], .rounded-xl, .rounded-2xl, .rounded-lg) *)::before {
+  content: "";
+  flex: none;
+  width: 22px;
+  height: 8px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--craft-sun), var(--craft-ridge));
+  opacity: .9;
+}
+body:has(.site-navigation) main :is(.text-center, .v19-gallery-head) > :is(.v19-eyebrow, p.uppercase) { justify-content: center; }
+/* Labels inside cards drop the capitals too, without the dab. */
+body:has(.site-navigation) main :is(article, li, aside, .rounded-xl, .rounded-2xl, .rounded-lg) :is(p, span, dt).uppercase:is([class*="tracking-[0.1"], [class*="tracking-[0.2"], .tracking-widest, .tracking-wider):not(:where(button, a, table, .v19-demo, .v19-app) *) {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--craft-muted);
+}
+
+/* ── Section rhythm ─────────────────────────────────────────────────────────
+   A hairline that fades at both ends separates top-level bands. */
+body:has(.site-navigation) main > section + section:not(.site-footer-cta, .v19-hero-stage, [class*="border-t"], [class*="border-y"]) { position: relative; }
+body:has(.site-navigation) main > section + section:not(.site-footer-cta, .v19-hero-stage, [class*="border-t"], [class*="border-y"])::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--public-gutter) auto;
+  height: 1px;
+  max-width: calc(var(--public-rail) - 2 * var(--public-gutter));
+  margin-inline: auto;
+  background: linear-gradient(90deg, transparent, var(--craft-line-strong) 18%, var(--craft-line-strong) 82%, transparent);
+  pointer-events: none;
+}
+
+/* ── Surfaces ───────────────────────────────────────────────────────────────
+   Panels and cards: a soft top-lit gradient, a warm hairline and a lit top
+   edge, in place of flat #171615 boxes. Radius steps down with nesting. */
+body:has(.site-navigation) main :is(.public-feature-panel, .public-integrations-map, .public-limits-panel, .public-doc-paths > section, article.rounded-xl, article.rounded-2xl, a.group.rounded-2xl, .v19-estimator, .v19-ctl-panel, .v19-api) {
+  border: 1px solid var(--craft-line);
+  background: linear-gradient(180deg, var(--craft-surface-2), var(--craft-surface) 60%);
+  box-shadow: inset 0 1px 0 rgb(255 244 224 / .07), 0 24px 60px -32px rgb(0 0 0 / .8);
+}
+body:has(.site-navigation) main :is(.public-feature-panel, .public-integrations-map, .public-limits-panel) { border-radius: var(--craft-radius); }
+body:has(.site-navigation) main .public-feature-art { border-radius: var(--craft-radius-inner); background: radial-gradient(120% 90% at 15% 0%, rgb(236 210 164 / .07), transparent 60%), #0d0c0b; }
+body:has(.site-navigation) main .public-feature-copy > p:not(.public-feature-eyebrow) { color: var(--craft-body); font-size: 16px; line-height: 1.65; max-width: 38ch; }
+body:has(.site-navigation) main .public-feature-eyebrow { font-family: var(--font-inter), Inter, sans-serif; font-size: 13px; letter-spacing: 0; color: var(--craft-muted); font-variant-numeric: tabular-nums; }
+body:has(.site-navigation) main .public-feature-label { color: var(--craft-faint); }
+
+/* Card copy: nothing below 14px, no dim grey on black. */
+body:has(.site-navigation) main :is(article.rounded-xl, article.rounded-2xl) :is(h2, h3) { letter-spacing: -.02em; font-weight: 500; }
+body:has(.site-navigation) main :is(article.rounded-xl, article.rounded-2xl) p:is(.text-base, .text-sm) { color: var(--craft-body); font-size: 15px; line-height: 1.6; }
+body:has(.site-navigation) main :is(article.rounded-xl, article.rounded-2xl) > span:first-child svg { color: var(--craft-sun); }
+
+@media (prefers-reduced-motion: no-preference) {
+  body:has(.site-navigation) main :is(article.rounded-xl, article.rounded-2xl, a.group.rounded-2xl, .public-doc-paths > section) { transition: border-color .3s var(--craft-ease), transform .3s var(--craft-ease), box-shadow .3s var(--craft-ease); }
+  body:has(.site-navigation) main :is(a.group.rounded-2xl, a > article.rounded-xl):hover { transform: translateY(-2px); }
+}
+body:has(.site-navigation) main :is(article.rounded-xl, article.rounded-2xl, a.group.rounded-2xl, .public-doc-paths > section):hover { border-color: var(--craft-line-strong); background: linear-gradient(180deg, #1f1d1a, var(--craft-surface) 70%); }
+
+/* ── Links and buttons ──────────────────────────────────────────────────────
+   Primary: one shape site-wide. Text links: the underline grows in on hover. */
+body:has(.site-navigation) :is(.orbit-primary, .public-feature-action) {
+  border-radius: 10px;
+  background: var(--craft-ink);
+  border-color: var(--craft-ink);
+  color: #14120f;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  box-shadow: inset 0 -2px 0 rgb(20 18 15 / .12), 0 1px 0 rgb(255 255 255 / .4) inset, 0 10px 30px -12px rgb(236 210 164 / .35);
+}
+body:has(.site-navigation) .orbit-secondary { font-size: 14px; font-weight: 500; color: var(--craft-ink); }
+@media (prefers-reduced-motion: no-preference) {
+  body:has(.site-navigation) :is(.orbit-primary, .public-feature-action) { transition: transform .25s var(--craft-ease), box-shadow .25s var(--craft-ease), background-color .2s; }
+  body:has(.site-navigation) :is(.orbit-primary, .public-feature-action):hover { transform: translateY(-1px); background: #fff; box-shadow: inset 0 -2px 0 rgb(20 18 15 / .12), 0 16px 36px -12px rgb(236 210 164 / .5); }
+  body:has(.site-navigation) :is(.orbit-primary, .public-feature-action):active { transform: translateY(0) scale(.985); }
+  body:has(.site-navigation) :is(.orbit-primary, .orbit-secondary, .public-feature-action) svg { transition: transform .25s var(--craft-ease); }
+  body:has(.site-navigation) :is(.orbit-primary, .orbit-secondary, .public-feature-action):hover svg { transform: translateX(3px); }
+}
+body:has(.site-navigation) :is(a, button, input, textarea, select, summary):focus-visible { outline: 2px solid var(--craft-sun); outline-offset: 3px; }
+body:has(.site-navigation) main a.underline { text-decoration-color: rgb(255 244 224 / .3); text-decoration-thickness: 1px; transition: text-decoration-color .2s; }
+body:has(.site-navigation) main a.underline:hover { text-decoration-color: var(--craft-sun); color: var(--craft-ink); }
+
+/* ── Tables ─────────────────────────────────────────────────────────────── */
+body:has(.site-navigation) main section table:not(:where(.public-doc-layout, .v19-demo, .v19-app) *) { font-size: 14.5px; font-variant-numeric: tabular-nums; }
+body:has(.site-navigation) main section table:not(:where(.public-doc-layout, .v19-demo, .v19-app) *) th { font-size: 12.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--craft-muted); }
+body:has(.site-navigation) main section table:not(:where(.public-doc-layout, .v19-demo, .v19-app) *) :is(th, td) { padding-block: 14px; border-color: var(--craft-line); }
+body:has(.site-navigation) main section table:not(:where(.public-doc-layout, .v19-demo, .v19-app) *) tbody tr { transition: background-color .2s; }
+body:has(.site-navigation) main section table:not(:where(.public-doc-layout, .v19-demo, .v19-app) *) tbody tr:hover { background: rgb(255 244 224 / .03); }
+
+/* ── Closing band ───────────────────────────────────────────────────────────
+   Every page ends on the painting: the artwork frames a dark panel, so the
+   words never sit on the image itself. */
+body:has(.site-navigation) .site-footer-cta { padding-top: var(--craft-section); }
+body:has(.site-navigation) :is(.site-footer-cta-panel, .craft-closing) {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid var(--craft-line-strong);
+  border-radius: 20px;
+  padding: clamp(28px, 5vw, 72px);
+  background: #12110f;
+  box-shadow: 0 40px 100px -50px rgb(0 0 0 / .9);
+}
+body:has(.site-navigation) :is(.site-footer-cta-panel, .craft-closing)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: url('/images/marketing/axiom-painted-basin-v1.webp') center 30% / cover;
+}
+body:has(.site-navigation) :is(.site-footer-cta-panel, .craft-closing)::after {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  z-index: -1;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgb(14 13 11 / .93), rgb(10 9 8 / .97));
+  box-shadow: 0 0 0 1px rgb(255 244 224 / .1), 0 20px 60px rgb(0 0 0 / .5);
+  backdrop-filter: blur(18px) saturate(1.2);
+}
+@media (min-width: 900px) {
+  body:has(.site-navigation) :is(.site-footer-cta-panel, .craft-closing)::after { inset: 14px 38% 14px 14px; }
+  body:has(.site-navigation) .site-footer-cta-panel { align-items: flex-start; flex-direction: column; min-height: 320px; justify-content: center; }
+  body:has(.site-navigation) .site-footer-cta-panel > div { max-width: 54%; }
+  body:has(.site-navigation) .craft-closing { text-align: left; min-height: 340px; display: flex; flex-direction: column; justify-content: center; }
+  body:has(.site-navigation) .craft-closing > * { max-width: 54%; margin-inline: 0; }
+  body:has(.site-navigation) .craft-closing > div { justify-content: flex-start; }
+}
+body:has(.site-navigation) :is(.site-footer-cta-panel, .craft-closing) h2 { font-size: var(--craft-h2); line-height: 1.04; letter-spacing: -.042em; font-weight: 500; color: var(--craft-ink); }
+body:has(.site-navigation) :is(.site-footer-cta-panel, .craft-closing) p { font-size: var(--craft-lead); line-height: 1.6; color: var(--craft-body); }
+
+/* ── Interior page heroes ───────────────────────────────────────────────────
+   A low band of the same painting sits behind the top of interior pages, faded
+   into the canvas, so they open in the same world as the home page. */
+body:has(.site-navigation) .public-page-hero { position: relative; isolation: isolate; }
+body:has(.site-navigation) .public-page-hero::before {
+  content: "";
+  position: absolute;
+  top: -140px;
+  left: 50%;
+  width: 100vw;
+  height: 460px;
+  translate: -50% 0;
+  z-index: -1;
+  pointer-events: none;
+  background: url('/images/marketing/axiom-painted-basin-v1.webp') center 12% / cover;
+  opacity: .24;
+  -webkit-mask-image: radial-gradient(70% 100% at 76% 0%, #000 0%, transparent 70%);
+  mask-image: radial-gradient(70% 100% at 76% 0%, #000 0%, transparent 70%);
+}
+body:has(.site-navigation) .public-page-hero { border-bottom-color: var(--craft-line); }
+
+/* ── Disclosures (FAQ rows) ─────────────────────────────────────────────── */
+body:has(.site-navigation) main details > summary { transition: color .2s; }
+body:has(.site-navigation) main details > summary:hover { color: var(--craft-ink); }
+body:has(.site-navigation) main details[open] > summary { color: var(--craft-ink); }
+
+/* ── Footer ─────────────────────────────────────────────────────────────── */
+body:has(.site-navigation) .site-footer { background: #0a0908; border-top: 1px solid var(--craft-line); }
+body:has(.site-navigation) .site-footer nav h2 { color: var(--craft-ink); font-size: 13px; letter-spacing: -.005em; }
+
+@media (max-width: 700px) {
+  body:has(.site-navigation) .public-page-hero::before { height: 320px; opacity: .18; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body:has(.site-navigation) main :is(article, a, table tr, details > summary) { transition: none; }
+}
+
+/* ── Forms ──────────────────────────────────────────────────────────────────
+   Selected chips keep their dark label; field labels read as labels, not code. */
+body:has(.site-navigation) main :is(.public-contact-topics, .public-detail-page) button[aria-pressed="true"] { background: var(--craft-ink); border-color: var(--craft-ink); color: #14120f; }
+body:has(.site-navigation) main form :is(label, span, p, legend).uppercase:is(.font-mono, [class*="tracking-"]) { font-family: var(--font-inter), Inter, sans-serif; text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 500; color: var(--craft-muted); }
+body:has(.site-navigation) main form :is(input, textarea, select) { transition: border-color .2s, box-shadow .2s, background-color .2s; }
+body:has(.site-navigation) main form :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select):focus { outline: none; border-color: rgb(236 210 164 / .55); box-shadow: 0 0 0 4px rgb(236 210 164 / .12); }
+body:has(.site-navigation) .public-contact-primary { border-radius: 10px; background: var(--craft-ink); color: #14120f; font-size: 14px; font-weight: 600; }
+body:has(.site-navigation) .public-contact-form { border-color: var(--craft-line); border-radius: var(--craft-radius); background: linear-gradient(180deg, var(--craft-surface-2), var(--craft-surface) 60%); box-shadow: inset 0 1px 0 rgb(255 244 224 / .07), 0 24px 60px -32px rgb(0 0 0 / .8); }

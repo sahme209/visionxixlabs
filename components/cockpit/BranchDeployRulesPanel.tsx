@@ -1,0 +1,142 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+
+type Rule = {
+  id: string; repositoryId: string; environmentId: string; branchPattern: string; enabled: boolean; priority: number;
+  requireReleaseTag: boolean; requireCodeowners: boolean; requirePrLink: boolean; requireChangeTicket: boolean;
+  requireTestsPassing: boolean; requireSignedCommits?: boolean; requirePromotionFromEnvironmentId: string | null; requiredCheckNames?: string[];
+};
+type Board = { canManage: boolean; policies: Rule[]; repositories: { id: string; displayName: string }[]; environments: { id: string; name: string; tier: string }[] };
+type Draft = { repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireTestsPassing: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireSignedCommits: boolean; requirePromotionFromEnvironmentId: string; requiredCheckNames: string };
+
+const ERRORS: Record<string, string> = {
+  workspace_admin_required: "Only owners and admins can change branch deploy rules.",
+  invalid_payload: "Choose a repository, an environment and a branch pattern.",
+  environment_not_found: "That environment no longer exists. Refresh and try again.",
+  repository_not_found: "That repository no longer exists. Refresh and try again.",
+  production_policy_controls_required: "A production rule must require a merged pull request, passing tests and promotion from an earlier environment.",
+  promotion_environment_same_as_target: "Promote from a different environment than the target.",
+  promotion_environment_not_found: "The environment to promote from no longer exists.",
+  branch_pattern_required: "Enter a branch pattern, such as main or release/*.",
+  governance_configuration_mutation_unavailable: "Configuration changes are paused while Governance is enrolled.",
+  not_found: "That rule was already removed.",
+  cross_origin_refused: "Open the cockpit from its own address and try again.",
+};
+const errorText = (code?: string) => ERRORS[code ?? ""] ?? "The change could not be saved. Try again.";
+
+const CONTROLS: [keyof Rule & keyof Draft, string][] = [
+  ["requirePrLink", "Merged pull request"],
+  ["requireTestsPassing", "Tests passing"],
+  ["requireReleaseTag", "Release tag"],
+  ["requireCodeowners", "Code owner review"],
+  ["requireChangeTicket", "Change ticket"],
+  ["requireSignedCommits", "Signed commits"],
+];
+const emptyDraft = (): Draft => ({ repositoryId: "", environmentId: "", branchPattern: "", requirePrLink: true, requireTestsPassing: true, requireReleaseTag: false, requireCodeowners: false, requireChangeTicket: false, requireSignedCommits: false, requirePromotionFromEnvironmentId: "", requiredCheckNames: "" });
+
+/** Which branches may deploy to which environment, and what each deploy must show first. Same rules as the desktop app. */
+export function BranchDeployRulesPanel() {
+  const router = useRouter();
+  const [board, setBoard] = useState<Board | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [message, setMessage] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const res = await fetch("/api/control/branch-policies", { cache: "no-store" }).catch(() => null);
+    const body = res ? await res.json().catch(() => null) as { ok?: boolean; data?: Board } | null : null;
+    if (res?.ok && body?.ok && body.data) { setBoard(body.data); setLoadFailed(false); } else setLoadFailed(true);
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const repoName = (id: string) => board?.repositories.find((r) => r.id === id)?.displayName ?? "Unknown repository";
+  const env = (id: string | null) => board?.environments.find((e) => e.id === id);
+  const targetIsProd = env(draft?.environmentId ?? null)?.tier === "prod";
+
+  async function save() {
+    if (!draft) return;
+    setBusy(true);
+    const res = await fetch("/api/control/branch-policies", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+      ...draft,
+      requirePromotionFromEnvironmentId: draft.requirePromotionFromEnvironmentId || undefined,
+      requiredCheckNames: draft.requiredCheckNames.split(",").map((s) => s.trim()).filter(Boolean),
+    }) }).catch(() => null);
+    const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
+    setBusy(false);
+    if (res?.ok && body?.ok) { setDraft(null); setMessage(undefined); await load(); router.refresh(); return; }
+    setMessage(errorText(body?.error));
+  }
+  async function remove(rule: Rule) {
+    setBusy(true);
+    const res = await fetch(`/api/control/branch-policies?id=${encodeURIComponent(rule.id)}`, { method: "DELETE" }).catch(() => null);
+    const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
+    setBusy(false);
+    if (res?.ok && body?.ok) { setMessage(undefined); await load(); router.refresh(); return; }
+    setMessage(errorText(body?.error));
+  }
+
+  if (loadFailed) return <p className="mt-3 text-sm text-amber-300">Branch deploy rules could not be read. <button type="button" onClick={() => void load()} className="underline">Try again</button></p>;
+  if (!board) return <p className="mt-3 text-sm text-zinc-500" aria-live="polite">Loading branch deploy rules…</p>;
+
+  return (
+    <div className="mt-4 space-y-3">
+      {board.policies.length === 0 && <p className="text-sm text-zinc-400">No branch deploy rules yet. Without one, production deployments are refused.</p>}
+      {board.policies.map((rule) => {
+        const target = env(rule.environmentId);
+        const from = env(rule.requirePromotionFromEnvironmentId);
+        const needs = CONTROLS.filter(([k]) => rule[k] === true).map(([, label]) => label);
+        if (from) needs.push(`Promoted from ${from.name}`);
+        if (rule.requiredCheckNames?.length) needs.push(`Checks: ${rule.requiredCheckNames.join(", ")}`);
+        return (
+          <div key={rule.id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-white/8 p-3">
+            <div className="min-w-0">
+              <p className="text-sm"><span className="font-mono text-zinc-300">{repoName(rule.repositoryId)}</span> · <span className="font-mono">{rule.branchPattern}</span> → {target?.name ?? "Unknown environment"}
+                {target?.tier === "prod" && <span className="ml-2 rounded-full bg-red-500/10 px-2 py-0.5 text-[11px] text-red-300">production</span>}
+                {!rule.enabled && <span className="ml-2 rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-zinc-400">off</span>}</p>
+              <p className="mt-1 text-xs text-zinc-400">{needs.length ? `Needs: ${needs.join(" · ")}` : "No extra checks"}</p>
+            </div>
+            {board.canManage && <button type="button" disabled={busy} onClick={() => void remove(rule)} aria-label={`Remove rule ${rule.branchPattern} to ${target?.name ?? "environment"}`} className="rounded-md border border-white/12 px-2.5 py-1 text-xs text-zinc-200 disabled:opacity-50">Remove</button>}
+          </div>
+        );
+      })}
+      {!board.canManage && <p className="text-xs text-zinc-500">Owners and admins add and remove rules, here or in the desktop app under Settings → Environments.</p>}
+      {board.canManage && !draft && <button type="button" onClick={() => { setDraft(emptyDraft()); setMessage(undefined); }} className="rounded-md border border-white/12 px-3 py-1.5 text-xs text-zinc-100">Add a rule</button>}
+      {board.canManage && draft && (
+        <form onSubmit={(e) => { e.preventDefault(); void save(); }} aria-label="New branch deploy rule" className="space-y-3 rounded-lg border border-white/10 bg-[#111111] p-4">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="text-xs text-zinc-400">Repository
+              <select required value={draft.repositoryId} onChange={(e) => setDraft({ ...draft, repositoryId: e.target.value })} className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100">
+                <option value="">Choose…</option>{board.repositories.map((r) => <option key={r.id} value={r.id}>{r.displayName}</option>)}
+              </select></label>
+            <label className="text-xs text-zinc-400">Branch pattern
+              <input required value={draft.branchPattern} onChange={(e) => setDraft({ ...draft, branchPattern: e.target.value })} placeholder="main or release/*" className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 font-mono text-sm text-zinc-100" /></label>
+            <label className="text-xs text-zinc-400">Deploys to
+              <select required value={draft.environmentId} onChange={(e) => setDraft({ ...draft, environmentId: e.target.value })} className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100">
+                <option value="">Choose…</option>{board.environments.map((e) => <option key={e.id} value={e.id}>{e.name} ({e.tier})</option>)}
+              </select></label>
+          </div>
+          <fieldset className="flex flex-wrap gap-x-4 gap-y-2"><legend className="mb-1 text-xs text-zinc-400">Each deploy must show</legend>
+            {CONTROLS.map(([key, label]) => <label key={key} className="flex items-center gap-1.5 text-xs text-zinc-200"><input type="checkbox" checked={draft[key] as boolean} onChange={(e) => setDraft({ ...draft, [key]: e.target.checked })} />{label}</label>)}
+          </fieldset>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-xs text-zinc-400">Promoted from
+              <select value={draft.requirePromotionFromEnvironmentId} onChange={(e) => setDraft({ ...draft, requirePromotionFromEnvironmentId: e.target.value })} className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100">
+                <option value="">No earlier environment</option>{board.environments.filter((e) => e.id !== draft.environmentId).map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+              </select></label>
+            <label className="text-xs text-zinc-400">Required checks (comma separated)
+              <input value={draft.requiredCheckNames} onChange={(e) => setDraft({ ...draft, requiredCheckNames: e.target.value })} placeholder="build, test" className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100" /></label>
+          </div>
+          {targetIsProd && <p className="text-xs text-amber-300">Production rules must require a merged pull request, passing tests and promotion from an earlier environment.</p>}
+          <div className="flex gap-2">
+            <button type="submit" disabled={busy} className="rounded-md bg-white px-3 py-1.5 text-xs font-medium text-black disabled:opacity-50">Add rule</button>
+            <button type="button" onClick={() => { setDraft(null); setMessage(undefined); }} className="rounded-md border border-white/12 px-3 py-1.5 text-xs text-zinc-200">Cancel</button>
+          </div>
+        </form>
+      )}
+      {message && <p role="alert" className="text-xs text-amber-300">{message}</p>}
+    </div>
+  );
+}

@@ -61,6 +61,11 @@ export type GovernedAiCallResult =
      * Returns the raw search tool output, or throws GovernedAiCallRefusal.
      */
     search?: (query: string, correlationId: string) => Promise<unknown>;
+    /**
+     * One dictation clip turned into text on its own credit hold, through the same live policy checks.
+     * Absent on lanes without hosted models. Returns the transcript, or throws GovernedAiCallRefusal.
+     */
+    transcribe?: (audio: Uint8Array, mediaType: string, model: string, correlationId: string) => Promise<string>;
   }
   | { ok: false; error: GovernedAiCallError };
 
@@ -172,9 +177,37 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
       return { data: result.data, usage: result.usage };
     },
     search: async (rawQuery: string, correlationId: string) => {
-      streaming?.abortSignal.throwIfAborted();
       // Only public search terms leave V19; anything that looks like a secret is masked first.
       const query = redactSecrets(rawQuery).text;
+      const { current, byok, admission } = await admitHostedCall(correlationId);
+      return current.manager.searchWebWithAdmission(query, {
+        organizationId,
+        allowedProviders: current.policy.allowedProviders,
+        modelSelections: current.policy.modelSelections,
+        fallbackOrder: current.policy.fallbackOrder,
+        model: current.effectiveModel,
+        correlationId,
+        only: current.only,
+        ...(byok ? { byok } : {}),
+        ...(streaming ? { abortSignal: streaming.abortSignal } : {}),
+      }, admission);
+    },
+    transcribe: async (audio: Uint8Array, mediaType: string, model: string, correlationId: string) => {
+      const { current, byok, admission } = await admitHostedCall(correlationId);
+      return current.manager.transcribeWithAdmission(audio, mediaType, model, {
+        organizationId,
+        allowedProviders: current.policy.allowedProviders,
+        modelSelections: current.policy.modelSelections,
+        fallbackOrder: current.policy.fallbackOrder,
+        correlationId,
+        ...(byok ? { byok } : {}),
+      }, admission);
+    },
+  };
+
+  /** Live policy, stored provider key and a fixed credit hold for one hosted call outside the decision loop. */
+  async function admitHostedCall(correlationId: string) {
+      streaming?.abortSignal.throwIfAborted();
       const current = await currentDispatch(organizationId, preferredProvider, preferredModel);
       if (!current.ok) throw new GovernedAiCallRefusal(current.error);
       const byok = await readWorkspaceByokCredentials(organizationId).catch(() => {
@@ -191,19 +224,8 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
       });
       await streaming?.beforeAdmission?.();
       streaming?.abortSignal.throwIfAborted();
-      return current.manager.searchWebWithAdmission(query, {
-        organizationId,
-        allowedProviders: current.policy.allowedProviders,
-        modelSelections: current.policy.modelSelections,
-        fallbackOrder: current.policy.fallbackOrder,
-        model: current.effectiveModel,
-        correlationId,
-        only: current.only,
-        ...(byok ? { byok } : {}),
-        ...(streaming ? { abortSignal: streaming.abortSignal } : {}),
-      }, admission);
-    },
-  };
+      return { current, byok, admission };
+  }
 }
 
 /**

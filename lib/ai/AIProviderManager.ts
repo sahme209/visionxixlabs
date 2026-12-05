@@ -340,6 +340,21 @@ export class AIProviderManager {
     return output;
   }
 
+  async transcribeWithAdmission(
+    audio: Uint8Array,
+    mediaType: string,
+    model: string,
+    options: AIRequestOptions & { only?: AIProviderName; abortSignal?: AbortSignal },
+    admission: GovernedExtractAdmission,
+  ): Promise<string> {
+    const gateway = this.admittedGateway(options);
+    const gatewayOptions = this.optionsForProvider(gateway, options);
+    const authority = consumeGovernedExtractAdmission(admission, { ...options, model }, { text: `audio:${mediaType}:${audio.byteLength}`, schemaHint: "transcription" });
+    const { text, response } = await gateway.transcribeOnce(audio, model, { ...gatewayOptions, abortSignal: options.abortSignal });
+    await authority.record(response);
+    return text;
+  }
+
   async extractStructuredDataWithAdmission<T = unknown>(
     text: string,
     schemaHint: string,

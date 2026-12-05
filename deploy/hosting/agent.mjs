@@ -22,14 +22,26 @@
 // the app keeps serving. Scheduled jobs run the app's current image with the job's command, on the minute
 // (UTC), at most one run of a job at a time, each capped at 15 minutes.
 //
+// Folder deployments (`vxl host deploy`) build like previews from the uploaded folder V19 hands over.
+//
+// Web analytics: from the same access log, page views (GET requests for HTML answered 2xx/304 by a browser, not a
+// bot), top pages, referring sites, devices, browsers and operating systems. Visitors are counted with a hash of IP
+// and browser plus a salt that changes every UTC day and stays in this process; no IP address or hash is sent.
+//
+// Databases: V19 can ask for Postgres 17 or Redis 7 (images pinned here, never taken from V19). Each runs as
+// v19-db-<slug> on the private network only (no published port), with its data and backups in Docker volumes.
+// Backups: pg_dump (custom format) or a Redis RDB snapshot into the backups volume, keeping the newest N; restores
+// replace the current data from one of them. Deleting a database removes its container, data and backups.
+//
 // Zero dependencies: Node's own http client talks to the Docker Engine API over /var/run/docker.sock.
 import http from "node:http";
 import tls from "node:tls";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import crypto from "node:crypto";
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -225,7 +237,7 @@ async function pull(image, rolloutId) {
 
 async function build(rollout) {
   const { tag, dockerfile, sourcePath } = rollout.build;
-  emit(rollout.rolloutId, "build", `Downloading source of commit ${rollout.commitSha.slice(0, 12)} from V19`);
+  emit(rollout.rolloutId, "build", rollout.kind === "upload" ? `Downloading the uploaded folder (${rollout.commitSha.slice(0, 12)}) from V19` : `Downloading source of commit ${rollout.commitSha.slice(0, 12)} from V19`);
   const tar = await v19("GET", sourcePath, undefined, CRED, { raw: true, timeoutMs: 120_000 });
   emit(rollout.rolloutId, "build", `Building with ${dockerfile} (${Math.max(1, Math.round(tar.length / 1024))} KB of source)`);
   let imageId = null; let error = null; let lastOutput = "";
@@ -577,6 +589,7 @@ async function probe(slot, r) {
 }
 
 const accessOffsets = new Map(); // slot -> { ino, offset }
+const analyticsOut = []; // this minute's analytics, filled by traffic()
 const MAX_READ = 20 * 1024 * 1024;
 const ID_SEGMENT = /^(\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,}|[A-Za-z0-9_-]{24,})$/i;
 function normalPath(uri) {
@@ -601,15 +614,80 @@ function readAccess(slot) {
   const out = [];
   for (const line of buf.toString("utf8").split("\n")) {
     if (!line) continue;
-    try { const j = JSON.parse(line); if (j && typeof j.status === "number") out.push({ status: j.status, ms: Number(j.duration) * 1000, size: Number(j.size) || 0, method: String(j.request?.method || "GET").toUpperCase(), path: normalPath(j.request?.uri) }); } catch { /* partial line */ }
+    try {
+      const j = JSON.parse(line);
+      if (!j || typeof j.status !== "number") continue;
+      const h = j.request?.headers || {};
+      const first = (k) => (Array.isArray(h[k]) ? String(h[k][0] ?? "") : "");
+      out.push({ status: j.status, ms: Number(j.duration) * 1000, size: Number(j.size) || 0, method: String(j.request?.method || "GET").toUpperCase(), path: normalPath(j.request?.uri),
+        ua: first("User-Agent").slice(0, 400), accept: first("Accept").slice(0, 200), referer: first("Referer").slice(0, 500), host: String(j.request?.host || "").toLowerCase().split(":")[0], ip: String(j.request?.client_ip || j.request?.remote_ip || "") });
+    } catch { /* partial line */ }
   }
   return out;
 }
 
+// ---------- web analytics ----------
+
+const BOT_RE = /bot|crawl|spider|slurp|curl|wget|python|httpclient|http-client|okhttp|go-http|java\/|axios|node-fetch|undici|headless|lighthouse|monitor|uptime|pingdom|preview|facebookexternalhit|embedly|whatsapp|scan/i;
+let salt = { day: "", value: "" };
+const seen = new Map(); // slot -> Set of visitor hashes seen today
+function daySalt() {
+  const day = new Date().toISOString().slice(0, 10);
+  if (salt.day !== day) { salt = { day, value: crypto.randomBytes(16).toString("hex") }; seen.clear(); }
+  return salt.value;
+}
+function deviceOf(ua) { return /iPad|Tablet|Android(?!.*Mobile)/i.test(ua) ? "tablet" : /Mobi|iPhone|iPod|Android.*Mobile|Windows Phone/i.test(ua) ? "mobile" : "desktop"; }
+function browserOf(ua) {
+  if (/Edg\//.test(ua)) return "Edge";
+  if (/OPR\/|Opera/.test(ua)) return "Opera";
+  if (/SamsungBrowser/.test(ua)) return "Samsung Internet";
+  if (/Firefox\/|FxiOS/.test(ua)) return "Firefox";
+  if (/Chrome\/|CriOS/.test(ua)) return "Chrome";
+  if (/Safari\//.test(ua)) return "Safari";
+  return "Other";
+}
+function osOf(ua) {
+  if (/Windows/.test(ua)) return "Windows";
+  if (/iPhone|iPad|iPod/.test(ua)) return "iOS";
+  if (/Android/.test(ua)) return "Android";
+  if (/CrOS/.test(ua)) return "ChromeOS";
+  if (/Mac OS X|Macintosh/.test(ua)) return "macOS";
+  if (/Linux/.test(ua)) return "Linux";
+  return "Other";
+}
+function referrerHost(ref, ownHost) {
+  try { const h = new URL(ref).hostname.toLowerCase(); return h && h !== ownHost && /^[a-z0-9.-]{1,253}$/.test(h) ? h.replace(/^www\./, "") : null; } catch { return null; }
+}
+const bump = (m, k, n = 1) => m.set(k, (m.get(k) ?? 0) + n);
+const top = (m, key, n) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, count]) => ({ [key]: k, count }));
+function analyticsOf(slot, lines) {
+  const s = daySalt();
+  if (!seen.has(slot)) seen.set(slot, new Set());
+  const known = seen.get(slot);
+  let pageViews = 0, visitors = 0;
+  const pages = new Map(), refs = new Map(), devices = new Map(), browsers = new Map(), oses = new Map();
+  for (const l of lines) {
+    if (l.method !== "GET" || !(l.status >= 200 && l.status < 300 || l.status === 304) || !/text\/html/i.test(l.accept) || !l.ua || BOT_RE.test(l.ua)) continue;
+    pageViews++;
+    const v = crypto.createHash("sha256").update(`${s}|${l.ip}|${l.ua}`).digest("base64url").slice(0, 22);
+    if (!known.has(v)) { known.add(v); visitors++; }
+    bump(pages, l.path);
+    const ref = referrerHost(l.referer, l.host);
+    if (ref) bump(refs, ref);
+    bump(devices, deviceOf(l.ua)); bump(browsers, browserOf(l.ua)); bump(oses, osOf(l.ua));
+  }
+  if (known.size > 200_000) known.clear(); // bounded memory; a very busy day may count some visitors twice
+  if (!pageViews) return null;
+  return { slot, pageViews, visitors, topPages: top(pages, "path", 20), referrers: top(refs, "host", 20), devices: Object.fromEntries(devices), browsers: Object.fromEntries(browsers), os: Object.fromEntries(oses) };
+}
+
 async function traffic() {
   const out = [];
+  analyticsOut.length = 0;
   for (const [slot, r] of running) {
     const lines = readAccess(slot);
+    const a = analyticsOf(slot, lines);
+    if (a) analyticsOut.push(a);
     const ms = lines.map((l) => l.ms).filter(Number.isFinite).sort((a, b) => a - b);
     const byPath = new Map();
     for (const l of lines) {
@@ -726,6 +804,171 @@ function scheduleJobs(s, now) {
   if (jobsStarted.size > 5000) jobsStarted.clear();
 }
 
+// ---------- databases ----------
+
+const DB_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const DB_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const BACKUP_FILE_RE = /^[a-z0-9][a-z0-9-]{0,80}\.(dump|rdb)$/;
+const DB_TOKEN_RE = /^[mdr]\d{1,14}$/;
+const DB_IMAGE = { postgres: "postgres:17-alpine", redis: "redis:7-alpine" };
+const dbName = (slug) => `v19-db-${slug}`;
+const dbReported = new Map(); // id -> last status reported
+const dbBusy = new Set(); // ids with a backup, restore or start in progress
+let dbBackupsListedAt = 0;
+// Backup and restore tokens already handled, kept on disk so a restart never repeats one.
+const DB_TOKENS_FILE = path.join(DATA, "db-tokens.json");
+let dbTokens = null;
+function dbDone(id, token) {
+  if (!dbTokens) { try { dbTokens = JSON.parse(fs.readFileSync(DB_TOKENS_FILE, "utf8")) ?? {}; } catch { dbTokens = {}; } }
+  if (token === undefined) return dbTokens[id] ?? [];
+  dbTokens[id] = [...(dbTokens[id] ?? []), token].slice(-50);
+  try { fs.writeFileSync(DB_TOKENS_FILE, JSON.stringify(dbTokens), { mode: 0o600 }); } catch { /* best-effort */ }
+}
+const dbReports = []; // waiting to be reported
+
+async function execIn(container, cmd, timeoutMs = 30 * 60_000) {
+  const created = await docker("POST", `/containers/${encodeURIComponent(container)}/exec`, { AttachStdout: true, AttachStderr: true, Cmd: cmd });
+  if (created.status !== 201) throw new Error(`exec failed: ${created.json?.message ?? created.status}`);
+  const run = await docker("POST", `/exec/${created.json.Id}/start`, { Detach: false, Tty: false }, { raw: true, timeoutMs });
+  const info = await docker("GET", `/exec/${created.json.Id}/json`);
+  return { code: info.json?.ExitCode ?? null, output: demux(run.body).slice(-4000) };
+}
+
+async function dbReady(db) {
+  const check = db.kind === "postgres" ? ["pg_isready", "-U", "app", "-d", "app", "-h", "127.0.0.1"] : ["sh", "-c", 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning ping'];
+  const r = await execIn(dbName(db.slug), check, 15_000).catch(() => null);
+  return Boolean(r && r.code === 0 && (db.kind === "postgres" || /PONG/.test(r.output)));
+}
+
+async function createDatabase(db) {
+  const name = dbName(db.slug);
+  const image = DB_IMAGE[db.kind];
+  await pull(image);
+  const volumes = [`${name}:${db.kind === "postgres" ? "/var/lib/postgresql/data" : "/data"}`, `${name}-backups:/backups`];
+  const spec = db.kind === "postgres"
+    ? { Env: ["POSTGRES_USER=app", `POSTGRES_PASSWORD=${db.password}`, "POSTGRES_DB=app"] }
+    : { Env: [`REDIS_PASSWORD=${db.password}`], Cmd: ["sh", "-c", 'exec redis-server --requirepass "$REDIS_PASSWORD" --save 60 1 --appendonly no --dir /data'] };
+  const created = await docker("POST", `/containers/create?name=${name}`, {
+    Image: image, ...spec,
+    Labels: { "v19.hosting.database": db.slug, "v19.hosting.database-id": db.id },
+    HostConfig: { NetworkMode: NETWORK, RestartPolicy: { Name: "unless-stopped" }, Binds: volumes, LogConfig: { Type: "json-file", Config: { "max-size": "10m", "max-file": "2" } } },
+  });
+  if (created.status !== 201) throw new Error(`create failed: ${created.json?.message ?? created.status}`.slice(0, 280));
+  const started = await docker("POST", `/containers/${created.json.Id}/start`);
+  if (started.status !== 204 && started.status !== 304) throw new Error(`start failed: ${started.json?.message ?? started.status}`.slice(0, 280));
+}
+
+function reportDb(id, fields) { dbReports.push({ id, ...fields }); }
+
+async function listBackups(db) {
+  const r = await execIn(dbName(db.slug), ["sh", "-c", 'for f in /backups/*; do [ -f "$f" ] && echo "$(stat -c "%s %Y" "$f") $(basename "$f")"; done; true'], 30_000);
+  return r.output.split("\n").map((l) => /^(\d+) (\d+) (\S+)$/.exec(l.trim())).filter((m) => m && BACKUP_FILE_RE.test(m[3]))
+    .map((m) => ({ file: m[3], sizeBytes: Number(m[1]), at: new Date(Number(m[2]) * 1000).toISOString() })).sort((a, b) => b.at.localeCompare(a.at));
+}
+
+async function backupDatabase(db) {
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15).toLowerCase();
+  const file = `${db.slug}-${stamp}.${db.kind === "postgres" ? "dump" : "rdb"}`;
+  const cmd = db.kind === "postgres"
+    ? ["sh", "-c", `pg_dump -U app -d app -Fc -f /backups/${file}.part && mv /backups/${file}.part /backups/${file}`]
+    : ["sh", "-c", `redis-cli -a "$REDIS_PASSWORD" --no-auth-warning --rdb /backups/${file}.part >/dev/null && mv /backups/${file}.part /backups/${file}`];
+  const r = await execIn(dbName(db.slug), cmd);
+  if (r.code !== 0) { await execIn(dbName(db.slug), ["sh", "-c", `rm -f /backups/${file}.part`]).catch(() => null); throw new Error((r.output.trim().split("\n").pop() || `exit ${r.code}`).slice(0, 280)); }
+  // Keep the newest `keep` backups.
+  const all = await listBackups(db);
+  const keep = Math.min(Math.max(Number(db.backup?.keep) || 7, 1), 30);
+  const old = all.slice(keep).map((b) => `/backups/${b.file}`);
+  if (old.length) await execIn(dbName(db.slug), ["rm", "-f", ...old]).catch(() => null);
+  return { file, backups: all.slice(0, keep) };
+}
+
+async function restoreDatabase(db, file) {
+  if (!BACKUP_FILE_RE.test(file)) throw new Error("not a backup of this database");
+  const name = dbName(db.slug);
+  if (db.kind === "postgres") {
+    const r = await execIn(name, ["pg_restore", "-U", "app", "-d", "app", "--clean", "--if-exists", "--no-owner", `/backups/${file}`]);
+    if (r.code !== 0) throw new Error((r.output.trim().split("\n").pop() || `exit ${r.code}`).slice(0, 280));
+    return;
+  }
+  // Redis loads dump.rdb when it starts: put the backup in place, stop without saving, let Docker start it again.
+  const copy = await execIn(name, ["cp", `/backups/${file}`, "/data/dump.rdb"]);
+  if (copy.code !== 0) throw new Error((copy.output.trim().split("\n").pop() || `exit ${copy.code}`).slice(0, 280));
+  // The shutdown ends this exec with the container, so its exit code says nothing; readiness below does.
+  await execIn(name, ["sh", "-c", 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning SHUTDOWN NOSAVE'], 15_000).catch(() => null);
+  for (let i = 0; i < 30; i++) {
+    await sleep(1000);
+    const state = (await docker("GET", `/containers/${name}/json`).catch(() => null))?.json?.State;
+    if (state && !state.Running && !state.Restarting) await docker("POST", `/containers/${name}/start`).catch(() => null);
+    if (await dbReady(db)) return;
+  }
+  throw new Error("Redis did not come back after the restore");
+}
+
+async function removeDatabase(db) {
+  const name = dbName(db.slug);
+  await removeContainer(name);
+  for (const v of [name, `${name}-backups`]) await docker("DELETE", `/volumes/${encodeURIComponent(v)}?force=1`).catch(() => null);
+  log(`database ${db.slug}: removed with its data and backups`);
+  reportDb(db.id, { status: "removed" });
+}
+
+async function tendDatabase(db) {
+  const name = dbName(db.slug);
+  const state = (await docker("GET", `/containers/${name}/json`).catch(() => null))?.json?.State;
+  if (!state) {
+    log(`database ${db.slug}: creating ${DB_IMAGE[db.kind]}`);
+    reportDb(db.id, { status: "starting" });
+    try { await createDatabase(db); } catch (e) { reportDb(db.id, { status: "failed", reason: e.message }); dbReported.set(db.id, "failed"); return; }
+    dbReported.set(db.id, "starting");
+    return;
+  }
+  if (!state.Running) {
+    await docker("POST", `/containers/${name}/start`).catch(() => null);
+    return;
+  }
+  if (dbReported.get(db.id) !== "running") {
+    if (!(await dbReady(db))) return;
+    dbReported.set(db.id, "running");
+    reportDb(db.id, { status: "running", backups: await listBackups(db).catch(() => []) });
+    log(`database ${db.slug}: ready`);
+  }
+  const done = dbDone(db.id);
+  if (db.restore && DB_TOKEN_RE.test(db.restore.token) && !done.includes(db.restore.token)) {
+    dbDone(db.id, db.restore.token);
+    log(`database ${db.slug}: restoring ${db.restore.file}`);
+    try { await restoreDatabase(db, db.restore.file); reportDb(db.id, { restore: { token: db.restore.token, ok: true } }); }
+    catch (e) { reportDb(db.id, { restore: { token: db.restore.token, ok: false, error: e.message } }); }
+    return;
+  }
+  const token = db.backup?.token;
+  if (token && DB_TOKEN_RE.test(token) && !done.includes(token)) {
+    dbDone(db.id, token);
+    log(`database ${db.slug}: backing up`);
+    try { const b = await backupDatabase(db); reportDb(db.id, { backup: { token, ok: true, file: b.file }, backups: b.backups }); }
+    catch (e) { reportDb(db.id, { backup: { token, ok: false, error: e.message } }); }
+  }
+}
+
+async function tendDatabases(desired) {
+  const list = Array.isArray(desired.databases) ? desired.databases.filter((d) => d && DB_ID_RE.test(d.id) && DB_SLUG_RE.test(d.slug) && DB_IMAGE[d.kind] && typeof d.password === "string" && d.password.length >= 16) : [];
+  const gone = Array.isArray(desired.removeDatabases) ? desired.removeDatabases.filter((d) => d && DB_ID_RE.test(d.id) && DB_SLUG_RE.test(d.slug)) : [];
+  for (const db of gone) {
+    if (dbBusy.has(db.id)) continue;
+    dbBusy.add(db.id);
+    removeDatabase(db).catch((e) => log(`database ${db.slug}: ${e.message}`)).finally(() => dbBusy.delete(db.id));
+  }
+  for (const db of list) {
+    if (dbBusy.has(db.id)) continue;
+    dbBusy.add(db.id);
+    tendDatabase(db).catch((e) => log(`database ${db.slug}: ${e.message}`)).finally(() => dbBusy.delete(db.id));
+  }
+  // Every 10 minutes, the backups on disk (so V19 shows what is really there).
+  if (Date.now() - dbBackupsListedAt > 10 * 60_000) {
+    dbBackupsListedAt = Date.now();
+    for (const db of list) if (dbReported.get(db.id) === "running" && !dbBusy.has(db.id)) reportDb(db.id, { backups: await listBackups(db).catch(() => []) });
+  }
+}
+
 // ---------- main loop ----------
 
 async function loop() {
@@ -750,6 +993,7 @@ async function loop() {
           log(`${slot}: removed (preview closed)`);
         }
       }
+      await tendDatabases(desired).catch((e) => log(`databases: ${e.message}`));
       const now = new Date();
       for (const s of desired.slots) {
         // A new version goes first; keeping the current one at its copies and limits waits until it is done.
@@ -780,8 +1024,10 @@ async function loop() {
         extra.facts = await facts(); extra.metrics = await metrics(); lastFacts = thisMinute;
         await inspectCopies().catch(() => undefined);
         extra.traffic = await traffic().catch(() => []);
+        if (analyticsOut.length) extra.analytics = analyticsOut.splice(0);
       }
       if (events.length) extra.events = events.splice(0, 50);
+      if (dbReports.length) extra.databases = dbReports.splice(0, 40);
       if (Date.now() - lastTlsCheck > 5 * 60_000) {
         const domains = [...new Set([...running.values()].flatMap((r) => r.domains))];
         extra.routes = await Promise.all(domains.map(checkTls));

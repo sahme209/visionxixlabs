@@ -202,3 +202,4 @@ html[data-theme="light"] .run-map-debug { color: #52525b; }
 .run-map-saving .lead { color: #bae6fd; }
 .run-map-detail pre { overflow-x: auto; font-size: .72rem; padding: .6rem .75rem; border-radius: .45rem; background: rgba(0,0,0,.3); }
 .run-map-detail summary { cursor: pointer; font-size: .8rem; }
+.run-map-auto { grid-column: 1 / -1; display: flex; align-items: center; gap: .5rem; font-size: .8rem; cursor: pointer; }

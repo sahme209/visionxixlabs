@@ -1,0 +1,87 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import fs from "node:fs";
+import path from "node:path";
+import { createElement } from "react";
+import { SUBPROCESSOR_CHANGES, TRUST_DOCUMENTS } from "@/lib/trust/documentLibrary";
+import { SECURITY_UPDATES } from "@/lib/trust/securityUpdates";
+import { isReviewDate, trustChangeCounts, trustChanges, trustChangesCsv, trustChangesSince } from "@/lib/trust/trustChanges";
+import { TrustChangesBrowser } from "../changes/TrustChangesBrowser";
+
+const CERTIFICATION_CLAIM = /\b(SOC 2 (Type I{1,2} )?(certified|compliant|attested)|ISO(\/IEC)? 27001 certified|we are certified|audited by)\b/i;
+
+function pageExists(href: string): boolean {
+  const seg = href.split(/[?#]/)[0].replace(/^\//, "").split("/");
+  for (const group of ["app/(marketing)", "app"]) {
+    let dir = path.join(process.cwd(), group);
+    let ok = true;
+    for (const s of seg) {
+      const direct = path.join(dir, s);
+      if (fs.existsSync(direct)) { dir = direct; continue; }
+      const dyn = fs.existsSync(dir) ? fs.readdirSync(dir).find((d) => /^\[.+\]$/.test(d)) : undefined;
+      if (!dyn) { ok = false; break; }
+      dir = path.join(dir, dyn);
+    }
+    if (ok && (fs.existsSync(path.join(dir, "page.tsx")) || fs.existsSync(path.join(dir, "route.ts")))) return true;
+  }
+  return false;
+}
+
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, "", "/");
+});
+
+describe("trust changes", () => {
+  const all = trustChanges();
+
+  it("includes every published update, subprocessor change and document, newest first", () => {
+    expect(all).toHaveLength(SECURITY_UPDATES.length + SUBPROCESSOR_CHANGES.length + TRUST_DOCUMENTS.length);
+    expect(trustChangeCounts(all)).toEqual({ update: SECURITY_UPDATES.length, subprocessor: SUBPROCESSOR_CHANGES.length, document: TRUST_DOCUMENTS.length });
+    expect(all.every((c, i, a) => i === 0 || a[i - 1].date >= c.date)).toBe(true);
+    expect(new Set(all.map((c) => c.id)).size).toBe(all.length);
+    expect(all.every((c) => isReviewDate(c.date))).toBe(true);
+  });
+
+  it("links only to pages that exist and claims no certification", () => {
+    for (const c of all) expect(pageExists(c.href), c.href).toBe(true);
+    expect(trustChangesCsv(all)).not.toMatch(CERTIFICATION_CLAIM);
+  });
+
+  it("filters from the review day itself and ignores an invalid date", () => {
+    const since = "2026-12-03";
+    const filtered = trustChangesSince(since, all);
+    expect(filtered.length).toBeGreaterThan(0);
+    expect(filtered.every((c) => c.date >= since)).toBe(true);
+    expect(filtered.some((c) => c.date === since)).toBe(true);
+    expect(trustChangesSince("2026-02-30", all)).toHaveLength(all.length);
+    expect(trustChangesSince("not a date", all)).toHaveLength(all.length);
+    expect(trustChangesSince("2999-01-01", all)).toHaveLength(0);
+  });
+
+  it("writes a formula-safe CSV with absolute links", () => {
+    const csv = trustChangesCsv([{ id: "x", date: "2026-12-05", source: "update", label: "Policy", title: "=HYPERLINK(1)", detail: "ok", href: "/trust" }], "https://example.test");
+    expect(csv).toContain(`"'=HYPERLINK(1)"`);
+    expect(csv).toContain(`"https://example.test/trust"`);
+    expect(csv.split("\n")[0]).toBe(`"Date","Type","Kind","Title","Detail","Link"`);
+  });
+
+  it("filters the page by the date in a shared link and says when no subprocessor changed", () => {
+    window.history.replaceState(null, "", "/trust/changes?since=2026-12-04");
+    render(createElement(TrustChangesBrowser));
+    expect((screen.getByLabelText("Date of your last review") as HTMLInputElement).value).toBe("2026-12-04");
+    const expected = trustChangesSince("2026-12-04", all);
+    expect(within(screen.getByRole("list", { name: "Published changes" })).getAllByRole("listitem")).toHaveLength(expected.length);
+    expect(screen.getByRole("status").textContent).toContain(`${expected.length} changes since 2026-12-04`);
+    expect(screen.getByText("No subprocessor was added, removed or changed in this period.")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Date of your last review"), { target: { value: "2999-01-01" } });
+    expect(screen.getByRole("status").textContent).toBe("Nothing has changed since 2999-01-01.");
+    expect(window.location.search).toBe("?since=2999-01-01");
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear date" }));
+    expect(within(screen.getByRole("list", { name: "Published changes" })).getAllByRole("listitem")).toHaveLength(all.length);
+    expect(window.location.search).toBe("");
+  });
+});

@@ -10,7 +10,7 @@ import { NextResponse } from "next/server";
 import { listRecentRuns, listWorkspaceGithubRepositories, readJobLog, readRunGraph, type RunReadError } from "./githubRunReader";
 import { decidePipelineGate } from "./gateDecision";
 import { controlRun, rerunJob } from "./runControl";
-import { cancelSupersededRuns, readPipelineSpeed } from "./pipelineSpeedReader";
+import { cancelSupersededRuns, readAutoCancel, readPipelineSpeed, setAutoCancel } from "./pipelineSpeedReader";
 
 const noStore = { "Cache-Control": "private, no-store" };
 
@@ -116,7 +116,7 @@ export async function handlePipelineSpeed(organizationId: string, requestedRepos
   if (!repository) return fail("repository_not_in_workspace", 404);
   const result = await readPipelineSpeed(organizationId, repository);
   if (!result.ok) return fail(result.error, READ_STATUS[result.error], { repositories: repositories.map((r) => r.fullName), repository });
-  return NextResponse.json({ ok: true, data: { repositories: repositories.map((r) => r.fullName), repository, report: result.report } }, { headers: noStore });
+  return NextResponse.json({ ok: true, data: { repositories: repositories.map((r) => r.fullName), repository, report: result.report, autoCancel: await readAutoCancel(organizationId, repository) } }, { headers: noStore });
 }
 
 /** POST cancel the runs a newer run of the same workflow and branch already replaced. */
@@ -126,4 +126,13 @@ export async function handleCancelSuperseded(input: { organizationId: string; us
   const result = await cancelSupersededRuns({ organizationId: input.organizationId, userId: input.userId, repository });
   if (!result.ok) return fail(result.error, READ_STATUS[result.error]);
   return NextResponse.json({ ok: true, data: { cancelled: result.cancelled, skipped: result.skipped } }, { headers: noStore });
+}
+
+/** POST switch automatic cancel of replaced runs on or off for one repository. */
+export async function handleAutoCancelSetting(input: { organizationId: string; userId: string; body: unknown }) {
+  const body = input.body && typeof input.body === "object" ? input.body as Record<string, unknown> : {};
+  if (typeof body.enabled !== "boolean") return fail("enabled_required", 400);
+  const result = await setAutoCancel({ organizationId: input.organizationId, userId: input.userId, repository: typeof body.repository === "string" ? body.repository : "", enabled: body.enabled });
+  if (!result.ok) return fail(result.error, READ_STATUS[result.error]);
+  return NextResponse.json({ ok: true, data: { enabled: result.enabled } }, { headers: noStore });
 }
