@@ -2837,7 +2837,7 @@ export class DesktopClient {
   }
 
   /** The setup guide's four steps for this workspace, with the same done states and summaries as the cockpit's /control/setup. */
-  setupProgress(): Promise<ApiResult<{ steps: Array<{ id: "connect" | "environments" | "deploy" | "team"; done: boolean; summary: string | null }>; done: number; total: number }>> {
+  setupProgress(): Promise<ApiResult<{ steps: Array<{ id: "connect" | "environments" | "deploy" | "team"; title?: string; done: boolean; summary: string | null }>; done: number; total: number }>> {
     return this.get("/api/desktop/setup");
   }
 
