@@ -13,6 +13,8 @@ import {
   confirmEmail, decideSubscribe, incidentEmail, isActive, normalizeEmail, readComponentChoice, readSubscriber, unsubscribeHeaders, wantsNotice,
   NOTIFY_BATCH_MAX, NOTIFY_TIME_BUDGET_MS, STATUS_SUBSCRIBER_SOURCE, type IncidentEmailKind, type SubscriberState,
 } from "./subscriptions";
+import { incidentEventData } from "./statusWebhooks";
+import { queueStatusWebhooks } from "./statusWebhooks.server";
 
 /**
  * The settings page link (choose components or unsubscribe) and the RFC 8058 one-click POST
@@ -137,22 +139,35 @@ export async function emailActiveSubscribers(compose: (unsubscribeUrl: string) =
   return out;
 }
 
-/** Emails every confirmed subscriber about the incident's latest update. Audited as status_subscribers_notified. */
+/**
+ * Tells everyone who follows the status page about the incident's latest update: queues the
+ * status.incident_updated webhook for subscribed workspaces, then emails every confirmed
+ * subscriber who wants this component. Audited as status_subscribers_notified.
+ */
 export async function notifyStatusSubscribers(incidentId: string, kind: IncidentEmailKind, now = new Date(), budgetMs = NOTIFY_TIME_BUDGET_MS): Promise<Fanout> {
-  if (process.env.STATUS_EMAILS === "off" || !supportTokenSecret()) return { sent: 0, failed: 0, skipped: 0 };
+  const emailsOff = process.env.STATUS_EMAILS === "off" || !supportTokenSecret();
+  if (emailsOff && process.env.STATUS_WEBHOOKS === "off") return { sent: 0, failed: 0, skipped: 0 };
   const incident = await prisma.statusIncident.findUnique({
     where: { id: incidentId },
     select: { id: true, title: true, impact: true, status: true, startedAt: true, components: true, updates: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true, body: true, createdAt: true } } },
   });
   const update = incident?.updates[0];
   if (!incident || !update) return { sent: 0, failed: 0, skipped: 0 };
+  const components = Array.isArray(incident.components) ? incident.components.filter((c): c is string => typeof c === "string") : [];
+  await queueStatusWebhooks("status.incident_updated", incidentEventData({
+    notice: kind,
+    incident: { id: incident.id, title: incident.title, impact: incident.impact, status: incident.status, components, startedAt: incident.startedAt.toISOString() },
+    update: { status: update.status, body: update.body, at: update.createdAt.toISOString() },
+    siteUrl: SITE,
+  }), { incidentId, notice: kind }).catch(() => undefined);
+  if (emailsOff) return { sent: 0, failed: 0, skipped: 0 };
   const out = await emailActiveSubscribers((unsubscribeUrl) => incidentEmail({
     kind,
     incident: { id: incident.id, title: incident.title, impact: incident.impact, status: incident.status, startedAt: incident.startedAt.toISOString() },
     update: { status: update.status, body: update.body, at: update.createdAt.toISOString() },
     siteUrl: SITE,
     unsubscribeUrl,
-  }), now, budgetMs, Array.isArray(incident.components) ? incident.components.filter((c): c is string => typeof c === "string") : []);
+  }), now, budgetMs, components);
   if (out.sent + out.failed + out.skipped > 0) {
     try { await logAudit({ action: "status_subscribers_notified", actor: "system", metadata: { incidentId, kind, ...out } }); } catch { /* best-effort */ }
   }

@@ -53,6 +53,8 @@ export const WEBHOOK_EVENT_CATALOG: readonly WebhookEventEntry[] = [
   { kind: "audit.legal_hold_released", group: "Workspace", description: "A legal hold was released." },
   { kind: "evidence.pack_delivered", group: "Workspace", description: "A scheduled regulator evidence pack was signed and delivered." },
   { kind: "evidence.delivery_failed", group: "Workspace", description: "A scheduled evidence pack could not be built or written to your bucket." },
+  { kind: "status.incident_updated", group: "V19 status", description: "An incident on V19's own status page opened, got an update or was resolved. Same content as the status email." },
+  { kind: "status.maintenance_updated", group: "V19 status", description: "V19 scheduled, started, finished or cancelled a maintenance window, or it starts within the hour." },
   { kind: "billing.threshold_crossed", group: "Billing", description: "AI usage crossed a billing threshold." },
   { kind: "billing.quota_exhausted", group: "Billing", description: "A usage quota ran out." },
   { kind: "eval.regression_detected", group: "Quality", description: "An evaluation found a regression." },

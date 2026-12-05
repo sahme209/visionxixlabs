@@ -1067,6 +1067,33 @@ func (c *Client) GetEvidenceDelivery(ctx context.Context, deliveryID string) (js
 	return out.Data, nil
 }
 
+// GetUsage reads AI usage for FinOps tools. view is "records" (50 calls per page, newest first; page with
+// offset in steps of 50) or "analytics" (the month's totals by day and by model or provider). month is
+// YYYY-MM; empty means the current month. No prompts, people or provider costs. Required scope: usage:read.
+func (c *Client) GetUsage(ctx context.Context, view, month string, offset int) (json.RawMessage, error) {
+	q := url.Values{}
+	if view != "" {
+		q.Set("view", view)
+	}
+	if month != "" {
+		q.Set("month", month)
+	}
+	if offset > 0 {
+		q.Set("offset", strconv.Itoa(offset))
+	}
+	var out struct {
+		Data json.RawMessage `json:"data"`
+	}
+	path := "/api/v1/usage"
+	if len(q) > 0 {
+		path += "?" + q.Encode()
+	}
+	if err := c.do(ctx, "GET", path, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
 // CertificateInput adds or refreshes a certificate: a public PEM chain, or a Host (and Port) V19 checks
 // daily. Private keys are refused.
 type CertificateInput struct {
