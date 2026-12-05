@@ -2,11 +2,17 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { readChangeReport } from "./changeReportRead";
 import { buildRegulatorPack, type RegulatorFramework, type RegulatorPack } from "./regulatorPack";
+import type { ChangeReport } from "./changeReport";
 
 const LIMIT = 20_000;
 
 /** Loads the period's deployments, governed changes and observed changes and builds the pack. */
 export async function readRegulatorPack(organizationId: string, framework: RegulatorFramework, from: Date, to: Date): Promise<RegulatorPack> {
+  return (await readRegulatorPackWithReport(organizationId, framework, from, to)).pack;
+}
+
+/** The pack and the change report it was built from (the Auditor Room samples the report's rows). */
+export async function readRegulatorPackWithReport(organizationId: string, framework: RegulatorFramework, from: Date, to: Date): Promise<{ pack: RegulatorPack; report: ChangeReport }> {
   const report = await readChangeReport(organizationId, from, to);
   const ids = report.rows.map((r) => r.id);
   const [approved, changes, observed, agentRows] = await Promise.all([
@@ -24,7 +30,7 @@ export async function readRegulatorPack(organizationId: string, framework: Regul
   const userIds = [...new Set([...changes.map((c) => c.requestedBy), ...agentRows.map((a) => a.decidedByUserId).filter((x): x is string => Boolean(x))])];
   const users = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, email: true } }) : [];
   const who = new Map(users.map((u) => [u.id, u.email ?? u.id]));
-  return buildRegulatorPack({
+  const pack = buildRegulatorPack({
     framework, report, generatedAt: new Date(),
     approvedExecutionIds: new Set(approved.map((a) => a.usedByExecutionId).filter((x): x is string => Boolean(x))),
     governedChanges: changes.slice(0, LIMIT).map((c) => ({ id: c.id, date: c.createdAt.toISOString(), environment: env.get(c.environmentId)?.name ?? c.environmentId, production: env.get(c.environmentId)?.tier === "prod", kind: c.kind, target: c.target, risk: c.risk, status: c.status, emergency: c.emergency, approved: !!c.approvalRequestId && approvedChanges.has(c.approvalRequestId), changeTicket: c.changeTicket, hasRollbackPlan: !!c.rollbackPlan?.trim(), requestedBy: who.get(c.requestedBy) ?? c.requestedBy })),
@@ -32,4 +38,5 @@ export async function readRegulatorPack(organizationId: string, framework: Regul
     agentRequests: agentRows.map((a) => ({ id: a.id, date: a.createdAt.toISOString(), agentName: a.agentName, actionKind: a.actionKind, target: a.target, status: a.status, policyDecision: a.policyDecision, decidedBy: a.decidedByUserId ? who.get(a.decidedByUserId) ?? a.decidedByUserId : null, outcome: a.outcome })),
     truncated: changes.length > LIMIT || observed.length > LIMIT,
   });
+  return { pack, report };
 }

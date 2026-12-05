@@ -1348,6 +1348,36 @@ model AddOnPurchase {
   @@index([correlationId])
 }
 
+/// Auditor Room (paid add-on, memo 2026-12-05): a read-only room for a customer's auditor, one
+/// regulator framework and period. Paid once through its AddOnPurchase (sku auditor_room); the room
+/// is open only while that purchase is paid and unrefunded, for 90 days after payment.
+model AuditorRoom {
+  id                String    @id @default(cuid())
+  organizationId    String
+  /// dora | sox | soc2 | pci | iso27001 | hipaa | hitrust
+  framework         String
+  periodFrom        DateTime
+  periodTo          DateTime
+  /// The audit firm or person the room is for, as the owner typed it.
+  auditorLabel      String
+  purchaseId        String    @unique
+  createdBy         String
+  viewCount         Int       @default(0)
+  lastViewedAt      DateTime?
+  /// SHA-256 of the regulator pack the auditor last saw.
+  lastPackDigest    String?
+  closedAt          DateTime?
+  closedBy          String?
+  /// closed_by_owner | expired | refunded
+  closedReason      String?
+  /// SHA-256 closing record: room, period, views, pack digest, close time and reason.
+  closingDigest     String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([organizationId, createdAt])
+}
+
 /// Pay by invoice (owner-approved 2026-11-29): AI credit added now and billed on a
 /// net-30 Stripe invoice. The credit is the linked AddOnPurchase row (sku invoice_credit).
 /// An open invoice past dueAt pauses AI admission for the workspace, never deployments.

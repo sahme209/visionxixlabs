@@ -11,6 +11,8 @@ import { summarizeGateRefusals } from "@/lib/releaseops/gateRefusalSummary";
 import { summarizeFreezeHistory } from "@/lib/releaseops/freezeHistory";
 import { DailyOutcomeBars } from "@/components/cockpit/DailyOutcomeBars";
 import { EvidenceSchedulesPanel } from "@/components/cockpit/EvidenceSchedulesPanel";
+import { AuditorRoomPanel } from "@/components/cockpit/AuditorRoomPanel";
+import { paidAddOnsLive } from "@/lib/billing/paidAddOns";
 import { summarizeAiCostByTask } from "@/lib/billing/aiCostByTask";
 import { summarizeAgentActivity } from "@/lib/agentGateway/agentActivitySummary";
 import { readDeliveryByRepository } from "@/lib/releaseops/deliveryByRepositoryRead";
@@ -302,6 +304,8 @@ export default async function InsightsPage() {
           <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download pack</button>
         </form>
       </section>
+
+      <AuditorRoomPanel live={paidAddOnsLive()} />
 
       <EvidenceSchedulesPanel />
 
