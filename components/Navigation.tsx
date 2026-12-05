@@ -16,10 +16,10 @@ const primaryLinks = [
   { href: "/demo", label: "Demo" },
 ];
 const secondaryLinks = [
-  { href: "/plans", label: "Get started" },
-  { href: "/account/help", label: "Support (account required)" },
-  { href: "/status", label: "Status" },
-  { href: "/contact", label: "Contact" },
+  { href: "/plans", label: "Get started", desc: "Plans, free start and what you pay for" },
+  { href: "/account/help", label: "Support (account required)", desc: "Help for your workspace, signed in" },
+  { href: "/status", label: "Status", desc: "Live health of V19 services" },
+  { href: "/contact", label: "Contact", desc: "Reach the team behind V19" },
 ];
 const mobileLinks = [
   ...primaryLinks,
@@ -217,11 +217,14 @@ export function Navigation() {
                   if (moreOpen) moreRef.current?.querySelector<HTMLElement>("a[href]")?.focus();
                   else { focusMoreLink.current = true; setMoreOpen(true); }
                 }
-              }}>More <span aria-hidden="true" className="text-[10px]">⌄</span></button>
+              }}>More <span aria-hidden="true" className={`text-[10px] transition-transform duration-200 ${moreOpen ? "rotate-180" : ""}`}>⌄</span></button>
             {moreOpen && <div id="more-navigation" role="group" aria-label="More destinations"
-              className="absolute right-0 top-full mt-2 min-w-60 rounded-xl border border-white/9 bg-[#11120f] p-2 shadow-xl">
-              {secondaryLinks.map((item) => <Link key={item.href} href={item.href} prefetch={false} onClick={closeMenu} aria-current={currentPage(item.href)}
-                className="block rounded-lg px-3 py-2.5 text-sm text-zinc-300 transition-colors hover:bg-white/5 hover:text-white">{item.label}</Link>)}
+              className="site-nav-panel absolute left-1/2 top-full mt-3 grid w-[480px] -translate-x-1/2 grid-cols-2 gap-1 rounded-2xl border border-white/10 bg-[#0f0f0f] p-2 shadow-2xl">
+              {secondaryLinks.map((item) => <Link key={item.href} href={item.href} prefetch={false} onClick={closeMenu} aria-current={currentPage(item.href)} aria-label={item.label}
+                className="block rounded-xl px-3.5 py-3 transition-colors hover:bg-white/6">
+                <span className="block text-sm font-medium text-zinc-100">{item.label}</span>
+                <span aria-hidden="true" className="mt-0.5 block text-xs leading-5 text-zinc-400">{item.desc}</span>
+              </Link>)}
             </div>}
           </div>
         </div>
