@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Branches, Padlock, Slow, Vault } from "@lucasmarkes/hairline/react";
 
 /** Line figures for interior heroes (Hairline, MIT). Decorative: each has a plain description for screen readers. */
@@ -12,9 +13,19 @@ const FIGURES = {
 
 export function HeroFigure({ kind }: { kind: keyof typeof FIGURES }) {
   const { Figure, label } = FIGURES[kind];
+  // The figure is only shown on wide screens, so it is only mounted (and animated) there.
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(min-width: 1400px)");
+    const sync = () => setWide(query.matches);
+    sync();
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
   return (
     <div className="craft-hero-figure">
-      <Figure theme="dark" intensity={0.6} play aria-label={label} />
+      {wide ? <Figure theme="dark" intensity={0.6} play aria-label={label} /> : null}
     </div>
   );
 }
