@@ -8,6 +8,9 @@ name: V19 server health
 on:
   schedule:
     - cron: "23,53 * * * *"
+  # A change to this file checks the live site once, to prove the checker itself works.
+  pull_request:
+    paths: [.github/workflows/v19-server-health.yml]
   workflow_dispatch:
     inputs:
       hosts:
@@ -27,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      HOSTS: ${{ inputs.hosts || 'next.visionxixlabs.com staging.visionxixlabs.com' }}
+      HOSTS: ${{ github.event_name == 'pull_request' && 'visionxixlabs.com' || inputs.hosts || 'next.visionxixlabs.com staging.visionxixlabs.com' }}
     steps:
       - name: Check each site
         shell: bash
