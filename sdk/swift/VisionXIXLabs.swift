@@ -159,6 +159,13 @@ public struct VisionXIXLabs {
         return try await get("/api/v1/insights/downtime-avoided", query: query)
     }
 
+    /// GET /api/v1/usage?view=records — AI usage records, 50 per page (provider, model, tokens, settled cost in cents). No prompts, people or provider costs. Scope: `usage:read`.
+    public func getUsageRecords(month: String? = nil, offset: Int = 0) async throws -> UsageRecordsResponse {
+        var query = ["view": "records", "offset": String(offset)]
+        if let month { query["month"] = month }
+        return try await get("/api/v1/usage", query: query)
+    }
+
     /// GET /api/v1/environments/{slug}/slo — the error budget, and whether production deploys are blocked. Scope: `slo:report`.
     public func getErrorBudget(environment: String) async throws -> ErrorBudgetResponse {
         try await get("/api/v1/environments/\(environment.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? environment)/slo")
@@ -862,6 +869,29 @@ public struct RunbookRunsResponse: Decodable {
 }
 
 public struct DeploymentBadgeInfo: Decodable { public let repository: String; public let environment: String; public let label: String; public let url: String; public let markdown: String; public let createdAt: String }
+
+public struct UsageRecordInfo: Decodable {
+    public let id: String
+    public let createdAt: String
+    public let provider: String?
+    public let model: String?
+    public let status: String
+    public let inputTokens: Int
+    public let outputTokens: Int
+    public let settledCents: Int?
+}
+
+public struct UsageRecordsPage: Decodable {
+    public let month: String
+    public let offset: Int
+    public let hasMore: Bool
+    public let rows: [UsageRecordInfo]
+}
+
+public struct UsageRecordsResponse: Decodable {
+    public let ok: Bool
+    public let data: UsageRecordsPage
+}
 
 public struct BadgesResponse: Decodable {
     public let ok: Bool

@@ -1532,21 +1532,21 @@
    "title": "Overview",
    "text": "Shows your prepaid balance, counted deployments and gateway calls, plus AI usage for the current UTC month. AI cost is settled from the gateway's generation cost; calls still awaiting settlement are counted as pending, never as free. Credits increase only from payment records verified by Stripe. Automatic top-up. Owners and admins can choose Set up automatic top-up : save a card once, pick a pack, the balance that triggers a top-up and a required monthly maximum. V19 then buys that pack automatically when the balance falls below the trigger, never more than the monthly maximum, and you can switch it off at any time. If a bank asks for extra verification, V19 asks you to confirm instead of retrying. Switch credit. Each month a workspace runs 5 or more production services, V19 adds $500 of AI credit at the start of the next month, up to 5 times ($2,500). It is automatic: the workspace owner's verified email must be on a company domain (not personal mail), and a company domain earns it in one workspace only. Switch credit expires 12 months after it is added and is used before paid credit. Company evaluation. An owner or admin can choose Start the evaluation on the cockpit Plans page to get $100 of AI credit that expires after 60 days. It needs a verified company email (not personal mail), and each company email domain gets one evaluation, in one workspace. Deployments, users and governance cost nothing during an evaluation either. Invite another team. Usage & billing shows your ",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "f3c177a62b6f6cb4e0d08f1a97910367a82c492f7467abd22020a12967ea9361"
+   "sourceSha256": "afd474c29ca973c5c477a124582f7d153a1bec89511c03e241e175e0e872f679"
   },
   {
    "href": "/docs/usage-billing#usage",
    "title": "Usage records",
-   "text": "Every member can browse AI usage records for the last 12 months, 50 per page, filter by settled or pending, and export the current page. Times are in UTC.",
+   "text": "Every member can browse AI usage records for the last 12 months, 50 per page, filter by settled or pending, and export the current page. Times are in UTC. FinOps and cost tools can pull the same figures with an API key holding the read-only usage:read scope: GET https://visionxixlabs.com/api/v1/usage?view=analytics&month=2026-12 returns the month's totals by day and by model (or group=provider ), and view=records returns 50 calls per page (add format=csv for a spreadsheet). Prompts, who made a call and provider costs are never returned.",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "f3c177a62b6f6cb4e0d08f1a97910367a82c492f7467abd22020a12967ea9361"
+   "sourceSha256": "afd474c29ca973c5c477a124582f7d153a1bec89511c03e241e175e0e872f679"
   },
   {
    "href": "/docs/usage-billing#invoices",
    "title": "Invoices and payment details",
    "text": "Owners and admins see invoices and can open the secure Stripe billing portal with Manage billing when billing is enabled for the workspace. Other members see who manages billing instead.",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "f3c177a62b6f6cb4e0d08f1a97910367a82c492f7467abd22020a12967ea9361"
+   "sourceSha256": "afd474c29ca973c5c477a124582f7d153a1bec89511c03e241e175e0e872f679"
   },
   {
    "href": "/docs/webhooks#events",
