@@ -13,15 +13,11 @@ import { composeReply } from "@/lib/supportAgent/replies";
 import { finalizeReply } from "@/lib/supportAgent/kernel";
 import { takeStatusSample } from "@/lib/status/statusSample.server";
 import { CUSTOMER_NOTICES_HEARTBEAT, runCustomerNotices } from "./customerNotices.server";
-<<<<<<< HEAD
 import { ANOMALY_WINDOWS, OPS_METRIC_HINT, OPS_METRIC_LABEL, describeAnomaly, detectAnomalies, rollingDailyCounts, type Anomaly, type OpsMetric } from "./anomaly";
-=======
->>>>>>> 08a166208d96fede73d85230e5246a346239b70c
 import { OPS_CHECK_LABEL, OPS_WATCHDOG_LIMITS, describeRepair, planOpsRepairs, shouldAlert, wasEscalated, type OpsCheck, type OpsFacts, type OpsRepair } from "./opsWatchdog";
 
 export const OPS_RECOVERED_ACTION = "ops_watchdog_recovered";
 export const OPS_ALERT_ACTION = "ops_watchdog_alert";
-<<<<<<< HEAD
 export const OPS_ANOMALY_ACTION = "ops_anomaly_alert";
 const SUPPORT_SOURCES = ["support_email", "support_chat", "contact"];
 
@@ -31,10 +27,6 @@ export interface OpsWatchdogRun {
   /** Unusual activity found this run (alerted at most once a day per metric). */
   anomalies?: Array<{ metric: OpsMetric; detail: string; alerted: boolean }>;
 }
-=======
-
-export interface OpsWatchdogRun { skipped?: true; repairs: Array<{ check: OpsCheck; action: OpsRepair["action"]; ok: boolean; detail: string }> }
->>>>>>> 08a166208d96fede73d85230e5246a346239b70c
 
 export function opsWatchdogEnabled(): boolean {
   return (process.env.OPS_WATCHDOG ?? "").trim().toLowerCase() !== "off";
@@ -137,7 +129,6 @@ export async function runOpsWatchdog(now = new Date()): Promise<OpsWatchdogRun> 
       repairs.push({ check: r.check, action: r.action, ok: false, detail: error });
     }
   }
-<<<<<<< HEAD
   let anomalies: OpsWatchdogRun["anomalies"] = [];
   try { anomalies = await checkAnomalies(now); } catch { /* best-effort: never blocks repairs */ }
   return { repairs, anomalies };
@@ -180,7 +171,4 @@ async function alertAnomaly(a: Anomaly, now: Date): Promise<boolean> {
     text: `The ops watchdog noticed something unusual. Nothing was changed.\n\n${detail}\n\n${OPS_METRIC_HINT[a.metric]}\n\nYou'll get at most one email a day for this. Founder console: https://visionxixlabs.com/founder/support`,
   });
   return true;
-=======
-  return { repairs };
->>>>>>> 08a166208d96fede73d85230e5246a346239b70c
 }
