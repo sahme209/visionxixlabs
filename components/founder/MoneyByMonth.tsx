@@ -1,5 +1,6 @@
 import { SOURCES, SOURCE_TEXT, type MonthlyMoney } from "@/lib/founder/monthlyMoney";
 import type { RevenueMovement } from "@/lib/founder/revenueMovement";
+import { BTN_SECONDARY } from "./buttons";
 
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
 const pct = (n: number) => `${n > 0 ? "+" : ""}${n}%`;
@@ -13,7 +14,7 @@ export function MoneyByMonth({ data, currentMonth }: { data: { money: MonthlyMon
           <h1 className="text-2xl font-semibold tracking-tight">Money by month</h1>
           <p className="mt-1 max-w-3xl text-sm text-zinc-400">Everything customers paid V19 in each of the last 12 calendar months (UTC), what was refunded, and how many workspaces paid. Read-only.</p>
         </div>
-        {data && <a href="/api/founder/money-csv" className="ml-auto rounded-lg border border-white/10 px-3 py-1.5 text-sm text-zinc-100 hover:bg-white/5">Download CSV</a>}
+        {data && <a href="/api/founder/money-csv" className={`ml-auto ${BTN_SECONDARY}`}>Download CSV</a>}
       </div>
       {data === null ? (
         <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-sm text-zinc-100">Payments could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
