@@ -10,6 +10,7 @@ import { ExternalLink } from "lucide-react";
 import { desktopClient, type ObservedChangeView, type ProductionChangesData } from "../lib/desktopClient";
 import { openCockpitPage } from "../lib/cockpitLinks";
 import { PageTabPanel, PageTabs } from "./PageTabs";
+import { GroundTruth } from "./GroundTruth";
 import { ACKNOWLEDGE_NOTE_MIN, CHANGE_PROVIDER_LABEL, GOVERNED_CHANGE_STATUS_LABEL, changesErrorText, needsReview } from "../../../lib/changes/changesShared";
 
 type Section = "review" | "seen" | "governed" | "watches";
@@ -86,6 +87,10 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
         {quietWatches.length === 1 ? "One watched account has" : `${quietWatches.length} watched accounts have`} sent nothing recently. A silent watch looks just like a safe account.{" "}
         <button type="button" className="underline underline-offset-4" onClick={() => setSection("watches")}>Check watched accounts</button>
       </p>}
+      {(data.observed.length > 0 || data.changes.length > 0 || (data.watches?.length ?? 0) > 0) && <div className="mt-4">
+        <GroundTruth observed={data.observed} changes={data.changes} watches={data.watches} observed30d={data.counts.observed30d}
+          onReview={id => { setSection("review"); requestAnimationFrame(() => document.getElementById(`production-change-note-${id}`)?.focus()); }} />
+      </div>}
       {message && <p role={message.tone === "error" ? "alert" : "status"} className={`mt-3 text-xs ${message.tone === "error" ? "text-amber-300" : "text-emerald-300"}`}>{message.text}</p>}
       <PageTabs idPrefix="production-changes" label="Production change sections" tabs={tabs} current={section} onChange={setSection} className="studio-sub-tabs mt-4" />
 
@@ -96,7 +101,7 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
             <ObservedLine change={o} />
             {data.canAcknowledge
               ? <form className="mt-2 flex gap-2" onSubmit={event => { event.preventDefault(); void acknowledge(o); }}>
-                <input aria-label={`What you found about ${o.action} on ${o.resource}`} value={notes[o.id] ?? ""} maxLength={1000}
+                <input id={`production-change-note-${o.id}`} aria-label={`What you found about ${o.action} on ${o.resource}`} value={notes[o.id] ?? ""} maxLength={1000}
                   onChange={event => setNotes(n => ({ ...n, [o.id]: event.target.value }))}
                   placeholder="What you found, e.g. approved hotfix INC-412" className="min-w-0 flex-1 rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-xs text-zinc-100" />
                 <button type="submit" className="btn-secondary" disabled={busy !== undefined || (notes[o.id] ?? "").trim().length < ACKNOWLEDGE_NOTE_MIN}>{busy === o.id ? "Saving…" : "Mark reviewed"}</button>
