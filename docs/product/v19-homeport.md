@@ -1,6 +1,6 @@
 # V19 Homeport (working name): V19 hosts apps on rented cloud servers
 
-Status: built and proven on Docker, December 3, 2026 (cockpit Hosting pages, build from Dockerfile, previews, live logs, metrics, HTTPS checks). Owner: Samir. Name is a working name ("Homeport"; "Quayside" is the alternative).
+Status: built and proven on Docker, December 3, 2026 (cockpit Hosting pages, build from Dockerfile, previews, live logs, metrics, HTTPS checks); operations layer December 5, 2026 (traffic and uptime, scaling, jobs, Git auto-deploy, deploy hooks, app variables). Owner: Samir. Name is a working name ("Homeport"; "Quayside" is the alternative).
 
 ## Goal
 
@@ -56,6 +56,38 @@ whether pull requests get previews. It is placed into environments (environment 
 - **Promotion and rollback.** Each environment card offers "Promote to <next>" with the same commit;
   each earlier successful deployment offers Roll back, which reuses its exact image.
 
+## Operations (December 5)
+
+- **Observability.** Caddy writes a JSON access log per slot (`/data/v19-access/<slot>.log`, rolled at
+  10 MiB, 2 kept). Every minute the agent tails it by inode and offset and reports per slot: requests by
+  status class, p50/p95/p99, bytes out, the 10 busiest `METHOD path` pairs (query dropped, ids → `:id`)
+  and a health-path probe. Stored as `HostingSlotSample` (7 days). The cockpit charts requests, latency,
+  uptime and busiest paths for 1h / 24h / 7d and shows a 24-hour strip in the app header.
+- **Runtime events.** The agent reads each copy's `RestartCount` and `OOMKilled` and reports `crashed` /
+  `out_of_memory`; two failed probes in a row report `down`, the next success `up`; scaling reports
+  `scaled` / `limits_applied`. Stored as `HostingEvent`; crash, OOM and down also go to the audit trail.
+- **Scaling.** `HostingTarget.instances` (1–10), `cpuLimit`, `memoryLimitMb`. The agent names copies
+  `<slot base>-<i>-<hash of limits>`, puts all of them in one `reverse_proxy` with round robin, a 5 s retry
+  and 30 s fail duration. Its `reconcile` loop starts missing copies (health-checked first), re-routes, then
+  removes extras or copies with old limits. A rollout starts and health-checks every copy before switching.
+- **Jobs.** `HostingApp.jobs` (≤10, 5-field cron in UTC) run on the one target with `runJobs`. The agent
+  starts `v19-job-<slot>-<name>-<ts>` from the live image with the slot's variables and secrets,
+  `sh -c <command>`, 15-minute limit, and reports status, exit code and output tail (`HostingJobRun`).
+  Manual runs are `HostingJobRun` rows in status `requested` that the desired state hands the agent.
+- **Git auto-deploy.** `HostingTarget.autoDeployBranch` + `autoDeployUserId`. A signed `push` webhook (first
+  delivery only, after the answer) runs a governed deploy per matching target as that member, with
+  idempotency key `hosting-push:<target>:<sha>`; every gate applies and the outcome is audited.
+- **Deploy hooks.** `POST /api/hosting/hooks/v19dh_<43 chars>`; only the SHA-256 is stored
+  (`deployHookHash`). Same governed path as the member who created it; one deploy per target per minute.
+- **App variables.** `HostingApp.variables` = `{ "*": {...}, "<environmentId>": {...} }`. Order at deploy:
+  environment variables, then app `*`, then app per environment. Rollbacks reuse the exact variables of the
+  deploy they return to.
+- Proven on real Docker (December 5): 1 → 3 copies with 0.5 CPU / 256 MB applied live without downtime,
+  a deploy rolled out to all 3 copies, a killed copy restarted by Docker and shown as a crash, traffic and
+  latency charts from real requests through Caddy, scheduled and manual jobs with output, and push and
+  hook deploys reaching the governed gates (stopped there by the missing local GitHub connection, as
+  designed).
+
 ## Settings and secrets
 
 - Plain configuration variables of the environment are sent with the rollout (as today for workflows).
@@ -89,5 +121,6 @@ Production DNS still changes only with Samir's explicit yes.
    domains, last rollout) read-only, with a link to the cockpit. Deploy and Rollback already work from
    Deployments. Adding servers stays in the cockpit because the install token is shown once.
 3. Run the agent on the Oracle server next to the current setup; move V19 staging to it.
-4. Custom build commands without a Dockerfile (buildpacks); autoscaling across servers.
+4. Custom build commands without a Dockerfile (buildpacks); autoscaling across servers; alerts by email or
+   Slack on crash or downtime.
 5. Offer to customers (only after V19's own site has run on it stably).

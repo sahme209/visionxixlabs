@@ -200,11 +200,13 @@ export function CockpitCommandMenu({ onSignOut, openRequest = 0, review = [] }: 
             <tr className={singleKey ? undefined : "text-zinc-400"}><td className="py-1 pr-4"><kbd>?</kbd></td><td>Show this list</td></tr>
             <tr><td className="py-1 pr-4"><kbd>Tab</kbd> on load</td><td>Skip to content</td></tr>
             {COCKPIT_NAV_ITEMS.filter(item => item.goKey).map(item => <tr key={item.href} className={singleKey ? undefined : "text-zinc-400"}><td className="py-1 pr-4"><kbd>g</kbd> then <kbd>{item.goKey}</kbd></td><td>Go to {item.label}</td></tr>)}
+            <tr className={singleKey ? undefined : "text-zinc-400"}><td className="py-1 pr-4"><kbd>/</kbd></td><td>Search V19 Code (on Code pages)</td></tr>
+            <tr className={singleKey ? undefined : "text-zinc-400"}><td className="py-1 pr-4"><kbd>t</kbd></td><td>Go to file (in a V19 Code repository)</td></tr>
           </tbody>
         </table>
         <label className="mt-4 flex items-start gap-2 text-sm text-zinc-200">
           <input type="checkbox" checked={singleKey} onChange={event => toggleSingleKey(event.target.checked)} className="mt-1" />
-          <span>Use single-key shortcuts (? and g then a letter)<span className="block text-xs text-zinc-400">Turn this off if you use speech input or a switch device. ⌘K / Ctrl+K keeps working, and “Show keyboard shortcuts” in that menu reopens this list.</span></span>
+          <span>Use single-key shortcuts (?, /, t and g then a letter)<span className="block text-xs text-zinc-400">Turn this off if you use speech input or a switch device. ⌘K / Ctrl+K keeps working, and “Show keyboard shortcuts” in that menu reopens this list.</span></span>
         </label>
       </div>
     </div>}

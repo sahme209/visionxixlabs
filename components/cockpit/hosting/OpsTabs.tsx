@@ -1,0 +1,420 @@
+"use client";
+/**
+ * V19 Hosting operations for one app: Observability (traffic, status codes, latency, bandwidth, uptime, busiest
+ * paths, runtime events), Scaling (copies and per-copy limits), Jobs (scheduled and on-demand commands with run
+ * history), Automation (Git auto-deploy and deploy hooks) and app-level variables. Reads /ops; writes go through it.
+ */
+import { useState, type ReactNode } from "react";
+import { describeCron, describeLimits } from "@/lib/hosting/hostingOps";
+import { durationLabel } from "@/lib/hosting/hostingDisplay";
+import { errorText, StatusDot, StatusPill, timeAgo, type Tone } from "./hostingUi";
+
+export type Range = "1h" | "24h" | "7d";
+interface TrafficPoint { at: string; requests: number; status2xx: number; status3xx: number; status4xx: number; status5xx: number; p50Ms: number | null; p95Ms: number | null; bytesOut: number; probeOk: boolean | null }
+interface Summary { requests: number; errorRate: number | null; p50Ms: number | null; p95Ms: number | null; bytesOut: number; uptime: number | null; probes: number; avgProbeMs: number | null }
+interface TopPath { path: string; method: string; count: number; errors: number; p95Ms: number | null }
+export interface OpsEnv {
+  targetId: string; environmentId: string; environmentName: string; tier: string; slot: string;
+  scale: { instances: number; cpuLimit: number | null; memoryLimitMb: number | null };
+  autoDeploy: { branch: string; actsAs: string | null } | null; deployHook: { branch: string | null; actsAs: string | null } | null; runJobs: boolean;
+  traffic: { summary: Summary; points: TrafficPoint[]; topPaths: TopPath[]; lastSampleAt: string | null };
+}
+export interface Ops {
+  range: Range; from: string; to: string; environments: OpsEnv[];
+  events: Array<{ id: string; kind: string; detail: string; slot: string; environmentName: string | null; at: string }>;
+  jobs: Array<{ name: string; schedule: string; command: string; describe: string; nextRunAt: string | null }>; jobsRunIn: string | null;
+  jobRuns: Array<{ id: string; name: string; trigger: string; status: string; exitCode: number | null; logTail: string | null; startedAt: string | null; finishedAt: string | null; createdAt: string }>;
+  variables: Record<string, Record<string, string>>; canEdit: boolean;
+}
+export type OpsAction = (payload: Record<string, unknown>, done: string) => Promise<{ ok: boolean; data?: Record<string, unknown> }>;
+
+// ---------- formatting ----------
+export const fmtCount = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
+export const fmtBytes = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : b >= 1e3 ? `${Math.round(b / 1e3)} KB` : `${Math.round(b)} B`);
+export const fmtPct = (r: number | null, digits = 2) => (r === null ? "—" : `${(r * 100).toFixed(r === 1 || r === 0 ? 0 : digits)}%`);
+export const fmtMs = (ms: number | null) => (ms === null ? "—" : ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${ms} ms`);
+const RANGE_LABEL: Record<Range, string> = { "1h": "Last hour", "24h": "Last 24 hours", "7d": "Last 7 days" };
+const EVENT: Record<string, { label: string; tone: Tone }> = {
+  crashed: { label: "Crashed and restarted", tone: "bad" }, out_of_memory: { label: "Out of memory", tone: "bad" }, restarted: { label: "Restarted", tone: "warn" },
+  recovered: { label: "Recovered", tone: "ok" }, down: { label: "Health check failing", tone: "bad" }, up: { label: "Health check passing again", tone: "ok" },
+  scaled: { label: "Scaled", tone: "busy" }, limits_applied: { label: "Limits applied", tone: "busy" },
+};
+const RUN: Record<string, { label: string; tone: Tone }> = { requested: { label: "Queued", tone: "busy" }, running: { label: "Running", tone: "busy" }, succeeded: { label: "Succeeded", tone: "ok" }, failed: { label: "Failed", tone: "bad" } };
+
+function Panel({ title, note, actions, children }: { title: string; note?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="hosting-card p-5">
+      <div className="flex flex-wrap items-start gap-3"><div className="min-w-0"><h2 className="text-sm font-medium">{title}</h2>{note && <p className="mt-1 text-xs text-zinc-400">{note}</p>}</div>{actions && <div className="ml-auto flex flex-wrap gap-2">{actions}</div>}</div>
+      <div className="mt-4">{children}</div>
+    </section>
+  );
+}
+
+// ---------- header strip ----------
+export function OpsStrip({ ops }: { ops: Ops | null }) {
+  const live = ops?.environments.find((e) => e.traffic.summary.requests > 0 || e.traffic.summary.probes > 0) ?? ops?.environments[ops.environments.length - 1];
+  const s = live?.traffic.summary;
+  const items: Array<[string, string, Tone | null]> = [
+    ["Requests · 24h", s ? fmtCount(s.requests) : "—", null],
+    ["Errors", s ? fmtPct(s.errorRate) : "—", s && s.errorRate !== null && s.errorRate > 0.01 ? "bad" : null],
+    ["p95 latency", s ? fmtMs(s.p95Ms) : "—", s && s.p95Ms !== null && s.p95Ms > 1000 ? "warn" : null],
+    ["Uptime", s ? fmtPct(s.uptime) : "—", s && s.uptime !== null && s.uptime < 0.999 ? "warn" : s?.uptime ? "ok" : null],
+    ["Bandwidth", s ? fmtBytes(s.bytesOut) : "—", null],
+  ];
+  return (
+    <dl className="hosting-strip mt-5" aria-label={live ? `Traffic of ${live.environmentName}, last 24 hours` : "Traffic"}>
+      {items.map(([k, v, tone]) => <div key={k}><dt>{k}</dt><dd className="flex items-center gap-2">{tone && <StatusDot tone={tone} />}{v}</dd></div>)}
+      <div className="hosting-strip-note"><dt>Environment</dt><dd className="text-sm">{live?.environmentName ?? "—"}</dd></div>
+    </dl>
+  );
+}
+
+// ---------- charts ----------
+function useHover() { const [i, setI] = useState<number | null>(null); return [i, setI] as const; }
+const timeLabel = (at: string, range: Range) => new Date(at).toLocaleString(undefined, range === "7d" ? { weekday: "short", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit" });
+
+function RequestsChart({ points, range }: { points: TrafficPoint[]; range: Range }) {
+  const [hover, setHover] = useHover();
+  const max = Math.max(1, ...points.map((p) => p.requests));
+  const w = 100 / Math.max(points.length, 1);
+  const h = hover !== null ? points[hover] : null;
+  const total = points.reduce((a, p) => a + p.requests, 0);
+  return (
+    <div className="hosting-chart" onMouseLeave={() => setHover(null)}>
+      <div className="hosting-chart-head"><span className="hosting-legend"><i data-k="2xx" />2xx</span><span className="hosting-legend"><i data-k="3xx" />3xx</span><span className="hosting-legend"><i data-k="4xx" />4xx</span><span className="hosting-legend"><i data-k="5xx" />5xx</span>
+        <span className="ml-auto text-zinc-300">{h ? <>{timeLabel(h.at, range)} · <b className="text-zinc-50">{fmtCount(h.requests)}</b> requests{h.status5xx ? <span className="text-red-300"> · {h.status5xx} errors</span> : null}</> : <>{fmtCount(total)} requests · peak {fmtCount(max === 1 && total === 0 ? 0 : max)}</>}</span></div>
+      <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="hosting-chart-svg" role="img" aria-label={`Requests by status, ${total} in total`}>
+        {[10, 20, 30].map((y) => <line key={y} x1="0" x2="100" y1={y} y2={y} className="grid" />)}
+        {points.map((p, i) => {
+          let y = 40;
+          const segs = (["status2xx", "status3xx", "status4xx", "status5xx"] as const).map((k) => { const hh = (p[k] / max) * 38; y -= hh; return <rect key={k} x={i * w + w * 0.12} width={w * 0.76} y={y} height={hh} data-k={k.slice(6)} />; });
+          return <g key={i} onMouseEnter={() => setHover(i)} data-active={hover === i || undefined}><rect x={i * w} width={w} y="0" height="40" className="hit" />{segs}</g>;
+        })}
+      </svg>
+      <div className="hosting-chart-axis"><span>{points[0] ? timeLabel(points[0].at, range) : ""}</span><span>now</span></div>
+    </div>
+  );
+}
+
+function LatencyChart({ points, range }: { points: TrafficPoint[]; range: Range }) {
+  const [hover, setHover] = useHover();
+  const vals = points.flatMap((p) => [p.p95Ms ?? 0, p.p50Ms ?? 0]);
+  const max = Math.max(10, ...vals) * 1.1;
+  const step = points.length > 1 ? 100 / (points.length - 1) : 0;
+  const path = (k: "p50Ms" | "p95Ms") => {
+    let d = ""; let pen = false;
+    points.forEach((p, i) => { const v = p[k]; if (v === null || p.requests === 0) { pen = false; return; } d += `${pen ? "L" : "M"}${(i * step).toFixed(2)},${(40 - (v / max) * 38).toFixed(2)} `; pen = true; });
+    return d.trim();
+  };
+  const h = hover !== null ? points[hover] : null;
+  return (
+    <div className="hosting-chart" onMouseLeave={() => setHover(null)}>
+      <div className="hosting-chart-head"><span className="hosting-legend"><i data-k="p95" />p95</span><span className="hosting-legend"><i data-k="p50" />p50</span>
+        <span className="ml-auto text-zinc-300">{h ? <>{timeLabel(h.at, range)} · p50 <b className="text-zinc-50">{fmtMs(h.p50Ms)}</b> · p95 <b className="text-zinc-50">{fmtMs(h.p95Ms)}</b></> : "Request time at the proxy"}</span></div>
+      <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="hosting-chart-svg" role="img" aria-label="Latency, p50 and p95">
+        {[10, 20, 30].map((y) => <line key={y} x1="0" x2="100" y1={y} y2={y} className="grid" />)}
+        <path d={path("p95Ms")} className="lat p95" /><path d={path("p50Ms")} className="lat p50" />
+        {points.map((_, i) => <rect key={i} x={i * step - step / 2} width={Math.max(step, 1)} y="0" height="40" className="hit" onMouseEnter={() => setHover(i)} />)}
+        {hover !== null && <line x1={hover * step} x2={hover * step} y1="0" y2="40" className="cursor" />}
+      </svg>
+      <div className="hosting-chart-axis"><span>{points[0] ? timeLabel(points[0].at, range) : ""}</span><span>{fmtMs(Math.round(max))} max scale</span></div>
+    </div>
+  );
+}
+
+function UptimeBar({ points, range }: { points: TrafficPoint[]; range: Range }) {
+  return (
+    <div>
+      <ol className="hosting-uptime" aria-label="Health checks over time">
+        {points.map((p, i) => <li key={i} data-state={p.probeOk === null ? "none" : p.probeOk ? "ok" : "bad"} title={`${timeLabel(p.at, range)}: ${p.probeOk === null ? "no check" : p.probeOk ? "healthy" : "failing"}`} />)}
+      </ol>
+      <div className="hosting-chart-axis"><span>{points[0] ? timeLabel(points[0].at, range) : ""}</span><span>now</span></div>
+    </div>
+  );
+}
+
+// ---------- Observability ----------
+export function ObservabilityTab({ ops, range, setRange }: { ops: Ops | null; range: Range; setRange: (r: Range) => void }) {
+  const [envId, setEnvId] = useState<string | null>(null);
+  if (!ops) return <div className="hosting-card h-64 animate-pulse" aria-busy="true" aria-label="Loading traffic" />;
+  if (!ops.environments.length) return <p className="text-sm text-zinc-400">This app doesn&apos;t run anywhere yet.</p>;
+  const env = ops.environments.find((e) => e.environmentId === envId) ?? ops.environments.find((e) => e.traffic.summary.requests > 0) ?? ops.environments[0];
+  const s = env.traffic.summary;
+  const errors4xx = env.traffic.points.reduce((a, p) => a + p.status4xx, 0);
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="hosting-segment" role="group" aria-label="Environment">
+          {ops.environments.map((e) => <button key={e.targetId} type="button" aria-pressed={e.targetId === env.targetId} onClick={() => setEnvId(e.environmentId)}>{e.environmentName}</button>)}
+        </div>
+        <div className="hosting-segment ml-auto" role="group" aria-label="Time range">
+          {(["1h", "24h", "7d"] as const).map((r) => <button key={r} type="button" aria-pressed={range === r} onClick={() => setRange(r)}>{r}</button>)}
+        </div>
+      </div>
+      <div className="hosting-kpis">
+        <Kpi label="Requests" value={fmtCount(s.requests)} sub={RANGE_LABEL[range]} />
+        <Kpi label="Server errors (5xx)" value={fmtPct(s.errorRate)} sub={`${fmtCount(errors4xx)} client errors (4xx)`} tone={s.errorRate !== null && s.errorRate > 0.01 ? "bad" : undefined} />
+        <Kpi label="Latency p95" value={fmtMs(s.p95Ms)} sub={`p50 ${fmtMs(s.p50Ms)}`} tone={s.p95Ms !== null && s.p95Ms > 1000 ? "warn" : undefined} />
+        <Kpi label="Uptime" value={fmtPct(s.uptime, 3)} sub={s.probes ? `${s.probes} checks · ${fmtMs(s.avgProbeMs)} avg` : "No checks yet"} tone={s.uptime === null ? undefined : s.uptime >= 0.999 ? "ok" : "warn"} />
+        <Kpi label="Bandwidth out" value={fmtBytes(s.bytesOut)} sub={`${env.scale.instances} ${env.scale.instances === 1 ? "copy" : "copies"} serving`} />
+      </div>
+      {s.requests === 0 && s.probes === 0 ? (
+        <Panel title="No traffic yet" note={`Traffic appears within a minute of the first request to ${env.environmentName}. The server reads its HTTPS proxy's access log, checks the health path every minute, and never sends request bodies or query strings to V19.`}><p className="text-sm text-zinc-400">{env.traffic.lastSampleAt ? `Last sample ${timeAgo(env.traffic.lastSampleAt)}.` : "Waiting for the first sample."}</p></Panel>
+      ) : (
+        <>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Panel title="Requests" note="Every request the HTTPS proxy served, by status class."><RequestsChart points={env.traffic.points} range={range} /></Panel>
+            <Panel title="Latency" note="Request-weighted across minutes; minute percentiles are exact."><LatencyChart points={env.traffic.points} range={range} /></Panel>
+          </div>
+          <Panel title="Uptime" note={`The server requests the health path every minute. ${fmtPct(s.uptime, 3)} healthy over ${RANGE_LABEL[range].toLowerCase()}.`}><UptimeBar points={env.traffic.points} range={range} /></Panel>
+          <Panel title="Busiest paths" note="Query strings dropped; ids and long tokens shown as :id.">
+            {env.traffic.topPaths.length === 0 ? <p className="text-sm text-zinc-500">None yet.</p> : (
+              <table className="hosting-table">
+                <thead><tr><th scope="col">Path</th><th scope="col" className="num">Requests</th><th scope="col" className="num">5xx</th><th scope="col" className="num">p95</th><th scope="col" className="w-1/4"><span className="sr-only">Share</span></th></tr></thead>
+                <tbody>
+                  {env.traffic.topPaths.map((p) => (
+                    <tr key={`${p.method} ${p.path}`}>
+                      <td className="hosting-mono"><span className="hosting-method">{p.method}</span> {p.path}</td>
+                      <td className="num">{fmtCount(p.count)}</td>
+                      <td className={`num ${p.errors ? "text-red-300" : "text-zinc-500"}`}>{p.errors}</td>
+                      <td className="num">{fmtMs(p.p95Ms)}</td>
+                      <td><div className="hosting-meter"><span style={{ width: `${(p.count / env.traffic.topPaths[0].count) * 100}%` }} /></div></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Panel>
+        </>
+      )}
+      <Panel title="Runtime events" note="Crashes, out-of-memory kills, failing health checks and scaling, as the server saw them. Crashes and outages are also in the audit trail.">
+        <Events events={ops.events} />
+      </Panel>
+    </div>
+  );
+}
+
+function Kpi({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: Tone }) {
+  return <div className="hosting-card hosting-kpi-card p-4"><p className="hosting-eyebrow flex items-center gap-1.5">{tone && <StatusDot tone={tone} />}{label}</p><p className="hosting-kpi mt-2">{value}</p>{sub && <p className="mt-1 truncate text-xs text-zinc-400">{sub}</p>}</div>;
+}
+
+function Events({ events }: { events: Ops["events"] }) {
+  if (!events.length) return <p className="text-sm text-zinc-500">Nothing unusual. Crashes, restarts and outages would show here.</p>;
+  return (
+    <ol className="hosting-timeline space-y-1">
+      {events.map((e) => { const k = EVENT[e.kind] ?? { label: e.kind, tone: "idle" as Tone }; return (
+        <li key={e.id} className="py-1.5 text-sm"><StatusDot tone={k.tone} /><span className="text-zinc-100">{k.label}</span>{e.environmentName && <span className="text-zinc-400"> · {e.environmentName}</span>}<span className="ml-2 text-xs text-zinc-500">{timeAgo(e.at)}</span>{e.detail && <p className="text-xs text-zinc-400">{e.kind === "limits_applied" ? describeLimits(e.detail) : e.detail}</p>}</li>
+      ); })}
+    </ol>
+  );
+}
+
+// ---------- Scaling ----------
+export function ScalingTab({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
+  if (!ops) return <div className="hosting-card h-40 animate-pulse" aria-busy="true" />;
+  return (
+    <div className="space-y-4">
+      {ops.environments.map((env) => <ScaleCard key={`${env.targetId}:${env.scale.instances}:${env.scale.cpuLimit}:${env.scale.memoryLimitMb}`} env={env} act={act} busy={busy} canEdit={ops.canEdit} />)}
+      <p className="text-xs text-zinc-500">Each copy runs as its own container behind the environment&apos;s HTTPS proxy, which spreads requests across them and skips a copy that stops answering. A new deploy starts every copy and checks each one&apos;s health before any traffic moves. Pull-request previews always run one copy.</p>
+    </div>
+  );
+}
+
+function ScaleCard({ env, act, busy, canEdit }: { env: OpsEnv; act: OpsAction; busy: boolean; canEdit: boolean }) {
+  const [n, setN] = useState(env.scale.instances);
+  const [cpu, setCpu] = useState(env.scale.cpuLimit === null ? "" : String(env.scale.cpuLimit));
+  const [mem, setMem] = useState(env.scale.memoryLimitMb === null ? "" : String(env.scale.memoryLimitMb));
+  const changed = n !== env.scale.instances || cpu !== (env.scale.cpuLimit === null ? "" : String(env.scale.cpuLimit)) || mem !== (env.scale.memoryLimitMb === null ? "" : String(env.scale.memoryLimitMb));
+  return (
+    <Panel title={env.environmentName} note={`${env.scale.instances} ${env.scale.instances === 1 ? "copy" : "copies"} running${env.scale.cpuLimit !== null || env.scale.memoryLimitMb !== null ? ` · up to ${[env.scale.cpuLimit !== null ? `${env.scale.cpuLimit} CPU` : null, env.scale.memoryLimitMb !== null ? `${env.scale.memoryLimitMb} MB` : null].filter(Boolean).join(" and ")} each` : " · no limits"}`}>
+      <div className="flex flex-wrap items-end gap-6">
+        <div>
+          <p className="hosting-field">Copies</p>
+          <div className="mt-1.5 flex items-center gap-2">
+            <button type="button" className="hosting-btn w-8 px-0" aria-label="One copy fewer" disabled={!canEdit || n <= 1} onClick={() => setN(n - 1)}>−</button>
+            <output className="hosting-kpi w-8 text-center" aria-live="polite">{n}</output>
+            <button type="button" className="hosting-btn w-8 px-0" aria-label="One copy more" disabled={!canEdit || n >= 10} onClick={() => setN(n + 1)}>+</button>
+          </div>
+        </div>
+        <ul className="hosting-copies" aria-hidden>{Array.from({ length: 10 }, (_, i) => <li key={i} data-on={i < n || undefined} />)}</ul>
+        <label className="hosting-field">CPU per copy<input className="hosting-input w-28" inputMode="decimal" placeholder="no limit" disabled={!canEdit} value={cpu} onChange={(e) => setCpu(e.target.value)} /></label>
+        <label className="hosting-field">Memory per copy (MB)<input className="hosting-input w-36" inputMode="numeric" placeholder="no limit" disabled={!canEdit} value={mem} onChange={(e) => setMem(e.target.value)} /></label>
+        {canEdit && <button type="button" className="hosting-btn hosting-btn-primary" disabled={busy || !changed} onClick={() => void act({ action: "scale", targetId: env.targetId, instances: n, cpuLimit: cpu.trim() || null, memoryLimitMb: mem.trim() || null }, `${env.environmentName} now runs ${n} ${n === 1 ? "copy" : "copies"}. The server applies it within a minute, health-checking each new copy first.`)}>Apply</button>}
+      </div>
+      {env.scale.memoryLimitMb !== null && <p className="mt-3 text-xs text-zinc-400">A copy that goes over its memory limit is stopped and restarted; it shows as &quot;Out of memory&quot; under Observability.</p>}
+    </Panel>
+  );
+}
+
+// ---------- Jobs ----------
+type JobDraft = { name: string; schedule: string; command: string };
+export function JobsTab({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
+  const [draft, setDraft] = useState<JobDraft[] | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  if (!ops) return <div className="hosting-card h-40 animate-pulse" aria-busy="true" />;
+  const jobs = draft ?? ops.jobs.map(({ name, schedule, command }) => ({ name, schedule, command }));
+  const editing = draft !== null;
+  const placed = ops.environments.find((e) => e.runJobs) ?? null;
+  const set = (i: number, patch: Partial<JobDraft>) => setDraft(jobs.map((j, k) => (k === i ? { ...j, ...patch } : j)));
+  return (
+    <div className="space-y-4">
+      <Panel title="Scheduled jobs" note="Commands that run in a fresh container of the app's current version, with the same variables and secrets, on a schedule (UTC) or on demand. Each run has up to 15 minutes."
+        actions={ops.canEdit && !editing ? <button type="button" className="hosting-btn" onClick={() => setDraft(jobs.length ? jobs : [{ name: "", schedule: "0 3 * * *", command: "" }])}>{jobs.length ? "Edit jobs" : "Add a job"}</button> : null}>
+        {editing ? (
+          <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); if ((await act({ action: "jobs", jobs: jobs.filter((j) => j.name || j.command) }, "Jobs saved.")).ok) setDraft(null); }}>
+            {jobs.map((j, i) => (
+              <div key={i} className="hosting-raised grid gap-3 p-3 sm:grid-cols-[10rem_11rem_1fr_auto]">
+                <label className="hosting-field">Name<input className="hosting-input hosting-mono" value={j.name} placeholder="nightly-report" onChange={(e) => set(i, { name: e.target.value.toLowerCase() })} /></label>
+                <label className="hosting-field">Schedule<input className="hosting-input hosting-mono" value={j.schedule} placeholder="*/15 * * * *" onChange={(e) => set(i, { schedule: e.target.value })} /><span className="mt-1 block text-[11px] text-zinc-500">{describeCron(j.schedule)}</span></label>
+                <label className="hosting-field">Command<input className="hosting-input hosting-mono" value={j.command} placeholder="node scripts/report.js" onChange={(e) => set(i, { command: e.target.value })} /></label>
+                <button type="button" className="hosting-btn hosting-btn-quiet self-center text-xs" onClick={() => setDraft(jobs.filter((_, k) => k !== i))} aria-label={`Remove job ${j.name || i + 1}`}>Remove</button>
+              </div>
+            ))}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="hosting-btn" disabled={jobs.length >= 10} onClick={() => setDraft([...jobs, { name: "", schedule: "0 * * * *", command: "" }])}>Add another</button>
+              <button type="submit" className="hosting-btn hosting-btn-primary" disabled={busy}>Save jobs</button>
+              <button type="button" className="hosting-btn hosting-btn-quiet" onClick={() => setDraft(null)}>Cancel</button>
+            </div>
+          </form>
+        ) : jobs.length === 0 ? <p className="text-sm text-zinc-500">No jobs yet. Add database cleanups, reports or cache warmers.</p> : (
+          <ul className="divide-y divide-white/[0.07]">
+            {ops.jobs.map((j) => {
+              const last = ops.jobRuns.find((r) => r.name === j.name);
+              return (
+                <li key={j.name} className="flex flex-wrap items-center gap-3 py-3 text-sm">
+                  <div className="min-w-0">
+                    <p className="hosting-mono text-zinc-100">{j.name}</p>
+                    <p className="text-xs text-zinc-400">{j.describe} · <span className="hosting-mono">{j.command}</span></p>
+                  </div>
+                  <span className="ml-auto flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+                    {last && <StatusPill label={`${RUN[last.status]?.label ?? last.status} ${timeAgo(last.finishedAt ?? last.startedAt ?? last.createdAt)}`} tone={RUN[last.status]?.tone ?? "idle"} live={last.status === "running"} />}
+                    {j.nextRunAt && <span>next {new Date(j.nextRunAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>}
+                    <button type="button" className="hosting-btn text-xs" disabled={busy || !placed} onClick={() => void act({ action: "run_job", name: j.name }, `Job ${j.name} will start within a few seconds.`)}>Run now</button>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Panel>
+      <Panel title="Where jobs run" note="Jobs run in one environment only, so a schedule never fires twice.">
+        <div className="hosting-segment" role="group" aria-label="Environment that runs jobs">
+          <button type="button" aria-pressed={!placed} disabled={!ops.canEdit || busy} onClick={() => void act({ action: "run_jobs", targetId: null }, "Scheduled jobs paused.")}>Paused</button>
+          {ops.environments.map((e) => <button key={e.targetId} type="button" aria-pressed={e.runJobs} disabled={!ops.canEdit || busy} onClick={() => void act({ action: "run_jobs", targetId: e.targetId }, `Jobs now run in ${e.environmentName}.`)}>{e.environmentName}</button>)}
+        </div>
+      </Panel>
+      <Panel title="Recent runs">
+        {ops.jobRuns.length === 0 ? <p className="text-sm text-zinc-500">No runs yet.</p> : (
+          <ul className="divide-y divide-white/[0.07]">
+            {ops.jobRuns.map((r) => { const s = RUN[r.status] ?? { label: r.status, tone: "idle" as Tone }; const d = durationLabel(r.startedAt, r.finishedAt); return (
+              <li key={r.id} className="py-2 text-sm">
+                <button type="button" className="flex w-full flex-wrap items-center gap-3 text-left" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>
+                  <StatusPill label={s.label} tone={s.tone} live={r.status === "running"} />
+                  <span className="hosting-mono text-zinc-100">{r.name}</span>
+                  <span className="text-xs text-zinc-400">{r.trigger === "manual" ? "run by hand" : "on schedule"}{r.exitCode !== null ? ` · exit ${r.exitCode}` : ""}{d ? ` · ${d}` : ""}</span>
+                  <span className="ml-auto text-xs text-zinc-500">{timeAgo(r.startedAt ?? r.createdAt)}</span>
+                </button>
+                {open === r.id && <pre className="hosting-terminal hosting-mono mt-2 max-h-72 overflow-auto p-3 text-xs text-zinc-200">{r.logTail || "No output."}</pre>}
+              </li>
+            ); })}
+          </ul>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+// ---------- Automation (Settings) ----------
+export function AutomationPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
+  const [branch, setBranch] = useState<Record<string, string>>({});
+  const [hookUrl, setHookUrl] = useState<{ targetId: string; url: string } | null>(null);
+  if (!ops) return null;
+  return (
+    <Panel title="Git and deploy hooks" note="Deploys started this way pass every rule of the environment (approvals, freezes, checks, change tickets) and act as the member who turned them on, whose role is checked again each time.">
+      <ul className="space-y-3">
+        {ops.environments.map((env) => {
+          const b = branch[env.targetId] ?? env.autoDeploy?.branch ?? env.deployHook?.branch ?? "main";
+          return (
+            <li key={env.targetId} className="hosting-raised p-4">
+              <p className="text-sm font-medium text-zinc-100">{env.environmentName}</p>
+              <div className="mt-3 grid gap-4 md:grid-cols-2">
+                <div>
+                  <p className="hosting-eyebrow">Git auto-deploy</p>
+                  {env.autoDeploy ? (
+                    <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm"><StatusPill label={`On · ${env.autoDeploy.branch}`} tone="ok" /><span className="text-xs text-zinc-400">as {env.autoDeploy.actsAs ?? "nobody"}</span>
+                      {ops.canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={() => void act({ action: "auto_deploy", targetId: env.targetId, branch: null }, `Auto-deploy to ${env.environmentName} turned off.`)}>Turn off</button>}</p>
+                  ) : <p className="mt-1.5 text-sm text-zinc-400">Off. Turn it on to deploy every push to a branch.</p>}
+                  {ops.canEdit && !env.autoDeploy && (
+                    <form className="mt-2 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); void act({ action: "auto_deploy", targetId: env.targetId, branch: b }, `Every push to ${b} now deploys to ${env.environmentName}.`); }}>
+                      <input className="hosting-input hosting-input-inline hosting-mono w-40" aria-label={`Branch that deploys to ${env.environmentName}`} value={b} onChange={(e) => setBranch({ ...branch, [env.targetId]: e.target.value })} />
+                      <button type="submit" className="hosting-btn" disabled={busy || !b.trim()}>Turn on</button>
+                    </form>
+                  )}
+                </div>
+                <div>
+                  <p className="hosting-eyebrow">Deploy hook</p>
+                  {env.deployHook ? <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm"><StatusPill label={`Active · ${env.deployHook.branch ?? ""}`} tone="ok" /><span className="text-xs text-zinc-400">as {env.deployHook.actsAs ?? "nobody"}</span></p> : <p className="mt-1.5 text-sm text-zinc-400">A secret URL that deploys this environment when called, for CMS publishes or other tools.</p>}
+                  {ops.canEdit && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button type="button" className="hosting-btn" disabled={busy || !b.trim()} onClick={async () => { const r = await act({ action: "deploy_hook_create", targetId: env.targetId, branch: b }, env.deployHook ? "New hook URL created; the old one stopped working." : "Deploy hook created."); if (r.ok && typeof r.data?.url === "string") setHookUrl({ targetId: env.targetId, url: r.data.url }); }}>{env.deployHook ? "Replace URL" : `Create hook for ${b}`}</button>
+                      {env.deployHook && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={() => { if (window.confirm("Delete this deploy hook? Anything calling it stops deploying.")) void act({ action: "deploy_hook_delete", targetId: env.targetId }, "Deploy hook deleted."); }}>Delete</button>}
+                    </div>
+                  )}
+                  {hookUrl?.targetId === env.targetId && (
+                    <div className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-xs text-amber-100">
+                      <p>Copy it now; V19 keeps only a fingerprint and can&apos;t show it again. Call it with <span className="hosting-mono">curl -X POST</span>.</p>
+                      <div className="mt-2 flex gap-2"><input readOnly className="hosting-input hosting-mono mt-0" value={hookUrl.url} aria-label="Deploy hook URL" onFocus={(e) => e.currentTarget.select()} /><button type="button" className="hosting-btn" onClick={() => void navigator.clipboard?.writeText(hookUrl.url)}>Copy</button></div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
+  );
+}
+
+// ---------- App variables (Environment tab) ----------
+type Row = { scope: string; key: string; value: string };
+export function AppVariablesPanel({ ops, act, busy, environments }: { ops: Ops | null; act: OpsAction; busy: boolean; environments: Array<{ environmentId: string; environmentName: string }> }) {
+  const [rows, setRows] = useState<Row[] | null>(null);
+  if (!ops) return null;
+  const saved: Row[] = Object.entries(ops.variables).flatMap(([scope, m]) => Object.entries(m).map(([key, value]) => ({ scope, key, value })));
+  const list = rows ?? saved;
+  const scopeName = (s: string) => (s === "*" ? "All environments" : environments.find((e) => e.environmentId === s)?.environmentName ?? "Removed");
+  const set = (i: number, patch: Partial<Row>) => setRows(list.map((r, k) => (k === i ? { ...r, ...patch } : r)));
+  const save = async () => {
+    const variables: Record<string, Record<string, string>> = {};
+    for (const r of list) { if (!r.key.trim()) continue; (variables[r.scope] ??= {})[r.key.trim()] = r.value; }
+    if ((await act({ action: "variables", variables }, "Variables saved. They apply from the next deploy.")).ok) setRows(null);
+  };
+  return (
+    <Panel title="App variables" note="Plain values for this app (never secrets). They override the environment's variables with the same name; a value for one environment overrides one for all. PORT and V19_* are set by V19."
+      actions={ops.canEdit && rows === null ? <button type="button" className="hosting-btn" onClick={() => setRows(saved.length ? saved : [{ scope: "*", key: "", value: "" }])}>Edit</button> : null}>
+      {rows === null ? (saved.length === 0 ? <p className="text-sm text-zinc-500">None yet.</p> : (
+        <table className="hosting-table"><thead><tr><th scope="col">Name</th><th scope="col">Value</th><th scope="col">Applies to</th></tr></thead>
+          <tbody>{saved.map((r) => <tr key={`${r.scope}:${r.key}`}><td className="hosting-mono">{r.key}</td><td className="hosting-mono max-w-[24rem] truncate">{r.value}</td><td className="text-zinc-400">{scopeName(r.scope)}</td></tr>)}</tbody></table>
+      )) : (
+        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+          {list.map((r, i) => (
+            <div key={i} className="grid gap-2 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_11rem_auto]">
+              <input className="hosting-input hosting-mono mt-0" aria-label="Name" placeholder="API_URL" value={r.key} onChange={(e) => set(i, { key: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "_") })} />
+              <input className="hosting-input hosting-mono mt-0" aria-label="Value" placeholder="https://api.example.com" value={r.value} onChange={(e) => set(i, { value: e.target.value })} />
+              <select className="hosting-input mt-0" aria-label="Applies to" value={r.scope} onChange={(e) => set(i, { scope: e.target.value })}><option value="*">All environments</option>{environments.map((env) => <option key={env.environmentId} value={env.environmentId}>{env.environmentName}</option>)}</select>
+              <button type="button" className="hosting-btn hosting-btn-quiet text-xs" onClick={() => setRows(list.filter((_, k) => k !== i))} aria-label={`Remove ${r.key || "row"}`}>Remove</button>
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-2 pt-1">
+            <button type="button" className="hosting-btn" onClick={() => setRows([...list, { scope: "*", key: "", value: "" }])}>Add variable</button>
+            <button type="submit" className="hosting-btn hosting-btn-primary" disabled={busy}>Save variables</button>
+            <button type="button" className="hosting-btn hosting-btn-quiet" onClick={() => setRows(null)}>Cancel</button>
+          </div>
+        </form>
+      )}
+    </Panel>
+  );
+}
+
+export { errorText };

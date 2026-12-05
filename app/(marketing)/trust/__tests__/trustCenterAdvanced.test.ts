@@ -17,6 +17,9 @@ import { CROSSWALK_FRAMEWORKS, crosswalkCsv, crosswalkRows } from "@/lib/marketi
 import { REGULATOR_CONTROLS, REGULATOR_FRAMEWORKS } from "@/lib/compliance/regulatorPack";
 import { statusBadgeSvg } from "@/lib/status/statusBadge";
 import { DPA_ANNEXES, DPA_SECTIONS } from "@/lib/trust/dpaTemplate";
+import { TRUST_SEARCH_INDEX, TRUST_SEARCH_SUGGESTIONS, searchTrust } from "@/lib/trust/trustSearch";
+import { SECURITY_UPDATES } from "@/lib/trust/securityUpdates";
+import TrustSummaryPage from "../summary/page";
 
 globalThis.IntersectionObserver ??= class { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } root = null; rootMargin = ""; thresholds = []; } as unknown as typeof IntersectionObserver;
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -25,9 +28,10 @@ const CERTIFICATION_CLAIM = /\b(SOC ?2 (Type I{1,2} )?(compliant|certified|repor
 
 /** Every page path a control or document points at must exist, and every /trust anchor must be on the page. */
 function assertLinkTarget(href: string, trustIds: Set<string>) {
-  const [path, hash] = href.split("#");
+  const [pathAndQuery, hash] = href.split("#");
+  const path = pathAndQuery.split("?")[0];
   if (path === "/trust") { expect(trustIds.has(hash), `missing #${hash} on /trust`).toBe(true); return; }
-  if (path === "/status") return;
+  if (path === "/status" || path === "/contact") return;
   if (path === "/trust/dpa" && hash) { expect([...DPA_SECTIONS, ...DPA_ANNEXES].some((x) => x.id === hash), `missing #${hash} in the DPA`).toBe(true); return; }
   const policy = /^\/trust\/policies\/(pol-0[1-7]|all)$/.exec(path);
   if (policy) return;
@@ -158,5 +162,70 @@ describe("status badge", () => {
     expect(statusBadgeSvg("down")).toContain("outage");
     expect(statusBadgeSvg("bogus" as never)).toContain("unknown");
     expect(statusBadgeSvg("degraded")).toMatch(/^<svg [^>]*role="img"/);
+  });
+});
+
+describe("trust search and security updates", () => {
+  const trustIds = () => {
+    const source = readFileSync("app/(marketing)/trust/TrustClient.tsx", "utf8") + readFileSync("app/(marketing)/trust/TrustOverview.tsx", "utf8");
+    return new Set([...source.matchAll(/id="([a-z0-9-]+)"/g)].map((m) => m[1]));
+  };
+
+  it("finds the published answer for common review questions", () => {
+    expect(searchTrust("Do you support SSO?")[0].id).toBe("IAM-01");
+    expect(searchTrust("pentest").map((r) => r.id)).toEqual(expect.arrayContaining(["GOV-02", "ENG-08"]));
+    expect(searchTrust("AI training")[0].id).toBe("DAT-06");
+    expect(searchTrust("")).toEqual([]);
+    expect(searchTrust("the of and")).toEqual([]);
+    expect(searchTrust("zzzz qqqq")).toEqual([]);
+    for (const s of TRUST_SEARCH_SUGGESTIONS) expect(searchTrust(s).length, s).toBeGreaterThan(0);
+  });
+
+  it("indexes only existing pages, with unique keys", () => {
+    const ids = trustIds();
+    expect(new Set(TRUST_SEARCH_INDEX.map((e) => `${e.kind}-${e.id}`)).size).toBe(TRUST_SEARCH_INDEX.length);
+    for (const e of TRUST_SEARCH_INDEX) assertLinkTarget(e.href, ids);
+  });
+
+  it("lists shipped updates newest first, honestly, linking to something real", () => {
+    const ids = trustIds();
+    expect(new Set(SECURITY_UPDATES.map((u) => u.id)).size).toBe(SECURITY_UPDATES.length);
+    expect(SECURITY_UPDATES.every((u, i, a) => i === 0 || a[i - 1].date >= u.date)).toBe(true);
+    for (const u of SECURITY_UPDATES) {
+      expect(`${u.title} ${u.body}`).not.toMatch(CERTIFICATION_CLAIM);
+      expect(u.date <= new Date().toISOString().slice(0, 10)).toBe(true);
+      assertLinkTarget(u.href, ids);
+    }
+  });
+
+  it("searches from the page and shows the updates", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    render(createElement(TrustClient));
+    fireEvent.change(screen.getByLabelText("Ask the Trust Center"), { target: { value: "single sign-on" } });
+    const results = screen.getByRole("list", { name: "Trust Center search results" });
+    expect(within(results).getByRole("link", { name: "Do you support single sign-on with our identity provider?" }).getAttribute("href")).toBe("/docs/sso-setup");
+    fireEvent.change(screen.getByLabelText("Ask the Trust Center"), { target: { value: "zzzz" } });
+    expect(screen.getByText(/No published answer matches/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Penetration test" }));
+    expect(within(screen.getByRole("list", { name: "Trust Center search results" })).getAllByRole("listitem").length).toBeGreaterThan(0);
+    const updates = screen.getByRole("heading", { name: "Security updates" }).closest("section")!;
+    expect(within(updates).getByRole("link", { name: SECURITY_UPDATES[0].title })).toBeTruthy();
+  });
+});
+
+describe("one-page trust summary", () => {
+  it("summarises the same source with the gaps and no certification claims", () => {
+    render(createElement(TrustSummaryPage));
+    const text = document.body.textContent ?? "";
+    const counts = controlCounts();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Vision XIX Labs LLC");
+    expect(text).toContain(`${counts.in_place} of ${counts.total} in place`);
+    expect(text).toContain("not audited");
+    expect(text).toContain("Independent audits: none");
+    expect(text).not.toMatch(CERTIFICATION_CLAIM);
+    for (const c of TRUST_CONTROLS.filter((x) => x.status === "not_yet")) expect(text).toContain(c.id);
+    for (const sp of SUBPROCESSORS) expect(text).toContain(sp.name);
+    expect(screen.getByRole("button", { name: "Print or save as PDF" })).toBeTruthy();
+    expect(trustDocument("summary")?.href).toBe("/trust/summary");
   });
 });

@@ -12,9 +12,15 @@
 // log lines are reported (V19 removes secret-looking values again before storing them).
 //
 // While a rollout runs, its build output and steps stream to V19 every second. While someone watches an app's
-// logs in V19, its output streams too. Every minute the agent reports CPU, memory and disk (server and per app);
-// every 5 minutes it checks each routed domain's HTTPS certificate. Pull-request previews V19 lists under
-// "remove" are stopped and deleted.
+// logs in V19, its output streams too. Every minute the agent reports CPU, memory and disk (server and per app),
+// each app's traffic from Caddy's access log (requests, status codes, latency, busiest paths), a probe of its
+// health path, and runtime events (crashed, out of memory, down, up). Every 5 minutes it checks each routed
+// domain's HTTPS certificate. Pull-request previews V19 lists under "remove" are stopped and deleted.
+//
+// Scaling: an app runs `instances` copies behind Caddy (round robin; a copy that fails is taken out for 30s),
+// each with optional CPU and memory limits. Changing either replaces copies one at a time, health-checked, so
+// the app keeps serving. Scheduled jobs run the app's current image with the job's command, on the minute
+// (UTC), at most one run of a job at a time, each capped at 15 minutes.
 //
 // Zero dependencies: Node's own http client talks to the Docker Engine API over /var/run/docker.sock.
 import http from "node:http";
@@ -23,7 +29,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -36,6 +42,8 @@ const IMAGE_RE = /^[a-z0-9][a-z0-9._\/:-]{0,254}@sha256:[0-9a-f]{64}$/;
 const IMAGE_ID_RE = /^sha256:[0-9a-f]{64}$/;
 const TAG_RE = /^v19-build\/[a-z0-9][a-z0-9-]{0,47}:[0-9a-f]{12}$/;
 const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const JOB_TIMEOUT_MS = 15 * 60_000;
+const ACCESS_DIR = path.join(DATA, "caddy-data", "v19-access"); // Caddy's /data/v19-access
 
 const log = (...args) => console.log(new Date().toISOString(), ...args);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -134,14 +142,18 @@ async function metrics() {
   const mem = memory(); const d = disk() || { totalMb: 0, usedMb: 0 };
   const apps = [];
   for (const [slot, r] of running) {
-    const s = await docker("GET", `/containers/${r.container}/stats?stream=false`, undefined, { timeoutMs: 10_000 }).catch(() => null);
-    const j = s?.json;
-    if (!j?.cpu_stats) continue;
-    const cpuDelta = (j.cpu_stats.cpu_usage?.total_usage ?? 0) - (j.precpu_stats?.cpu_usage?.total_usage ?? 0);
-    const sysDelta = (j.cpu_stats.system_cpu_usage ?? 0) - (j.precpu_stats?.system_cpu_usage ?? 0);
-    const cpus = j.cpu_stats.online_cpus || 1;
-    const usage = (j.memory_stats?.usage ?? 0) - (j.memory_stats?.stats?.inactive_file ?? j.memory_stats?.stats?.cache ?? 0);
-    apps.push({ slot, cpuPercent: sysDelta > 0 && cpuDelta > 0 ? (cpuDelta / sysDelta) * cpus * 100 : 0, memoryMb: Math.max(0, usage) / 1048576 });
+    let cpu = 0, mem = 0, seen = 0;
+    for (const container of r.containers) {
+      const s = await docker("GET", `/containers/${container}/stats?stream=false`, undefined, { timeoutMs: 10_000 }).catch(() => null);
+      const j = s?.json;
+      if (!j?.cpu_stats) continue;
+      const cpuDelta = (j.cpu_stats.cpu_usage?.total_usage ?? 0) - (j.precpu_stats?.cpu_usage?.total_usage ?? 0);
+      const sysDelta = (j.cpu_stats.system_cpu_usage ?? 0) - (j.precpu_stats?.system_cpu_usage ?? 0);
+      const cpus = j.cpu_stats.online_cpus || 1;
+      const usage = (j.memory_stats?.usage ?? 0) - (j.memory_stats?.stats?.inactive_file ?? j.memory_stats?.stats?.cache ?? 0);
+      cpu += sysDelta > 0 && cpuDelta > 0 ? (cpuDelta / sysDelta) * cpus * 100 : 0; mem += Math.max(0, usage) / 1048576; seen++;
+    }
+    if (seen) apps.push({ slot, cpuPercent: cpu, memoryMb: mem });
   }
   return { cpuPercent: Math.max(0, Math.min(100, cpuPercent)), memoryUsedMb: mem.usedMb, memoryTotalMb: mem.totalMb, diskUsedMb: d.usedMb, diskTotalMb: d.totalMb, apps };
 }
@@ -240,6 +252,16 @@ function slotEnv(slot) {
 }
 
 const containerName = (slot, rolloutId) => `v19-${slot}-${rolloutId.slice(-10).toLowerCase().replace(/[^a-z0-9]/g, "x")}`;
+const NO_LIMITS = "cpu=none;mem=none";
+function shortHash(text) { let h = 2166136261; for (const c of text) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36).slice(0, 6); }
+// Copy i of a rollout. The first copy without limits keeps the original single-container name (older agents made it).
+const copyName = (slot, rolloutId, index, limits) => index === 0 && limits === NO_LIMITS ? containerName(slot, rolloutId) : `${containerName(slot, rolloutId)}-${index}-${shortHash(limits)}`;
+function limitsOf(r) { return { label: r.limits?.label || NO_LIMITS, cpu: Number(r.limits?.cpu) > 0 ? Number(r.limits.cpu) : null, memoryMb: Number(r.limits?.memoryMb) > 0 ? Number(r.limits.memoryMb) : null }; }
+const instancesOf = (r) => Math.min(Math.max(Number.isInteger(r.instances) ? r.instances : 1, 1), 10);
+function envFor(slot, rollout) {
+  const pairs = [...rollout.config, ...(rollout.secrets || [])].filter((p) => Array.isArray(p) && ENV_KEY_RE.test(p[0]));
+  return [...pairs.map(([k, v]) => `${k}=${v}`), ...slotEnv(slot), `PORT=${rollout.port}`];
+}
 
 async function slotContainers(slot) {
   const filters = encodeURIComponent(JSON.stringify({ label: [`v19.hosting.slot=${slot}`] }));
@@ -252,16 +274,19 @@ async function removeContainer(idOrName) {
   await docker("DELETE", `/containers/${encodeURIComponent(idOrName)}?force=1`).catch(() => null);
 }
 
-async function startContainer(slot, rollout, image) {
-  const name = containerName(slot, rollout.rolloutId);
+function resources(limits) {
+  return { ...(limits.cpu ? { NanoCpus: Math.round(limits.cpu * 1e9) } : {}), ...(limits.memoryMb ? { Memory: limits.memoryMb * 1048576, MemorySwap: limits.memoryMb * 1048576 } : {}) };
+}
+
+async function startContainer(slot, rollout, image, index = 0) {
+  const limits = limitsOf(rollout);
+  const name = copyName(slot, rollout.rolloutId, index, limits.label);
   await removeContainer(name);
-  const pairs = [...rollout.config, ...(rollout.secrets || [])].filter((p) => Array.isArray(p) && ENV_KEY_RE.test(p[0]));
-  const env = [...pairs.map(([k, v]) => `${k}=${v}`), ...slotEnv(slot), `PORT=${rollout.port}`];
   const created = await docker("POST", `/containers/create?name=${name}`, {
     Image: image,
-    Env: env,
-    Labels: { "v19.hosting.slot": slot, "v19.hosting.rollout": rollout.rolloutId, "v19.hosting.commit": rollout.commitSha, "v19.hosting.kind": rollout.kind || "release" },
-    HostConfig: { NetworkMode: NETWORK, RestartPolicy: { Name: "unless-stopped" }, LogConfig: { Type: "json-file", Config: { "max-size": "10m", "max-file": "3" } } },
+    Env: envFor(slot, rollout),
+    Labels: { "v19.hosting.slot": slot, "v19.hosting.rollout": rollout.rolloutId, "v19.hosting.commit": rollout.commitSha, "v19.hosting.kind": rollout.kind || "release", "v19.hosting.index": String(index), "v19.hosting.limits": limits.label },
+    HostConfig: { NetworkMode: NETWORK, RestartPolicy: { Name: "unless-stopped" }, LogConfig: { Type: "json-file", Config: { "max-size": "10m", "max-file": "3" } }, ...resources(limits) },
   });
   if (created.status !== 201) throw new Error(`create failed: ${created.json?.message ?? created.status}`.slice(0, 280));
   const started = await docker("POST", `/containers/${created.json.Id}/start`);
@@ -307,7 +332,7 @@ async function logTail(name) {
 
 // ---------- routing and HTTPS ----------
 
-const running = new Map(); // slot -> { container, port, domains, rolloutId }
+const running = new Map(); // slot -> { containers: [name], port, healthPath, domains, rolloutId }
 let lastCaddyfile = "";
 let lastTlsCheck = 0;
 let routeLock = Promise.resolve();
@@ -316,7 +341,13 @@ function routeCaddy() {
     const email = process.env.V19_ACME_EMAIL ? `\n  email ${process.env.V19_ACME_EMAIL}` : "";
     // Local test servers only: certificates from Caddy's own authority instead of Let's Encrypt.
     const local = process.env.V19_HOSTING_TLS === "internal" ? "\n  local_certs" : "";
-    const blocks = [...running.values()].filter((r) => r.domains.length).sort((a, b) => a.container.localeCompare(b.container)).map((r) => `${r.domains.join(", ")} {\n  encode zstd gzip\n  reverse_proxy ${r.container}:${r.port}\n}`);
+    // One site per slot: every healthy copy is an upstream; Caddy's JSON access log feeds V19's traffic charts.
+    const blocks = [...running.entries()].filter(([, r]) => r.domains.length && r.containers.length).sort(([a], [b]) => a.localeCompare(b)).map(([slot, r]) => [
+      `${r.domains.join(", ")} {`, "  encode zstd gzip",
+      `  log {\n    output file /data/v19-access/${slot}.log {\n      roll_size 10MiB\n      roll_keep 2\n    }\n    format json\n  }`,
+      `  reverse_proxy ${[...r.containers].sort().map((c) => `${c}:${r.port}`).join(" ")} {\n    lb_policy round_robin\n    lb_try_duration 5s\n    fail_duration 30s\n  }`,
+      "}",
+    ].join("\n"));
     const caddyfile = `{\n  admin 0.0.0.0:2019 {\n    origins ${CADDY}:2019\n  }${email}${local}\n}\n\n${blocks.join("\n\n")}\n`;
     if (caddyfile === lastCaddyfile) return;
     const res = await fetch(`http://${CADDY}:2019/load`, { method: "POST", headers: { "Content-Type": "text/caddyfile", Origin: `http://${CADDY}:2019` }, body: caddyfile, signal: AbortSignal.timeout(30_000) });
@@ -375,26 +406,31 @@ async function apply(slot, next) {
     try { await pull(image, id); } catch (e) { return fail(e.message); }
   }
   await report([{ rolloutId: id, status: "starting" }]);
-  emit(id, "deploy", `Starting the new version next to the current one (port ${next.port})`);
-  let name;
-  try { name = await startContainer(slot, next, image); } catch (e) { return fail(e.message); }
-  emit(id, "deploy", `Waiting for ${next.healthPath} to answer`);
-  const health = await healthy(name, next);
-  if (!health.ok) {
-    const tail = await logTail(name);
+  const count = instancesOf(next), limits = limitsOf(next);
+  emit(id, "deploy", `Starting ${count === 1 ? "the new version" : `${count} copies of the new version`} next to the current one (port ${next.port}${limits.cpu ? `, ${limits.cpu} CPU` : ""}${limits.memoryMb ? `, ${limits.memoryMb} MB memory` : ""} each)`);
+  const names = [];
+  try { for (let i = 0; i < count; i++) names.push(await startContainer(slot, next, image, i)); }
+  catch (e) { for (const n of names) await removeContainer(n); return fail(e.message); }
+  emit(id, "deploy", `Waiting for ${next.healthPath} to answer${count > 1 ? " on every copy" : ""}`);
+  const results = await Promise.all(names.map((n) => healthy(n, next)));
+  const bad = results.findIndex((h) => !h.ok);
+  if (bad !== -1) {
+    const tail = await logTail(names[bad]);
     emit(id, "app", tail);
-    await removeContainer(name);
-    return fail(health.reason, tail);
+    for (const n of names) await removeContainer(n);
+    return fail(count > 1 ? `copy ${bad + 1}: ${results[bad].reason}` : results[bad].reason, tail);
   }
-  emit(id, "deploy", `Health check passed (HTTP ${health.status}); switching traffic`);
-  running.set(slot, { container: name, port: next.port, domains: next.domains, rolloutId: id });
+  emit(id, "deploy", `Health check passed (HTTP ${results[0].status}); switching traffic`);
+  running.set(slot, { containers: names, port: next.port, healthPath: next.healthPath, domains: next.domains, rolloutId: id });
+  liveRollout.set(slot, id);
   try { await routeCaddy(); } catch (e) { log(`routing failed: ${e.message}`); }
   if (next.domains.length) emit(id, "deploy", `Serving at ${next.domains.map((d) => `https://${d}`).join(", ")}`);
-  await report([{ rolloutId: id, status: "healthy", logTail: await logTail(name), ...(builtImageId ? { builtImageId } : {}) }]);
+  await report([{ rolloutId: id, status: "healthy", logTail: await logTail(names[0]), ...(builtImageId ? { builtImageId } : {}) }]);
   for (const c of await slotContainers(slot)) {
-    if (!(c.Names || []).includes(`/${name}`)) { await removeContainer(c.Id); emit(id, "deploy", `Stopped the previous version (${(c.Names?.[0] ?? c.Id).replace(/^\//, "")})`); }
+    if (c.Labels?.["v19.hosting.job"]) continue;
+    if (!names.some((n) => (c.Names || []).includes(`/${n}`))) { await removeContainer(c.Id); emit(id, "deploy", `Stopped the previous version (${(c.Names?.[0] ?? c.Id).replace(/^\//, "")})`); }
   }
-  log(`${slot}: now running ${id}`);
+  log(`${slot}: now running ${id} (${count} cop${count === 1 ? "y" : "ies"})`);
 }
 
 // ---------- watched app logs ----------
@@ -404,7 +440,7 @@ async function streamAppLogs(slot, current) {
   const r = running.get(slot);
   if (!r || r.rolloutId !== current.rolloutId) return;
   const since = logSince.get(current.rolloutId) ?? Math.floor(Date.now() / 1000) - 60;
-  const res = await docker("GET", `/containers/${r.container}/logs?stdout=1&stderr=1&timestamps=1&since=${since}&tail=300`, undefined, { raw: true }).catch(() => null);
+  const res = await docker("GET", `/containers/${r.containers[0]}/logs?stdout=1&stderr=1&timestamps=1&since=${since}&tail=300`, undefined, { raw: true }).catch(() => null);
   if (!res) return;
   let newest = since;
   for (const line of demux(res.body).split("\n")) {
@@ -418,13 +454,244 @@ async function streamAppLogs(slot, current) {
   logSince.set(current.rolloutId, newest);
 }
 
+// ---------- scaling: keep the current version at the right number of copies and limits ----------
+
+const lastScale = new Map(); // slot -> "instances|limits" V19 last asked for
+const agentStartedAt = Date.now();
+const liveRollout = new Map(); // slot -> the rollout this agent last switched traffic to
+
+
+async function reconcile(slot, current) {
+  // V19 hasn't recorded a switch this agent already made (its report is late): never bring the old version back.
+  if (liveRollout.has(slot) && liveRollout.get(slot) !== current.rolloutId) return;
+  const count = instancesOf(current), limits = limitsOf(current);
+  const all = (await slotContainers(slot)).filter((c) => c.Labels?.["v19.hosting.rollout"] === current.rolloutId);
+  const copies = all.map((c) => ({ id: c.Id, name: (c.Names?.[0] ?? "").replace(/^\//, ""), index: Number(c.Labels?.["v19.hosting.index"] ?? 0) || 0, limits: c.Labels?.["v19.hosting.limits"] ?? NO_LIMITS, up: c.State === "running" || c.State === "restarting" }));
+  const keep = [], start = [];
+  for (let i = 0; i < count; i++) {
+    const ok = copies.find((c) => c.index === i && c.up && c.limits === limits.label);
+    if (ok) keep.push(ok.name); else start.push(i);
+  }
+  const extra = copies.filter((c) => !keep.includes(c.name));
+  if (!start.length && !extra.length) {
+    const r = running.get(slot);
+    if (!r || r.rolloutId !== current.rolloutId || r.containers.join() !== keep.join() || r.domains.join() !== current.domains.join()) running.set(slot, { containers: keep, port: current.port, healthPath: current.healthPath, domains: current.domains, rolloutId: current.rolloutId });
+    lastScale.set(slot, `${count}|${limits.label}`);
+    return;
+  }
+  // Start what is missing, health-checked, before anything is taken away: the app keeps serving throughout.
+  const image = current.image;
+  if (!copies.length) { try { await pull(image); } catch (e) { log(`${slot}: could not get the current image again: ${e.message}`); return; } }
+  for (const i of start) {
+    let name;
+    try { name = await startContainer(slot, current, image, i); } catch (e) { log(`${slot}: could not start copy ${i + 1}: ${e.message}`); continue; }
+    const h = await healthy(name, current);
+    if (!h.ok) { log(`${slot}: copy ${i + 1} failed its health check (${h.reason})`); await removeContainer(name); continue; }
+    keep.push(name);
+  }
+  running.set(slot, { containers: keep, port: current.port, healthPath: current.healthPath, domains: current.domains, rolloutId: current.rolloutId });
+  await routeCaddy().catch((e) => log(`routing failed: ${e.message}`));
+  for (const c of extra) await removeContainer(c.id);
+  const before = lastScale.get(slot);
+  const [prevCount, prevLimits] = before ? before.split("|") : [String(copies.filter((c) => c.up).length), copies[0]?.limits ?? NO_LIMITS];
+  if (before !== undefined || copies.length) {
+    if (Number(prevCount) !== keep.length && copies.length) events.push({ slot, rolloutId: current.rolloutId, kind: "scaled", detail: `from ${prevCount} to ${keep.length} cop${keep.length === 1 ? "y" : "ies"}` });
+    if (prevLimits !== limits.label && copies.length) events.push({ slot, rolloutId: current.rolloutId, kind: "limits_applied", detail: limits.label });
+  }
+  if (!copies.length) log(`${slot}: started the current version again (${keep.length} cop${keep.length === 1 ? "y" : "ies"})`);
+  lastScale.set(slot, `${count}|${limits.label}`);
+}
+
+// ---------- runtime events, uptime probe, traffic ----------
+
+const events = []; // { slot, rolloutId, kind, detail } waiting to be reported
+const restarts = new Map(); // container -> restart count last seen
+const probeState = new Map(); // slot -> consecutive failed probes
+
+async function inspectCopies() {
+  for (const [slot, r] of running) {
+    for (const name of r.containers) {
+      const info = (await docker("GET", `/containers/${name}/json`).catch(() => null))?.json;
+      const st = info?.State;
+      if (!st) continue;
+      const count = info.RestartCount ?? 0;
+      const prev = restarts.get(name);
+      if (prev !== undefined && count > prev) {
+        events.push({ slot, rolloutId: r.rolloutId, kind: st.OOMKilled ? "out_of_memory" : "crashed", detail: `${name.replace(/^v19-/, "")} stopped unexpectedly${st.ExitCode ? ` (exit code ${st.ExitCode})` : ""}; Docker restarted it (${count} restart${count === 1 ? "" : "s"} so far)` });
+      }
+      restarts.set(name, count);
+    }
+  }
+}
+
+async function probe(slot, r) {
+  const started = Date.now();
+  try {
+    const res = await fetch(`http://${r.containers[0]}:${r.port}${r.healthPath || "/"}`, { signal: AbortSignal.timeout(10_000), redirect: "manual" });
+    const ok = res.status < 400, ms = Date.now() - started;
+    await res.body?.cancel().catch(() => undefined);
+    return { ok, ms, status: res.status };
+  } catch { return { ok: false, ms: null, status: null }; }
+}
+
+const accessOffsets = new Map(); // slot -> { ino, offset }
+const MAX_READ = 20 * 1024 * 1024;
+const ID_SEGMENT = /^(\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,}|[A-Za-z0-9_-]{24,})$/i;
+function normalPath(uri) {
+  const p = String(uri || "/").split("?")[0].split("#")[0] || "/";
+  return p.split("/").map((seg) => (seg && ID_SEGMENT.test(seg) ? ":id" : seg)).join("/").slice(0, 120) || "/";
+}
+function pct(sorted, q) { return sorted.length ? Math.round(sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]) : null; }
+
+function readAccess(slot) {
+  const file = path.join(ACCESS_DIR, `${slot}.log`);
+  let st; try { st = fs.statSync(file); } catch { return []; }
+  const prev = accessOffsets.get(slot);
+  // First sight of a file: start from its end, so old lines are not counted as this minute's traffic.
+  let offset = !prev ? st.size : prev.ino !== st.ino || st.size < prev.offset ? 0 : prev.offset;
+  if (st.size - offset > MAX_READ) offset = st.size - MAX_READ;
+  const len = st.size - offset;
+  accessOffsets.set(slot, { ino: st.ino, offset: st.size });
+  if (len <= 0) return [];
+  const buf = Buffer.alloc(len);
+  const fd = fs.openSync(file, "r");
+  try { fs.readSync(fd, buf, 0, len, offset); } finally { fs.closeSync(fd); }
+  const out = [];
+  for (const line of buf.toString("utf8").split("\n")) {
+    if (!line) continue;
+    try { const j = JSON.parse(line); if (j && typeof j.status === "number") out.push({ status: j.status, ms: Number(j.duration) * 1000, size: Number(j.size) || 0, method: String(j.request?.method || "GET").toUpperCase(), path: normalPath(j.request?.uri) }); } catch { /* partial line */ }
+  }
+  return out;
+}
+
+async function traffic() {
+  const out = [];
+  for (const [slot, r] of running) {
+    const lines = readAccess(slot);
+    const ms = lines.map((l) => l.ms).filter(Number.isFinite).sort((a, b) => a - b);
+    const byPath = new Map();
+    for (const l of lines) {
+      const key = `${l.method} ${l.path}`;
+      const e = byPath.get(key) ?? { method: l.method, path: l.path, count: 0, errors: 0, ms: [] };
+      e.count++; if (l.status >= 500) e.errors++; if (Number.isFinite(l.ms)) e.ms.push(l.ms);
+      byPath.set(key, e);
+    }
+    const topPaths = [...byPath.values()].sort((a, b) => b.count - a.count).slice(0, 5).map((e) => ({ method: e.method, path: e.path, count: e.count, errors: e.errors, p95Ms: pct(e.ms.sort((a, b) => a - b), 0.95) }));
+    const p = r.containers.length ? await probe(slot, r) : { ok: false, ms: null };
+    const failed = p.ok ? 0 : (probeState.get(slot) ?? 0) + 1;
+    if (failed === 2) events.push({ slot, rolloutId: r.rolloutId, kind: "down", detail: `${r.healthPath || "/"} did not answer for 2 minutes in a row` });
+    if (p.ok && (probeState.get(slot) ?? 0) >= 2) events.push({ slot, rolloutId: r.rolloutId, kind: "up", detail: `${r.healthPath || "/"} answers again` });
+    probeState.set(slot, failed);
+    const count = (lo, hi) => lines.filter((l) => l.status >= lo && l.status < hi).length;
+    out.push({ slot, requests: lines.length, status2xx: count(200, 300), status3xx: count(300, 400), status4xx: count(400, 500), status5xx: count(500, 600), p50Ms: pct(ms, 0.5), p95Ms: pct(ms, 0.95), p99Ms: pct(ms, 0.99), bytesOut: lines.reduce((a, l) => a + l.size, 0), topPaths, probeOk: p.ok, probeMs: p.ms });
+  }
+  return out;
+}
+
+// ---------- scheduled jobs ----------
+
+function cronField(text, lo, hi) {
+  const set = new Set();
+  for (const item of text.split(",")) {
+    const m = /^(\*|(\d{1,2})(?:-(\d{1,2}))?)(?:\/(\d{1,2}))?$/.exec(item);
+    if (!m) return null;
+    let a = lo, b = hi;
+    if (m[2] !== undefined) { a = Number(m[2]); b = m[3] !== undefined ? Number(m[3]) : (m[4] !== undefined ? hi : a); }
+    const step = m[4] !== undefined ? Number(m[4]) : 1;
+    if (step < 1 || a < lo || b > hi || a > b) return null;
+    for (let v = a; v <= b; v += step) set.add(v);
+  }
+  return set;
+}
+function cronDue(expr, at) {
+  const f = String(expr).trim().split(/\s+/);
+  if (f.length !== 5) return false;
+  const [mi, ho, dom, mon, dow] = [cronField(f[0], 0, 59), cronField(f[1], 0, 23), cronField(f[2], 1, 31), cronField(f[3], 1, 12), cronField(f[4], 0, 7)];
+  if (!mi || !ho || !dom || !mon || !dow) return false;
+  if (dow.delete(7)) dow.add(0);
+  if (!mi.has(at.getUTCMinutes()) || !ho.has(at.getUTCHours()) || !mon.has(at.getUTCMonth() + 1)) return false;
+  const d = dom.has(at.getUTCDate()), w = dow.has(at.getUTCDay());
+  return f[2] !== "*" && f[4] !== "*" ? d || w : d && w;
+}
+
+const jobsRunning = new Set(); // "slot/name"
+const jobsStarted = new Set(); // runIds of manual runs already started
+// Last minute each scheduled job started, kept on disk so a restart never runs the same minute twice.
+const JOB_MINUTES_FILE = path.join(DATA, "job-minutes.json");
+let jobMinutes = null;
+function lastJobMinutes() {
+  if (!jobMinutes) {
+    try { jobMinutes = JSON.parse(fs.readFileSync(JOB_MINUTES_FILE, "utf8")) ?? {}; } catch { jobMinutes = {}; }
+  }
+  return jobMinutes;
+}
+function markJobMinute(key, minute) {
+  const all = lastJobMinutes();
+  all[key] = minute;
+  for (const k of Object.keys(all)) if (minute - all[k] > 60 * 24 * 40) delete all[k];
+  try { fs.writeFileSync(JOB_MINUTES_FILE, JSON.stringify(all), { mode: 0o600 }); } catch { /* best-effort */ }
+}
+const JOB_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+async function runJob(slot, current, job, runId) {
+  const key = `${slot}/${job.name}`;
+  if (jobsRunning.has(key)) return;
+  jobsRunning.add(key);
+  const startedAt = new Date().toISOString();
+  const base = { slot, name: job.name, ...(runId ? { runId } : {}), startedAt };
+  const name = `v19-job-${slot}-${job.name}-${Date.now().toString(36)}`.slice(0, 120);
+  try {
+    const limits = limitsOf(current);
+    const created = await docker("POST", `/containers/create?name=${name}`, {
+      Image: current.image, Env: envFor(slot, current), Cmd: ["sh", "-c", job.command],
+      Labels: { "v19.hosting.job": slot, "v19.hosting.job-name": job.name },
+      HostConfig: { NetworkMode: NETWORK, LogConfig: { Type: "json-file", Config: { "max-size": "5m", "max-file": "1" } }, ...resources(limits) },
+    });
+    if (created.status !== 201) throw new Error(`create failed: ${created.json?.message ?? created.status}`);
+    const started = await docker("POST", `/containers/${created.json.Id}/start`);
+    if (started.status !== 204 && started.status !== 304) throw new Error(`start failed: ${started.json?.message ?? started.status}`);
+    log(`${slot}: job ${job.name} started`);
+    await report([], { jobs: [{ ...base, status: "running" }] });
+    const waited = await docker("POST", `/containers/${created.json.Id}/wait`, undefined, { timeoutMs: JOB_TIMEOUT_MS }).catch(() => null);
+    const timedOut = !waited || waited.status !== 200;
+    if (timedOut) await docker("POST", `/containers/${created.json.Id}/kill`).catch(() => null);
+    const exitCode = timedOut ? null : waited.json?.StatusCode ?? null;
+    const tail = await logTail(name);
+    await report([], { jobs: [{ ...base, status: exitCode === 0 ? "succeeded" : "failed", exitCode, logTail: timedOut ? `${tail}\nStopped after ${JOB_TIMEOUT_MS / 60000} minutes.` : tail, finishedAt: new Date().toISOString() }] });
+    log(`${slot}: job ${job.name} finished (${timedOut ? "timed out" : `exit ${exitCode}`})`);
+  } catch (e) {
+    await report([], { jobs: [{ ...base, status: "failed", exitCode: null, logTail: String(e.message).slice(0, 500), finishedAt: new Date().toISOString() }] });
+  } finally {
+    await docker("DELETE", `/containers/${name}?force=1`).catch(() => null);
+    jobsRunning.delete(key);
+  }
+}
+
+function scheduleJobs(s, now) {
+  if (!s.current || !Array.isArray(s.jobs)) return;
+  const minute = Math.floor(now.getTime() / 60_000);
+  for (const job of s.jobs) {
+    if (!job || !JOB_NAME.test(job.name) || typeof job.command !== "string") continue;
+    const key = `${s.slot}/${job.name}`;
+    if (cronDue(job.schedule, now) && lastJobMinutes()[key] !== minute) { markJobMinute(key, minute); runJob(s.slot, s.current, job).catch(() => undefined); }
+  }
+  for (const req of Array.isArray(s.jobRequests) ? s.jobRequests : []) {
+    const job = s.jobs.find((j) => j.name === req.name);
+    if (!job || jobsStarted.has(req.runId)) continue;
+    jobsStarted.add(req.runId);
+    runJob(s.slot, s.current, job, req.runId).catch(() => undefined);
+  }
+  if (jobsStarted.size > 5000) jobsStarted.clear();
+}
+
 // ---------- main loop ----------
 
 async function loop() {
   if (!fs.existsSync(DOCKER_SOCKET)) throw new Error("Docker socket not mounted at /var/run/docker.sock");
   fs.mkdirSync(path.join(DATA, "env"), { recursive: true, mode: 0o700 });
+  fs.mkdirSync(ACCESS_DIR, { recursive: true });
   CRED = await credential();
-  let lastFacts = 0;
+  let lastFacts = 0; // clock minute of the last facts, metrics and traffic sample
   for (;;) {
     let pollSeconds = 15;
     try {
@@ -441,29 +708,38 @@ async function loop() {
           log(`${slot}: removed (preview closed)`);
         }
       }
+      const now = new Date();
       for (const s of desired.slots) {
-        if (s.current && valid(s.slot, s.current)) {
-          const container = containerName(s.slot, s.current.rolloutId);
-          if (!inflight.has(s.slot)) {
-            const st = await docker("GET", `/containers/${container}/json`).catch(() => null);
-            // After a reboot or a manual cleanup, start the current version again (it already passed its checks).
-            if (!st || st.status === 404) {
-              try { await pull(s.current.image); await startContainer(s.slot, s.current, s.current.image); log(`${s.slot}: restarted current version`); } catch (e) { log(`${s.slot}: could not restart current version: ${e.message}`); }
-            }
-            const prev = running.get(s.slot);
-            if (!prev || prev.rolloutId !== s.current.rolloutId || prev.domains.join() !== s.current.domains.join()) running.set(s.slot, { container, port: s.current.port, domains: s.current.domains, rolloutId: s.current.rolloutId });
-          }
-          if (s.current.watchLogs) await streamAppLogs(s.slot, s.current).catch(() => undefined);
-        }
-        if (s.next && valid(s.slot, s.next) && !inflight.has(s.slot)) {
+        // A new version goes first; keeping the current one at its copies and limits waits until it is done.
+        const rollingOut = Boolean(s.next && valid(s.slot, s.next));
+        if (rollingOut && !inflight.has(s.slot)) {
           inflight.set(s.slot, s.next.rolloutId);
           log(`${s.slot}: rolling out ${s.next.build ? `commit ${s.next.commitSha.slice(0, 12)} (build)` : s.next.image}`);
           apply(s.slot, s.next).catch((e) => log(`${s.slot}: rollout crashed: ${e.message}`)).finally(() => inflight.delete(s.slot));
         }
+        if (s.current && valid(s.slot, s.current)) {
+          // Keep the current version at its copies and limits (and start it again after a reboot or cleanup).
+          if (!rollingOut && !inflight.has(s.slot)) {
+            inflight.set(s.slot, "reconcile");
+            reconcile(s.slot, s.current).catch((e) => log(`${s.slot}: ${e.message}`)).finally(() => { if (inflight.get(s.slot) === "reconcile") inflight.delete(s.slot); });
+          }
+          if (s.current.watchLogs) await streamAppLogs(s.slot, s.current).catch(() => undefined);
+          scheduleJobs(s, now);
+        }
       }
-      await routeCaddy();
+      // After a restart, wait until every live app is adopted again before rewriting the proxy, so a restart
+      // or agent upgrade never takes sites offline for a moment.
+      const live = desired.slots.filter((s) => s.current && valid(s.slot, s.current)).map((s) => s.slot);
+      if (live.every((slot) => running.has(slot)) || Date.now() - agentStartedAt > 120_000) await routeCaddy();
       const extra = {};
-      if (Date.now() - lastFacts > 60_000) { extra.facts = await facts(); extra.metrics = await metrics(); lastFacts = Date.now(); }
+      // Once per clock minute, so every minute of traffic lands in its own sample (no gaps in the charts).
+      const thisMinute = Math.floor(Date.now() / 60_000);
+      if (thisMinute !== lastFacts) {
+        extra.facts = await facts(); extra.metrics = await metrics(); lastFacts = thisMinute;
+        await inspectCopies().catch(() => undefined);
+        extra.traffic = await traffic().catch(() => []);
+      }
+      if (events.length) extra.events = events.splice(0, 50);
       if (Date.now() - lastTlsCheck > 5 * 60_000) {
         const domains = [...new Set([...running.values()].flatMap((r) => r.domains))];
         extra.routes = await Promise.all(domains.map(checkTls));

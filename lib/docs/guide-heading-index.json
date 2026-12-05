@@ -6,7 +6,7 @@
     {
       "href": "/docs",
       "source": "app/docs/page.tsx",
-      "sourceSha256": "2372ccfbc9d530dba28c6b8660e7c81cf9b90d5e29452a60f8fd89aadce3eb58",
+      "sourceSha256": "02ee19d97c908f510032d9d0d7b8a283d5e6b3ff24c8f224785d64d638114ceb",
       "fields": [
         "Find your next step.",
         "Set up, follow a task, check a control or investigate an outcome. Pick the guide for the work in front of you.",
@@ -27,12 +27,12 @@
     {
       "href": "/docs/getting-started",
       "source": "app/docs/getting-started/page.tsx",
-      "sourceSha256": "e8d8a59ba21f4c8c22af21d3927490c3bd54fa35010a5c3ceb73d9f8492405ad",
+      "sourceSha256": "1d301e05fffb635d8cdb1914e1a12e737b57bf507ca3d3f3caaa7e3e0b45c774",
       "fields": [
         "Getting started with V19",
         "Download the desktop application, verify the installer, complete browser-assisted desktop authentication, and configure only the integrations your workflow needs.",
         "Desktop workflows and the web companion",
-        "See it work first: a sample deploy in two minutes",
+        "See it work first: three sample scenarios",
         "Prerequisites",
         "Step 1 — Download and install",
         "Step 2 — Authenticate the desktop",
@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "8f26fb88200157062ba692c11b6a4f2db215df71e60bac677a5217db16102f8a",
+      "sourceSha256": "58ade4bb7cd7394850a55e5d52eef4552c155b6cd1f3d9c817324dca65ae7ddc",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",

@@ -1,0 +1,34 @@
+/**
+ * Dated security and trust changes that a reviewer may want to know about, newest first.
+ * Only record a change after it has shipped to main, with the date it merged; never back-date
+ * or announce planned work here. Each entry links to where the change can be checked.
+ */
+
+export type SecurityUpdateKind = "product" | "assurance" | "policy" | "transparency";
+
+export interface SecurityUpdate {
+  readonly id: string;
+  readonly date: string;
+  readonly kind: SecurityUpdateKind;
+  readonly title: string;
+  readonly body: string;
+  readonly href: string;
+}
+
+export const SECURITY_UPDATES: ReadonlyArray<SecurityUpdate> = [
+  { id: "2026-12-05-control-library", date: "2026-12-05", kind: "transparency", title: "Security control library and document library", body: "Every control with its status, evidence and our SOC 2 and ISO/IEC 27001:2022 mapping, including the ones not in place yet. Documents can be downloaded or requested in one step, and the change-management framework crosswalk is published.", href: "/trust#controls" },
+  { id: "2026-12-03-trust-center", date: "2026-12-03", kind: "transparency", title: "Trust Center, DPA template and disclosure policy", body: "Subprocessor list, downloadable policies, SOC 2 self-assessment, data processing agreement template, and a vulnerability disclosure policy with safe harbor and security.txt.", href: "/trust#subprocessors" },
+  { id: "2026-12-03-csa-star", date: "2026-12-03", kind: "assurance", title: "CAIQ v4.1 submitted for CSA STAR Level 1", body: "All 283 questions answered and submitted to the CSA STAR registry. Level 1 is a self-assessment, not an audit.", href: "/trust#csa-star" },
+  { id: "2026-12-03-audit-streaming", date: "2026-12-03", kind: "product", title: "Audit streaming to Elastic and syslog", body: "Audit events can stream to Elasticsearch or to syslog over TLS in CEF format, alongside the existing destinations, with a test send to check the connection.", href: "/docs/audit-logs" },
+  { id: "2026-12-03-sso-enforcement", date: "2026-12-03", kind: "product", title: "Company sign-in enforced on existing sessions", body: "When an owner requires company sign-in, desktop and browser sessions that did not use it must sign in again. Sign-in can start from the IdP portal, and SCIM provisioning was checked against the standard.", href: "/docs/sso-setup" },
+  { id: "2026-12-03-role-templates", date: "2026-12-03", kind: "product", title: "Least-privilege role templates", body: "Auditor, Approver, Operator and Admin templates, so a workspace can give people only the access their job needs.", href: "/docs/members" },
+  { id: "2026-12-03-status-history", date: "2026-12-03", kind: "transparency", title: "Public status history per component", body: "90 days of history for each component, with a page and timeline for every incident.", href: "/status" },
+  { id: "2026-12-03-accessibility", date: "2026-12-03", kind: "assurance", title: "WCAG 2.2 AA self-evaluation", body: "Accessibility checks run in CI, and a conformance report laid out like a VPAT is published. It is a self-evaluation; no third party has reviewed it.", href: "/trust#accessibility" },
+  { id: "2026-12-01-policies", date: "2026-12-01", kind: "policy", title: "Security policies version 1 adopted", body: "Seven written policies, from information security to business continuity. Adopting a policy is not an audit.", href: "/trust#policies" },
+];
+
+const KIND_LABEL: Record<SecurityUpdateKind, string> = { product: "Product", assurance: "Assurance", policy: "Policy", transparency: "Transparency" };
+
+export function securityUpdateKindLabel(kind: SecurityUpdateKind): string {
+  return KIND_LABEL[kind];
+}

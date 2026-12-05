@@ -54,3 +54,28 @@ export function openedInV19By(body: string): { name: string; body: string } | nu
   const match = /\n?\n?_Opened in V19 by \*\*(.{1,120}?)\*\*\._\s*$/.exec(body);
   return match ? { name: match[1], body: body.slice(0, match.index) } : null;
 }
+
+const LANGUAGE_COLORS: Record<string, string> = {
+  TypeScript: "#3178c6", JavaScript: "#f1e05a", Python: "#3572A5", Go: "#00ADD8", Rust: "#dea584", Java: "#b07219", Kotlin: "#A97BFF",
+  Swift: "#F05138", Ruby: "#701516", PHP: "#4F5D95", "C#": "#178600", C: "#555555", "C++": "#f34b7d", Shell: "#89e051", HTML: "#e34c26",
+  CSS: "#563d7c", SCSS: "#c6538c", Dockerfile: "#384d54", HCL: "#844FBA", Dart: "#00B4AB", Vue: "#41b883", Svelte: "#ff3e00", SQL: "#e38c00",
+  "Objective-C": "#438eff", Makefile: "#427819", PowerShell: "#012456", Lua: "#000080", Elixir: "#6e4a7e", Scala: "#c22d40", MDX: "#fcb32c",
+};
+
+/** A stable colour for a language bar segment (well-known languages keep their usual colour). */
+export function languageColor(name: string): string {
+  if (LANGUAGE_COLORS[name]) return LANGUAGE_COLORS[name];
+  let hash = 0;
+  for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return `hsl(${hash % 360} 45% 55%)`;
+}
+
+/** Languages as percentages of the total; anything under 0.5% is folded into "Other". */
+export function languageShares(rows: Array<{ name: string; bytes: number }>): Array<{ name: string; percent: number; color: string }> {
+  const total = rows.reduce((sum, row) => sum + row.bytes, 0);
+  if (total <= 0) return [];
+  const shares = rows.map((row) => ({ name: row.name, percent: (row.bytes / total) * 100 }));
+  const main = shares.filter((row) => row.percent >= 0.5);
+  const other = shares.filter((row) => row.percent < 0.5).reduce((sum, row) => sum + row.percent, 0);
+  return [...main.map((row) => ({ ...row, color: languageColor(row.name) })), ...(other > 0 ? [{ name: "Other", percent: other, color: "#6b7280" }] : [])];
+}

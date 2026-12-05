@@ -29,14 +29,18 @@ function routeStatusOf(raw: unknown): RouteStatus[] {
 
 /** Every app with its environments and what runs there now, plus servers with their latest load. */
 export async function hostingOverview(organizationId: string, now = new Date()) {
-  const [apps, targets, servers, environments, latest, samples] = await Promise.all([
+  const [apps, targets, servers, environments, latest, samples, traffic, recent] = await Promise.all([
     prisma.hostingApp.findMany({ where: { organizationId }, orderBy: { createdAt: "asc" }, take: MAX_APPS_PER_WORKSPACE }),
     prisma.hostingTarget.findMany({ where: { organizationId }, take: 500 }),
     prisma.hostingServer.findMany({ where: { organizationId }, orderBy: { createdAt: "asc" }, take: 50, select: { id: true, name: true, status: true, facts: true, lastSeenAt: true, enrollmentExpiresAt: true } }),
     prisma.environment.findMany({ where: { organizationId }, orderBy: [{ displayOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, slug: true, tier: true } }),
     prisma.hostingRollout.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take: 400, select: { id: true, appId: true, targetId: true, kind: true, status: true, commitSha: true, branch: true, pullRequestNumber: true, createdAt: true, finishedAt: true, removedAt: true, slot: true } }),
     prisma.hostingMetricSample.findMany({ where: { organizationId, at: { gt: new Date(now.getTime() - 3600_000) } }, orderBy: { at: "asc" }, take: 3000, select: { serverId: true, at: true, cpuPercent: true, memoryUsedMb: true, memoryTotalMb: true, diskUsedMb: true, diskTotalMb: true } }),
+    // Each app's last 24 hours, summed per server slot; the last hour minute by minute for the card's sparkline.
+    prisma.hostingSlotSample.groupBy({ by: ["serverId", "slot"], where: { organizationId, at: { gt: new Date(now.getTime() - 86_400_000) } }, _sum: { requests: true, status5xx: true }, _count: { probeOk: true } }).catch(() => []),
+    prisma.hostingSlotSample.findMany({ where: { organizationId, at: { gt: new Date(now.getTime() - 3600_000) } }, orderBy: { at: "asc" }, take: 6000, select: { serverId: true, slot: true, at: true, requests: true } }).catch(() => []),
   ]);
+  const failedProbes = await prisma.hostingSlotSample.groupBy({ by: ["serverId", "slot"], where: { organizationId, at: { gt: new Date(now.getTime() - 86_400_000) }, probeOk: false }, _count: { _all: true } }).catch(() => []);
   const envById = new Map(environments.map((e) => [e.id, e]));
   const serverView = servers.map((s) => {
     const facts = cleanFacts(s.facts);
@@ -60,7 +64,17 @@ export async function hostingOverview(organizationId: string, now = new Date()) 
         last: last ? { status: last.status, commitSha: last.commitSha, at: last.createdAt } : null };
     }).sort((a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier));
     const openPreviews = new Set(latest.filter((r) => r.appId === app.id && r.kind === "preview" && !r.removedAt).map((r) => r.pullRequestNumber)).size;
-    return { id: app.id, name: app.name, slug: app.slug, repositoryFullName: app.repositoryFullName, buildMode: app.buildMode, environments: envs, openPreviews };
+    const mine = targets.filter((t) => t.appId === app.id);
+    const owns = (x: { serverId: string; slot: string }) => mine.some((t) => t.serverId === x.serverId && t.slot === x.slot);
+    const sums = traffic.filter(owns);
+    const requests = sums.reduce((a, x) => a + (x._sum.requests ?? 0), 0);
+    const errors = sums.reduce((a, x) => a + (x._sum.status5xx ?? 0), 0);
+    const probes = sums.reduce((a, x) => a + x._count.probeOk, 0);
+    const failed = failedProbes.filter(owns).reduce((a, x) => a + x._count._all, 0);
+    const lastHour = new Array<number>(60).fill(0);
+    for (const r of recent.filter(owns)) { const i = Math.floor((r.at.getTime() - (now.getTime() - 3600_000)) / 60_000); if (i >= 0 && i < 60) lastHour[i] += r.requests; }
+    return { id: app.id, name: app.name, slug: app.slug, repositoryFullName: app.repositoryFullName, buildMode: app.buildMode, environments: envs, openPreviews,
+      traffic: { requests, errorRate: requests ? errors / requests : null, uptime: probes ? (probes - failed) / probes : null, lastHour } };
   });
   // Targets made before apps existed (image targets set up per environment) still show, grouped by repository.
   const legacy = targets.filter((t) => !t.appId).map((t) => ({ targetId: t.id, repositoryFullName: t.repositoryFullName, environmentName: envById.get(t.environmentId)?.name ?? "", serverName: serverById.get(t.serverId)?.name ?? "" }));

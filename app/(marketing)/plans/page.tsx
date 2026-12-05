@@ -1,4 +1,5 @@
 import { STARTER, STARTER_LABEL, starterLaneConfigured } from "@/lib/billing/starterActions";
+import { ServicePriceEstimator } from "@/components/marketing/ServicePriceEstimator";
 import { PipeFlow } from "@/components/marketing/pipeKit/PipeFlow";
 import { EARLY_SIGNUP_RULE, SERVICE_PRICE_LIST } from "@/lib/billing/servicePricing";
 import { creditCheckoutMode } from "@/lib/billing/stripeHelper";
@@ -81,6 +82,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
         <article className="flex flex-col rounded-xl border border-white/9 bg-[#181818] p-6">
           <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">V19</p>
           <h2 className="mt-2 text-xl font-medium tracking-[-0.03em] text-zinc-100">Free to explore</h2>
+          <p className="public-plan-price">$0<span>unlimited users</span></p>
           <ul className="mt-5 space-y-3 text-sm leading-6 text-zinc-300">
             <li>No V19 monthly cap on deployments through your own runner</li>
             <li>Approval gates, audit history and recovery included</li>
@@ -93,9 +95,10 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
           </div>
         </article>
 
-        <article className="flex flex-col rounded-xl border border-white/15 bg-brand-ink-card p-6">
+        <article className="public-plan-featured flex flex-col rounded-xl border border-white/15 bg-brand-ink-card p-6">
           <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">AI usage</p>
           <h2 className="mt-2 text-xl font-medium tracking-[-0.03em] text-zinc-100">Prepaid credits, no seats</h2>
+          <p className="public-plan-price">{usd(AI_RATE_CARD.minimumTopUpCents).replace(/\.00$/, "")}<span>minimum top-up</span></p>
           <figure className="mt-5 rounded-lg border border-white/8 bg-black/30 p-4" aria-label="Example credit meter">
             <figcaption className="text-[11px] uppercase tracking-[0.14em] text-zinc-400">Example credit meter</figcaption>
             <div className="mt-3 flex items-baseline justify-between text-sm text-zinc-300"><span>Prepaid balance</span><span className="tabular-nums text-zinc-100">{usd(AI_RATE_CARD.minimumTopUpCents)}</span></div>
@@ -121,6 +124,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
         <article className="flex flex-col rounded-xl border border-white/9 bg-[#181818] p-6">
           <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">Companies</p>
           <h2 className="mt-2 text-xl font-medium tracking-[-0.03em] text-zinc-100">Annual commitment, self-serve</h2>
+          <p className="public-plan-price">$5,000<span>a year, from</span></p>
           <ul className="mt-5 space-y-3 text-sm leading-6 text-zinc-300">
             <li>$5,000, $25,000 (+10% bonus) or $100,000 (+20% bonus) a year, bought with a click</li>
             <li>Every dollar is credit for AI and production services, never a fee</li>
@@ -137,6 +141,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
         <h2 id="services-heading" className="mt-3 text-2xl font-medium tracking-[-0.035em] text-zinc-100 sm:text-3xl">Priced per production service, not per person</h2>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">A production service is a repository V19 deploys to a production environment in a month. Charging starts 1 July 2027; until then every service is free. {EARLY_SIGNUP_RULE}</p>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-300">Switching from another tool? Each month your company runs 5 or more production services through V19, it gets $500 of AI credit automatically, for up to 5 months ($2,500). No form to fill in. Evaluating for a company? An owner can start a free evaluation with $100 of AI credit for 60 days in one click.</p>
+        <ServicePriceEstimator />
         <div className="mt-6 overflow-x-auto rounded-xl border border-white/9">
           <table className="w-full text-left text-sm">
             <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">What</th><th scope="col" className="px-4 py-3 font-medium">Price</th></tr></thead>

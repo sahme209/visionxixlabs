@@ -32,6 +32,8 @@ interface Message {
   mode?: "grounded" | "ai" | "support";
   /** V19 Support offered an in-policy refund the signed-in owner can confirm. */
   refundConfirm?: { token: string; amount: string };
+  /** V19 Support answered: signed token for the "Did this solve it?" buttons. */
+  ratingToken?: string;
   /** No confident docs answer: offer a hand-off to support. */
   unsure?: boolean;
   /** Signed-in member asked for more access: show the request form. */
@@ -191,7 +193,7 @@ export default function AIChatWidget() {
         const data = await res.json().catch(() => null);
         if (!data?.ok) { setError(data?.error === "email_required" ? "Add your email address so V19 Support can follow up." : data?.error === "rate_limited" ? "Too many messages. Please wait a minute." : "V19 Support is unavailable right now. Please try again."); return; }
         if (data.conversationId) setConversationId(String(data.conversationId));
-        if (data.reply) setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: "assistant", content: String(data.reply), timestamp: new Date(), mode: "support", ...(data.refundConfirm ? { refundConfirm: { token: String(data.refundConfirm.token), amount: String(data.refundConfirm.amount) } } : {}) }]);
+        if (data.reply) setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: "assistant", content: String(data.reply), timestamp: new Date(), mode: "support", ...(data.refundConfirm ? { refundConfirm: { token: String(data.refundConfirm.token), amount: String(data.refundConfirm.amount) } } : {}), ...(typeof data.ratingToken === "string" ? { ratingToken: data.ratingToken } : {}) }]);
       } catch { setError("Network error. Please check your connection."); } finally { setLoading(false); }
       return;
     }
@@ -374,6 +376,7 @@ export default function AIChatWidget() {
                       {m.role === "assistant" && m.accessForm && <AccessRequestForm />}
                       {m.role === "assistant" && m.refundConfirm && <ConfirmAction endpoint="/api/support/confirm-refund" body={{ token: m.refundConfirm.token, source: "chat" }} label={`Confirm refund of ${m.refundConfirm.amount}`} doneText="Done. The refund is on its way to your card." />}
                       {m.role === "assistant" && m.supportAction && <SupportActionCard action={m.supportAction} />}
+                      {m.role === "assistant" && m.ratingToken && <ChatRating token={m.ratingToken} onReply={(reply, token) => setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: "assistant", content: reply, timestamp: new Date(), mode: "support", ...(token ? { ratingToken: token } : {}) }])} />}
                       {m.role === "assistant" && m.mode === "grounded" && m.question && m.unsure && (
                         <Link href={SUPPORT_CONTACT_HREF} onNavigate={() => {
                           stageSupportContactDraft(m.question!);
@@ -527,6 +530,49 @@ function SupportActionCard({ action }: { action: SupportAction }) {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+const RATE_ERRORS: Record<string, string> = {
+  invalid: "This rating has expired. Just type what's still wrong below.",
+  needs_comment: "Tell V19 Support in a few words what's still wrong.",
+  rate_limited: "Too many tries. Please wait a minute.",
+};
+
+/** "Did this solve it?" under one V19 Support answer. "No" asks what's still wrong; the new answer appears below. */
+function ChatRating({ token, onReply }: { token: string; onReply: (reply: string, ratingToken: string | null) => void }) {
+  const [state, setState] = useState<"ask" | "explain" | "busy" | "done">("ask");
+  const [note, setNote] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  async function send(value: "solved" | "not_solved") {
+    setState("busy"); setMessage(null);
+    const r = await fetch("/api/support/rate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, value, comment: value === "not_solved" ? note : "" }) }).then((x) => x.json()).catch(() => null);
+    if (!r?.ok) { setState(value === "not_solved" ? "explain" : "ask"); setMessage(RATE_ERRORS[r?.error] ?? "That didn't go through. Try again."); return; }
+    setState("done");
+    if (typeof r.reply === "string" && r.reply) onReply(r.reply, typeof r.ratingToken === "string" ? r.ratingToken : null);
+    setMessage(r.result === "escalated" ? "Passed to a person on our team." : value === "solved" ? "Thanks for letting us know." : r.result === "unchanged" ? "Already recorded." : "Here's a new answer.");
+  }
+  if (state === "done") return <p role="status" className="mt-2 text-[11px] text-zinc-400">{message}</p>;
+  return (
+    <div className="mt-2 space-y-1.5 border-t border-white/6 pt-2 text-[11px]">
+      {state !== "explain" ? (
+        <div className="flex items-center gap-1.5">
+          <span className="text-zinc-400">Did this solve it?</span>
+          <button type="button" disabled={state === "busy"} onClick={() => void send("solved")} className="rounded-sm border border-white/15 px-2 py-0.5 font-medium text-zinc-100 hover:bg-white/5 disabled:opacity-50">Yes</button>
+          <button type="button" disabled={state === "busy"} onClick={() => setState("explain")} className="rounded-sm border border-white/15 px-2 py-0.5 font-medium text-zinc-100 hover:bg-white/5 disabled:opacity-50">No</button>
+        </div>
+      ) : (
+        <form onSubmit={(e) => { e.preventDefault(); void send("not_solved"); }} className="space-y-1.5">
+          <label className="block text-zinc-300" htmlFor={`rate-${token.slice(-8)}`}>What&apos;s still wrong?</label>
+          <input id={`rate-${token.slice(-8)}`} value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} minLength={5} required className="w-full rounded-sm border border-white/15 bg-black/30 px-2 py-1 text-zinc-100 focus:border-white/40 focus:outline-none" />
+          <div className="flex gap-1.5">
+            <button type="submit" className="rounded-sm bg-zinc-100 px-2 py-1 font-medium text-zinc-950">Send</button>
+            <button type="button" onClick={() => setState("ask")} className="rounded-sm px-2 py-1 text-zinc-400 hover:text-zinc-200">Cancel</button>
+          </div>
+        </form>
+      )}
+      {message && <p role="alert" className="text-rose-300">{message}</p>}
     </div>
   );
 }

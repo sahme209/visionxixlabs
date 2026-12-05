@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { MoneyByMonth } from "../MoneyByMonth";
 import { monthlyMoney } from "@/lib/founder/monthlyMoney";
+import { revenueMovement } from "@/lib/founder/revenueMovement";
 afterEach(cleanup);
 
 const now = new Date("2026-12-15T12:00:00Z");
@@ -27,5 +28,14 @@ describe("MoneyByMonth", () => {
     render(createElement(MoneyByMonth, { data: null, currentMonth: "2026-12" }));
     expect(screen.getByRole("status").textContent).toContain("could not be read");
     expect(screen.queryByRole("link", { name: "Download CSV" })).toBeNull();
+  });
+  it("shows where the change came from, with the largest customer's share", () => {
+    const payments = [{ source: "credits" as const, at: "2026-11-03T00:00:00Z", cents: 20_000, refundedCents: 0, refundedAt: null, org: "org_a" }];
+    render(createElement(MoneyByMonth, { data: { money, movement: revenueMovement(payments, now), testMode: false, capped: false }, currentMonth: "2026-12" }));
+    const mv = screen.getByRole("region", { name: "Where the change came from" });
+    expect(within(mv).getAllByText("100%")).toHaveLength(2);
+    expect(within(mv).getByText(/Over 30%/)).toBeTruthy();
+    const nov = within(mv).getByRole("row", { name: /Nov 2026/ });
+    expect(nov.textContent).toContain("$200.00");
   });
 });
