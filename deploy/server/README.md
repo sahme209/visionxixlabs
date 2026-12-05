@@ -19,6 +19,12 @@ What runs here: `production` and `staging` (the same Docker image as `deploy/sel
 3. Point `next.visionxixlabs.com` and `staging.visionxixlabs.com` at the server. Production
    (`visionxixlabs.com`) is NOT touched until the cutover.
 
+The same retry workflow (`.github/workflows/oracle-free-server-retry.yml`) also asks for a second free
+machine, `v19-runner` (3 OCPU / 18 GB Arm, 100 GB disk, `deploy/runner/cloud-init.yaml`): the arm64
+build runner for V19 Code. The website server (1 OCPU / 6 GB) is always asked for first, and the two
+together use exactly Oracle's Always Free allowance (4 OCPU / 24 GB), so neither costs anything. The
+workflow prints each machine's address and host keys when it is created, and stops once both exist.
+
 Each service has a memory cap (production 2 GB, staging 1.25 GB, cron and Caddy 256 MB) so it can share
 the 6 GB free machine with V19 Code without starving production, and each deploy removes images that no
 stage runs or can roll back to.
