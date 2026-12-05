@@ -6,6 +6,7 @@ import {githubBranchReviewFromArgs} from "../../../lib/tauri/agentGithubBranchRe
 import {AgentApprovedActions} from "../components/AgentApprovedActions";
 import { aiUsageText } from "../lib/aiUsageText";
 import { DictationButton } from "../components/DictationButton";
+import { AgentFigure } from "../components/AgentFigure";
 import { AgentAttachButton } from "../components/AgentAttachButton";
 import { type ComposerImage, prepareComposerImage, selectImageFiles, splitImageNotes } from "../lib/agentImageAttachments";
 import { AgentModeMenu } from "../components/AgentModeMenu";
@@ -1593,7 +1594,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             </div>
           </section>}
           {sending && toolActivity.length > 0 && <section aria-label="Agent task progress" className="agent-steps rounded-xl border border-white/10 px-4 py-3 text-xs text-zinc-400">
-            <p className="mb-2 text-zinc-300">Working · {formatElapsed(elapsed)}</p>
+            <p className="mb-2 flex items-center gap-2 text-zinc-300">{operationMode !== "build" && <AgentFigure state="working" size={16} />}Working · {formatElapsed(elapsed)}</p>
             <ol aria-live="polite">{toolActivity.map(activity => <li key={activity.step} className={`agent-step agent-step-${activity.state}`}>
               {activity.state === "running" ? <Loader2 size={12} className="agent-step-spin" aria-hidden="true" /> : activity.state === "completed" ? <Check size={12} aria-hidden="true" /> : <X size={12} aria-hidden="true" />}
               <span>{AGENT_TOOL_ACTIVITY_LABELS[activity.toolName]} · {activity.state === "running" ? "In progress" : activity.state === "completed" ? "Read completed" : "Read failed"}</span>
@@ -1602,7 +1603,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           </section>}
           {sending && operationMode === "build" && <div role="group" aria-label="Agent response in progress" className="agent-assistant-message w-full min-w-0 text-sm leading-7 text-zinc-100">
             <div className="flex items-center justify-between gap-4">
-              <p role="status" className="flex items-center gap-2 text-xs text-zinc-400"><span className="agent-build-live-dot" aria-hidden="true" />{buildActions.length > 0 ? "V19 is building" : streamingDraft ? "V19 is answering" : "V19 is thinking"}<span className="text-zinc-500 tabular-nums" aria-hidden="true">{formatElapsed(elapsed)}</span></p>
+              <p role="status" className="flex items-center gap-2 text-xs text-zinc-400"><AgentFigure state={buildActions.length > 0 || streamingDraft ? "working" : "thinking"} size={16} />{buildActions.length > 0 ? "V19 is building" : streamingDraft ? "V19 is answering" : "V19 is thinking"}<span className="text-zinc-500 tabular-nums" aria-hidden="true">{formatElapsed(elapsed)}</span></p>
               <button data-help-id="agent.workspace.stop-response" type="button" onClick={stopResponse} aria-label="Stop response" className="rounded-sm border border-white/15 px-2 py-1 text-xs text-zinc-300">Stop</button>
             </div>
             {streamingDraft && <p className="mt-2 whitespace-pre-wrap wrap-break-word text-zinc-200">{streamingDraft}<span className="agent-stream-caret" aria-hidden="true" /></p>}
@@ -1750,6 +1751,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             className="agent-prompt-input block min-h-[56px] w-full resize-none border-0 bg-transparent px-3 pt-3 pb-1 text-sm leading-6 text-zinc-100 placeholder:text-zinc-500 outline-hidden disabled:opacity-50"
           />
           <div className="agent-composer-bar" role="group" aria-label="Agent controls">
+            {!sending && <AgentFigure className="agent-composer-figure" size={16} state={pendingProposal ? "waiting" : error ? "blocked" : "idle"} />}
             <AgentAttachButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} draft={input} onAttach={block => setInput(current => current ? `${current}\n\n${block}` : block)} onImages={files => void addImageFiles(files)} />
             <AgentModeMenu modes={OPERATION_MODES} value={operationMode} onChange={id => { const mode = OPERATION_MODES.find(option => option.id === id); if (mode) setOperationMode(mode.id); }} />
             <div className="agent-composer-bar-end">
