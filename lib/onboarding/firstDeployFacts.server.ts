@@ -10,6 +10,8 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import type { FirstDeployFacts } from "./firstDeploySteps";
 import type { SetupDetails } from "./setupGuide";
+import type { FirstDeploy } from "./firstReceipt";
+import { deploymentOutcomeLabel } from "@/lib/releaseops/deploymentOutcomeLabel";
 
 export async function readFirstDeployFacts(organizationId: string): Promise<FirstDeployFacts | null> {
   try {
@@ -50,6 +52,18 @@ export async function readSetupDetails(organizationId: string): Promise<SetupDet
       members: members.length,
       approvers: members.filter((m) => m.role === "owner" || m.role === "admin").length,
     };
+  } catch {
+    return null;
+  }
+}
+
+/** The workspace's first recorded deploy that has a commit, or null (also when it cannot be read). */
+export async function readFirstDeploy(organizationId: string): Promise<FirstDeploy | null> {
+  try {
+    const row = await prisma.deploymentExecution.findFirst({ where: { organizationId, sourceCommitSha: { not: null } }, orderBy: { createdAt: "asc" }, select: { repositoryFullName: true, sourceCommitSha: true, environmentId: true, status: true, conclusion: true, createdAt: true } });
+    if (!row) return null;
+    const env = await prisma.environment.findFirst({ where: { organizationId, id: row.environmentId }, select: { name: true } });
+    return { repository: row.repositoryFullName, commit: row.sourceCommitSha, environment: env?.name ?? null, outcome: deploymentOutcomeLabel(row.status, row.conclusion).label, at: row.createdAt.toISOString() };
   } catch {
     return null;
   }
