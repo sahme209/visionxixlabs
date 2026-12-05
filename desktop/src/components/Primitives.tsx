@@ -182,12 +182,12 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <Card className="p-10 text-center">
+    <Card className="p-8 text-center">
       <div className="w-12 h-12 rounded-2xl bg-white/4 border border-white/10 mx-auto mb-4 flex items-center justify-center">
         <Icon className="h-5 w-5 text-zinc-400" />
       </div>
       <h3 className="text-base font-medium text-white mb-2">{title}</h3>
-      {detail && <p className="text-sm text-zinc-500 max-w-md mx-auto mb-5 leading-relaxed">{detail}</p>}
+      {detail && <p className="text-sm text-zinc-500 max-w-md mx-auto mb-4 leading-relaxed">{detail}</p>}
       {action}
     </Card>
   );

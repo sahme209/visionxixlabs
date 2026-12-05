@@ -84,7 +84,7 @@ export function HostingOverview() {
               <li data-done={online > 0}><p className="text-zinc-100">Run the install command</p><p className="text-xs text-zinc-400">The agent installs Docker and Caddy for HTTPS, then checks in.</p></li>
               <li><p className="text-zinc-100">Create an app from a repository</p><p className="text-xs text-zinc-400">V19 builds the Dockerfile on your server, gives it an HTTPS address, and opens a preview for every pull request.</p></li>
             </ol>
-            {data.canEdit && <Link href="/control/hosting/new" className="hosting-btn hosting-btn-primary mt-5">New app</Link>}
+            {data.canEdit && <Link href="/control/hosting/new" className="hosting-btn hosting-btn-primary mt-4">New app</Link>}
           </div>
         ) : (
           <div className="mt-3 grid gap-3 lg:grid-cols-2">

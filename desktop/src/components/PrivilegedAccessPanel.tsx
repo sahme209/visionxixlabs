@@ -51,7 +51,7 @@ export function PrivilegedAccessPanel() {
   const toReview = (data.grants ?? []).filter((g) => g.needsReview && g.userId !== data.me.userId);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div>
         <h3 className="text-sm font-medium text-zinc-100">Your access</h3>
         {!data.policy.enabled ? <p className="mt-1 text-xs text-zinc-400">Time-limited access isn&apos;t turned on for this workspace.{data.me.isAdmin ? " Turn it on in the policy below." : " An owner or admin can turn it on."}</p>

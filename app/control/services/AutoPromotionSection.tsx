@@ -20,7 +20,7 @@ export async function AutoPromotionSection({ organizationId, canManage, result, 
   const envName = new Map((options?.environments ?? []).map((e) => [e.id, e.name]));
   const message = result ? RESULT[result] ?? null : null;
   return (
-    <section id="auto-promotion" aria-labelledby="auto-promotion-heading" className="mt-10 rounded-xl border border-white/8 p-4">
+    <section id="auto-promotion" aria-labelledby="auto-promotion-heading" className="mt-8 rounded-xl border border-white/8 p-4">
       <h2 id="auto-promotion-heading" className="text-base font-medium">Automatic promotion</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-400">When a repository&apos;s deployment to one environment succeeds, deploy the same commit to the next, optionally after a soak time. V19 checks every 10 minutes and promotes only the latest success, as a promotion: the ref must still point at the exact commit (and image digest) that succeeded, and the next environment&apos;s own change window, freeze, checks, rings and approvals all apply. A promotion waiting for approval, a change window or a freeze is tried again for 24 hours. It deploys through an API key, as that key&apos;s owner; revoke the key to stop it. Only image and workflow deployments can be promoted.</p>
       {message && <p role="status" className="mt-2 text-sm text-zinc-300">{message}</p>}

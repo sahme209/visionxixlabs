@@ -53,7 +53,7 @@ export function WorkspaceMcpServers() {
   const canEdit = data !== null && data !== "error" && data.canEdit;
   return (
     <>
-      <section aria-labelledby="workspace-mcp-heading" className="mt-10 border-t border-white/8 pt-7">
+      <section aria-labelledby="workspace-mcp-heading" className="mt-8 border-t border-white/8 pt-6">
         <h2 id="workspace-mcp-heading" className="text-base font-medium">This workspace&apos;s MCP servers</h2>
         <p className="mt-1 max-w-2xl text-sm leading-6 text-zinc-400">Hosted servers added from the registry. A connection check initializes the server and lists its tools without credentials and without calling any tool. Enable a server, then approve the individual tools agents may call. Agents never get tools you have not approved.</p>
         <p aria-live="polite" className={`mt-2 min-h-5 text-sm ${message?.tone === "warn" ? "text-amber-300" : "text-zinc-300"}`}>{message?.text ?? ""}</p>

@@ -119,7 +119,7 @@ export function PrivilegedAccessBoard({ reviews }: { reviews?: ReactNode } = {})
         </div>
       )}
 
-      <div role={tabs.length > 1 ? "tabpanel" : undefined} id={`pam-panel-${current}`} aria-labelledby={tabs.length > 1 ? `pam-tab-${current}` : undefined} className="cockpit-fade-in mt-5 space-y-6" key={current}>
+      <div role={tabs.length > 1 ? "tabpanel" : undefined} id={`pam-panel-${current}`} aria-labelledby={tabs.length > 1 ? `pam-tab-${current}` : undefined} className="cockpit-fade-in mt-4 space-y-6" key={current}>
       {current === "mine" && <section aria-labelledby="pam-mine">
         <h2 id="pam-mine" className="text-[15px] font-medium text-zinc-100">Your access</h2>
         {!policy.enabled ? (

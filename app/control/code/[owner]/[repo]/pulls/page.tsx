@@ -64,7 +64,7 @@ export default async function CodePullsPage({ params, searchParams }: { params: 
     const stateHref = (value: "open" | "closed") => `${base}${value === "open" ? "" : "?state=closed"}`;
     const pageHref = (value: number) => `${base}?${new URLSearchParams({ ...(state !== "open" ? { state } : {}), ...(q ? { q } : {}), page: String(value) }).toString()}`;
     return (
-      <div className="space-y-5">
+      <div className="space-y-4">
         <CodeRepoHeader owner={owner} name={repo} repo={meta} active="pulls" />
         <div className="overflow-hidden rounded-xl border border-white/10">
           <div className="flex flex-wrap items-center gap-3 border-b border-white/10 bg-white/[0.03] px-4 py-2.5">
@@ -102,7 +102,7 @@ export default async function CodePullsPage({ params, searchParams }: { params: 
                 </li>
               );
             })}
-            {shown.length === 0 && <li className="px-4 py-10 text-center text-[13px] text-zinc-500">{q ? "No pull requests match that filter on this page." : state === "open" ? "No open pull requests. Nice and calm." : "No closed pull requests yet."}</li>}
+            {shown.length === 0 && <li className="px-4 py-8 text-center text-[13px] text-zinc-500">{q ? "No pull requests match that filter on this page." : state === "open" ? "No open pull requests. Nice and calm." : "No closed pull requests yet."}</li>}
           </ul>
         </div>
         {(page > 1 || pulls.length === PULLS_PER_PAGE) && (

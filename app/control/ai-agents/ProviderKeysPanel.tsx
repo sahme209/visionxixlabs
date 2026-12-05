@@ -57,7 +57,7 @@ export function ProviderKeysPanel() {
 
   const percent = Math.round(feeRate * 100);
   return (
-    <section aria-labelledby="provider-keys-heading" className="mt-10 rounded-xl border border-white/8 p-4">
+    <section aria-labelledby="provider-keys-heading" className="mt-8 rounded-xl border border-white/8 p-4">
       <h2 id="provider-keys-heading" className="text-sm font-medium">Bring your own key</h2>
       <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">
         Use your company&apos;s own Anthropic or OpenAI contract. Calls on that provider&apos;s models run on your key and your provider bills you directly.
@@ -67,7 +67,7 @@ export function ProviderKeysPanel() {
       {unavailable && <p role="alert" className="mt-4 text-xs text-amber-300">{unavailable}</p>}
       {message && <p role={message.kind === "error" ? "alert" : "status"} className={`mt-4 text-xs ${message.kind === "error" ? "text-red-300" : "text-zinc-200"}`}>{message.text}</p>}
       {keys && (
-        <div className="mt-5 grid gap-4 lg:grid-cols-2">
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
           {(["anthropic", "openai"] as const).map((provider) => {
             const saved = keys.find((k) => k.provider === provider);
             const inputId = `byok-${provider}`;

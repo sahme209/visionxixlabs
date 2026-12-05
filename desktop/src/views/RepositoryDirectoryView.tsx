@@ -442,7 +442,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
             : <span>Time unavailable</span>}
         </p>}
       </section>
-      <button type="button" className="btn-secondary mt-5" onClick={() => setInspectedId(undefined)}>Close repository details</button>
+      <button type="button" className="btn-secondary mt-4" onClick={() => setInspectedId(undefined)}>Close repository details</button>
     </DesktopDialog>}
   </section>;
 }

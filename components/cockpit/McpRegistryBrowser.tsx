@@ -30,7 +30,7 @@ export function McpRegistryBrowser({ onAdd, added, canAdd = false }: { onAdd?: (
   }, []);
   useEffect(() => { void load("", null); }, [load]);
   return (
-    <section aria-labelledby="mcp-registry-heading" className="mt-10 border-t border-white/8 pt-7">
+    <section aria-labelledby="mcp-registry-heading" className="mt-8 border-t border-white/8 pt-6">
       <h2 id="mcp-registry-heading" className="text-base font-medium">MCP server registry</h2>
       <p className="mt-1 max-w-2xl text-sm leading-6 text-zinc-400">Thousands of third-party MCP servers from the public registry. Listings come from their publishers and are not reviewed by V19. Browsing connects to nothing and gives agents no new tools. Owners and admins can add hosted servers to the workspace above.</p>
       <form className="mt-4 flex max-w-xl gap-2" role="search" onSubmit={(e) => { e.preventDefault(); setServers(null); void load(query, null); }}>

@@ -263,7 +263,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
   const latestHere = environmentExecutions.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   const field = "w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25";
   return (
-    <div className="space-y-3 px-4 py-3.5" aria-label={`Deploy to ${environment.name}`}>
+    <div className="space-y-3 px-4 py-3" aria-label={`Deploy to ${environment.name}`}>
       {!deployAuthority.canDeploy && <p id={`deploy-blocked-${environment.id}`} role="note" className="rounded-md border border-white/10 px-3 py-2 text-[12px] text-zinc-300">{viewerRestriction(identity.role, "deploy") ?? "Your role can't start deployments. An owner, admin or someone with deploy rights can."}</p>}
       <details className="text-[12px] text-zinc-500"><summary className="cursor-pointer">Check readiness first: V19 checks every gate before anything runs.</summary><p className="mt-1">It then starts this environment's deploy for the repository: your own workflow if one is set for it, an image target if one is set, otherwise the bundled AWS ECS workflow. Check readiness shows which one will run. Targets, policies and approvals are set in Settings → Environments.</p></details>
       <div className="grid grid-cols-2 items-end gap-3 xl:grid-cols-[1.4fr_1fr_0.65fr_0.65fr]">
