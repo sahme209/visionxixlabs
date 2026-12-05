@@ -1,0 +1,217 @@
+import "server-only";
+/**
+ * V19 Hosting operations for one app: traffic and uptime, runtime events, scaling, Git auto-deploy, deploy hooks,
+ * scheduled jobs and app variables. Composes hostingOps.ts (pure) with Prisma; every change is audited.
+ */
+import { randomBytes } from "node:crypto";
+import { prisma } from "@/lib/db";
+import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
+import { hashToken } from "@/lib/hosting/hostingKernel";
+import {
+  bucketTraffic, describeCron, jobsOf, mergeTopPaths, nextCronRun, pushDecision, summarizeTraffic, validateJobs, validateScale, validateVariables, validBranch, variablesOf,
+  type TopPath, type TrafficPoint,
+} from "@/lib/hosting/hostingOps";
+import { deployOutcome, governedAppDeploy } from "@/lib/hosting/appDeploy";
+
+type Ctx = { organizationId: string; userId: string };
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+export const RANGES = { "1h": 3600_000, "24h": 86_400_000, "7d": 7 * 86_400_000 } as const;
+export type Range = keyof typeof RANGES;
+
+async function audit(ctx: { organizationId: string; userId: string | null }, kind: string, subjectId: string, summary: string, detailJson?: Record<string, unknown>) {
+  await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: ctx.organizationId, kind, subjectKind: "hosting_app", subjectId, summary, actorUserId: ctx.userId, ...(detailJson ? { detailJson } : {}) }).catch(() => undefined);
+}
+
+async function ownedApp(organizationId: string, appId: string) {
+  if (!ID_RE.test(appId)) return null;
+  return prisma.hostingApp.findFirst({ where: { id: appId, organizationId } });
+}
+async function ownedTarget(organizationId: string, appId: string, targetId: unknown) {
+  if (typeof targetId !== "string" || !ID_RE.test(targetId)) return null;
+  return prisma.hostingTarget.findFirst({ where: { id: targetId, appId, organizationId } });
+}
+async function envName(organizationId: string, environmentId: string) {
+  return (await prisma.environment.findFirst({ where: { id: environmentId, organizationId }, select: { name: true } }))?.name ?? "an environment";
+}
+
+/** Everything the Observability, Scaling, Jobs and Automation tabs show for one app. */
+export async function appOperations(organizationId: string, appId: string, range: Range = "24h", now = new Date()) {
+  const app = await ownedApp(organizationId, appId);
+  if (!app) return null;
+  const from = new Date(now.getTime() - RANGES[range]);
+  const targets = await prisma.hostingTarget.findMany({ where: { appId: app.id, organizationId } });
+  const pairs = targets.map((t) => ({ serverId: t.serverId, slot: t.slot }));
+  const userIds = [...new Set(targets.flatMap((t) => [t.autoDeployUserId, t.deployHookUserId]).filter((x): x is string => Boolean(x)))];
+  const [samples, events, runs, environments, users] = await Promise.all([
+    pairs.length ? prisma.hostingSlotSample.findMany({ where: { organizationId, OR: pairs, at: { gt: from } }, orderBy: { at: "asc" }, take: 20_000 }) : Promise.resolve([]),
+    prisma.hostingEvent.findMany({ where: { organizationId, appId: app.id }, orderBy: { at: "desc" }, take: 50 }),
+    prisma.hostingJobRun.findMany({ where: { organizationId, appId: app.id }, orderBy: { createdAt: "desc" }, take: 40 }),
+    prisma.environment.findMany({ where: { organizationId, id: { in: targets.map((t) => t.environmentId) } }, select: { id: true, name: true, tier: true } }),
+    userIds.length ? prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } }) : Promise.resolve([]),
+  ]);
+  const envById = new Map(environments.map((e) => [e.id, e]));
+  const userById = new Map(users.map((u) => [u.id, u.name || u.email]));
+  const buckets = range === "1h" ? 60 : range === "24h" ? 96 : 84;
+  const point = (s: (typeof samples)[number]): TrafficPoint & { topPaths: TopPath[] } => ({ at: s.at, requests: s.requests, status2xx: s.status2xx, status3xx: s.status3xx, status4xx: s.status4xx, status5xx: s.status5xx, p50Ms: s.p50Ms, p95Ms: s.p95Ms, bytesOut: s.bytesOut, probeOk: s.probeOk, probeMs: s.probeMs, topPaths: Array.isArray(s.topPaths) ? (s.topPaths as unknown as TopPath[]) : [] });
+  const jobs = jobsOf(app.jobs);
+  const jobTarget = targets.find((t) => t.runJobs) ?? null;
+  const perEnvironment = targets.map((t) => {
+    const series = samples.filter((s) => s.serverId === t.serverId && s.slot === t.slot).map(point);
+    const env = envById.get(t.environmentId);
+    return {
+      targetId: t.id, environmentId: t.environmentId, environmentName: env?.name ?? "Removed environment", tier: env?.tier ?? "dev", slot: t.slot,
+      scale: { instances: t.instances, cpuLimit: t.cpuLimit, memoryLimitMb: t.memoryLimitMb },
+      autoDeploy: t.autoDeployBranch ? { branch: t.autoDeployBranch, actsAs: t.autoDeployUserId ? (userById.get(t.autoDeployUserId) ?? "a former member") : null } : null,
+      deployHook: t.deployHookHash ? { branch: t.deployHookBranch, actsAs: t.deployHookUserId ? (userById.get(t.deployHookUserId) ?? "a former member") : null } : null,
+      runJobs: t.runJobs,
+      traffic: { summary: summarizeTraffic(series), points: bucketTraffic(series, from, now, buckets), topPaths: mergeTopPaths(series.map((s) => s.topPaths)), lastSampleAt: series.length ? series[series.length - 1].at : null },
+    };
+  });
+  return {
+    range, from, to: now, environments: perEnvironment,
+    events: events.map((e) => ({ id: e.id, kind: e.kind, detail: e.detail, slot: e.slot, environmentName: envById.get(targets.find((t) => t.slot === e.slot)?.environmentId ?? "")?.name ?? null, at: e.at })),
+    jobs: jobs.map((j) => ({ ...j, describe: describeCron(j.schedule), nextRunAt: jobTarget ? nextCronRun(j.schedule, now) : null })),
+    jobsRunIn: jobTarget ? (envById.get(jobTarget.environmentId)?.name ?? null) : null,
+    jobRuns: runs.map((r) => ({ id: r.id, name: r.name, trigger: r.trigger, status: r.status, exitCode: r.exitCode, logTail: r.logTail, startedAt: r.startedAt, finishedAt: r.finishedAt, createdAt: r.createdAt })),
+    variables: variablesOf(app.variables),
+  };
+}
+
+export async function updateScale(ctx: Ctx, appId: string, targetId: unknown, raw: Record<string, unknown>) {
+  const app = await ownedApp(ctx.organizationId, appId);
+  const target = app ? await ownedTarget(ctx.organizationId, app.id, targetId) : null;
+  if (!app || !target) return { ok: false as const, error: "target_not_found" };
+  const parsed = validateScale(raw);
+  if (!parsed.ok) return parsed;
+  const v = parsed.value;
+  await prisma.hostingTarget.update({ where: { id: target.id }, data: v });
+  const limits = [v.cpuLimit !== null ? `${v.cpuLimit} CPU` : null, v.memoryLimitMb !== null ? `${v.memoryLimitMb} MB memory` : null].filter(Boolean).join(", ") || "no limits";
+  await audit(ctx, "hosting.app_scaled", app.id, `${app.name} in ${await envName(ctx.organizationId, target.environmentId)}: ${v.instances} ${v.instances === 1 ? "copy" : "copies"}, ${limits} per copy (was ${target.instances})`, { targetId: target.id, ...v, previousInstances: target.instances });
+  return { ok: true as const };
+}
+
+export async function setAutoDeploy(ctx: Ctx, appId: string, targetId: unknown, branch: unknown) {
+  const app = await ownedApp(ctx.organizationId, appId);
+  const target = app ? await ownedTarget(ctx.organizationId, app.id, targetId) : null;
+  if (!app || !target) return { ok: false as const, error: "target_not_found" };
+  const off = branch === null || branch === "";
+  if (!off && !validBranch(branch)) return { ok: false as const, error: "branch_invalid" };
+  await prisma.hostingTarget.update({ where: { id: target.id }, data: off ? { autoDeployBranch: null, autoDeployUserId: null } : { autoDeployBranch: branch as string, autoDeployUserId: ctx.userId } });
+  const env = await envName(ctx.organizationId, target.environmentId);
+  await audit(ctx, off ? "hosting.auto_deploy_off" : "hosting.auto_deploy_on", app.id, off ? `Turned off Git auto-deploy of ${app.name} to ${env}` : `Pushes to ${branch as string} now deploy ${app.name} to ${env}, through every environment rule, as the member who turned it on`, { targetId: target.id, branch: off ? null : branch });
+  return { ok: true as const };
+}
+
+/** A new secret deploy-hook URL (shown once). Replaces any earlier hook of this environment. */
+export async function createDeployHook(ctx: Ctx, appId: string, targetId: unknown, branch: unknown, origin: string) {
+  const app = await ownedApp(ctx.organizationId, appId);
+  const target = app ? await ownedTarget(ctx.organizationId, app.id, targetId) : null;
+  if (!app || !target) return { ok: false as const, error: "target_not_found" };
+  if (!validBranch(branch)) return { ok: false as const, error: "branch_invalid" };
+  const token = `v19dh_${randomBytes(32).toString("base64url")}`;
+  await prisma.hostingTarget.update({ where: { id: target.id }, data: { deployHookHash: hashToken(token), deployHookBranch: branch, deployHookUserId: ctx.userId } });
+  await audit(ctx, "hosting.deploy_hook_created", app.id, `Created a deploy hook for ${app.name} in ${await envName(ctx.organizationId, target.environmentId)} (deploys ${branch}); any earlier hook stopped working`, { targetId: target.id, branch });
+  return { ok: true as const, url: `${origin}/api/hosting/hooks/${token}` };
+}
+
+export async function deleteDeployHook(ctx: Ctx, appId: string, targetId: unknown) {
+  const app = await ownedApp(ctx.organizationId, appId);
+  const target = app ? await ownedTarget(ctx.organizationId, app.id, targetId) : null;
+  if (!app || !target) return { ok: false as const, error: "target_not_found" };
+  await prisma.hostingTarget.update({ where: { id: target.id }, data: { deployHookHash: null, deployHookBranch: null, deployHookUserId: null } });
+  await audit(ctx, "hosting.deploy_hook_deleted", app.id, `Deleted the deploy hook of ${app.name} in ${await envName(ctx.organizationId, target.environmentId)}`, { targetId: target.id });
+  return { ok: true as const };
+}
+
+export async function setJobs(ctx: Ctx, appId: string, raw: unknown) {
+  const app = await ownedApp(ctx.organizationId, appId);
+  if (!app) return { ok: false as const, error: "app_not_found" };
+  const parsed = validateJobs(raw);
+  if (!parsed.ok) return parsed;
+  await prisma.hostingApp.update({ where: { id: app.id }, data: { jobs: parsed.value as unknown as object } });
+  await audit(ctx, "hosting.jobs_updated", app.id, `${app.name} now has ${parsed.value.length} scheduled ${parsed.value.length === 1 ? "job" : "jobs"}${parsed.value.length ? `: ${parsed.value.map((j) => `${j.name} (${j.schedule})`).join(", ")}` : ""}`, { jobs: parsed.value });
+  return { ok: true as const };
+}
+
+/** Jobs run in exactly one environment of the app, so a schedule never fires twice. */
+export async function setRunJobs(ctx: Ctx, appId: string, targetId: unknown) {
+  const app = await ownedApp(ctx.organizationId, appId);
+  if (!app) return { ok: false as const, error: "app_not_found" };
+  const target = targetId === null || targetId === "" ? null : await ownedTarget(ctx.organizationId, app.id, targetId);
+  if (targetId && !target) return { ok: false as const, error: "target_not_found" };
+  await prisma.$transaction([
+    prisma.hostingTarget.updateMany({ where: { appId: app.id, organizationId: ctx.organizationId }, data: { runJobs: false } }),
+    ...(target ? [prisma.hostingTarget.update({ where: { id: target.id }, data: { runJobs: true } })] : []),
+  ]);
+  await audit(ctx, "hosting.jobs_placed", app.id, target ? `Scheduled jobs of ${app.name} now run in ${await envName(ctx.organizationId, target.environmentId)}` : `Paused all scheduled jobs of ${app.name}`, { targetId: target?.id ?? null });
+  return { ok: true as const };
+}
+
+export async function requestJobRun(ctx: Ctx, appId: string, name: unknown) {
+  const app = await ownedApp(ctx.organizationId, appId);
+  if (!app) return { ok: false as const, error: "app_not_found" };
+  const job = jobsOf(app.jobs).find((j) => j.name === name);
+  if (!job) return { ok: false as const, error: "job_not_found" };
+  const target = await prisma.hostingTarget.findFirst({ where: { appId: app.id, organizationId: ctx.organizationId, runJobs: true } });
+  if (!target) return { ok: false as const, error: "jobs_not_placed" };
+  const healthy = await prisma.hostingRollout.findFirst({ where: { targetId: target.id, kind: "release", status: "healthy", removedAt: null }, select: { id: true } });
+  if (!healthy) return { ok: false as const, error: "nothing_running" };
+  const pending = await prisma.hostingJobRun.count({ where: { appId: app.id, name: job.name, status: { in: ["requested", "running"] } } });
+  if (pending) return { ok: false as const, error: "job_already_running" };
+  const run = await prisma.hostingJobRun.create({ data: { organizationId: ctx.organizationId, serverId: target.serverId, appId: app.id, slot: target.slot, name: job.name, trigger: "manual", status: "requested", requestedByUserId: ctx.userId } });
+  await audit(ctx, "hosting.job_run_requested", app.id, `Asked to run job ${job.name} of ${app.name} now (${job.command.slice(0, 80)})`, { runId: run.id, name: job.name });
+  return { ok: true as const, runId: run.id };
+}
+
+export async function setVariables(ctx: Ctx, appId: string, raw: unknown) {
+  const app = await ownedApp(ctx.organizationId, appId);
+  if (!app) return { ok: false as const, error: "app_not_found" };
+  const envIds = (await prisma.hostingTarget.findMany({ where: { appId: app.id, organizationId: ctx.organizationId }, select: { environmentId: true } })).map((t) => t.environmentId);
+  const parsed = validateVariables(raw, envIds);
+  if (!parsed.ok) return parsed;
+  const before = variablesOf(app.variables);
+  await prisma.hostingApp.update({ where: { id: app.id }, data: { variables: parsed.value } });
+  const keys = (v: Record<string, Record<string, string>>) => new Set(Object.entries(v).flatMap(([s, m]) => Object.keys(m).map((k) => `${s}:${k}`)));
+  const [b, a] = [keys(before), keys(parsed.value)];
+  const added = [...a].filter((k) => !b.has(k)).length, removed = [...b].filter((k) => !a.has(k)).length;
+  // Values are never written to the audit trail, only which names changed.
+  await audit(ctx, "hosting.variables_updated", app.id, `Updated variables of ${app.name}: ${a.size} set (${added} added, ${removed} removed); they apply from the next deploy`, { names: [...a].sort() });
+  return { ok: true as const };
+}
+
+// ---------- deploys started without a person at the screen ----------
+
+/** A GitHub push to a branch that an environment auto-deploys from: one governed deploy per such environment. */
+export async function handleHostingPushDelivery(eventKind: string, payload: unknown): Promise<Array<{ targetId: string; outcome: string }>> {
+  if (eventKind !== "push") return [];
+  const d = pushDecision(payload);
+  if (d.action === "ignore") return [];
+  const installs = await prisma.gitHubInstallation.findMany({ where: { githubInstallationId: d.installationId, status: "active", revokedAt: null, suspendedAt: null }, select: { organizationId: true }, take: 20 });
+  const orgs = [...new Set(installs.map((i) => i.organizationId))];
+  if (!orgs.length) return [];
+  const targets = await prisma.hostingTarget.findMany({ where: { organizationId: { in: orgs }, repositoryFullName: d.repositoryFullName, autoDeployBranch: d.branch, appId: { not: null }, autoDeployUserId: { not: null } }, take: 20 });
+  const results: Array<{ targetId: string; outcome: string }> = [];
+  for (const t of targets) {
+    const res = await governedAppDeploy({ organizationId: t.organizationId, userId: t.autoDeployUserId as string, appId: t.appId as string, idempotencyKey: `hosting-push:${t.id}:${d.commitSha}`, input: { environmentId: t.environmentId, ref: d.branch } }).catch(() => null);
+    const outcome = res ? await deployOutcome(res) : { ok: false, error: "deploy_unavailable", status: 503, executionId: null, approvalRequired: false };
+    const env = await envName(t.organizationId, t.environmentId);
+    await audit({ organizationId: t.organizationId, userId: t.autoDeployUserId }, outcome.ok ? "hosting.auto_deploy_started" : "hosting.auto_deploy_refused", t.appId as string,
+      outcome.ok ? `Push to ${d.branch} (${d.commitSha.slice(0, 12)}) started a deploy to ${env}` : `Push to ${d.branch} (${d.commitSha.slice(0, 12)}) did not deploy to ${env}: ${outcome.approvalRequired ? "an approval is required first" : (outcome.error ?? "refused")}`,
+      { targetId: t.id, commitSha: d.commitSha, executionId: outcome.executionId, error: outcome.error });
+    results.push({ targetId: t.id, outcome: outcome.ok ? "deploying" : (outcome.error ?? "refused") });
+  }
+  return results;
+}
+
+/** POST to a deploy hook URL: deploys the hook's branch to its environment, as the member who created it. */
+export async function runDeployHook(token: string, now = new Date()) {
+  const t = await prisma.hostingTarget.findUnique({ where: { deployHookHash: hashToken(token) } });
+  if (!t || !t.appId || !t.deployHookUserId || !t.deployHookBranch) return null;
+  const minute = Math.floor(now.getTime() / 60_000);
+  const res = await governedAppDeploy({ organizationId: t.organizationId, userId: t.deployHookUserId, appId: t.appId, idempotencyKey: `hosting-hook:${t.id}:${minute}`, input: { environmentId: t.environmentId, ref: t.deployHookBranch } });
+  const outcome = await deployOutcome(res);
+  await audit({ organizationId: t.organizationId, userId: t.deployHookUserId }, outcome.ok ? "hosting.deploy_hook_used" : "hosting.deploy_hook_refused", t.appId,
+    outcome.ok ? `Deploy hook started a deploy of ${t.deployHookBranch} to ${await envName(t.organizationId, t.environmentId)}` : `Deploy hook was refused: ${outcome.approvalRequired ? "an approval is required first" : (outcome.error ?? "refused")}`,
+    { targetId: t.id, executionId: outcome.executionId, error: outcome.error });
+  return outcome;
+}

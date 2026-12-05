@@ -1,13 +1,16 @@
 /**
  * POST /api/hosting/agent/report   Authorization: Bearer <server credential>
  * Body: { facts?, rollouts?: [{ rolloutId, status: building|pulling|starting|healthy|failed, reason?, logTail?, builtImageId? }],
- *         logs?: [{ rolloutId, stream: build|deploy|app, lines }], metrics?: { cpuPercent, memoryUsedMb, ..., apps }, routes?: [{ domain, ok, issuer?, validTo?, error? }] }
+ *         logs?: [{ rolloutId, stream: build|deploy|app, lines }], metrics?: { cpuPercent, memoryUsedMb, ..., apps }, routes?: [{ domain, ok, issuer?, validTo?, error? }],
+ *         traffic?: [{ slot, requests, status2xx..5xx, p50Ms, p95Ms, p99Ms, bytesOut, topPaths, probeOk, probeMs }],
+ *         events?: [{ slot, rolloutId?, kind, detail }], jobs?: [{ runId?, slot, name, status, exitCode?, logTail?, startedAt?, finishedAt? }] }
  * Log lines are trimmed and secret-looking values removed before they are stored.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { applyAgentReport, authenticateAgent } from "@/lib/hosting/hostingStore";
 import { parseAgentReport } from "@/lib/hosting/hostingKernel";
 import { parseLogBatches, parseMetrics, parseRouteStatus } from "@/lib/hosting/hostingPlatform";
+import { parseEvents, parseJobResults, parseTraffic } from "@/lib/hosting/hostingOps";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -24,7 +27,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!parsed.ok) return NextResponse.json({ ok: false, error: parsed.error }, { status: 400, headers: noStore });
   try {
     const extra = (body ?? {}) as Record<string, unknown>;
-    const result = await applyAgentReport(server, parsed.facts, parsed.rollouts, { logs: parseLogBatches(extra.logs), metrics: parseMetrics(extra.metrics), routes: parseRouteStatus(extra.routes) });
+    const result = await applyAgentReport(server, parsed.facts, parsed.rollouts, { logs: parseLogBatches(extra.logs), metrics: parseMetrics(extra.metrics), routes: parseRouteStatus(extra.routes), traffic: parseTraffic(extra.traffic), events: parseEvents(extra.events), jobs: parseJobResults(extra.jobs) });
     return NextResponse.json({ ok: true, data: result }, { headers: noStore });
   } catch {
     return NextResponse.json({ ok: false, error: "hosting_unavailable" }, { status: 503, headers: noStore });

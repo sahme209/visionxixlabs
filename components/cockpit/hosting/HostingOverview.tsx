@@ -6,12 +6,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api, errorText, gb, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
+import { fmtCount, fmtPct } from "./OpsTabs";
 
 interface Facts { architecture?: string; os?: string; dockerVersion?: string; agentVersion?: string; publicIp?: string; memoryMb?: number; diskFreeMb?: number }
 interface Load { cpuPercent: number; memoryUsedMb: number; memoryTotalMb: number; diskUsedMb: number; diskTotalMb: number }
 export interface OverviewServer { id: string; name: string; status: string; health: string; facts: Facts; lastSeenAt: string | null; enrollmentOpen: boolean; load: Load | null; cpuSeries: number[]; memorySeries: number[] }
 interface AppEnv { targetId: string; environmentId: string; environmentName: string; tier: string; serverName: string; serverHealth: string; url: string | null; running: { commitSha: string; branch: string | null; at: string } | null; last: { status: string; commitSha: string; at: string } | null }
-export interface OverviewApp { id: string; name: string; slug: string; repositoryFullName: string; buildMode: string; environments: AppEnv[]; openPreviews: number }
+export interface OverviewApp { id: string; name: string; slug: string; repositoryFullName: string; buildMode: string; environments: AppEnv[]; openPreviews: number; traffic?: { requests: number; errorRate: number | null; uptime: number | null; lastHour: number[] } }
 interface Legacy { id: string; environmentId: string; repositoryFullName: string; serverId: string; slot: string; port: number; rollouts: Array<{ status: string; commitSha: string; createdAt: string }> }
 export interface OverviewEnv { id: string; name: string; slug: string; tier: string }
 export interface Overview { canEdit: boolean; servers: OverviewServer[]; environments: OverviewEnv[]; targets: Legacy[]; apps: OverviewApp[]; repositories?: Array<{ fullName: string; defaultBranch: string }> }
@@ -110,6 +111,14 @@ export function HostingOverview() {
                       </li>
                     ))}
                   </ol>
+                )}
+                {app.traffic && (app.traffic.requests > 0 || app.traffic.uptime !== null) && (
+                  <div className="mt-3 flex items-end gap-4 border-t border-white/[0.06] pt-3 text-xs text-zinc-400">
+                    <span><span className="hosting-mono text-sm text-zinc-100">{fmtCount(app.traffic.requests)}</span> requests · 24h</span>
+                    <span><span className="hosting-mono text-sm text-zinc-100">{fmtPct(app.traffic.errorRate)}</span> 5xx</span>
+                    <span><span className="hosting-mono text-sm text-zinc-100">{fmtPct(app.traffic.uptime, 2)}</span> uptime</span>
+                    <span className="ml-auto w-28"><Sparkline values={app.traffic.lastHour} label={`${app.name} requests per minute, last hour`} /></span>
+                  </div>
                 )}
               </Link>
             ))}

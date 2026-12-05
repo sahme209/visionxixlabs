@@ -15,6 +15,7 @@ import {
 import { fireGitDeployTriggersForDelivery } from "@/lib/releaseops/gitDeployTriggersServer";
 import { handlePreviewDeliveryNow } from "@/lib/releaseops/previewEnvironmentsServer";
 import { handleHostingPreviewDelivery } from "@/lib/hosting/hostingApps";
+import { handleHostingPushDelivery } from "@/lib/hosting/hostingOpsStore";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -61,6 +62,8 @@ export async function POST(req: NextRequest): Promise<Response> {
     try {
       after(async () => {
         try { await fireGitDeployTriggersForDelivery(eventKind, payload); } catch { /* recorded per trigger */ }
+        // V19 Hosting Git auto-deploy: a push to an environment's auto-deploy branch deploys it through every gate.
+        if (eventKind === "push") { try { await handleHostingPushDelivery(eventKind, payload); } catch { /* recorded per environment */ } }
       });
     } catch (err) {
       console.error("[GitHub Webhook] Git triggers could not be scheduled:", err instanceof Error ? err.name : "unknown");

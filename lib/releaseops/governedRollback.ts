@@ -216,7 +216,7 @@ export async function runGovernedRollback(request: NextRequest, session: Governe
 
   if (hostedTarget) {
     // The hosting server's agent runs the earlier image again; no workflow is involved.
-    const started = await startHostedRollout({ organizationId, executionId: reservation.reservation.id, target: hostedTarget, image: hostedImage!, digest: digest!, commitSha, config: workflowVariables ? workflowVariables.resolved.map((v) => [v.key, v.value] as [string, string]) : null, branch: sourceKind === "branch" ? sourceRef : null, triggeredByUserId: actorUserId });
+    const started = await startHostedRollout({ organizationId, executionId: reservation.reservation.id, target: hostedTarget, image: hostedImage!, digest: digest!, commitSha, config: workflowVariables ? workflowVariables.resolved.map((v) => [v.key, v.value] as [string, string]) : null, branch: sourceKind === "branch" ? sourceRef : null, triggeredByUserId: actorUserId, restoreConfig: true });
     if (!started) {
       await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
       if (usableApproval) await releaseApprovalClaim(usableApproval.id, reservation.reservation.id).catch(() => undefined);

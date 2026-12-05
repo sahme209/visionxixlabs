@@ -3608,6 +3608,10 @@ model HostingApp {
   /// Each same-repository pull request gets its own preview on previewServerId.
   previewsEnabled    Boolean  @default(true)
   previewServerId    String?
+  /// App-level plain variables (never secrets): { "*": { KEY: value }, "<environmentId>": { KEY: value } }. Override the environment's variables.
+  variables          Json?
+  /// Scheduled jobs: [{ name, schedule (5-field cron, UTC), command }]. They run where a target has runJobs.
+  jobs               Json?
   createdByUserId    String
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
@@ -3667,12 +3671,91 @@ model HostingTarget {
   port               Int
   healthPath         String
   domains            String[] @default([])
+  /// Scaling: copies of the app behind the HTTPS proxy, and per-copy limits (null = no limit).
+  instances          Int      @default(1)
+  cpuLimit           Float?
+  memoryLimitMb      Int?
+  /// Git auto-deploy: a push to this branch deploys it here, through every gate, as autoDeployUserId (checked again each time).
+  autoDeployBranch   String?
+  autoDeployUserId   String?
+  /// Deploy hook: SHA-256 of the secret URL token; a POST deploys this environment's branch as deployHookUserId.
+  deployHookHash     String?  @unique
+  deployHookUserId   String?
+  deployHookBranch   String?
+  /// Scheduled jobs of the app run on this environment's server.
+  runJobs            Boolean  @default(false)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
   @@unique([environmentId, repositoryFullName])
   @@unique([serverId, slot])
   @@index([organizationId])
+}
+
+/// One minute of one hosted slot's traffic (from the HTTPS proxy's access log) and its uptime probe. Kept for 7 days.
+model HostingSlotSample {
+  id             BigInt   @id @default(autoincrement())
+  organizationId String
+  serverId       String
+  slot           String
+  at             DateTime @default(now())
+  requests       Int      @default(0)
+  status2xx      Int      @default(0)
+  status3xx      Int      @default(0)
+  status4xx      Int      @default(0)
+  status5xx      Int      @default(0)
+  p50Ms          Int?
+  p95Ms          Int?
+  p99Ms          Int?
+  bytesOut       Float    @default(0)
+  /// Busiest paths this minute (ids replaced, query removed): [{ path, method, count, errors, p95Ms }]
+  topPaths       Json?
+  /// The server's own request to the health path this minute.
+  probeOk        Boolean?
+  probeMs        Int?
+
+  @@index([serverId, slot, at])
+  @@index([organizationId, slot, at])
+  @@index([at])
+}
+
+/// Something that happened to a running app: crashed, out of memory, restarted by Docker, recovered, down, up, scaled.
+model HostingEvent {
+  id             String   @id @default(cuid())
+  organizationId String
+  serverId       String
+  appId          String?
+  slot           String
+  rolloutId      String?
+  kind           String
+  detail         String
+  at             DateTime @default(now())
+
+  @@index([organizationId, at])
+  @@index([appId, at])
+}
+
+/// One run of an app's scheduled job, started by its schedule or by a person (Run now).
+model HostingJobRun {
+  id                String    @id @default(cuid())
+  organizationId    String
+  serverId          String
+  appId             String
+  slot              String
+  name              String
+  /// schedule | manual
+  trigger           String
+  /// requested | running | succeeded | failed
+  status            String
+  exitCode          Int?
+  requestedByUserId String?
+  logTail           String?
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@index([appId, createdAt])
+  @@index([serverId, status])
 }
 
 /// One exact image a hosting server must run in a slot, written by a governed deploy or rollback.

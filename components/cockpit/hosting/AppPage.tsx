@@ -11,6 +11,7 @@ import { durationLabel } from "@/lib/hosting/hostingDisplay";
 import { LogViewer } from "./LogViewer";
 import { api, DNS_STATE, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import type { OverviewServer } from "./HostingOverview";
+import { AppVariablesPanel, AutomationPanel, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
 
 interface Rollout {
   id: string; kind: string; environmentId: string | null; slot: string; status: string; reason: string | null; commitSha: string; branch: string | null; buildMode: string; builtImageId: string | null; image: string;
@@ -24,7 +25,7 @@ interface Metrics { serverId: string; serverName: string; points: Point[]; lates
 interface App { id: string; name: string; slug: string; repositoryFullName: string; buildMode: string; dockerfilePath: string; imageRepository: string; port: number; healthPath: string; previewsEnabled: boolean; previewServerId: string | null; secretNames: string[]; createdAt: string }
 interface Detail { app: App; environments: Env[]; releases: Rollout[]; previews: Rollout[]; metrics: Metrics[]; availableSecrets: string[]; allEnvironments: Array<{ id: string; name: string; slug: string; tier: string }>; canEdit: boolean }
 
-const TABS = [["deployments", "Deployments"], ["previews", "Previews"], ["logs", "Logs"], ["domains", "Domains"], ["environment", "Environment"], ["metrics", "Metrics"], ["settings", "Settings"]] as const;
+const TABS = [["deployments", "Deployments"], ["observability", "Observability"], ["previews", "Previews"], ["logs", "Logs"], ["domains", "Domains"], ["environment", "Environment"], ["scaling", "Scaling"], ["jobs", "Jobs"], ["metrics", "Server"], ["settings", "Settings"]] as const;
 type TabId = (typeof TABS)[number][0];
 const IN_PROGRESS = new Set(["pending", "building", "pulling", "starting"]);
 
@@ -40,6 +41,9 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice }: { appId
   const [deploy, setDeploy] = useState<DeployDraft | null>(null);
   const [selectedRollout, setSelectedRollout] = useState<string | null>(null);
   const [servers, setServers] = useState<OverviewServer[]>([]);
+  const [ops, setOps] = useState<Ops | null>(null);
+  const [range, setRange] = useState<Range>("24h");
+  const [strip, setStrip] = useState<Ops | null>(null);
 
   const deployLinkUsed = useRef(false);
   const load = useCallback(async () => {
@@ -66,6 +70,27 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice }: { appId
   }, [load]);
 
 
+
+  const loadOps = useCallback(async () => {
+    const [r, day] = await Promise.all([api<Ops>(`/api/control/hosting/apps/${appId}/ops?range=${range}`), range === "24h" ? Promise.resolve(null) : api<Ops>(`/api/control/hosting/apps/${appId}/ops?range=24h`)]);
+    if (r.ok) { setOps(r.data); if (range === "24h") setStrip(r.data); }
+    if (day?.ok) setStrip(day.data);
+  }, [appId, range]);
+
+  useEffect(() => {
+    let stop = false; let timer: ReturnType<typeof setTimeout> | undefined;
+    const loop = async () => { await loadOps(); if (!stop) timer = setTimeout(loop, 30_000); };
+    timer = setTimeout(loop, 0);
+    return () => { stop = true; if (timer) clearTimeout(timer); };
+  }, [loadOps]);
+
+  const opsAction: OpsAction = async (payload, done) => {
+    setBusy(true); setMessage(null);
+    const r = await api<Record<string, unknown>>(`/api/control/hosting/apps/${appId}/ops`, { method: "POST", json: payload });
+    setBusy(false);
+    if (!r.ok) { setMessage({ text: r.message ?? errorText(r.error), tone: "warn" }); return { ok: false }; }
+    setMessage({ text: done, tone: "ok" }); await loadOps(); return { ok: true, data: r.data };
+  };
 
   function selectTab(id: TabId) {
     setTab(id);
@@ -129,6 +154,8 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice }: { appId
 
       {message && <p role="status" className={`mt-4 rounded-lg border p-3 text-sm ${message.tone === "ok" ? "border-emerald-400/30 bg-emerald-400/5 text-emerald-100" : "border-amber-400/30 bg-amber-400/5 text-amber-100"}`}>{message.text}</p>}
 
+      <OpsStrip ops={strip} />
+
       <ol className="hosting-pipeline mt-6" aria-label="Environments">
         {envOrder.length === 0 && <li className="hosting-card p-4 text-sm text-zinc-400">This app doesn&apos;t run in any environment yet. Add one under Settings.</li>}
         {envOrder.map((env, i) => {
@@ -164,12 +191,15 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice }: { appId
       </div>
       <div role="tabpanel" id={`hosting-panel-${tab}`} aria-labelledby={`hosting-tab-${tab}`} className="mt-6">
         {tab === "deployments" && <Deployments data={data} selected={selectedRollout} onSelect={setSelectedRollout} onRollback={rollback} busy={busy} />}
+        {tab === "observability" && <ObservabilityTab ops={ops} range={range} setRange={setRange} />}
+        {tab === "scaling" && <ScalingTab ops={ops} act={opsAction} busy={busy} />}
+        {tab === "jobs" && <JobsTab ops={ops} act={opsAction} busy={busy} />}
         {tab === "previews" && <Previews data={data} selected={selectedRollout} onSelect={setSelectedRollout} />}
         {tab === "logs" && <LiveLogs data={data} />}
         {tab === "domains" && <Domains data={data} busy={busy} save={settings} />}
-        {tab === "environment" && <Environment key={data.app.secretNames.join()} data={data} busy={busy} save={settings} />}
+        {tab === "environment" && <Environment key={data.app.secretNames.join()} data={data} busy={busy} save={settings} extra={<AppVariablesPanel ops={ops} act={opsAction} busy={busy} environments={data.environments} />} />}
         {tab === "metrics" && <MetricsTab data={data} />}
-        {tab === "settings" && <Settings key={JSON.stringify(data.app)} data={data} servers={servers} busy={busy} save={settings} onDeleted={() => router.push("/control/hosting")} />}
+        {tab === "settings" && <Settings key={JSON.stringify(data.app)} data={data} servers={servers} busy={busy} save={settings} automation={<AutomationPanel ops={ops} act={opsAction} busy={busy} />} onDeleted={() => router.push("/control/hosting")} />}
       </div>
 
       {deploy && (
@@ -324,7 +354,7 @@ function appPayload(app: App, patch: Partial<App> = {}) {
   return { action: "update_app", appId: app.id, name: a.name, slug: a.slug, repositoryFullName: a.repositoryFullName, buildMode: a.buildMode, dockerfilePath: a.dockerfilePath, imageRepository: a.imageRepository, port: a.port, healthPath: a.healthPath, previewsEnabled: a.previewsEnabled, previewServerId: a.previewServerId ?? undefined, secretNames: a.secretNames };
 }
 
-function Environment({ data, busy, save }: { data: Detail; busy: boolean; save: Save }) {
+function Environment({ data, busy, save, extra }: { data: Detail; busy: boolean; save: Save; extra?: ReactNode }) {
   const [picked, setPicked] = useState<string[]>(data.app.secretNames);
   const changed = picked.slice().sort().join() !== data.app.secretNames.slice().sort().join();
   const envKey = (n: string) => { const k = n.toUpperCase().replace(/[^A-Z0-9_]/g, "_"); return /^[0-9]/.test(k) ? `_${k}` : k; };
@@ -340,8 +370,9 @@ function Environment({ data, busy, save }: { data: Detail; busy: boolean; save: 
         )}
         {data.canEdit && changed && <button type="button" className="hosting-btn hosting-btn-primary mt-4" disabled={busy} onClick={() => void save(appPayload(data.app, { secretNames: picked }), "Secrets saved. They apply from the next deploy.")}>Save secrets</button>}
       </Section>
+      {extra}
       {data.environments.map((env) => (
-        <Section key={env.targetId} title={`Variables in ${env.environmentName}`} note={<>Plain variables of this environment, passed to the app on every deploy. Edit them under <Link className="underline" href="/control/variables">Variables &amp; secrets</Link>; changes apply from the next deploy.</>}>
+        <Section key={env.targetId} title={`Environment variables in ${env.environmentName}`} note={<>Plain variables of this environment, passed to the app on every deploy. Edit them under <Link className="underline" href="/control/variables">Variables &amp; secrets</Link>; changes apply from the next deploy.</>}>
           {env.variables.length === 0 ? <p className="text-sm text-zinc-500">None.</p> : (
             <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
               {env.variables.map((v) => <div key={v.key} className="contents"><dt className="hosting-mono truncate text-zinc-300">{v.key}</dt><dd className="hosting-mono truncate text-zinc-100">{v.value}</dd></div>)}
@@ -392,7 +423,7 @@ function MetricsTab({ data }: { data: Detail }) {
   );
 }
 
-function Settings({ data, servers, busy, save, onDeleted }: { data: Detail; servers: OverviewServer[]; busy: boolean; save: Save; onDeleted: () => void }) {
+function Settings({ data, servers, busy, save, automation, onDeleted }: { data: Detail; servers: OverviewServer[]; busy: boolean; save: Save; automation?: ReactNode; onDeleted: () => void }) {
   const [form, setForm] = useState(data.app);
   const [placeEnv, setPlaceEnv] = useState("");
   const [chosenServer, setPlaceServer] = useState("");
@@ -416,6 +447,8 @@ function Settings({ data, servers, busy, save, onDeleted }: { data: Detail; serv
           <button type="submit" disabled={busy} className="hosting-btn hosting-btn-primary justify-self-start">Save settings</button>
         </form>
       </Section>
+
+      {automation}
 
       <Section title="Environments" note="Where this app runs. Removing it from an environment stops the server routing that environment's domains to it.">
         <ul className="divide-y divide-white/[0.07]">

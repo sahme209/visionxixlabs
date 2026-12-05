@@ -1,0 +1,83 @@
+/**
+ * GET  /api/control/hosting/apps/<appId>/ops?range=1h|24h|7d   Traffic, uptime, events, scaling, auto-deploy,
+ *                                                             deploy hook, scheduled jobs and runs, app variables.
+ * POST /api/control/hosting/apps/<appId>/ops   { action, ... }
+ *   scale               { targetId, instances, cpuLimit?, memoryLimitMb? }   (owners and admins)
+ *   auto_deploy         { targetId, branch | null }                          (owners and admins)
+ *   deploy_hook_create  { targetId, branch }  -> the secret URL, shown once (owners and admins)
+ *   deploy_hook_delete  { targetId }                                         (owners and admins)
+ *   jobs                { jobs: [{ name, schedule, command }] }              (owners and admins)
+ *   run_jobs            { targetId | null }                                  (owners and admins)
+ *   variables           { variables: { "*": {...}, "<environmentId>": {...} } } (owners and admins)
+ *   run_job             { name }                                             (members who may deploy)
+ */
+import { NextResponse, type NextRequest } from "next/server";
+import { currentContext } from "@/lib/auth/currentContext";
+import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
+import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
+import { resolveCockpitDeployActor } from "@/lib/hosting/cockpitDeployAuthority";
+import { appOperations, createDeployHook, deleteDeployHook, RANGES, requestJobRun, setAutoDeploy, setJobs, setRunJobs, setVariables, updateScale, type Range } from "@/lib/hosting/hostingOpsStore";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+const noStore = { "Cache-Control": "private, no-store" };
+const fail = (error: string, status: number, extra: Record<string, unknown> = {}) => NextResponse.json({ ok: false, error, ...extra }, { status, headers: noStore });
+
+async function member() {
+  const c = await currentContext();
+  if (!c.isAuthenticated || !c.organizationId || !c.userId || !c.roles.length) return null;
+  return { organizationId: String(c.organizationId), userId: String(c.userId), isAdmin: isAdminOrOwner({ email: c.email, roles: c.roles }) };
+}
+
+export async function GET(request: NextRequest, { params }: { params: Promise<{ appId: string }> }) {
+  const ctx = await member();
+  if (!ctx) return fail("workspace_membership_required", 403);
+  const { appId } = await params;
+  const r = request.nextUrl.searchParams.get("range");
+  const range: Range = r && r in RANGES ? (r as Range) : "24h";
+  try {
+    const data = await appOperations(ctx.organizationId, appId, range);
+    if (!data) return fail("app_not_found", 404);
+    return NextResponse.json({ ok: true, data: { ...data, canEdit: ctx.isAdmin } }, { headers: noStore });
+  } catch {
+    return fail("hosting_unavailable", 503);
+  }
+}
+
+type Result = { ok: true; url?: string; runId?: string } | { ok: false; error: string; key?: string; index?: number };
+const STATUS: Record<string, number> = { target_not_found: 404, app_not_found: 404, job_not_found: 404, jobs_not_placed: 409, nothing_running: 409, job_already_running: 409 };
+
+export async function POST(request: NextRequest, { params }: { params: Promise<{ appId: string }> }) {
+  if (!isSameOriginRequest(request)) return fail("cross_origin_refused", 403);
+  const ctx = await member();
+  if (!ctx) return fail("workspace_membership_required", 403);
+  const text = await request.text();
+  if (text.length > 256 * 1024) return fail("payload_too_large", 413);
+  let body: Record<string, unknown>;
+  try { body = JSON.parse(text) as Record<string, unknown>; } catch { return fail("invalid_payload", 400); }
+  const { appId } = await params;
+  if (body.action !== "run_job" && !ctx.isAdmin) return fail("workspace_admin_required", 403);
+  try {
+    let result: Result;
+    switch (body.action) {
+      case "scale": result = await updateScale(ctx, appId, body.targetId, body); break;
+      case "auto_deploy": result = await setAutoDeploy(ctx, appId, body.targetId, body.branch ?? null); break;
+      case "deploy_hook_create": result = await createDeployHook(ctx, appId, body.targetId, body.branch, request.nextUrl.origin); break;
+      case "deploy_hook_delete": result = await deleteDeployHook(ctx, appId, body.targetId); break;
+      case "jobs": result = await setJobs(ctx, appId, body.jobs); break;
+      case "run_jobs": result = await setRunJobs(ctx, appId, body.targetId ?? null); break;
+      case "variables": result = await setVariables(ctx, appId, body.variables); break;
+      case "run_job": {
+        const actor = await resolveCockpitDeployActor(ctx.organizationId, ctx.userId);
+        if (!actor.ok) return fail(actor.error, actor.status);
+        result = await requestJobRun(ctx, appId, body.name);
+        break;
+      }
+      default: return fail("invalid_action", 400);
+    }
+    if (!result.ok) return fail(result.error, STATUS[result.error] ?? 422, { ...(result.key ? { key: result.key } : {}), ...(result.index !== undefined ? { index: result.index } : {}) });
+    return NextResponse.json({ ok: true, data: { ...(result.url ? { url: result.url } : {}), ...(result.runId ? { runId: result.runId } : {}) } }, { headers: noStore });
+  } catch {
+    return fail("hosting_unavailable", 503);
+  }
+}
