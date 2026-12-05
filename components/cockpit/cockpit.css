@@ -255,3 +255,7 @@ p.cockpit-empty-line::before {
    one white action on the page keeps the eye (docs/product/design-tokens.md). */
 .cockpit-btn.cockpit-btn-quiet { border-color: transparent; background: transparent; color: #d4d4d8; }
 .cockpit-btn.cockpit-btn-quiet:hover:not(:disabled) { background: rgb(255 255 255 / .06); color: #fafafa; }
+
+/* Page-sized empty states carry one line figure (Hairline). Small lists keep p.cockpit-empty-line. */
+.cockpit-empty-figure { width: 200px; max-width: 60%; margin-bottom: 4px; --hairline-plate: #0a0908; --hairline-hi: #e4e4e7; --hairline-edge: #71717a; }
+.cockpit-empty:has(.cockpit-empty-figure) { padding-block: 32px 40px; }

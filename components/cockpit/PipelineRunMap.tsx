@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
+import { EmptyFigure } from "./EmptyFigure";
 import { StatusDot } from "./StatusDot";
 import { RunsPulse } from "./RunsPulse";
 import type { StatusTone } from "@/lib/cockpit/statusTone";
@@ -248,7 +249,7 @@ function RunSkeletonBody() {
 function EmptyRuns({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="cockpit-empty mt-6">
-      <svg aria-hidden="true" viewBox="0 0 40 40" className="cockpit-empty-mark"><circle cx="8" cy="20" r="4" /><circle cx="32" cy="10" r="4" /><circle cx="32" cy="30" r="4" /><path d="M12 20h6l6-10h4M18 20l6 10h4" /></svg>
+      <EmptyFigure kind={action ? "repositories" : "runs"} />
       <p className="cockpit-empty-title">{title}</p>
       <p className="cockpit-empty-text">{children}</p>
       {action}
