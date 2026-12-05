@@ -36,6 +36,8 @@ describe("desktop API keys screen", () => {
     await screen.findByText("ci-deploy");
     expect(screen.queryByText("old")).toBeNull();
     expect(screen.getByText(/1 revoked or expired key is kept/)).toBeTruthy();
+    expect(screen.queryByPlaceholderText("github-actions-deploy")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "New key" }));
     fireEvent.change(screen.getByPlaceholderText("github-actions-deploy"), { target: { value: "deploy-secrets" } });
     fireEvent.click(screen.getByLabelText(/secrets:read/));
     fireEvent.click(screen.getByRole("button", { name: "Create key" }));
@@ -44,6 +46,8 @@ describe("desktop API keys screen", () => {
     fireEvent.click(screen.getByRole("button", { name: "I've stored it" }));
     expect(screen.queryByText("vxl_live_cd_SECRET")).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Revoke ci-deploy" }));
+    expect(c.revokeApiKey).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Revoke now" }));
     await waitFor(() => expect(c.revokeApiKey).toHaveBeenCalledWith("k1"));
   });
 
@@ -51,9 +55,45 @@ describe("desktop API keys screen", () => {
     c.createApiKey.mockResolvedValueOnce({ ok: false, error: "too_many_keys" });
     render(createElement(ApiKeysSection, { canManage: true }));
     await screen.findByText("ci-deploy");
+    fireEvent.click(screen.getByRole("button", { name: "New key" }));
     fireEvent.change(screen.getByPlaceholderText("github-actions-deploy"), { target: { value: "x" } });
     fireEvent.click(screen.getByRole("button", { name: "Create key" }));
     await screen.findByText(/already has 20 active keys/);
+  });
+});
+
+describe("desktop API key permissions", () => {
+  it("groups every permission once, with nothing left out", async () => {
+    const { SCOPE_GROUPS } = await import("../../../desktop/src/components/WorkspaceAdminSections");
+    const { API_KEY_SCOPE_LABELS } = await import("../../security/apiKeyScopeLabels");
+    const grouped = SCOPE_GROUPS.flatMap((g) => g.scopes);
+    expect(new Set(grouped).size).toBe(grouped.length);
+    expect([...grouped].sort()).toEqual(API_KEY_SCOPE_LABELS.map((s) => s.id).sort());
+    expect(SCOPE_GROUPS.some((g) => g.title === "Other")).toBe(false);
+  });
+
+  it("starts from a preset, warns about a key expiring this week, and keeps a key when revoke is cancelled", async () => {
+    const soon = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    c.listApiKeys.mockResolvedValueOnce({ ok: true, data: { apiKeys: [{ ...key, expiresAt: soon, scopes: ["governance:read", "governance:request"] }] } });
+    render(createElement(ApiKeysSection, { canManage: true }));
+    await screen.findByText("ci-deploy");
+    expect(screen.getByText("expires in 3 days").className).toContain("amber");
+    expect(screen.getByText("2 permissions")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Revoke ci-deploy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+    expect(c.revokeApiKey).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "New key" }));
+    fireEvent.click(screen.getByRole("button", { name: "SIEM export" }));
+    expect((screen.getByLabelText(/audit:read/) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText(/governance:request/) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole("button", { name: "Create key" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Give the key a name.")).toBeTruthy();
+  });
+
+  it("says when there are no active keys and how to make one", async () => {
+    c.listApiKeys.mockResolvedValueOnce({ ok: true, data: { apiKeys: [] } });
+    render(createElement(ApiKeysSection, { canManage: true }));
+    expect(await screen.findByText(/No active keys\. Create one/)).toBeTruthy();
   });
 });
 
