@@ -2679,6 +2679,38 @@ model WorkspaceSessionPolicy {
   updatedAt       DateTime @updatedAt
 }
 
+/// Workspace IP allow list: which networks may open the workspace (cockpit, desktop app, optionally API keys).
+model WorkspaceNetworkPolicy {
+  organizationId String   @id
+  /// "off" | "monitor" | "enforce"
+  mode           String   @default("off")
+  /// [{ cidr, label }]
+  entries        Json     @default("[]")
+  applyToApiKeys Boolean  @default(false)
+  updatedBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+/// A request from outside the workspace allow list (monitored or blocked), one row per person/key, address and surface.
+model NetworkPolicyObservation {
+  id             String   @id @default(cuid())
+  organizationId String
+  /// User id, or "api_key:<id>"
+  subject        String
+  ip             String
+  /// "browser" | "desktop" | "api_key"
+  surface        String
+  /// "observed" (monitor) or "blocked" (enforce), from the latest request
+  outcome        String
+  count          Int      @default(1)
+  firstSeenAt    DateTime @default(now())
+  lastSeenAt     DateTime @default(now())
+
+  @@unique([organizationId, subject, ip, surface])
+  @@index([organizationId, lastSeenAt])
+}
+
 /// Workspace-owned AI routing policy. This stores provider identifiers,
 /// approved model selections, and fallback order only; credentials remain
 /// exclusively in server environment configuration and are never tenant supplied.
@@ -4149,6 +4181,10 @@ model BranchEnvironmentPolicy {
   /// Separation of duties: no approver of the deploy may have written or committed any commit in
   /// the change (since the environment's last successful deploy), matched by commit email.
   requireIndependentApprover Boolean @default(false)
+  /// AI coding agents: when any commit, the pull request or its branch shows an AI coding agent
+  /// (Copilot, Codex, Claude Code, Devin, Cursor, Jules, or one the workspace added), the deploy needs an
+  /// approval from someone who didn't write, commit or open the change.
+  requireHumanReviewForAgentChanges Boolean @default(false)
   /// With requireTestsPassing: only these check run names / status contexts count as the tests (each
   /// must be present and pass). Empty = every check and status on the commit counts.
   requiredCheckNames String[] @default([])
@@ -7698,4 +7734,19 @@ model EvidenceDelivery {
 
   @@index([organizationId, createdAt])
   @@index([scheduleId, periodFrom])
+}
+
+/// An identity a workspace's AI coding agent uses on GitHub or V19 Code, added to V19's built-in list
+/// (lib/releaseops/agentAuthorship.ts). kind: login | branch_prefix | email | trailer.
+model AgentIdentity {
+  id             String   @id @default(cuid())
+  organizationId String
+  kind           String
+  value          String
+  vendor         String
+  createdBy      String
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, kind, value])
+  @@index([organizationId])
 }

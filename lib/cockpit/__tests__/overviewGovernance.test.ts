@@ -25,7 +25,9 @@ it('hides the section when the governance reads fail',async()=>{
 it('lists environments frozen right now',async()=>{
  io.envs.mockResolvedValueOnce([{name:'Production',changeWindowRuleJson:{freezes:[{startUtc:'2000-01-01T00:00:00Z',endUtc:'2999-01-01T00:00:00Z',reason:'Holiday freeze'}]}},{name:'Dev',changeWindowRuleJson:null}]);
  render(await Overview());
- expect(screen.getByText(/Production is frozen: Holiday freeze, until/)).toBeTruthy();
+ const frozen = screen.getByRole('link', { name: 'Production is frozen' });
+ expect(frozen.getAttribute('href')).toBe('#deployment-freeze-heading');
+ expect(frozen.closest('li')?.textContent).toMatch(/Production is frozen: Holiday freeze, until/);
  expect(screen.queryByText(/Dev is frozen/)).toBeNull();
 });
 it('links to agent firewall warnings',async()=>{

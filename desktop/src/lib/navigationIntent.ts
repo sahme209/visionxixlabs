@@ -4,7 +4,7 @@
  * the hint changes; nothing is persisted.
  */
 export type NavigationIntent =
-  | { view: "tickets"; filter: "assigned_to_me" }
+  | { view: "tickets"; filter: "assigned_to_me" | "production_changes" }
   | { view: "deployment-requests"; filter: "approvals_waiting" | "failed_runs" | "runs" | "releases" | "scheduled" | "deploy" }
   | { view: "deployment-requests"; filter: "run"; runId: string }
   | { view: "repository-workspace"; filter: "review_requested" };
@@ -19,8 +19,9 @@ export function setNavigationIntent(intent: NavigationIntent | null) {
 }
 
 /** Returns and clears the pending hint if it is for this view. */
-export function takeNavigationIntent<V extends NavigationIntent["view"]>(view: V): Extract<NavigationIntent, { view: V }> | null {
+export function takeNavigationIntent<V extends NavigationIntent["view"]>(view: V, filter?: Extract<NavigationIntent, { view: V }>["filter"]): Extract<NavigationIntent, { view: V }> | null {
   if (!pending || pending.view !== view) return null;
+  if (filter !== undefined && pending.filter !== filter) return null;
   const intent = pending as Extract<NavigationIntent, { view: V }>;
   pending = null;
   return intent;
