@@ -14,7 +14,7 @@ interface Data { policy: Policy; mine: Grant[]; active: Grant | null; grants: Gr
 
 const ROLE_LABEL: Record<string, string> = { admin: "Admin", operator: "Operator", security_reviewer: "Security reviewer", finance_viewer: "Finance viewer" };
 const STATUS_TONE: Record<string, string> = {
-  pending: "border-amber-400/30 text-amber-200", active: "border-emerald-400/30 text-emerald-200", denied: "border-white/10 text-zinc-400",
+  pending: "border-white/10 text-amber-200", active: "border-emerald-400/30 text-emerald-200", denied: "border-white/10 text-zinc-400",
   cancelled: "border-white/10 text-zinc-500", expired: "border-white/10 text-zinc-400", revoked: "border-white/10 text-zinc-400", lapsed: "border-white/10 text-zinc-500",
 };
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
@@ -27,7 +27,7 @@ function Status({ g }: { g: Grant }) {
     <span className="flex flex-wrap items-center gap-1.5">
       <span className={`rounded-full border px-2 py-0.5 text-[11px] first-letter:uppercase ${STATUS_TONE[g.status] ?? "border-white/10 text-zinc-400"}`}>{g.status === "active" ? `Active · ${g.minutesLeft} min left` : g.status}</span>
       {g.breakGlass && <span className="rounded-full border border-rose-400/40 px-2 py-0.5 text-[11px] text-rose-200">Break-glass</span>}
-      {g.needsReview && <span className="rounded-full border border-amber-400/40 px-2 py-0.5 text-[11px] text-amber-200">Needs review</span>}
+      {g.needsReview && <span className="rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-amber-200">Needs review</span>}
     </span>
   );
 }

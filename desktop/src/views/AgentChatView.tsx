@@ -1556,7 +1556,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           />
           <AgentGithubReceipts key={`github-${conversationId}`} actions={githubActions} />
           <AgentRestartReceipts key={conversationId} conversationId={conversationId} actions={restartActions} />
-          {latestIssue && latestIssue.conversationId === conversationId && <section aria-label="Agent request needs attention" className="rounded-xl border border-amber-300/20 bg-amber-300/3 p-4">
+          {latestIssue && latestIssue.conversationId === conversationId && <section aria-label="Agent request needs attention" className="rounded-xl border border-white/10 bg-white/4 p-4">
             <p className="text-xs font-medium text-amber-200">Request needs attention</p>
             <p className="mt-2 text-xs leading-5 text-zinc-400">The service reported a request failure. Queued work is paused; no automatic retry is scheduled. Review recorded activity before trying again.</p>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -2028,7 +2028,7 @@ export function ProposalCard({ proposal, deciding, onApprove, onReject, onReview
         {pullSource ? <><p>Reviewed head commit: <span className="font-mono">{pullSource.headSha}</span></p><p className="mt-1">Reviewed base commit: <span className="font-mono">{pullSource.baseSha}</span></p><p className="mt-1 text-zinc-400">Creation checks this pair but does not freeze the branches. A changed or unconfirmed result needs review; it is never automatically retried. This does not merge or deploy.</p></> : <p role="alert" className="text-amber-200">No bound pull-request source. Request a new proposal before approval.</p>}
       </div>}
       {proposal.toolName === "trigger_aws_deploy" && (
-        <div className="mb-4 rounded-lg border border-amber-500/20 p-3 text-xs text-zinc-300">
+        <div className="mb-4 rounded-lg border border-white/10 p-3 text-xs text-zinc-300">
           <p className="font-medium">Restart the current task definition. Mutable image tags and application health are not verified.</p>
           {restartSource ? <div className="mt-2 space-y-1 break-all"><p>Reviewed workflow tag: {restartSource.ref}</p><p>Reviewed source commit: <span className="font-mono">{restartSource.sourceCommitSha}</span></p><p>Workflow content digest: <span className="font-mono">{restartSource.workflowContentSha256}</span></p><p>Review only; the requester executes separately after fresh source and authority checks.</p></div> : <p role="alert" className="mt-2 text-amber-300">No bound workflow source. Request a new proposal before approval.</p>}
           {review?.kind === "ecs_restart_target" ? <dl className="mt-2 space-y-1 break-all">
