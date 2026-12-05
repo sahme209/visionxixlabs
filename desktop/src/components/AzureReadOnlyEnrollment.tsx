@@ -1,4 +1,5 @@
 import { CloudOnboardingStatus } from "./CloudOnboardingStatus";
+import { Notice } from "./Notice";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { desktopClient, type DesktopClientConfig, type VerifiedDesktopIdentity } from "../lib/desktopClient";
 import { azureEnrollmentClient } from "../lib/azureEnrollmentClient";
@@ -222,7 +223,7 @@ function AzureEnrollmentWorkspace({ identity }: {
     </form>}
     {canRead && <div className="mt-4 text-xs text-zinc-400" aria-live="polite">{catalogStatus === "loading" ? "Checking Azure connections…" : catalogStatus === "ready" && accounts.length === 0 ? "No service-recorded Azure connections were returned." : catalogStatus === "error" && accounts.length > 0 ? "Previously recorded connections are shown. Refresh to verify their current state." : null}</div>}
     {canRead && <button type="button" aria-label="Refresh Azure connections" disabled={busy || catalogStatus === "loading"} onClick={() => void refresh()} className="btn-secondary mt-3 disabled:opacity-50">Refresh Azure connections</button>}
-    {error && <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}
+    {error && <Notice className="mt-3">{error}</Notice>}
     {notice && <p role="status" className="mt-3 text-xs text-zinc-300">{notice}</p>}
     <div className="mt-4 space-y-3">{accounts.map(account => <article key={`${account.id}:${account.connectionVersion}`} className="rounded-lg border border-white/10 p-3">
       <p className="text-sm text-zinc-200">{account.subscriptionId}</p><p className="mt-1 text-xs text-zinc-400">{account.status}</p>

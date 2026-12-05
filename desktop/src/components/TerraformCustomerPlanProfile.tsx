@@ -1,4 +1,5 @@
 import {useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from "react";
+import { Notice } from "./Notice";
 import {desktopClient} from "../lib/desktopClient";
 import {isCustomerPlanProfileView} from "../lib/terraformCustomerPlanContract";
 import type {DesktopAwsAccount} from "../lib/awsEnrollmentContract";
@@ -57,7 +58,7 @@ export function TerraformCustomerPlanProfile({requestId,requestVersion,onEvidenc
   <h4 className="font-semibold text-white">Customer CI plan evidence</h4>
   <p className="mt-2">A separately authorized protected customer CI job creates the saved plan from reviewed canonical JSON configuration. V19 imports exact signed plan evidence; it does not start CI or Terraform here.</p>
   <button type="button" className="btn-secondary mt-3 disabled:opacity-50" disabled={current.busy} onClick={()=>void load()}>{current.busy?"Reviewing customer evidence…":"Read customer plan profile"}</button>
-  {current.error&&<p role="alert" className="mt-3 text-rose-300">{plainError(current.error)}</p>}{current.notice&&<p role="status" className="mt-3">{current.notice}</p>}
+  {current.error&&<Notice className="mt-3">{plainError(current.error)}</Notice>}{current.notice&&<p role="status" className="mt-3">{current.notice}</p>}
   {view&&<>
    <p className="mt-3">Profile status: {view.status}. Current target is unavailable until a separate fresh observation. Approval and execution are unavailable.</p>
    {profile&&<p>Profile configuration remains bound to request version {profile.requestVersion} · revision {profile.revision}.</p>}
