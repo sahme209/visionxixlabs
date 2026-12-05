@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BookOpen, FilePlus, GitBranch, GitCommitHorizontal, GitPullRequest, Rocket } from "lucide-react";
+import { BookOpen, FilePlus, FileSearch, GitBranch, GitCommitHorizontal, GitPullRequest, History, Rocket, Tag } from "lucide-react";
 import { BranchPicker } from "@/components/cockpit/code/CodeClientBits";
+import { GoToFileShortcut } from "@/components/cockpit/code/CodeFinder";
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT } from "@/components/cockpit/code/CodeChrome";
 import { CodeMarkdown } from "@/components/cockpit/code/CodeMarkdown";
 import { TreeTable } from "@/components/cockpit/code/CodeViews";
-import { relativeTime, shortSha } from "@/components/cockpit/code/codeFormat";
-import { codeComparePath, codeBlobPath, codeNewFilePath, codePullsPath, codeTreePath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
+import { languageShares, relativeTime, shortSha } from "@/components/cockpit/code/codeFormat";
+import { codeBranchesPath, codeCommitPath, codeCommitsPath, codeComparePath, codeBlobPath, codeFindPath, codeReleasesPath, codeNewFilePath, codePullsPath, codeTreePath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
 import { openCodeRepository } from "@/lib/integrations/forgejo/forgejoCode";
 import { forgejoErrorCode } from "@/lib/integrations/forgejo/forgejoApi";
 import { cleanRef, cleanRepoPath } from "@/lib/integrations/forgejo/forgejoCodeClient";
@@ -30,11 +31,14 @@ export default async function CodeRepositoryPage({ params, searchParams }: { par
     if (!meta) return <CodeUnavailable title={`${owner}/${repo}`} message={FORGEJO_ERROR_TEXT.forgejo_not_found} action={{ href: "/control/code", label: "Back to Code" }} />;
     const ref = cleanRef(query.ref ?? "") ?? meta.defaultBranch;
     const path = cleanRepoPath(query.path ?? "") ?? "";
-    const [branches, entries, commits, openPulls] = await Promise.all([
+    const [branches, entries, commits, openPulls, languages, commitCount, releases] = await Promise.all([
       client.listBranches().catch(() => []),
       client.listTree(ref, path),
       client.listCommits(ref, 8, path || undefined).catch(() => []),
       client.listPulls("open", 1).catch(() => []),
+      path ? Promise.resolve([]) : client.getLanguages(),
+      client.countCommits(ref).catch(() => null),
+      path ? Promise.resolve([]) : client.listReleases(1).catch(() => []),
     ]);
     if (entries === null) {
       return (
@@ -44,6 +48,8 @@ export default async function CodeRepositoryPage({ params, searchParams }: { par
         </div>
       );
     }
+    const commitTitles = await client.commitTitles(entries.map((entry) => entry.lastCommitSha ?? "")).catch(() => ({} as Record<string, string>));
+    const shares = languageShares(languages);
     const readme = entries.find((entry) => entry.kind === "file" && /^readme(\.(md|markdown|txt))?$/i.test(entry.name));
     const readmeFile = readme ? await client.readFile(ref, readme.path).catch(() => null) : null;
     const parent = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
@@ -61,11 +67,14 @@ export default async function CodeRepositoryPage({ params, searchParams }: { par
     return (
       <div className="space-y-5">
         <CodeRepoHeader owner={owner} name={repo} repo={meta} active="code" trail={crumbs} />
+        <GoToFileShortcut href={codeFindPath(owner, repo, ref)} />
         <div className="flex flex-wrap items-center gap-2">
           <BranchPicker branches={branches} current={ref} hrefFor={hrefFor} />
-          <span className="inline-flex items-center gap-1 text-xs text-zinc-400"><GitBranch aria-hidden className="h-3.5 w-3.5" />{branches.length} branch{branches.length === 1 ? "" : "es"}</span>
+          <Link href={codeBranchesPath(owner, repo)} className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white"><GitBranch aria-hidden className="h-3.5 w-3.5" />{branches.length} branch{branches.length === 1 ? "" : "es"}</Link>
+          <Link href={codeReleasesPath(owner, repo, "tags")} className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white"><Tag aria-hidden className="h-3.5 w-3.5" />Tags</Link>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {ref !== meta.defaultBranch && branchPulls.length === 0 && <Link href={codeComparePath(owner, repo, meta.defaultBranch, ref)} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-400"><GitPullRequest aria-hidden className="h-3.5 w-3.5" />Open a pull request</Link>}
+            <Link href={codeFindPath(owner, repo, ref)} title="Go to file (press t)" className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><FileSearch aria-hidden className="h-3.5 w-3.5" />Go to file</Link>
             {branches.some((branch) => branch.name === ref) && <Link href={codeNewFilePath(owner, repo, ref, path)} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><FilePlus aria-hidden className="h-3.5 w-3.5" />Add file</Link>}
             <Link href={hostingDeployPath(owner, repo, ref)} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><Rocket aria-hidden className="h-3.5 w-3.5" />Deploy {ref} with V19 Hosting</Link>
           </div>
@@ -82,13 +91,14 @@ export default async function CodeRepositoryPage({ params, searchParams }: { par
               {latest && (
                 <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-white/[0.03] px-4 py-2 text-[12px]">
                   <span className="font-medium text-zinc-200">{latest.authorName}</span>
-                  <span className="min-w-0 flex-1 truncate text-zinc-400">{latest.title}</span>
-                  <span className="font-mono text-zinc-500">{shortSha(latest.sha)}</span>
+                  <Link href={codeCommitPath(owner, repo, latest.sha)} className="min-w-0 flex-1 truncate text-zinc-400 hover:text-white hover:underline">{latest.title}</Link>
+                  <Link href={codeCommitPath(owner, repo, latest.sha)} className="font-mono text-zinc-500 hover:text-white">{shortSha(latest.sha)}</Link>
                   <span className="text-zinc-500">{relativeTime(latest.date)}</span>
+                  <Link href={codeCommitsPath(owner, repo, ref, path)} className="inline-flex items-center gap-1 font-medium text-zinc-300 hover:text-white"><History aria-hidden className="h-3.5 w-3.5" />{commitCount !== null && !path ? `${commitCount.toLocaleString("en-US")} commit${commitCount === 1 ? "" : "s"}` : "History"}</Link>
                 </div>
               )}
               <div className="[&>div]:rounded-none [&>div]:border-0">
-                <TreeTable entries={entries} parentHref={path ? codeTreePath(owner, repo, ref, parent) : undefined} hrefFor={(entry) => entry.kind === "dir" ? codeTreePath(owner, repo, ref, entry.path) : codeBlobPath(owner, repo, ref, entry.path)} />
+                <TreeTable entries={entries} commitTitles={entries.some((entry) => entry.lastCommitSha) ? commitTitles : undefined} parentHref={path ? codeTreePath(owner, repo, ref, parent) : undefined} hrefFor={(entry) => entry.kind === "dir" ? codeTreePath(owner, repo, ref, entry.path) : codeBlobPath(owner, repo, ref, entry.path)} />
               </div>
             </div>
             {readme && readmeFile?.kind === "text" && (
@@ -110,12 +120,37 @@ export default async function CodeRepositoryPage({ params, searchParams }: { par
                 <div className="flex justify-between gap-2"><dt>Updated</dt><dd className="text-zinc-200">{relativeTime(meta.updatedAt)}</dd></div>
               </dl>
             </section>
+            {!path && (
+              <section className="rounded-xl border border-white/10 p-4">
+                <h2 className="flex items-center justify-between text-[13px] font-medium"><Link href={codeReleasesPath(owner, repo)} className="hover:underline">Releases</Link>{releases.length > 0 && <span className="rounded-full bg-white/10 px-1.5 text-[11px] text-zinc-300">{releases.length}{releases.length === 20 ? "+" : ""}</span>}</h2>
+                {(() => {
+                  const top = releases.find((release) => !release.draft && !release.prerelease) ?? releases[0];
+                  return top ? (
+                    <Link href={codeReleasesPath(owner, repo)} className="mt-2 flex items-start gap-2 text-[12px]">
+                      <Tag aria-hidden className="mt-0.5 h-4 w-4 text-emerald-300" />
+                      <span className="min-w-0"><span className="block truncate text-zinc-100">{top.name}</span><span className="text-zinc-500">{top.tag} · {relativeTime(top.publishedAt)}</span></span>
+                    </Link>
+                  ) : <p className="mt-2 text-[12px] text-zinc-500">No releases yet. <Link href={codeReleasesPath(owner, repo, "tags")} className="text-zinc-400 hover:text-white hover:underline">See tags</Link></p>;
+                })()}
+              </section>
+            )}
+            {shares.length > 0 && (
+              <section className="rounded-xl border border-white/10 p-4">
+                <h2 className="text-[13px] font-medium">Languages</h2>
+                <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-white/5" role="img" aria-label={shares.map((row) => `${row.name} ${row.percent.toFixed(1)}%`).join(", ")}>
+                  {shares.map((row) => <span key={row.name} style={{ width: `${row.percent}%`, backgroundColor: row.color }} />)}
+                </div>
+                <ul className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
+                  {shares.map((row) => <li key={row.name} className="inline-flex items-center gap-1.5 text-zinc-300"><span aria-hidden className="h-2 w-2 rounded-full" style={{ backgroundColor: row.color }} />{row.name}<span className="text-zinc-500">{row.percent.toFixed(1)}%</span></li>)}
+                </ul>
+              </section>
+            )}
             <section className="rounded-xl border border-white/10 p-4">
-              <h2 className="flex items-center gap-2 text-[13px] font-medium"><GitCommitHorizontal aria-hidden className="h-4 w-4 text-zinc-500" />Recent commits on {ref}</h2>
+              <h2 className="flex items-center gap-2 text-[13px] font-medium"><GitCommitHorizontal aria-hidden className="h-4 w-4 text-zinc-500" /><Link href={codeCommitsPath(owner, repo, ref, path)} className="hover:underline">Recent commits on {ref}</Link></h2>
               <ol className="mt-3 space-y-3">
                 {commits.map((commit) => (
                   <li key={commit.sha} className="text-[12px]">
-                    <p className="line-clamp-2 text-zinc-200">{commit.title}</p>
+                    <Link href={codeCommitPath(owner, repo, commit.sha)} className="line-clamp-2 text-zinc-200 hover:underline">{commit.title}</Link>
                     <p className="mt-0.5 text-zinc-500"><span className="font-mono">{shortSha(commit.sha)}</span> · {commit.authorName} · {relativeTime(commit.date)}</p>
                   </li>
                 ))}
