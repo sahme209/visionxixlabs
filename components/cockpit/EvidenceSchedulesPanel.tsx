@@ -11,6 +11,8 @@ import {
   EVIDENCE_CADENCES, EVIDENCE_CADENCE_LABELS, EVIDENCE_FRAMEWORKS, EVIDENCE_FRAMEWORK_LABELS, deliveryErrorText, evidenceScheduleErrorText,
   type EvidenceCadence, type EvidenceDeliveryView, type EvidenceFramework, type EvidenceScheduleView,
 } from "@/lib/compliance/evidenceScheduleShared";
+import { SetupAssist } from "./SetupAssist";
+import type { SetupValues } from "@/lib/setupAssist/setupAssist";
 
 type Listing = { ok: true; data: { schedules: EvidenceScheduleView[]; deliveries: EvidenceDeliveryView[]; destinations: string[] } } | { ok: false; error: string };
 const ENDPOINT = "/api/control/evidence-schedules";
@@ -81,6 +83,16 @@ export function EvidenceSchedulesPanel() {
       void act("create", { action: "create", name, framework, cadence, destinationStream: destination || null }, () => { setName(""); return `${name.trim()} saved. The first pack is built one hour into the next period.`; });
     }}>
       <h3 className="text-xs font-medium text-zinc-200 sm:col-span-2">Add a schedule</h3>
+      <SetupAssist task="evidence_schedule" className="sm:col-span-2" onApply={(v: SetupValues) => {
+        if (typeof v.name === "string") setName(v.name);
+        if ((EVIDENCE_FRAMEWORKS as readonly unknown[]).includes(v.framework)) setFramework(v.framework as EvidenceFramework);
+        if ((EVIDENCE_CADENCES as readonly unknown[]).includes(v.cadence)) setCadence(v.cadence as EvidenceCadence);
+        if (typeof v.destinationStream === "string" && destinations.includes(v.destinationStream)) setDestination(v.destinationStream);
+      }} options={{
+        framework: EVIDENCE_FRAMEWORKS.map((f) => ({ value: f, label: EVIDENCE_FRAMEWORK_LABELS[f] })),
+        cadence: EVIDENCE_CADENCES.map((c) => ({ value: c, label: EVIDENCE_CADENCE_LABELS[c] })),
+        destinationStream: destinations.map((d) => ({ value: d, label: d })),
+      }} />
       <label className="text-xs text-zinc-400">Name
         <input className={input} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Quarterly DORA pack" required />
       </label>

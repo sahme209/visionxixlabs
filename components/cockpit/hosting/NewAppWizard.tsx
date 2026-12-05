@@ -95,7 +95,7 @@ export function NewAppWizard({ initialRepo, initialRef }: { initialRepo: string;
     if (typeof v.port === "number") setPort(String(v.port));
     if (typeof v.healthPath === "string") setHealthPath(v.healthPath);
     if (typeof v.previewsEnabled === "boolean") setPreviewsEnabled(v.previewsEnabled);
-    const envIds = Array.isArray(v.environmentIds) ? v.environmentIds : null;
+    const envIds = Array.isArray(v.environmentIds) ? v.environmentIds.filter((x): x is string => typeof x === "string") : null;
     const serverId = typeof v.serverId === "string" ? v.serverId : null;
     const domains = typeof v.domains === "string" ? v.domains : null;
     if (envIds || serverId || domains) setPlacements((all) => Object.fromEntries(Object.entries(all).map(([id, p]) => {
