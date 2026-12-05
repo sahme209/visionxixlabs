@@ -189,3 +189,16 @@ export function DocFigure({ src, alt, caption, width = 1600, height = 1067 }: { 
     </figure>
   );
 }
+
+/**
+ * Short product clip with a still poster. Never autoplays: the reader starts it,
+ * so reduced-motion preferences and data budgets are respected. Captures use sample records.
+ */
+export function DocVideo({ src, poster, label, caption, width = 1280, height = 800 }: { src: string; poster: string; label: string; caption: string; width?: number; height?: number }) {
+  return (
+    <figure className="my-6">
+      <video src={src} poster={poster} width={width} height={height} controls muted loop playsInline preload="none" aria-label={label} className="h-auto w-full rounded-lg border border-white/10 bg-black" />
+      <figcaption className="mt-2 text-xs text-zinc-400">{caption}</figcaption>
+    </figure>
+  );
+}

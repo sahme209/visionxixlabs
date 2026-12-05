@@ -1,5 +1,5 @@
-// Defined here (not in desktopClient) so the web app can import these forms without pulling in
-// desktopClient's Tauri-only modules, which the self-hosted image does not install.
+// Kept free of desktopClient imports: the cockpit (website build) imports this file,
+// and desktopClient pulls in Tauri plugins the website image does not install.
 export type SignalProviderId = "argo_cd" | "flux" | "pagerduty" | "opsgenie" | "sentry" | "datadog" | "launchdarkly" | "unleash" | "jenkins" | "prometheus" | "incidentio" | "rootly" | "dynatrace" | "newrelic" | "honeycomb" | "splunk_observability" | "checkly" | "elastic" | "aws_cloudwatch" | "azure_monitor" | "splunk_oncall" | "firehydrant" | "grafana_oncall" | "circleci" | "buildkite" | "azure_pipelines";
 
 /**
