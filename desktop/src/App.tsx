@@ -395,9 +395,9 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
     }));
   }
 
-  function offerAgentDraft(text: string) {
+  function offerAgentDraft(text: string, send = false) {
     if (verifiedConfig !== desktopClient.config || contextRevision !== desktopClient.getContextRevision()) return;
-    navigate("agent", { context: verifiedConfig, revision: contextRevision, identityKey, text });
+    navigate("agent", { context: verifiedConfig, revision: contextRevision, identityKey, text, ...(send ? { send: true } : {}) });
   }
 
   function closeAgentPlan() {
@@ -411,7 +411,11 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
 
   function reviewPlan(intent: HomePlanningIntent, draft: string, context?: HomePlanningContext) {
     const text = agentDraftText(intent, draft, context);
-    if (text && welcomeVisible) offerAgentDraft(text);
+    if (text && welcomeVisible) offerAgentDraft(text, true);
+  }
+
+  function handOffPlan(text: string) {
+    if (welcomeVisible && text.trim()) offerAgentDraft(text.slice(0, 8000), true);
   }
 
   function selectSavedRelease(release: SavedReleaseLink, origin?: "home" | "agent" | "airflow-automation" | "tickets", section?: "evidence" | "logs" | "review") {
@@ -518,7 +522,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
         <AppUpdateBanner />
         {identity.kind === "api_key" && <div role="status" className="shrink-0 border-b border-amber-500/20 bg-amber-500/8 px-4 py-2 text-[12px] text-amber-200">Recovery access: signed in with a workspace API key, not a person. Screens that need a paired desktop session (people, approvals, deployments, settings) show as unavailable. Sign out and use Log in for full access.</div>}
         <main id="studio-workspace-content" ref={content} tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col focus:outline-hidden">
-        <div hidden={!welcomeVisible && !underHome} inert={underHome} className={welcomeVisible || underHome ? "flex min-h-0 flex-1 flex-col" : "hidden"}><WelcomeView active={welcomeVisible} returnActivity={returnActivity?.config === verifiedConfig && returnActivity.revision === contextRevision && returnActivity.identityKey === identityKey ? returnActivity.release : undefined} key={JSON.stringify([contextRevision, identityKey])} displayName={identity.displayName} releaseConfig={verifiedConfig} releaseOwner={JSON.stringify([contextRevision, identityKey])} contextAccess={identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read") ? {repositories: identity.capabilities.includes("github:read")} : undefined} plannerDrafts={homeDraftsOwned ? homeDrafts.drafts : undefined} onEditPlannerDraft={updateHomeDraft} onReviewPlan={reviewPlan} onOpenSavedRelease={openSavedRelease} onBot={() => navigate("axiom-bot")} onBuild={() => navigate("agent")} onAutomate={() => navigate("airflow-automation")} onDeploy={() => navigate("deployment-requests")} onOpenChangeRequests={() => { navigate("deployment-requests"); setReleaseMode("changes"); }} workspace={identity.organizationId} askWorkspaceUse={identity.workspaceNamed === false} releasePlanBlockedReason={viewerRestriction(identity.role, "plan_release")} onOpenSetup={(identity.role === "owner" || identity.role === "admin") ? destination => { if (destination === "deployments") { navigate("deployment-requests"); return; } navigate("settings"); setSettingsDestination(destination); } : undefined} /></div>
+        <div hidden={!welcomeVisible && !underHome} inert={underHome} className={welcomeVisible || underHome ? "flex min-h-0 flex-1 flex-col" : "hidden"}><WelcomeView active={welcomeVisible} returnActivity={returnActivity?.config === verifiedConfig && returnActivity.revision === contextRevision && returnActivity.identityKey === identityKey ? returnActivity.release : undefined} key={JSON.stringify([contextRevision, identityKey])} displayName={identity.displayName} releaseConfig={verifiedConfig} releaseOwner={JSON.stringify([contextRevision, identityKey])} contextAccess={identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read") ? {repositories: identity.capabilities.includes("github:read")} : undefined} plannerDrafts={homeDraftsOwned ? homeDrafts.drafts : undefined} onEditPlannerDraft={updateHomeDraft} onReviewPlan={reviewPlan} onOpenSavedRelease={openSavedRelease} onBot={() => navigate("axiom-bot")} onBuild={() => navigate("agent")} onAutomate={() => navigate("airflow-automation")} onDeploy={() => navigate("deployment-requests")} onOpenChangeRequests={() => { navigate("deployment-requests"); setReleaseMode("changes"); }} workspace={identity.organizationId} askWorkspaceUse={identity.workspaceNamed === false} releasePlanBlockedReason={viewerRestriction(identity.role, "plan_release")} onHandOff={handOffPlan} deployBlockedReason={identity.kind === "api_key" || identity.role === "owner" || identity.role === "admin" || identity.capabilities.includes("deploy:execute") ? undefined : viewerRestriction(identity.role, "deploy") ?? "Your role can't start deployments or rollbacks. An owner, admin or someone with deploy rights can run these steps."} onOpenSetup={(identity.role === "owner" || identity.role === "admin") ? destination => { if (destination === "deployments") { navigate("deployment-requests"); return; } navigate("settings"); setSettingsDestination(destination); } : undefined} /></div>
         <div hidden={!workspaceVisible} style={{display: workspaceVisible ? "flex" : "none"}} className={`engineering-panes min-h-0 flex-1 ${splitVisible ? "engineering-panes-split" : "flex-col"}`}>
         <div hidden={!splitVisible && pageView !== "agent"} inert={underView === "agent"} style={{ display: splitVisible || pageView === "agent" ? "flex" : "none" }} className={`min-h-0 min-w-0 flex-1 flex-col ${splitVisible ? "engineering-agent-pane" : ""}${ownsAgentPlan && agentPlanActive ? " studio-agent-plan-pane" : ""}`}>
           {agentVisited && <WorkspaceViewBoundary onReturnToAgent={() => navigate("agent")}>

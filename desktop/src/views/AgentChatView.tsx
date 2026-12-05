@@ -674,9 +674,11 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     setOperationMode("inspect");
     setComposerMode("chat");
     setInput(requestedDraft.text);
+    // Home's "Ask the Agent" and plan hand-off send right away; other drafts wait for the person.
+    if (requestedDraft.send && conversationId) pendingResend.current = { conversationId, text: requestedDraft.text.trim() };
     onDraftLoaded?.(requestedDraft);
     composerRef.current?.focus();
-  }, [homeDraftReady, requestedDraft, input, onDraftLoaded]);
+  }, [homeDraftReady, requestedDraft, input, onDraftLoaded, conversationId]);
 
   useEffect(() => {
     if (!active || !requestedAirflow || !conversationId || loadingConversation || sending || pendingProposal || decidingId) return;
