@@ -388,7 +388,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     streaming?.abortSignal.throwIfAborted();
     if (outcome.kind === "final") {
       await prisma.agentConversationTurn.create({ data: { conversationId, role: "assistant", content: outcome.message } });
-      return NextResponse.json({ ok: true, data: { reply: outcome.message, proposal: null, usage: outcome.usage ?? null } });
+      return NextResponse.json({ ok: true, data: { reply: outcome.message, proposal: null, usage: outcome.usage ?? null, ...(outcome.continuable ? { continuable: true } : {}) } });
     }
 
     if (outcome.kind === "proposal") {

@@ -8,7 +8,7 @@ export interface AgentProfile {
   instruction: string;
   allowedTools: readonly string[] | null;
 }
-const repositoryReads = ["list_github_files", "inspect_github_repository", "search_github_code", "read_github_file"];
+const repositoryReads = ["list_github_files", "inspect_github_repository", "search_github_code", "read_github_file", "read_github_checks", "update_plan"];
 const repositoryWrites = ["create_github_branch", "commit_github_file", "commit_github_files", "open_github_pull_request"];
 const cloudReads = ["list_cloud_accounts", "read_aws_inventory", "list_environments", "list_integrations", "check_deploy_status", "list_deployment_executions", "read_release_health", "read_gitops_state", "read_ci_jobs"];
 export const AGENT_PROFILES: readonly AgentProfile[] = [
