@@ -2020,6 +2020,7 @@ model SecureAuditRecord {
 
   @@index([organizationId, occurredAt])
   @@index([action])
+  @@index([action, createdAt])
   @@index([correlationId])
 }
 
@@ -2677,6 +2678,37 @@ model WorkspaceSessionPolicy {
   updatedBy       String
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+}
+
+/// Security alerts: a sensitive change (new owner or admin, company sign-in removed, audit retention
+/// shortened, break-glass, a new API key...) derived from the audit log. One row per audit record.
+model SecurityAlert {
+  id             String    @id @default(cuid())
+  organizationId String
+  /// "audit_event:<id>" or "secure_audit:<id>"; unique so an audit record alerts once
+  sourceKey      String    @unique
+  /// Rule id from lib/security/securityAlerts.ts (e.g. made_owner, sso_not_required)
+  kind           String
+  /// "high" | "medium"
+  severity       String
+  title          String
+  summary        String
+  actorUserId    String?
+  occurredAt     DateTime
+  /// When the digest email and webhook went out (claimed before sending); null = not sent yet
+  notifiedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([organizationId, occurredAt])
+  @@index([notifiedAt, createdAt])
+}
+
+/// Whether owners and admins get security alert emails. No row = on.
+model SecurityAlertSetting {
+  organizationId String   @id
+  emailEnabled   Boolean  @default(true)
+  updatedBy      String?
+  updatedAt      DateTime @updatedAt
 }
 
 /// Workspace IP allow list: which networks may open the workspace (cockpit, desktop app, optionally API keys).
@@ -4938,6 +4970,7 @@ model AuditEvent {
   @@index([organizationId, createdAt])
   @@index([organizationId, subjectKind, subjectId])
   @@index([organizationId, kind])
+  @@index([kind, createdAt])
 }
 
 /// Phase 497 — GitHub (and future GitLab/ADO) inbound webhook delivery log.
