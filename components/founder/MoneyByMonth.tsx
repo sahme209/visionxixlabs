@@ -38,7 +38,7 @@ function Body({ money: m, movement, testMode, capped, currentMonth }: { money: M
         </dl>
         <div aria-hidden="true" className="mt-5 flex h-28 items-end gap-1.5">
           {m.months.map((r) => (
-            <div key={r.month} className="flex flex-1 flex-col items-center gap-1">
+            <div key={r.month} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
               <div className={`w-full rounded-t ${r.month === currentMonth ? "bg-emerald-300/40" : "bg-emerald-300/80"}`} style={{ height: `${Math.max(r.netCents > 0 ? 3 : 0, Math.round((r.netCents / max) * 100))}%` }} />
               <span className="text-[10px] text-zinc-500">{r.label.slice(0, 3)}</span>
             </div>
@@ -89,7 +89,9 @@ function Movement({ mv, currentMonth, labels }: { mv: RevenueMovement; currentMo
     <section aria-labelledby="movement-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="movement-heading" className="text-base font-medium text-zinc-50">Where the change came from</h2>
-        <a href="/founder/cohorts" className="text-xs text-zinc-300 underline-offset-2 hover:underline">See cohort retention</a>
+        <a href="/founder/cohorts" className={BTN_SECONDARY}>See cohort retention<span aria-hidden>→</span></a>
+      </div>
+      <div className="mt-2">
         <ul className="flex flex-wrap gap-3 text-[11px] text-zinc-400">{PARTS.map((p) => <li key={p.key} className="flex items-center gap-1.5"><span aria-hidden className={`h-2 w-2 rounded-sm ${p.cls}`} />{p.label}</li>)}</ul>
       </div>
       <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3">

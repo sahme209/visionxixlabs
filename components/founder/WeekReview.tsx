@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Tone, WeekReview, WeekRow } from "@/lib/founder/weekReview";
 
-const TONE: Record<Tone, string> = { good: "text-emerald-200", bad: "text-rose-200", neutral: "text-zinc-400" };
+const TONE: Record<Tone, string> = { good: "text-emerald-300", bad: "text-rose-300", neutral: "text-zinc-400" };
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(cents / 100);
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 const value = (r: WeekRow, n: number) => (r.money ? usd(n) : n.toLocaleString("en-US"));

@@ -27,7 +27,9 @@ describe("ProductUsageView", () => {
     render(createElement(ProductUsageView, { data: { usage, capped: false } }));
     const deploy = screen.getByRole("region", { name: "Governed deployments" });
     expect(deploy.textContent).toContain("50%");
-    expect(deploy.textContent).toContain("Desktop app 1");
+    expect(deploy.textContent).toContain("Started from: Desktop app 1 · V19 agent 1.");
+    // The rollbacks card describes rollbacks, not where deployments started.
+    expect(within(deploy).getByText("Rollbacks").parentElement?.textContent).toContain("0% of deployments");
     const top = screen.getByRole("region", { name: "Workspaces deploying most" });
     expect(within(top).getByRole("link", { name: "Workspace …123456" }).getAttribute("href")).toBe("/founder/workspaces/org_abcdef123456");
     const hosting = screen.getByRole("region", { name: "V19 Hosting" });
