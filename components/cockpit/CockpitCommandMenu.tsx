@@ -14,13 +14,35 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { COCKPIT_NAV_ITEMS, type CockpitNavItem } from "./cockpitNavigation";
+import type { CockpitReviewItem } from "@/lib/cockpit/reviewQueueItems";
 
 export const SINGLE_KEY_STORAGE_KEY = "v19.cockpit.singleKeyShortcuts";
 const GO_WINDOW_MS = 1500;
 
+type CommandGroup = "Needs you" | "Do" | "Go to" | "Account";
 type Command =
-  | { kind: "navigate"; key: string; label: string; description: string; item: CockpitNavItem }
-  | { kind: "action"; key: string; label: string; description: string; run: "shortcuts" | "signout" };
+  | { kind: "navigate"; group: CommandGroup; key: string; label: string; description: string; item: CockpitNavItem }
+  | { kind: "open"; group: CommandGroup; key: string; label: string; description: string; href: string; keywords?: string }
+  | { kind: "action"; group: CommandGroup; key: string; label: string; description: string; run: "shortcuts" | "signout" };
+
+/** Where each waiting item is decided, so ⌘K lands on the exact section, not just the page. */
+const REVIEW_TARGET: Record<CockpitReviewItem["key"], string> = {
+  deployApprovals: "/control/governance#deploy-approvals-heading",
+  agentActions: "/control/governance#pending-approvals-heading",
+  gatewayRequests: "/control/agent-gateway",
+  policyChanges: "/control/governance#policy-as-code-heading",
+};
+
+/** Common jobs, each opening the page where it is done. Nothing runs from the menu itself. */
+const QUICK_ACTIONS: Array<{ key: string; label: string; description: string; href: string; keywords: string }> = [
+  { key: "do-sample", label: "Try the sample deploy", description: "2 minutes, nothing is deployed", href: "/control/first-deploy", keywords: "demo tour start onboarding" },
+  { key: "do-invite", label: "Invite a teammate", description: "Members", href: "/control/members", keywords: "add person user approver team" },
+  { key: "do-connect", label: "Connect a service", description: "Integrations", href: "/control/integrations", keywords: "github slack jira servicenow aws connector" },
+  { key: "do-rule", label: "Add an approval rule", description: "Governance → Environment approvals", href: "/control/governance#environment-approvals-heading", keywords: "policy production environment approvers two person" },
+  { key: "do-key", label: "Create an API key", description: "API keys", href: "/control/api-keys", keywords: "token cli sdk ci" },
+  { key: "do-audit", label: "Export audit evidence", description: "Audit & security", href: "/control/audit-security", keywords: "evidence soc compliance log download" },
+  { key: "do-runs", label: "Watch a pipeline run live", description: "Runs", href: "/control/runs", keywords: "build ci workflow logs stage" },
+];
 
 export function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -38,17 +60,19 @@ export function readSingleKeyShortcuts(): boolean {
   try { return window.localStorage.getItem(SINGLE_KEY_STORAGE_KEY) !== "off"; } catch { return true; }
 }
 
-export function cockpitCommands(): Command[] {
+export function cockpitCommands(review: CockpitReviewItem[] = []): Command[] {
   return [
-    ...COCKPIT_NAV_ITEMS.map(item => ({ kind: "navigate" as const, key: item.href, label: `Go to ${item.label}`, description: item.goKey ? `Shortcut: g then ${item.goKey}` : item.href, item })),
-    { kind: "action", key: "shortcuts", label: "Show keyboard shortcuts", description: "Shortcut: ?", run: "shortcuts" },
-    { kind: "action", key: "signout", label: "Sign out of this browser", description: "Paired desktop sessions stay signed in", run: "signout" },
+    ...review.map(item => ({ kind: "open" as const, group: "Needs you" as const, key: `review-${item.key}`, label: item.label, description: "Review now", href: REVIEW_TARGET[item.key], keywords: "approve review waiting pending" })),
+    ...QUICK_ACTIONS.map(action => ({ kind: "open" as const, group: "Do" as const, ...action })),
+    ...COCKPIT_NAV_ITEMS.map(item => ({ kind: "navigate" as const, group: "Go to" as const, key: item.href, label: `Go to ${item.label}`, description: item.goKey ? `Shortcut: g then ${item.goKey}` : item.href, item })),
+    { kind: "action", group: "Account", key: "shortcuts", label: "Show keyboard shortcuts", description: "Shortcut: ?", run: "shortcuts" },
+    { kind: "action", group: "Account", key: "signout", label: "Sign out of this browser", description: "Paired desktop sessions stay signed in", run: "signout" },
   ];
 }
 
 function matches(command: Command, needle: string) {
   if (!needle) return true;
-  const haystack = `${command.label} ${command.description} ${command.kind === "navigate" ? command.item.keywords ?? "" : ""}`.toLowerCase();
+  const haystack = `${command.label} ${command.description} ${command.kind === "navigate" ? command.item.keywords ?? "" : command.kind === "open" ? command.keywords ?? "" : ""} ${command.group}`.toLowerCase();
   return needle.split(/\s+/).every(word => haystack.includes(word));
 }
 
@@ -61,7 +85,7 @@ function trapTab(event: React.KeyboardEvent, container: HTMLElement | null) {
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
 }
 
-export function CockpitCommandMenu({ onSignOut, openRequest = 0 }: { onSignOut: () => void; openRequest?: number }) {
+export function CockpitCommandMenu({ onSignOut, openRequest = 0, review = [] }: { onSignOut: () => void; openRequest?: number; review?: CockpitReviewItem[] }) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -113,12 +137,12 @@ export function CockpitCommandMenu({ onSignOut, openRequest = 0 }: { onSignOut: 
   }, [menuOpen, sheetOpen, singleKey, openMenu, closeMenu, openSheet, router]);
 
   const needle = query.trim().toLowerCase();
-  const results = cockpitCommands().filter(command => matches(command, needle));
+  const results = cockpitCommands(review).filter(command => matches(command, needle)); // already in group order
   const active = results[Math.min(selected, Math.max(0, results.length - 1))];
 
   function choose(command: Command | undefined) {
     if (!command) return;
-    if (command.kind === "navigate") { setMenuOpen(false); returnFocus.current = null; router.push(command.item.href); return; }
+    if (command.kind === "navigate" || command.kind === "open") { setMenuOpen(false); returnFocus.current = null; router.push(command.kind === "navigate" ? command.item.href : command.href); return; }
     if (command.run === "shortcuts") { setMenuOpen(false); setSheetOpen(true); return; }
     setMenuOpen(false); onSignOut();
   }
@@ -144,10 +168,17 @@ export function CockpitCommandMenu({ onSignOut, openRequest = 0 }: { onSignOut: 
           <button type="button" onClick={closeMenu} aria-label="Close commands" className="rounded-sm border border-white/15 px-1.5 py-0.5 text-[11px] text-zinc-300 hover:bg-white/5">Esc</button>
         </div>
         {results.length ? <div id="cockpit-command-results" role="listbox" aria-label="Cockpit destinations and actions" className="max-h-80 overflow-y-auto p-2">
-          {results.map(command => <button key={command.key} id={`cockpit-command-${command.key}`} type="button" role="option" aria-selected={command === active} tabIndex={-1} onMouseMove={() => setSelected(results.indexOf(command))} onClick={() => choose(command)} className={`flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-sm ${command === active ? "bg-white/10 text-white" : "text-zinc-300"}`}>
-            <span className="truncate">{command.label}</span>
-            <span className="shrink-0 text-xs text-zinc-400">{command.description}</span>
-          </button>)}
+          {(["Needs you", "Do", "Go to", "Account"] as const).map(group => {
+            const inGroup = results.filter(command => command.group === group);
+            if (!inGroup.length) return null;
+            return <div key={group} role="group" aria-labelledby={`cockpit-command-group-${group.replace(/\s+/g, "-")}`} className="cockpit-command-group">
+              <p id={`cockpit-command-group-${group.replace(/\s+/g, "-")}`} role="presentation" className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-500">{group}</p>
+              {inGroup.map(command => <button key={command.key} id={`cockpit-command-${command.key}`} type="button" role="option" aria-selected={command === active} tabIndex={-1} onMouseMove={() => setSelected(results.indexOf(command))} onClick={() => choose(command)} className={`cockpit-command-option flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-sm ${command === active ? "bg-white/10 text-white" : "text-zinc-300"}`}>
+                <span className="flex min-w-0 items-center gap-2.5">{group === "Needs you" && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-amber-400" />}<span className="truncate">{command.label}</span></span>
+                <span className="shrink-0 text-xs text-zinc-400">{command.description}</span>
+              </button>)}
+            </div>;
+          })}
         </div> : <p id="cockpit-command-results" role="status" className="px-5 py-6 text-sm text-zinc-400">No matching commands.</p>}
         <p aria-hidden="true" className="border-t border-white/10 px-4 py-2 text-[11px] text-zinc-400">↑ ↓ move · Enter open · Esc close · ? all shortcuts</p>
       </div>

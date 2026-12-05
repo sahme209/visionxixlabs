@@ -93,3 +93,6 @@
 .cockpit-pulse-progress-label { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cockpit-pulse-progress-label b { font-weight: 500; color: #a1a1aa; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .cockpit-pulse-meter > span { animation: none; } }
+.cockpit-command-option { transition: background-color .12s ease, color .12s ease; }
+.cockpit-command-group + .cockpit-command-group { margin-top: 4px; border-top: 1px solid rgb(255 255 255 / .06); }
+@media (prefers-reduced-motion: reduce) { .cockpit-command-option { transition: none; } }
