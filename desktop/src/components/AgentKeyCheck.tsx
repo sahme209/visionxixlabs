@@ -27,7 +27,7 @@ export function AgentKeyCheck() {
         <h3 id="agent-key-check-heading" className="text-sm text-zinc-200">Key check</h3>
         <p className="mt-1 text-[11px] leading-5 text-zinc-400">An agent running on this computer can read any key you can. This looks for long-lived cloud and database keys in your cloud tool settings, the environment this app sees and the .env files of repositories in V19&apos;s folder. It only reads, shows where each key is and never shows or sends the key itself.</p>
       </div>
-      <button data-help-id="settings.agents.key-check" type="button" onClick={() => void check()} disabled={busy} className="shrink-0 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-200 hover:bg-white/6 disabled:opacity-50">{busy ? "Checking…" : report ? "Check again" : "Check this computer"}</button>
+      <button data-help-id="settings.agents.key-check" type="button" onClick={() => void check()} disabled={busy} className="btn-secondary shrink-0">{busy ? "Checking…" : report ? "Check again" : "Check this computer"}</button>
     </div>
     {error && <p role="alert" className="mt-3 text-xs text-amber-300">{error}</p>}
     {report && <div className="mt-4" role="status" aria-live="polite">

@@ -1371,7 +1371,7 @@ it("carries only explicitly selected workspace context into the unsent Home draf
   // The owner setup checklist reads setup facts once; the planner itself loads nothing until a context is chosen.
   await screen.findByRole("heading", {name: "Get set up"});
   m.client.listGithubRepositories.mockClear(); m.client.listEnvironments.mockClear();
-  expect(document.getElementById(request.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Builds the steps first. Nothing runs until you press a step.");
+  expect(document.getElementById(request.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Builds the steps first. Nothing runs until you press a step or Run the plan.");
   fireEvent.click(screen.getByRole("button", {name: "Investigate"}));
   fireEvent.change(request, {target: {value: "Review the release"}});
   const repositoryButton = screen.getByRole("button", {name: /^Choose repository/});

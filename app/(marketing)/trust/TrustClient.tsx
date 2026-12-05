@@ -234,7 +234,7 @@ export function TrustClient() {
         <div tabIndex={0} role="region" aria-label="SOC 2 self-assessment (scrollable)" className="mt-6 overflow-x-auto rounded-2xl border border-white/8">
           <table className="w-full text-left text-[13px]" aria-label="SOC 2 self-assessment">
             <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Criterion</th><th scope="col" className="px-4 py-3 font-medium">Status</th><th scope="col" className="px-4 py-3 font-medium">In V19</th><th scope="col" className="px-4 py-3 font-medium">Known gaps</th></tr></thead>
-            <tbody>{SOC2_SELF_ASSESSMENT.map((c) => <tr key={c.id} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100"><span className="block text-[11px] font-mono text-zinc-400">{c.id}</span>{c.title}</td><td className={`px-4 py-3 font-semibold ${c.status === "in_place" ? "text-emerald-300" : c.status === "partial" ? "text-zinc-200" : "text-amber-300"}`}>{soc2StatusLabel(c.status)}</td><td className="px-4 py-3 text-zinc-400"><Link href={c.evidence} className="hover:text-zinc-200">{c.controls}</Link></td><td className="px-4 py-3 text-zinc-400">{c.gaps}</td></tr>)}</tbody>
+            <tbody>{SOC2_SELF_ASSESSMENT.map((c) => <tr key={c.id} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100"><span className="block text-[11px] font-mono text-zinc-400">{c.id}</span>{c.title}</td><td className={`px-4 py-3 font-semibold ${c.status === "in_place" ? "text-emerald-300" : c.status === "partial" ? "text-zinc-200" : "text-zinc-500"}`}>{soc2StatusLabel(c.status)}</td><td className="px-4 py-3 text-zinc-400"><Link href={c.evidence} className="hover:text-zinc-200">{c.controls}</Link></td><td className="px-4 py-3 text-zinc-400">{c.gaps}</td></tr>)}</tbody>
           </table>
         </div>
       </section>
@@ -289,7 +289,7 @@ export function TrustClient() {
           {VENDOR_PROFILE.map((v) => (
             <div key={v.label} className="grid grid-cols-1 gap-1 border-t border-white/6 px-4 py-3 first:border-t-0 md:grid-cols-[14rem_9rem_1fr] md:gap-4">
               <dt className="text-[13px] font-medium text-zinc-100">{v.label}</dt>
-              <dd className={`text-[11px] font-mono uppercase tracking-wider ${v.status === "provided" ? "text-emerald-300" : v.status === "on_request" ? "text-zinc-200" : "text-amber-300"}`}>{vendorStatusText(v.status)}</dd>
+              <dd className={`text-[11px] font-mono uppercase tracking-wider ${v.status === "provided" ? "text-emerald-300" : v.status === "on_request" ? "text-zinc-200" : "text-zinc-500"}`}>{vendorStatusText(v.status)}</dd>
               <dd className="text-[12.5px] leading-relaxed text-zinc-400">{v.href ? <Link href={v.href} className="hover:text-zinc-200">{v.detail}</Link> : v.detail}</dd>
             </div>
           ))}

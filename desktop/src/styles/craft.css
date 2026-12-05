@@ -400,3 +400,11 @@ html:not([data-theme="light"]) #studio-workspace-content .workspace-view.studio-
 .read-notice-retry:not(:disabled):hover { background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .18); }
 html[data-theme='light'] .read-notice-retry:not(:disabled):hover { background: rgb(0 0 0 / .05); border-color: rgb(0 0 0 / .18); }
 .read-notice-retry:disabled { opacity: .5; cursor: progress; }
+/* ── Warnings without glare ──
+   A warning sentence reads in normal ink with a small amber dot as its colour key, never as amber text or a tinted box. */
+#studio-workspace-content p:is([role="alert"], [role="status"]):is([class*="text-amber-"], [class*="text-orange-"]) { max-width: none; color: var(--craft-ink-2); }
+#studio-workspace-content p:is([role="alert"], [role="status"]):is([class*="text-amber-"], [class*="text-orange-"]):not(:empty)::before {
+  content: ""; display: inline-block; flex: none; width: 7px; height: 7px; margin-inline-end: 8px; border-radius: 50%; background: var(--status-amber); vertical-align: 1px;
+}
+#studio-workspace-content .btn-secondary.btn-danger { color: var(--status-red); }
+#studio-workspace-content .btn-secondary.btn-danger:not(:disabled):hover { border-color: color-mix(in srgb, var(--status-red) 45%, transparent); }
