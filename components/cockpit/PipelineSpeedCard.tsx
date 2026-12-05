@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { PipelineSpeedReport } from "@/lib/pipelineRuns/pipelineSpeedReader";
 import type { SpeedStat } from "@/lib/pipelineRuns/pipelineSpeed";
-import { CONCURRENCY_SNIPPET, formatRunnerMinutes as runnerMinutes, formatSpeedMinutes } from "@/lib/pipelineRuns/pipelineSpeedWording";
+import { CONCURRENCY_SNIPPET, formatGiveBack, formatRunnerMinutes as runnerMinutes, formatSpanNote, formatSpeedMinutes } from "@/lib/pipelineRuns/pipelineSpeedWording";
 
 /**
  * Pipeline speed card for the cockpit. Push-to-result time of a repository's GitHub Actions runs
@@ -107,9 +107,9 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
             <Stat label="Running" value={m(s.running?.median)} note={p90(s.running)} />
             <Stat label="Waiting on V19 approvals" value={m(report.approvalWait?.median)} note={report.approvalWait ? `${report.approvalWait.count} decided` : "No decided approvals"} />
           </dl>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-300/25 bg-sky-300/[0.04] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 p-3">
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-sky-100">Runner time V19 can give back: {runnerMinutes(s.recoverableRunnerMinutesPerDay)} a day</p>
+              <p className="text-sm font-medium text-zinc-100">Runner time V19 can give back: {formatGiveBack(s)}</p>
               <p className="mt-1 text-xs text-zinc-400">{s.superseded.runs} run{s.superseded.runs === 1 ? "" : "s"} still ran after a newer push replaced them ({runnerMinutes(s.superseded.runnerMinutes)}); {s.repeatBuilds.runs} repeat build{s.repeatBuilds.runs === 1 ? "" : "s"} of the same commit ({runnerMinutes(s.repeatBuilds.runnerMinutes)}). V19 promotes one build from staging to production instead of rebuilding.</p>
               <p className="mt-1 text-xs text-zinc-400">Saved by V19 this week: {report.cancelledByV19} replaced run{report.cancelledByV19 === 1 ? "" : "s"} cancelled.</p>
               <label className="mt-2 flex items-center gap-2 text-xs text-zinc-200">
@@ -158,7 +158,7 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
             <pre className="mt-2 overflow-x-auto rounded-md bg-black/40 p-3 font-mono text-[11px] text-zinc-200"><code>{CONCURRENCY_SNIPPET}</code></pre>
           </details>}
           <p className="text-[11px] text-zinc-500">
-            Measured from GitHub&apos;s timestamps for {s.runsMeasured} of {s.runsSeen} runs{report.truncated ? " (older runs in the window were not read)" : ""}. Waiting to start covers a free runner and GitHub environment reviews. A default-branch run already in progress is never cancelled.
+            Measured from GitHub&apos;s timestamps for {s.runsMeasured} of {s.runsSeen} runs{formatSpanNote(s)}{report.truncated ? " (older runs in the window were not read)" : ""}. Waiting to start covers a free runner and GitHub environment reviews. A default-branch run already in progress is never cancelled.
           </p>
         </div>
       )}

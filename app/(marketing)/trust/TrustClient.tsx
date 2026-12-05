@@ -10,7 +10,8 @@ import { SECURITY_QUESTIONNAIRE, QUESTIONNAIRE_LAST_REVIEWED } from "@/lib/trust
 import { SOC2_SELF_ASSESSMENT, SOC2_SELF_ASSESSMENT_LAST_REVIEWED, soc2StatusLabel } from "@/lib/trust/soc2SelfAssessment";
 import { ACCESSIBILITY_REPORT, ACCESSIBILITY_REPORT_LAST_REVIEWED, ACCESSIBILITY_REPORT_METHOD, ACCESSIBILITY_REPORT_SCOPE, accessibilityReportCounts, accessibilityResultLabel } from "@/lib/trust/accessibilityReport";
 import { VENDOR_PROFILE, VENDOR_PROFILE_LAST_REVIEWED, vendorStatusText } from "@/lib/trust/vendorProfile";
-import { CSA_STAR, CUSTOMER_CONNECTED_SERVICES, DISCLOSURE, SECURITY_POLICIES, SECURITY_POLICY_ADOPTED, SECURITY_POLICY_VERSION, SUBPROCESSORS, TRUST_CENTER_LAST_REVIEWED, csaStarStatusText } from "@/lib/trust/trustCenter";
+import { TRUST_LAST_REVIEWED } from "@/lib/trust/trustProfile";
+import { CSA_STAR, CUSTOMER_CONNECTED_SERVICES, DISCLOSURE, SECURITY_POLICIES, SECURITY_POLICY_ADOPTED, SECURITY_POLICY_VERSION, SUBPROCESSORS, csaStarStatusText } from "@/lib/trust/trustCenter";
 import { DPA_LAST_REVIEWED, DPA_VERSION } from "@/lib/trust/dpaTemplate";
 import { controlCounts } from "@/lib/trust/controlLibrary";
 import { ControlBoard, DocumentLibrary, SecurityUpdatesLog, SubprocessorChangeLog, TrustLiveStatus, TrustSearch } from "./TrustOverview";
@@ -86,13 +87,19 @@ export function TrustClient() {
   return (
     <div className="public-detail-page public-trust-page">
       <section className="public-detail-header">
-        <PageHero eyebrow="V19 · Trust Center" title="The safety contract" muted="is the product." lead="Everything a security or procurement review asks for, in one place: implemented product controls, where data goes, who processes it, our written policies and self-assessments, and the gaps. No certification badges we haven't earned." />
+        <PageHero eyebrow="V19 · Trust Center" title="The safety contract" muted="is the product." lead="Everything a security or procurement review asks for, in one place: implemented product controls, where data goes, who processes it, our written policies and self-assessments, and the gaps. No certification badges we haven't earned."
+          actions={<>
+            <a href="/trust/review-pack.zip" download className="public-feature-action !mt-0">Download review pack</a>
+            <Link href="/trust/summary" className="inline-flex min-h-11 items-center justify-center rounded-lg border border-white/12 px-5 text-sm font-medium text-zinc-200 hover:bg-white/5">One-page summary</Link>
+            <Link href="/trust/questionnaire-assistant" className="inline-flex min-h-11 items-center justify-center rounded-lg border border-white/12 px-5 text-sm font-medium text-zinc-200 hover:bg-white/5">Answer a questionnaire</Link>
+          </>}
+          note="The review pack is every document, a README and a SHA-256 manifest in one ZIP. Self-assessed, not audited." />
         <HeroFigure kind="vault" />
       </section>
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 pb-12" aria-labelledby="at-a-glance">
         <h2 id="at-a-glance" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">At a glance</h2>
-        <p className="mt-2 text-zinc-400 text-[14px]">Last reviewed {TRUST_CENTER_LAST_REVIEWED}.</p>
+        <p className="mt-2 text-zinc-400 text-[14px]">Last reviewed {TRUST_LAST_REVIEWED}.</p>
         <div className="mt-6"><TrustLiveStatus /></div>
         <div className="mt-6"><TrustSearch /></div>
         <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
