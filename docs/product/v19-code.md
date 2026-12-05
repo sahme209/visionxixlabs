@@ -284,3 +284,17 @@ warning and the error under its *Prepare* step and marked it failed; a run found
 check link; a missing run refused; *Run workflow* started `v19-integration.yml` (only on
 `actions-demo`) with `suite=refunds`, recorded in the audit log, while an unknown workflow and branch
 were refused.
+
+## Repository home and review polish (December 5, 2026)
+
+- **Last change per entry.** The file list on a repository home and folder pages shows, next to
+  every file and folder, the title of the commit that last touched it and how long ago (from the
+  contents API's `last_commit_sha`/`last_committer_date`, Gitea 1.23+ and Forgejo 10+; titles read
+  for up to 30 distinct commits per folder). Older servers simply show the list without them.
+- **Languages.** The repository home's side panel shows a GitHub-style language bar from
+  `/repos/{o}/{r}/languages`; languages under 0.5% are folded into *Other*.
+- **Viewed marks.** On *Files changed*, each file has a **Viewed** checkbox. Ticking it folds the
+  file away and the side list shows a tick and an "N of M files viewed" progress bar; a filter box
+  appears for more than six files. Marks are kept in this browser per file *version* (a fingerprint
+  of its diff, `reviewMarks.ts`), so a file that changes after you viewed it comes back unticked.
+  They are a reviewer's own reading aid: they are not shared and do not count as an approval.

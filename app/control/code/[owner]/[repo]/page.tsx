@@ -6,7 +6,7 @@ import { GoToFileShortcut } from "@/components/cockpit/code/CodeFinder";
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT } from "@/components/cockpit/code/CodeChrome";
 import { CodeMarkdown } from "@/components/cockpit/code/CodeMarkdown";
 import { TreeTable } from "@/components/cockpit/code/CodeViews";
-import { relativeTime, shortSha } from "@/components/cockpit/code/codeFormat";
+import { languageShares, relativeTime, shortSha } from "@/components/cockpit/code/codeFormat";
 import { codeComparePath, codeBlobPath, codeFindPath, codeNewFilePath, codePullsPath, codeTreePath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
 import { openCodeRepository } from "@/lib/integrations/forgejo/forgejoCode";
 import { forgejoErrorCode } from "@/lib/integrations/forgejo/forgejoApi";
@@ -31,11 +31,12 @@ export default async function CodeRepositoryPage({ params, searchParams }: { par
     if (!meta) return <CodeUnavailable title={`${owner}/${repo}`} message={FORGEJO_ERROR_TEXT.forgejo_not_found} action={{ href: "/control/code", label: "Back to Code" }} />;
     const ref = cleanRef(query.ref ?? "") ?? meta.defaultBranch;
     const path = cleanRepoPath(query.path ?? "") ?? "";
-    const [branches, entries, commits, openPulls] = await Promise.all([
+    const [branches, entries, commits, openPulls, languages] = await Promise.all([
       client.listBranches().catch(() => []),
       client.listTree(ref, path),
       client.listCommits(ref, 8, path || undefined).catch(() => []),
       client.listPulls("open", 1).catch(() => []),
+      path ? Promise.resolve([]) : client.getLanguages(),
     ]);
     if (entries === null) {
       return (
@@ -45,6 +46,8 @@ export default async function CodeRepositoryPage({ params, searchParams }: { par
         </div>
       );
     }
+    const commitTitles = await client.commitTitles(entries.map((entry) => entry.lastCommitSha ?? "")).catch(() => ({} as Record<string, string>));
+    const shares = languageShares(languages);
     const readme = entries.find((entry) => entry.kind === "file" && /^readme(\.(md|markdown|txt))?$/i.test(entry.name));
     const readmeFile = readme ? await client.readFile(ref, readme.path).catch(() => null) : null;
     const parent = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
@@ -91,7 +94,7 @@ export default async function CodeRepositoryPage({ params, searchParams }: { par
                 </div>
               )}
               <div className="[&>div]:rounded-none [&>div]:border-0">
-                <TreeTable entries={entries} parentHref={path ? codeTreePath(owner, repo, ref, parent) : undefined} hrefFor={(entry) => entry.kind === "dir" ? codeTreePath(owner, repo, ref, entry.path) : codeBlobPath(owner, repo, ref, entry.path)} />
+                <TreeTable entries={entries} commitTitles={entries.some((entry) => entry.lastCommitSha) ? commitTitles : undefined} parentHref={path ? codeTreePath(owner, repo, ref, parent) : undefined} hrefFor={(entry) => entry.kind === "dir" ? codeTreePath(owner, repo, ref, entry.path) : codeBlobPath(owner, repo, ref, entry.path)} />
               </div>
             </div>
             {readme && readmeFile?.kind === "text" && (
@@ -113,6 +116,17 @@ export default async function CodeRepositoryPage({ params, searchParams }: { par
                 <div className="flex justify-between gap-2"><dt>Updated</dt><dd className="text-zinc-200">{relativeTime(meta.updatedAt)}</dd></div>
               </dl>
             </section>
+            {shares.length > 0 && (
+              <section className="rounded-xl border border-white/10 p-4">
+                <h2 className="text-[13px] font-medium">Languages</h2>
+                <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-white/5" role="img" aria-label={shares.map((row) => `${row.name} ${row.percent.toFixed(1)}%`).join(", ")}>
+                  {shares.map((row) => <span key={row.name} style={{ width: `${row.percent}%`, backgroundColor: row.color }} />)}
+                </div>
+                <ul className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
+                  {shares.map((row) => <li key={row.name} className="inline-flex items-center gap-1.5 text-zinc-300"><span aria-hidden className="h-2 w-2 rounded-full" style={{ backgroundColor: row.color }} />{row.name}<span className="text-zinc-500">{row.percent.toFixed(1)}%</span></li>)}
+                </ul>
+              </section>
+            )}
             <section className="rounded-xl border border-white/10 p-4">
               <h2 className="flex items-center gap-2 text-[13px] font-medium"><GitCommitHorizontal aria-hidden className="h-4 w-4 text-zinc-500" />Recent commits on {ref}</h2>
               <ol className="mt-3 space-y-3">

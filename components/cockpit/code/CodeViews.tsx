@@ -12,6 +12,7 @@ import { CodeMarkdown } from "./CodeMarkdown";
 import { CommentableRow, DiffLinesProvider, type LineCommentTarget } from "./CodeClientBits";
 import { ApplySuggestionButton, ThreadActions, type BatchSuggestion } from "./CodeReviewBits";
 import { Pill } from "./CodeChrome";
+import { ViewedCheckbox } from "./CodeReviewProgress";
 
 /** Server-rendered file tree, file and diff views for V19 Code. */
 
@@ -19,7 +20,8 @@ function Tokens({ tokens }: { tokens: Token[] }) {
   return <>{tokens.map((token, index) => token.kind === "plain" ? token.text : <span key={index} className={TOKEN_CLASS[token.kind]}>{token.text}</span>)}</>;
 }
 
-export function TreeTable({ entries, hrefFor, parentHref }: { entries: CodeTreeEntry[]; hrefFor: (entry: CodeTreeEntry) => string; parentHref?: string }) {
+/** Folder listing. With `commitTitles`, each row also shows its last change and when, like GitHub. */
+export function TreeTable({ entries, hrefFor, parentHref, commitTitles, now }: { entries: CodeTreeEntry[]; hrefFor: (entry: CodeTreeEntry) => string; parentHref?: string; commitTitles?: Record<string, string>; now?: Date }) {
   return (
     <div className="overflow-hidden rounded-xl border border-white/10">
       <ul className="divide-y divide-white/[0.06]">
@@ -30,8 +32,10 @@ export function TreeTable({ entries, hrefFor, parentHref }: { entries: CodeTreeE
             <li key={entry.path}>
               <Link href={hrefFor(entry)} className="flex items-center gap-3 px-4 py-2 text-[13px] hover:bg-white/[0.03]">
                 <Icon aria-hidden className={`h-4 w-4 shrink-0 ${entry.kind === "dir" ? "text-sky-300/80" : "text-zinc-500"}`} />
-                <span className="min-w-0 flex-1 truncate text-zinc-200">{entry.name}</span>
+                <span className={`min-w-0 truncate text-zinc-200 ${commitTitles ? "w-1/3 shrink-0" : "flex-1"}`}>{entry.name}</span>
+                {commitTitles && <span className="hidden min-w-0 flex-1 truncate text-[12px] text-zinc-500 md:block">{entry.lastCommitSha ? commitTitles[entry.lastCommitSha] ?? "" : ""}</span>}
                 {entry.kind === "file" && <span className="shrink-0 text-[11px] text-zinc-500">{formatBytes(entry.size)}</span>}
+                {commitTitles && <span className="hidden w-24 shrink-0 text-right text-[11px] text-zinc-500 sm:block">{relativeTime(entry.lastCommitAt ?? null, now)}</span>}
               </Link>
             </li>
           );
@@ -295,7 +299,7 @@ function OtherThreads({ threads, botLogin, context }: { threads: LineThread[]; b
   );
 }
 
-export function DiffFileCard({ file, owners, flags, waitingForOwner, viewHref, threads = [], target = null, context = null, botLogin = null }: { file: DiffFile; owners: string[]; flags: PullRiskFlag[]; waitingForOwner: boolean; viewHref?: string; threads?: LineThread[]; target?: LineCommentTarget | null; context?: ThreadContext | null; botLogin?: string | null }) {
+export function DiffFileCard({ file, owners, flags, waitingForOwner, viewHref, threads = [], target = null, context = null, botLogin = null, viewed = null }: { file: DiffFile; owners: string[]; flags: PullRiskFlag[]; waitingForOwner: boolean; viewHref?: string; threads?: LineThread[]; target?: LineCommentTarget | null; context?: ThreadContext | null; botLogin?: string | null; viewed?: { storageKey: string; digest: string } | null }) {
   // Conversations whose line still reads the same sit under it; the rest are listed below the diff.
   const shownSha = context?.headSha ?? null;
   const placed = new Set<number>();
@@ -325,7 +329,10 @@ export function DiffFileCard({ file, owners, flags, waitingForOwner, viewHref, t
         <ChangeBar additions={file.additions} deletions={file.deletions} />
         {flags.map((flag) => <Pill key={flag} tone={flag === "possible_secret" ? "rose" : "amber"}><ShieldAlert aria-hidden className="h-3 w-3" />{FLAG_LABEL[flag]}</Pill>)}
         {owners.length > 0 && <Pill tone={waitingForOwner ? "amber" : "violet"}><Users aria-hidden className="h-3 w-3" />{waitingForOwner ? "Waiting for " : "Owned by "}{owners.slice(0, 3).map((owner) => `@${owner}`).join(", ")}{owners.length > 3 ? ` +${owners.length - 3}` : ""}</Pill>}
-        {viewHref && <Link href={viewHref} className="ml-auto text-[11px] text-zinc-400 hover:text-white">View file</Link>}
+        <span className="ml-auto flex items-center gap-3">
+          {viewHref && <Link href={viewHref} className="text-[11px] text-zinc-400 hover:text-white">View file</Link>}
+          {viewed && <ViewedCheckbox storageKey={viewed.storageKey} path={file.path} digest={viewed.digest} />}
+        </span>
       </summary>
       {file.binary ? <p className="px-4 py-4 text-xs text-zinc-500">Binary file. Not shown.</p> : file.hunks.length === 0 ? <p className="px-4 py-4 text-xs text-zinc-500">No line changes (mode or rename only).</p> : (
         <div className="overflow-x-auto">

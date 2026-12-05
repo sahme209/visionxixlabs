@@ -8,12 +8,14 @@ import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT, Pill } from "@/com
 import { CodeMarkdown } from "@/components/cockpit/code/CodeMarkdown";
 import { batchableSuggestions, commentAuthor, DiffFileCard, fileAnchor, ThreadView, type ThreadContext } from "@/components/cockpit/code/CodeViews";
 import { SuggestionBatch } from "@/components/cockpit/code/CodeReviewBits";
+import { ChangedFilesNav } from "@/components/cockpit/code/CodeReviewProgress";
 import { relativeTime, shortSha } from "@/components/cockpit/code/codeFormat";
 import { codeBlobPath, codeChangeRecordPath, v19RunPathForTarget, codePullPath, codePullsPath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
 import { loadPullReview } from "@/lib/integrations/forgejo/forgejoCode";
 import { requirementsFor, type Requirement } from "@/lib/integrations/forgejo/mergeRequirements";
 import { describePullRisk, FLAG_LABEL, RISK_LABEL } from "@/lib/integrations/forgejo/pullRisk";
 import { fallbackSummary } from "@/lib/integrations/forgejo/forgejoPullSummary";
+import { diffFileDigest, viewedStorageKey } from "@/lib/integrations/forgejo/reviewMarks";
 import { isOnCurrentLine, unresolvedThreads } from "@/lib/integrations/forgejo/lineThreads";
 import type { ParsedDiff } from "@/lib/integrations/forgejo/unifiedDiff";
 import { codePageContext, SEGMENT } from "../../../../codeAccess";
@@ -67,6 +69,8 @@ export default async function CodePullPage({ params, searchParams }: { params: P
   const waiting = new Set(verdict?.filesWaitingForOwners ?? []);
   const blockedText = !verdict || verdict.state === "success" ? "" : "Merging unlocks once every item above is ticked.";
   const lineTarget = pull.state === "open" ? { repository, number: pull.number, headSha: pull.headSha } : null;
+  const viewedKey = viewedStorageKey(repository, pull.number);
+  const digests = new Map((data.diff?.files ?? []).map((file) => [file.path, diffFileDigest(file)]));
   const threadContext: ThreadContext = { repository, number: pull.number, headSha: pull.headSha, headRef: pull.headRef, open: pull.state === "open" };
   const unresolved = unresolvedThreads(data.threads);
   const ready = pull.state === "open" && verdict?.state === "success" && pull.mergeable !== false;
@@ -110,16 +114,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
       {tab === "files" && (
         <div className="grid gap-5 xl:grid-cols-[16rem_minmax(0,1fr)]">
           <nav aria-label="Changed files" className="hidden xl:block">
-            <div className="sticky top-20 max-h-[calc(100vh-7rem)] overflow-y-auto rounded-xl border border-white/10 p-2">
-              <p className="px-2 pb-2 text-[11px] uppercase tracking-wide text-zinc-500">{data.files.length} {data.files.length === 1 ? "file" : "files"}</p>
-              {data.files.map((file) => (
-                <a key={file.path} href={`#${fileAnchor(file.path)}`} className="flex items-center gap-2 rounded-md px-2 py-1 text-[12px] text-zinc-300 hover:bg-white/5">
-                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${file.status === "added" ? "bg-emerald-400" : file.status === "deleted" ? "bg-rose-400" : file.status === "renamed" ? "bg-sky-400" : "bg-amber-300"}`} />
-                  <span className="min-w-0 flex-1 truncate font-mono" title={file.path}>{file.path.split("/").pop()}</span>
-                  {(risk.fileFlags[file.path]?.length ?? 0) > 0 && <ShieldAlert aria-label="Flagged by the risk check" className="h-3 w-3 shrink-0 text-amber-200" />}
-                </a>
-              ))}
-            </div>
+            <ChangedFilesNav storageKey={viewedKey} files={data.files.map((file) => ({ path: file.path, anchor: fileAnchor(file.path), status: file.status, digest: digests.get(file.path) ?? "", flagged: (risk.fileFlags[file.path]?.length ?? 0) > 0 }))} />
           </nav>
           <div className="min-w-0 space-y-3">
             {lineTarget && <p className="text-[12px] text-zinc-500">Hover a line and press <span className="rounded bg-sky-500 px-1 text-white">+</span> to comment on it, or to suggest new text the author can apply in one click. Comments land on commit <code className="font-mono">{shortSha(pull.headSha)}</code>.{data.threads.length > 0 ? ` ${unresolved.length} of ${data.threads.length} conversation${data.threads.length === 1 ? "" : "s"} unresolved.` : ""}</p>}
@@ -128,7 +123,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
             )}
             {data.diffTooLarge && <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.06] px-4 py-3 text-[13px] text-amber-100">This diff is too large to show here in full. The file list and risk check still cover every file; open the pull request on the server for the full diff.</p>}
             {(data.diff?.files ?? []).map((file) => (
-              <DiffFileCard key={file.path} file={file} owners={ownersByFile.get(file.path) ?? []} flags={risk.fileFlags[file.path] ?? []} waitingForOwner={waiting.has(file.path)} viewHref={file.status === "deleted" ? undefined : codeBlobPath(owner, repo, pull.headRef, file.path)} threads={data.threads.filter((thread) => thread.path === file.path)} target={lineTarget} context={threadContext} botLogin={data.botLogin} />
+              <DiffFileCard key={file.path} viewed={{ storageKey: viewedKey, digest: digests.get(file.path) ?? "" }} file={file} owners={ownersByFile.get(file.path) ?? []} flags={risk.fileFlags[file.path] ?? []} waitingForOwner={waiting.has(file.path)} viewHref={file.status === "deleted" ? undefined : codeBlobPath(owner, repo, pull.headRef, file.path)} threads={data.threads.filter((thread) => thread.path === file.path)} target={lineTarget} context={threadContext} botLogin={data.botLogin} />
             ))}
             {data.diff?.truncated && <p className="text-xs text-zinc-500">More files changed than V19 shows inline.</p>}
           </div>

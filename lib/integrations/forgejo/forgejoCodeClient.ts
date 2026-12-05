@@ -54,6 +54,8 @@ const entrySchema = z.object({
   type: z.string().max(40),
   size: z.number().nullish(),
   sha: z.string().max(64).nullish(),
+  last_commit_sha: z.string().max(64).nullish(),
+  last_committer_date: z.string().max(40).nullish(),
 }).passthrough();
 
 const fileSchema = entrySchema.extend({
@@ -247,7 +249,15 @@ export interface CodeRepository {
 }
 
 export interface CodeBranch { name: string; protected: boolean; sha: string | null; message: string; updatedAt: string | null }
-export interface CodeTreeEntry { name: string; path: string; kind: "file" | "dir" | "symlink" | "submodule"; size: number | null }
+export interface CodeTreeEntry {
+  name: string;
+  path: string;
+  kind: "file" | "dir" | "symlink" | "submodule";
+  size: number | null;
+  /** The last commit that touched this path (servers that report it: Gitea 1.23+, Forgejo 10+). */
+  lastCommitSha?: string | null;
+  lastCommitAt?: string | null;
+}
 export type CodeFile =
   | { kind: "text"; path: string; size: number; text: string }
   | { kind: "binary"; path: string; size: number }
@@ -516,6 +526,22 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       }));
     },
 
+    /** First lines of up to 30 commits by SHA, for "last change" next to each file. Unknown SHAs are left out. */
+    async commitTitles(shas: string[]): Promise<Record<string, string>> {
+      const unique = [...new Set(shas.filter((sha) => COMMIT_SHA.test(sha)))].slice(0, 30);
+      const rows = await Promise.all(unique.map(async (sha) => {
+        const row = await api.getJson(`${repoPath}/git/commits/${sha}`, { stat: "false", verification: "false", files: "false" }, z.object({ commit: z.object({ message: z.string().max(100_000) }).passthrough() }).passthrough(), { allowMissing: true }).catch(() => null);
+        return [sha, row ? row.commit.message.split("\n")[0].slice(0, 200) : null] as const;
+      }));
+      return Object.fromEntries(rows.filter((row): row is readonly [string, string] => row[1] !== null));
+    },
+
+    /** Bytes of code per language, largest first ({} when the server can't say). */
+    async getLanguages(): Promise<Array<{ name: string; bytes: number }>> {
+      const row = await api.getJson(`${repoPath}/languages`, {}, z.record(z.string().max(100), z.number().nonnegative()), { allowMissing: true }).catch(() => null);
+      return Object.entries(row ?? {}).map(([name, bytes]) => ({ name, bytes })).sort((a, b) => b.bytes - a.bytes).slice(0, 30);
+    },
+
     /** A directory listing on `ref`, folders first; null when the path doesn't exist or is a file. */
     async listTree(ref: string, path: string): Promise<CodeTreeEntry[] | null> {
       const clean = cleanRepoPath(path);
@@ -526,7 +552,7 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       if (!rows || !Array.isArray(rows)) return null;
       const kinds = new Set(["file", "dir", "symlink", "submodule"]);
       return rows
-        .map((row) => ({ name: row.name, path: row.path, kind: (kinds.has(row.type) ? row.type : "file") as CodeTreeEntry["kind"], size: row.size ?? null }))
+        .map((row) => ({ name: row.name, path: row.path, kind: (kinds.has(row.type) ? row.type : "file") as CodeTreeEntry["kind"], size: row.size ?? null, lastCommitSha: row.last_commit_sha && COMMIT_SHA.test(row.last_commit_sha) ? row.last_commit_sha : null, lastCommitAt: row.last_committer_date ?? null }))
         .sort((a, b) => (a.kind === "dir" ? 0 : 1) - (b.kind === "dir" ? 0 : 1) || a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
     },
 
