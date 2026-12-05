@@ -41,6 +41,6 @@ it('shows the current destination and verified initials and routes help only on 
  expect(screen.getByLabelText('Workspace access: active').textContent).toBe('SA');
  expect(screen.queryByRole('button',{name:'Notifications unavailable'})).toBeNull();
  expect(help).not.toHaveBeenCalled();
- fireEvent.click(screen.getByRole('button',{name:'Documentation help'}));
+ fireEvent.click(screen.getByRole('button',{name:'Documentation'}));
  expect(help).toHaveBeenCalledOnce();
 });

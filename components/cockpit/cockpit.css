@@ -1,5 +1,5 @@
 /* Keep private surfaces legible while the application font is loading. */
-.cockpit-content, .cockpit-sidebar { font-family: var(--font-inter, Inter), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.cockpit-content, .cockpit-sidebar, .cockpit-topbar { font-family: var(--font-inter, Inter), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 /* Private product surfaces only; public marketing keeps its existing styles. */
 .cockpit-content { --cockpit-surface: #171717; font-size: 13px; line-height: 1.5; }
 .cockpit-content h1 { font-size: 24px; font-weight: 500; letter-spacing: -.035em; line-height: 32px; }
@@ -14,6 +14,22 @@
 .cockpit-content .rounded-3xl { border-radius: 16px; }
 .cockpit-content :is(.mt-10, .mt-12) { margin-top: 28px; }
 .cockpit-content .space-y-10 > :not([hidden]) ~ :not([hidden]) { margin-top: 28px; }
-@media (prefers-reduced-motion: reduce) { .cockpit-content *, .cockpit-sidebar * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+@media (prefers-reduced-motion: reduce) { .cockpit-content *, .cockpit-sidebar *, .cockpit-topbar * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 @media (max-width: 639px) { .cockpit-content :is(button, select) { min-height: 40px; } }
 .cockpit-content [role="tabpanel"] > .mt-10:first-child { margin-top: 0; }
+.cockpit-topbar nav::-webkit-scrollbar { display: none; }
+.cockpit-drawer[hidden] { display: none; }
+/* Motion: short and light, only where it explains a change. Reduced motion turns it off. */
+.cockpit-tab-indicator { position: absolute; left: 0; bottom: 0; height: 2px; border-radius: 2px; background: #fb923c; pointer-events: none; }
+.cockpit-tab-indicator[data-animate] { transition: transform .26s cubic-bezier(.2,.8,.2,1), width .26s cubic-bezier(.2,.8,.2,1); }
+.cockpit-pop-in { animation: cockpit-pop-in .14s ease-out; transform-origin: top right; }
+@keyframes cockpit-pop-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+.cockpit-fade-in, .cockpit-page-in { animation: cockpit-fade-in .18s ease-out; }
+@keyframes cockpit-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.cockpit-drawer-in { animation: cockpit-drawer-in .18s cubic-bezier(.2,.8,.2,1); }
+@keyframes cockpit-drawer-in { from { transform: translateX(-16px); opacity: .6; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cockpit-tab-indicator[data-animate] { transition: none; } .cockpit-pop-in, .cockpit-fade-in, .cockpit-page-in, .cockpit-drawer-in { animation: none; } }
+/* Compact page headings: the top bar names the page, so the heading is one slim line and its
+   description stays for screen readers. */
+.cockpit-content h1 { font-size: 18px; line-height: 26px; font-weight: 600; letter-spacing: -.02em; }
+.cockpit-content h1 + p:not(:has(a, button, input, select)) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
