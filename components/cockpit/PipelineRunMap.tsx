@@ -285,7 +285,7 @@ function RunView({ graph, repository, canDecide, selected, onSelect, onDecided, 
       )}
 
       {graph.insights.regressions.length > 0 && (
-        <p className="rounded-lg border border-amber-300/20 bg-amber-300/[0.03] px-4 py-2.5 text-[12px] leading-5 text-amber-100/90">
+        <p className="rounded-lg border border-white/10 px-4 py-2.5 text-[12px] leading-5 text-zinc-200">
           Slower than usual: {graph.insights.regressions.slice(0, 3).map((r, i) => <span key={r.nodeId}>{i ? "; " : ""}<button type="button" className="underline decoration-amber-200/30 hover:decoration-amber-100" onClick={() => selectNode(r.nodeId)}>{titleOf(r.nodeId)}</button> took {formatDuration(r.durationMs)}, usually {formatDuration(r.baselineMs)}</span>)}.
         </p>
       )}
@@ -349,7 +349,7 @@ function placeNodes(graph: RunGraph, expanded: Set<string>): { pos: Map<string, 
   return { pos, width: PAD * 2 + (cols - 1) * COL_W + NODE_W, height: Math.max(height - GAP_Y - TAB_H + PAD + 36, 140) };
 }
 
-const GATE_TAB: Record<RunGate["state"], string> = { pending: "border-amber-300/50 bg-amber-300/10 text-amber-100", approved: "border-emerald-400/40 bg-emerald-400/10 text-emerald-100", rejected: "border-rose-400/45 bg-rose-400/10 text-rose-100", expired: "border-white/15 bg-white/5 text-zinc-300", other: "border-white/15 bg-white/5 text-zinc-300" };
+const GATE_TAB: Record<RunGate["state"], string> = { pending: "border-amber-300/50 text-amber-100", approved: "border-emerald-400/40 text-emerald-100", rejected: "border-rose-400/45 text-rose-100", expired: "border-white/15 text-zinc-300", other: "border-white/15 text-zinc-300" };
 const GATE_WORD: Record<RunGate["state"], string> = { pending: "waiting", approved: "approved", rejected: "rejected", expired: "expired", other: "" };
 
 const MIN_ZOOM = 0.3;
@@ -579,7 +579,7 @@ function GateCard({ gate, stage, runId, repository, canDecide, onDecided }: { ga
     finally { setBusy(null); }
   };
   return (
-    <div role="region" aria-label={`Approval for ${gate.environment}`} className="rounded-xl border border-amber-300/30 bg-amber-300/[0.04] p-4">
+    <div role="region" aria-label={`Approval for ${gate.environment}`} className="rounded-xl border border-white/12 p-4">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-amber-100">{stage ? `${stage} is waiting` : "This run is waiting"} for approval to {gate.environment}</p>
@@ -635,7 +635,7 @@ function JobPanel({ node, job, open, onToggle, runId, repository, canRerun, onRu
       {open && (
         <div className="border-t border-white/5 px-3 pb-3 pt-2">
           {job.waitReason && (job.status === "queued" || job.status === "waiting" || job.status === "pending") && (
-            <p role="status" className="mb-2 rounded-md border border-amber-300/20 bg-amber-300/[0.04] px-3 py-2 text-[12px] text-amber-100/90">{job.waitReason}{job.queuedMs ? ` · ${formatDuration(job.queuedMs)} so far` : ""}</p>
+            <p role="status" className="mb-2 rounded-md border border-white/10 px-3 py-2 text-[12px] text-zinc-200">{job.waitReason}{job.queuedMs ? ` · ${formatDuration(job.queuedMs)} so far` : ""}</p>
           )}
           {meta && <p className="text-[11px] text-zinc-500">{meta}</p>}
           {job.annotations.length > 0 && (
@@ -736,7 +736,7 @@ function LogView({ log, live = false, jobUrl = null }: { log: JobLog; live?: boo
         </ul>
       )}
       {log.warnings.length > 0 && (
-        <ul aria-label="Warnings" className="space-y-1 rounded-md border border-amber-300/20 bg-amber-300/[0.03] px-3 py-2">
+        <ul aria-label="Warnings" className="space-y-1 rounded-md border border-white/10 px-3 py-2">
           {log.warnings.map((e, i) => <li key={i} className="font-mono text-[11px] leading-5 text-amber-100/90">{e}</li>)}
         </ul>
       )}
