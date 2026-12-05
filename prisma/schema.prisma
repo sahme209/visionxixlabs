@@ -2694,6 +2694,10 @@ model WorkspaceAgentIdentity {
   /// own v19/* working branches without a per-action approval. Deployments,
   /// environments, workflow files and production remain approval-gated.
   devBranchWrites Boolean @default(true)
+  /// App control: off | ask | auto. The Agent may operate the V19 desktop app's
+  /// screens for the person (never approvals, sign-in, people, keys or billing).
+  /// Off by default; staging and production actions keep their approval gates.
+  appControl     String   @default("off")
   updatedBy      String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
