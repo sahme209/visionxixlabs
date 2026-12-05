@@ -573,7 +573,7 @@
     {
       "href": "/docs/usage-billing",
       "source": "app/docs/usage-billing/page.tsx",
-      "sourceSha256": "f3c177a62b6f6cb4e0d08f1a97910367a82c492f7467abd22020a12967ea9361",
+      "sourceSha256": "afd474c29ca973c5c477a124582f7d153a1bec89511c03e241e175e0e872f679",
       "fields": [
         "See what you used and what it cost.",
         "Control → Usage & billing has three tabs: Overview, Usage and Invoices. Missing records are shown as unavailable, never estimated.",
@@ -586,7 +586,7 @@
     {
       "href": "/docs/settings",
       "source": "app/docs/settings/page.tsx",
-      "sourceSha256": "14496bc6e4de4e06877e1c90c46c0e409cfc56dc18f02fc20bee4cef98654657",
+      "sourceSha256": "980ebd935fa8e2961b4e6e86c6f4088990385bb6fc1f9f22f5828d3a609e8d72",
       "fields": [
         "Keep your profile and devices under control.",
         "Control → Settings & sessions contains Profile, Security and Sessions. Browser sign-in, workspace membership and paired desktop access are distinct.",
