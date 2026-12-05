@@ -16,7 +16,6 @@ const ROUTES = [
   "/cloud-studio",
   "/cloud-studio/result",
   "/contact",
-  "/insights",
   "/ai-solutions",
   "/cloud-solutions",
   "/free-review",

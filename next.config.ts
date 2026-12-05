@@ -70,6 +70,9 @@ const nextConfig: NextConfig = {
       { source: "/pricing", destination: "/plans", permanent: false },
       { source: "/axiom/pricing", destination: "/plans", permanent: true },
       { source: "/request", destination: "/contact", permanent: true },
+      // Consultancy-era cloud and AI articles retired: they were not about change safety.
+      { source: "/insights", destination: "/why", permanent: true },
+      { source: "/insights/:slug*", destination: "/why", permanent: true },
       // VisionXIXLabs internal marketing cockpit moved out of /dashboard
       // (client layer) and into /admin (internal layer).
       { source: "/dashboard/marketing", destination: "/admin/marketing", permanent: true },

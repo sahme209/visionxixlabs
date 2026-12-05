@@ -28,7 +28,7 @@ const CREDS = process.env.AWS_TEST_ACCESS_KEY_ID
   : null;
 
 const PUBLIC_PAGES = [
-  "/", "/axiom", "/cloud-solutions", "/services", "/insights",
+  "/", "/axiom", "/cloud-solutions", "/services",
   "/auth/signin", "/contact", "/pricing",
 ];
 

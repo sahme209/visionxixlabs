@@ -3113,7 +3113,7 @@ h1, h2, h3, h4, h5, h6 {
     transparent 100%);
 }
 
-/* Article body — Apple-grade prose for /blog/[slug] + /insights/[slug].
+/* Article body — Apple-grade prose for /blog/[slug].
    Don't ship @tailwindcss/typography for one feature; write precise
    selectors instead. Uses brand-coral for inline code + links,
    .font-display for headings, generous line-height for body. */
