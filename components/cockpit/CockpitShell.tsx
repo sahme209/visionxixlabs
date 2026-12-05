@@ -8,6 +8,7 @@ import { signOut } from "next-auth/react";
 import { Bell, ChevronDown, CircleHelp, LogOut, Menu, Search, X } from "lucide-react";
 import { COCKPIT_NAV_GROUPS as groups, COCKPIT_NAV_ITEMS, COCKPIT_TABS, cockpitPathActive } from "./cockpitNavigation";
 import { CockpitCommandMenu } from "./CockpitCommandMenu";
+import { useTabIndicator } from "./useTabIndicator";
 import { reviewQueueItems, type CockpitReviewQueue } from "@/lib/cockpit/reviewQueueItems";
 
 /** Closes an open <details> menu on outside click or Escape, returning focus to its summary. */
@@ -24,7 +25,7 @@ function useMenu() {
   return { ref, onKeyDown };
 }
 
-const menuPanel = "absolute right-0 top-[calc(100%+8px)] z-40 w-[300px] max-w-[calc(100vw-24px)] rounded-xl border border-white/10 bg-[#171717] p-3 text-left shadow-2xl shadow-black/40";
+const menuPanel = "cockpit-pop-in absolute right-0 top-[calc(100%+8px)] z-40 w-[300px] max-w-[calc(100vw-24px)] rounded-xl border border-white/10 bg-[#171717] p-3 text-left shadow-2xl shadow-black/40";
 const iconButton = "relative grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-md border border-white/10 text-zinc-300 hover:bg-white/5 hover:text-white [&::-webkit-details-marker]:hidden list-none";
 
 /**
@@ -38,6 +39,8 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const drawer = useRef<HTMLDivElement>(null);
+  const tabRow = useRef<HTMLElement>(null);
+  const indicator = useTabIndicator(tabRow, pathname);
   const workspaceMenu = useMenu(), reviewMenu = useMenu(), accountMenu = useMenu();
   const openCommands = () => setCommandRequest(value => value + 1);
   const endSession = () => void signOut({callbackUrl:"/"});
@@ -72,8 +75,8 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
 
   const tab = (href: string, label: string, Icon: (typeof COCKPIT_TABS)[number]["icon"]) => (
     <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
-      className={`relative my-1 flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2.5 text-[13px] transition hover:bg-white/5 hover:text-white ${active(href) ? "font-medium text-white after:absolute after:inset-x-1.5 after:-bottom-[5px] after:h-0.5 after:rounded-full after:bg-orange-400" : "text-zinc-400"}`}>
-      <Icon aria-hidden size={15} strokeWidth={1.6} />{label}
+      className={`relative my-1 flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2.5 text-[13px] transition hover:bg-white/5 hover:text-white ${active(href) ? "font-medium text-white" : "text-zinc-400"}`}>
+      <Icon aria-hidden size={15} strokeWidth={1.6} className={active(href) ? undefined : "opacity-70"} />{label}
     </Link>
   );
 
@@ -131,14 +134,15 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
           </details>
         </div>
       </div>
-      <nav aria-label="Cockpit sections" className="flex h-10 items-stretch gap-0.5 overflow-x-auto px-3 [scrollbar-width:none] sm:px-5">
+      <nav ref={tabRow} aria-label="Cockpit sections" className="relative flex h-10 items-stretch gap-0.5 overflow-x-auto px-3 [scrollbar-width:none] sm:px-5">
         {COCKPIT_TABS.map(item => tab(item.href, item.label, item.icon))}
         {extraTab && <><span aria-hidden="true" className="mx-1 my-3 w-px shrink-0 bg-white/10" />{tab(extraTab.href, extraTab.label, extraTab.icon)}</>}
+        {indicator && <span aria-hidden="true" className="cockpit-tab-indicator" data-animate={indicator.animate || undefined} style={{ width: indicator.width, transform: `translateX(${indicator.left}px)` }} />}
       </nav>
     </header>
     <div className="cockpit-drawer fixed inset-0 z-50" hidden={!menuOpen} onKeyDown={onDrawerKeyDown}>
-      <div aria-hidden="true" className="absolute inset-0 bg-black/50" onClick={() => setMenuOpen(false)} />
-      <div ref={drawer} role="dialog" aria-modal="true" aria-label="Navigation menu" className="cockpit-sidebar absolute inset-y-0 left-0 flex w-[280px] max-w-[calc(100vw-48px)] flex-col border-r border-white/8 bg-[#111111] shadow-2xl shadow-black/50">
+      <div aria-hidden="true" className="cockpit-fade-in absolute inset-0 bg-black/50" onClick={() => setMenuOpen(false)} />
+      <div ref={drawer} role="dialog" aria-modal="true" aria-label="Navigation menu" className="cockpit-sidebar cockpit-drawer-in absolute inset-y-0 left-0 flex w-[280px] max-w-[calc(100vw-48px)] flex-col border-r border-white/8 bg-[#111111] shadow-2xl shadow-black/50">
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/8 px-4">
           <Link href="/control" onClick={() => setMenuOpen(false)} className="flex items-center gap-2.5 text-sm font-semibold tracking-tight"><Image src="/brand/v19-mark.svg" width={30} height={28} alt="" className="h-7 w-[30px]" /><span>V19 <span className="ml-1 font-normal text-zinc-400">Control</span></span></Link>
           <button type="button" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)} className="grid h-8 w-8 place-items-center rounded-md text-zinc-400 hover:bg-white/5 hover:text-white"><X aria-hidden size={16} /></button>
@@ -148,7 +152,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
         </nav>
       </div>
     </div>
-    <main id="cockpit-content" className="cockpit-content w-full min-w-0 px-5 py-8 sm:px-8 lg:py-8 [&_h1]:text-2xl [&_h1]:font-medium [&_h1]:tracking-[-0.035em] [&_h1]:leading-tight [&_h2]:tracking-tight">{children}</main>
+    <main id="cockpit-content" className="cockpit-content w-full min-w-0 px-5 py-8 sm:px-8 lg:py-8 [&_h1]:text-2xl [&_h1]:font-medium [&_h1]:tracking-[-0.035em] [&_h1]:leading-tight [&_h2]:tracking-tight"><div key={pathname} className="cockpit-page-in">{children}</div></main>
     <CockpitCommandMenu onSignOut={endSession} openRequest={commandRequest} />
   </div>;
 }

@@ -1,4 +1,5 @@
-import {useEffect} from "react";
+import {useEffect, useRef} from "react";
+import { useTabIndicator } from "../lib/useTabIndicator";
 import { workspaceLabel } from "../lib/workspaceLabel";
 import {Bell, BookOpen, Bookmark, CircleHelp, Command, GitBranch, House, Layers, LayoutGrid, LifeBuoy, LogOut, Menu, Search, Settings, Sparkles, Ticket, UserRound, Zap} from "lucide-react";
 import {useDismissibleDetails} from "../lib/useDismissibleDetails";
@@ -50,6 +51,8 @@ export function TopBar({ activeView, identity, onOpenCommands, onToggleSplit, sp
 }) {
   const meta = welcome ? {title: "Home", subtitle: "Build, operate and deliver"} : splitActive ? {title: "Engineering workspace", subtitle: "Code, research and plan with your Agent"} : VIEW_TITLES[activeView] ?? { title: "Deployment workspace", subtitle: "Unavailable surfaces are not part of customer navigation" };
   const workspace = identity.organizationId;
+  const tabRow = useRef<HTMLElement>(null);
+  const indicator = useTabIndicator(tabRow, JSON.stringify([welcome, splitActive, activeView, !!onNavigate, needsYou]));
   const accessActive = identity.access.allowed;
   const accessLabel = accessActive ? "Access active" : "Access needs attention";
   const initials = identity.displayName?.trim().split(/\s+/u).slice(0, 2)
@@ -187,7 +190,7 @@ export function TopBar({ activeView, identity, onOpenCommands, onToggleSplit, sp
         </div>
       </div>
       {onNavigate && (
-        <nav aria-label="Workspace sections" className="studio-tabnav no-drag">
+        <nav ref={tabRow} aria-label="Workspace sections" className="studio-tabnav no-drag">
           {onOpenWelcome && (
             <button type="button" aria-current={welcome ? "page" : undefined} onClick={() => { closeMenus(); onOpenWelcome(); }}>
               <House aria-hidden="true" size={15} /><span>Home</span>
@@ -207,6 +210,8 @@ export function TopBar({ activeView, identity, onOpenCommands, onToggleSplit, sp
               </button>
             );
           })}
+          {indicator && <span aria-hidden="true" className="studio-tab-indicator" data-animate={indicator.animate || undefined}
+            style={{ width: indicator.width, transform: `translateX(${indicator.left}px)` }} />}
         </nav>
       )}
     </header>

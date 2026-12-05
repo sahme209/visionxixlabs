@@ -33,7 +33,6 @@ export function NeedsYouPanel({ executions, approvals, approvalTitles = [], onOp
     <section className="studio-needs-you" aria-labelledby="needs-you-heading">
       <header>
         <h2 id="needs-you-heading">Needs you <span className="studio-needs-you-count">{total}</span></h2>
-        <p>These are what the count on the Deployments tab and the bell in the top bar are for. Each clears once it is dealt with.</p>
       </header>
       <ul>
         {failed.slice(0, 3).map(run => (

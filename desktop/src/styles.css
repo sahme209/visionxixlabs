@@ -2094,7 +2094,6 @@ button.environment-board-cell:focus-visible { outline: 2px solid var(--app-focus
 .studio-needs-you { margin-top: 20px; border: 1px solid rgb(var(--neutral-white) / .1); border-radius: 12px; background: rgb(var(--neutral-white) / .02); overflow: hidden; }
 .studio-needs-you > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 14px 18px 12px; border-bottom: 1px solid rgb(var(--neutral-white) / .08); }
 .studio-needs-you h2 { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: rgb(var(--neutral-white)); }
-.studio-needs-you > header p { font-size: 12px; color: rgb(var(--neutral-zinc-400)); }
 .studio-needs-you-count { min-width: 20px; height: 18px; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 18px; text-align: center; color: rgb(var(--neutral-white)); background: rgb(var(--neutral-white) / .12); }
 .studio-needs-you ul { display: flex; flex-direction: column; }
 .studio-needs-you li { display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-inline-start: 3px solid transparent; }
@@ -2169,7 +2168,7 @@ button.environment-board-cell:focus-visible { outline: 2px solid var(--app-focus
 .studio-topbar-stack .studio-breadcrumb h2 { font-size: 13px; font-weight: 600; }
 
 .studio-tabnav {
-  display: flex; align-items: stretch; gap: 2px; height: 40px; padding-inline: 12px;
+  position: relative; display: flex; align-items: stretch; gap: 2px; height: 40px; padding-inline: 12px;
   overflow-x: auto; scrollbar-width: none;
 }
 .studio-tabnav::-webkit-scrollbar { display: none; }
@@ -2177,13 +2176,13 @@ button.environment-board-cell:focus-visible { outline: 2px solid var(--app-focus
   position: relative; display: inline-flex; align-items: center; gap: 7px; flex: none;
   padding: 0 10px; border-radius: 6px; margin-block: 4px 6px;
   font-size: 13px; color: rgb(var(--neutral-zinc-400)); background: transparent; cursor: pointer; white-space: nowrap;
+  transition: color .16s ease, background-color .16s ease;
 }
-.studio-tabnav > button svg { stroke-width: 1.7; }
+.studio-tabnav > button svg { stroke-width: 1.7; opacity: .7; transition: opacity .16s ease; }
+.studio-tabnav > button:is(:hover, [aria-current="page"]) svg { opacity: 1; }
 .studio-tabnav > button:hover { color: rgb(var(--neutral-zinc-100)); background: rgb(var(--neutral-white) / .06); }
 .studio-tabnav > button[aria-current="page"] { color: rgb(var(--neutral-zinc-100)); font-weight: 500; }
-.studio-tabnav > button[aria-current="page"]::after {
-  content: ""; position: absolute; inset-inline: 6px; bottom: -6px; height: 2px; border-radius: 2px; background: rgb(var(--neutral-zinc-100));
-}
+
 .studio-tabnav > button:focus-visible { outline: 2px solid var(--app-focus); outline-offset: -2px; }
 .studio-tab-count {
   min-width: 18px; height: 18px; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 18px; font-weight: 600;
@@ -2239,3 +2238,27 @@ button.environment-board-cell:focus-visible { outline: 2px solid var(--app-focus
 html[data-theme="light"] :is(.studio-tab-count, .studio-needs-count) { color: #fff; }
 html[data-theme="light"] .studio-needs-count { box-shadow: 0 0 0 2px rgb(var(--axiom-bg-elev)); }
 .studio-topbar .studio-topbar-icon[aria-current="page"] { color: rgb(var(--neutral-zinc-100)); background: rgb(var(--neutral-white) / .1); }
+
+/* Motion: short, light and only where it explains a change. Everything stops with reduced motion. */
+.studio-tab-indicator {
+  position: absolute; left: 0; bottom: 0; height: 2px; border-radius: 2px; pointer-events: none;
+  background: rgb(var(--neutral-zinc-100));
+}
+.studio-tab-indicator[data-animate] { transition: transform .26s cubic-bezier(.2, .8, .2, 1), width .26s cubic-bezier(.2, .8, .2, 1); }
+.studio-tab-count, .studio-needs-count { animation: studio-count-in .22s cubic-bezier(.2, .8, .2, 1); }
+@keyframes studio-count-in { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+.studio-topbar .workspace-access[open] > .workspace-access-panel { animation: studio-pop-in .14s ease-out; transform-origin: top right; }
+@keyframes studio-pop-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+.studio-drawer-backdrop { animation: studio-fade-in .16s ease-out; }
+@keyframes studio-fade-in { from { opacity: 0; } to { opacity: 1; } }
+/* A page fades in as it is shown (opacity only, so dialogs inside never shift). */
+#studio-workspace-content > div, #studio-workspace-content .engineering-panes > div { animation: studio-fade-in .18s ease-out; }
+.studio-topbar :is(.studio-topbar-icon, .studio-topbar-menu, .studio-topbar-brand) { transition: background-color .16s ease, color .16s ease; }
+.studio-sub-tabs > button { transition: background-color .16s ease, color .16s ease; }
+/* Quieter chrome: the workspace name steps back on narrow windows; the page name stays. */
+@media (max-width: 1100px) { .studio-topbar-stack .studio-breadcrumb-root { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .studio-tab-indicator[data-animate], .studio-tabnav > button, .studio-tabnav > button svg, .studio-sub-tabs > button { transition: none; }
+  .studio-tab-count, .studio-needs-count, .studio-topbar .workspace-access[open] > .workspace-access-panel, .studio-drawer-backdrop,
+  #studio-workspace-content > div, #studio-workspace-content .engineering-panes > div { animation: none; }
+}
