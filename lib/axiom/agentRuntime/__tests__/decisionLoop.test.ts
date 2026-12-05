@@ -890,6 +890,23 @@ describe("runDecisionLoop Build mode", () => {
     expect(executeDevWrite.mock.calls.map(call => (call as unknown[])[0])).toEqual(["create_github_branch", "commit_github_file", "open_github_pull_request"]);
   });
 
+  it("streams only progress events that shipped desktop clients accept while writes still run", async () => {
+    const { isAgentToolActivity } = await import("@/lib/desktop/agentMessageStreamProtocol");
+    const steps = [
+      ...Array.from({ length: 9 }, (_, index) => ({ action: "call_tool", toolName: "read_github_file", args: { repositoryFullName: "o/r", path: `f${index}.ts` }, message: "Read" })),
+      { action: "call_tool", toolName: "create_github_branch", args: { repositoryFullName: "o/r", baseBranch: "main", newBranchName: "v19/fix" }, message: "Create branch" },
+      { action: "respond", message: "Branch ready." },
+    ];
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async () => steps.shift()));
+    const onActivity = vi.fn((activity: unknown) => { if (!isAgentToolActivity(activity)) throw new Error("agent_stream_invalid_activity"); });
+    const executeDevWrite = vi.fn(async () => ({ ok: true as const, result: { ok: true } }));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "Fix it" }], operationMode: "build", maxDecisionSteps: 12, executeReadOnlyTool: async () => ({ ok: true, result: {} }), isProdEnvironmentTarget: noopProdCheck, executeDevWrite, streaming: { abortSignal: new AbortController().signal, onDraft: vi.fn(), onActivity } });
+    expect(result).toMatchObject({ kind: "final", message: "Branch ready." });
+    expect(executeDevWrite).toHaveBeenCalledOnce();
+    expect(onActivity.mock.calls.every(([activity]) => (activity as { toolName: string }).toolName === "read_github_file")).toBe(true);
+    expect(Math.max(...onActivity.mock.calls.map(([activity]) => (activity as { step: number }).step))).toBe(8);
+  });
+
   it("turns a workflow-file change into a proposal even on a v19/ branch", async () => {
     mocks.resolveGovernedAiCall.mockResolvedValue(governed(async () => ({ action: "call_tool", toolName: "commit_github_file", args: { repositoryFullName: "o/r", branch: "v19/ci", path: ".github/workflows/deploy.yml", content: "x", message: "CI" }, message: "Change CI" })));
     const executeDevWrite = vi.fn();
@@ -932,6 +949,13 @@ describe("runDecisionLoop Build mode", () => {
     const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "Start" }], operationMode: "build", maxDecisionSteps: 2, executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck, executeDevWrite });
     expect(result.kind).toBe("final");
     expect(result.kind === "final" && result.message).toContain("Done: Create v19/x");
+    expect(result).toMatchObject({ continuable: true });
+  });
+
+  it("does not mark an ordinary answer as continuable", async () => {
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async () => ({ action: "respond", message: "Done." })));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "Hi" }], operationMode: "build", executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck, executeDevWrite: vi.fn() });
+    expect(result).not.toHaveProperty("continuable");
   });
 
   it("gives Build mode the largest step budget", () => {
