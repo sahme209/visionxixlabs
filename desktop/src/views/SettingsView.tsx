@@ -929,18 +929,18 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
     <div className="grid gap-4 sm:grid-cols-2">
       {snapshot ? <>
         <SummaryCard label="Workspace plan" value={snapshot.plan.available?planSummary(snapshot.plan).value:"Unavailable"} detail={snapshot.plan.available?planSummary(snapshot.plan).detail:"Current subscription state could not be verified"}/>
-        <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message}/>
+        <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message||(access.allowed?"Confirmed when this computer signed in":"")}/>
       </> : legacy ? <>
         <SummaryCard label="Access model" value={accessModel} detail={access.title} />
         <SummaryCard label="Access state" value={isNoPlan ? "No plan" : isNoChargeAccess ? "Active" : access.billingStatus.replaceAll("_", " ")} detail={isNoPlan ? "Being signed in doesn't mean you have a trial or paid plan" : isNoChargeAccess ? "Provisioned for this workspace; no billing setup is required" : access.currentPeriodEndsAt ? `Period ends ${new Date(access.currentPeriodEndsAt).toLocaleDateString()}` : "Managed by your workspace agreement"} />
       </> : <>
-        <SummaryCard label="Workspace plan" value={usageError?"Unavailable":"Verifying…"} detail="A current subscription is shown only after the billing service responds"/>
-        <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message}/>
+        <SummaryCard label="Workspace plan" value={usageError?"Couldn't check":"Checking…"} detail={usageError?"The billing service didn't answer, so no plan is assumed":"Shown once the billing service answers"}/>
+        <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message||(access.allowed?"Confirmed when this computer signed in":"")}/>
       </>}
     </div>
     <div className="mt-5 rounded-xl border border-white/[0.07] bg-white/2.5 p-5">
       {snapshot ? <>
-        <p className="text-sm text-zinc-200">{snapshot.plan.available?`${snapshot.plan.label} workspace plan`:"Billing verification unavailable"}</p>
+        <p className="text-sm text-zinc-200">{snapshot.plan.available?`${snapshot.plan.label} workspace plan`:"Couldn't check plan and usage"}</p>
         <p className="mt-1 text-xs leading-5 text-zinc-500">Billing records and verified credits are shared with the cockpit. A balance is not permission to run an Agent or bypass approvals.</p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <button data-help-id="settings.workspace.billing-cockpit-current" type="button" onClick={()=>void open(`${cockpitOrigin()}/control/usage-billing`).catch(()=>setError("The billing cockpit could not be opened."))} className="text-xs text-zinc-200 underline">View billing in cockpit</button>
@@ -948,8 +948,11 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
         </div>
         {error&&<p role="alert" className="mt-3 text-xs text-red-300">{error}</p>}
       </> : !legacy ? <div>
-        <p className="text-sm text-zinc-200">{usageError?"Billing verification unavailable":"Verifying current plan and usage…"}</p>
-        <button data-help-id="settings.workspace.billing-cockpit-legacy" type="button" onClick={()=>void open(`${cockpitOrigin()}/control/usage-billing`).catch(()=>setError("The billing cockpit could not be opened."))} className="mt-3 text-xs text-zinc-200 underline">View billing in cockpit</button>
+        <p className="text-sm text-zinc-200">{usageError?"Couldn't check plan and usage":"Checking current plan and usage…"}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          {usageError&&<button data-help-id="settings.workspace.usage-retry" type="button" disabled={refreshing ?? loading} onClick={refresh} className="btn-secondary">{(refreshing ?? loading)?"Checking…":"Try again"}</button>}
+          <button data-help-id="settings.workspace.billing-cockpit-legacy" type="button" onClick={()=>void open(`${cockpitOrigin()}/control/usage-billing`).catch(()=>setError("The billing cockpit could not be opened."))} className="text-xs text-zinc-200 underline">View billing in cockpit</button>
+        </div>
         {error&&<p role="alert" className="mt-3 text-xs text-red-300">{error}</p>}
       </div> : isNoPlan ? (
         <div>
@@ -1558,11 +1561,15 @@ function EnvironmentsSection({ identity, onOpenDeployments }: { identity: Verifi
       <RoleLimitsNotice identity={identity} />
       <SectionHeading title="Environments" detail="Choose where a verified commit runs. Development, testing, and production each map to their own cloud target; production additionally requires PR evidence, passing tests, and promotion of the exact commit." />
       <Notice title="A safe path by default" detail="Code moves through branch → pull request → verified development deploy → test → production. Selecting an environment never changes another environment's target." />
-      {loadError && <p role="alert" className="mb-4 text-[12px] text-rose-300">{loadError}</p>}
       <StartDeploymentsHint onOpenDeployments={onOpenDeployments} />
       <div className="mb-4" />
       <Group label="Workspace environments">
         {environments === null && loadError === null && <ActionRow title="Loading…" detail="Checking your workspace's configured environments." action={null} />}
+        {loadError !== null && <div role="alert"><ActionRow
+          title={environments === null ? "Couldn't load environments" : "Couldn't refresh environments"}
+          detail={environments === null ? `${loadError} Nothing is assumed about them.` : `${loadError} Showing the list as last loaded.`}
+          action={<button data-help-id="settings.workspace.environments-retry" type="button" onClick={load} className="btn-secondary">Try again</button>}
+        /></div>}
         {environments !== null && environments.length === 0 && (
           <ActionRow
             title="No environments yet"
