@@ -2,11 +2,11 @@
 import { createElement } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-const f = vi.hoisted(() => ({ list: vi.fn(), register: vi.fn() }));
+const f = vi.hoisted(() => ({ list: vi.fn(), register: vi.fn(), envs: vi.fn(), target: vi.fn() }));
 vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("../../../desktop/src/lib/preferences", () => ({ readDesktopPreferences: async () => ({ theme: "dark" }), writeDesktopPreferences: vi.fn() }));
-vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: new Proxy({ config: {}, getContextRevision: () => 0, subscribeContext: () => () => {}, listRepositories: f.list, registerRepository: f.register }, {
+vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: new Proxy({ config: {}, getContextRevision: () => 0, subscribeContext: () => () => {}, listRepositories: f.list, registerRepository: f.register, listEnvironments: f.envs, getDeploymentTarget: f.target }, {
   get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({ ok: false, error: "unavailable" }),
 }) }));
 import { SettingsView } from "../../../desktop/src/views/SettingsView";
@@ -53,4 +53,16 @@ it("Agents opens on how the Agent works; connecting a coding agent is its own pa
   fireEvent.click(within(pages).getByRole("tab", { name: /Connect a coding agent/ }));
   expect(await screen.findByRole("heading", { name: "Connect your coding agent" })).toBeTruthy();
   expect(screen.getByText("Code Review Agent").closest("[hidden]")).not.toBeNull();
+});
+
+it("a deploy target read that throws shows Couldn't check with Try again instead of loading forever", async () => {
+  f.list.mockResolvedValue({ ok: true, data: { repositories: [] } });
+  f.envs.mockResolvedValue({ ok: true, data: { environments: [{ id: "e1", slug: "production", name: "Production", tier: "prod", displayOrder: 1, hasApprovalPolicy: false }] } });
+  f.target.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ ok: true, data: { target: null } });
+  render(createElement(SettingsView, { identity, initialSection: "environments" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Configure" }));
+  const row = (await screen.findByText("Couldn't check the deploy target")).closest("[role=alert]") as HTMLElement;
+  fireEvent.click(within(row).getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(screen.queryByText("Couldn't check the deploy target")).toBeNull());
+  expect(f.target).toHaveBeenCalledTimes(2);
 });
