@@ -1394,11 +1394,11 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         {nextHistoryCursor && <button data-help-id="agent.workspace.history-older" type="button" disabled={historyBusy || (searchResults ?? conversations).length >= 1000} onClick={() => void loadHistory(false)} className="mt-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6 disabled:opacity-40">{historyBusy ? "Loading chats…" : "Load older chats"}</button>}
         {(searchResults ?? conversations).length >= 1000 && <p className="mt-2 text-[10px] text-zinc-500">Narrow the title search to find more chats.</p>}
       </section>}
-      <Disclosure className="max-h-[30vh] shrink-0 overflow-y-auto border-b border-white/6 bg-white/1.5 px-5 py-3" buttonClassName="mx-auto max-w-5xl text-xs text-zinc-300" label={<>
+      <Disclosure className="max-h-[30vh] shrink-0 overflow-y-auto border-b border-white/6 bg-white/1.5 px-5 py-3" buttonClassName="max-w-5xl text-xs text-zinc-300" label={<>
           Workspace context <span className="ml-2 text-zinc-400">{repositoryFullName ? `${repositoryFullName} · ${branch || "No branch"}` : "Remote repository optional"}{environmentId ? ` · ${environmentOptions.find(environment => environment.id === environmentId)?.name ?? "Environment unavailable"}` : ""}</span>
           {(repositoryError || environmentError || contextError) && <span className="ml-2 text-amber-300">Review scope</span>}
         </>}>
-        <div className="mx-auto mt-3 max-w-5xl">
+        <div className="mt-3 max-w-5xl">
         <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
           <div className="min-w-0 text-[10px] uppercase tracking-[0.12em] text-zinc-400">
             Repository
@@ -1480,16 +1480,16 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             {environmentSearch && !environmentsLoading && !environmentOptions.some(environment => `${environment.name} ${environment.tier}`.toLowerCase().includes(environmentSearch.trim().toLowerCase())) && <span className="mt-1 block normal-case tracking-normal">No matching environments. Your selection is retained.</span>}
           </div>
         </div>
-        <div role="group" aria-label="Selected Agent context" className="mx-auto mt-2 max-w-5xl text-[11px] text-zinc-400">Repository: {repositoryFullName || "None selected"}{manualRepository ? " (manual, catalog unverified)" : ""} · Branch: {repositoryFullName ? branch || "None selected" : "None selected"} · Environment: {environmentOptions.find(environment => environment.id === environmentId)?.name ?? "None selected"}</div>
+        <div role="group" aria-label="Selected Agent context" className="mt-2 max-w-5xl text-[11px] text-zinc-400">Repository: {repositoryFullName || "None selected"}{manualRepository ? " (manual, catalog unverified)" : ""} · Branch: {repositoryFullName ? branch || "None selected" : "None selected"} · Environment: {environmentOptions.find(environment => environment.id === environmentId)?.name ?? "None selected"}</div>
         {(repositoryError || environmentError) && <button data-help-id="agent.workspace.catalog-retry" type="button" disabled={repositoriesLoading || environmentsLoading} onClick={retryContextCatalogs} className="mt-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-200 disabled:opacity-50">Retry repository and environment catalogs</button>}
         {environmentId && (() => {
           const selected = environmentOptions.find((environment) => environment.id === environmentId);
           if (!selected) return null;
-          return <p className="mx-auto mt-2 max-w-5xl text-[11px] text-zinc-500">
+          return <p className="mt-2 max-w-5xl text-[11px] text-zinc-500">
             <span className="text-zinc-300">{selected.name}</span> is the active deployment destination. The Agent will use only that environment&apos;s configured cloud target; GitHub writes still require approval and production still requires verified promotion evidence.
           </p>;
         })()}
-        {contextError && <p role="status" className="mx-auto mt-2 max-w-5xl text-[11px] text-amber-300">{contextError}. Repository and branch can be entered manually.</p>}
+        {contextError && <p role="status" className="mt-2 max-w-5xl text-[11px] text-amber-300">{contextError}. Repository and branch can be entered manually.</p>}
         </div>
       </Disclosure>
       {repositoryError && <section role="region" aria-label="GitHub connection recovery" className="connection-recovery">
@@ -1501,6 +1501,11 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         </div>
       </section>}
       <div className="agent-transcript-frame relative flex min-h-0 flex-1">
+      {/* One chat column: the transcript and the composer share the same lane, so the
+          composer always sits directly under the conversation. Details is its own
+          full-height column on the right. */}
+      <div className="agent-chat-column flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="relative min-h-0 flex-1">
       <div ref={scrollRef} role="region" aria-label="Agent conversation messages" tabIndex={0} onScroll={event => {const pane = event.currentTarget; followsLatest.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 96; if (followsLatest.current) setNewActivity(false);}} className="h-full min-w-0 flex-1 overflow-y-auto px-5 py-5">
         <div className="max-w-3xl mx-auto space-y-5">
           {turns.length === 0 && (
@@ -1556,7 +1561,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           />
           <AgentGithubReceipts key={`github-${conversationId}`} actions={githubActions} />
           <AgentRestartReceipts key={conversationId} conversationId={conversationId} actions={restartActions} />
-          {latestIssue && latestIssue.conversationId === conversationId && <section aria-label="Agent request needs attention" className="rounded-xl border border-amber-300/20 bg-amber-300/3 p-4">
+          {latestIssue && latestIssue.conversationId === conversationId && <section aria-label="Agent request needs attention" className="rounded-xl border border-white/10 bg-white/4 p-4">
             <p className="text-xs font-medium text-amber-200">Request needs attention</p>
             <p className="mt-2 text-xs leading-5 text-zinc-400">The service reported a request failure. Queued work is paused; no automatic retry is scheduled. Review recorded activity before trying again.</p>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -1583,24 +1588,6 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         </div>
       </div>
       {newActivity && <button data-help-id="agent.workspace.jump-latest" type="button" onClick={jumpToLatest} className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-white/15 bg-axiom-surface-2 px-3 py-2 text-xs text-zinc-200 shadow-lg">Jump to latest</button>}
-      {detailsAvailable && !detailsOpen && <button data-help-id="agent.workspace.details-open" type="button" onClick={() => toggleDetails(true)} aria-expanded={false} aria-controls="agent-details-panel" className="absolute right-4 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-axiom-surface-2 px-3 py-1.5 text-xs text-zinc-300 shadow-lg hover:text-white"><PanelRightOpen size={13} aria-hidden="true" />{detailCount > 0 ? `Details · ${detailCount}` : "Details"}</button>}
-      {detailsAvailable && detailsOpen && <aside id="agent-details-panel" aria-label="Agent details" className={`agent-details-panel absolute inset-y-0 right-0 z-10 flex w-80 max-w-[85%] flex-col border-l border-white/10 bg-axiom-surface-2 shadow-xl ${showBuildWorkspace ? "" : "xl:static xl:max-w-none xl:shadow-none"}`}>
-        <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
-          <p className="text-xs font-medium text-zinc-200">Details</p>
-          <button data-help-id="agent.workspace.details-close" type="button" onClick={() => toggleDetails(false)} aria-label="Hide details" aria-expanded={true} aria-controls="agent-details-panel" className="rounded-md p-1 text-zinc-400 hover:bg-white/6 hover:text-white"><PanelRightClose size={14} aria-hidden="true" /></button>
-        </div>
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-          <AgentWebSources key={`web-${conversationId}`} actions={evidenceActions} />
-          {evidenceUsed.length > 0 && <EvidencePanel actions={evidenceUsed} />}
-          {latestUsage && <UsageReceipt usage={latestUsage} />}
-          {appControl && <AgentPlaybooksSection recorder={recorder} revision={playbookRevision} onChanged={() => setPlaybookRevision(value => value + 1)} onRun={playbook => {
-            if (!conversationId) return;
-            setQueuedMessages(current => [...current, { id: ++nextQueueId.current, conversationId, instruction: `Run my playbook ${JSON.stringify(playbook.name)} in the app.`, requestKey }]);
-            // Pressing Run is an explicit request, like sending a message.
-            setQueuePaused(false);
-          }} />}
-        </div>
-      </aside>}
       </div>
       <div role="group" aria-label="Agent composer" className="agent-composer min-h-0 max-h-[45vh] shrink overflow-y-auto px-5 py-4">
         <div className="max-w-3xl mx-auto">
@@ -1793,6 +1780,26 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           </div>}
 
         </div>
+      </div>
+      </div>
+      {detailsAvailable && !detailsOpen && <button data-help-id="agent.workspace.details-open" type="button" onClick={() => toggleDetails(true)} aria-expanded={false} aria-controls="agent-details-panel" className="absolute right-4 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-axiom-surface-2 px-3 py-1.5 text-xs text-zinc-300 shadow-lg hover:text-white"><PanelRightOpen size={13} aria-hidden="true" />{detailCount > 0 ? `Details · ${detailCount}` : "Details"}</button>}
+      {detailsAvailable && detailsOpen && <aside id="agent-details-panel" aria-label="Agent details" className={`agent-details-panel absolute inset-y-0 right-0 z-10 flex w-80 max-w-[85%] flex-col border-l border-white/10 bg-axiom-surface-2 shadow-xl ${showBuildWorkspace ? "" : "xl:static xl:max-w-none xl:shadow-none"}`}>
+        <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
+          <p className="text-xs font-medium text-zinc-200">Details</p>
+          <button data-help-id="agent.workspace.details-close" type="button" onClick={() => toggleDetails(false)} aria-label="Hide details" aria-expanded={true} aria-controls="agent-details-panel" className="rounded-md p-1 text-zinc-400 hover:bg-white/6 hover:text-white"><PanelRightClose size={14} aria-hidden="true" /></button>
+        </div>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+          <AgentWebSources key={`web-${conversationId}`} actions={evidenceActions} />
+          {evidenceUsed.length > 0 && <EvidencePanel actions={evidenceUsed} />}
+          {latestUsage && <UsageReceipt usage={latestUsage} />}
+          {appControl && <AgentPlaybooksSection recorder={recorder} revision={playbookRevision} onChanged={() => setPlaybookRevision(value => value + 1)} onRun={playbook => {
+            if (!conversationId) return;
+            setQueuedMessages(current => [...current, { id: ++nextQueueId.current, conversationId, instruction: `Run my playbook ${JSON.stringify(playbook.name)} in the app.`, requestKey }]);
+            // Pressing Run is an explicit request, like sending a message.
+            setQueuePaused(false);
+          }} />}
+        </div>
+      </aside>}
       </div>
     </div>
   );
@@ -2028,7 +2035,7 @@ export function ProposalCard({ proposal, deciding, onApprove, onReject, onReview
         {pullSource ? <><p>Reviewed head commit: <span className="font-mono">{pullSource.headSha}</span></p><p className="mt-1">Reviewed base commit: <span className="font-mono">{pullSource.baseSha}</span></p><p className="mt-1 text-zinc-400">Creation checks this pair but does not freeze the branches. A changed or unconfirmed result needs review; it is never automatically retried. This does not merge or deploy.</p></> : <p role="alert" className="text-amber-200">No bound pull-request source. Request a new proposal before approval.</p>}
       </div>}
       {proposal.toolName === "trigger_aws_deploy" && (
-        <div className="mb-4 rounded-lg border border-amber-500/20 p-3 text-xs text-zinc-300">
+        <div className="mb-4 rounded-lg border border-white/10 p-3 text-xs text-zinc-300">
           <p className="font-medium">Restart the current task definition. Mutable image tags and application health are not verified.</p>
           {restartSource ? <div className="mt-2 space-y-1 break-all"><p>Reviewed workflow tag: {restartSource.ref}</p><p>Reviewed source commit: <span className="font-mono">{restartSource.sourceCommitSha}</span></p><p>Workflow content digest: <span className="font-mono">{restartSource.workflowContentSha256}</span></p><p>Review only; the requester executes separately after fresh source and authority checks.</p></div> : <p role="alert" className="mt-2 text-amber-300">No bound workflow source. Request a new proposal before approval.</p>}
           {review?.kind === "ecs_restart_target" ? <dl className="mt-2 space-y-1 break-all">

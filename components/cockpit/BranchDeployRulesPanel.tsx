@@ -91,7 +91,7 @@ export function BranchDeployRulesPanel() {
   return (
     <div className="mt-4 space-y-3">
       {board.policies.length === 0 && <p className="cockpit-empty">{gaps.length > 0 ? "No branch deploy rules yet. Other environments accept any branch until they have one." : "No branch deploy rules yet. Production deploys are refused until a repository has a rule for that environment; other environments accept any branch."}</p>}
-      {gaps.length > 0 && <div role="note" className="rounded-lg border border-white/10 bg-white/[0.03] p-3 text-xs text-amber-200">
+      {gaps.length > 0 && <div role="note" className="rounded-lg border border-white/10 bg-white/4 p-3 text-xs text-amber-200">
         <p><span aria-hidden="true" className="mr-2 inline-block h-2 w-2 rounded-full bg-amber-400" />Production deploys are refused for {gaps.length === 1 ? "this repository" : `these ${gaps.length} repositories`} until a rule is added:</p>
         <ul className="mt-1 list-disc pl-8 font-mono text-[11px] text-amber-100/90">{gaps.slice(0, 5).map((g) => <li key={g}>{g}</li>)}{gaps.length > 5 && <li className="font-sans">and {gaps.length - 5} more</li>}</ul>
       </div>}

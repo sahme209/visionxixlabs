@@ -47,7 +47,7 @@ export function PolicyAsCodePanel({ ownersAndAdmins }: { ownersAndAdmins?: numbe
         {state.kind === "error" && <ul className="list-disc pl-5 text-amber-300">{state.messages.map((m) => <li key={m}>{m}</li>)}</ul>}
         {d && <div className="space-y-3 text-zinc-300">
           <p>{d.added.length} added · {d.changed.length} changed · {d.removed.length} removed · {d.unchanged} unchanged</p>
-          {d.loosening.length > 0 && <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3"><p className="font-medium text-amber-200">Loosens governance</p><ul className="mt-1 list-disc pl-5 text-amber-100/90">{d.loosening.map((l) => <li key={l}>{l}</li>)}</ul></div>}
+          {d.loosening.length > 0 && <div className="rounded-lg border border-white/10 bg-white/4 p-3"><p className="font-medium text-amber-200">Loosens governance</p><ul className="mt-1 list-disc pl-5 text-amber-100/90">{d.loosening.map((l) => <li key={l}>{l}</li>)}</ul></div>}
           {d.changed.length > 0 && <ul className="space-y-1 font-mono text-xs">{d.changed.map((c) => <li key={c.key}>{c.key}: {c.fields.map((f) => `${f.field} ${JSON.stringify(f.from)} → ${JSON.stringify(f.to)}`).join(", ")}</li>)}</ul>}
           {d.added.length > 0 && <p className="text-xs">Added: {d.added.map((r) => r.key).join(", ")}</p>}
           {d.removed.length > 0 && <p className="text-xs">Removed: {d.removed.join(", ")}</p>}
@@ -62,7 +62,7 @@ export function PolicyAsCodePanel({ ownersAndAdmins }: { ownersAndAdmins?: numbe
               {d.backtest.rulesWithoutHistory.length > 0 && <p className="mt-1 text-zinc-400">New rules have no history yet, so their effect is unknown: {d.backtest.rulesWithoutHistory.join(", ")}.</p>}
             </div>}
           <p className="text-xs text-zinc-400">This is a preview. To apply it, request the change; a different owner or admin must approve it.</p>
-          {noReviewer && <p role="note" className="rounded-lg border border-white/10 bg-white/[0.03] p-3 text-xs leading-5 text-amber-200">You are the only owner or admin, so nobody can approve this request yet. <Link href="/control/members#invite-heading" className="underline underline-offset-2">Invite a second admin</Link> first.</p>}
+          {noReviewer && <p role="note" className="rounded-lg border border-white/10 bg-white/4 p-3 text-xs leading-5 text-amber-200">You are the only owner or admin, so nobody can approve this request yet. <Link href="/control/members#invite-heading" className="underline underline-offset-2">Invite a second admin</Link> first.</p>}
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" disabled={noReviewer || requestState.kind === "busy" || requestState.kind === "sent"} onClick={() => void requestChange()} className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-sm text-zinc-200 disabled:opacity-50">{requestState.kind === "busy" ? "Requesting…" : requestState.kind === "sent" ? "Change requested" : "Request this change"}</button>
             {requestState.kind === "error" && <span className="text-xs text-amber-300">{requestState.message}</span>}

@@ -43,10 +43,10 @@ export function RollbackCard({ target, resolvedCommit, active, onPrepare, onRoll
     <div className="mt-3 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2 text-[12px]">
       <p className="text-zinc-300">Version to roll back to: <span className="font-mono">{target.to.sourceCommitSha!.slice(0, 12)}</span> from {target.to.sourceKind} <span className="font-mono">{target.to.sourceRef}</span>, deployed {when}. It is the last good version before the one deployed now{target.from.sourceCommitSha ? <> (<span className="font-mono">{target.from.sourceCommitSha.slice(0, 7)}</span>)</> : null}.</p>
       <p className="mt-1 text-zinc-500">{target.note} Rolling back is an ordinary deployment: policy, checks, rings, change window and approvals still apply.{target.to.sourceKind === "branch" ? " Prepare rollback fills the form with the branch as it is now; Roll back to this exact commit redeploys the recorded commit and artifact." : ""}</p>
-      <button data-help-id="deployments.deploy.rollback-prepare" type="button" onClick={() => onPrepare(target.to.sourceRef!, target.to.sourceKind === "tag" ? "tag" : "branch")} className="mt-2 rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6">Prepare rollback to this version</button>
+      <button data-help-id="deployments.deploy.rollback-prepare" type="button" onClick={() => onPrepare(target.to.sourceRef!, target.to.sourceKind === "tag" ? "tag" : "branch")} className="btn-secondary btn-sm mt-2">Prepare rollback to this version</button>
       {target.to.sourceKind === "branch" && (exact.kind === "confirm"
         ? <span className="ml-2 inline-flex gap-1.5"><button type="button" onClick={() => void rollBackExactly(target.to.id)} className="mt-2 rounded-md border border-white/15 px-2.5 py-1 text-[11px] text-white">Redeploy {target.to.sourceCommitSha!.slice(0, 7)}</button><button type="button" onClick={() => setExact({ kind: "idle" })} className="mt-2 px-2 py-1 text-[11px] text-zinc-400">Cancel</button></span>
-        : <button type="button" disabled={exact.kind === "running"} onClick={() => setExact({ kind: "confirm" })} className="ml-2 mt-2 rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{exact.kind === "running" ? "Rolling back…" : "Roll back to this exact commit"}</button>)}
+        : <button type="button" disabled={exact.kind === "running"} onClick={() => setExact({ kind: "confirm" })} className="btn-secondary btn-sm ml-2 mt-2">{exact.kind === "running" ? "Rolling back…" : "Roll back to this exact commit"}</button>)}
       {(exact.kind === "done" || exact.kind === "error") && <p role="status" className={`mt-2 ${exact.kind === "error" ? "text-amber-300" : "text-zinc-300"}`}>{exact.message}</p>}
       {active && <p aria-live="polite" className={`mt-2 ${matches === false ? "text-amber-300" : "text-zinc-400"}`}>{matches === null ? "Rollback prepared. Check readiness to confirm the commit before deploying." : matches ? "Readiness resolved the same commit, so Deploy redeploys the last good version." : `Readiness resolved ${resolvedCommit!.slice(0, 12)}, not the last good commit: the branch has moved. Use a tag for that commit instead.`}</p>}
     </div>);
@@ -90,7 +90,7 @@ export function EnvironmentDeployStatus({ environmentId, executions, onChanged, 
           {error && <p role="alert" className="mt-1 text-rose-300">{error}</p>}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5">
-          <button data-help-id="deployments.deploy.status-refresh" type="button" onClick={() => void refresh()} disabled={refreshing} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-white/6 disabled:opacity-50">{refreshing ? "Refreshing…" : "Refresh status"}</button>
+          <button data-help-id="deployments.deploy.status-refresh" type="button" onClick={() => void refresh()} disabled={refreshing} className="btn-secondary btn-sm">{refreshing ? "Refreshing…" : "Refresh status"}</button>
           {latest.workflowUrl && <button type="button" onClick={() => void open(latest.workflowUrl!)} className="text-[11px] text-zinc-300 hover:text-white">View evidence ↗</button>}
           {canDeploy && <RunControl execution={latest} onDone={onChanged} />}
           {canDeploy && rollbackTo && <RollbackControl execution={rollbackTo} onDone={onChanged} label={`Roll back to this exact commit (${rollbackTo.sourceCommitSha?.slice(0, 7)})`} />}
@@ -302,7 +302,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
         </label>
       )}
       {environment.tier === "prod" && identity.capabilities?.includes("deploy:production_bypass") && (
-        <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3">
+        <div className="rounded-lg border border-white/10 bg-white/4 p-3">
           <label className="flex items-start gap-2 text-xs text-amber-200">
             <input data-help-id="deployments.deploy.emergency-bypass" type="checkbox" checked={emergencyBypass} onChange={(event) => { setEmergencyBypass(event.target.checked); setReadiness(null); }} className="mt-0.5" />
             <span><strong>Emergency production bypass</strong><br /><span className="text-amber-200/70">Skips normal promotion evidence. Admin-only, reason required, and permanently audited.</span></span>
@@ -348,7 +348,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       {readinessError && <p role="alert" className="text-[12px] text-rose-300">{readinessError}</p>}
       {readiness?.risk && <p aria-label="Deployment risk" className={`text-[12px] ${readiness.risk.level === "critical" || readiness.risk.level === "high" ? "text-amber-200" : "text-zinc-400"}`}>Risk: <span className="font-medium capitalize">{readiness.risk.level}</span>{readiness.risk.reasons.length > 0 ? ` (${readiness.risk.reasons.join("; ")})` : ""}</p>}
       {readiness?.blockers && readiness.blockers.length > 0 && (
-        <ul aria-label="What still blocks this deployment" className="space-y-1 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[12px] text-amber-200">
+        <ul aria-label="What still blocks this deployment" className="space-y-1 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-[12px] text-amber-200">
           {readiness.blockers.map((b) => <li key={b.error}>{b.error === "deploy_approval_required" ? (b.message ?? `Needs ${b.requiredApprovals ?? 1} approval${(b.requiredApprovals ?? 1) === 1 ? "" : "s"} from owners or admins other than you. Request approval below.`) : b.error === "stability_reason_required" ? "Recent releases are failing more than usual; you'll be asked for a reason when you deploy." : b.message ?? humanError(b.error, "This deployment is blocked by a workspace rule.")}</li>)}
         </ul>
       )}
@@ -369,7 +369,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
           <label className="block text-[12px] text-zinc-300">Why this deployment is needed (at least {APPROVAL_REASON_MIN_LENGTH} characters)
             <textarea value={approvalReason} onChange={(e) => setApprovalReason(e.target.value)} rows={2} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-[12px] text-zinc-100" />
           </label>
-          <button type="button" className="rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/10 disabled:opacity-50" disabled={approvalReason.trim().length < APPROVAL_REASON_MIN_LENGTH} onClick={() => void requestApproval()}>Request approval</button>
+          <button type="button" className="btn-secondary btn-sm" disabled={approvalReason.trim().length < APPROVAL_REASON_MIN_LENGTH} onClick={() => void requestApproval()}>Request approval</button>
           {approvalNote && <p role="status" className="text-[12px] text-zinc-300">{approvalNote}</p>}
         </div>
       )}
@@ -381,11 +381,11 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       {bypassAgreementNeeded && (
         <div className="space-y-2 rounded-md border border-white/10 p-3">
           <p className="text-[12px] text-zinc-300">An emergency bypass needs a second owner or admin to agree. Your reason above goes with the request.</p>
-          <button type="button" className="rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/10 disabled:opacity-50" disabled={bypassReason.trim().length < BYPASS_REASON_MIN_LENGTH} onClick={() => void requestBypassAgreement()}>Ask a second owner or admin</button>
+          <button type="button" className="btn-secondary btn-sm" disabled={bypassReason.trim().length < BYPASS_REASON_MIN_LENGTH} onClick={() => void requestBypassAgreement()}>Ask a second owner or admin</button>
           {bypassNote && <p role="status" className="text-[12px] text-zinc-300">{bypassNote}</p>}
         </div>
       )}
-      {!scheduledDeploy && nextWindowOpen && !deploying && deployAuthority.canDeploy && <button type="button" onClick={() => { setScheduledDeploy({ at: nextWindowOpen, form: deployFormKey }); setDeployError(null); }} className="self-start rounded-lg border border-white/15 px-3 py-1.5 text-[12px] text-zinc-200 hover:bg-white/5">Deploy when the window opens ({new Date(nextWindowOpen).toUTCString().replace(":00 GMT", " UTC")})</button>}
+      {!scheduledDeploy && nextWindowOpen && !deploying && deployAuthority.canDeploy && <button type="button" onClick={() => { setScheduledDeploy({ at: nextWindowOpen, form: deployFormKey }); setDeployError(null); }} className="btn-secondary btn-sm self-start">Deploy when the window opens ({new Date(nextWindowOpen).toUTCString().replace(":00 GMT", " UTC")})</button>}
       {scheduledDeploy && <p role="status" className="text-[12px] text-zinc-300">Scheduled for {new Date(scheduledDeploy.at).toUTCString().replace(":00 GMT", " UTC")}. Keep V19 open and signed in: it sends this deployment then, and every gate (policy, checks, rings, window, approvals) is checked again. <button type="button" onClick={() => setScheduledDeploy(null)} className="underline underline-offset-2">Cancel</button></p>}
     </div>
   );

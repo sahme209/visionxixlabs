@@ -193,7 +193,7 @@ export function DatabasesSection({ servers, environments, apps, canEdit }: { ser
         {canEdit && servers.length > 0 && <button type="button" className="hosting-btn ml-auto text-xs" onClick={() => setAdding((v) => !v)} aria-expanded={adding}>New database</button>}
       </div>
       <p className="mt-1 text-xs text-zinc-400">Postgres or Redis on one of your servers, next to your apps. Reachable only from apps on that server; linked apps get the connection URL as a variable from their next deploy. Backups stay on the server&apos;s disk.</p>
-      {message && <p role="status" className={`mt-3 rounded-lg border p-3 text-sm ${message.tone === "ok" ? "border-white/10 text-zinc-200" : "border-amber-400/30 bg-amber-400/5 text-amber-100"}`}>{message.text}</p>}
+      {message && <p role="status" className={`mt-3 rounded-lg border p-3 text-sm ${message.tone === "ok" ? "border-white/10 text-zinc-200" : "border-white/10 bg-white/4 text-amber-100"}`}>{message.text}</p>}
       {adding && <NewDatabase servers={servers} environments={environments} apps={apps} busy={busy} onCreate={async (p) => { const ok = await act({ action: "create", ...p }, "Database created. The server starts it within a minute."); if (ok) setAdding(false); }} />}
       {rows === null ? <div className="hosting-card mt-3 h-20 animate-pulse" aria-busy="true" aria-label="Loading databases" /> : rows.length === 0 ? (
         <p className="mt-3 text-sm text-zinc-500">{servers.length ? "No databases yet." : "Add a server first; databases run on your own servers."}</p>

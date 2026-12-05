@@ -12,7 +12,7 @@ export function Pill({ children, tone = "zinc" }: { children: ReactNode; tone?: 
   const tones: Record<string, string> = {
     zinc: "border-white/12 text-zinc-300",
     emerald: "border-emerald-400/30 bg-emerald-400/10 text-emerald-200",
-    amber: "border-white/10 bg-white/[0.03] text-amber-100",
+    amber: "border-white/10 bg-white/4 text-amber-100",
     rose: "border-rose-400/30 bg-rose-400/10 text-rose-200",
     sky: "border-sky-400/30 bg-sky-400/10 text-sky-200",
     violet: "border-violet-400/30 bg-violet-400/10 text-violet-200",
@@ -63,7 +63,7 @@ export function CodeBreadcrumb({ owner, name, trail = [] }: { owner: string; nam
 
 export function CodeRepoHeader({ owner, name, repo, active, trail }: { owner: string; name: string; repo: CodeRepository | null; active: "code" | "issues" | "pulls" | "actions" | "board" | "insights"; trail?: Array<{ label: string; href?: string }> }) {
   const tab = (id: "code" | "issues" | "pulls" | "actions" | "board" | "insights", href: string, label: string, icon: ReactNode, count?: number) => (
-    <Link href={href} aria-current={active === id ? "page" : undefined} className={`inline-flex items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-[13px] transition ${active === id ? "border-orange-400 text-zinc-100" : "border-transparent text-zinc-400 hover:border-white/20 hover:text-white"}`}>
+    <Link href={href} aria-current={active === id ? "page" : undefined} className={`inline-flex items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-[13px] transition ${active === id ? "border-zinc-100 text-zinc-100" : "border-transparent text-zinc-400 hover:border-white/20 hover:text-white"}`}>
       {icon}{label}{count !== undefined && count > 0 && <span className="rounded-full bg-white/10 px-1.5 text-[11px] text-zinc-200">{count}</span>}
     </Link>
   );

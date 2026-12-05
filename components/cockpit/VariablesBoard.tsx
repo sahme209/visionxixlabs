@@ -63,7 +63,7 @@ export function VariablesBoard() {
 
   return (
     <div className="mt-8 space-y-8">
-      {board.gaps.length > 0 && <div className="rounded-lg border border-white/10 bg-white/[0.03] p-4 text-sm">
+      {board.gaps.length > 0 && <div className="rounded-lg border border-white/10 bg-white/4 p-4 text-sm">
         <p className="font-medium text-amber-200">Set only in some environments</p>
         <ul className="mt-1 list-disc pl-5 text-amber-100/90">{board.gaps.map((g) => <li key={g.key}><span className="font-mono">{g.key}</span> has no workspace default and is missing in {g.missingIn.map((id) => board.environments.find((e) => e.id === id)?.name ?? id).join(", ")}.</li>)}</ul>
       </div>}
@@ -221,7 +221,7 @@ function VariableSetsPanel({ board, onChanged }: { board: Board; onChanged: () =
     <section aria-labelledby="variable-sets-heading">
       <h2 id="variable-sets-heading" className="text-base font-medium">Variable sets</h2>
       <p className="mt-1 text-sm text-zinc-400">A set is a shared group of variables. It applies to every environment whose tags match its selector, so a new environment tagged region:eu picks up the EU set without copying values. An environment override still wins over a set; a set wins over the workspace default.</p>
-      {conflicts.length > 0 && <ul className="mt-3 list-disc rounded-lg border border-white/10 bg-white/[0.03] p-4 pl-8 text-sm text-amber-100/90">{conflicts.map((c) => <li key={`${c.env}-${c.key}`}><span className="font-mono">{c.key}</span> has different values in sets {c.sets.join(" and ")} for {c.env}; the set listed last applies. Add an environment override or remove one value.</li>)}</ul>}
+      {conflicts.length > 0 && <ul className="mt-3 list-disc rounded-lg border border-white/10 bg-white/4 p-4 pl-8 text-sm text-amber-100/90">{conflicts.map((c) => <li key={`${c.env}-${c.key}`}><span className="font-mono">{c.key}</span> has different values in sets {c.sets.join(" and ")} for {c.env}; the set listed last applies. Add an environment override or remove one value.</li>)}</ul>}
       {sets.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No variable sets yet.</p> : (
         <ul className="mt-3 divide-y divide-white/[0.07] rounded-xl border border-white/8">{sets.map((v) => (
           <li key={v.slug} className="flex flex-wrap items-start gap-3 px-4 py-3 text-sm">

@@ -169,6 +169,8 @@ export function humanError(code: string | null | undefined, fallback: string): s
   if (!code) return fallback;
   if (MESSAGES[code]) return MESSAGES[code];
   if (OFFLINE.test(code.trim())) return OFFLINE_MESSAGE;
+  // A bare status line ("HTTP 404") says nothing a person can act on.
+  if (/^HTTP \d{3}$/.test(code.trim())) return fallback;
   // A raw snake_case code is never useful to a person; anything else is already a sentence.
   return /^[a-z][a-z0-9_.]*$/.test(code) ? fallback : code;
 }

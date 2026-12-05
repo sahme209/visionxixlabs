@@ -415,7 +415,7 @@ export function AutomationPanel({ ops, act, busy }: { ops: Ops | null; act: OpsA
                     </div>
                   )}
                   {hookUrl?.targetId === env.targetId && (
-                    <div className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-xs text-amber-100">
+                    <div className="mt-3 rounded-lg border border-white/10 bg-white/4 p-3 text-xs text-amber-100">
                       <p>Copy it now; V19 keeps only a fingerprint and can&apos;t show it again. Call it with <span className="hosting-mono">curl -X POST</span>.</p>
                       <div className="mt-2 flex gap-2"><input readOnly className="hosting-input hosting-mono mt-0" value={hookUrl.url} aria-label="Deploy hook URL" onFocus={(e) => e.currentTarget.select()} /><button type="button" className="hosting-btn" onClick={() => void navigator.clipboard?.writeText(hookUrl.url)}>Copy</button></div>
                     </div>
@@ -529,7 +529,7 @@ export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActio
               {saved.webhook && ops.canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={() => void act({ action: "alerts", webhookUrl: null }, "Webhook alerts removed.")}>Remove</button>}</div>
           </div>
           {secret && (
-            <div className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-xs text-amber-100">
+            <div className="rounded-lg border border-white/10 bg-white/4 p-3 text-xs text-amber-100">
               <p>Signing secret. Copy it now; V19 can&apos;t show it again.</p>
               <div className="mt-2 flex gap-2"><input readOnly className="hosting-input hosting-mono mt-0" value={secret} aria-label="Webhook signing secret" onFocus={(e) => e.currentTarget.select()} /><button type="button" className="hosting-btn" onClick={() => void navigator.clipboard?.writeText(secret)}>Copy</button></div>
             </div>
@@ -653,7 +653,7 @@ export function LogDrainPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAct
           ))}
         </div>
         {secret && (
-          <div className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-xs text-amber-100">
+          <div className="rounded-lg border border-white/10 bg-white/4 p-3 text-xs text-amber-100">
             <p>Signing secret. Copy it now; V19 can&apos;t show it again.</p>
             <div className="mt-2 flex gap-2"><input readOnly className="hosting-input hosting-mono mt-0" value={secret} aria-label="Log drain signing secret" onFocus={(e) => e.currentTarget.select()} /><button type="button" className="hosting-btn" onClick={() => void navigator.clipboard?.writeText(secret)}>Copy</button></div>
           </div>

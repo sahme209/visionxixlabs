@@ -62,7 +62,7 @@ export function FileLines({ path, text, maxLines = 5000 }: { path: string; text:
             inBlock = result.inBlock;
             const n = index + 1;
             return (
-              <tr key={n} id={`L${n}`} className="target:bg-white/[0.03] hover:bg-white/[0.02]">
+              <tr key={n} id={`L${n}`} className="target:bg-white/4 hover:bg-white/[0.02]">
                 <td className="w-12 select-none whitespace-nowrap px-3 text-right align-top text-zinc-600"><a href={`#L${n}`} className="hover:text-zinc-300">{n}</a></td>
                 <td className="whitespace-pre pr-4 text-zinc-200"><Tokens tokens={result.tokens} /></td>
               </tr>
@@ -83,7 +83,7 @@ export function blameAges(lines: ReadonlyArray<BlameLine<CodeCommit>>): Map<stri
   return new Map(times.map((row, index) => [row.sha, times.length === 1 ? 1 : index / (times.length - 1)]));
 }
 
-const AGE_CLASS = ["bg-amber-200/15", "bg-amber-300/30", "bg-amber-300/50", "bg-amber-300/70", "bg-amber-300"];
+const AGE_CLASS = ["bg-white/4", "bg-amber-300/30", "bg-amber-300/50", "bg-amber-300/70", "bg-amber-300"];
 
 /** File lines grouped by the commit that last changed them, newest commits marked brightest. */
 export function BlameLines({ path, lines, commitHref, maxLines = 5000 }: { path: string; lines: ReadonlyArray<BlameLine<CodeCommit>>; commitHref: (sha: string) => string; maxLines?: number }) {
@@ -101,7 +101,7 @@ export function BlameLines({ path, lines, commitHref, maxLines = 5000 }: { path:
             const startsGroup = index === 0 || shown[index - 1].commit?.sha !== row.commit?.sha;
             const age = row.commit ? ages.get(row.commit.sha) ?? 0 : null;
             return (
-              <tr key={row.line} id={`L${row.line}`} className={`target:bg-white/[0.03] hover:bg-white/[0.02] ${startsGroup && index > 0 ? "border-t border-white/[0.06]" : ""}`}>
+              <tr key={row.line} id={`L${row.line}`} className={`target:bg-white/4 hover:bg-white/[0.02] ${startsGroup && index > 0 ? "border-t border-white/[0.06]" : ""}`}>
                 <td className="w-72 max-w-72 align-top font-sans text-[11px] leading-5">
                   {startsGroup && (row.commit ? (
                     <div className="flex min-w-0 items-center gap-2 px-3">

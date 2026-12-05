@@ -89,7 +89,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
     : pull.draft ? <Pill><GitPullRequest aria-hidden className="h-3 w-3" />Draft</Pill>
     : <Pill tone="emerald"><GitPullRequest aria-hidden className="h-3 w-3" />Open</Pill>;
   const tabLink = (id: "conversation" | "commits" | "files", label: string, icon: ReactNode, count?: number) => (
-    <Link href={codePullPath(owner, repo, number, id === "conversation" ? undefined : id)} aria-current={tab === id ? "page" : undefined} className={`inline-flex items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-[13px] ${tab === id ? "border-orange-400 text-zinc-100" : "border-transparent text-zinc-400 hover:text-white"}`}>
+    <Link href={codePullPath(owner, repo, number, id === "conversation" ? undefined : id)} aria-current={tab === id ? "page" : undefined} className={`inline-flex items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-[13px] ${tab === id ? "border-zinc-100 text-zinc-100" : "border-transparent text-zinc-400 hover:text-white"}`}>
       {icon}{label}{count !== undefined && <span className="rounded-full bg-white/10 px-1.5 text-[11px] text-zinc-200">{count}</span>}
     </Link>
   );
@@ -129,7 +129,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
             {pull.state === "open" && (!pull.headRepo || pull.headRepo.toLowerCase() === repository.toLowerCase()) && (
               <SuggestionBatch repository={repository} number={pull.number} headSha={pull.headSha} headRef={pull.headRef} suggestions={batchableSuggestions(data.threads, (thread) => lineTextAt(data.diff, thread.path, thread.side, thread.line), pull.headSha, data.botLogin)} />
             )}
-            {data.diffTooLarge && <p className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-[13px] text-amber-100">This diff is too large to show here in full. The file list and risk check still cover every file; open the pull request on the server for the full diff.</p>}
+            {data.diffTooLarge && <p className="rounded-xl border border-white/10 bg-white/4 px-4 py-3 text-[13px] text-amber-100">This diff is too large to show here in full. The file list and risk check still cover every file; open the pull request on the server for the full diff.</p>}
             {(data.diff?.files ?? []).map((file) => (
               <DiffFileCard key={file.path} layout={layout} viewed={{ storageKey: viewedKey, digest: digests.get(file.path) ?? "" }} file={file} owners={ownersByFile.get(file.path) ?? []} flags={risk.fileFlags[file.path] ?? []} waitingForOwner={waiting.has(file.path)} viewHref={file.status === "deleted" ? undefined : codeBlobPath(owner, repo, pull.headRef, file.path)} threads={data.threads.filter((thread) => thread.path === file.path)} target={lineTarget} context={threadContext} botLogin={data.botLogin} />
             ))}
@@ -212,7 +212,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
             </ol>
 
             {pull.state === "open" && (
-              <section className={`rounded-xl border p-4 ${ready ? "border-emerald-400/30 bg-emerald-400/[0.04]" : verdict?.state === "failure" ? "border-rose-400/25 bg-rose-400/[0.03]" : "border-white/10 bg-white/[0.03]"}`}>
+              <section className={`rounded-xl border p-4 ${ready ? "border-emerald-400/30 bg-emerald-400/[0.04]" : verdict?.state === "failure" ? "border-rose-400/25 bg-rose-400/[0.03]" : "border-white/10 bg-white/4"}`}>
                 <div className="flex items-start gap-3">
                   {ready ? <ShieldCheck aria-hidden className="mt-0.5 h-5 w-5 text-emerald-300" /> : <ShieldAlert aria-hidden className={`mt-0.5 h-5 w-5 ${verdict?.state === "failure" ? "text-rose-300" : "text-amber-200"}`} />}
                   <div className="min-w-0 flex-1">

@@ -64,7 +64,7 @@ export default async function CodeInsightsPage({ params }: { params: Promise<{ o
         <Bars title={`Open pull requests by age (${insights.open})`} unit="open" rows={insights.openAges.map((row) => ({ label: row.label, value: row.count }))} />
       </div>
       {insights.oldestOpen && (
-        <p className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-[13px] text-amber-100">
+        <p className="rounded-xl border border-white/10 bg-white/4 px-4 py-3 text-[13px] text-amber-100">
           Oldest open: <Link href={codePullPath(owner, repo, insights.oldestOpen.number)} className="underline underline-offset-2">#{insights.oldestOpen.number} {insights.oldestOpen.title}</Link>, open {insights.oldestOpen.days} day{insights.oldestOpen.days === 1 ? "" : "s"}. <Link href={codePullsPath(owner, repo)} className="text-amber-200/80 underline underline-offset-2">See all open</Link>
         </p>
       )}

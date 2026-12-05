@@ -14,16 +14,22 @@ export function AgentPlaybooksSection({ recorder, revision, onRun, onChanged }: 
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  // The server this app talks to doesn't offer playbooks yet (an older release).
+  const [unavailable, setUnavailable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     let current = true;
     void desktopClient.listAgentPlaybooks().then(result => {
       if (!current) return;
-      if (result.ok) { setPlaybooks(result.data.playbooks); setError(null); }
-      else { setPlaybooks([]); setError(plainError(result.error, "Playbooks couldn't be loaded. Try again shortly.")); }
+      setLoadFailed(false);
+      if (result.ok) { setPlaybooks(result.data.playbooks); setError(null); setUnavailable(false); }
+      else if (result.error === "HTTP 404") { setPlaybooks([]); setError(null); setUnavailable(true); }
+      else { setPlaybooks(null); setLoadFailed(true); setError(plainError(result.error, "Playbooks couldn't be loaded. Nothing was lost.")); }
     });
     return () => { current = false; };
-  }, [revision]);
+  }, [revision, attempt]);
 
   async function remove(playbook: AppPlaybook) {
     setRemoving(playbook.id);
@@ -37,11 +43,12 @@ export function AgentPlaybooksSection({ recorder, revision, onRun, onChanged }: 
     <section aria-labelledby="agent-playbooks-heading" className="rounded-lg border border-white/10 p-3">
       <div className="flex items-center justify-between gap-2">
         <h3 id="agent-playbooks-heading" className="text-xs font-medium text-zinc-200">Playbooks</h3>
-        <button data-help-id="agent.playbooks.teach" type="button" disabled={recorder.recording} onClick={recorder.start} className="btn-secondary text-xs">Teach a task</button>
+        <button data-help-id="agent.playbooks.teach" type="button" disabled={recorder.recording || unavailable} onClick={recorder.start} className="btn-secondary text-xs">Teach a task</button>
       </div>
       <p className="mt-1 text-[11px] leading-4 text-zinc-500">Do a task in the app once and save it. When App control is on, the Agent can repeat it for you.</p>
-      {error && <p role="alert" className="mt-2 text-[11px] text-amber-300">{error}</p>}
-      {playbooks === null ? <p className="mt-2 text-[11px] text-zinc-500">Loading playbooks…</p>
+      {error && <p role="alert" className="mt-2 text-[11px] text-zinc-200">{error}{loadFailed && <> <button data-help-id="agent.playbooks.retry" type="button" onClick={() => { setError(null); setLoadFailed(false); setAttempt(value => value + 1); }} className="underline underline-offset-2 hover:text-white">Try again</button></>}</p>}
+      {unavailable ? <p role="status" className="mt-2 text-[11px] leading-4 text-zinc-400">Playbooks aren't on your V19 server yet. They turn on by themselves with the next server update; nothing to set up.</p>
+        : playbooks === null ? (error ? null : <p className="mt-2 text-[11px] text-zinc-500">Loading playbooks…</p>)
         : playbooks.length === 0 ? <p className="mt-2 text-[11px] text-zinc-500">No playbooks yet.</p>
         : <ul className="mt-2 space-y-2">
           {playbooks.map(playbook => { const values = playbookValueNames(playbook.plan); return <li key={playbook.id} className="rounded-md bg-white/[0.03] px-2.5 py-2">

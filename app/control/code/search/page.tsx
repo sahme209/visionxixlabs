@@ -57,7 +57,7 @@ export default async function CodeSearchPage({ searchParams }: { searchParams: P
   const tabs = (
     <nav aria-label="What to search" className="flex flex-wrap items-center gap-1 border-b border-white/10">
       {KINDS.map((row) => (
-        <Link key={row.id} href={codeSearchPath(q, row.id)} aria-current={kind === row.id ? "page" : undefined} className={`-mb-px border-b-2 px-3 py-2 text-[13px] ${kind === row.id ? "border-orange-400 text-zinc-100" : "border-transparent text-zinc-400 hover:text-white"}`}>{row.label}</Link>
+        <Link key={row.id} href={codeSearchPath(q, row.id)} aria-current={kind === row.id ? "page" : undefined} className={`-mb-px border-b-2 px-3 py-2 text-[13px] ${kind === row.id ? "border-zinc-100 text-zinc-100" : "border-transparent text-zinc-400 hover:text-white"}`}>{row.label}</Link>
       ))}
       {kind !== "code" && (
         <span className="ml-auto flex gap-1 pb-1">

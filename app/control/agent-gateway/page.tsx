@@ -60,7 +60,7 @@ export default async function AgentGatewayPage() {
         {firewall === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Workspace keys and environments could not be read, so no findings are shown.</p>
           : firewall.length === 0 ? <p className="mt-3 text-sm text-zinc-400">Nothing in this workspace&apos;s keys or production environments weakens these rules.</p>
           : <ul aria-label="Firewall findings" className="mt-3 space-y-2 text-sm">{firewall.map((f) => (
-            <li key={f.id} className={`rounded-lg border p-3 ${f.severity === "warning" ? "border-white/10 bg-white/[0.03]" : "border-white/10"}`}>
+            <li key={f.id} className={`rounded-lg border p-3 ${f.severity === "warning" ? "border-white/10 bg-white/4" : "border-white/10"}`}>
               <p className={f.severity === "warning" ? "text-amber-200" : "text-zinc-200"}>{f.title}: <span className="break-all font-mono text-xs">{f.subjects.join(", ")}</span></p>
               <p className="mt-1 text-xs text-zinc-400">{f.fix}</p>
             </li>))}</ul>}

@@ -640,7 +640,7 @@ export function WorkspaceNameFact({name, named, canRename}: {name?: string; /** 
   return <div><dt>Workspace name</dt><dd>
     {editing ? <span className="flex flex-wrap items-center gap-2">
       <input aria-label="Workspace name" value={draft} maxLength={80} onChange={event => setDraft(event.target.value)} className="rounded border border-white/10 bg-transparent px-2 py-1 text-sm" />
-      <button type="button" disabled={saving} onClick={() => void save()} className="rounded border border-white/15 px-2 py-1 text-xs">{saving ? "Saving…" : "Save name"}</button>
+      <button type="button" disabled={saving} onClick={() => void save()} className="btn-primary btn-sm">{saving ? "Saving…" : "Save name"}</button>
       <button type="button" disabled={saving} onClick={() => { setEditing(false); setDraft(current); setStatus(undefined); }} className="px-2 py-1 text-xs text-zinc-400">Cancel</button>
     </span> : <span className="flex flex-wrap items-center gap-2">
       <span>{current || UNLABELLED_WORKSPACE}</span>
@@ -1599,7 +1599,7 @@ function EnvironmentsSection({ identity, onOpenDeployments }: { identity: Verifi
             title="No environments yet"
             detail="Create the standard development, staging and production set, or add one manually below."
             action={
-              <button data-help-id="settings.workspace.environments-create-standard-empty" type="button" onClick={() => void createStandardSet()} disabled={creating || !authority.canAdminister} title={authority.canAdminister ? undefined : ADMIN_ONLY} className="rounded-md border border-white/10 bg-white/4 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/8 disabled:opacity-50">
+              <button data-help-id="settings.workspace.environments-create-standard-empty" type="button" onClick={() => void createStandardSet()} disabled={creating || !authority.canAdminister} title={authority.canAdminister ? undefined : ADMIN_ONLY} className="btn-primary btn-sm">
                 {creating ? "Creating…" : "Create development, staging, production"}
               </button>
             }
@@ -1610,7 +1610,7 @@ function EnvironmentsSection({ identity, onOpenDeployments }: { identity: Verifi
             title="Missing standard environments"
             detail={`Not yet configured: ${missing.map((s) => s.slug).join(", ")}`}
             action={
-              <button data-help-id="settings.workspace.environments-create-standard-missing" type="button" onClick={() => void createStandardSet()} disabled={creating || !authority.canAdminister} title={authority.canAdminister ? undefined : ADMIN_ONLY} className="rounded-md border border-white/10 bg-white/4 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/8 disabled:opacity-50">
+              <button data-help-id="settings.workspace.environments-create-standard-missing" type="button" onClick={() => void createStandardSet()} disabled={creating || !authority.canAdminister} title={authority.canAdminister ? undefined : ADMIN_ONLY} className="btn-primary btn-sm">
                 {creating ? "Creating…" : "Add missing"}
               </button>
             }
@@ -1700,7 +1700,7 @@ export function EnvironmentTagsEditor({ environment, onSaved }: { environment: E
       </label>
       {!normalized.ok && <p className="mt-1 text-amber-300">{normalized.reasons.join(" ")} Not valid: {normalized.invalid.join(", ")}. Example: tenant:acme ring:1</p>}
       <div className="mt-2 flex items-center gap-3">
-        <button data-help-id="settings.workspace.environment-tags-save" type="button" disabled={!normalized.ok || state.kind === "busy" || !authority.canAdminister} title={authority.canAdminister ? undefined : ADMIN_ONLY} onClick={() => void save()} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{state.kind === "busy" ? "Saving…" : "Save tags"}</button>
+        <button data-help-id="settings.workspace.environment-tags-save" type="button" disabled={!normalized.ok || state.kind === "busy" || !authority.canAdminister} title={authority.canAdminister ? undefined : ADMIN_ONLY} onClick={() => void save()} className="btn-primary btn-sm">{state.kind === "busy" ? "Saving…" : "Save tags"}</button>
         <span aria-live="polite" className={state.kind === "error" ? "text-amber-300" : "text-zinc-400"}>{state.kind === "saved" ? "Saved." : state.kind === "error" ? state.message : ""}</span>
       </div>
     </div>);
@@ -1747,7 +1747,7 @@ export function EnvironmentChangeWindowEditor({ environment, onSaved, now: fixed
       <p className="text-zinc-300">Change window</p>
       <p className="mt-1 text-zinc-400" aria-live="polite">{windowStatusText(environment.changeWindowRule ?? null, now)}</p>
       {activeFreezeReasons.length > 0 && (
-        <div className="mt-2 rounded-md border border-white/10 bg-white/[0.03] p-2">
+        <div className="mt-2 rounded-md border border-white/10 bg-white/4 p-2">
           <label className="block text-zinc-300">Why end this freeze early? (a new reason, at least {FREEZE_END_WHY_MIN_LENGTH} characters, recorded in the audit log)
             <input data-help-id="settings.workspace.freeze-end-reason" value={endWhy} onChange={(e) => { setEndWhy(e.target.value); setEndState({ kind: "idle" }); }} maxLength={FREEZE_END_WHY_MAX_LENGTH} className="mt-1 w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200" />
           </label>
@@ -1776,7 +1776,7 @@ export function EnvironmentChangeWindowEditor({ environment, onSaved, now: fixed
       </label>
       {!candidate.ok && <p className="mt-1 text-amber-300">{plainError(candidate.error)}</p>}
       <div className="mt-2 flex items-center gap-3">
-        <button data-help-id="settings.workspace.change-window-save" type="button" disabled={!candidate.ok || state.kind === "busy" || !authority.canAdminister} title={authority.canAdminister ? undefined : ADMIN_ONLY} onClick={() => void save()} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{state.kind === "busy" ? "Saving…" : "Save change window"}</button>
+        <button data-help-id="settings.workspace.change-window-save" type="button" disabled={!candidate.ok || state.kind === "busy" || !authority.canAdminister} title={authority.canAdminister ? undefined : ADMIN_ONLY} onClick={() => void save()} className="btn-primary btn-sm">{state.kind === "busy" ? "Saving…" : "Save change window"}</button>
         <span aria-live="polite" className={state.kind === "error" ? "text-amber-300" : "text-zinc-400"}>{state.kind === "saved" ? "Saved." : state.kind === "error" ? state.message : ""}</span>
       </div>
       <p className="mt-2 text-[11px] text-zinc-500">Deployments to this environment are refused outside the window and during a freeze. A production emergency bypass, which is audited, still works.</p>
@@ -1826,7 +1826,7 @@ function NewEnvironmentForm({ onCreated, environmentCount = 0 }: { onCreated: ()
           </label>
         </div>
         <div className="flex items-center gap-3">
-          <button data-help-id="settings.workspace.environment-create" type="button" onClick={() => void submit()} disabled={!authority.canAdminister || busy || !slug || !name || Boolean(slugProblem)} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
+          <button data-help-id="settings.workspace.environment-create" type="button" onClick={() => void submit()} disabled={!authority.canAdminister || busy || !slug || !name || Boolean(slugProblem)} className="btn-primary">
             {busy ? "Creating…" : "Create environment"}
           </button>
           {ok && <span className="text-[12px] text-emerald-300">Created</span>}
@@ -1938,7 +1938,7 @@ export function ServiceTargetsEditor({ environmentId, repositories, onChanged }:
           <label key={key} className="block"><span className="mb-1 block text-[11px] text-zinc-500">{label}</span><input value={form[key]} onChange={set(key)} placeholder={placeholder} className={input} /></label>
         ))}
       </div>
-      <button type="button" disabled={busy || Object.values(form).some((v) => !v.trim())} onClick={() => void save()} className="rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">{busy ? "Saving…" : "Save service target"}</button>
+      <button type="button" disabled={busy || Object.values(form).some((v) => !v.trim())} onClick={() => void save()} className="btn-primary">{busy ? "Saving…" : "Save service target"}</button>
       {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
     </section>
   );
@@ -2027,7 +2027,7 @@ export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, 
           </div>
         </fieldset>
       )}
-      <button type="button" disabled={busy || !repositoryFullName.trim() || !workflowFile.trim()} onClick={() => void save()} className="rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">{busy ? "Saving…" : "Save workflow target"}</button>
+      <button type="button" disabled={busy || !repositoryFullName.trim() || !workflowFile.trim()} onClick={() => void save()} className="btn-primary">{busy ? "Saving…" : "Save workflow target"}</button>
       {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
     </section>
   );
@@ -2102,7 +2102,7 @@ function DeploymentTargetPanel({ environment, environments, onOpenDeployments }:
         <LabeledInput label="ECS service" placeholder="web-service" value={ecsService} onChange={setEcsService} />
       </div>
       <div className="flex items-center gap-3">
-        <button data-help-id="settings.workspace.deploy-target-save" type="button" onClick={() => void save()} disabled={saving || targetProblems.length > 0} aria-describedby={targetProblems.length ? `deploy-target-hint-${environmentId}` : undefined} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
+        <button data-help-id="settings.workspace.deploy-target-save" type="button" onClick={() => void save()} disabled={saving || targetProblems.length > 0} aria-describedby={targetProblems.length ? `deploy-target-hint-${environmentId}` : undefined} className="btn-primary">
           {saving ? "Saving…" : "Save deploy target"}
         </button>
         {saveOk && <span className="text-[12px] text-emerald-300">Saved</span>}
@@ -2164,7 +2164,7 @@ function identityProviderStatus(p: IdentityProviderListItem): { label: string; c
   if (p.revokedAt || p.status === "revoked") return { label: "Revoked", className: "bg-zinc-500/15 text-zinc-400" };
   if (p.status === "active") return { label: "Active", className: "bg-emerald-500/15 text-emerald-300" };
   if (p.status === "needs_attention") return { label: "Needs attention", className: "bg-rose-500/15 text-rose-300" };
-  if (p.status === "pending") return { label: "Setup not finished", className: "bg-white/[0.03] text-amber-300" };
+  if (p.status === "pending") return { label: "Setup not finished", className: "bg-white/4 text-amber-300" };
   return { label: p.status.replaceAll("_", " "), className: "bg-sky-500/15 text-sky-300" };
 }
 
@@ -2540,7 +2540,7 @@ function NewIdentityProviderForm({ onCreated }: { onCreated: () => void }) {
           Require MFA claim at sign-in (fails closed if absent, once live)
         </label>
         <div className="flex items-center gap-3">
-          <button data-help-id="settings.workspace.identity-provider-save-pending" type="button" aria-describedby={problems.length ? "identity-provider-save-hint" : undefined} onClick={() => void submit()} disabled={busy || !canSubmit} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
+          <button data-help-id="settings.workspace.identity-provider-save-pending" type="button" aria-describedby={problems.length ? "identity-provider-save-hint" : undefined} onClick={() => void submit()} disabled={busy || !canSubmit} className="btn-primary">
             {busy ? "Saving…" : "Save (pending)"}
           </button>
           {ok && <span className="text-[12px] text-emerald-300">Saved — pending</span>}
@@ -2586,7 +2586,7 @@ function ScimPreviewPanel() {
         <LabeledTextArea label="Directory employees (JSON)" value={employeesJson} onChange={setEmployeesJson} />
         <LabeledTextArea label="Current grants (JSON)" value={grantsJson} onChange={setGrantsJson} />
         <div className="flex items-center gap-3">
-          <button data-help-id="settings.workspace.scim-compute-preview" type="button" onClick={() => void preview()} disabled={busy} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
+          <button data-help-id="settings.workspace.scim-compute-preview" type="button" onClick={() => void preview()} disabled={busy} className="btn-primary">
             {busy ? "Computing…" : "Compute plan"}
           </button>
         </div>
@@ -2683,7 +2683,7 @@ function RepositoriesPanel() {
         </div>
         {needsUrl && <LabeledInput label="Repository address" placeholder="https://code.example.com/acme/widgets" value={remoteUrl} onChange={setRemoteUrl} />}
         <div className="flex items-center gap-3">
-          <button data-help-id="settings.workspace.repository-register" type="button" onClick={() => void register()} disabled={busy || !remoteOwner || !remoteName || (needsUrl && !remoteUrl.trim().startsWith("https://"))} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
+          <button data-help-id="settings.workspace.repository-register" type="button" onClick={() => void register()} disabled={busy || !remoteOwner || !remoteName || (needsUrl && !remoteUrl.trim().startsWith("https://"))} className="btn-primary">
             {busy ? "Registering…" : "Register repository"}
           </button>
         </div>
@@ -2835,7 +2835,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
           {isProductionPolicy && productionPolicyGaps(requirePromotionFromEnvironmentId, requirePrLink, requireTestsPassing) && <span className="mt-1 block text-[11px] text-amber-300">{productionPolicyGaps(requirePromotionFromEnvironmentId, requirePrLink, requireTestsPassing)}</span>}
         </label>
         <div className="flex items-center gap-3">
-          <button data-help-id="settings.workspace.branch-policy-create" type="button" onClick={() => void create()} disabled={busy || policyBlockers.length > 0} aria-describedby={policyBlockers.length ? "branch-policy-add-hint" : undefined} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
+          <button data-help-id="settings.workspace.branch-policy-create" type="button" onClick={() => void create()} disabled={busy || policyBlockers.length > 0} aria-describedby={policyBlockers.length ? "branch-policy-add-hint" : undefined} className="btn-primary">
             {busy ? "Saving…" : "Add policy"}
           </button>
           {policyBlockers.length > 0 && <span id="branch-policy-add-hint" role="status" className="text-[11px] text-amber-300">{policyBlockers.join(" ")}</span>}
@@ -3055,7 +3055,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
 
   return <div>
     <SectionHeading title="Integration Center" detail="Connect the systems that already run your releases. Each connection shows as connected only after V19 checks it on the server." />
-    {refreshNote && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-amber-100"><span>{refreshNote}</span><button data-help-id="settings.workspace.connections-retry" type="button" disabled={refreshing} onClick={() => void loadCloudConnections()} className="btn-secondary">{refreshing ? "Checking…" : "Try again"}</button></div>}
+    {refreshNote && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/4 px-4 py-3 text-xs text-amber-100"><span>{refreshNote}</span><button data-help-id="settings.workspace.connections-retry" type="button" disabled={refreshing} onClick={() => void loadCloudConnections()} className="btn-secondary">{refreshing ? "Checking…" : "Try again"}</button></div>}
     <PageTabs idPrefix="settings-integrations" label="Integration pages" tabs={integrationPages} current={integrationPage} onChange={setIntegrationPage} className="studio-settings-page-tabs" />
     <PageTabPanel tabsPrefix="settings-integrations" id="connections" current={integrationPage} className="studio-settings-section-panel">
     <p className="mb-4 text-xs leading-5 text-zinc-500">Connect in your browser, then come back: status refreshes when this window is focused again.</p>
@@ -3152,7 +3152,7 @@ const formatConnectorState = connectionStatusLabel;
 function IntegrationRow({ name, group, detail, state, action, tone }: { name: string; group: string; detail: string; state: string; action?: ReactNode; tone?: "attention" }) {
   const connected = isVerifiedIntegrationStatus(state);
   const stateClass = tone === "attention"
-    ? "border-white/10 bg-white/[0.03] text-amber-200"
+    ? "border-white/10 bg-white/4 text-amber-200"
     : connected ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-200" : "border-white/20 bg-white/10 text-zinc-200";
   const provider = ({GitHub:"github",Slack:"slack","Microsoft Teams":"teams",Linear:"linear"} as Record<string,CatalogProvider>)[name];
   const cloudGroup=name==="AWS, Azure & Google Cloud";

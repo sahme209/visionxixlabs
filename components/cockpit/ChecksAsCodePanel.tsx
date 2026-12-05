@@ -38,7 +38,7 @@ export function ChecksAsCodePanel() {
       <div aria-live="polite" className="mt-3 text-sm">
         {p && <div className="space-y-2 text-zinc-300">
           <p>{count("create")} new · {count("update")} changed · {count("disable")} disabled · {p.unchanged} unchanged</p>
-          {p.loosening.length > 0 && <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3"><p className="font-medium text-amber-200">Loosens deployment gates</p><ul className="mt-1 list-disc pl-5 text-amber-100/90">{p.loosening.map((l) => <li key={l}>{l}</li>)}</ul></div>}
+          {p.loosening.length > 0 && <div className="rounded-lg border border-white/10 bg-white/4 p-3"><p className="font-medium text-amber-200">Loosens deployment gates</p><ul className="mt-1 list-disc pl-5 text-amber-100/90">{p.loosening.map((l) => <li key={l}>{l}</li>)}</ul></div>}
         </div>}
         {message && <p className={message.tone === "ok" ? "text-zinc-300" : "text-amber-300"}>{message.text}</p>}
       </div>

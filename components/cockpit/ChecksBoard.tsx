@@ -108,7 +108,7 @@ export function ChecksBoard() {
             <p className="mt-2 text-sm text-zinc-100">{s.blocking + s.advisory === 0 ? "No checks" : `${s.blocking} blocking · ${s.advisory} advisory`}</p>
           </li>))}
       </ol>
-      {board.coverage.uncovered.includes("verify") && <p className="rounded-lg border border-white/10 bg-white/[0.03] p-3 text-sm text-amber-200">Nothing is checked at Verify, so a release can be marked complete without any recorded proof that it works.</p>}
+      {board.coverage.uncovered.includes("verify") && <p className="rounded-lg border border-white/10 bg-white/4 p-3 text-sm text-amber-200">Nothing is checked at Verify, so a release can be marked complete without any recorded proof that it works.</p>}
 
       {board.checks.length === 0 ? <p className="text-sm text-zinc-400">No checks yet.{board.canEdit ? " Add one below." : ""}</p> : (
         <ul className="divide-y divide-white/[0.07] rounded-xl border border-white/8">
