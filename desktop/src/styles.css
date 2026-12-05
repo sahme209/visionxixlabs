@@ -2367,3 +2367,5 @@ html[data-theme="light"] .delivery-pulse-card { border-color: rgb(var(--axiom-bo
 @media (prefers-reduced-motion: reduce) { .delivery-pulse-meter > span { animation: none; } }
 html[data-theme="light"] .delivery-pulse-meter { background: rgb(0 0 0 / .07); }
 .studio-catalog-pulse { margin-top: 14px; }
+.studio-batches-pulse { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-block: 4px 14px; }
+@media (max-width: 800px) { .studio-batches-pulse { grid-template-columns: minmax(0, 1fr); } }
