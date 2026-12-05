@@ -24,7 +24,7 @@ export function OperationalSettingsReviewPanel({actionId,planDigest,requesterUse
   finally{running.current=false;if(owns())setBusy(false)}
  }
  if(revision!==owner.revision||!owns())return <p role="status">Account or action changed. Reopen the original settings review.</p>;
- return <section aria-label="Exact settings review" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-5 space-y-5">
+ return <section aria-label="Exact settings review" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-4 space-y-5">
   <header><p className="text-xs uppercase tracking-wider text-zinc-400">Platform settings · prepared locally</p><h2 className="mt-2 text-xl font-medium">Review the exact settings to create</h2><p className="mt-2 text-sm text-zinc-400">Check each name, environment and protected-artifact status. Approval records only your decision. Existing-setting updates remain unavailable.</p></header>
   <button type="button" className="btn-secondary" disabled={busy} onClick={()=>void run('load')}>Load exact settings proposal</button>
   {preview&&<>

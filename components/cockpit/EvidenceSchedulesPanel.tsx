@@ -95,7 +95,7 @@ export function EvidenceSchedulesPanel() {
           <option value="">Keep in V19 only</option>
           {destinations.map((d) => <option key={d} value={d}>{d}</option>)}
         </select>
-        {destinations.length === 0 && <span className="mt-1 block text-[11px] text-zinc-500">Add an S3, Azure Blob or Google Cloud Storage stream on Audit &amp; security to write packs to your bucket.</span>}
+        {destinations.length === 0 && <span className="mt-1 block text-[12px] text-zinc-500">Add an S3, Azure Blob or Google Cloud Storage stream on Audit &amp; security to write packs to your bucket.</span>}
       </label>
       <div className="flex items-end sm:col-span-2"><button type="submit" disabled={busy !== null} className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white disabled:opacity-50">{busy === "create" ? "Saving…" : "Save schedule"}</button></div>
     </form>

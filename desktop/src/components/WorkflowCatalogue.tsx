@@ -33,6 +33,6 @@ export function WorkflowCatalogue({ repositoryFullName, refName, workflowPath, o
     {data && <><label className="block space-y-1 text-xs text-zinc-400"><span>Repository workflow</span><select aria-label="Repository workflow" value={listed ? workflowPath : ""} className="w-full rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm text-zinc-200" onChange={event => { if (data.files.some(file => file.path === event.target.value)) onSelect(event.target.value); }}><option value="">Choose a workflow file</option>{data.files.map(file => <option key={file.path} value={file.path}>{file.name}</option>)}</select></label>
     {data.files.length === 0 && <p className="text-xs text-zinc-400">No workflow files were found at this source.</p>}
     {workflowPath && !listed && <p className="text-xs text-amber-300">Your recorded workflow is not in this listing. It has not been changed.</p>}
-    <p className="text-[11px] text-zinc-500">{data.repositoryFullName} · {data.ref}. Select a file, then read its fields. Listing a file does not verify dispatch support.</p></>}
+    <p className="text-[12px] text-zinc-500">{data.repositoryFullName} · {data.ref}. Select a file, then read its fields. Listing a file does not verify dispatch support.</p></>}
   </div>;
 }

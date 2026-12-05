@@ -313,14 +313,14 @@ function ScopedAiCallLog({ revision, embedded }: { revision: number; embedded: b
                         <time dateTime={c.startedAtIso} title={new Date(c.startedAtIso).toLocaleString()}>{when(c.startedAtIso)}</time>
                       </td>
                       <td className="px-3 py-2 text-zinc-100">{aiEngineLabel(c.engineName)}</td>
-                      <td className="px-3 py-2 text-zinc-400 font-mono text-[11px]">{c.model ?? "Not reported"}</td>
+                      <td className="px-3 py-2 text-zinc-400 font-mono text-[12px]">{c.model ?? "Not reported"}</td>
                       <td className="px-3 py-2">
                         <span className="inline-flex items-center gap-1.5">
                           <span aria-hidden className={`h-2 w-2 rounded-full ${TONE_DOT[outcome.tone]}`} />
                           <span className={outcome.tone === "green" ? "text-zinc-200" : TONE_TEXT[outcome.tone]}>{outcome.label}</span>
                         </span>
                         {c.outcome !== "ok" && c.errorMessage && (
-                          <p className="mt-0.5 max-w-[36ch] text-[11px] text-zinc-500 break-words">{c.errorMessage}</p>
+                          <p className="mt-0.5 max-w-[36ch] text-[12px] text-zinc-500 break-words">{c.errorMessage}</p>
                         )}
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums text-zinc-300">{ms(c.latencyMs)}</td>
@@ -371,7 +371,7 @@ function Stat({ label, value, note, tone }: { label: string; value: string; note
       <dt className="text-xs text-zinc-400">{label}</dt>
       <dd className="mt-1">
         <span className="block text-xl font-semibold tabular-nums">{value}</span>
-        {note && <span className="block text-[11px] font-normal text-zinc-500 mt-0.5">{note}</span>}
+        {note && <span className="block text-[12px] font-normal text-zinc-500 mt-0.5">{note}</span>}
       </dd>
     </dl>
   );

@@ -47,9 +47,9 @@ export function McpRegistryBrowser({ onAdd, added, canAdd = false }: { onAdd?: (
       {servers && servers.length > 0 && <ul aria-label="MCP servers" className="mt-4 grid gap-x-6 gap-y-1 md:grid-cols-2 2xl:grid-cols-3">{servers.map((s) => (
         <li key={s.name} className="min-w-0 rounded-xl px-2 py-3 hover:bg-white/[0.025]">
           <p className="truncate text-[13px] font-medium text-zinc-100" title={s.title}>{s.title}</p>
-          <p className="truncate font-mono text-[11px] text-zinc-500" title={s.name}>{s.name}{s.version ? ` · ${s.version}` : ""}</p>
+          <p className="truncate font-mono text-[12px] text-zinc-500" title={s.name}>{s.name}{s.version ? ` · ${s.version}` : ""}</p>
           {s.description && <p className="mt-1 line-clamp-2 text-xs leading-5 text-zinc-400">{s.description}</p>}
-          <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-400">
+          <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-zinc-400">
             {s.connections.includes("remote") && <span>Hosted at {s.remoteHosts.slice(0, 2).join(", ")}</span>}
             {s.connections.includes("local_package") && <span>Runs locally ({s.packageTypes.join(", ")})</span>}
             {canAdd && onAdd && s.remotes.length > 0 && (added?.has(s.name) ? <span className="text-emerald-300">Added</span> : <button type="button" onClick={() => onAdd(s)} aria-label={`Add ${s.title} to this workspace`} className="text-zinc-200 underline underline-offset-2">Add to workspace</button>)}

@@ -26,7 +26,7 @@ export function CustodianHistoryPanel({actionId,currentUserId,client,canObserve}
   finally{running.current=false;if(owns())setBusy(false)}
  }
  if(revision!==owner.revision||!owns())return <p role="status">Account or action changed. Reopen original control history.</p>;
- return <section aria-label="Original issuer control history" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-5 space-y-4">
+ return <section aria-label="Original issuer control history" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-4 space-y-4">
   <header><p className="text-xs uppercase tracking-wider text-zinc-400">Original evidence · prepared locally</p><h2 className="mt-2 text-xl font-medium">What happened to this issuer control?</h2><p className="mt-2 text-sm text-zinc-400">A confirmed drain is not proof that existing credentials are closed. Historical observations do not reconcile provider outcomes or authorize resuming issuance.</p></header>
   <button type="button" className="btn-secondary" disabled={busy} onClick={()=>void run('load')}>Load original control history</button>
   {history&&<>

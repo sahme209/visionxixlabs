@@ -210,7 +210,7 @@ function AppScreens() {
           <p role="alert" className="mt-4 text-sm leading-6 text-zinc-300">{policyDecision === "not_allowed"
             ? `${managedPolicy.kind === "ok" && managedPolicy.policy.managedBy ? managedPolicy.policy.managedBy : "Your organization"} limits V19 on this computer to its own workspaces. Sign out and sign in with your work account.`
             : "V19 stays locked until the settings file your IT team installed can be read. Contact your IT team."}</p>
-          {managedPolicy.kind !== "none" && <p className="mt-3 font-mono text-[11px] text-zinc-500">{managedPolicy.path}</p>}
+          {managedPolicy.kind !== "none" && <p className="mt-3 font-mono text-[12px] text-zinc-500">{managedPolicy.path}</p>}
           <button type="button" className="mt-5 rounded-lg border border-white/20 px-4 py-2 text-sm" onClick={() => void signOut(false, credentialContext)}>Sign out</button>
         </section>
       </main>
@@ -661,7 +661,7 @@ function BootScreen({ status }: { status: string }) {
       <div className="relative z-10 flex flex-col items-center">
         <img src="/brand/v19-mark.svg" alt="" className="h-10 w-10 shrink-0 object-contain" />
         <p className="mt-6 text-base font-semibold tracking-tight text-white">{DESKTOP_PRODUCT_NAME}</p>
-        <p className="mt-2 text-[10px] font-mono text-zinc-500 tracking-[0.22em] uppercase">{status}</p>
+        <p className="mt-2 text-[11px] font-mono text-zinc-500 tracking-[0.22em] uppercase">{status}</p>
         <div className="mt-6 w-48 h-[2px] bg-zinc-800/70 rounded-full overflow-hidden">
           <div className="h-full w-1/3 bg-zinc-200 animate-[boot-bar_1s_ease-in-out_infinite]" />
         </div>

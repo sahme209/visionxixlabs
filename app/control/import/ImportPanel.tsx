@@ -60,7 +60,7 @@ export function ImportPanel() {
         <label htmlFor="import-text" className="block text-xs text-zinc-400">{HELP[source]}</label>
         <textarea id="import-text" value={text} onChange={(e) => { setText(e.target.value); setPlan(null); setApplied(null); }} rows={12} spellCheck={false}
           className="mt-2 w-full rounded-lg border border-white/10 bg-transparent p-3 font-mono text-xs text-zinc-100" />
-        <p className="mt-1 text-[11px] text-zinc-500">Remove secrets before pasting. V19 reads the file in memory and stores only the plan below, never the file.</p>
+        <p className="mt-1 text-[12px] text-zinc-500">Remove secrets before pasting. V19 reads the file in memory and stores only the plan below, never the file.</p>
       </div>
       <div className="flex gap-3">
         <button type="button" disabled={busy || !text.trim()} onClick={() => void send("preview")} className="rounded-md border border-white/15 px-3 py-2 text-xs text-zinc-100 disabled:opacity-50">Preview import</button>
@@ -84,7 +84,7 @@ export function ImportPanel() {
         </p>
       )}
       {plan && (
-        <section aria-labelledby="plan-heading" className="rounded-xl border border-white/8 p-5">
+        <section aria-labelledby="plan-heading" className="rounded-xl border border-white/8 p-4">
           <h2 id="plan-heading" className="text-sm font-medium">{plan.name}</h2>
           <h3 className="mt-4 text-xs uppercase tracking-[0.14em] text-zinc-500">Environments</h3>
           <ul className="mt-2 space-y-1 text-xs text-zinc-300">

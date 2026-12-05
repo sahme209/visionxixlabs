@@ -88,7 +88,7 @@ export default async function CodePullsPage({ params, searchParams }: { params: 
                     <div className="flex flex-wrap items-center gap-2">
                       <Link href={codePullPath(owner, repo, pull.number)} className="text-[14px] font-medium text-zinc-100 hover:text-sky-200">{pull.title}</Link>
                       {pull.draft && <Pill>Draft</Pill>}
-                      {pull.labels.slice(0, 4).map((label) => <span key={label.name} className="rounded-full border px-2 py-px text-[11px]" style={label.color && /^[0-9a-f]{6}$/i.test(label.color.replace("#", "")) ? { borderColor: `#${label.color.replace("#", "")}66`, color: `#${label.color.replace("#", "")}` } : undefined}>{label.name}</span>)}
+                      {pull.labels.slice(0, 4).map((label) => <span key={label.name} className="rounded-full border px-2 py-px text-[12px]" style={label.color && /^[0-9a-f]{6}$/i.test(label.color.replace("#", "")) ? { borderColor: `#${label.color.replace("#", "")}66`, color: `#${label.color.replace("#", "")}` } : undefined}>{label.name}</span>)}
                       <MergeCheckPill statuses={statuses} />
                     </div>
                     <p className="mt-1 text-[12px] text-zinc-500">

@@ -82,7 +82,7 @@ export function DeploymentWorkflowEvidence({ execution }: { execution: TimedExec
   const observed = validTime(execution.lastObservedAt);
   const observation = observed ? observed.toLocaleString() : "Not yet recorded";
   return (
-    <div className="mt-2 space-y-1 text-[11px] text-zinc-500">
+    <div className="mt-2 space-y-1 text-[12px] text-zinc-500">
       <DeploymentRunTiming execution={execution} />
       {(() => { const requested = requestedOperationText(execution.evidence); return requested ? <p>{requested}</p> : null; })()}
       {execution.evidence?.requestedArtifactSignatureVerified && <p className="text-emerald-300/80">Build signature verified by V19 before dispatch (Sigstore, bound to this commit).</p>}

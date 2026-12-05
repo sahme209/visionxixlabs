@@ -164,7 +164,7 @@ function IssueFormFields({ fields, answers, onChange }: { fields: CodeIssueFormF
         const id = `issue-field-${index}`;
         const answer = answers[key];
         const label = <label htmlFor={id} className="text-xs font-medium text-zinc-300">{field.label}{field.required && <span className="text-rose-300" aria-label="required"> *</span>}</label>;
-        const help = field.description ? <p className="mt-0.5 text-[11px] text-zinc-500">{field.description}</p> : null;
+        const help = field.description ? <p className="mt-0.5 text-[12px] text-zinc-500">{field.description}</p> : null;
         if (field.type === "markdown") return <div key={key} className="text-[13px] text-zinc-300"><CodeMarkdownLite source={field.value} /></div>;
         if (field.type === "input" || field.type === "textarea") {
           const common = { id, value: typeof answer === "string" ? answer : "", placeholder: field.placeholder, required: field.required, onChange: (event: { target: { value: string } }) => onChange(key, event.target.value), className: "mt-1.5 w-full rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-[13px] text-zinc-100 placeholder:text-zinc-600" };
@@ -240,10 +240,10 @@ export function NewIssueForm({ repository, labels, issueHrefPrefix, assignable =
             <textarea id="issue-body" value={body} onChange={(event) => setBody(event.target.value)} rows={template ? 14 : 9} maxLength={60000} placeholder="Steps to reproduce, what you expected, what happened. Markdown works." className="mt-1.5 w-full resize-y rounded-lg border border-white/10 bg-black/30 p-2.5 text-[13px] text-zinc-100 placeholder:text-zinc-600" />
           </div>
         )}
-        {missing.length > 0 && <p className="text-[11px] text-zinc-500">Still needed: {missing.join(", ")}.</p>}
+        {missing.length > 0 && <p className="text-[12px] text-zinc-500">Still needed: {missing.join(", ")}.</p>}
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" disabled={state.kind === "busy" || !title.trim() || missing.length > 0} onClick={() => void open()} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-[13px] font-medium text-white hover:bg-emerald-400 disabled:opacity-50"><CircleDot aria-hidden className="h-4 w-4" />{state.kind === "busy" ? "Opening…" : "Open issue"}</button>
-          <span className="text-[11px] text-zinc-500">Opened by V19 with your name in the description, and recorded in the audit trail.</span>
+          <span className="text-[12px] text-zinc-500">Opened by V19 with your name in the description, and recorded in the audit trail.</span>
         </div>
         {state.kind === "error" && <p role="alert" className="text-xs text-amber-200">{state.text}</p>}
       </div>
@@ -282,7 +282,7 @@ export function IssueCommentForm({ repository, number, state: issueState }: { re
       <label htmlFor={`issue-comment-${number}`} className="text-xs font-medium text-zinc-300">Add a comment</label>
       <textarea id={`issue-comment-${number}`} value={text} onChange={(event) => setText(event.target.value)} rows={4} maxLength={20000} placeholder="Leave a comment. Markdown works." className="mt-2 w-full resize-y rounded-lg border border-white/10 bg-black/30 p-2 text-[13px] text-zinc-100 placeholder:text-zinc-600" onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && has) void send(); }} />
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[11px] text-zinc-500">Posted by V19 with your name at the top, and recorded in the audit trail.</p>
+        <p className="text-[12px] text-zinc-500">Posted by V19 with your name at the top, and recorded in the audit trail.</p>
         <div className="flex items-center gap-2">
           {issueState === "open" ? (
             <button type="button" disabled={state.kind === "busy"} onClick={() => void send("closed")} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-50"><CircleCheck aria-hidden className="h-3.5 w-3.5 text-violet-300" />{has ? "Close with comment" : "Close issue"}</button>
@@ -314,7 +314,7 @@ export function IssueLabelsEditor({ repository, number, labels, current }: { rep
     return (
       <div>
         {current.length === 0 ? <p className="text-[12px] text-zinc-500">None yet.</p> : (
-          <div className="flex flex-wrap gap-1.5">{current.map((name) => { const label = labels.find((entry) => entry.name === name); const color = swatch(label?.color ?? null); return <span key={name} className="rounded-full border px-2 py-px text-[11px]" style={color ? { borderColor: `${color}66`, color } : undefined}>{name}</span>; })}</div>
+          <div className="flex flex-wrap gap-1.5">{current.map((name) => { const label = labels.find((entry) => entry.name === name); const color = swatch(label?.color ?? null); return <span key={name} className="rounded-full border px-2 py-px text-[12px]" style={color ? { borderColor: `${color}66`, color } : undefined}>{name}</span>; })}</div>
         )}
         <button type="button" onClick={() => { setChosen(new Set(current)); setEditing(true); }} className="mt-2 text-[12px] text-sky-200 hover:underline">Edit labels</button>
       </div>
@@ -413,7 +413,7 @@ export function IssueMilestoneEditor({ repository, number, milestones, current }
   return (
     <div>
       <MilestoneSelect id={`milestone-${number}`} milestones={milestones} value={value} onChange={(next) => void save(next)} />
-      {state.kind === "busy" && <p role="status" className="mt-1 text-[11px] text-zinc-500">Saving…</p>}
+      {state.kind === "busy" && <p role="status" className="mt-1 text-[12px] text-zinc-500">Saving…</p>}
       {state.kind === "error" && <p role="alert" className="mt-1 text-xs text-amber-200">{state.text}</p>}
     </div>
   );
@@ -449,14 +449,14 @@ export function SuggestionBatch({ repository, number, headSha, headRef, suggesti
           <li key={row.commentId}>
             <label htmlFor={`batch-${row.commentId}`} className="flex cursor-pointer items-start gap-2 rounded-md px-1.5 py-1 text-[12px] hover:bg-white/5">
               <input id={`batch-${row.commentId}`} type="checkbox" className="mt-0.5" checked={chosen.has(row.commentId)} onChange={() => setChosen((set) => { const next = new Set(set); if (next.has(row.commentId)) next.delete(row.commentId); else next.add(row.commentId); return next; })} />
-              <span className="min-w-0"><span className="font-mono text-zinc-200">{row.path}:{row.startLine ? `${row.startLine}–${row.line}` : row.line}</span> <span className="text-zinc-500">from {row.by}</span><span className="block truncate font-mono text-[11px] text-emerald-200/80">{row.preview}</span></span>
+              <span className="min-w-0"><span className="font-mono text-zinc-200">{row.path}:{row.startLine ? `${row.startLine}–${row.line}` : row.line}</span> <span className="text-zinc-500">from {row.by}</span><span className="block truncate font-mono text-[12px] text-emerald-200/80">{row.preview}</span></span>
             </label>
           </li>
         ))}
       </ul>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <button type="button" disabled={state.kind === "busy" || count < 2} onClick={() => void commit()} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1 text-xs font-medium text-emerald-950 hover:bg-emerald-400 disabled:opacity-50"><FilePen aria-hidden className="h-3.5 w-3.5" />{state.kind === "busy" ? "Committing…" : `Commit ${count} suggestions`}</button>
-        {count === 1 && <span className="text-[11px] text-zinc-500">For one suggestion, use Apply suggestion on its conversation.</span>}
+        {count === 1 && <span className="text-[12px] text-zinc-500">For one suggestion, use Apply suggestion on its conversation.</span>}
       </div>
       {state.kind === "error" && <p role="alert" className="mt-2 text-xs text-amber-200">{state.text}</p>}
     </section>

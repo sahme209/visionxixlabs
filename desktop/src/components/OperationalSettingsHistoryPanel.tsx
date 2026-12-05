@@ -19,7 +19,7 @@ export function OperationalSettingsHistoryPanel({actionId,planDigest,currentUser
   finally{running.current=false;if(owns())setBusy(false)}
  }
  if(revision!==owner.revision||!owns())return <p role="status">Account or action changed. Reopen the original settings history.</p>;
- return <section aria-label="Original settings history" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-5 space-y-4">
+ return <section aria-label="Original settings history" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-4 space-y-4">
   <header><p className="text-xs uppercase tracking-wider text-zinc-400">Original evidence · prepared locally</p><h2 className="mt-2 text-xl font-medium">What happened to these settings?</h2><p className="mt-2 text-sm text-zinc-400">Read saved results without exposing values, renewing permission or checking current provider settings.</p></header>
   <button type="button" className="btn-secondary" disabled={busy} onClick={()=>void load()}>Load original settings history</button>
   {history&&<><p>Recorded action: {history.status}</p>{history.expired&&<p>The historical window expired. This record grants no new permission.</p>}

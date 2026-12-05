@@ -65,7 +65,7 @@ export function CodeMarkdown({ source, resolveLink, maxBlocks = 400 }: { source:
       i += 1;
       while (i < lines.length && !lines[i].startsWith(fence[1])) { body.push(lines[i]); i += 1; }
       i += 1;
-      blocks.push(<pre key={key} className="mt-3 overflow-x-auto rounded-lg border border-white/10 bg-black/40 p-3 font-mono text-[12px] leading-5 text-zinc-200">{fence[2] && <span className="mb-1 block text-[10px] uppercase tracking-wide text-zinc-500">{fence[2]}</span>}{body.join("\n")}</pre>);
+      blocks.push(<pre key={key} className="mt-3 overflow-x-auto rounded-lg border border-white/10 bg-black/40 p-3 font-mono text-[12px] leading-5 text-zinc-200">{fence[2] && <span className="mb-1 block text-[11px] uppercase tracking-wide text-zinc-500">{fence[2]}</span>}{body.join("\n")}</pre>);
       continue;
     }
     const heading = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
