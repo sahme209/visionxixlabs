@@ -1274,7 +1274,9 @@ it("enters real deployment intake from welcome and retains its unsent plan throu
   m.client.listDeploymentExecutions.mockResolvedValue({ok: true, data: {executions: []}});
   render(createElement(App));
   fireEvent.click(await screen.findByRole("button", {name: "Deploy a change"}));
-  expect(await screen.findByRole("button", {name: "Plan a release"})).toBeTruthy();
+  // Deploy a change opens Deployments; planning a release lives in Tickets → Change requests.
+  expect((await screen.findAllByRole("heading", {name: "Deployments"})).length).toBeGreaterThan(0);
+  expect(screen.queryByRole("button", {name: "Plan a release"})).toBeNull();
   expect(screen.queryByRole("button", {name: "Start from ticket"})).toBeNull();
   expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
 });
