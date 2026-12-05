@@ -47,7 +47,7 @@ it('footer separates account support, learning and utility destinations',()=>{
  const developers=footerNav.getByRole('heading',{name:'Developers'}).parentElement!;
  expect(within(developers).getByRole('link',{name:'GitLab setup guide'}).getAttribute('href')).toBe('/docs/integration-setup#gitlab');
  expect(footerNav.getByRole('link',{name:'Account support (sign-in required)'}).getAttribute('href')).toBe('/account/help');
- expect(footerNav.getByRole('link',{name:'Founding Supporters'}).getAttribute('href')).toBe('/support');
+ expect(footerNav.getByRole('link',{name:'Founding Supporters'}).getAttribute('href')).toBe('/supporters');
  expect(footerNav.queryByRole('link',{name:'Support V19'})).toBeNull();
  for(const [name,href] of [['Documentation','/docs'],['Resources','/resources'],['Getting started','/docs/getting-started'],['Pricing','/plans'],['Desktop updates','/docs/desktop-install#updates'],['Apps & Skills guide','/docs/plugins'],['API keys','/docs/api-keys'],['MCP tools','/docs/mcp-tools'],['Troubleshooting','/docs/troubleshooting'],['Trust center','/trust'],['Contact','/contact'],['Download','/download']]){
   expect(footerNav.getByRole('link',{name}).getAttribute('href')).toBe(href);
@@ -56,7 +56,7 @@ it('footer separates account support, learning and utility destinations',()=>{
 });
 
 it('all approved destinations resolve to existing pages and mobile outside close releases scroll lock',()=>{
- for(const route of [...primary,...secondary,['Founding Supporters','/support']].map(([,href])=>href))expect(existsSync(`app${route}/page.tsx`)||existsSync(`app/(marketing)${route}/page.tsx`)).toBe(true);
+ for(const route of [...primary,...secondary,['Founding Supporters','/supporters']].map(([,href])=>href))expect(existsSync(`app${route}/page.tsx`)||existsSync(`app/(marketing)${route}/page.tsx`)).toBe(true);
  Object.defineProperty(window,'innerWidth',{configurable:true,value:390});render(createElement(Navigation));fireEvent.click(screen.getByRole('button',{name:'Open navigation menu'}));
  fireEvent.pointerDown(document.body);expect(screen.queryByRole('dialog')).toBeNull();expect(document.body.style.overflow).not.toBe('hidden');
 });

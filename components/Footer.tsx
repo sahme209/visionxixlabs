@@ -45,7 +45,7 @@ const columns = [
   },
   {
     title: "Company",
-    links: [["Founding Supporters", "/support"]],
+    links: [["Founding Supporters", "/supporters"]],
   },
   {
     title: "Trust",
