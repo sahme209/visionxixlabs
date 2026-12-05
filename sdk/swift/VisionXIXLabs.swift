@@ -578,6 +578,18 @@ public struct VisionXIXLabs {
         return try await get("/api/v1/hosting/deployments/\(id)")
     }
 
+    /// GET /api/v1/hosting/apps/{app}/canary — each environment's gradual-rollout setting and the release rolling
+    /// out there now, with its requests, server errors and p95 against the live version. Scope: deploy:request.
+    public func getHostingCanary(app: String) async throws -> HostingCanaryStatusResponse {
+        return try await get("/api/v1/hosting/apps/\(app)/canary")
+    }
+
+    /// POST /api/v1/hosting/apps/{app}/canary — "advance", "promote" or "rollback" the environment's running
+    /// gradual rollout. Audited. Scope: deploy:request (explicit).
+    public func actOnHostingCanary(app: String, environment: String, action: String) async throws -> HostingCanaryActionResponse {
+        return try await post("/api/v1/hosting/apps/\(app)/canary", body: ["environment": environment, "action": action])
+    }
+
     // MARK: - Internal HTTP
 
     private func get<T: Decodable>(_ path: String) async throws -> T {
@@ -993,6 +1005,39 @@ public struct HostingDeploymentStatusResponse: Decodable {
     }
     public let ok: Bool
     public let data: Payload
+}
+
+public struct HostingCanaryVersion: Decodable {
+    public let requests: Int
+    public let errors: Int
+    public let errorRate: Double?
+    public let p95Ms: Int?
+}
+
+public struct HostingCanaryStatusResponse: Decodable {
+    public struct Named: Decodable { public let id: String; public let name: String; public let slug: String }
+    public struct Policy: Decodable { public let steps: [Int]; public let stepMinutes: Int?; public let autoRollback: Bool }
+    public struct Summary: Decodable { public let canary: HostingCanaryVersion; public let stable: HostingCanaryVersion; public let minutes: Int; public let servedShare: Double? }
+    public struct Canary: Decodable {
+        public let rolloutId: String
+        public let commitSha: String
+        public let percent: Int
+        public let step: Int
+        public let steps: [Int]
+        public let stepEndsAt: String?
+        public let checkedAt: String
+        public let summary: Summary
+    }
+    public struct Environment: Decodable { public let environment: Named; public let gradualRollout: Policy; public let canary: Canary? }
+    public struct Payload: Decodable { public let app: Named; public let environments: [Environment] }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingCanaryActionResponse: Decodable {
+    public struct Result: Decodable { public let rolloutId: String; public let state: String; public let percent: Int }
+    public let ok: Bool
+    public let data: Result
 }
 
 public struct DeploymentStatusResponse: Decodable {

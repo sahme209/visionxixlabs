@@ -153,7 +153,8 @@ async function resolve(scope: Scope, kind: AlertKind, summary: string, now: Date
 
 async function notice(scope: Scope, kind: AlertKind, summary: string, now: Date, rolloutId?: string) {
   if (!ruleEnabled(scope.settings.rules, kind)) return;
-  const recent = await prisma.hostingAlert.findFirst({ where: { appId: scope.appId, slot: scope.slot, kind, startedAt: { gt: new Date(now.getTime() - NOTICE_QUIET_MS) } }, select: { id: true } });
+  // Each rolled-back release is its own event (one per deploy at most), so only repeated notices are kept quiet.
+  const recent = kind === "canary_rolled_back" ? null : await prisma.hostingAlert.findFirst({ where: { appId: scope.appId, slot: scope.slot, kind, startedAt: { gt: new Date(now.getTime() - NOTICE_QUIET_MS) } }, select: { id: true } });
   if (recent) return;
   const alert = await prisma.hostingAlert.create({ data: { organizationId: scope.organizationId, appId: scope.appId, targetId: scope.targetId, slot: scope.slot, kind, state: "notice", summary, startedAt: now, resolvedAt: now } });
   await announce(scope, { id: alert.id, kind, startedAt: alert.startedAt }, "notice", summary, rolloutId);
@@ -191,6 +192,15 @@ export async function alertOnFailedDeploy(organizationId: string, serverId: stri
     const scope = await scopeFor(organizationId, serverId, slot);
     if (!scope) return;
     await notice(scope, "deploy_failed", `Commit ${commitSha.slice(0, 7)} did not go live${reason ? `: ${reason}` : "."} The previous version keeps serving.`, now, rolloutId);
+  } catch { /* best-effort */ }
+}
+
+/** V19 rolled a gradual rollout back on its own: the new version was worse than the live one. */
+export async function alertOnCanaryRollback(organizationId: string, serverId: string, slot: string, commitSha: string, reason: string, now = new Date(), rolloutId?: string): Promise<void> {
+  try {
+    const scope = await scopeFor(organizationId, serverId, slot);
+    if (!scope) return;
+    await notice(scope, "canary_rolled_back", `Commit ${commitSha.slice(0, 7)} was rolled back during its gradual rollout: ${reason}. All traffic is back on the live version.`, now, rolloutId);
   } catch { /* best-effort */ }
 }
 

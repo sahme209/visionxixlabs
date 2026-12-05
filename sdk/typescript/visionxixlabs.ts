@@ -831,6 +831,23 @@ export class VisionXIXLabs {
     return this.get(`/api/v1/hosting/deployments/${encodeURIComponent(id)}${after ? `?after=${encodeURIComponent(after)}` : ""}`);
   }
 
+  /**
+   * GET /api/v1/hosting/apps/{app}/canary — each environment's gradual-rollout setting and the release rolling
+   * out there now (share of traffic, step, and its requests, server errors and p95 against the live version).
+   * Scope: deploy:request.
+   */
+  getHostingCanary(app: string): Promise<{ ok: true; data: HostingCanaryStatus }> {
+    return this.get(`/api/v1/hosting/apps/${encodeURIComponent(app)}/canary`);
+  }
+
+  /**
+   * POST /api/v1/hosting/apps/{app}/canary — act on an environment's running gradual rollout: "advance" to the
+   * next step, "promote" to all traffic, or "rollback" to the live version. Audited. Scope: deploy:request (explicit).
+   */
+  actOnHostingCanary(app: string, environment: string, action: "advance" | "promote" | "rollback"): Promise<{ ok: true; data: { rolloutId: string; state: "running" | "promoted" | "rolled_back"; percent: number } }> {
+    return this.post(`/api/v1/hosting/apps/${encodeURIComponent(app)}/canary`, { environment, action });
+  }
+
   // ---------------------------------------------------------------- HTTP
 
   private async get<T>(path: string): Promise<T> {
@@ -899,6 +916,23 @@ export interface HostingFolderDeployment {
   /** Its own HTTPS address, or null while the server has no public IP. */
   url: string | null;
   sha256: string; label: string; createdAt: string; finishedAt: string | null; removedAt: string | null;
+}
+
+/** Requests, server errors and p95 of one version during a gradual rollout. */
+export interface HostingCanaryVersion { requests: number; errors: number; errorRate: number | null; p95Ms: number | null }
+
+/** getHostingCanary: every environment of an app with its gradual-rollout setting and running release, if any. */
+export interface HostingCanaryStatus {
+  app: { id: string; name: string; slug: string };
+  environments: Array<{
+    environment: { id: string; name: string; slug: string };
+    /** steps: [] means all traffic at once; stepMinutes null means someone moves each step on. */
+    gradualRollout: { steps: number[]; stepMinutes: number | null; autoRollback: boolean };
+    canary: null | {
+      rolloutId: string; commitSha: string; percent: number; step: number; steps: number[]; stepEndsAt: string | null; checkedAt: string;
+      summary: { canary: HostingCanaryVersion; stable: HostingCanaryVersion; minutes: number; servedShare: number | null };
+    };
+  }>;
 }
 
 // ------------------------ webhook signature verification ------------------------

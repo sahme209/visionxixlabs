@@ -13,15 +13,16 @@ import { LogViewer } from "./LogViewer";
 import { AnalyticsTab, UploadsPanel, type UploadRow } from "./DataTabs";
 import { api, DNS_STATE, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import type { OverviewServer } from "./HostingOverview";
+import { CanaryPanel, GradualRolloutCard, type CanaryView, type GradualRollout } from "./CanaryPanel";
 import { AlertsPanel, LogDrainPanel, RoutingPanel, AppVariablesPanel, AutomationPanel, FiringAlerts, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
 
 interface Rollout {
   id: string; kind: string; environmentId: string | null; slot: string; status: string; reason: string | null; commitSha: string; branch: string | null; buildMode: string; builtImageId: string | null; image: string;
   pullRequestNumber: number | null; pullRequestTitle: string | null; executionId: string | null; rollback: boolean; promoted: boolean; executionStatus: string | null; executionConclusion: string | null;
-  triggeredBy: string | null; createdAt: string; startedAt: string | null; finishedAt: string | null; removedAt: string | null; logsWatched: boolean; url?: string | null; serverName?: string;
+  triggeredBy: string | null; createdAt: string; startedAt: string | null; finishedAt: string | null; removedAt: string | null; logsWatched: boolean; url?: string | null; serverName?: string; canary?: CanaryView | null;
 }
 interface Domain { domain: string; kind: "default" | "custom"; dns: string; https: { ok: boolean; issuer?: string; validTo?: string; error?: string } | null }
-interface Env { targetId: string; environmentId: string; environmentName: string; environmentSlug: string; tier: string; slot: string; server: { id: string; name: string; health: string; publicIp: string | null } | null; url: string | null; domains: Domain[]; current: Rollout | null; latest: Rollout | null; variables: Array<{ key: string; value: string }> }
+interface Env { targetId: string; environmentId: string; environmentName: string; environmentSlug: string; tier: string; slot: string; server: { id: string; name: string; health: string; publicIp: string | null } | null; url: string | null; domains: Domain[]; current: Rollout | null; canary?: Rollout | null; gradualRollout?: GradualRollout; latest: Rollout | null; variables: Array<{ key: string; value: string }> }
 interface Point { at: string; cpuPercent: number; memoryPercent: number; diskPercent: number }
 interface Metrics { serverId: string; serverName: string; points: Point[]; latest: { cpuPercent: number; memoryUsedMb: number; memoryTotalMb: number; diskUsedMb: number; diskTotalMb: number } | null; apps: Array<{ slot: string; points: Array<{ at: string; cpuPercent: number | null; memoryMb: number | null }> }> }
 interface App { id: string; name: string; slug: string; repositoryFullName: string; buildMode: string; dockerfilePath: string; imageRepository: string; rootDirectory: string; installCommand: string | null; buildCommand: string | null; startCommand: string | null; port: number; healthPath: string; previewsEnabled: boolean; previewServerId: string | null; secretNames: string[]; createdAt: string }
@@ -127,6 +128,18 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
     if (newest) setSelectedRollout(newest.id);
   }
 
+  async function canaryAct(r: Rollout, env: string, action: "promote" | "advance" | "rollback") {
+    const ask = action === "promote" ? `Send all of ${env}'s traffic to ${shortSha(r.commitSha)} now? The previous version stops.`
+      : action === "rollback" ? `Roll back ${shortSha(r.commitSha)}? All of ${env}'s traffic goes back to the live version and the new copies stop.` : null;
+    if (ask && !window.confirm(ask)) return;
+    setBusy(true); setMessage(null);
+    const res = await api<{ state: string; percent: number }>(`/api/control/hosting/apps/${appId}/canary`, { method: "POST", json: { rolloutId: r.id, action } });
+    setBusy(false);
+    if (!res.ok) { setMessage({ text: errorText(res.error), tone: "warn" }); await load(); return; }
+    setMessage({ text: action === "promote" ? `${shortSha(r.commitSha)} now gets all of ${env}'s traffic. The server switches within seconds.` : action === "rollback" ? `Rolled back. ${env}'s traffic goes back to the live version within seconds.` : `${shortSha(r.commitSha)} now gets ${res.data.percent}% of ${env}'s traffic.`, tone: "ok" });
+    await load();
+  }
+
   async function rollback(r: Rollout) {
     if (!r.executionId) return;
     if (!window.confirm(`Roll back to ${shortSha(r.commitSha)}? The exact image of that deploy runs again; the environment's approval and change-ticket rules apply.`)) return;
@@ -174,11 +187,17 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
           const working = latest && IN_PROGRESS.has(latest.status);
           return (
             <li key={env.targetId} className="hosting-card hosting-stage p-4">
-              <div className="flex items-center gap-2"><p className="hosting-eyebrow">{env.environmentName}</p><span className="ml-auto">{working ? <RolloutPill status={latest!.status} /> : latest?.status === "failed" ? <RolloutPill status="failed" /> : env.current ? <StatusPill label="Live" tone="ok" live /> : <StatusPill label="Not deployed" tone="idle" />}</span></div>
+              <div className="flex items-center gap-2"><p className="hosting-eyebrow">{env.environmentName}</p><span className="ml-auto">{working ? <RolloutPill status={latest!.status} /> : latest?.status === "failed" ? <RolloutPill status="failed" /> : env.canary?.canary ? <StatusPill label={`Rolling out · ${env.canary.canary.percent}%`} tone="busy" live /> : env.current ? <StatusPill label="Live" tone="ok" live /> : <StatusPill label="Not deployed" tone="idle" />}</span></div>
               {env.current ? (
                 <p className="mt-3 text-sm text-zinc-100"><span className="hosting-mono">{shortSha(env.current.commitSha)}</span>{env.current.branch ? <span className="text-zinc-400"> · {env.current.branch}</span> : null}</p>
               ) : <p className="mt-3 text-sm text-zinc-500">Nothing running</p>}
               <p className="mt-1 truncate text-xs text-zinc-400">{env.current ? `${timeAgo(env.current.finishedAt ?? env.current.createdAt)}${env.current.triggeredBy ? ` by ${env.current.triggeredBy}` : ""}` : `on ${env.server?.name ?? "a removed server"}`}</p>
+              {env.canary?.canary && (
+                <button type="button" className="mt-2 block w-full text-left text-xs text-zinc-300 hover:text-white" onClick={() => { setSelectedRollout(env.canary!.id); selectTab("deployments"); }}>
+                  <span className="hosting-mono text-zinc-100">{shortSha(env.canary.commitSha)}</span> on {env.canary.canary.percent}% of traffic →
+                  <span className="hosting-meter mt-1.5 block" aria-hidden><span style={{ width: `${env.canary.canary.percent}%` }} /></span>
+                </button>
+              )}
               {env.url && <a href={env.url} target="_blank" rel="noreferrer" className="hosting-mono mt-2 block truncate text-xs text-zinc-300 hover:text-white">{env.url.replace("https://", "")} ↗</a>}
               <div className="mt-3 flex flex-wrap gap-1">
                 <button type="button" className="hosting-btn text-xs" onClick={() => setDeploy({ environmentId: env.environmentId, ref: env.current?.branch ?? "main", changeTicket: "", stabilityReason: "" })}>Deploy</button>
@@ -200,10 +219,10 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         ))}
       </div>
       <div role="tabpanel" id={`hosting-panel-${tab}`} aria-labelledby={`hosting-tab-${tab}`} className="mt-6">
-        {tab === "deployments" && <Deployments data={data} selected={selectedRollout} onSelect={setSelectedRollout} onRollback={rollback} busy={busy} />}
+        {tab === "deployments" && <Deployments data={data} selected={selectedRollout} onSelect={setSelectedRollout} onRollback={rollback} onCanary={canaryAct} busy={busy} />}
         {tab === "observability" && <ObservabilityTab ops={ops} range={range} setRange={setRange} />}
         {tab === "analytics" && <AnalyticsTab appId={data.app.id} />}
-        {tab === "scaling" && <ScalingTab ops={ops} act={opsAction} busy={busy} />}
+        {tab === "scaling" && <ScalingTab ops={ops} act={opsAction} busy={busy} after={(env, canEdit) => env.gradualRollout ? <GradualRolloutCard key={`${env.targetId}:${JSON.stringify(env.gradualRollout)}`} envName={env.environmentName} targetId={env.targetId} value={env.gradualRollout} act={opsAction} busy={busy} canEdit={canEdit} /> : null} />}
         {tab === "jobs" && <JobsTab ops={ops} act={opsAction} busy={busy} />}
         {tab === "previews" && <Previews data={data} selected={selectedRollout} onSelect={setSelectedRollout} />}
         {tab === "logs" && <LiveLogs data={data} />}
@@ -239,9 +258,12 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   );
 }
 
-function Deployments({ data, selected, onSelect, onRollback, busy }: { data: Detail; selected: string | null; onSelect: (id: string | null) => void; onRollback: (r: Rollout) => void; busy: boolean }) {
+function Deployments({ data, selected, onSelect, onRollback, onCanary, busy }: { data: Detail; selected: string | null; onSelect: (id: string | null) => void; onRollback: (r: Rollout) => void; onCanary: (r: Rollout, env: string, action: "promote" | "advance" | "rollback") => void; busy: boolean }) {
   const envName = (id: string | null) => data.environments.find((e) => e.environmentId === id)?.environmentName ?? "environment";
   const currentIds = new Set(data.environments.map((e) => e.current?.id).filter(Boolean));
+  const canaryIds = new Set(data.environments.map((e) => e.canary?.id).filter(Boolean));
+  const shownRollout = data.releases.find((r) => r.id === selected) ?? data.releases[0];
+  const shownEnv = data.environments.find((e) => e.environmentId === shownRollout?.environmentId);
   const shown = selected && data.releases.some((r) => r.id === selected) ? selected : data.releases[0]?.id ?? null;
   if (data.releases.length === 0) return <p className="text-sm text-zinc-400">No deployments yet. Press Deploy to run the first one.</p>;
   return (
@@ -249,19 +271,20 @@ function Deployments({ data, selected, onSelect, onRollback, busy }: { data: Det
       <ol className="hosting-timeline space-y-1.5" aria-label="Deployments, newest first">
         {data.releases.map((r) => {
           // A healthy deploy that is no longer the environment's current one ran and was replaced by a newer one.
-          const replaced = r.status === "healthy" && !currentIds.has(r.id);
+          const replaced = r.status === "healthy" && !currentIds.has(r.id) && !canaryIds.has(r.id);
           const tone = (replaced ? "idle" : r.status === "healthy" ? "ok" : r.status === "failed" ? "bad" : IN_PROGRESS.has(r.status) ? "busy" : "idle") as "ok" | "bad" | "busy" | "idle";
           const envCurrent = data.environments.find((e) => e.environmentId === r.environmentId)?.current;
-          const canRollback = Boolean(r.executionId) && !currentIds.has(r.id) && r.commitSha !== envCurrent?.commitSha && (r.status === "superseded" || r.status === "healthy") && r.executionConclusion === "success";
+          const canRollback = Boolean(r.executionId) && !currentIds.has(r.id) && !canaryIds.has(r.id) && r.canary?.state !== "rolled_back" && r.commitSha !== envCurrent?.commitSha && (r.status === "superseded" || r.status === "healthy") && r.executionConclusion === "success";
           return (
             <li key={r.id}>
               <StatusDot tone={tone} live={IN_PROGRESS.has(r.status)} />
               <div className={`rounded-lg border px-3 py-2 ${shown === r.id ? "border-white/20 bg-white/[0.04]" : "border-transparent hover:bg-white/[0.02]"}`}>
                 <button type="button" className="block w-full text-left" onClick={() => onSelect(r.id)} aria-pressed={shown === r.id}>
                   <span className="flex flex-wrap items-center gap-2 text-sm"><span className="hosting-mono text-zinc-100">{shortSha(r.commitSha)}</span><span className="text-zinc-400">{r.branch ?? ""}</span><span className="text-zinc-500">→ {envName(r.environmentId)}</span>
-                    {currentIds.has(r.id) && <span className="hosting-pill py-0 text-[11px]">current</span>}{r.rollback && <span className="hosting-pill py-0 text-[11px]">rollback</span>}{r.promoted && <span className="hosting-pill py-0 text-[11px]">promoted</span>}</span>
-                  <span className="mt-1 block text-xs text-zinc-400">{replaced ? "Ran, then replaced by a newer deploy" : (ROLLOUT_LABEL[r.status] ?? r.status)} · {timeAgo(r.createdAt)}{r.triggeredBy ? ` · ${r.triggeredBy}` : ""}{durationLabel(r.startedAt ?? r.createdAt, r.finishedAt) ? ` · took ${durationLabel(r.startedAt ?? r.createdAt, r.finishedAt)}` : ""}</span>
-                  {r.status === "failed" && r.reason && <span className="mt-1 block text-xs text-red-200">{r.reason}</span>}
+                    {currentIds.has(r.id) && <span className="hosting-pill py-0 text-[11px]">current</span>}{r.rollback && <span className="hosting-pill py-0 text-[11px]">rollback</span>}{r.promoted && <span className="hosting-pill py-0 text-[11px]">promoted</span>}
+                    {r.canary && <span className="hosting-pill py-0 text-[11px]">{r.canary.state === "running" ? `gradual · ${r.canary.percent}%` : r.canary.state === "rolled_back" ? "gradual · rolled back" : "gradual"}</span>}</span>
+                  <span className="mt-1 block text-xs text-zinc-400">{canaryIds.has(r.id) ? "Rolling out gradually beside the live version" : r.canary?.state === "rolled_back" ? "Rolled back during its gradual rollout" : replaced ? "Ran, then replaced by a newer deploy" : (ROLLOUT_LABEL[r.status] ?? r.status)} · {timeAgo(r.createdAt)}{r.triggeredBy ? ` · ${r.triggeredBy}` : ""}{durationLabel(r.startedAt ?? r.createdAt, r.finishedAt) ? ` · took ${durationLabel(r.startedAt ?? r.createdAt, r.finishedAt)}` : ""}</span>
+                  {(r.status === "failed" || r.canary?.state === "rolled_back") && r.reason && <span className="mt-1 block text-xs text-red-200">{r.reason}</span>}
                 </button>
                 {canRollback && <button type="button" disabled={busy} className="hosting-btn mt-2 text-xs" onClick={() => onRollback(r)}>Roll back to this</button>}
               </div>
@@ -269,7 +292,14 @@ function Deployments({ data, selected, onSelect, onRollback, busy }: { data: Det
           );
         })}
       </ol>
-      <div className="min-w-0">{shown && <LogViewer key={shown} rolloutId={shown} title="Build and deploy output" replaced={!currentIds.has(shown)} />}</div>
+      <div className="min-w-0 space-y-4">
+        {shownRollout?.canary && (
+          <CanaryPanel envName={envName(shownRollout.environmentId)} canary={shownRollout.canary} newSha={shownRollout.commitSha} busy={busy}
+            liveSha={(shownRollout.canary.state === "running" ? shownEnv?.current?.commitSha : null) ?? null}
+            onAct={(action) => onCanary(shownRollout, envName(shownRollout.environmentId), action)} />
+        )}
+        {shown && <LogViewer key={shown} rolloutId={shown} title="Build and deploy output" replaced={!currentIds.has(shown) && !canaryIds.has(shown)} />}
+      </div>
     </div>
   );
 }

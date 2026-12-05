@@ -607,6 +607,22 @@ class VisionXIXLabs:
         query = f"?after={quote(after, safe='')}" if after else ""
         return self._get(f"/api/v1/hosting/deployments/{quote(deployment_id, safe='')}{query}")
 
+    def get_hosting_canary(self, app: str) -> Dict[str, Any]:
+        """GET /api/v1/hosting/apps/{app}/canary — each environment's gradual-rollout setting and the release
+        rolling out there now (share of traffic, step, requests/errors/p95 against the live version).
+        Scope: deploy:request."""
+        from urllib.parse import quote
+        return self._get(f"/api/v1/hosting/apps/{quote(app, safe='')}/canary")
+
+    def act_on_hosting_canary(self, app: str, environment: str, action: str) -> Dict[str, Any]:
+        """POST /api/v1/hosting/apps/{app}/canary — "advance" to the next step, "promote" to all traffic, or
+        "rollback" to the live version, for the environment's running gradual rollout. Audited.
+        Scope: deploy:request (explicit)."""
+        from urllib.parse import quote
+        if action not in ("advance", "promote", "rollback"):
+            raise ValueError("action must be advance, promote or rollback")
+        return self._post(f"/api/v1/hosting/apps/{quote(app, safe='')}/canary", {"environment": environment, "action": action})
+
     # ------------------------------- internals
 
     def _get(self, path: str) -> Dict[str, Any]:
