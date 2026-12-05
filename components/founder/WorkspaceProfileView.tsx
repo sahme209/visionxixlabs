@@ -2,6 +2,7 @@ import Link from "next/link";
 import { HEALTH_LABEL, type HealthBand } from "@/lib/founder/operations";
 import { workspaceLabel } from "@/lib/founder/business";
 import type { WorkspaceProfile } from "@/lib/founder/workspaceLookup";
+import { accountTimeline, nextBestAction, type NextAction, type TimelineEvent } from "@/lib/founder/accountInsights";
 
 const BAND_TONE: Record<HealthBand, string> = { healthy: "bg-emerald-400/15 text-emerald-200", watch: "bg-amber-300/15 text-amber-100", at_risk: "bg-rose-400/15 text-rose-100", new: "bg-sky-400/15 text-sky-100" };
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
@@ -20,8 +21,10 @@ function Card({ id, title, children }: { id: string; title: string; children: Re
 }
 
 /** Everything the founder needs about one workspace, in one place. */
-export function WorkspaceProfileView({ p }: { p: WorkspaceProfile }) {
+export function WorkspaceProfileView({ p, now = new Date() }: { p: WorkspaceProfile; now?: Date }) {
   const h = p.health;
+  const action = nextBestAction(p, now);
+  const timeline = accountTimeline(p);
   return (
     <div className="space-y-5 pb-10">
       <div>
@@ -30,6 +33,8 @@ export function WorkspaceProfileView({ p }: { p: WorkspaceProfile }) {
         <p className="mt-1 font-mono text-xs text-zinc-500">{p.organizationId}</p>
         {h.reasons.length > 0 && <p className="mt-1 text-sm text-zinc-300">{h.reasons.join(" · ")}</p>}
       </div>
+
+      <NextActionCard a={action} />
 
       <div className="grid gap-5 xl:grid-cols-2">
         <Card id="plan-heading" title="Plan and money">
@@ -118,6 +123,47 @@ export function WorkspaceProfileView({ p }: { p: WorkspaceProfile }) {
           <p className="mt-3 text-[11px] text-zinc-500">The same records as the Done automatically page, for this workspace only.</p>
         </Card>
       </div>
+
+      <Timeline events={timeline} />
     </div>
+  );
+}
+
+const ACTION_TONE: Record<NextAction["tone"], { label: string; cls: string }> = {
+  urgent: { label: "Do now", cls: "border-rose-300/25 from-rose-400/[0.08]" },
+  opportunity: { label: "Opportunity", cls: "border-sky-300/25 from-sky-400/[0.08]" },
+  steady: { label: "Keep it healthy", cls: "border-emerald-300/25 from-emerald-400/[0.07]" },
+};
+
+/** The one thing most worth doing on this account, with the place to do it. */
+function NextActionCard({ a }: { a: NextAction }) {
+  const t = ACTION_TONE[a.tone];
+  return (
+    <section aria-labelledby="next-action-heading" className={`rounded-2xl border bg-gradient-to-br to-transparent p-5 ${t.cls}`}>
+      <p className="text-[11px] uppercase tracking-[0.12em] text-zinc-400">Next best action · {t.label}</p>
+      <h2 id="next-action-heading" className="mt-1 text-lg font-semibold tracking-tight text-zinc-50">{a.title}</h2>
+      <p className="mt-1 max-w-3xl text-sm text-zinc-300">{a.detail}</p>
+      {a.href && a.hrefLabel && <a href={a.href} {...(a.href.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {})} className="mt-3 inline-flex rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-black hover:bg-zinc-200">{a.hrefLabel}</a>}
+    </section>
+  );
+}
+
+const DOT: Record<TimelineEvent["tone"], string> = { good: "bg-emerald-300", bad: "bg-rose-300", neutral: "bg-zinc-500" };
+
+/** Everything that happened to the account, newest first. */
+function Timeline({ events }: { events: TimelineEvent[] }) {
+  return (
+    <section aria-labelledby="timeline-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
+      <h2 id="timeline-heading" className="text-base font-medium text-zinc-50">Timeline</h2>
+      {events.length === 0 ? <p className="mt-3 text-sm text-zinc-400">Nothing recorded yet.</p> : (
+        <ol className="relative mt-4 space-y-3 border-l border-white/10 pl-5">{events.map((e, i) => (
+          <li key={i} className="relative text-sm">
+            <span aria-hidden className={`absolute -left-[23.5px] top-1.5 h-2 w-2 rounded-full ring-4 ring-[#0f0f0f] ${DOT[e.tone]}`} />
+            <p className="text-zinc-200">{e.href ? <a href={e.href} className={link}>{e.text}</a> : e.text}</p>
+            <p className="text-[11px] text-zinc-500">{date(e.at)}</p>
+          </li>
+        ))}</ol>
+      )}
+    </section>
   );
 }

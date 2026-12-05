@@ -20,7 +20,7 @@ export const VENDOR_PROFILE: ReadonlyArray<VendorItem> = [
   { label: "Entity type", status: "provided", detail: "Limited liability company organized in Georgia, United States" },
   { label: "Business address", status: "provided", detail: "262 Quay Dr, Lawrenceville, GA 30044, United States" },
   { label: "Product", status: "provided", detail: "V19: deployment governance software, sold as a subscription with prepaid AI credit" },
-  { label: "Contacts", status: "provided", detail: "Support and billing: support@visionxixlabs.com. Security: the Security topic on the contact page.", href: "/contact?intent=security" },
+  { label: "Contacts", status: "provided", detail: "Support and billing: support@visionxixlabs.com. Security: the Security topic on the contact page.", href: "/contact?topic=security" },
   { label: "Form W-9 (US taxpayer ID)", status: "missing", detail: "Vision XIX Labs LLC is a US company and provides a Form W-9, not a W-8. It is not published here because it contains the taxpayer ID; ask through the contact page and it is sent to your accounts payable team directly once signed." },
   { label: "Certificate of insurance", status: "missing", detail: "No general liability or cyber insurance certificate is on file yet. If your onboarding requires one, tell us the coverage you need." },
   { label: "DUNS / SAM UEI", status: "missing", detail: "Not registered yet. V19 is not available on US government contract vehicles." },

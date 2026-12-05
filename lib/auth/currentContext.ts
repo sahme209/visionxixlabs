@@ -27,6 +27,7 @@ import { prisma } from "@/lib/db";
 import { readWorkspaceNames } from "@/lib/workspace/workspaceNames";
 import { sessionEndedByPolicy } from "@/lib/auth/sessionPolicy";
 import { sessionNeedsCompanySignIn } from "@/lib/identity/companySignInSession";
+import { readElevatedRole } from "@/lib/iam/privilegedAccessService";
 
 export interface CurrentContext {
   isAuthenticated: boolean;
@@ -134,7 +135,13 @@ async function resolveWorkspaceRoles(input: {
     });
     // An invitation is not authority. Preserve a pending membership without
     // invoking personal-workspace recovery over it, matching the desktop gate.
-    if (membership) return membership.acceptedAt && membership.role ? [membership.role] : [];
+    if (membership) {
+      if (!membership.acceptedAt || !membership.role) return [];
+      // Just-in-time privileged access: an approved, unexpired grant adds its higher role for this
+      // interactive session. A failed lookup simply means no elevation.
+      const elevated = await readElevatedRole(prisma, input.organizationId, input.userId, String(membership.role));
+      return elevated !== membership.role ? [elevated, membership.role] : [membership.role];
+    }
   } catch (err) {
     // A missing migration or transient store failure must not expand access.
     log.error("initial membership lookup failed", {
