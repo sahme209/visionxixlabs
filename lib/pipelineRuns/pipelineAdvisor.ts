@@ -11,7 +11,7 @@ import { parse as parseYaml } from "yaml";
 import { measureRun, measuredSpanDays, stat, type SpeedSample } from "./pipelineSpeed";
 import type { ProviderRun } from "./runGraph";
 
-export type AdvisorFindingKind = "add_concurrency" | "cache_dependencies" | "limit_push_trigger" | "slow_runner_start";
+export type AdvisorFindingKind = "add_concurrency" | "cache_dependencies" | "limit_push_trigger" | "slow_runner_start" | "flaky_job";
 
 export interface AdvisorFinding {
   kind: AdvisorFindingKind;
@@ -25,7 +25,11 @@ export interface AdvisorFinding {
   fix: string;
   /** YAML to add or change; null when the fix is not a YAML edit. */
   snippet: string | null;
-  /** Runner minutes (or minutes waited, for slow_runner_start) in the window; used for ordering. */
+  /** flaky_job only: tests the failed attempts' logs named, with how many of those logs named each. */
+  flakyTests?: Array<{ name: string; failures: number }>;
+  /** flaky_job only, used by the reader to fetch logs and then removed: job ids of the failed attempts. */
+  failedJobIds?: number[];
+  /** Runner minutes (minutes waited for slow_runner_start, minutes results came later for flaky_job) in the window; used for ordering. */
   minutes: number;
 }
 
@@ -43,6 +47,8 @@ const INSTALL_STEP = /\b(npm (ci|install|i)|pnpm (i|install)|yarn( install)?$|ya
 const MIN_INSTALL_MINUTES = 1;
 const MIN_RUNNER_WAIT_MINUTES = 5;
 const MIN_JOBS = 3;
+/** A job is called flaky once it failed and then passed on a re-run of the same run this many times. */
+const MIN_FLAKY_RUNS = 2;
 /**
  * Own-load rule for slow_runner_start: when, halfway through the typical wait, this repository alone
  * already ran this many jobs of the same runner family, the wait is attributed to the repository's
@@ -129,6 +135,9 @@ function lineKey(run: ProviderRun): string | null {
   return `${run.path ?? run.name ?? ""}\u0000${run.head_branch}\u0000${run.event}`;
 }
 
+/** Jobs read with filter=all include earlier attempts; most checks only look at the run's final attempt. */
+const isLatestAttempt = (run: ProviderRun, job: { run_attempt?: number }) => job.run_attempt === undefined || job.run_attempt === (run.run_attempt ?? 1);
+
 export function adviseFromRuns(input: {
   samples: SpeedSample[];
   windowDays: number;
@@ -186,7 +195,7 @@ export function adviseFromRuns(input: {
     if (!measured.has(run.id) || !jobs) continue;
     let ran = 0, ranMinutes = 0;
     for (const job of jobs) {
-      if (job.conclusion === "skipped") continue;
+      if (job.conclusion === "skipped" || !isLatestAttempt(run, job)) continue;
       const created = ms(job.created_at), started = ms(job.started_at), completed = ms(job.completed_at);
       const label = job.labels?.[0];
       const hosted = !job.labels?.includes("self-hosted");
@@ -211,7 +220,52 @@ export function adviseFromRuns(input: {
     }
   }
 
+  // Jobs that failed and then passed when the same run was re-run: same commit, same code.
+  const flaky = new Map<string, { workflowName: string; path: string | null; job: string; runs: number; failedMinutes: number; delays: number[]; steps: Map<string, number>; jobIds: number[] }>();
+  for (const { run, jobs } of samples) {
+    const latest = run.run_attempt ?? 1;
+    if (latest < 2 || run.status !== "completed" || !jobs) continue;
+    const failedEarlier = (name: string) => jobs.filter((j) => j.name === name && j.run_attempt !== undefined && j.run_attempt < latest && j.conclusion === "failure");
+    const flipped = jobs.filter((j) => j.run_attempt === latest && j.conclusion === "success" && failedEarlier(j.name).length > 0);
+    for (const final of flipped) {
+      const done = ms(final.completed_at);
+      const failed = failedEarlier(final.name);
+      // A job that only failed because an earlier job of the same attempt failed (a summary or
+      // "needs" job) is not flaky itself: the other job's failure had finished before it started.
+      const downstream = failed.every((f) => flipped.some((o) => o !== final && failedEarlier(o.name).some((of) => of.run_attempt === f.run_attempt && (ms(of.completed_at) ?? Infinity) <= (ms(f.started_at) ?? -Infinity))));
+      if (done === null || !failed.length || downstream) continue;
+      const failedEnds = failed.map((j) => ms(j.completed_at)).filter((t): t is number => t !== null && t <= done);
+      if (!failedEnds.length) continue;
+      const key = `${run.path ?? run.name ?? ""}\u0000${final.name}`;
+      const cur = flaky.get(key) ?? { workflowName: run.name ?? run.path ?? "workflow", path: run.path ?? null, job: final.name, runs: 0, failedMinutes: 0, delays: [] as number[], steps: new Map<string, number>(), jobIds: [] as number[] };
+      cur.runs++;
+      cur.delays.push((done - Math.min(...failedEnds)) / 60_000);
+      for (const j of failed) {
+        const s0 = ms(j.started_at), e0 = ms(j.completed_at);
+        if (s0 !== null && e0 !== null && e0 >= s0) cur.failedMinutes += (e0 - s0) / 60_000;
+        cur.jobIds.push(j.id);
+        const step = j.steps?.find((st) => st.conclusion === "failure")?.name;
+        if (step) cur.steps.set(step, (cur.steps.get(step) ?? 0) + 1);
+      }
+      flaky.set(key, cur);
+    }
+  }
+
   const findings: AdvisorFinding[] = [];
+  for (const f of flaky.values()) {
+    if (f.runs < MIN_FLAKY_RUNS) continue;
+    const step = [...f.steps.entries()].sort((a, b) => b[1] - a[1])[0];
+    const lost = f.delays.reduce((a, b) => a + b, 0);
+    findings.push({
+      kind: "flaky_job", workflowName: f.workflowName, workflowPath: f.path,
+      title: `Fix the flaky "${f.job}" job in ${f.workflowName}`,
+      measured: `"${f.job}" failed and then passed on a re-run of the same commit in ${f.runs} runs${step ? ` (failing step most often: "${step[0]}")` : ""}. The failed attempts used ${fmt(f.failedMinutes)} runner-min, and results came ${fmt(median(f.delays))} min later (median) than a first-time pass.`,
+      fix: `Make ${step ? `"${step[0]}"` : "that job"} deterministic: wait for services to be ready instead of sleeping, pin tool and dependency versions, and give network calls a retry. Keep the test running; V19 keeps counting it here until it stops failing.`,
+      snippet: null,
+      failedJobIds: f.jobIds.slice(-3),
+      minutes: round1(lost),
+    });
+  }
   const perDay = (n: number) => spanDays >= 1 ? `${fmt(n / days)} runner-min a day` : `in runs from the last ${fmt(spanDays * 24)} hours`;
   for (const [path, text] of Object.entries(input.workflowFiles)) {
     const facts = text ? workflowFileFacts(text, defaultBranch) : null;
@@ -298,4 +352,26 @@ export function workflowPathsToRead(samples: SpeedSample[], limit = 8): string[]
     minutes.set(p, (minutes.get(p) ?? 0) + (m?.runnerMinutes ?? 0));
   }
   return [...minutes.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([p]) => p);
+}
+
+/**
+ * Adds the failing test names from the failed attempts' logs to a flaky_job finding. A test counts
+ * once per log; tests named in at least two logs (or the only log) are listed, most frequent first.
+ */
+export function withFlakyTests(finding: AdvisorFinding, testsPerLog: string[][]): AdvisorFinding {
+  const { failedJobIds: _ids, ...rest } = finding;
+  const logs = testsPerLog.filter((t) => t.length > 0);
+  if (finding.kind !== "flaky_job" || !logs.length) return rest;
+  const counts = new Map<string, number>();
+  for (const names of logs) for (const n of new Set(names)) counts.set(n, (counts.get(n) ?? 0) + 1);
+  const min = logs.length > 1 ? 2 : 1;
+  const tests = [...counts.entries()].filter(([, c]) => c >= min).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5).map(([name, failures]) => ({ name, failures }));
+  if (!tests.length) return rest;
+  const top = tests[0];
+  return {
+    ...rest,
+    flakyTests: tests,
+    measured: `${rest.measured} The failed attempts' logs name "${top.name}" ${top.failures === logs.length ? (logs.length === 1 ? "as the failing test" : `in all ${logs.length}`) : `in ${top.failures} of ${logs.length}`}.`,
+    fix: `Start with "${top.name}": ${rest.fix.charAt(0).toLowerCase()}${rest.fix.slice(1)}`,
+  };
 }

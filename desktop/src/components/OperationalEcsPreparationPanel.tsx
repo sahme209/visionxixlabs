@@ -45,7 +45,7 @@ export function OperationalEcsPreparationPanel({client,canPrepare,onSaved}:Props
  }
  const current=revision===owner.revision&&owns(),locked=!current||!canPrepare||Boolean(reference);
  function fields(items:readonly [Field,string][]){return <div className="grid gap-3 sm:grid-cols-2">{items.map(([key,label])=><label key={key}>{label}<input disabled={locked} value={values[key]} onChange={e=>setValues(v=>({...v,[key]:e.target.value}))}/></label>)}</div>}
- return <section aria-label="Prepare exact ECS proposal" aria-busy={busy} className="rounded-xl border border-white/10 p-4 space-y-5">
+ return <section aria-label="Prepare exact ECS proposal" aria-busy={busy} className="rounded-xl border border-white/10 p-4 space-y-4">
   <header><h2 className="text-lg font-medium">Prepare one exact ECS change</h2><p className="mt-2 text-sm text-zinc-400">Identify the target and a workflow run that already exists. Saving is a proposal, not approval, delegation, workflow dispatch or credential issuance. Current source qualification is required on the server.</p></header>
   {!current&&<p role="alert">Account context changed. Preserve the original reference and reopen this workflow.</p>}
   <label>Deployment operation<select disabled={locked} value={operation} onChange={e=>{if(e.target.value==='force'||e.target.value==='rollback')setOperation(e.target.value)}}><option value="force">Roll out exact task definition</option><option value="rollback">Separately reviewed conditional rollback</option></select></label>

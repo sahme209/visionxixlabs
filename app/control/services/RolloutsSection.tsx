@@ -18,7 +18,7 @@ export async function RolloutsSection({ organizationId, canManage, result }: { o
   const rows = await listActiveRollouts(prisma as never, organizationId).catch(() => null);
   const message = result ? RESULT[result] ?? null : null;
   return (
-    <section id="rollouts" aria-labelledby="rollouts-heading" className="mt-10 rounded-xl border border-white/8 p-4">
+    <section id="rollouts" aria-labelledby="rollouts-heading" className="mt-8 rounded-xl border border-white/8 p-4">
       <h2 id="rollouts-heading" className="text-base font-medium">Live rollouts</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-400">Canary and blue-green deployments V19 is steering. Tag an environment <span className="font-mono text-xs">rollout:canary</span> or <span className="font-mono text-xs">rollout:blue-green</span> and deploy it with the &ldquo;Canary driven by V19&rdquo; template: the workflow reports error counts each minute and V19 decides whether to hold, shift more traffic, promote or roll back. Without enough traffic or metrics, V19 holds and then rolls back rather than promote blind.</p>
       {message && <p role="status" className="mt-2 text-sm text-zinc-300">{message}</p>}

@@ -81,7 +81,7 @@ export function ManagedServerPanel() {
   }
 
   return (
-    <section id="v19-servers" aria-labelledby="hosting-v19-servers" className="mt-10">
+    <section id="v19-servers" aria-labelledby="hosting-v19-servers" className="mt-8">
       <h2 id="hosting-v19-servers" className="text-base font-medium">Let V19 run a server</h2>
       <p className="mt-2 max-w-2xl text-sm text-zinc-400">
         {servers.length === 0 && ownServers === 0 ? "Your apps need a server to run on. Add any server you rent for free, or, with no cloud account of your own, let V19 start one for you." : "V19 starts a server for you, already connected."} It shows under Servers like any other, and adding your own server always stays free.

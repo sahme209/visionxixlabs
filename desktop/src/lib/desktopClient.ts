@@ -3108,8 +3108,10 @@ export interface PipelineSpeedReport {
   };
 }
 export interface PipelineAdvice {
-  kind: "add_concurrency" | "cache_dependencies" | "limit_push_trigger" | "slow_runner_start";
+  kind: "add_concurrency" | "cache_dependencies" | "limit_push_trigger" | "slow_runner_start" | "flaky_job";
   workflowName: string; workflowPath: string | null; title: string; measured: string; fix: string; snippet: string | null; minutes: number;
+  /** flaky_job: tests the failed attempts' logs named (older servers omit it). */
+  flakyTests?: Array<{ name: string; failures: number }>;
 }
 export interface PipelineSpeedData { repositories: string[]; repository: string | null; report: PipelineSpeedReport | null; autoCancel?: boolean }
 

@@ -8,6 +8,11 @@ import { Fragment, useState, type ReactNode } from "react";
 import { describeCron, describeLimits } from "@/lib/hosting/hostingOps";
 import { durationLabel } from "@/lib/hosting/hostingDisplay";
 import { errorText, StatusDot, StatusPill, timeAgo, type Tone } from "./hostingUi";
+import { SetupAssist } from "@/components/cockpit/SetupAssist";
+import type { SetupRow, SetupValues } from "@/lib/setupAssist/setupAssist";
+
+const rowsOf = (v: unknown): SetupRow[] => (Array.isArray(v) ? v.filter((r): r is SetupRow => !!r && typeof r === "object" && !Array.isArray(r)) : []);
+const str = (v: unknown, fallback = "") => (typeof v === "string" ? v : typeof v === "number" ? String(v) : fallback);
 
 export type Range = "1h" | "24h" | "7d";
 interface TrafficPoint { at: string; requests: number; status2xx: number; status3xx: number; status4xx: number; status5xx: number; p50Ms: number | null; p95Ms: number | null; bytesOut: number; probeOk: boolean | null }
@@ -78,7 +83,7 @@ export function OpsStrip({ ops }: { ops: Ops | null }) {
     ["Bandwidth", s ? fmtBytes(s.bytesOut) : "—", null],
   ];
   return (
-    <dl className="hosting-strip mt-5" aria-label={live ? `Traffic of ${live.environmentName}, last 24 hours` : "Traffic"}>
+    <dl className="hosting-strip mt-4" aria-label={live ? `Traffic of ${live.environmentName}, last 24 hours` : "Traffic"}>
       {items.map(([k, v, tone]) => <div key={k}><dt>{k}</dt><dd className="flex items-center gap-2">{tone && <StatusDot tone={tone} />}{v}</dd></div>)}
       <div className="hosting-strip-note"><dt>Environment</dt><dd className="text-sm">{live?.environmentName ?? "—"}</dd></div>
     </dl>
@@ -264,20 +269,27 @@ function Events({ events }: { events: Ops["events"] }) {
 }
 
 // ---------- Scaling ----------
+type ScalePreset = { targetId: string; version: number; instances?: number; cpuLimit?: number; memoryLimitMb?: number };
 export function ScalingTab({ ops, act, busy, after }: { ops: Ops | null; act: OpsAction; busy: boolean; after?: (env: OpsEnv, canEdit: boolean) => ReactNode }) {
+  const [preset, setPreset] = useState<ScalePreset | null>(null);
   if (!ops) return <div className="hosting-card h-40 animate-pulse" aria-busy="true" />;
+  const applyAgent = (v: SetupValues) => {
+    if (typeof v.environment !== "string") return;
+    setPreset({ targetId: v.environment, version: (preset?.version ?? 0) + 1, ...(typeof v.instances === "number" ? { instances: v.instances } : {}), ...(typeof v.cpuLimit === "number" ? { cpuLimit: v.cpuLimit } : {}), ...(typeof v.memoryLimitMb === "number" ? { memoryLimitMb: v.memoryLimitMb } : {}) });
+  };
   return (
     <div className="space-y-4">
-      {ops.environments.map((env) => <Fragment key={env.targetId}><ScaleCard key={`${env.targetId}:${env.scale.instances}:${env.scale.cpuLimit}:${env.scale.memoryLimitMb}`} env={env} act={act} busy={busy} canEdit={ops.canEdit} />{after?.(env, ops.canEdit)}</Fragment>)}
+      {ops.canEdit && <SetupAssist task="hosting_scale" onApply={applyAgent} options={{ environment: ops.environments.map((e) => ({ value: e.targetId, label: `${e.environmentName} (${e.tier}), ${e.scale.instances} running` })) }} />}
+      {ops.environments.map((env) => { const p = preset?.targetId === env.targetId ? preset : null; return <Fragment key={env.targetId}><ScaleCard key={`${env.targetId}:${env.scale.instances}:${env.scale.cpuLimit}:${env.scale.memoryLimitMb}:${p?.version ?? 0}`} env={env} preset={p} act={act} busy={busy} canEdit={ops.canEdit} />{after?.(env, ops.canEdit)}</Fragment>; })}
       <p className="text-xs text-zinc-500">Each copy runs as its own container behind the environment&apos;s HTTPS proxy, which spreads requests across them and skips a copy that stops answering. A new deploy starts every copy and checks each one&apos;s health before any traffic moves, all at once or step by step with gradual rollout. Pull-request previews always run one copy.</p>
     </div>
   );
 }
 
-function ScaleCard({ env, act, busy, canEdit }: { env: OpsEnv; act: OpsAction; busy: boolean; canEdit: boolean }) {
-  const [n, setN] = useState(env.scale.instances);
-  const [cpu, setCpu] = useState(env.scale.cpuLimit === null ? "" : String(env.scale.cpuLimit));
-  const [mem, setMem] = useState(env.scale.memoryLimitMb === null ? "" : String(env.scale.memoryLimitMb));
+function ScaleCard({ env, preset, act, busy, canEdit }: { env: OpsEnv; preset?: ScalePreset | null; act: OpsAction; busy: boolean; canEdit: boolean }) {
+  const [n, setN] = useState(preset?.instances ?? env.scale.instances);
+  const [cpu, setCpu] = useState(preset?.cpuLimit !== undefined ? String(preset.cpuLimit) : env.scale.cpuLimit === null ? "" : String(env.scale.cpuLimit));
+  const [mem, setMem] = useState(preset?.memoryLimitMb !== undefined ? String(preset.memoryLimitMb) : env.scale.memoryLimitMb === null ? "" : String(env.scale.memoryLimitMb));
   const changed = n !== env.scale.instances || cpu !== (env.scale.cpuLimit === null ? "" : String(env.scale.cpuLimit)) || mem !== (env.scale.memoryLimitMb === null ? "" : String(env.scale.memoryLimitMb));
   return (
     <Panel title={env.environmentName} note={`${env.scale.instances} ${env.scale.instances === 1 ? "copy" : "copies"} running${env.scale.cpuLimit !== null || env.scale.memoryLimitMb !== null ? ` · up to ${[env.scale.cpuLimit !== null ? `${env.scale.cpuLimit} CPU` : null, env.scale.memoryLimitMb !== null ? `${env.scale.memoryLimitMb} MB` : null].filter(Boolean).join(" and ")} each` : " · no limits"}`}>
@@ -310,8 +322,18 @@ export function JobsTab({ ops, act, busy }: { ops: Ops | null; act: OpsAction; b
   const editing = draft !== null;
   const placed = ops.environments.find((e) => e.runJobs) ?? null;
   const set = (i: number, patch: Partial<JobDraft>) => setDraft(jobs.map((j, k) => (k === i ? { ...j, ...patch } : j)));
+  const applyAgent = (v: SetupValues) => {
+    const merged = [...jobs];
+    for (const r of rowsOf(v.jobs)) {
+      const job = { name: str(r.name), schedule: str(r.schedule), command: str(r.command) };
+      const at = merged.findIndex((j) => j.name === job.name);
+      if (at >= 0) merged[at] = job; else merged.push(job);
+    }
+    setDraft(merged.slice(0, 10));
+  };
   return (
     <div className="space-y-4">
+      {ops.canEdit && <SetupAssist task="hosting_jobs" onApply={applyAgent} />}
       <Panel title="Scheduled jobs" note="Commands that run in a fresh container of the app's current version, with the same variables and secrets, on a schedule (UTC) or on demand. Each run has up to 15 minutes."
         actions={ops.canEdit && !editing ? <button type="button" className="hosting-btn" onClick={() => setDraft(jobs.length ? jobs : [{ name: "", schedule: "0 3 * * *", command: "" }])}>{jobs.length ? "Edit jobs" : "Add a job"}</button> : null}>
         {editing ? (
@@ -439,6 +461,15 @@ export function AppVariablesPanel({ ops, act, busy, environments }: { ops: Ops |
   const list = rows ?? saved;
   const scopeName = (s: string) => (s === "*" ? "All environments" : environments.find((e) => e.environmentId === s)?.environmentName ?? "Removed");
   const set = (i: number, patch: Partial<Row>) => setRows(list.map((r, k) => (k === i ? { ...r, ...patch } : r)));
+  const applyAgent = (v: SetupValues) => {
+    const merged = list.filter((r) => r.key.trim());
+    for (const r of rowsOf(v.variables)) {
+      const row = { scope: str(r.scope, "*"), key: str(r.key), value: str(r.value) };
+      const at = merged.findIndex((x) => x.scope === row.scope && x.key === row.key);
+      if (at >= 0) merged[at] = row; else merged.push(row);
+    }
+    setRows(merged);
+  };
   const save = async () => {
     const variables: Record<string, Record<string, string>> = {};
     for (const r of list) { if (!r.key.trim()) continue; (variables[r.scope] ??= {})[r.key.trim()] = r.value; }
@@ -447,6 +478,7 @@ export function AppVariablesPanel({ ops, act, busy, environments }: { ops: Ops |
   return (
     <Panel title="App variables" note="Plain values for this app (never secrets). They override the environment's variables with the same name; a value for one environment overrides one for all. PORT and V19_* are set by V19."
       actions={ops.canEdit && rows === null ? <button type="button" className="hosting-btn" onClick={() => setRows(saved.length ? saved : [{ scope: "*", key: "", value: "" }])}>Edit</button> : null}>
+      {ops.canEdit && <SetupAssist task="hosting_variables" className="mb-3" onApply={applyAgent} options={{ "variables.scope": [{ value: "*", label: "All environments" }, ...environments.map((e) => ({ value: e.environmentId, label: e.environmentName }))] }} />}
       {rows === null ? (saved.length === 0 ? <p className="text-sm text-zinc-500">None yet.</p> : (
         <table className="hosting-table"><thead><tr><th scope="col">Name</th><th scope="col">Value</th><th scope="col">Applies to</th></tr></thead>
           <tbody>{saved.map((r) => <tr key={`${r.scope}:${r.key}`}><td className="hosting-mono">{r.key}</td><td className="hosting-mono max-w-[24rem] truncate">{r.value}</td><td className="text-zinc-400">{scopeName(r.scope)}</td></tr>)}</tbody></table>
@@ -490,13 +522,22 @@ export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActio
     const r = await act(payload, "Alert settings saved.");
     if (r.ok) { setForm(null); if (typeof r.data?.webhookSecret === "string") setSecret(r.data.webhookSecret); }
   };
+  const applyAgent = (v: SetupValues) => {
+    const patch: Partial<typeof f> = {};
+    for (const k of ["down", "crashes", "deployFailed", "email"] as const) if (typeof v[k] === "boolean") patch[k] = v[k] as boolean;
+    if (typeof v.errorRatePct === "number") patch.errorRatePct = String(v.errorRatePct);
+    if (typeof v.p95Ms === "number") patch.p95Ms = String(v.p95Ms);
+    if (v.environments === "all" || v.environments === "not_dev" || v.environments === "production") patch.environments = v.environments;
+    set(patch);
+  };
   const check = (key: "down" | "crashes" | "deployFailed", label: string, help: string) => (
     <label className="hosting-raised flex items-start gap-2 px-3 py-2 text-sm"><input type="checkbox" className="mt-0.5" disabled={dis} checked={f[key]} onChange={(e) => set({ [key]: e.target.checked })} /><span><span className="text-zinc-100">{label}</span><span className="block text-xs text-zinc-400">{help}</span></span></label>
   );
   return (
     <Panel title="Alerts" note="V19 watches every environment of this app and tells you when something is wrong, then again when it is fixed. Previews never alert."
       actions={ops.canEdit && <button type="button" className="hosting-btn" disabled={busy} onClick={async () => { const r = await act({ action: "alerts_test" }, "Test alert sent."); if (r.ok && Array.isArray(r.data?.delivered)) setTested((r.data.delivered as string[]).join(", ") || "nothing"); }}>Send test alert</button>}>
-      <div className="grid gap-5 lg:grid-cols-2">
+      {ops.canEdit && <SetupAssist task="hosting_alerts" className="mb-4" onApply={applyAgent} />}
+      <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-2">
           <p className="hosting-eyebrow">When</p>
           {check("down", "An environment goes down", "Its health path fails two checks in a row (checked every minute).")}
@@ -565,9 +606,19 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
   const save = async () => { const r = await act(payload(), "Routing saved. Servers apply it within a minute."); if (r.ok) setForm(null); };
   const editRedirect = (i: number, patch: Partial<RedirectRow>) => set({ redirects: f.redirects.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   const editHeader = (i: number, patch: Partial<HeaderRow>) => set({ headers: f.headers.map((h, j) => (j === i ? { ...h, ...patch } : h)) });
+  const applyAgent = (v: SetupValues) => {
+    const lines = (text: string, add: unknown) => [...new Set([...text.split("\n").map((x) => x.trim()).filter(Boolean), ...(Array.isArray(add) ? add.filter((x): x is string => typeof x === "string") : [])])].join("\n");
+    set({
+      redirects: [...f.redirects, ...rowsOf(v.redirects).map((r) => ({ from: str(r.from), to: str(r.to), status: str(r.status, "308") }))].slice(0, 50),
+      headers: [...f.headers, ...rowsOf(v.headers).map((h) => ({ path: str(h.path, "/*"), name: str(h.name), value: str(h.value) }))].slice(0, 20),
+      blockIps: lines(f.blockIps, v.blockIps), allowIps: lines(f.allowIps, v.allowIps),
+      ...(v.protect === "previews" || v.protect === "non_production" ? { protect: v.protect } : {}),
+    });
+  };
   return (
     <Panel title="Routing and protection" note="Applied by the server in front of the app, in every environment, within a minute of saving. No redeploy needed.">
-      <div className="space-y-5">
+      {ops.canEdit && <SetupAssist task="hosting_routing" className="mb-4" onApply={applyAgent} />}
+      <div className="space-y-4">
         <div>
           <p className="hosting-eyebrow">Password protection</p>
           <p className="mt-1 text-xs text-zinc-400">{saved.passwordSet ? <>On for {saved.protect === "previews" ? "pull-request previews" : "previews and every environment except production"}. Visitors sign in with user <span className="hosting-mono">v19</span> and the password. V19 stores only a hash.</> : "Off. Set a password to keep previews (and optionally non-production environments) private. Health checks and V19's own probes are not affected."}</p>
@@ -637,11 +688,13 @@ export function LogDrainPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAct
   const dis = busy || !ops.canEdit;
   const keep = (r: { ok: boolean; data?: Record<string, unknown> }) => { if (r.ok) { setForm(null); setTested(null); if (typeof r.data?.secret === "string") setSecret(r.data.secret); } };
   const save = async () => keep(await act({ action: "log_drain", streams: f.streams, ...(f.url.trim() ? { url: f.url.trim() } : {}) }, "Log drain saved. New lines are forwarded as servers send them."));
+  const applyAgent = (v: SetupValues) => setForm({ url: typeof v.url === "string" ? v.url : f.url, streams: Array.isArray(v.streams) ? DRAIN_STREAMS.map((x) => x.id).filter((id) => (v.streams as unknown[]).includes(id)) : f.streams });
   const status = saved.lastOk === null ? null : saved.lastOk ? "Last delivery worked." : `Last delivery failed: ${saved.lastError ?? "unknown reason"}`;
   return (
     <Panel title="Log drain" note="Forward this app's build, deploy and runtime logs to your own endpoint or a log service's HTTPS intake, as NDJSON signed with an X-V19-Signature header (HMAC-SHA256 of the body)."
       actions={saved.url && ops.canEdit && <button type="button" className="hosting-btn" disabled={busy} onClick={async () => { const r = await act({ action: "log_drain_test" }, "Test line sent."); if (r.ok) setTested(r.data?.drainDelivered ? "Delivered." : `Not delivered: ${String(r.data?.drainError ?? "unknown reason")}`); }}>Send test line</button>}>
       <div className="space-y-3">
+        {ops.canEdit && <SetupAssist task="hosting_log_drain" onApply={applyAgent} />}
         <p className="text-xs text-zinc-400">{saved.url ? <>Sending to <span className="hosting-mono">{saved.url}</span>. {status}</> : "Off."}{tested && <> Test: {tested}</>}</p>
         <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
           <input className="hosting-input hosting-mono mt-0" disabled={dis} value={f.url} placeholder={saved.url ? "New https:// address (leave empty to keep)" : "https://logs.example.com/intake"} onChange={(e) => setForm({ ...f, url: e.target.value })} aria-label="Log drain address" />

@@ -95,3 +95,45 @@ describe("price", () => {
     expect(setupPriceLabel({ kind: "own_key" })).toBe("on your AI key");
   });
 });
+
+describe("lists and rows", () => {
+  it("keeps valid rows, drops rows that break a column rule, and never keeps secret-shaped cells", () => {
+    const p = acceptSetupProposal("hosting_jobs", { values: { jobs: [
+      { name: "nightly-cleanup", schedule: "0 8 * * *", command: "npm run cleanup" },
+      { name: "Bad Name", schedule: "0 8 * * *", command: "x" },
+      { name: "hourly", schedule: "every hour", command: "x" },
+      { name: "leak", schedule: "0 * * * *", command: "curl -H 'Authorization: ghp_abcdefghijklmnopqrstuvwxyz123456'" },
+    ] } }, {});
+    expect(p.values.jobs).toEqual([{ name: "nightly-cleanup", schedule: "0 8 * * *", command: "npm run cleanup" }]);
+    expect(proposalLines("hosting_jobs", p, {})).toEqual([{ field: "jobs", label: "Jobs", shown: "1 to add", items: ["nightly-cleanup · 0 8 * * * · npm run cleanup"] }]);
+  });
+
+  it("checks dynamic row columns against the choices the form loaded", () => {
+    const options = sanitizeOptions("hosting_variables", { "variables.scope": [{ value: "*", label: "All environments" }, { value: "env_prod", label: "Production" }], "variables.key": [{ value: "x", label: "y" }] });
+    expect(Object.keys(options)).toEqual(["variables.scope"]);
+    const p = acceptSetupProposal("hosting_variables", { values: { variables: [{ key: "API_URL", value: "https://api.acme.com", scope: "env_prod" }, { key: "OTHER", value: "1", scope: "env_made_up" }, { key: "lower", value: "1" }] } }, options);
+    expect(p.values.variables).toEqual([{ key: "API_URL", value: "https://api.acme.com", scope: "env_prod" }]);
+    expect(proposalLines("hosting_variables", p, options)[0].items).toEqual(["API_URL · https://api.acme.com · Production"]);
+    expect(buildSetupPrompt("hosting_variables", "x", options, new Date())).toContain('"env_prod" = Production');
+  });
+
+  it("splits lists, checks each item and drops duplicates", () => {
+    const p = acceptSetupProposal("hosting_routing", { values: { blockIps: "203.0.113.7, 10.0.0.0/8\n203.0.113.7\nnot an ip", protect: "previews", password: "hunter22" } }, {});
+    expect(p.values).toEqual({ blockIps: ["203.0.113.7", "10.0.0.0/8"], protect: "previews" });
+  });
+
+  it("allows two decimals only where the field says so", () => {
+    expect(acceptSetupProposal("hosting_scale", { values: { environment: "t1", cpuLimit: 0.5, memoryLimitMb: 512.5 } }, { environment: [{ value: "t1", label: "Staging" }] }).values).toEqual({ environment: "t1", cpuLimit: 0.5 });
+    expect(acceptSetupProposal("hosting_scale", { values: { cpuLimit: 0.125 } }, {}).values.cpuLimit).toBeUndefined();
+  });
+
+  it("refuses addresses that carry a key in the query string", () => {
+    expect(acceptSetupProposal("hosting_log_drain", { values: { url: "https://http-intake.logs.example.com/v1?dd-api-key=abc" } }, {}).values.url).toBeUndefined();
+    expect(acceptSetupProposal("hosting_log_drain", { values: { url: "https://logs.acme.dev/v19?source=v19", streams: ["app", "nope"] } }, {}).values).toEqual({ url: "https://logs.acme.dev/v19?source=v19", streams: ["app"] });
+  });
+
+  it("prices longer forms higher, up front", () => {
+    expect(setupAssistCostCents("runbook")).toBeGreaterThanOrEqual(setupAssistCostCents());
+    expect(setupAssistCostCents("hosting_scale")).toBe(setupAssistCostCents());
+  });
+});

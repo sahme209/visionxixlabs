@@ -44,7 +44,7 @@ export default async function CodeBlobPage({ params, searchParams }: { params: P
       return joined ? codeBlobPath(owner, repo, ref, joined) : null;
     };
     return (
-      <div className="space-y-5">
+      <div className="space-y-4">
         <CodeRepoHeader owner={owner} name={repo} repo={meta} active="code" trail={crumbs} />
         <GoToFileShortcut href={codeFindPath(owner, repo, ref)} />
         <div className="flex flex-wrap items-center gap-2">
@@ -70,7 +70,7 @@ export default async function CodeBlobPage({ params, searchParams }: { params: P
                 <a href={serverUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-[12px] hover:text-white">On server<ExternalLink aria-hidden className="h-3 w-3" /></a>
               </span>
             </div>
-            {file.kind === "text" ? (isMarkdown ? <div className="px-6 py-5"><CodeMarkdown source={file.text.slice(0, 200_000)} resolveLink={resolveLink} /></div> : <FileLines path={path} text={file.text} />)
+            {file.kind === "text" ? (isMarkdown ? <div className="px-6 py-4"><CodeMarkdown source={file.text.slice(0, 200_000)} resolveLink={resolveLink} /></div> : <FileLines path={path} text={file.text} />)
               : file.kind === "binary" ? <p className="px-4 py-8 text-center text-[13px] text-zinc-500">Binary file ({formatBytes(file.size)}). Open it on the server to download it.</p>
               : <p className="px-4 py-8 text-center text-[13px] text-zinc-500">This file is too large to show here ({formatBytes(file.size)}). Open it on the server.</p>}
           </section>
