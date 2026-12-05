@@ -1,10 +1,12 @@
 name: Oracle free server retry
 
-# Keeps asking Oracle Cloud for V19's Always Free Ampere server (VM.Standard.A1.Flex,
-# 1 OCPU / 6 GB) until a zone in Ashburn has capacity. Each run tries for ~50 minutes and
-# then starts the next run; the schedule is a backup. It only ever requests the Always
-# Free shape, so it cannot create charges. Once the server exists it does nothing
-# (and can be disabled). Needs the repository secret OCI_PRIVATE_KEY (Oracle API key).
+# Keeps asking Oracle Cloud for V19's two Always Free Ampere machines (VM.Standard.A1.Flex) until a
+# zone in Ashburn has capacity:
+#   v19-server  1 OCPU /  6 GB,  50 GB disk  website (deploy/server/cloud-init.yaml), asked for first
+#   v19-runner  3 OCPU / 18 GB, 100 GB disk  arm64 build runner for V19 Code (deploy/runner/cloud-init.yaml)
+# Together that is exactly the Always Free allowance (4 OCPU / 24 GB, 150 of 200 GB), so it cannot
+# create charges. Each run tries for ~45 minutes and then starts the next run. Once both machines
+# exist it disables itself. Needs the repository secret OCI_PRIVATE_KEY (Oracle API key).
 # See deploy/server/README.md.
 
 on:
@@ -33,7 +35,10 @@ env:
   OCI_FINGERPRINT: "2c:54:e4:5f:c0:62:c7:40:ef:ad:73:ec:96:fd:c7:81"
   SUBNET_ID: ocid1.subnet.oc1.iad.aaaaaaaabeh4hhcnyr4hcjbbeqjq3sjdhwxayasa52eig65a5qdmnxbmfcxq
   DEPLOY_PUBLIC_KEY: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINsGUO1N1H2b+3oHeqwAllEWFrD6exzntE/sD1XMLg4n v19-server-deploy
-  INSTANCE_NAME: v19-server
+  # name ocpus memory-GB disk-GB cloud-init, in the order they are asked for.
+  MACHINES: |
+    v19-server 1 6 50 deploy/server/cloud-init.yaml
+    v19-runner 3 18 100 deploy/runner/cloud-init.yaml
 
 jobs:
   retry:
@@ -80,7 +85,7 @@ jobs:
           EOF
           sed -i 's/^ *//' ~/.oci/config
 
-      - name: Request the Always Free server
+      - name: Request the Always Free machines
         id: request
         if: inputs.open_ports_only != true
         shell: bash
@@ -90,62 +95,74 @@ jobs:
           # One run keeps trying for 45 minutes, then hands over to the next run. A clock limit (not a
           # round count) keeps it well inside the job timeout even when Oracle answers slowly.
           DEADLINE=$(( $(date +%s) + 45 * 60 ))
-          ready=false
+          printf '%s\n' "${DEPLOY_PUBLIC_KEY}" > /tmp/key.pub
+          created=""
           round=0
           while :; do
             round=$((round + 1))
             echo "Round $round at $(date -u +%H:%M:%S) UTC"
-            if ! existing=$(oci compute instance list -c "$T" --display-name "$INSTANCE_NAME" --all \
-              --query "length(data[?\"lifecycle-state\"!='TERMINATED'])" --raw-output 2>/tmp/oci-err); then
-              echo "::error::Oracle refused the request:"
-              head -c 2000 /tmp/oci-err
-              exit 1
-            fi
-            if [ "${existing:-0}" != "0" ]; then
-              echo "Server $INSTANCE_NAME exists."
-              oci compute instance list -c "$T" --display-name "$INSTANCE_NAME" --all \
-                --query "data[?\"lifecycle-state\"!='TERMINATED'].{state:\"lifecycle-state\",ad:\"availability-domain\"}" --output table
-              echo "## Server exists. This workflow can be disabled." >> "$GITHUB_STEP_SUMMARY"
-              ready=true
-              break
-            fi
-            if [ "$round" = 1 ]; then
-              sed "s|REPLACE_WITH_THE_DEPLOY_PUBLIC_KEY|${DEPLOY_PUBLIC_KEY}|" deploy/server/cloud-init.yaml > /tmp/cloud-init.yaml
-              printf '%s\n' "${DEPLOY_PUBLIC_KEY}" > /tmp/key.pub
-              IMG=$(oci compute image list -c "$T" --operating-system "Canonical Ubuntu" --operating-system-version "24.04" \
-                --shape VM.Standard.A1.Flex --sort-by TIMECREATED --query 'data[0].id' --raw-output)
-              ADS=$(oci iam availability-domain list -c "$T" --query 'data[].name' --raw-output | tr -d '[]",')
-              echo "Image: ${IMG:-none}"
-              echo "Zones: ${ADS:-none}"
-              if [ -z "${IMG}" ] || [ -z "${ADS}" ]; then
-                echo "::error::Could not look up the Ubuntu image or availability zones."
+            missing=0
+            # The machine list is read from descriptor 3 so the oci calls inside cannot swallow it.
+            while read -r NAME OCPUS MEM DISK INIT <&3; do
+              [ -n "$NAME" ] || continue
+              if ! existing=$(oci compute instance list -c "$T" --display-name "$NAME" --all \
+                --query "length(data[?\"lifecycle-state\"!='TERMINATED'])" --raw-output 2>/tmp/oci-err); then
+                echo "::error::Oracle refused the request:"
+                head -c 2000 /tmp/oci-err
                 exit 1
               fi
-            fi
-            for AD in $ADS; do
-              # --no-retry: "out of capacity" comes back as a server error the CLI would otherwise retry for minutes.
-              out=$(oci --no-retry compute instance launch -c "$T" --availability-domain "$AD" \
-                --shape VM.Standard.A1.Flex --shape-config '{"ocpus":1,"memoryInGBs":6}' \
-                --image-id "$IMG" --subnet-id "$SUBNET_ID" --assign-public-ip true \
-                --display-name "$INSTANCE_NAME" --ssh-authorized-keys-file /tmp/key.pub \
-                --user-data-file /tmp/cloud-init.yaml 2>&1)
-              if echo "$out" | grep -q '"lifecycle-state"'; then
-                echo "Created $INSTANCE_NAME in $AD."
-                echo "## Server created in $AD" >> "$GITHUB_STEP_SUMMARY"
-                ready=true
-                break 2
+              if [ "${existing:-0}" != "0" ]; then
+                [ "$round" = 1 ] && echo "  $NAME exists."
+                continue
               fi
-              msg=$(echo "$out" | grep -o '"message": "[^"]*' | head -1 | cut -c13-120)
-              echo "  $AD: ${msg:-unknown error}"
-            done
+              missing=$((missing + 1))
+              if [ -z "${IMG:-}" ]; then
+                IMG=$(oci compute image list -c "$T" --operating-system "Canonical Ubuntu" --operating-system-version "24.04" \
+                  --shape VM.Standard.A1.Flex --sort-by TIMECREATED --query 'data[0].id' --raw-output)
+                ADS=$(oci iam availability-domain list -c "$T" --query 'data[].name' --raw-output | tr -d '[]",')
+                echo "Image: ${IMG:-none}"
+                echo "Zones: ${ADS:-none}"
+                if [ -z "${IMG}" ] || [ -z "${ADS}" ]; then
+                  echo "::error::Could not look up the Ubuntu image or availability zones."
+                  exit 1
+                fi
+              fi
+              sed "s|REPLACE_WITH_THE_DEPLOY_PUBLIC_KEY|${DEPLOY_PUBLIC_KEY}|" "$INIT" > "/tmp/init-$NAME.yaml"
+              for AD in $ADS; do
+                # --no-retry: "out of capacity" comes back as a server error the CLI would otherwise retry for minutes.
+                out=$(oci --no-retry compute instance launch -c "$T" --availability-domain "$AD" \
+                  --shape VM.Standard.A1.Flex --shape-config "{\"ocpus\":$OCPUS,\"memoryInGBs\":$MEM}" \
+                  --boot-volume-size-in-gbs "$DISK" \
+                  --image-id "$IMG" --subnet-id "$SUBNET_ID" --assign-public-ip true \
+                  --display-name "$NAME" --ssh-authorized-keys-file /tmp/key.pub \
+                  --user-data-file "/tmp/init-$NAME.yaml" 2>&1)
+                if echo "$out" | grep -q '"lifecycle-state"'; then
+                  echo "  Created $NAME in $AD."
+                  echo "## $NAME created in $AD" >> "$GITHUB_STEP_SUMMARY"
+                  created="$created $NAME"
+                  missing=$((missing - 1))
+                  break
+                fi
+                msg=$(echo "$out" | grep -o '"message": "[^"]*' | head -1 | cut -c13-120)
+                echo "  $NAME $AD: ${msg:-unknown error}"
+              done
+            done 3<<< "$MACHINES"
+            [ "$missing" = 0 ] && break
             [ "$(date +%s)" -ge "$DEADLINE" ] && break
             sleep 120
           done
-          echo "ready=$ready" >> "$GITHUB_OUTPUT"
-          [ "$ready" = true ] || echo "- No capacity after $round rounds; handing over to the next run." >> "$GITHUB_STEP_SUMMARY"
+          all_ready=$([ "$missing" = 0 ] && echo true || echo false)
+          echo "created=${created# }" >> "$GITHUB_OUTPUT"
+          echo "server_created=$(echo " $created " | grep -q ' v19-server ' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "all_ready=$all_ready" >> "$GITHUB_OUTPUT"
+          if [ "$all_ready" = true ]; then
+            echo "## Both machines exist. Retrying stops." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "- Still missing $missing machine(s) after $round rounds; handing over to the next run." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Open web ports in Oracle's network rules
-        if: steps.request.outputs.ready == 'true' || inputs.open_ports_only == true
+        if: steps.request.outputs.server_created == 'true' || inputs.open_ports_only == true
         shell: bash
         run: |
           set -euo pipefail
@@ -175,62 +192,70 @@ jobs:
             fi
           done
 
-      - name: Finish the server setup
-        # Runs once the server exists: waits for SSH and prints the values for the repository
-        # secrets V19_SERVER_HOST and V19_SERVER_KNOWN_HOSTS.
-        # Both are public (an address and the server's public host keys), so printing them is safe.
-        if: steps.request.outputs.ready == 'true'
+      - name: Finish the machine setup
+        # Runs for each machine created in this run: waits for SSH and prints its public address and
+        # host keys (repository secrets V19_SERVER_HOST / V19_SERVER_KNOWN_HOSTS for the website server).
+        # Both are public (an address and the machine's public host keys), so printing them is safe.
+        if: steps.request.outputs.created != ''
         shell: bash
+        env:
+          CREATED: ${{ steps.request.outputs.created }}
         run: |
           set -euo pipefail
           T="${OCI_TENANCY}"
-          ID=""
-          for i in $(seq 1 40); do
-            ID=$(oci compute instance list -c "$T" --display-name "$INSTANCE_NAME" --lifecycle-state RUNNING \
-              --query 'data[0].id' --raw-output 2>/dev/null || true)
-            [ -n "$ID" ] && [ "$ID" != "null" ] && break
-            echo "Waiting for $INSTANCE_NAME to be running..."; sleep 15
+          for NAME in $CREATED; do
+            ID=""
+            for i in $(seq 1 40); do
+              ID=$(oci compute instance list -c "$T" --display-name "$NAME" --lifecycle-state RUNNING \
+                --query 'data[0].id' --raw-output 2>/dev/null || true)
+              [ -n "$ID" ] && [ "$ID" != "null" ] && break
+              echo "Waiting for $NAME to be running..."; sleep 15
+            done
+            if [ -z "$ID" ] || [ "$ID" = "null" ]; then
+              echo "::error::$NAME did not reach RUNNING in 10 minutes."; exit 1
+            fi
+            IP=$(oci compute instance list-vnics --instance-id "$ID" --query 'data[0]."public-ip"' --raw-output)
+            if [ -z "$IP" ] || [ "$IP" = "null" ]; then
+              echo "::error::$NAME has no public address."; exit 1
+            fi
+            echo "$NAME public address: $IP"
+            KEYS=""
+            for i in $(seq 1 40); do
+              KEYS=$(ssh-keyscan -T 5 -t ed25519,ecdsa,rsa "$IP" 2>/dev/null | grep -v '^#' || true)
+              [ -n "$KEYS" ] && break
+              echo "Waiting for SSH on $IP..."; sleep 15
+            done
+            if [ -z "$KEYS" ]; then
+              echo "::error::SSH on $IP did not answer within 10 minutes."; exit 1
+            fi
+            if [ "$NAME" = v19-server ]; then
+              HOST_SECRET=V19_SERVER_HOST; KEYS_SECRET=V19_SERVER_KNOWN_HOSTS
+            else
+              HOST_SECRET=V19_RUNNER_HOST; KEYS_SECRET=V19_RUNNER_KNOWN_HOSTS
+            fi
+            {
+              echo "## $NAME ready"
+              echo
+              echo "Add these two repository secrets at https://github.com/${GITHUB_REPOSITORY}/settings/secrets/actions/new"
+              echo
+              echo "**$HOST_SECRET**"
+              echo '```'; echo "$IP"; echo '```'
+              echo "**$KEYS_SECRET**"
+              echo '```'; echo "$KEYS"; echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "$KEYS"
           done
-          if [ -z "$ID" ] || [ "$ID" = "null" ]; then
-            echo "::error::$INSTANCE_NAME did not reach RUNNING in 10 minutes."; exit 1
-          fi
-          IP=$(oci compute instance list-vnics --instance-id "$ID" --query 'data[0]."public-ip"' --raw-output)
-          if [ -z "$IP" ] || [ "$IP" = "null" ]; then
-            echo "::error::$INSTANCE_NAME has no public address."; exit 1
-          fi
-          echo "Public address: $IP"
-
-          KEYS=""
-          for i in $(seq 1 40); do
-            KEYS=$(ssh-keyscan -T 5 -t ed25519,ecdsa,rsa "$IP" 2>/dev/null | grep -v '^#' || true)
-            [ -n "$KEYS" ] && break
-            echo "Waiting for SSH on $IP..."; sleep 15
-          done
-          if [ -z "$KEYS" ]; then
-            echo "::error::SSH on $IP did not answer within 10 minutes."; exit 1
-          fi
-          {
-            echo "## Server ready"
-            echo
-            echo "Add these two repository secrets at https://github.com/${GITHUB_REPOSITORY}/settings/secrets/actions/new"
-            echo
-            echo "**V19_SERVER_HOST**"
-            echo '```'; echo "$IP"; echo '```'
-            echo "**V19_SERVER_KNOWN_HOSTS**"
-            echo '```'; echo "$KEYS"; echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          echo "$KEYS"
 
       - name: Stop retrying
-        if: steps.request.outputs.ready == 'true' && github.ref == 'refs/heads/main'
+        if: steps.request.outputs.all_ready == 'true' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/oracle-free-server-retry.yml/disable"
 
       - name: Start the next run
         # GitHub's 10-minute schedule is unreliable for new workflows, so each run starts the next one
-        # until the server exists. Only from main; a failing run (for example a broken key) stops the chain.
-        if: steps.request.outputs.ready == 'false' && github.ref == 'refs/heads/main'
+        # until both machines exist. Only from main; a failing run (for example a broken key) stops the chain.
+        if: steps.request.outputs.all_ready == 'false' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/oracle-free-server-retry.yml/dispatches" -f ref=main
