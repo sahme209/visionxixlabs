@@ -16,7 +16,7 @@ The short finding: they use very few values and use them everywhere.
 | Control height | 32 default, 28 compact (`.btn-sm`), 40 hero | |
 | Motion | .12s hover and press, .18s menus and panels, .24s windows and layout | Easing `cubic-bezier(.2, 0, 0, 1)`. Entrance animations may run longer. |
 | Outline | One border per region | A bordered group inside a bordered card is a quiet fill, not a second outline. |
-| Primary action | One white button per view | Everything else is secondary or text. Destructive is red text. |
+| Primary action | One white button per view, placed last in the header | Utilities (Refresh, Export, links to another page) use the quiet button `btn-secondary btn-quiet`; everything else is secondary. Destructive is red text. |
 | Warnings | Ink text with a small amber dot | Never amber text or a tinted banner. |
 
 ## Where they live

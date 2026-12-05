@@ -424,3 +424,8 @@ html[data-theme='light'] .read-notice-retry:not(:disabled):hover { background: r
   border-color: transparent;
   background-color: color-mix(in srgb, var(--craft-ink) 3.5%, transparent);
 }
+
+/* Quiet button: utilities in a page header (Refresh, Export, links to another page) so the
+   one primary action stands out (docs/product/design-tokens.md, rule 6). */
+#studio-workspace-content .btn-secondary.btn-quiet { color: var(--craft-ink-2); background: transparent; border-color: transparent; box-shadow: none; }
+#studio-workspace-content .btn-secondary.btn-quiet:not(:disabled, [aria-disabled="true"]):hover { color: var(--craft-ink); background: color-mix(in srgb, var(--craft-ink) 7%, transparent); border-color: transparent; }

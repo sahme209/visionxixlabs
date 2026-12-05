@@ -431,11 +431,11 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
     <header className="studio-tickets-heading">
       <div><h1>Tickets</h1><p>Review recorded deployment incidents and governed changes.</p></div>
       <div className="studio-ticket-header-actions">
-        {canRead && <button type="button" className="btn-secondary" aria-label="Export visible tickets"
+        {canRead && <button type="button" className="btn-secondary btn-quiet" aria-label="Export visible tickets"
           aria-disabled={exporting || !visible.length} onClick={() => void exportTickets()}>
           <Download aria-hidden="true" size={16}/>Export
         </button>}
-        <button type="button" className="btn-secondary" aria-label="Open Deployments" title="Open Deployments" onClick={onOpenReleases}><Layers aria-hidden="true" size={16}/>Deployments</button>
+        <button type="button" className="btn-secondary btn-quiet" aria-label="Open Deployments" title="Open Deployments" onClick={onOpenReleases}><Layers aria-hidden="true" size={16}/>Deployments</button>
         {canRead && canReadLinkedReleases && <button type="button" className="btn-secondary" data-help-id="tickets.release-draft"
           title="Start a release draft from a Jira or ServiceNow ticket. To start from a recorded change ticket, select it and choose Start release draft."
           onClick={() => setFreshDraft(current => ({open: true, generation: Math.max(1, current.generation)}))}>
