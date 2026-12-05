@@ -333,6 +333,40 @@ interface LegacyApiErrorBody {
   issues?: Array<{ field?: string; message?: string }>;
 }
 
+/** A GitHub repository's open pull requests, with V19's merge check (v19/merge-check) on each. */
+export interface GithubPullRepository {
+  repository: string;
+  ok: boolean;
+  error?: string;
+  pulls: Array<{ number: number; title: string; author: string; targetBranch: string; headSha: string; draft: boolean; mergeCheck: string | null }>;
+}
+
+/** One GitHub pull request as V19 shows it. */
+export interface GithubPullDetail {
+  repository: string;
+  number: number;
+  title: string;
+  body: string;
+  author: string;
+  htmlUrl: string;
+  open: boolean;
+  merged: boolean;
+  draft: boolean;
+  fork: boolean;
+  headRef: string;
+  headSha: string;
+  targetBranch: string;
+  verdict: { state: "success" | "pending" | "failure"; description: string; reasons: string[]; environments: string[]; approvedIn?: "server" | "v19" };
+  requirements: Array<{ label: string; state: "ok" | "waiting" | "failed"; detail: string }>;
+  statusPosted: "posted" | "unchanged" | "not_posted";
+  checks: Array<{ name: string; state: string; description: string }>;
+  reviews: Array<{ reviewer: string; state: string; onLatestCommit: boolean }>;
+  commits: Array<{ sha: string; message: string; author: string; date: string | null }>;
+  files: Array<{ path: string; status: string; additions: number; deletions: number; patch: string | null; previousPath: string | null }>;
+  filesComplete: boolean;
+  approvals: Array<{ id: string; environment: string; status: string; approvals: number; required: number }>;
+}
+
 export function legacyApiError(body: LegacyApiErrorBody, status: number): string {
   const issues = body.issues
     ?.filter((issue) => typeof issue.message === "string")
@@ -1470,6 +1504,25 @@ export class DesktopClient {
 
   openGithubPullRequest(input: { repositoryFullName: string; head: string; base: string; title: string; body?: string }): Promise<ApiResult<{ number: number; htmlUrl: string }>> {
     return this.post("/api/desktop/github/pull-request", input);
+  }
+
+  listGithubPulls(): Promise<ApiResult<{ repositories: GithubPullRepository[] }>> {
+    return this.get("/api/desktop/github/pulls");
+  }
+
+  readGithubPull(repository: string, number: number): Promise<ApiResult<GithubPullDetail>> {
+    const [owner, repo] = repository.split("/");
+    return this.get(`/api/desktop/github/pulls/${encodeURIComponent(owner ?? "")}/${encodeURIComponent(repo ?? "")}/${number}`);
+  }
+
+  requestGithubMergeApproval(repository: string, number: number): Promise<ApiResult<{ requests: Array<{ id: string; environment: string; status: string; created: boolean }> }>> {
+    const [owner, repo] = repository.split("/");
+    return this.post(`/api/desktop/github/pulls/${encodeURIComponent(owner ?? "")}/${encodeURIComponent(repo ?? "")}/${number}/approval`, {});
+  }
+
+  mergeGithubPull(repository: string, number: number, input: { style: "squash" | "merge" | "rebase"; headSha: string }): Promise<ApiResult<{ mergeCommitSha: string; environments: string[] }>> {
+    const [owner, repo] = repository.split("/");
+    return this.post(`/api/desktop/github/pulls/${encodeURIComponent(owner ?? "")}/${encodeURIComponent(repo ?? "")}/${number}/merge`, input);
   }
 
   mintGithubCloneToken(input: { repositoryFullName: string; purpose?: "clone" | "pull" | "push"; branch?: string }): Promise<ApiResult<{ cloneUrl: string }>> {

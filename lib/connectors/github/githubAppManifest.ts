@@ -60,6 +60,10 @@ export const GITHUB_APP_MANIFEST_PERMISSIONS = {
   // the run map (lib/pipelineRuns/githubRunReader.ts). Without it the map still
   // shows the ##[error]/##[warning] lines from each step's log.
   checks: "read",
+  // Posting the v19/merge-check commit status on each pull request
+  // (lib/connectors/github/githubMergeCheckClient.ts). With that status required by branch
+  // protection, merges wait for V19's rules wherever they are pressed.
+  statuses: "write",
 } as const;
 
 /** Webhook events the platform actually handles (lib/releaseops/githubWebhookResponder.ts). */
@@ -70,6 +74,10 @@ export const GITHUB_APP_MANIFEST_DEFAULT_EVENTS = [
   "workflow_run",
   // Required for GitHub to offer this App as a custom deployment protection rule.
   "deployment_protection_rule",
+  // A review or a finished check changes the V19 merge check; re-check that pull request right away.
+  "pull_request_review",
+  "check_suite",
+  "status",
 ] as const;
 
 export interface GithubAppManifestInput {
