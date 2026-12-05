@@ -17,7 +17,7 @@ import { prisma } from "@/lib/db";
 import { ALWAYS_ENFORCED, firewallPosture, type FirewallFinding } from "@/lib/agentGateway/agentFirewallPosture";
 import { passportLine } from "@/lib/agentGateway/changePassport";
 import { LANE_LABEL } from "@/lib/agentGateway/reviewTriage";
-import { listExternalGates } from "@/lib/externalGates/externalGateService";
+import { listExternalGates, listGateConnections } from "@/lib/externalGates/externalGateService";
 import { ExternalDeployGates } from "@/components/externalGates/ExternalDeployGates";
 import { loadAppEnv } from "@/lib/config/env";
 
@@ -46,7 +46,9 @@ export default async function AgentGatewayPage() {
   if (!ctx.isAuthenticated || !ctx.organizationId) redirect("/auth/signin?callbackUrl=%2Fcontrol%2Fagent-gateway");
   const organizationId = String(ctx.organizationId);
   const [requests0, scorecards, firewall, gates] = await Promise.all([listGatewayRequests(organizationId).catch(() => null), listAgentScorecards(organizationId).catch(() => []), readFirewallFindings(organizationId), listExternalGates(organizationId).catch(() => null)]);
-  const gateEndpoint = `${loadAppEnv().appUrl.replace(/\/$/, "")}/api/v1/gates/azure-devops`;
+  const gitlabConnections = await listGateConnections(organizationId).then((rows) => rows.filter((r) => r.provider === "gitlab")).catch(() => null);
+  const appUrl = loadAppEnv().appUrl.replace(/\/$/, "");
+  const gateEndpoint = `${appUrl}/api/v1/gates/azure-devops`;
   const requests = requests0;
   // Names for passport owners and approvers; a lookup failure only shows a generic label.
   const userIds = [...new Set((requests ?? []).flatMap((r) => [r.passport?.ownerUserId, r.decidedByUserId]).filter((v): v is string => typeof v === "string"))];
@@ -69,7 +71,7 @@ export default async function AgentGatewayPage() {
               <p className="mt-1 text-xs text-zinc-400">{f.fix}</p>
             </li>))}</ul>}
       </section>
-      <ExternalDeployGates gates={gates} endpoint={gateEndpoint} />
+      <ExternalDeployGates gates={gates} endpoint={gateEndpoint} gitlabEndpoint={`${appUrl}/api/v1/gates/gitlab`} gitlabConnections={gitlabConnections} />
       {scorecards.length > 0 && <section aria-label="Agent scorecards" className="mt-6">
         <h2 className="text-base font-medium text-zinc-100">Agents</h2>
         <p className="mt-1 text-sm text-zinc-400">Last 90 days. Trust is a summary of evidence and never changes what policy allows.</p>
