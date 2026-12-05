@@ -1752,7 +1752,7 @@ export class DesktopClient {
     environmentId?: string;
     filePath?: string;
     mode?: "chat" | "code";
-    operationMode?: "build" | "inspect" | "engineer" | "deepops";
+    operationMode?: "build" | "plan" | "inspect" | "engineer" | "deepops";
     maxDecisionSteps?: number;
     agentProfile?: AgentProfileId;
   }, preferredModel?: string, streaming?: { signal: AbortSignal; onDraft: (text: string) => void; onActivity?: (activity: AgentToolActivity) => void }, images?: ReadonlyArray<{ name: string; mediaType: string; data: string }>, appScreen?: { snapshot: AppSnapshot; lastRun?: AppRunReport }): Promise<ApiResult<{
