@@ -88,6 +88,7 @@ function Movement({ mv, currentMonth, labels }: { mv: RevenueMovement; currentMo
     <section aria-labelledby="movement-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="movement-heading" className="text-base font-medium text-zinc-50">Where the change came from</h2>
+        <a href="/founder/cohorts" className="text-xs text-zinc-300 underline-offset-2 hover:underline">See cohort retention</a>
         <ul className="flex flex-wrap gap-3 text-[11px] text-zinc-400">{PARTS.map((p) => <li key={p.key} className="flex items-center gap-1.5"><span aria-hidden className={`h-2 w-2 rounded-sm ${p.cls}`} />{p.label}</li>)}</ul>
       </div>
       <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3">
