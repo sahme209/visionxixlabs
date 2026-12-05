@@ -60,7 +60,7 @@ const COMMANDS: Array<{view: CustomerView; label: string; keywords: string; key?
   {view: "deployment-requests", key: "deployments-scheduled", label: "Deployments: Scheduled", keywords: "scheduled approved change window deploy in window", description: "Approved change requests waiting for their window", intent: {view: "deployment-requests", filter: "scheduled"}},
   {view: "deployment-requests", key: "tickets-change-requests", label: "Tickets: Change requests", keywords: "change request planned release change window rollback plan", description: "Plan a change with a window, scope, validation and rollback", intent: {view: "deployment-requests", filter: "releases"}},
   {view: "tickets", label: "Open Tickets", keywords: "incident case change tickets"},
-  {view: "tickets", key: "tickets-production-changes", label: "Tickets: Production changes", keywords: "production changes cloud console drift outside unexplained review mark reviewed", description: "Cloud changes no deploy explains, to review", intent: {view: "tickets", filter: "production_changes"}},
+  {view: "changes", label: "Open Changes", keywords: "production changes cloud console drift outside unexplained review mark reviewed governed config flags firewall database"},
   {view: "airflow-automation", label: "Open Batches", keywords: "airflow automation batch dags workflows"},
   {view: "plugins-skills", label: "Open Apps & Skills", keywords: "apps plugins skills connectors integrations outlook capabilities customization MCP"},
   {view: "docs", label: "Open documentation", keywords: "help guidance"},
@@ -70,7 +70,7 @@ const COMMANDS: Array<{view: CustomerView; label: string; keywords: string; key?
 const DESCRIPTIONS:Record<CustomerView,string>={
  agent:"Research, code and review", "axiom-bot":"Runbooks and reviewed app actions",
  "repository-workspace":"Files, diffs and repository sync", "deployment-requests":"Scope, approvals and delivery evidence",
- tickets:"Recorded deployment incidents and change tickets", "airflow-automation":"Airflow runs and batch operations", "plugins-skills":"Connections and reusable skills",
+ tickets:"Recorded deployment incidents and change tickets", changes:"Production changes nobody approved, and governed non-code changes", "airflow-automation":"Airflow runs and batch operations", "plugins-skills":"Connections and reusable skills",
  docs:"Guides and operating references", settings:"Account, models and preferences",
 };
 export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease, onOpenSettings, needsYou}: {open: boolean; onOpenChange: (open: boolean) => void; onNavigate: (view: CustomerView) => void; onOpenRelease?: (release: {id: string; version: number}) => void; /** Opens one Settings section; without it, Settings sections are not listed. */ onOpenSettings?: (section: SettingsSection) => void; needsYou?: NeedsYouCounts}) {
@@ -93,7 +93,7 @@ export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease
   const recentDestinations = recentKeys.map(key => destinations.find(command => (command.key ?? command.view) === key)!);
   const otherDestinations = destinations.filter(command => !recentKeys.includes(command.key ?? command.view));
   // What is waiting on this person comes first, and opens the exact filtered list behind it.
-  const waiting = (["deployment-requests", "tickets"] as const).flatMap(view => needsYouBadges(view, needsYou))
+  const waiting = (["deployment-requests", "tickets", "changes"] as const).flatMap(view => needsYouBadges(view, needsYou))
     .filter(badge => !needle || `${badge.label} needs you review waiting`.toLowerCase().includes(needle));
   type Result = {key: string; group: ResultGroup; label: string; description: string; settings?: SettingsSection; cockpitPath?: string; release?: ReleaseHit; run?: RunHit; view?: CustomerView; intent?: NavigationIntent; shortcut?: string; ariaShortcut?: string; tone?: "amber" | "red"; remember?: boolean};
   const destinationResult = (command: typeof COMMANDS[number], group: ResultGroup): Result => {
