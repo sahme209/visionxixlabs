@@ -1,3 +1,4 @@
+import { parseAppControlPlan, type AppControlPlan } from "../axiom/agentRuntime/appControl";
 /** Shared wire contract. Drafts never carry executable proposals or receipts. */
 export const AGENT_STREAM_CONTENT_TYPE = "application/x-ndjson";
 export const MAX_AGENT_STREAM_FRAME_BYTES = 2 * 1024 * 1024;
@@ -69,6 +70,8 @@ export interface AgentMessageReply {
   usage?: { decisionSteps: number; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null } | null;
   /** Build mode stopped only because the step budget ran out after real writes. */
   continuable?: true;
+  /** App control: steps the desktop runs on its own screens while the person watches. */
+  appRun?: { id: string; mode: "ask" | "auto"; plan: AppControlPlan };
 }
 export type AgentMessageStreamEvent =
   | { type: "tool_activity"; activity: AgentToolActivity }
@@ -86,6 +89,11 @@ export function isAgentMessageReply(value: unknown): value is AgentMessageReply 
   if (v.proposal !== null) {
     const p = v.proposal;
     if (!p || typeof p !== "object" || typeof p.id !== "string" || !p.id || typeof p.toolName !== "string" || !p.toolName || p.status !== "proposed" || !["low", "medium", "high"].includes(p.riskLevel) || !p.argsJson || typeof p.argsJson !== "object" || Array.isArray(p.argsJson)) return false;
+  }
+  if (v.appRun !== undefined) {
+    const run = v.appRun;
+    if (!run || typeof run !== "object" || typeof run.id !== "string" || !run.id || (run.mode !== "ask" && run.mode !== "auto") || v.proposal !== null || v.issue !== undefined || v.continuable !== undefined) return false;
+    if (!parseAppControlPlan(run.plan).ok) return false;
   }
   if (v.usage != null && (typeof v.usage !== "object" || !Number.isSafeInteger(v.usage.decisionSteps) || v.usage.decisionSteps < 0 || ![v.usage.inputTokens, v.usage.outputTokens, v.usage.totalTokens].every(n => n === null || Number.isSafeInteger(n) && n! >= 0))) return false;
   return true;

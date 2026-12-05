@@ -40,6 +40,7 @@ import { isSafeRepositoryPath } from "@/lib/connectors/github/githubWriteClient"
 import type { InitialReadOnlyToolCall } from "@/lib/axiom/agentRuntime/decisionLoop";
 
 import { agentImageHistoryNote, parseAgentImages } from "@/lib/ai/agentImages";
+import { APP_CONTROL_TOOL, parseAppRunReport, parseAppSnapshot } from "@/lib/axiom/agentRuntime/appControl";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -120,6 +121,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const body = (await request.json().catch(() => null)) as {
     message?: unknown;
     images?: unknown;
+    /** App control: the desktop's visible screen and the last run's result. */
+    appScreen?: { snapshot?: unknown; lastRun?: unknown };
     streamFeatures?: unknown;
     preferredProvider?: unknown;
     preferredModel?: unknown;
@@ -155,6 +158,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   // History keeps a short note in place of the image bytes; the images
   // themselves go only to this request's model calls.
   const storedMessage = images.length ? `${message}\n\n${agentImageHistoryNote(images)}` : message;
+
+  // A malformed screen is dropped, never trusted: the Agent then simply cannot operate the app.
+  const appSnapshot = body?.appScreen ? parseAppSnapshot(body.appScreen.snapshot) : null;
+  const lastAppRun = appSnapshot && body?.appScreen?.lastRun !== undefined ? parseAppRunReport(body.appScreen.lastRun) ?? undefined : undefined;
+  const appScreen = appSnapshot ? { snapshot: appSnapshot, ...(lastAppRun ? { lastRun: lastAppRun } : {}) } : undefined;
 
   const selectedModel = typeof preferredModel === "string" ? preferredModel : undefined;
   const rawContext = body?.workspaceContext;
@@ -305,6 +313,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       agentProfile: profile.id,
       initialToolCall,
       ...(images.length ? { images } : {}),
+      ...(appScreen ? { appScreen } : {}),
       executeReadOnlyTool: async (toolName, args, research) => {
         toolsUsedThisTurn.push(toolName);
         const historyEnvironmentId = typeof args.environmentId === "string" ? args.environmentId : "";
@@ -400,6 +409,29 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (outcome.kind === "final") {
       await prisma.agentConversationTurn.create({ data: { conversationId, role: "assistant", content: outcome.message } });
       return NextResponse.json({ ok: true, data: { reply: outcome.message, proposal: null, usage: outcome.usage ?? null, ...(outcome.continuable ? { continuable: true } : {}) } });
+    }
+
+    if (outcome.kind === "app_control") {
+      // Recorded like any Agent action so the run is visible in history and audit. It is
+      // "awaiting_app" until the desktop reports what actually happened on screen.
+      await prisma.agentConversationTurn.create({ data: { conversationId, role: "assistant", content: outcome.message } });
+      streaming?.abortSignal.throwIfAborted();
+      const args = { plan: outcome.plan, mode: outcome.mode };
+      const run = await prisma.agentActionProposal.create({
+        data: {
+          organizationId, conversationId, proposedByUserId: String(actor.userId),
+          toolName: APP_CONTROL_TOOL, argsJson: args as unknown as Prisma.InputJsonValue, riskLevel: "low", status: "awaiting_app",
+          actionDigest: agentActionDigest({ organizationId, conversationId, proposedByUserId: String(actor.userId), toolName: APP_CONTROL_TOOL, args }),
+          passport: buildChangePassport({ origin: "v19_agent", agent: profile.id, model: selectedModel ?? null, tools: [...toolsUsedThisTurn, APP_CONTROL_TOOL], ownerUserId: String(actor.userId), createdAt: new Date() }) as unknown as Prisma.InputJsonValue,
+        },
+      });
+      await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+        organizationId, actorUserId: String(actor.userId), correlationId: String(correlationId),
+        kind: "agent.app_control_planned", subjectKind: "agent_conversation", subjectId: conversationId,
+        summary: `Agent planned ${outcome.plan.steps.length} app step${outcome.plan.steps.length === 1 ? "" : "s"}: ${outcome.plan.summary}`,
+        detailJson: { runId: run.id, mode: outcome.mode, view: appScreen?.snapshot.view ?? null, steps: outcome.plan.steps.map(step => step.action === "open_view" ? `open_view:${step.view}` : step.action === "wait" ? "wait" : `${step.action}:${step.target}`) },
+      }).catch(() => undefined);
+      return NextResponse.json({ ok: true, data: { reply: outcome.message, proposal: null, usage: outcome.usage ?? null, appRun: { id: run.id, mode: outcome.mode, plan: outcome.plan } } });
     }
 
     if (outcome.kind === "proposal") {
