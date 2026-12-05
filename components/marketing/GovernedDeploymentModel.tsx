@@ -17,9 +17,9 @@ const STATE_TEXT: Record<FlowStationState, string> = {
 };
 const STATE_CLASS: Record<FlowStationState, string> = {
   passed: "border-emerald-300/50 text-emerald-200", current: "border-white text-white", pending: "border-sky-300/40 text-sky-200",
-  blocked: "border-rose-400/60 text-rose-200", warning: "border-amber-300/60 text-amber-200", unreached: "border-zinc-700 text-zinc-400",
+  blocked: "border-rose-400/60 text-rose-200", warning: "border-white/36 text-zinc-200", unreached: "border-zinc-700 text-zinc-400",
 };
-const LOG_CLASS = { ok: "text-emerald-200", blocked: "text-rose-200", warning: "text-amber-200" } as const;
+const LOG_CLASS = { ok: "text-emerald-200", blocked: "text-rose-200", warning: "text-zinc-200" } as const;
 
 /** Homepage governed-deployment model (visual language v4). Illustrative; never a live deployment. */
 export function GovernedDeploymentModel() {
@@ -35,7 +35,7 @@ export function GovernedDeploymentModel() {
   const station = FLOW_STATIONS[selected];
 
   const stateDot: Record<FlowStationState, string> = {
-    passed: "bg-emerald-300", current: "bg-white", pending: "bg-sky-300/70", blocked: "bg-rose-400", warning: "bg-amber-300", unreached: "bg-zinc-700",
+    passed: "bg-emerald-300", current: "bg-white", pending: "bg-sky-300/70", blocked: "bg-rose-400", warning: "bg-zinc-300", unreached: "bg-zinc-700",
   };
 
   return (

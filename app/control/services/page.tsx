@@ -146,7 +146,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
                 <div><dt className="text-zinc-500">Median</dt><dd className="tabular-nums text-zinc-200">{h.medianMinutes === null ? "—" : formatRunMinutes(h.medianMinutes)}</dd></div>
               </dl>
               {h.reasons.length > 0 && <ul className="mt-2 space-y-0.5 text-xs text-zinc-400">{h.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
-              {h.lastRunAt && <p className="mt-2 text-[11px] text-zinc-500">Last run {new Date(h.lastRunAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</p>}
+              {h.lastRunAt && <p className="mt-2 text-[12px] text-zinc-500">Last run {new Date(h.lastRunAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</p>}
             </li>))}</ul>}
       </section>
       {data !== null && data.scorecards.length > 0 && (
@@ -160,7 +160,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
                 <span className="flex shrink-0 items-center gap-2 text-xs"><span className="tabular-nums text-zinc-300">{c.passed}/{c.known}</span><StatusDot tone={GRADE[c.grade].tone} label={GRADE[c.grade].label} /></span>
               </div>
               <ul className="mt-3 grid gap-1 text-xs sm:grid-cols-2">{c.checks.map((k) => (
-                <li key={k.id} className="flex gap-2" title={k.detail}><span aria-hidden className={CHECK_MARK[k.state].tone}>{CHECK_MARK[k.state].mark}</span><span className="text-zinc-300"><span className="sr-only">{CHECK_MARK[k.state].label}: </span>{k.label}<span className="block text-[11px] text-zinc-500">{k.detail}</span></span></li>))}
+                <li key={k.id} className="flex gap-2" title={k.detail}><span aria-hidden className={CHECK_MARK[k.state].tone}>{CHECK_MARK[k.state].mark}</span><span className="text-zinc-300"><span className="sr-only">{CHECK_MARK[k.state].label}: </span>{k.label}<span className="block text-[12px] text-zinc-500">{k.detail}</span></span></li>))}
               </ul>
               {c.nextStep && <p className="mt-3 border-t border-white/[0.06] pt-2 text-xs text-zinc-400"><span className="text-zinc-200">Next:</span> {c.nextStep}</p>}
             </li>))}

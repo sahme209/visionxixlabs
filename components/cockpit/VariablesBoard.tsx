@@ -78,7 +78,7 @@ export function VariablesBoard() {
                 <th scope="row" className="px-4 py-3 font-mono text-xs font-normal text-zinc-200">{key}</th>
                 {columns.map((c) => { const v = cell(key, c.scopeKey); const fromSet = !v && c.id ? board.resolved.find((r) => r.environmentId === c.id)?.variables.find((x) => x.key === key && x.source === "set")?.set : undefined; const inherited = !v && c.id && cell(key, "workspace");
                   return <td key={c.scopeKey} className="px-4 py-3 align-top">
-                    {v ? <div className="flex items-start gap-2"><span className="break-all font-mono text-xs text-zinc-100">{v.value || <em className="text-zinc-400">empty</em>}{(() => { const ref = parseSecretReference(v.value); return ref ? <span className="mt-1 block font-sans text-[11px] text-zinc-400">Secret reference · {SECRET_PROVIDERS[ref.provider]} · resolved in your CI, never by V19</span> : null; })()}</span>
+                    {v ? <div className="flex items-start gap-2"><span className="break-all font-mono text-xs text-zinc-100">{v.value || <em className="text-zinc-400">empty</em>}{(() => { const ref = parseSecretReference(v.value); return ref ? <span className="mt-1 block font-sans text-[12px] text-zinc-400">Secret reference · {SECRET_PROVIDERS[ref.provider]} · resolved in your CI, never by V19</span> : null; })()}</span>
                       {board.canEdit && <span className="ml-auto flex shrink-0 gap-2 text-xs">
                         <button type="button" className="text-zinc-300 underline-offset-2 hover:underline" aria-label={`Edit ${key} in ${c.label}`} onClick={() => setDraft({ key, scope: c.scopeKey, value: v.value, description: v.description ?? "", expectedVersion: v.version })}>Edit</button>
                         <button type="button" className="text-zinc-300 underline-offset-2 hover:underline" aria-label={`Remove ${key} from ${c.label}`} disabled={busy} onClick={() => void send("DELETE", { key, ...scopePayload(c.scopeKey), expectedVersion: v.version })}>Remove</button>
@@ -103,7 +103,7 @@ export function VariablesBoard() {
       {board.environments.length >= 2 && <ComparePanel board={board} compare={compare} setCompare={setCompare} />}
 
       {board.canEdit ? (
-        <form className="rounded-xl border border-white/8 bg-[#111111] p-5" onSubmit={(e) => { e.preventDefault(); void send("POST", { key: draft.key.trim(), value: draft.value, ...scopePayload(draft.scope), description: draft.description.trim() || null, ...(editing ? { expectedVersion: draft.expectedVersion } : {}) }); }}>
+        <form className="rounded-xl border border-white/8 bg-[#111111] p-4" onSubmit={(e) => { e.preventDefault(); void send("POST", { key: draft.key.trim(), value: draft.value, ...scopePayload(draft.scope), description: draft.description.trim() || null, ...(editing ? { expectedVersion: draft.expectedVersion } : {}) }); }}>
           <h2 className="text-base font-medium">{editing ? `Edit ${draft.key}` : "Add a variable"}</h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <label className="text-xs text-zinc-400">Name<input required value={draft.key} readOnly={editing} onChange={(e) => setDraft({ ...draft, key: e.target.value.toUpperCase() })} placeholder="API_BASE_URL" className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-100" /></label>

@@ -38,7 +38,7 @@ html[data-theme="light"] .workspace-view.studio-capabilities { --studio-catalog-
   min-height: 32px;
   padding-inline: 11px;
   border: 1px solid rgb(var(--axiom-border));
-  border-radius: 5px;
+  border-radius: 6px;
   background: rgb(var(--neutral-white) / .035);
   color: rgb(var(--neutral-zinc-400));
 }
@@ -72,7 +72,7 @@ html[data-theme="light"] .workspace-view.studio-capabilities { --studio-catalog-
 .studio-capability-name svg { flex-shrink: 0; }
 .studio-capability-name small { display: block; margin-top: 3px; color: rgb(var(--neutral-zinc-400)); }
 .studio-capability-actions { flex-wrap: wrap; gap: 7px; }
-.studio-capabilities-table .btn-secondary { min-height: 30px; padding: 5px 9px; border-radius: 5px; font-size: 12px; }
+.studio-capabilities-table .btn-secondary { min-height: 30px; padding: 5px 9px; border-radius: 6px; font-size: 12px; }
 .studio-catalog-reported-status { display: inline-flex; align-items: baseline; gap: 6px; color: rgb(var(--neutral-zinc-400)); }
 .studio-catalog-reported-status[data-connected="true"] { color: rgb(var(--neutral-zinc-200)); }
 .studio-catalog-reported-status[data-connected="true"]:not([data-read-verified])::before {
@@ -95,7 +95,7 @@ html:not([data-theme="light"]) .studio-catalog-reported-status[data-read-verifie
   flex: none;
   width: 32px;
   height: 32px;
-  border-radius: 5px;
+  border-radius: 6px;
 }
 .studio-catalog-inspector-close:hover { background: rgb(var(--neutral-white) / .08); }
 .studio-catalog-inspector > section {
@@ -203,7 +203,7 @@ html:not([data-theme="light"]) .studio-capabilities-table tr[data-inspected="tru
     --studio-catalog-inspector-bg: #141414;
   }
 }
-.studio-catalog-reported-status.status-badge { align-items: center; white-space: normal; max-width: 100%; border-radius: 8px; padding-block: 3px; }
+.studio-catalog-reported-status.status-badge { align-items: center; white-space: normal; max-width: 100%; border-radius: 6px; padding-block: 3px; }
 .studio-catalog-reported-status.status-badge::before { content: none; display: none; }
 html:not([data-theme="light"]) .studio-catalog-reported-status.status-badge[data-read-verified] { color: var(--status-green); }
 .studio-catalog-reported-status.status-badge[data-connected="true"] { color: var(--status-green); }

@@ -79,7 +79,7 @@ function IntegrationRow({ icon, name, description, status, details, action }: {
         {action && <div className="mt-2.5 flex flex-wrap items-center gap-2">{action}</div>}
       </div>
       <div className="flex items-center">
-        {details && <details className="relative text-[11px] leading-5 text-zinc-400"><summary aria-label={`Details & scopes for ${name}`} className="grid h-8 w-7 cursor-pointer list-none place-items-center rounded-full text-base text-zinc-500 hover:bg-white/5 hover:text-white [&::-webkit-details-marker]:hidden">⋯</summary><p className="absolute right-0 top-9 z-20 w-64 max-w-[70vw] rounded-xl border border-white/10 bg-[#202020] p-3 shadow-xl">{details}</p></details>}
+        {details && <details className="relative text-[12px] leading-5 text-zinc-400"><summary aria-label={`Details & scopes for ${name}`} className="grid h-8 w-7 cursor-pointer list-none place-items-center rounded-full text-base text-zinc-500 hover:bg-white/5 hover:text-white [&::-webkit-details-marker]:hidden">⋯</summary><p className="absolute right-0 top-9 z-20 w-64 max-w-[70vw] rounded-xl border border-white/10 bg-[#202020] p-3 shadow-xl">{details}</p></details>}
       </div>
     </article>
   );

@@ -122,7 +122,7 @@ export default async function CodeRepositoryPage({ params, searchParams }: { par
             </section>
             {!path && (
               <section className="rounded-xl border border-white/10 p-4">
-                <h2 className="flex items-center justify-between text-[13px] font-medium"><Link href={codeReleasesPath(owner, repo)} className="hover:underline">Releases</Link>{releases.length > 0 && <span className="rounded-full bg-white/10 px-1.5 text-[11px] text-zinc-300">{releases.length}{releases.length === 20 ? "+" : ""}</span>}</h2>
+                <h2 className="flex items-center justify-between text-[13px] font-medium"><Link href={codeReleasesPath(owner, repo)} className="hover:underline">Releases</Link>{releases.length > 0 && <span className="rounded-full bg-white/10 px-1.5 text-[12px] text-zinc-300">{releases.length}{releases.length === 20 ? "+" : ""}</span>}</h2>
                 {(() => {
                   const top = releases.find((release) => !release.draft && !release.prerelease) ?? releases[0];
                   return top ? (

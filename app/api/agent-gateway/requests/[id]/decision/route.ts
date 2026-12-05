@@ -6,6 +6,7 @@
  */
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { NextResponse, type NextRequest } from "next/server";
+import { settleGatesAfterResponse } from "@/lib/externalGates/externalGateService";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { authorizedForOrganization } from "@/lib/axiom/workspaceAuthority";
@@ -23,6 +24,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   if (!await authorizedForOrganization(user.id, body?.organizationId, true)) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
   // The workspace's session rules (two-step sign-in, session length, idle limit) apply to approvals too.
   if (!await sessionAllowedInWorkspace(session, body!.organizationId as string)) return NextResponse.json({ ok: false, error: "session_expired_by_policy" }, { status: 401 });
-  const result = await decideGatewayRequest({ organizationId: body!.organizationId as string, userId: user.id, userEmail: user.email ?? null, id: (await ctx.params).id, decision: body?.decision, note: body?.note });
+  const id = (await ctx.params).id;
+  const result = await decideGatewayRequest({ organizationId: body!.organizationId as string, userId: user.id, userEmail: user.email ?? null, id, decision: body?.decision, note: body?.note });
+  // A deployment waiting in another CI/CD system (Azure DevOps check) hears the decision at once.
+  if (result.ok) settleGatesAfterResponse(body!.organizationId as string, id);
   return result.ok ? NextResponse.json({ ok: true, request: result.request }, { headers: { "Cache-Control": "no-store" } }) : NextResponse.json({ ok: false, error: result.error }, { status: result.status });
 }

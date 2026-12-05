@@ -93,39 +93,39 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
             </summary>
             <div className={`${menuPanel} left-0 right-auto`}>
               {showWorkspaceSwitch ? <form action="/api/account/workspace" method="post" className="space-y-2">
-                <label htmlFor="active-workspace" className="text-[11px] text-zinc-400">Active workspace</label>
+                <label htmlFor="active-workspace" className="text-[12px] text-zinc-400">Active workspace</label>
                 <select id="active-workspace" name="organizationId" defaultValue={currentWorkspace} className="w-full min-w-0 rounded-sm border border-white/10 bg-[#151719] px-2 py-1.5 text-xs">
                   {!workspaceOptions.some(option => option.id === currentWorkspace) && <option value={currentWorkspace} disabled>Workspace access unavailable</option>}
                   {workspaceOptions.map(option => <option key={option.id} value={option.id}>{option.label} · {option.role}</option>)}
                 </select>
-                <button type="submit" className="rounded-sm border border-white/10 px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/5">Open workspace</button>
+                <button type="submit" className="rounded-sm border border-white/10 px-2 py-1 text-[12px] text-zinc-300 hover:bg-white/5">Open workspace</button>
               </form> : <p className="truncate text-xs font-medium">{workspace || "Workspace"}</p>}
-              <p className="mt-2 text-[11px] text-zinc-400">Your role: {roles.length ? roles.join(", ") : "Role unavailable"}</p>
+              <p className="mt-2 text-[12px] text-zinc-400">Your role: {roles.length ? roles.join(", ") : "Role unavailable"}</p>
             </div>
           </details>
           <span aria-hidden="true" className="hidden text-zinc-500 sm:inline">/</span>
           <span className="hidden truncate text-[13px] font-semibold text-white sm:inline">{current?.label ?? "V19 Control"}</span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <button type="button" onClick={openCommands} aria-keyshortcuts="Meta+K Control+K" aria-label="Search and commands" className="flex h-8 items-center gap-2 rounded-md border border-white/10 px-2 text-left text-xs text-zinc-300 hover:bg-white/5 md:w-[260px] md:px-3"><Search aria-hidden size={14} /><span className="hidden md:inline">Search and commands</span><kbd aria-hidden="true" className="ml-auto hidden rounded-sm border border-white/15 px-1.5 py-0.5 text-[10px] text-zinc-400 md:inline">⌘K</kbd></button>
+          <button type="button" onClick={openCommands} aria-keyshortcuts="Meta+K Control+K" aria-label="Search and commands" className="flex h-8 items-center gap-2 rounded-md border border-white/10 px-2 text-left text-xs text-zinc-300 hover:bg-white/5 md:w-[260px] md:px-3"><Search aria-hidden size={14} /><span className="hidden md:inline">Search and commands</span><kbd aria-hidden="true" className="ml-auto hidden rounded-sm border border-white/15 px-1.5 py-0.5 text-[12px] text-zinc-400 md:inline">⌘K</kbd></button>
           {reviewKnown && <details ref={reviewMenu.ref} onKeyDown={reviewMenu.onKeyDown} className="relative">
             <summary aria-label={reviewLabel} title={reviewLabel} className={iconButton}>
               <Bell aria-hidden size={15} />
-              {reviewTotal > 0 && <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 min-w-4 rounded-full bg-amber-300 px-1 text-center text-[10px] font-bold leading-4 text-black ring-2 ring-[#111111]">{reviewTotal > 99 ? "99+" : reviewTotal}</span>}
+              {reviewTotal > 0 && <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 min-w-4 rounded-full bg-amber-300 px-1 text-center text-[12px] font-bold leading-4 text-black ring-2 ring-[#111111]">{reviewTotal > 99 ? "99+" : reviewTotal}</span>}
             </summary>
             <div className={menuPanel} role="group" aria-label="Waiting for review">
               <p className="mb-2 text-xs font-semibold text-white">Waiting for review</p>
               {review.length === 0 ? <p className="text-xs leading-5 text-zinc-400">Nothing is waiting. Deploy approvals, agent actions and policy changes for this workspace show here.</p>
-                : <ul className="grid gap-1">{review.map(item => <li key={item.key}><Link href={item.href} className="flex items-center gap-2.5 rounded-lg bg-white/3 px-2.5 py-2 text-[12.5px] text-zinc-200 hover:bg-white/8"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-amber-300" /><span className="flex-1">{item.label[0].toUpperCase() + item.label.slice(1)}</span><span className="text-[11px] text-zinc-400">Review</span></Link></li>)}</ul>}
+                : <ul className="grid gap-1">{review.map(item => <li key={item.key}><Link href={item.href} className="flex items-center gap-2.5 rounded-lg bg-white/3 px-2.5 py-2 text-[13px] text-zinc-200 hover:bg-white/8"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-amber-300" /><span className="flex-1">{item.label[0].toUpperCase() + item.label.slice(1)}</span><span className="text-[12px] text-zinc-400">Review</span></Link></li>)}</ul>}
             </div>
           </details>}
           <Link href="/account/help" aria-label="Help" title="Help" aria-current={active("/account/help") ? "page" : undefined} className={iconButton}><CircleHelp aria-hidden size={15} /></Link>
           <details ref={accountMenu.ref} onKeyDown={accountMenu.onKeyDown} className="relative">
-            <summary aria-label={`Account menu for ${email}`} className="grid h-8 w-8 cursor-pointer list-none place-items-center rounded-full bg-white/4 text-[10px] font-medium text-zinc-200 hover:bg-white/10 [&::-webkit-details-marker]:hidden">{email.slice(0,2).toUpperCase()}</summary>
+            <summary aria-label={`Account menu for ${email}`} className="grid h-8 w-8 cursor-pointer list-none place-items-center rounded-full bg-white/4 text-[12px] font-medium text-zinc-200 hover:bg-white/10 [&::-webkit-details-marker]:hidden">{email.slice(0,2).toUpperCase()}</summary>
             <div className={menuPanel}>
               <p className="truncate text-xs font-medium text-white" title={email}>{email}</p>
-              <p className="mt-1 text-[11px] text-zinc-400">{workspace || "Workspace"} · {roles.length ? roles.join(", ") : "Role unavailable"}</p>
-              <div className="mt-3 grid gap-0.5 border-t border-white/8 pt-2 text-[12.5px]">
+              <p className="mt-1 text-[12px] text-zinc-400">{workspace || "Workspace"} · {roles.length ? roles.join(", ") : "Role unavailable"}</p>
+              <div className="mt-3 grid gap-0.5 border-t border-white/8 pt-2 text-[13px]">
                 <Link href="/control/settings" className="rounded-md px-2 py-1.5 text-zinc-200 hover:bg-white/5">Settings & sessions</Link>
                 <Link href="/control/plans" className="rounded-md px-2 py-1.5 text-zinc-200 hover:bg-white/5">Review plans</Link>
                 <button type="button" title="Ends this browser session. Paired desktop sessions can be revoked in Settings." onClick={endSession} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-zinc-200 hover:bg-white/5"><LogOut aria-hidden size={13} />Sign out</button>
@@ -148,7 +148,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
           <button type="button" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)} className="grid h-8 w-8 place-items-center rounded-md text-zinc-400 hover:bg-white/5 hover:text-white"><X aria-hidden size={16} /></button>
         </div>
         <nav aria-label="V19 cockpit" className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
-          {groups.map(group => <div key={group.label}><p className="mb-2 px-3 text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-400">{group.label}</p>{group.items.map(({href,label,icon:Icon}) => <Link key={href} href={href} onClick={() => setMenuOpen(false)} aria-current={active(href) ? "page" : undefined} className={`flex min-h-[34px] items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-2 text-[13px] transition ${active(href) ? "bg-white/8 text-white" : "text-zinc-400 hover:bg-white/4 hover:text-zinc-100"}`}><Icon aria-hidden size={15} strokeWidth={1.6} />{label}</Link>)}</div>)}
+          {groups.map(group => <div key={group.label}><p className="mb-2 px-3 text-[11px] font-medium uppercase tracking-[0.12em] text-zinc-400">{group.label}</p>{group.items.map(({href,label,icon:Icon}) => <Link key={href} href={href} onClick={() => setMenuOpen(false)} aria-current={active(href) ? "page" : undefined} className={`flex min-h-[34px] items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-2 text-[13px] transition ${active(href) ? "bg-white/8 text-white" : "text-zinc-400 hover:bg-white/4 hover:text-zinc-100"}`}><Icon aria-hidden size={15} strokeWidth={1.6} />{label}</Link>)}</div>)}
         </nav>
       </div>
     </div>

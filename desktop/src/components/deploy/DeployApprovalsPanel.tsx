@@ -82,15 +82,15 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
                 {message && <p aria-live="polite" className={`mt-1 text-[12px] ${message.error ? "text-amber-300" : "text-zinc-300"}`}>{message.text}</p>}
               </div>
               {done
-                ? <span className="text-[11px] text-zinc-400">You approved this</span>
+                ? <span className="text-[12px] text-zinc-400">You approved this</span>
                 : <span className="flex flex-wrap gap-2">
-                  <input aria-label="Reason for your decision" value={notes[q.id] ?? ""} onChange={(e) => setNotes({ ...notes, [q.id]: e.target.value })} placeholder="Why" className="w-36 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[11px] text-zinc-100" />
+                  <input aria-label="Reason for your decision" value={notes[q.id] ?? ""} onChange={(e) => setNotes({ ...notes, [q.id]: e.target.value })} placeholder="Why" className="w-36 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[12px] text-zinc-100" />
                   <button data-help-id="deployments.approvals.approve" type="button" disabled={busy !== null || (notes[q.id] ?? "").trim().length < 3} onClick={() => void decide(q, "approve")} className="btn-primary btn-sm">{q.kind === "bypass" ? "Agree to bypass" : q.yours ? "Approve my request" : "Approve"}</button>
                   <button data-help-id="deployments.approvals.reject" type="button" disabled={busy !== null || (notes[q.id] ?? "").trim().length < 3} title="Say why first; the requester sees your reason" onClick={() => void decide(q, "reject")} className="btn-secondary btn-sm">{q.yours ? "Withdraw" : "Reject"}</button>
                 </span>}
             </div>);
         })}
-        {voted.length > 0 && <p className="px-4 py-2 text-[11px] text-zinc-500">You approved {voted.length === 1 ? "one more request" : `${voted.length} more requests`} still waiting for other approvers: {voted.map((q) => `${q.repositoryFullName} → ${envName(q.environmentId)} (${progress(q)})`).join("; ")}.</p>}
+        {voted.length > 0 && <p className="px-4 py-2 text-[12px] text-zinc-500">You approved {voted.length === 1 ? "one more request" : `${voted.length} more requests`} still waiting for other approvers: {voted.map((q) => `${q.repositoryFullName} → ${envName(q.environmentId)} (${progress(q)})`).join("; ")}.</p>}
       </DeployGroup>
       {gateway.length > 0 && <DeployGroup label="Releases and agent requests waiting for you">
         {gateway.map((q) => {
@@ -105,7 +105,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
                 {message && <p aria-live="polite" className={`mt-1 text-[12px] ${message.error ? "text-amber-300" : "text-zinc-300"}`}>{message.text}</p>}
               </div>
               <span className="flex flex-wrap gap-2">
-                <input aria-label="Reason for your decision" value={notes[key] ?? ""} onChange={(e) => setNotes({ ...notes, [key]: e.target.value })} placeholder="Why" className="w-36 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[11px] text-zinc-100" />
+                <input aria-label="Reason for your decision" value={notes[key] ?? ""} onChange={(e) => setNotes({ ...notes, [key]: e.target.value })} placeholder="Why" className="w-36 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[12px] text-zinc-100" />
                 <button data-help-id="deployments.approvals.approve" type="button" disabled={busy !== null || (notes[key] ?? "").trim().length < 3} onClick={() => void decideGateway(q, "approve")} className="btn-primary btn-sm">Approve</button>
                 <button data-help-id="deployments.approvals.reject" type="button" disabled={busy !== null || (notes[key] ?? "").trim().length < 3} title="Say why first; the reason is recorded" onClick={() => void decideGateway(q, "reject")} className="btn-secondary btn-sm">Reject</button>
               </span>

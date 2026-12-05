@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import type { SupportDraft } from "@/lib/founder/supportDrafts";
+import { BTN_PRIMARY } from "./buttons";
 
 type Item = { question: string; count: number; draft: SupportDraft | null };
 const ERRORS: Record<string, string> = {
@@ -26,7 +27,7 @@ export function SupportDrafts() {
     <div className="mt-4 rounded-xl border border-white/8 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-zinc-300">Let an agent draft answers for the most-asked open questions, from your documentation only.</p>
-        <button type="button" disabled={state.kind === "busy"} onClick={() => void run()} className="inline-flex min-h-8 items-center rounded-lg bg-white/5 px-3 text-xs text-zinc-100 hover:bg-white/10 disabled:opacity-50">{state.kind === "busy" ? "Drafting…" : "Draft answers"}</button>
+        <button type="button" disabled={state.kind === "busy"} onClick={() => void run()} className={BTN_PRIMARY}>{state.kind === "busy" ? "Drafting…" : "Draft answers"}</button>
       </div>
       <div aria-live="polite">
         {state.kind === "error" && <p role="alert" className="mt-2 text-xs text-zinc-300">{state.text}</p>}

@@ -91,7 +91,7 @@ export default async function AuthSuccessPage({ searchParams }: { searchParams: 
 
         <section className="grid gap-5 py-10 lg:grid-cols-[minmax(0,1.45fr)_minmax(18rem,0.72fr)] lg:py-14">
           <div className="rounded-3xl border border-white/9 bg-white/[0.035] p-6 shadow-[0_24px_100px_rgba(0,0,0,0.18)] sm:p-9">
-            <p className="text-[10px] uppercase tracking-[0.22em] text-zinc-400">V19 Control</p>
+            <p className="text-[11px] uppercase tracking-[0.22em] text-zinc-400">V19 Control</p>
             <h1 className="mt-4 max-w-xl text-3xl font-semibold tracking-[-0.045em] sm:text-4xl">A clear home for your release workspace.</h1>
             <p className="mt-5 max-w-xl text-sm leading-7 text-zinc-400 sm:text-base">Review account context, connection posture, and guidance here. The installed V19 remains the focused environment for governed release records, approvals, and operations.</p>
             <div className="mt-8 flex flex-wrap gap-3">
@@ -100,7 +100,7 @@ export default async function AuthSuccessPage({ searchParams }: { searchParams: 
             </div>
           </div>
           <aside className="rounded-3xl border border-emerald-400/15 bg-emerald-400/4.5 p-6 sm:p-7">
-            <p className="text-[10px] uppercase tracking-[0.18em] text-emerald-200">Browser session</p>
+            <p className="text-[11px] uppercase tracking-[0.18em] text-emerald-200">Browser session</p>
             <h2 className="mt-3 text-xl font-semibold tracking-[-0.035em] text-zinc-100">You’re signed in.</h2>
             <p className="mt-3 text-sm leading-6 text-zinc-400">Your browser identity is authenticated. Workspace permissions and release approvals are checked separately for each protected action.</p>
             <dl className="mt-7 space-y-3 border-t border-emerald-200/10 pt-5 text-sm">
@@ -111,14 +111,14 @@ export default async function AuthSuccessPage({ searchParams }: { searchParams: 
         </section>
 
         <section className="grid gap-3 pb-10 md:grid-cols-3" aria-label="Workspace destinations">
-          <Link href="/account/integrations" className="group rounded-2xl border border-white/8 bg-black/10 p-5 transition hover:border-white/20 hover:bg-white/4.5">
-            <p className="text-[10px] uppercase tracking-[0.18em] text-zinc-500">01 · Connections</p><h2 className="mt-3 text-lg font-medium text-zinc-100">Integration posture</h2><p className="mt-2 text-sm leading-6 text-zinc-500">See what is scoped, awaiting validation, or deliberately unavailable.</p><span className="mt-5 inline-block text-sm text-zinc-400 transition group-hover:text-white">Open integrations →</span>
+          <Link href="/account/integrations" className="group rounded-2xl border border-white/8 bg-black/10 p-4 transition hover:border-white/20 hover:bg-white/4.5">
+            <p className="text-[11px] uppercase tracking-[0.18em] text-zinc-500">01 · Connections</p><h2 className="mt-3 text-lg font-medium text-zinc-100">Integration posture</h2><p className="mt-2 text-sm leading-6 text-zinc-500">See what is scoped, awaiting validation, or deliberately unavailable.</p><span className="mt-5 inline-block text-sm text-zinc-400 transition group-hover:text-white">Open integrations →</span>
           </Link>
-          <Link href="/control/settings" className="group rounded-2xl border border-white/8 bg-black/10 p-5 transition hover:border-white/20 hover:bg-white/4.5">
-            <p className="text-[10px] uppercase tracking-[0.18em] text-zinc-500">02 · Account</p><h2 className="mt-3 text-lg font-medium text-zinc-100">Profile and access</h2><p className="mt-2 text-sm leading-6 text-zinc-500">Keep your display name current and review protected account boundaries.</p><span className="mt-5 inline-block text-sm text-zinc-400 transition group-hover:text-white">Open settings →</span>
+          <Link href="/control/settings" className="group rounded-2xl border border-white/8 bg-black/10 p-4 transition hover:border-white/20 hover:bg-white/4.5">
+            <p className="text-[11px] uppercase tracking-[0.18em] text-zinc-500">02 · Account</p><h2 className="mt-3 text-lg font-medium text-zinc-100">Profile and access</h2><p className="mt-2 text-sm leading-6 text-zinc-500">Keep your display name current and review protected account boundaries.</p><span className="mt-5 inline-block text-sm text-zinc-400 transition group-hover:text-white">Open settings →</span>
           </Link>
-          <Link href="/account/help" className="group rounded-2xl border border-white/8 bg-black/10 p-5 transition hover:border-white/20 hover:bg-white/4.5">
-            <p className="text-[10px] uppercase tracking-[0.18em] text-zinc-500">03 · Guidance</p><h2 className="mt-3 text-lg font-medium text-zinc-100">Help and reference</h2><p className="mt-2 text-sm leading-6 text-zinc-500">Find release, security, and desktop guidance without losing your session.</p><span className="mt-5 inline-block text-sm text-zinc-400 transition group-hover:text-white">Open help →</span>
+          <Link href="/account/help" className="group rounded-2xl border border-white/8 bg-black/10 p-4 transition hover:border-white/20 hover:bg-white/4.5">
+            <p className="text-[11px] uppercase tracking-[0.18em] text-zinc-500">03 · Guidance</p><h2 className="mt-3 text-lg font-medium text-zinc-100">Help and reference</h2><p className="mt-2 text-sm leading-6 text-zinc-500">Find release, security, and desktop guidance without losing your session.</p><span className="mt-5 inline-block text-sm text-zinc-400 transition group-hover:text-white">Open help →</span>
           </Link>
         </section>
       </div>

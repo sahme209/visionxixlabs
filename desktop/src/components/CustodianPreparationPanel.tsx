@@ -36,7 +36,7 @@ export function CustodianPreparationPanel({client,canPrepare,onSaved}:Props){
   finally{running.current=false;if(owns())setBusy(false)}
  }
  const current=revision===owner.revision&&owns(),locked=!current||!canPrepare||Boolean(reference);
- return <section aria-label="Prepare issuer control" aria-busy={busy} className="rounded-xl border border-white/10 p-5 space-y-4">
+ return <section aria-label="Prepare issuer control" aria-busy={busy} className="rounded-xl border border-white/10 p-4 space-y-4">
   <header><h2 className="text-lg font-medium">Prepare one issuer control</h2><p className="text-sm text-zinc-400">Identify the exact role and reviewed source. Saving creates only a proposal; it cannot revoke credentials, stop a service or prove closure.</p></header>
   {!current&&<p role="alert">Account context changed. Preserve the original reference and reopen in the current session.</p>}
   <div className="grid gap-3 sm:grid-cols-2">

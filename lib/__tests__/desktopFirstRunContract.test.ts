@@ -144,7 +144,7 @@ describe("desktop first-run contract", () => {
     expect(settings).toContain("Access & usage");
     expect(settings).toContain("Current plan and AI allowance come from the same billing service as the web cockpit");
     expect(settings).not.toContain("Pilot access is no-charge");
-    expect(settings).toContain('Group label="Repositories"');
+    expect(settings).toContain('"Repositories"}>');
     expect(settings).toContain("A return from Checkout does not grant access by itself");
     expect(settings).not.toContain("Paste desktop pairing JSON");
     expect(settings).not.toContain("Save API key");
@@ -202,7 +202,8 @@ describe("desktop first-run contract", () => {
     // surfaces below.
     expect(app).toContain('useState<CustomerView>("agent")');
     expect(sidebar).toContain('import type { CustomerView } from "../App"');
-    expect(app).toContain("<AgentChatView ");
+    // The Agent tab hosts one or more agent chats through the Agents fleet.
+    expect(app).toContain("<AgentFleet ");
     expect(app).toContain("<DeploymentRequestsView ");
     expect(app).not.toContain('from "./lib/mockData"');
     expect(existsSync(join(root, "desktop/src/lib/mockData.ts"))).toBe(false);

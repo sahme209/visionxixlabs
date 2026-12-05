@@ -73,7 +73,7 @@ export function TenantsPanel() {
         <ul className="mt-6 space-y-3">{data.tenants.map((t) => (
           <li key={t.slug} className={`rounded-xl border p-4 ${t.archived ? "border-white/5 opacity-60" : "border-white/8"}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div><p className="text-sm text-zinc-100">{t.name}{t.archived && <span className="ml-2 text-xs text-zinc-500">archived</span>}</p><p className="font-mono text-[11px] text-zinc-500">{t.slug} · {t.ring === null ? "no ring" : `ring ${t.ring}`}{t.contactEmail ? ` · ${t.contactEmail}` : ""}</p></div>
+              <div><p className="text-sm text-zinc-100">{t.name}{t.archived && <span className="ml-2 text-xs text-zinc-500">archived</span>}</p><p className="font-mono text-[12px] text-zinc-500">{t.slug} · {t.ring === null ? "no ring" : `ring ${t.ring}`}{t.contactEmail ? ` · ${t.contactEmail}` : ""}</p></div>
               {data.canEdit && !t.archived && <span className="flex gap-2 text-xs">
                 <button type="button" onClick={() => void patch(t.slug, { ring: (t.ring ?? -1) + 1 })} className="rounded-full border border-white/10 px-3 py-1 text-zinc-200">Later ring</button>
                 {data.isOwner && <button type="button" onClick={() => { if (window.confirm(`Archive ${t.name}? Its ${t.environments.length} environment(s) will take no new deployments, rollbacks or runbook runs. You can restore it later.`)) void patch(t.slug, { archived: true }); }} className="rounded-full border border-white/10 px-3 py-1 text-zinc-200">Archive</button>}

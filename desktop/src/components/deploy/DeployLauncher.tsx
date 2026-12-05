@@ -97,7 +97,7 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
                 return (
                   <button key={e.id} type="button" role="radio" aria-checked={e.id === selectedId} onClick={() => setSelectedId(e.id)} className={`rounded-lg border px-3 py-1.5 text-left text-[12px] ${e.id === selectedId ? "border-white/40 bg-white/10 text-white" : "border-white/10 text-zinc-300 hover:bg-white/6"}`}>
                     {e.name} <span className="text-zinc-500">({e.tier})</span>
-                    {frozen && <span className="ml-2 rounded-full border border-white/10 bg-white/4 px-1.5 py-0.5 text-[10px] text-amber-200">{frozen}</span>}
+                    {frozen && <span className="ml-2 rounded-full border border-white/10 bg-white/4 px-1.5 py-0.5 text-[12px] text-amber-200">{frozen}</span>}
                   </button>);
               })}
             </div>

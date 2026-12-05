@@ -33,7 +33,7 @@ export function AccountSettingsForm({ initialDisplayName, email }: { initialDisp
           <h2 className="text-base font-medium text-zinc-100">Profile</h2>
           <p className="mt-1 text-xs leading-5 text-zinc-400">This name appears in your V19 workspace. Your sign-in email and workspace access remain protected.</p>
         </div>
-        <span className="rounded-full border border-emerald-400/20 bg-emerald-400/6 px-2.5 py-1 text-[10px] uppercase tracking-[0.14em] text-emerald-200">Verified account</span>
+        <span className="rounded-full border border-emerald-400/20 bg-emerald-400/6 px-2.5 py-1 text-[11px] uppercase tracking-[0.14em] text-emerald-200">Verified account</span>
       </div>
       <label className="mt-5 block text-xs font-medium text-zinc-300" htmlFor="display-name">Display name</label>
       <input id="display-name" disabled={state === "saving"} value={displayName} onChange={(event) => { setDisplayName(event.target.value); setState("idle"); }} maxLength={80} required className="mt-2 block min-h-10 w-full max-w-md rounded-lg border border-white/10 bg-black/20 px-3 text-sm text-zinc-100 outline-hidden transition placeholder:text-zinc-600 focus:border-white/20" />

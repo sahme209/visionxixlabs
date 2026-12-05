@@ -109,7 +109,7 @@ export function RunbookLibrary() {
               <label className="text-xs text-zinc-400">Branch<input disabled={!draft.execution} value={draft.execution?.ref ?? "main"} onChange={(e) => draft.execution && setDraft({ ...draft, execution: { ...draft.execution, ref: e.target.value } })} className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-100 disabled:opacity-50" /></label>
               <label className="text-xs text-zinc-400">Environments (slugs, comma separated)<input disabled={!draft.execution} value={(draft.execution?.environments ?? []).join(", ")} placeholder="production-dr" onChange={(e) => draft.execution && setDraft({ ...draft, execution: { ...draft.execution, environments: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) } })} className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-100 disabled:opacity-50" /></label>
             </div>
-            <p className="mt-2 text-[11px] text-zinc-500">The workflow must declare the inputs runbook, environment, v19_runbook_run and reason. It runs with your own credentials; V19 only starts it after the approvals the steps need, and follows the run.</p>
+            <p className="mt-2 text-[12px] text-zinc-500">The workflow must declare the inputs runbook, environment, v19_runbook_run and reason. It runs with your own credentials; V19 only starts it after the approvals the steps need, and follows the run.</p>
           </fieldset>
           <ol className="space-y-3">{draft.steps.map((s, i) => (
             <li key={i} className="rounded-lg border border-white/8 p-3">
@@ -137,12 +137,12 @@ export function RunbookLibrary() {
           return (
             <li key={r.key} className={`rounded-xl border p-4 ${r.enabled ? "border-white/8" : "border-white/5 opacity-60"}`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div><p className="text-sm text-zinc-100">{r.title}{!r.enabled && <span className="ml-2 text-xs text-zinc-500">disabled</span>}</p><p className="font-mono text-[11px] text-zinc-500">{r.key} · version {r.version} · {TRIGGER_LABEL[r.trigger as RunbookTrigger] ?? r.trigger}</p></div>
+                <div><p className="text-sm text-zinc-100">{r.title}{!r.enabled && <span className="ml-2 text-xs text-zinc-500">disabled</span>}</p><p className="font-mono text-[12px] text-zinc-500">{r.key} · version {r.version} · {TRIGGER_LABEL[r.trigger as RunbookTrigger] ?? r.trigger}</p></div>
                 <div className="flex items-center gap-3 text-xs"><span className="text-zinc-400">{r.steps.length} steps · {a.gated ? `${a.gated} need${a.gated === 1 ? "s" : ""} approval` : "no approvals"}</span>
                   {r.execution && r.enabled && runs?.canRun && <button type="button" onClick={() => { setRunForm({ key: r.key, environment: r.execution!.environments[0] ?? "", reason: "" }); setRunMessage(undefined); }} className="rounded-full border border-white/10 px-3 py-1 text-zinc-200">Run</button>}
                   {data.canEdit && !draft && <button type="button" onClick={() => { setDraft({ key: r.key, title: r.title, trigger: r.trigger, enabled: r.enabled, steps: r.steps.map((s) => ({ ...s })), ...(r.execution ? { execution: { ...r.execution, environments: [...r.execution.environments] } } : {}), expectedVersion: r.version }); setStatus(null); }} className="rounded-full border border-white/10 px-3 py-1 text-zinc-200">Edit</button>}</div>
               </div>
-              {r.execution && <p className="mt-2 font-mono text-[11px] text-zinc-500">runs {r.execution.repository}/.github/workflows/{r.execution.workflowFile}@{r.execution.ref} in {r.execution.environments.join(", ")}</p>}
+              {r.execution && <p className="mt-2 font-mono text-[12px] text-zinc-500">runs {r.execution.repository}/.github/workflows/{r.execution.workflowFile}@{r.execution.ref} in {r.execution.environments.join(", ")}</p>}
               {runForm?.key === r.key && (
                 <div className="mt-3 flex flex-wrap items-end gap-2 rounded-lg border border-white/10 p-3 text-xs">
                   <label className="text-zinc-400">Environment<select value={runForm.environment} onChange={(e) => setRunForm({ ...runForm, environment: e.target.value })} className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-sm text-zinc-100">{r.execution!.environments.map((e) => <option key={e} value={e}>{e}</option>)}</select></label>

@@ -76,6 +76,6 @@ export function TicketReleaseDraft({ source, label }: { source?: DraftSource; la
       <button type="button" className="rounded-lg border border-white/15 px-3 py-1.5 text-sm text-zinc-200 hover:bg-white/5" disabled={busy} onClick={() => saved ? discard() : setOpen(false)}>Close</button>
       {!saved && <button type="button" className="rounded-lg px-3 py-1.5 text-sm text-zinc-400 hover:text-zinc-200" disabled={busy} onClick={discard}>Discard draft</button>}
     </div>
-    <p className="text-[11px] text-zinc-500">Saving a draft does not approve a change or run a deployment.</p>
+    <p className="text-[12px] text-zinc-500">Saving a draft does not approve a change or run a deployment.</p>
   </section>;
 }
