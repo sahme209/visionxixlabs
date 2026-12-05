@@ -199,3 +199,9 @@ p.cockpit-empty[data-tone="green"]::before { background: #4ade80; }
 p.cockpit-empty[data-tone="amber"] { color: #e4e4e7; }
 p.cockpit-empty[data-tone="amber"]::before { background: #fbbf24; }
 .cockpit-section-panel > :first-child { margin-top: 0; }
+
+/* Warnings without glare: a warning sentence reads in normal ink with a small amber dot as its colour key. */
+.cockpit-content p:is([role="alert"], [role="status"]):is([class*="text-amber-"], [class*="text-orange-"]) { color: #d4d4d8; }
+.cockpit-content p:is([role="alert"], [role="status"]):is([class*="text-amber-"], [class*="text-orange-"]):not(:empty, .cockpit-empty)::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 8px; border-radius: 50%; background: #fbbf24; vertical-align: 1px;
+}
