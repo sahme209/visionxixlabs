@@ -3,6 +3,8 @@
  * owners and admins. List each stream's health, send a test event, turn it off or on, remove it, or add
  * one. The server rechecks the role and records every change and test in the audit log.
  */
+import { Notice } from "./Notice";
+import { plainError } from "../lib/errorMessages";
 import { useCallback, useEffect, useState } from "react";
 import { desktopClient, type AuditStreamView } from "../lib/desktopClient";
 import { STREAM_FORM_FIELDS, STREAM_FORM_KINDS, buildStreamBody, streamToggleBody, type StreamFormKind } from "../../../lib/audit/auditStreamForm";
@@ -36,7 +38,7 @@ export function AuditStreamsPanel({ canManage }: { canManage: boolean }) {
     try {
       const r = await run();
       if (r.ok) { setNote({ tone: "ok", text: success }); await load(); }
-      else setNote({ tone: "error", text: r.error });
+      else setNote({ tone: "error", text: plainError(r.error, "That change didn't go through. Try again shortly.") });
     } catch { setNote({ tone: "error", text: "Audit streams are unavailable right now. Try again shortly." }); }
     finally { setBusy(null); }
   }
@@ -44,7 +46,7 @@ export function AuditStreamsPanel({ canManage }: { canManage: boolean }) {
   return <section aria-labelledby="desktop-audit-streams" className="rounded-xl border border-white/8 p-4">
     <h3 id="desktop-audit-streams" className="text-sm font-medium text-zinc-100">Audit streams (SIEM)</h3>
     <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">Send every audit event to your security tools as it happens, in order, resumed from the last accepted event after any outage. Preview destinations follow the vendor&apos;s published API but V19 has not yet delivered to a live account of that product, so send a test event first.</p>
-    {loadError && <p role="alert" className="mt-2 text-xs text-rose-300">{loadError}</p>}
+    {loadError && <Notice className="mt-2" onRetry={() => { setLoadError(null); void load(); }}>Couldn&apos;t load audit streams.</Notice>}
     {!streams && !loadError && <p role="status" className="craft-loading mt-2">Loading streams…</p>}
     {streams && streams.length === 0 && <p className="craft-empty-line mt-3">No audit streams yet.</p>}
     {streams && streams.length > 0 && <ul className="mt-3 space-y-2">
@@ -93,6 +95,6 @@ export function AuditStreamsPanel({ canManage }: { canManage: boolean }) {
       </label>
       <div className="flex items-end sm:col-span-2"><button type="submit" className="btn-primary" disabled={busy !== null}>{busy === "create" ? "Saving…" : "Save stream"}</button></div>
     </form>}
-    {note && <p role={note.tone === "error" ? "alert" : "status"} className={`mt-3 text-xs ${note.tone === "error" ? "text-rose-300" : "text-zinc-300"}`}>{note.text}</p>}
+    {note && (note.tone === "error" ? <Notice className="mt-3">{note.text}</Notice> : <p role="status" className="mt-3 text-xs text-zinc-300">{note.text}</p>)}
   </section>;
 }

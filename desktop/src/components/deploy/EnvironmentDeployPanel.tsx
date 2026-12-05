@@ -5,6 +5,7 @@
  * change windows) stays in Settings → Environments; this only starts deployments. Every gate is
  * enforced by the server.
  */
+import { Notice } from "../Notice";
 import { useEffect, useRef, useState } from "react";
 import { Rocket } from "lucide-react";
 import { announceDeploymentStarted } from "../../lib/deploymentEvents";
@@ -87,7 +88,7 @@ export function EnvironmentDeployStatus({ environmentId, executions, onChanged, 
           {latest.sourceRef && <p className="mt-1 font-mono text-[12px] text-zinc-500">{latest.sourceKind ?? "ref"} {latest.sourceRef}{latest.sourceCommitSha ? ` · ${latest.sourceCommitSha.slice(0, 12)}` : ""}{latest.branchPolicyId ? " · policy enforced" : ""}</p>}
           <p className="mt-1 text-zinc-500">{observation?.label}</p>
           <details className="deploy-run-details mt-1"><summary className="cursor-pointer text-[12px] text-zinc-400">Run details</summary><DeploymentWorkflowEvidence execution={latest} /></details>
-          {error && <p role="alert" className="mt-1 text-rose-300">{error}</p>}
+          {error && <Notice className="mt-1">{error}</Notice>}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5">
           <button data-help-id="deployments.deploy.status-refresh" type="button" onClick={() => void refresh()} disabled={refreshing} className="btn-secondary btn-sm">{refreshing ? "Refreshing…" : "Refresh status"}</button>
@@ -342,7 +343,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       {readiness?.provenance && <p className="text-[12px] text-zinc-300">Provenance: {readiness.provenance.slsa ? "SLSA build provenance" : "signed attestation"} verified with Sigstore. Built by <span className="font-mono">{readiness.provenance.signer.replace(/^https:\/\/github\.com\//, "")}</span> from <span className="font-mono">{readiness.provenance.sourceRepository.replace(/^https:\/\/github\.com\//, "")}</span> at <span className="font-mono">{readiness.provenance.sourceCommit.slice(0, 7)}</span>.</p>}
       {readiness && !readiness.provenance && readiness.artifactDigest && <p className="text-[12px] text-zinc-500">Provenance: no verified build attestation was reported for this image. To require signed builds, an owner or admin sets <code className="font-mono">signerWorkflow</code> (the workflow that must sign, such as https://github.com/acme/web/.github/workflows/release.yml@refs/heads/main) on the build-once artifact check: web cockpit → Checks → Checks as code → Download checks file, add it to that check&apos;s spec, then Preview and Apply. The check form itself has no signer field.</p>}
       {readiness?.sbomChange && <SbomChangeNote change={readiness.sbomChange} />}
-      {readinessError && <p role="alert" className="text-[12px] text-rose-300">{readinessError}</p>}
+      {readinessError && <Notice>{readinessError}</Notice>}
       {readiness?.risk && <p aria-label="Deployment risk" className={`text-[12px] ${readiness.risk.level === "critical" || readiness.risk.level === "high" ? "text-amber-200" : "text-zinc-400"}`}>Risk: <span className="font-medium capitalize">{readiness.risk.level}</span>{readiness.risk.reasons.length > 0 ? ` (${readiness.risk.reasons.join("; ")})` : ""}</p>}
       {readiness?.blockers && readiness.blockers.length > 0 && (
         <ul aria-label="What still blocks this deployment" className="space-y-1 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-[12px] text-amber-200">
@@ -360,7 +361,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       )}
       {latestHere && <ReleaseHealthPanel key={latestHere.id} defaultRelease={latestHere.sourceRef ?? ""} commit={latestHere.sourceCommitSha} rollback={rollbackTarget?.kind === "target" ? { commit: rollbackTarget.to.sourceCommitSha!, prepare: () => prepareRollback(rollbackTarget.to.sourceRef!, rollbackTarget.to.sourceKind === "tag" ? "tag" : "branch") } : null} />}
       {dispatched && <p role="status" className={`text-[12px] ${dispatched.tracked ? "text-zinc-300" : "text-amber-300"}`}>{dispatched.tracked ? "Dispatched. Follow it in this environment's status below." : "Workflow dispatched, but tracking could not be saved. Open GitHub Actions to verify the outcome."}</p>}
-      {deployError && <p role="alert" className="text-[12px] text-rose-300">{deployError}</p>}
+      {deployError && <Notice>{deployError}</Notice>}
       {approvalNeeded && (
         <div className="space-y-2 rounded-md border border-white/10 p-3">
           <label className="block text-[12px] text-zinc-300">Why this deployment is needed (at least {APPROVAL_REASON_MIN_LENGTH} characters)
