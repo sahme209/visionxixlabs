@@ -29,3 +29,7 @@
 .cockpit-drawer-in { animation: cockpit-drawer-in .18s cubic-bezier(.2,.8,.2,1); }
 @keyframes cockpit-drawer-in { from { transform: translateX(-16px); opacity: .6; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .cockpit-tab-indicator[data-animate] { transition: none; } .cockpit-pop-in, .cockpit-fade-in, .cockpit-page-in, .cockpit-drawer-in { animation: none; } }
+/* Compact page headings: the top bar names the page, so the heading is one slim line and its
+   description stays for screen readers. */
+.cockpit-content h1 { font-size: 18px; line-height: 26px; font-weight: 600; letter-spacing: -.02em; }
+.cockpit-content h1 + p:not(:has(a, button, input, select)) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
