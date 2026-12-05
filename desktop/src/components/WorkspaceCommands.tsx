@@ -1,13 +1,32 @@
 import {useEffect, useRef, useState} from "react";
 import type {CustomerView} from "../App";
 import {desktopClient} from "../lib/desktopClient";
-import {releaseRequestTone, StatusIconChip} from "./StatusBadge";
+import {releaseRequestTone, runResultTone, StatusIconChip} from "./StatusBadge";
+import {matchesWords, readRecentCommands, rememberCommand} from "../lib/commandSearch";
 import {DESKTOP_VIEW_SHORTCUTS, shortcutLabel} from "../lib/customerNavigation";
 import {setNavigationIntent, type NavigationIntent} from "../lib/navigationIntent";
 import type {NeedsYouCounts} from "../lib/needsYouCounts";
 import {needsYouBadges} from "../lib/needsYouBadges";
 
 type ReleaseHit = {id: string; version: number; title: string; status: string; environment: string | null};
+type RunHit = {id: string; repository: string; ref: string | null; status: string; conclusion: string | null; createdAt: string};
+type ResultGroup = "Needs you" | "Recent" | "Go to" | "Releases" | "Runs";
+
+/** "3 min ago" style age for run rows; empty when the time cannot be read. */
+export function commandAge(iso: string, now = Date.now()): string {
+  const at = Date.parse(iso);
+  if (!Number.isFinite(at)) return "";
+  const s = Math.max(0, Math.round((now - at) / 1000));
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} d ago`;
+}
+
+function runStatusLabel(status: string, conclusion: string | null): string {
+  if (conclusion) return conclusion.replace(/_/g, " ");
+  return status.replace(/_/g, " ");
+}
 const COMMANDS: Array<{view: CustomerView; label: string; keywords: string; key?: string; description?: string; intent?: NavigationIntent}> = [
   {view: "agent", label: "Open Agent", keywords: "chat conversation assistant"},
   {view: "repository-workspace", label: "Open Repositories", keywords: "github repository git files editor changes diff worktree"},
@@ -30,20 +49,31 @@ const DESCRIPTIONS:Record<CustomerView,string>={
 export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease, needsYou}: {open: boolean; onOpenChange: (open: boolean) => void; onNavigate: (view: CustomerView) => void; onOpenRelease?: (release: {id: string; version: number}) => void; needsYou?: NeedsYouCounts}) {
   const [query, setQuery] = useState(""), [selected, setSelected] = useState(0);
   const [releases, setReleases] = useState<ReleaseHit[] | null | undefined>();
+  const [runs, setRuns] = useState<RunHit[] | null | undefined>();
+  const [recent, setRecent] = useState<string[]>([]);
   const field = useRef<HTMLInputElement>(null), dialog = useRef<HTMLDivElement>(null);
   const needle = query.trim().toLowerCase();
-  const destinations = COMMANDS.filter(command => `${command.label} ${command.keywords}`.toLowerCase().includes(needle));
-  const releaseHits = onOpenRelease && releases ? releases.filter(release => !needle || `${release.title} ${release.environment ?? ""} ${release.status} v${release.version}`.toLowerCase().includes(needle)).slice(0, needle ? 6 : 3) : [];
+  const destinations = COMMANDS.filter(command => matchesWords(`${command.label} ${command.keywords} ${command.description ?? DESCRIPTIONS[command.view]}`, needle));
+  const releaseHits = onOpenRelease && releases ? releases.filter(release => matchesWords(`${release.title} ${release.environment ?? ""} ${release.status} v${release.version} release`, needle)).slice(0, needle ? 6 : 3) : [];
+  const runHits = runs ? runs.filter(run => matchesWords(`${run.repository} ${run.ref ?? ""} ${runStatusLabel(run.status, run.conclusion)} run deploy`, needle)).slice(0, needle ? 6 : 3) : [];
+  // With nothing typed, places opened from this menu before come first (destinations only, never data).
+  const recentKeys = needle ? [] : recent.filter(key => destinations.some(command => (command.key ?? command.view) === key));
+  const recentDestinations = recentKeys.map(key => destinations.find(command => (command.key ?? command.view) === key)!);
+  const otherDestinations = destinations.filter(command => !recentKeys.includes(command.key ?? command.view));
   // What is waiting on this person comes first, and opens the exact filtered list behind it.
   const waiting = (["deployment-requests", "tickets"] as const).flatMap(view => needsYouBadges(view, needsYou))
     .filter(badge => !needle || `${badge.label} needs you review waiting`.toLowerCase().includes(needle));
-  const results: Array<{key: string; label: string; description: string; release?: ReleaseHit; view?: CustomerView; intent?: NavigationIntent; shortcut?: string; ariaShortcut?: string; tone?: "amber" | "red"}> = [
-    ...waiting.map(badge => ({key: `needs-${badge.key}`, label: badge.label.charAt(0).toUpperCase() + badge.label.slice(1), description: "Needs you · open the list", view: badge.intent.view, intent: badge.intent, tone: badge.tone})),
-    ...destinations.map(command => {
-      const key = command.intent ? undefined : (DESKTOP_VIEW_SHORTCUTS as Record<string, string>)[command.view];
-      return {key: command.key ?? command.view, label: command.label, description: command.description ?? DESCRIPTIONS[command.view], view: command.view, intent: command.intent, shortcut: key ? shortcutLabel(key) : undefined, ariaShortcut: key ? `Meta+${key} Control+${key}` : undefined};
-    }),
-    ...releaseHits.map(release => ({key: `release-${release.id}-${release.version}`, label: `Open release ${release.title}`, description: `Version ${release.version}${release.environment ? ` · ${release.environment}` : ""} · ${release.status}`, release})),
+  type Result = {key: string; group: ResultGroup; label: string; description: string; release?: ReleaseHit; run?: RunHit; view?: CustomerView; intent?: NavigationIntent; shortcut?: string; ariaShortcut?: string; tone?: "amber" | "red"; remember?: boolean};
+  const destinationResult = (command: typeof COMMANDS[number], group: ResultGroup): Result => {
+    const key = command.intent ? undefined : (DESKTOP_VIEW_SHORTCUTS as Record<string, string>)[command.view];
+    return {key: command.key ?? command.view, group, label: command.label, description: command.description ?? DESCRIPTIONS[command.view], view: command.view, intent: command.intent, shortcut: key ? shortcutLabel(key) : undefined, ariaShortcut: key ? `Meta+${key} Control+${key}` : undefined, remember: true};
+  };
+  const results: Result[] = [
+    ...waiting.map(badge => ({key: `needs-${badge.key}`, group: "Needs you" as const, label: badge.label.charAt(0).toUpperCase() + badge.label.slice(1), description: "Needs you · open the list", view: badge.intent.view, intent: badge.intent, tone: badge.tone})),
+    ...recentDestinations.map(command => destinationResult(command, "Recent")),
+    ...otherDestinations.map(command => destinationResult(command, "Go to")),
+    ...releaseHits.map(release => ({key: `release-${release.id}-${release.version}`, group: "Releases" as const, label: `Open release ${release.title}`, description: `Version ${release.version}${release.environment ? ` · ${release.environment}` : ""} · ${release.status}`, release})),
+    ...runHits.map(run => ({key: `run-${run.id}`, group: "Runs" as const, label: `Open run ${run.repository}${run.ref ? ` · ${run.ref}` : ""}`, description: [runStatusLabel(run.status, run.conclusion), commandAge(run.createdAt)].filter(Boolean).join(" · "), run, view: "deployment-requests" as const, intent: {view: "deployment-requests" as const, filter: "run" as const, runId: run.id}})),
   ];
   useEffect(() => {
     if (!open || !onOpenRelease) return;
@@ -55,6 +85,16 @@ export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease
     }).catch(() => { if (live) setReleases(null); });
     return () => { live = false; };
   }, [open, onOpenRelease]);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    setRuns(undefined);
+    Promise.resolve().then(() => desktopClient.listDeploymentExecutions()).then(result => {
+      if (!live) return;
+      setRuns(result.ok ? [...result.data.executions].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).map(row => ({id: row.id, repository: row.repositoryFullName, ref: row.sourceRef, status: row.status, conclusion: row.conclusion, createdAt: row.createdAt})) : null);
+    }).catch(() => { if (live) setRuns(null); });
+    return () => { live = false; };
+  }, [open]);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
@@ -70,10 +110,10 @@ export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
-    setQuery(""); setSelected(0); field.current?.focus();
+    setQuery(""); setSelected(0); setRecent(readRecentCommands()); field.current?.focus();
     return () => {if (previous?.isConnected) previous.focus();};
   }, [open]);
-  function choose(index: number) {const item = results[index]; if (!item) return; if (item.release) onOpenRelease?.({id: item.release.id, version: item.release.version}); else if (item.view) { if (item.intent) setNavigationIntent(item.intent); onNavigate(item.view); } onOpenChange(false);}
+  function choose(index: number) {const item = results[index]; if (!item) return; if (item.remember) rememberCommand(item.key); if (item.release) onOpenRelease?.({id: item.release.id, version: item.release.version}); else if (item.view) { if (item.intent) setNavigationIntent(item.intent); onNavigate(item.view); } onOpenChange(false);}
   if (!open) return null;
   return <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-6 pt-[12vh]" onMouseDown={event => {if (event.target === event.currentTarget) onOpenChange(false);}}>
     <div ref={dialog} role="dialog" aria-modal="true" aria-label="Desktop commands" className="w-full max-w-xl overflow-hidden rounded-xl border border-white/15 bg-[#1a1b1e] shadow-2xl" onKeyDown={event => {
@@ -89,7 +129,7 @@ export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease
       }
     }}>
       <div className="flex items-center gap-3 border-b border-white/8 px-4 py-3"><input ref={field} role="combobox" aria-label="Search desktop commands" aria-expanded="true" aria-controls="desktop-command-results" aria-autocomplete="list" aria-activedescendant={results[selected] ? `desktop-command-${results[selected].key}` : undefined} value={query} onChange={event => {setQuery(event.target.value); setSelected(0);}} placeholder="Where would you like to go?" className="min-w-0 flex-1 bg-transparent text-sm text-zinc-100 outline-hidden placeholder:text-zinc-500"/><button type="button" onClick={() => onOpenChange(false)} aria-label="Close commands" className="rounded-sm border border-white/10 px-1.5 py-0.5 text-[10px] text-zinc-500">Esc</button></div>
-      <div id="desktop-command-results" role="listbox" aria-label="Desktop destinations" className="max-h-80 overflow-y-auto p-2">{results.map((command, index) => <div key={command.key}>{command.tone && index === 0 && <p className="px-3 pb-1 pt-2 text-[10px] font-medium uppercase tracking-wider text-zinc-500" aria-hidden="true">Needs you</p>}{!command.tone && !command.release && index > 0 && results[index - 1].tone && <p className="px-3 pb-1 pt-3 text-[10px] font-medium uppercase tracking-wider text-zinc-500" aria-hidden="true">Go to</p>}{command.release && (index === 0 || !results[index - 1].release) && <p className="px-3 pb-1 pt-3 text-[10px] font-medium uppercase tracking-wider text-zinc-500" aria-hidden="true">{needle ? "Releases" : "Recent releases"}</p>}<button type="button" role="option" aria-label={command.label} aria-describedby={`desktop-command-description-${command.key}`} aria-selected={index === selected} aria-keyshortcuts={command.ariaShortcut} id={`desktop-command-${command.key}`} tabIndex={-1} onMouseMove={() => setSelected(index)} onClick={() => choose(index)} className={`flex w-full items-start gap-2.5 rounded-md px-3 py-2.5 text-left text-xs transition-colors ${index === selected ? "bg-white/10 text-white" : "text-zinc-400"}`}>{command.tone && <span className="mt-0.5"><StatusIconChip tone={command.tone} shape={command.tone === "red" ? "failure" : "waiting"} size={12}/></span>}{command.release && (() => { const t = releaseRequestTone(command.release.status); return <span className="mt-0.5"><StatusIconChip tone={t.tone} shape={t.shape} size={12}/></span>; })()}<span className="min-w-0"><span className="block truncate text-sm">{command.release ? command.release.title : command.label}</span><span id={`desktop-command-description-${command.key}`} className="mt-1 block text-xs text-zinc-500">{command.description}</span></span>{command.shortcut && <kbd aria-hidden="true" className="ml-auto shrink-0 self-center rounded-sm border border-white/10 px-1.5 py-0.5 text-[10px] text-zinc-500">{command.shortcut}</kbd>}</button></div>)}{results.length === 0 && <p role="status" className="px-3 py-5 text-xs text-zinc-500">No matching commands.</p>}{onOpenRelease && releases === undefined && <p role="status" className="px-3 py-2 text-[11px] text-zinc-500">Loading releases…</p>}{onOpenRelease && releases === null && <p role="status" className="px-3 py-2 text-[11px] text-zinc-500">Releases could not be loaded. Destinations still work.</p>}</div>
+      <div id="desktop-command-results" role="listbox" aria-label="Desktop destinations" className="max-h-80 overflow-y-auto p-2">{results.map((command, index) => <div key={command.key}>{(index === 0 || results[index - 1].group !== command.group) && (index > 0 || command.group !== "Go to") && <p className={`px-3 pb-1 ${index === 0 ? "pt-2" : "pt-3"} text-[10px] font-medium uppercase tracking-wider text-zinc-500`} aria-hidden="true">{!needle && command.group === "Releases" ? "Recent releases" : !needle && command.group === "Runs" ? "Recent runs" : command.group}</p>}<button type="button" role="option" aria-label={command.label} aria-describedby={`desktop-command-description-${command.key}`} aria-selected={index === selected} aria-keyshortcuts={command.ariaShortcut} id={`desktop-command-${command.key}`} tabIndex={-1} onMouseMove={() => setSelected(index)} onClick={() => choose(index)} className={`flex w-full items-start gap-2.5 rounded-md px-3 py-2.5 text-left text-xs transition-colors ${index === selected ? "bg-white/10 text-white" : "text-zinc-400"}`}>{command.tone && <span className="mt-0.5"><StatusIconChip tone={command.tone} shape={command.tone === "red" ? "failure" : "waiting"} size={12}/></span>}{command.release && (() => { const t = releaseRequestTone(command.release.status); return <span className="mt-0.5"><StatusIconChip tone={t.tone} shape={t.shape} size={12}/></span>; })()}{command.run && (() => { const t = runResultTone(command.run.status, command.run.conclusion); return <span className="mt-0.5"><StatusIconChip tone={t.tone} shape={t.shape} size={12}/></span>; })()}<span className="min-w-0"><span className="block truncate text-sm">{command.release ? command.release.title : command.run ? `${command.run.repository}${command.run.ref ? ` · ${command.run.ref}` : ""}` : command.label}</span><span id={`desktop-command-description-${command.key}`} className="mt-1 block text-xs text-zinc-500">{command.description}</span></span>{command.shortcut && <kbd aria-hidden="true" className="ml-auto shrink-0 self-center rounded-sm border border-white/10 px-1.5 py-0.5 text-[10px] text-zinc-500">{command.shortcut}</kbd>}</button></div>)}{results.length === 0 && <p role="status" className="px-3 py-5 text-xs text-zinc-500">No matching commands.</p>}{onOpenRelease && releases === undefined && <p role="status" className="px-3 py-2 text-[11px] text-zinc-500">Loading releases…</p>}{onOpenRelease && releases === null && <p role="status" className="px-3 py-2 text-[11px] text-zinc-500">Releases could not be loaded. Destinations still work.</p>}{runs === null && <p role="status" className="px-3 py-2 text-[11px] text-zinc-500">Runs could not be loaded. Destinations still work.</p>}</div>
       <p className="border-t border-white/6 px-4 py-2 text-[10px] text-zinc-500">↑ ↓ navigate · Enter open · Esc close · {shortcutLabel("1")}–{shortcutLabel("8")} jump to a view</p>
     </div>
   </div>;

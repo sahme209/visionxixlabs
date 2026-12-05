@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 type Row = { id: string; email: string; source: string; fullPayload: Record<string, unknown>; createdAt: number };
 const rows: Row[] = [];
+let incidentComponents: string[] = [];
 let n = 0;
 vi.mock("@/lib/db", () => ({
   prisma: {
@@ -14,7 +15,7 @@ vi.mock("@/lib/db", () => ({
       update: vi.fn(async ({ where, data }: { where: { id: string }; data: { fullPayload: Record<string, unknown> } }) => { const r = rows.find((x) => x.id === where.id)!; r.fullPayload = data.fullPayload; }),
     },
     statusIncident: {
-      findUnique: vi.fn(async () => ({ id: "inc_1", title: "Slow approvals", impact: "minor", status: "investigating", startedAt: new Date("2026-12-05T09:00:00Z"), updates: [{ status: "investigating", body: "Looking into it.", createdAt: new Date("2026-12-05T09:05:00Z") }] })),
+      findUnique: vi.fn(async () => ({ id: "inc_1", title: "Slow approvals", impact: "minor", status: "investigating", components: incidentComponents, startedAt: new Date("2026-12-05T09:00:00Z"), updates: [{ status: "investigating", body: "Looking into it.", createdAt: new Date("2026-12-05T09:05:00Z") }] })),
     },
   },
 }));
@@ -31,7 +32,7 @@ const s = await import("../subscriptions.server");
 
 const tokenFrom = (text: string, key: string) => decodeURIComponent(new RegExp(`${key}=([^\\s]+)`).exec(text)![1]);
 
-beforeEach(() => { rows.length = 0; audits.length = 0; sent.length = 0; sendOk = true; delete process.env.STATUS_EMAILS; });
+beforeEach(() => { incidentComponents = []; rows.length = 0; audits.length = 0; sent.length = 0; sendOk = true; delete process.env.STATUS_EMAILS; });
 
 describe("status subscriptions (server)", () => {
   it("subscribe → confirm → notify → unsubscribe, with no email before confirm", async () => {
@@ -49,7 +50,8 @@ describe("status subscriptions (server)", () => {
     expect(mail.headers?.["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
     expect(audits.find((a) => a.action === "status_subscribers_notified")?.metadata).toMatchObject({ incidentId: "inc_1", sent: 1 });
 
-    expect(await s.unsubscribe(tokenFrom(mail.text, "unsubscribe"))).toBe("done");
+    expect(mail.text).toContain("/status/subscription?manage=");
+    expect(await s.unsubscribe(tokenFrom(mail.text, "manage"))).toBe("done");
     expect(await s.notifyStatusSubscribers("inc_1", "updated")).toEqual({ sent: 0, failed: 0, skipped: 0 });
   });
 
@@ -82,5 +84,35 @@ describe("status subscriptions (server)", () => {
     expect(await s.notifyStatusSubscribers("inc_1", "updated", new Date(), -1)).toEqual({ sent: 0, failed: 0, skipped: 1 });
     process.env.STATUS_EMAILS = "off";
     expect(await s.notifyStatusSubscribers("inc_1", "updated")).toEqual({ sent: 0, failed: 0, skipped: 0 });
+  });
+
+  it("lets a subscriber choose components, and only sends matching incidents", async () => {
+    await s.requestSubscription("dana@acme.test");
+    await s.confirmSubscription(tokenFrom(sent[0].text, "confirm"));
+    await s.notifyStatusSubscribers("inc_1", "opened");
+    const manage = tokenFrom(sent[1].text, "manage");
+
+    expect(await s.readPreferences(manage)).toEqual({ ok: true, subscribed: true, components: null });
+    expect(await s.savePreferences(manage, ["billing_plane", "made_up"])).toBe("done");
+    expect(await s.readPreferences(manage)).toEqual({ ok: true, subscribed: true, components: ["billing_plane"] });
+    expect(audits.find((a) => a.action === "status_subscription_preferences")?.metadata).toMatchObject({ components: ["billing_plane"] });
+
+    incidentComponents = ["ai_provider"];
+    expect(await s.notifyStatusSubscribers("inc_1", "updated")).toEqual({ sent: 0, failed: 0, skipped: 0 });
+    incidentComponents = ["billing_plane"];
+    expect(await s.notifyStatusSubscribers("inc_1", "updated")).toEqual({ sent: 1, failed: 0, skipped: 0 });
+    incidentComponents = [];
+    expect(await s.notifyStatusSubscribers("inc_1", "updated")).toEqual({ sent: 1, failed: 0, skipped: 0 });
+  });
+
+  it("refuses preferences for forged links and for addresses that left", async () => {
+    expect(await s.readPreferences("forged.token")).toEqual({ ok: false, error: "invalid" });
+    await s.requestSubscription("dana@acme.test");
+    await s.confirmSubscription(tokenFrom(sent[0].text, "confirm"));
+    await s.notifyStatusSubscribers("inc_1", "opened");
+    const manage = tokenFrom(sent[1].text, "manage");
+    await s.unsubscribe(manage);
+    expect(await s.savePreferences(manage, ["billing_plane"])).toBe("invalid");
+    expect(await s.readPreferences(manage)).toEqual({ ok: true, subscribed: false, components: null });
   });
 });

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ starterBalance: vi.fn(), starterClaim: vi.fn(), starterExtract: vi.fn(), byok: vi.fn(async (_organizationId: string) => null as unknown), credit: vi.fn(), load: vi.fn(), policy: vi.fn(), admission: vi.fn(), extract: vi.fn(), stream: vi.fn(), catalog: vi.fn(), search: vi.fn() }));
+const m = vi.hoisted(() => ({ starterBalance: vi.fn(), starterClaim: vi.fn(), starterExtract: vi.fn(), byok: vi.fn(async (_organizationId: string) => null as unknown), credit: vi.fn(), load: vi.fn(), policy: vi.fn(), admission: vi.fn(), extract: vi.fn(), stream: vi.fn(), catalog: vi.fn(), search: vi.fn(), transcribe: vi.fn() }));
 vi.mock("@/lib/ai/workspaceByok", () => ({ readWorkspaceByokCredentials: (organizationId: string) => m.byok(organizationId) }));
-vi.mock("@/lib/ai/AIProviderManager", () => ({ getAIProviderManager: () => ({ status: () => [{ configured: true, provider: "vercel_gateway" }], isServiceProviderAvailable: (provider: string) => provider === "vercel_gateway", extractStructuredDataWithAdmission: m.extract, extractStructuredDataStreamingWithAdmission: m.stream, extractStructuredDataStarter: m.starterExtract, searchWebWithAdmission: m.search }) }));
+vi.mock("@/lib/ai/AIProviderManager", () => ({ getAIProviderManager: () => ({ status: () => [{ configured: true, provider: "vercel_gateway" }], isServiceProviderAvailable: (provider: string) => provider === "vercel_gateway", extractStructuredDataWithAdmission: m.extract, extractStructuredDataStreamingWithAdmission: m.stream, extractStructuredDataStarter: m.starterExtract, searchWebWithAdmission: m.search, transcribeWithAdmission: m.transcribe }) }));
 vi.mock("@/lib/billing/starterActionStore", () => ({ readStarterBalance: m.starterBalance, claimStarterAction: m.starterClaim }));
 vi.mock("@/lib/ai/workspaceProviderPolicy", () => ({ loadWorkspaceAIProviderPolicyWithState: m.load, resolveWorkspaceAIProviderPolicy: m.policy }));
 vi.mock("@/lib/billing/checkWorkspaceAICredits", () => ({ checkWorkspaceAICredits: m.credit }));
@@ -70,6 +70,27 @@ describe("governed extraction per-call admission", () => {
     if (!governed.ok || !governed.search) throw new Error("search unavailable");
     await expect(governed.search("node lts", "request:search:2")).rejects.toMatchObject({ name: "GovernedAiCallRefusal", code: "workspace_ai_credit_pool_exhausted" });
     expect(m.search).not.toHaveBeenCalled();
+  });
+  it("turns a dictation clip into text on its own fixed credit hold", async () => {
+    m.transcribe.mockResolvedValue("add a login page");
+    const governed = await resolveGovernedAiCall("org", undefined, "trusted-actor");
+    if (!governed.ok || !governed.transcribe) throw new Error("transcription unavailable");
+    const audio = new Uint8Array([1, 2, 3]);
+    await expect(governed.transcribe(audio, "audio/webm", "openai/gpt-4o-mini-transcribe", "dictation:1")).resolves.toBe("add a login page");
+    expect(m.admission).toHaveBeenCalledWith({ organizationId: "org", userId: "trusted-actor", correlationId: "dictation:1" });
+    const [sent, mediaType, model, options, admission] = m.transcribe.mock.calls[0];
+    expect(sent).toBe(audio);
+    expect([mediaType, model]).toEqual(["audio/webm", "openai/gpt-4o-mini-transcribe"]);
+    expect(options).toMatchObject({ organizationId: "org", correlationId: "dictation:1" });
+    expect(admission).toEqual({ scope: { organizationId: "org", userId: "trusted-actor", correlationId: "dictation:1" } });
+  });
+  it("refuses a dictation clip without dispatching when the credit hold is refused", async () => {
+    const { AICreditAdmissionRefusal } = await import("@/lib/billing/aiCreditAdmissionRefusal");
+    m.admission.mockRejectedValue(new AICreditAdmissionRefusal("ai_credit_pool_exhausted"));
+    const governed = await resolveGovernedAiCall("org", undefined, "trusted-actor");
+    if (!governed.ok || !governed.transcribe) throw new Error("transcription unavailable");
+    await expect(governed.transcribe(new Uint8Array([1]), "audio/webm", "openai/gpt-4o-mini-transcribe", "dictation:2")).rejects.toMatchObject({ name: "GovernedAiCallRefusal", code: "workspace_ai_credit_pool_exhausted" });
+    expect(m.transcribe).not.toHaveBeenCalled();
   });
   it("passes the workspace's own provider key to the manager only when one is stored", async () => {
     const byok = { anthropic: [{ apiKey: "sk-ant-synthetic" }] };

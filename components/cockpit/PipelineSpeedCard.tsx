@@ -20,7 +20,7 @@ const ERRORS: Record<string, string> = {
   v19_cannot_control_runs: "The V19 GitHub App needs Actions write permission to cancel runs.",
 };
 
-type Data = { repositories: string[]; repository: string | null; report: PipelineSpeedReport | null };
+type Data = { repositories: string[]; repository: string | null; report: PipelineSpeedReport | null; autoCancel?: boolean };
 type State = { kind: "loading" } | { kind: "error"; error: string } | { kind: "ready"; data: Data };
 
 const m = formatSpeedMinutes;
@@ -65,6 +65,21 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
     }
   };
 
+  const toggleAuto = async (repository: string, enabled: boolean) => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/control/pipeline-speed/auto-cancel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repository, enabled }) });
+      const body = await res.json() as { ok: boolean; data?: { enabled: boolean }; error?: string };
+      if (body.ok && body.data) { const on = body.data.enabled; setState((cur) => cur.kind === "ready" ? { kind: "ready", data: { ...cur.data, autoCancel: on } } : cur); }
+      else setNotice(ERRORS[body.error ?? ""] ?? "The setting could not be changed.");
+    } catch {
+      setNotice(ERRORS.github_unavailable);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const data = state.kind === "ready" ? state.data : null;
   const report = data?.report ?? null;
   const s = report?.summary;
@@ -97,6 +112,10 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
               <p className="text-sm font-medium text-sky-100">Runner time V19 can give back: {runnerMinutes(s.recoverableRunnerMinutesPerDay)} a day</p>
               <p className="mt-1 text-xs text-zinc-400">{s.superseded.runs} run{s.superseded.runs === 1 ? "" : "s"} still ran after a newer push replaced them ({runnerMinutes(s.superseded.runnerMinutes)}); {s.repeatBuilds.runs} repeat build{s.repeatBuilds.runs === 1 ? "" : "s"} of the same commit ({runnerMinutes(s.repeatBuilds.runnerMinutes)}). V19 promotes one build from staging to production instead of rebuilding.</p>
               <p className="mt-1 text-xs text-zinc-400">Saved by V19 this week: {report.cancelledByV19} replaced run{report.cancelledByV19 === 1 ? "" : "s"} cancelled.</p>
+              <label className="mt-2 flex items-center gap-2 text-xs text-zinc-200">
+                <input type="checkbox" checked={Boolean(data?.autoCancel)} disabled={busy || !canCancel || !data?.repository} onChange={(e) => data?.repository && void toggleAuto(data.repository, e.target.checked)} />
+                <span>Cancel replaced runs automatically <span className="text-zinc-500">· as soon as GitHub reports the newer run; acts as you{canCancel ? "" : " (owners and admins can turn this on)"}</span></span>
+              </label>
               {notice && <p role="status" className="mt-1 text-xs text-zinc-200">{notice}</p>}
             </div>
             {s.cancelCandidates.length > 0 && data?.repository

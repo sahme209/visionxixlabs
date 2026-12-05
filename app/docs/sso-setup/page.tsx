@@ -134,6 +134,8 @@ export default function SsoSetupPage() {
             ["Token lifetime", "At most 90 days. Set a reminder to replace it"],
             ["Attributes kept", "userName, given and family name, display name, emails, active, externalId. Discovery at /ServiceProviderConfig, /ResourceTypes and /Schemas"],
             ["Deleting a user", "The user is gone for SCIM: reads return 404 and the same person can be provisioned again. Their membership is suspended and desktop sessions end"],
+            ["Filters", "userName, externalId or id eq, and active eq true or false for users; displayName, externalId or id eq for groups. attributes and excludedAttributes are honored"],
+            ["Updates", "PATCH as Okta and Entra ID send it, including path-less replaces, capitalized ops, emails filter paths and enterprise or Microsoft extension attributes, plus PUT. Profile data V19 doesn't keep (title, manager, addresses) is accepted and ignored; roles, entitlements and passwords are refused"],
           ]}
         />
         <p>Deactivating someone in your directory signs them out of every desktop session at once and suspends their membership. See <Link href="/docs/members#scim" className="underline underline-offset-2">Members: SCIM</Link> for the full behavior.</p>

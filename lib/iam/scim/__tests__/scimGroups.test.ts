@@ -85,3 +85,38 @@ describe("SCIM groups to roles (FedRAMP AC-2)", () => {
     expect(r.body).toMatchObject({ members: [] });
   });
 });
+
+describe("SCIM group requests as Okta and Entra send them", () => {
+  it("Okta: create empty group, look up by displayName, rename with a path-less { id, displayName }, add/remove members in one request", async () => {
+    const { db, groups } = memory();
+    const g = await createGroup(db, ctx, { schemas: ["urn:ietf:params:scim:schemas:core:2.0:Group"], displayName: "Test SCIMv2", members: [] }, allow);
+    expect(g.body).toMatchObject({ displayName: "Test SCIMv2", members: [] });
+    const id = (g.body as { id: string }).id;
+    expect((await listGroups(db, ctx, { filter: 'displayName eq "Test SCIMv2"', startIndex: "1", count: "100" })).body).toMatchObject({ totalResults: 1 });
+    const renamed = await patchGroup(db, ctx, id, { schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], Operations: [{ op: "replace", value: { id, displayName: "Platform team" } }] }, allow);
+    expect(renamed.status).toBe(200);
+    expect(groups[0].displayName).toBe("Platform team");
+    await patchGroup(db, ctx, id, { Operations: [{ op: "add", path: "members", value: [{ value: "i_ann", display: "ann@corp.test" }, { value: "i_bob" }] }] }, allow);
+    const r = await patchGroup(db, ctx, id, { Operations: [
+      { op: "remove", path: 'members[value eq "i_ann"]' },
+      { op: "add", path: "members", value: [{ value: "i_new", display: "new@corp.test" }] },
+    ] }, allow);
+    expect(r.status).toBe(200);
+    expect(groups[0].memberIds.sort()).toEqual(["i_bob", "i_new"]);
+    await patchGroup(db, ctx, id, { Operations: [{ op: "replace", path: "members", value: [{ value: "i_ann" }] }] }, allow);
+    expect(groups[0].memberIds).toEqual(["i_ann"]);
+  });
+
+  it("Entra: capitalized ops, lowercase operations key, Entra group extension, remove by value array, id filter", async () => {
+    const { db, groups } = memory();
+    const g = await createGroup(db, ctx, { schemas: ["urn:ietf:params:scim:schemas:core:2.0:Group", "urn:ietf:params:scim:schemas:extension:Microsoft:Entra:2.0:Group"], displayName: "Test SCIM Group", "urn:ietf:params:scim:schemas:extension:Microsoft:Entra:2.0:Group": { mailEnabled: false, securityEnabled: true } }, allow);
+    const id = (g.body as { id: string }).id;
+    await patchGroup(db, ctx, id, { schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], Operations: [{ op: "Add", path: "members", value: [{ value: "i_ann" }, { value: "i_bob" }] }] }, allow);
+    await patchGroup(db, ctx, id, { schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], operations: [{ op: "replace", path: "displayName", value: "SCIM Testing Group Edited" }] }, allow);
+    await patchGroup(db, ctx, id, { Operations: [{ op: "replace", path: "urn:ietf:params:scim:schemas:extension:Microsoft:Entra:2.0:Group:description", value: "Finance group" }] }, allow);
+    await patchGroup(db, ctx, id, { Operations: [{ op: "Remove", path: "members", value: [{ value: "i_ann" }] }] }, allow);
+    expect(groups[0]).toMatchObject({ displayName: "SCIM Testing Group Edited", memberIds: ["i_bob"] });
+    const found = await listGroups(db, ctx, { filter: `id eq "${id}"`, startIndex: null, count: null, excludedAttributes: "members" });
+    expect(found.status).toBe(200);
+  });
+});
