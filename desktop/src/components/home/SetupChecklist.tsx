@@ -8,11 +8,11 @@ import { STARTER_ENVIRONMENTS } from "../../../../lib/onboarding/setupGuide";
 export type SetupStepId = "github" | "environments" | "deploy" | "approver";
 export type SetupDestination = "integrations" | "environments" | "deployments" | "permissions";
 
-/** null = could not be checked (shown as not done, never as done). */
-export type SetupState = Record<SetupStepId, boolean | null>;
+/** null = could not be checked (shown as not done, never as done). notes = what the workspace records say about a step. */
+export type SetupState = Record<SetupStepId, boolean | null> & { notes?: Partial<Record<SetupStepId, string>> };
 
 const STEPS: { id: SetupStepId; title: string; detail: string; action: string; destination: SetupDestination }[] = [
-  { id: "github", title: "Connect GitHub", detail: "Choose the repositories V19 can read and deploy from.", action: "Connect GitHub", destination: "integrations" },
+  { id: "github", title: "Connect GitHub", detail: "Choose the repositories V19 can read and deploy from. GitLab and V19 Code work too.", action: "Connect GitHub", destination: "integrations" },
   { id: "environments", title: "Create environments", detail: "Staging and production to start; production gets a rule that a second person approves each deploy.", action: "Create environments", destination: "environments" },
   { id: "deploy", title: "Deploy once", detail: "Deploy a branch to development. V19 checks readiness first and keeps a receipt.", action: "Open Deploy", destination: "deployments" },
   { id: "approver", title: "Add an approver", detail: "Production approvals must come from an owner or admin other than the person deploying.", action: "Invite a teammate", destination: "permissions" },
@@ -36,22 +36,29 @@ export async function createStarterEnvironments(): Promise<{ ok: true } | { ok: 
   return { ok: true };
 }
 
-/** Reads the four first-run facts from the service. Each failure leaves that step unchecked. */
+/** The cockpit's step ids for the same four steps. */
+const SERVER_STEP: Record<"connect" | "environments" | "deploy" | "team", SetupStepId> = { connect: "github", environments: "environments", deploy: "deploy", team: "approver" };
+
+/**
+ * Reads the four steps from the service, the same facts and summaries the cockpit's setup guide
+ * shows. Any failure leaves every step unchecked; nothing is shown as done on a guess.
+ */
 export async function readSetupState(): Promise<SetupState> {
-  const settle = async <T,>(read: () => Promise<T>, done: (value: T) => boolean): Promise<boolean | null> => {
-    try { return done(await read()); } catch { return null; }
-  };
-  const [github, environments, deploy, approver] = await Promise.all([
-    settle(() => desktopClient.listGithubRepositories(), result => result.ok && Array.isArray((result.data as { repositories?: unknown[] })?.repositories) && ((result.data as { repositories: unknown[] }).repositories.length > 0)),
-    settle(() => desktopClient.listEnvironments(), result => result.ok && Array.isArray((result.data as { environments?: unknown[] })?.environments) && ((result.data as { environments: unknown[] }).environments.length > 0)),
-    settle(() => desktopClient.deploymentOutcomeSummary(), result => result.ok && typeof result.data?.recorded === "number" && result.data.recorded > 0),
-    settle(() => desktopClient.listWorkspaceMembers(), result => {
-      if (!result.ok) return false;
-      const approvers = result.data.members.filter(member => member.role === "owner" || member.role === "admin");
-      return approvers.length >= 2 || (result.data.pendingInvites?.length ?? 0) > 0;
-    }),
-  ]);
-  return { github, environments, deploy, approver };
+  const unchecked: SetupState = { github: null, environments: null, deploy: null, approver: null };
+  try {
+    const result = await desktopClient.setupProgress();
+    if (!result.ok || !Array.isArray(result.data?.steps)) return unchecked;
+    const state: SetupState = { ...unchecked, notes: {} };
+    for (const step of result.data.steps) {
+      const id = SERVER_STEP[step.id];
+      if (!id) continue;
+      state[id] = step.done === true;
+      if (typeof step.summary === "string" && step.summary) state.notes![id] = step.summary;
+    }
+    return state;
+  } catch {
+    return unchecked;
+  }
 }
 
 /**
@@ -122,6 +129,7 @@ export function SetupChecklist({ workspace, active = true, onOpen, read = readSe
             <h3>{step.title}{done && <span className="sr-only"> (done)</span>}</h3>
             {/* A finished step keeps its title; its explanation is only needed while it is still to do. */}
             {!done && <p>{step.detail}</p>}
+            {state.notes?.[step.id] && <p className="studio-home-setup-note">{state.notes[step.id]}</p>}
             {step.id === "environments" && starter.message && <p role="alert" className="studio-home-setup-error">{starter.message}</p>}
           </div>
           {!done && (step.id === "environments" && state.environments === false

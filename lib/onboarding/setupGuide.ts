@@ -18,6 +18,8 @@ export interface SetupDetails {
   members: number;
   /** Accepted owners and admins: the people who can approve production. */
   approvers: number;
+  /** Owner and admin invitations not yet accepted. They do not count as approvers until accepted. */
+  pendingApprovers?: number;
 }
 
 export interface SetupGuideStep extends FirstDeployStep { current: boolean; summary: string | null }
@@ -45,6 +47,8 @@ function deploySummary(d: SetupDetails["lastDeploy"]): string | null {
 
 function teamSummary(details: SetupDetails): string | null {
   if (details.approvers >= 2) return `${details.approvers} people can approve production (owners and admins).`;
+  const pending = details.pendingApprovers ?? 0;
+  if (pending > 0) return `${pending === 1 ? "An owner or admin invitation is" : `${pending} owner or admin invitations are`} waiting to be accepted. This step is done once someone accepts.`;
   if (details.members < 2) return null;
   return `${details.members} people in the workspace, but only ${details.approvers === 1 ? "one of them" : "none of them"} can approve production. Invite an owner or admin, or change a member's role in Members.`;
 }
