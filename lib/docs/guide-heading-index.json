@@ -535,7 +535,7 @@
     {
       "href": "/docs/sso-setup",
       "source": "app/docs/sso-setup/page.tsx",
-      "sourceSha256": "d69aeaa1ae7844f874c4af99a1e776db630814fd8c2f3469e7b0fab13c2dced2",
+      "sourceSha256": "9d899abdc008ca8502705e9974b2018c6faa505bb26a53268c11ae245fb2478f",
       "fields": [
         "Set up company sign-in.",
         "Connect V19 to Okta, Microsoft Entra ID, Google Workspace or any other OIDC or SAML identity provider, decide which groups get which role, and keep your provider's MFA and offboarding in force.",

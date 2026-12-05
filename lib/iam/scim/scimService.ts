@@ -104,13 +104,65 @@ function parseActive(v: unknown): boolean | null | "invalid" {
   return "invalid";
 }
 
-/** Only the filter Entra and Okta use for matching: userName eq "..." or externalId eq "...". */
-export function parseFilter(filter: string | null): { field: "email" | "externalId"; value: string } | null | "unsupported" {
+/**
+ * The filters Entra and Okta send: userName, externalId or id eq "...", and active eq true|false.
+ * Attribute names are case-insensitive (RFC 7643 §2.1) and may carry the core schema URN prefix.
+ */
+export function parseFilter(filter: string | null): { field: "email" | "externalId" | "id"; value: string } | { field: "scimActive"; value: boolean } | null | "unsupported" {
   if (!filter) return null;
-  const m = /^\s*(userName|externalId)\s+eq\s+"((?:[^"\\]|\\.){1,320})"\s*$/i.exec(filter);
+  const f = filter.replace(/urn:ietf:params:scim:schemas:core:2\.0:User:/gi, "");
+  const bool = /^\s*active\s+eq\s+"?(true|false)"?\s*$/i.exec(f);
+  if (bool) return { field: "scimActive", value: bool[1].toLowerCase() === "true" };
+  const m = /^\s*(userName|externalId|id)\s+eq\s+"((?:[^"\\]|\\.){1,320})"\s*$/i.exec(f);
   if (!m) return "unsupported";
   const value = m[2].replace(/\\(.)/g, "$1");
-  return m[1].toLowerCase() === "username" ? { field: "email", value: value.toLowerCase() } : { field: "externalId", value };
+  const key = m[1].toLowerCase();
+  return key === "username" ? { field: "email", value: value.toLowerCase() } : key === "id" ? { field: "id", value } : { field: "externalId", value };
+}
+
+const CORE_USER_PREFIX = /^urn:ietf:params:scim:schemas:core:2\.0:user:/i;
+/** A PATCH path or value key, lowercased, without the core User schema URN (RFC 7644 §3.10 allows either form). */
+export function normalizeUserPath(path: string): string {
+  return path.trim().replace(CORE_USER_PREFIX, "").toLowerCase();
+}
+/**
+ * Paths V19 accepts and ignores: profile data it doesn't store, any schema extension, and manager.
+ * roles, entitlements, groups and password are refused, so an identity provider never believes it set access or a password here.
+ */
+function ignoredUserPath(k: string): boolean {
+  return ["name.formatted", "name.middlename", "name.honorificprefix", "name.honorificsuffix", "title", "department", "externalid", "nickname", "preferredlanguage", "locale", "timezone", "phonenumbers", "addresses", "usertype", "manager", "x509certificates", "ims", "photos", "profileurl"].includes(k)
+    || k.startsWith("urn:ietf:params:scim:schemas:extension:")
+    || /^(phonenumbers|addresses|ims|photos)\[/.test(k);
+}
+/** emails[type eq "work"].value, emails[primary eq true].value, or both joined with "and" (Entra sends each). */
+const EMAIL_FILTER_PATH = /^emails\[\s*(type eq "work"|primary eq true)(\s+and\s+(type eq "work"|primary eq true))?\s*\]\.value$/;
+
+/** The PatchOp operations list. SCIM attribute names are case-insensitive, so "operations" counts too. */
+export function patchOperations(body: unknown): unknown[] | null {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const entry = Object.entries(body as Record<string, unknown>).find(([k]) => k.toLowerCase() === "operations");
+  return entry && Array.isArray(entry[1]) ? entry[1] : null;
+}
+
+/**
+ * RFC 7644 §3.4.2.5 attributes / excludedAttributes. schemas and id are always returned. A sub-attribute in
+ * attributes (name.familyName) returns its parent; in excludedAttributes it drops just that sub-attribute.
+ */
+export function projectResource(resource: Record<string, unknown>, attributes: string | null | undefined, excluded: string | null | undefined): Record<string, unknown> {
+  const names = (v: string | null | undefined) => (v ?? "").split(",").map((a) => normalizeUserPath(a.replace(/^urn:ietf:params:scim:schemas:core:2\.0:group:/i, ""))).filter(Boolean);
+  const keep = names(attributes), drop = names(excluded);
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(resource)) {
+    const k = key.toLowerCase();
+    if (k !== "schemas" && k !== "id" && keep.length && !keep.some((a) => a === k || a.startsWith(`${k}.`))) continue;
+    if (k === "schemas" || k === "id") { out[key] = value; continue; }
+    if (drop.includes(k)) continue;
+    const subDrops = drop.filter((a) => a.startsWith(`${k}.`)).map((a) => a.slice(k.length + 1));
+    if (subDrops.length && value && typeof value === "object" && !Array.isArray(value)) {
+      out[key] = Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([sk]) => !subDrops.includes(sk.toLowerCase())));
+    } else out[key] = value;
+  }
+  return out;
 }
 
 async function audit(db: ScimDb, ctx: ScimContext, action: string, row: ScimRow, detail: Record<string, unknown>) {
@@ -167,9 +219,12 @@ async function load(db: ScimDb, ctx: ScimContext, id: string) {
   return db.scimProvisionedIdentity.findFirst({ where: { id, organizationId: ctx.organizationId, deletedAt: null } });
 }
 
-export async function listUsers(db: ScimDb, ctx: ScimContext, q: { filter: string | null; startIndex: string | null; count: string | null }): Promise<ScimResult> {
+export interface ScimProjection { attributes?: string | null; excludedAttributes?: string | null }
+
+export async function listUsers(db: ScimDb, ctx: ScimContext, q: { filter: string | null; startIndex: string | null; count: string | null } & ScimProjection): Promise<ScimResult> {
   const f = parseFilter(q.filter);
-  if (f === "unsupported") return err(400, 'Only userName eq "..." and externalId eq "..." filters are supported.', "invalidFilter");
+  if (f === "unsupported") return err(400, 'Supported filters: userName, externalId or id eq "...", and active eq true or false.', "invalidFilter");
+  if (f && f.field === "id" && !/^[A-Za-z0-9_-]{1,64}$/.test(f.value)) return { status: 200, body: { schemas: [SCIM_LIST_SCHEMA], totalResults: 0, startIndex: 1, itemsPerPage: 0, Resources: [] } };
   const start = Math.max(1, Number.parseInt(q.startIndex ?? "1", 10) || 1);
   const count = Math.min(100, Math.max(0, Number.parseInt(q.count ?? "100", 10) || 0));
   const where: Record<string, unknown> = { organizationId: ctx.organizationId, deletedAt: null, ...(f ? { [f.field]: f.value } : {}) };
@@ -177,12 +232,12 @@ export async function listUsers(db: ScimDb, ctx: ScimContext, q: { filter: strin
     db.scimProvisionedIdentity.count({ where }),
     count === 0 ? Promise.resolve([] as ScimRow[]) : db.scimProvisionedIdentity.findMany({ where, orderBy: { id: "asc" }, skip: start - 1, take: count }),
   ]);
-  return { status: 200, body: { schemas: [SCIM_LIST_SCHEMA], totalResults: total, startIndex: start, itemsPerPage: rows.length, Resources: rows.map((r) => toScimUser(r, ctx.baseUrl)) } };
+  return { status: 200, body: { schemas: [SCIM_LIST_SCHEMA], totalResults: total, startIndex: start, itemsPerPage: rows.length, Resources: rows.map((r) => projectResource(toScimUser(r, ctx.baseUrl), q.attributes, q.excludedAttributes)) } };
 }
 
-export async function getUser(db: ScimDb, ctx: ScimContext, id: string): Promise<ScimResult> {
+export async function getUser(db: ScimDb, ctx: ScimContext, id: string, q: ScimProjection = {}): Promise<ScimResult> {
   const row = await load(db, ctx, id);
-  return row ? { status: 200, body: toScimUser(row, ctx.baseUrl) } : err(404, "User not found.");
+  return row ? { status: 200, body: projectResource(toScimUser(row, ctx.baseUrl), q.attributes, q.excludedAttributes) } : err(404, "User not found.");
 }
 
 export async function createUser(db: ScimDb, ctx: ScimContext, body: unknown): Promise<ScimResult> {
@@ -225,8 +280,8 @@ export async function replaceUser(db: ScimDb, ctx: ScimContext, id: string, body
 export async function patchUser(db: ScimDb, ctx: ScimContext, id: string, body: unknown): Promise<ScimResult> {
   const row = await load(db, ctx, id);
   if (!row) return err(404, "User not found.");
-  const ops = body && typeof body === "object" ? (body as { Operations?: unknown }).Operations : undefined;
-  if (!Array.isArray(ops) || ops.length === 0 || ops.length > 20) return err(400, "Operations must be a non-empty list.", "invalidSyntax");
+  const ops = patchOperations(body);
+  if (!ops || ops.length === 0 || ops.length > 20) return err(400, "Operations must be a non-empty list.", "invalidSyntax");
   let active = row.scimActive, email = row.email;
   const names: Names = { displayName: row.displayName ?? null, givenName: row.givenName ?? null, familyName: row.familyName ?? null };
   for (const raw of ops) {
@@ -235,12 +290,12 @@ export async function patchUser(db: ScimDb, ctx: ScimContext, id: string, body: 
     const path = typeof op.path === "string" ? op.path.trim() : "";
     if (kind === "remove") {
       // Entra and Okta clear optional attributes with remove. Only name and profile fields can be removed.
-      const k = path.toLowerCase();
+      const k = normalizeUserPath(path);
       if (k === "displayname") names.displayName = null;
       else if (k === "name.givenname") names.givenName = null;
       else if (k === "name.familyname") names.familyName = null;
       else if (k === "name") { names.givenName = null; names.familyName = null; }
-      else if (!(["name.formatted", "title", "department", "nickname", "preferredlanguage", "locale", "timezone", "phonenumbers", "addresses"].includes(k) || k.startsWith("urn:ietf:params:scim:schemas:extension:enterprise") || /^(phonenumbers|addresses)\[/.test(k))) {
+      else if (!k || k === "externalid" || !ignoredUserPath(k)) {
         return err(400, `Removing "${path || "(none)"}" is not supported.`, "noTarget");
       }
       continue;
@@ -249,13 +304,13 @@ export async function patchUser(db: ScimDb, ctx: ScimContext, id: string, body: 
     const flat: Array<[string, unknown]> = [];
     for (const [key, value] of path ? [[path, op.value] as [string, unknown]] : op.value && typeof op.value === "object" ? Object.entries(op.value as Record<string, unknown>) : []) {
       // A value object may nest name parts: { name: { givenName } }.
-      if (key.toLowerCase() === "name" && value && typeof value === "object" && !Array.isArray(value)) for (const [k2, v2] of Object.entries(value as Record<string, unknown>)) flat.push([`name.${k2}`, v2]);
+      if (normalizeUserPath(key) === "name" && value && typeof value === "object" && !Array.isArray(value)) for (const [k2, v2] of Object.entries(value as Record<string, unknown>)) flat.push([`name.${k2}`, v2]);
       else flat.push([key, value]);
     }
     const values = flat;
     if (values.length === 0) return err(400, "Each operation needs a path or a value object.", "invalidSyntax");
     for (const [key, value] of values) {
-      const k = key.toLowerCase();
+      const k = normalizeUserPath(key);
       if (k === "displayname" || k === "name.givenname" || k === "name.familyname") {
         const v = nameField(value);
         if (v === "invalid") return err(400, `${key} must be text.`, "invalidValue");
@@ -264,7 +319,7 @@ export async function patchUser(db: ScimDb, ctx: ScimContext, id: string, body: 
         const a = parseActive(value);
         if (a === null || a === "invalid") return err(400, "active must be true or false.", "invalidValue");
         active = a;
-      } else if (k === "username" || k === 'emails[type eq "work"].value' || k === "emails[primary eq true].value") {
+      } else if (k === "username" || EMAIL_FILTER_PATH.test(k)) {
         if (typeof value !== "string" || !EMAIL.test(value.trim())) return err(400, "userName must be an email address.", "invalidValue");
         email = value.trim().toLowerCase();
       } else if (k === "emails" && Array.isArray(value)) {
@@ -274,7 +329,7 @@ export async function patchUser(db: ScimDb, ctx: ScimContext, id: string, body: 
           if (!EMAIL.test(pick.value.trim())) return err(400, "emails must hold an email address.", "invalidValue");
           email = pick.value.trim().toLowerCase();
         }
-      } else if (["name.formatted", "name.middlename", "name.honorificprefix", "name.honorificsuffix", "title", "department", "externalid", "nickname", "preferredlanguage", "locale", "timezone", "phonenumbers", "addresses", "usertype"].includes(k) || k.startsWith("urn:ietf:params:scim:schemas:extension:enterprise") || /^(phonenumbers|addresses)\[/.test(k)) {
+      } else if (ignoredUserPath(k)) {
         // Accepted and ignored: V19 stores only the email and status. externalId stays the id the user was created with.
       } else {
         return err(400, `Unsupported attribute "${key}".`, "invalidPath");
