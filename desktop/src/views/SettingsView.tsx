@@ -865,9 +865,9 @@ function ProfileSection({ identity, prefs, onSave, preferencesLocked, onRequestS
 
 function AppearanceSection({ prefs, onSave, preferencesLocked }: PreferenceSectionProps) {
   return <div>
-    <SectionHeading title="Appearance" detail="These choices are stored locally and applied immediately across the installed app." />
+    <SectionHeading title="Appearance" detail="Saved on this computer and applied right away across the app." />
     <Group label="Theme">
-      <SelectRow title="Theme" detail="Choose a light or dark workspace, or follow your Mac appearance." value={prefs?.theme ?? "dark"} disabled={preferencesLocked || !prefs} options={[{ value: "dark", label: "Dark" }, { value: "light", label: "Light" }, { value: "system", label: "System" }]} onChange={(value) => prefs && void onSave({ ...prefs, theme: value as DesktopPreferences["theme"] })} />
+      <SelectRow title="Theme" detail="Choose light or dark, or follow your computer's appearance setting." value={prefs?.theme ?? "dark"} disabled={preferencesLocked || !prefs} options={[{ value: "dark", label: "Dark" }, { value: "light", label: "Light" }, { value: "system", label: "System" }]} onChange={(value) => prefs && void onSave({ ...prefs, theme: value as DesktopPreferences["theme"] })} />
       <SelectRow title="Interface density" detail="Compact reduces global type and control spacing." value={prefs?.interface_density ?? "comfortable"} disabled={preferencesLocked || !prefs} options={[{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }]} onChange={(value) => prefs && void onSave({ ...prefs, interface_density: value as DesktopPreferences["interface_density"] })} />
     </Group>
     <Group label="Accessibility">
@@ -1663,7 +1663,7 @@ function EnvironmentsSection({ identity, onOpenDeployments }: { identity: Verifi
             }
           />
         )}
-        {createError && <div className="px-4 py-2 text-[12px] text-rose-300">{createError}</div>}
+        {createError && <div role="alert"><ActionRow title="Couldn't create the environments" detail={createError} action={<button type="button" className="btn-secondary" disabled={creating || !authority.canAdminister} onClick={() => void createStandardSet()}>Try again</button>} /></div>}
         {(environments ?? []).map((env) => (
           <div key={env.id} className="border-b border-white/4.5 last:border-b-0">
             <ActionRow
@@ -2095,9 +2095,11 @@ function DeploymentTargetPanel({ environment, environments, onOpenDeployments }:
   const [deployRepositories, setDeployRepositories] = useState<Array<{ id: string; displayName: string; provider: string }>>([]);
   const [savedTarget, setSavedTarget] = useState<{ region: string; ecsCluster: string; ecsService: string } | null>(null);
 
+  const [targetAttempt, setTargetAttempt] = useState(0);
   useEffect(() => {
     let live = true;
-    void Promise.all([desktopClient.getDeploymentTarget(environmentId), desktopClient.listRepositories()]).then(([result, repositories]) => {
+    setLoaded(false); setLoadError(null);
+    void Promise.resolve().then(() => Promise.all([desktopClient.getDeploymentTarget(environmentId), desktopClient.listRepositories()])).then(([result, repositories]) => {
       if (!live) return;
       if (result.ok) {
         if (result.data.target) {
@@ -2112,9 +2114,14 @@ function DeploymentTargetPanel({ environment, environments, onOpenDeployments }:
       }
       if (repositories.ok) setDeployRepositories(repositories.data.repositories.filter((repository) => repository.provider === "github"));
       setLoaded(true);
+    }, () => {
+      // A request that throws must not leave this panel on "Loading…" for good.
+      if (!live) return;
+      setLoadError("The service didn't answer. The saved deploy target is unchanged.");
+      setLoaded(true);
     });
     return () => { live = false; };
-  }, [environmentId]);
+  }, [environmentId, targetAttempt]);
 
   async function save() {
     setSaving(true); setSaveError(null); setSaveOk(false);
@@ -2131,8 +2138,8 @@ function DeploymentTargetPanel({ environment, environments, onOpenDeployments }:
 
   const targetProblems = deployTargetProblems({ roleArn, region, ecsCluster, ecsService });
   const targetDirty = savedTarget ? (region.trim() !== savedTarget.region || ecsCluster.trim() !== savedTarget.ecsCluster || ecsService.trim() !== savedTarget.ecsService) : Boolean(region || ecsCluster || ecsService || roleArn);
-  if (!loaded) return <div className="px-4 py-3 text-[12px] text-zinc-500">Loading deploy target…</div>;
-  if (loadError) return <div className="px-4 py-3 text-[12px] text-rose-300">{loadError}</div>;
+  if (!loaded) return <div role="status" className="px-4 py-3 text-[12px] text-zinc-500">Checking the deploy target…</div>;
+  if (loadError) return <div role="alert"><ActionRow title="Couldn't check the deploy target" detail={loadError} action={<button type="button" className="btn-secondary" onClick={() => setTargetAttempt((n) => n + 1)}>Try again</button>} /></div>;
   return (
     <div className="border-t border-white/4 bg-black/20 px-4 py-3.5 space-y-3">
       <div className="rounded-lg border border-white/[0.07] bg-white/2.5 px-3 py-2.5 text-[12px] text-zinc-400">
