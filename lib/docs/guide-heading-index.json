@@ -617,7 +617,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "be80340b8907546c88abe84b5d3d1b9a907a4cdb310338205a54b5d1e07f48a8",
+      "sourceSha256": "36eab8a4d3955f430f1beabbc58c1de27a43de4bfeaf863d2c36ab008f13de3a",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -634,7 +634,9 @@
         "Download all workspace data",
         "Approvals recorded like signatures",
         "Find production changes made outside V19",
-        "Map changes to a regulation"
+        "Map changes to a regulation",
+        "Retention and legal holds",
+        "What retention removes"
       ]
     },
     {

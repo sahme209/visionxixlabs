@@ -21,6 +21,7 @@ import { checkFreezeEndJustification, FREEZE_END_WHY_MAX_LENGTH, FREEZE_END_WHY_
 import { EnvironmentConfigurationPanel } from "../components/EnvironmentConfigurationPanel";
 import { RolloutStrategyHelper } from "../components/RolloutStrategyHelper";
 import { AuditIntegrityPanel } from "../components/AuditIntegrityPanel";
+import { AuditRetentionPanel } from "../components/AuditRetentionPanel";
 import {AzureGuidedConnection} from "../components/AzureGuidedConnection";
 import {AwsGuidedConnection} from "../components/AwsGuidedConnection";
 import {GcpGuidedConnection} from "../components/GcpGuidedConnection";
@@ -128,7 +129,7 @@ const sectionKeywords: Record<Section, string> = {
   integrations: "connections connectors providers",
   environments: "cloud deployment AWS Azure",
   identity: "OIDC SAML SCIM enterprise authentication sign-in single sign-on approve from chat slack microsoft teams votes enterprise admins linked workspaces",
-  audit: "audit log export evidence integrity history compliance",
+  audit: "audit log export evidence integrity history compliance retention legal hold ediscovery",
   access: "privileged access just in time elevation break glass temporary admin access review certify revoke",
   "api-keys": "API keys tokens CI automation scopes permissions revoke secrets:read deploy:request",
   checks: "deployment checks blocking advisory CI results tests scans",
@@ -378,7 +379,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           {active === "environments" && <EnvironmentsSection identity={identity} onOpenDeployments={onOpenDeployments} />}
           {active === "identity" && <IdentityPages identity={identity} />}
           {active === "audit" && <section aria-label="Audit" className="space-y-5">
-            <SectionHeading title="Audit" detail="Every deploy, approval, rollback and settings change is recorded. Review it in the browser, export it for an auditor, download a signed evidence pack per release, or stream it to your SIEM." />
+            <SectionHeading title="Audit" detail="Every deploy, approval, rollback and settings change is recorded. Review it in the browser, export it for an auditor, download a signed evidence pack per release, stream it to your SIEM, set how long it is kept, or place a legal hold." />
             <div className="flex flex-wrap items-start gap-3">
               <button type="button" className="btn-secondary" aria-describedby="settings-audit-scope" onClick={() => void openAuditLog()}>
                 <FileText size={15} strokeWidth={1.75} aria-hidden="true" />View audit log
@@ -388,6 +389,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
             <span id="settings-audit-scope" className="sr-only">Opens Audit &amp; Security for the workspace selected in your browser. Access requires a workspace owner, administrator, security reviewer or read-only member.</span>
             {auditLogOpenFailed && <div className="studio-settings-audit-error" role="alert">The audit log could not be opened. Try again.</div>}
             <AuditIntegrityPanel />
+            <AuditRetentionPanel role={identity.role} />
             <EvidencePackForm />
             <AuditStreamsPanel canManage={identity.role === "owner" || identity.role === "admin"} />
           </section>}

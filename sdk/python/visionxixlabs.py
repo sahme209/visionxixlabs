@@ -363,6 +363,11 @@ class VisionXIXLabs:
         RS256 signature verifiable at <issuer>/jwks). Scope: audit:read."""
         return self._get(f"/api/v1/access-reviews?id={quote(campaign_id, safe='')}")
 
+    def get_audit_retention(self) -> Dict[str, Any]:
+        """GET /api/v1/audit/retention — audit retention policy, legal holds and what the next retention
+        run would remove. Read-only. Scope: audit:read."""
+        return self._get("/api/v1/audit/retention")
+
     def list_certificates(self, environment: Optional[str] = None) -> Dict[str, Any]:
         """GET /api/v1/certificates — tracked TLS certificates, soonest expiry first. Scope: cert:read."""
         return self._get("/api/v1/certificates" + (f"?environment={quote(environment, safe='')}" if environment else ""))
