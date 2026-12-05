@@ -1,4 +1,6 @@
-import type { SignalProviderId } from "./desktopClient";
+// The provider list lives here (not in desktopClient) so the cockpit can share these forms without
+// pulling the whole desktop client, and its desktop-only packages, into the website build.
+export type SignalProviderId = "argo_cd" | "flux" | "pagerduty" | "opsgenie" | "sentry" | "datadog" | "launchdarkly" | "unleash" | "jenkins" | "prometheus" | "incidentio" | "rootly" | "dynatrace" | "newrelic" | "honeycomb" | "splunk_observability" | "checkly" | "elastic" | "aws_cloudwatch" | "azure_monitor" | "splunk_oncall" | "firehydrant" | "grafana_oncall" | "circleci" | "buildkite" | "azure_pipelines";
 
 /**
  * The connection form for every read-only release-signal provider, grouped as both apps show them.
