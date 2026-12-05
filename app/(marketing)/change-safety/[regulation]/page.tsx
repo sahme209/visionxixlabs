@@ -46,6 +46,7 @@ export default async function RegulationPage({ params }: Params) {
           <Link href={signInTo("/control/insights")} className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 hover:bg-white">Start free</Link>
           <a href="#controls" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">See the control mapping</a>
           <a href="#readiness" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">Check your readiness</a>
+          <Link href={`/change-safety/${p.slug}/brief`} className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">One-page brief for your auditor</Link>
         </div>
       </section>
 

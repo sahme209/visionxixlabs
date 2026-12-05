@@ -1777,6 +1777,10 @@ export class DesktopClient {
     return this.post("/api/desktop/agent/playbooks", input);
   }
 
+  updateAgentPlaybook(id: string, input: { name: string; description: string; steps: AppControlStep[] }): Promise<ApiResult<{ playbook: AppPlaybook }>> {
+    return this.patch(`/api/desktop/agent/playbooks/${encodeURIComponent(id)}`, input);
+  }
+
   deleteAgentPlaybook(id: string): Promise<ApiResult<{ id: string }>> {
     return this.delete(`/api/desktop/agent/playbooks/${encodeURIComponent(id)}`);
   }
