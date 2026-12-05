@@ -1,5 +1,5 @@
 /**
- * Desktop wrapper for the Ground truth picture on Tickets → Production changes. The layout (lib/changes/groundTruth.ts)
+ * Desktop wrapper for the Ground truth picture on the Changes tab. The layout (lib/changes/groundTruth.ts)
  * and drawing (groundTruthRender.ts) are shared with the cockpit; this owns width and selection.
  */
 import { createElement, useEffect, useMemo, useRef, useState } from "react";

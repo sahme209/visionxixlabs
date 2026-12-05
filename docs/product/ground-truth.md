@@ -27,7 +27,7 @@ The picture never replaces the lists; it is hidden when there is nothing at all 
 ## Where it lives
 
 - Cockpit: Changes, above the lists (`components/cockpit/GroundTruth.tsx`).
-- Desktop: Tickets, Production changes, above the sub-tabs (`desktop/src/components/GroundTruth.tsx`).
+- Desktop: Changes tab, above the sub-tabs (`desktop/src/components/GroundTruth.tsx`).
 - Layout (pure): `lib/changes/groundTruth.ts`. Drawing: `lib/changes/groundTruthRender.ts`, which takes the
   caller's `createElement` because the two apps bundle separate copies of React. Styles:
   `lib/changes/groundTruth.css` (own file; light theme through `html[data-theme="light"]`).
