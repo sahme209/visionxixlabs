@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ScreenShowcase } from "@/components/marketing/ScreenShowcase";
+import { TiltShot } from "@/components/marketing/TiltShot";
 import Link from "next/link";
 import {
   ArrowDownTrayIcon,
@@ -195,6 +196,8 @@ export function DownloadContent({ cockpit = false }: { cockpit?: boolean }) {
             </div>
           </div>
         </section>
+
+        {!cockpit && <div className="mx-auto max-w-[1280px] px-5 pb-16 sm:px-8 lg:px-10"><TiltShot src="/images/app/desktop-home-full.webp" alt="The V19 desktop app home screen: top bar with search and a notification bell, a row of tabs, and the four-step Get set up checklist." caption="The V19 desktop app, shown with a sample workspace." /></div>}
 
         {cockpit && <section aria-label="Provider setup requirements" className="mb-6 rounded-xl border border-white/8 bg-white/1.5 p-5">
           <h2 className="text-sm font-medium text-zinc-100">Connect a provider securely</h2>
