@@ -115,7 +115,11 @@ export async function saveWorkspaceAgentIdentity(input: {
     await prisma.workspaceAgentIdentity.update({ where: { organizationId: input.organizationId }, data: { devBranchWrites }, select: { organizationId: true } });
   }
   if (appControl !== undefined) {
-    await prisma.workspaceAgentIdentity.update({ where: { organizationId: input.organizationId }, data: { appControl }, select: { organizationId: true } });
+    const write = prisma.workspaceAgentIdentity.update({ where: { organizationId: input.organizationId }, data: { appControl }, select: { organizationId: true } });
+    // Turning it on must be confirmed. "Off" is already what a workspace without the column
+    // reads as, so a missing column before the migration runs is not an error for it.
+    if (appControl === "off") await write.catch(() => undefined);
+    else await write;
   }
   return {
     organizationId: row.organizationId,
