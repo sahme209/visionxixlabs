@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows, Ticket, Server, Code2, KeyRound, GitPullRequest } from "lucide-react";
+import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows, Ticket, Server, Code2, KeyRound, GitPullRequest, Cpu } from "lucide-react";
 
 /**
  * Single source of truth for the V19 cockpit navigation. The sidebar, the
@@ -24,6 +24,7 @@ export const COCKPIT_NAV_GROUPS: CockpitNavGroup[] = [
     { href: "/control/pulls", label: "Pull requests", icon: GitPullRequest, keywords: "github review approve merge diff checks merge-check" },
     { href: "/control/code", label: "Code", icon: Code2, keywords: "repositories pull requests review merge diff forgejo v19 code git" },
     { href: "/control/hosting", label: "Hosting", icon: Server, keywords: "servers self host oracle docker domains tls" },
+    { href: "/control/runners", label: "Runners", icon: Cpu, keywords: "ci tests runner actions build own server v19/tests speed" },
     { href: "/control/checks", label: "Checks", icon: ListChecks, goKey: "k", keywords: "controls gates verification" },
     { href: "/control/runbooks", label: "Runbooks", icon: BookOpen, goKey: "b", keywords: "saved tasks automation" },
     { href: "/control/tenants", label: "Tenants", icon: Building2, keywords: "customers multi tenant" },

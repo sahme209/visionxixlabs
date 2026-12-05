@@ -3,6 +3,7 @@
  * merge check for each workspace with an active Forgejo / Gitea connection,
  * and for GitHub-hosted repositories that have a deploy rule (status
  * v19/merge-check on every open pull request into a covered branch).
+ * Also sweeps V19 Runner test jobs (lib/ci/ciJobs.ts).
  * Bearer CRON_SECRET guard; 503 when unset. One workspace failing never stops
  * the others.
  */
@@ -12,6 +13,7 @@ import { loadAppEnv } from "@/lib/config/env";
 import { prisma } from "@/lib/db";
 import { runForgejoMergeChecksForOrganization } from "@/lib/integrations/forgejo/forgejoMergeCheckRun";
 import { runGithubMergeChecksForOrganization } from "@/lib/connectors/github/githubMergeCheckRun";
+import { compareFinishedCiJobs, sweepCiJobs } from "@/lib/ci/ciJobs";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -69,5 +71,9 @@ async function handle(req: NextRequest): Promise<NextResponse> {
       failed += 1;
     }
   }
-  return NextResponse.json({ ok: true, workspaces, githubWorkspaces, posted, failed });
+  // V19 Runner: time out jobs whose runner went silent, cancel ones nobody picked up, and record GitHub's time
+  // for the same commits so the Runners page can show the speed difference.
+  const ci = await sweepCiJobs().catch(() => ({ timedOut: 0, expired: 0 }));
+  const compared = deadline.aborted ? 0 : await compareFinishedCiJobs().catch(() => 0);
+  return NextResponse.json({ ok: true, workspaces, githubWorkspaces, posted, failed, ci: { ...ci, compared } });
 }
