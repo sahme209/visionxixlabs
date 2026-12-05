@@ -19,6 +19,7 @@ import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabi
 import { evaluateChangeWindow, parseChangeWindowRule } from "@/lib/releaseops/environmentChangeWindow";
 import { firewallPosture } from "@/lib/agentGateway/agentFirewallPosture";
 import { deploymentOutcomeLabel } from "@/lib/releaseops/deploymentOutcomeLabel";
+import { OverviewPulse } from "@/components/cockpit/OverviewPulse";
 
 type Overview = {
   pendingActions: number;
@@ -111,6 +112,12 @@ export default async function ControlOverviewPage() {
 
       {onboarding && showFirstDeploySteps(onboarding) && <FirstDeployChecklist steps={onboarding} sampleDone={sampleDone} />}
       <CustomerJourneyEntry/>
+      <OverviewPulse
+        runs={deployments ? deployments.rows : null}
+        review={overview && attention ? { agentActions: overview.pendingActions, policyChanges: attention.pendingPolicyChanges, firewallWarnings: attention.firewallWarnings } : null}
+        checks={attention ? { blocking: attention.blockingChecks, failingLatest: attention.checksFailingLatest, frozen: attention.frozen.length } : null}
+        workspace={overview ? { members: overview.members, activeIntegrations: overview.activeIntegrations, environments: overview.environments, alerts: overview.integrationsNeedingAttention } : null}
+      />
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         <section aria-labelledby="current-plan-heading" className="flex min-h-48 flex-col rounded-2xl bg-[#111111] p-4">
           <div className="flex items-center justify-between gap-3"><h2 id="current-plan-heading" className="text-xs font-normal text-zinc-400">Current plan</h2><Link href="/control/plans" className="inline-flex min-h-8 items-center rounded-full bg-white/5 px-3.5 text-[13px] text-zinc-200 hover:bg-white/10">Review plans</Link></div>
@@ -177,19 +184,6 @@ export default async function ControlOverviewPage() {
             </div>
           </section>
 
-          <dl className="grid gap-px overflow-hidden rounded-xl border border-white/8 bg-white/8 sm:grid-cols-2 lg:grid-cols-4 mt-8">
-            {[
-              ["Members", overview.members],
-              ["Active integrations", overview.activeIntegrations],
-              ["Environments", overview.environments],
-              ["Integration alerts", overview.integrationsNeedingAttention],
-            ].map(([label, value]) => (
-              <div key={label} className="bg-[#171717] p-5">
-                <dt className="text-xs text-zinc-500">{label}</dt>
-                <dd className="mt-3 text-2xl font-medium tabular-nums">{value}</dd>
-              </div>
-            ))}
-          </dl>
         </>
       )}
 
