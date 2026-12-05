@@ -609,3 +609,7 @@ body:has(.site-navigation) main section[aria-labelledby="short-films-title"] > d
 body:has(.site-navigation) main section[aria-labelledby="short-films-title"] > div:first-child > p:first-child::before { content: ""; flex: none; width: 22px; height: 8px; border-radius: 99px; background: linear-gradient(90deg, var(--craft-sun), var(--craft-ridge)); opacity: .9; }
 body:has(.site-navigation) main p[aria-hidden="true"].font-mono.tracking-widest { display: none; }
 body:has(.site-navigation) main input:is([type="checkbox"], [type="radio"]) { accent-color: #e8e5de; }
+
+/* Round 12: status tags read as words, not as tracked monospace capitals.
+   Ids such as INF-01 keep the monospace face because they are data. */
+body:has(.site-navigation) main :is(span, dd, p, figcaption).uppercase:is(.tracking-wider, [class*="tracking-[0.14em]"]):is(.font-mono, figcaption) { font-family: var(--font-inter), Inter, sans-serif; text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; }
