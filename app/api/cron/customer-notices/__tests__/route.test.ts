@@ -6,7 +6,10 @@ const { runBillingNotices, runOnboardingNudges, runActivationNudges } = vi.hoist
 }));
 vi.mock("@/lib/billing/billingNotices.server", () => ({ runBillingNotices }));
 vi.mock("@/lib/onboarding/onboardingNudges.server", () => ({ runOnboardingNudges }));
+<<<<<<< HEAD
 vi.mock("@/lib/onboarding/activationNudges.server", () => ({ runActivationNudges }));
+=======
+>>>>>>> 08a166208d96fede73d85230e5246a346239b70c
 const { logAudit } = vi.hoisted(() => ({ logAudit: vi.fn(async () => {}) }));
 vi.mock("@/lib/security/auditLog", () => ({ logAudit }));
 import { GET } from "../route";
@@ -22,13 +25,18 @@ describe("customer notices cron", () => {
   it("runs billing notices, onboarding nudges and activation nudges", async () => {
     process.env.CRON_SECRET = "s";
     const body = await (await GET(req("Bearer s"))).json();
+<<<<<<< HEAD
     expect(body).toEqual({ ok: true, billingSent: 1, onboardingSent: 2, activationSent: 3 });
+=======
+    expect(body).toEqual({ ok: true, billingSent: 1, onboardingSent: 2 });
+>>>>>>> 08a166208d96fede73d85230e5246a346239b70c
     expect(logAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "customer_notices_ran", metadata: expect.objectContaining({ trigger: "cron" }) }));
   });
   it("keeps running onboarding when billing fails", async () => {
     process.env.CRON_SECRET = "s";
     runBillingNotices.mockRejectedValueOnce(new Error("db"));
     const body = await (await GET(req("Bearer s"))).json();
+<<<<<<< HEAD
     expect(body).toMatchObject({ ok: false, billingSent: null, onboardingSent: 2, activationSent: 3 });
     expect(logAudit).not.toHaveBeenCalled();
   });
@@ -37,6 +45,9 @@ describe("customer notices cron", () => {
     runActivationNudges.mockRejectedValueOnce(new Error("db"));
     const body = await (await GET(req("Bearer s"))).json();
     expect(body).toMatchObject({ ok: false, billingSent: 1, onboardingSent: 2, activationSent: null });
+=======
+    expect(body).toMatchObject({ ok: false, billingSent: null, onboardingSent: 2 });
+>>>>>>> 08a166208d96fede73d85230e5246a346239b70c
     expect(logAudit).not.toHaveBeenCalled();
   });
 });
