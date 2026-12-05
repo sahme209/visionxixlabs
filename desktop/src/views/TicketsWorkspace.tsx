@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentProps } from "r
 import { PageTabs, PageTabPanel, pageTabId } from "../components/PageTabs";
 import { ProductionChangesPanel } from "../components/ProductionChangesPanel";
 import { TicketsDirectoryView } from "./TicketsDirectoryView";
+import { subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigationIntent";
 
 export type TicketsSection = "tickets" | "changes" | "change-requests";
 const PREFIX = "tickets-section";
@@ -34,6 +35,13 @@ export function TicketsWorkspace({ onOpenChangeRequests, requestedSection, ...pr
   const active = props.active ?? true;
   const [section, setSection] = useState<Exclude<TicketsSection, "change-requests">>(requestedSection?.section ?? "tickets");
   useEffect(() => { if (requestedSection) setSection(requestedSection.section); }, [requestedSection]);
+  // ⌘K "Tickets: Production changes" opens that sub-tab; "Assigned to me" brings back the Tickets list.
+  useEffect(() => {
+    const apply = () => { if (takeNavigationIntent("tickets", "production_changes")) setSection("changes"); };
+    apply();
+    return subscribeNavigationIntent(apply);
+  }, []);
+  const showTickets = useCallback(() => setSection("tickets"), []);
   const [toReview, setToReview] = useState<number>();
   const onReviewCount = useCallback((count: number | undefined) => setToReview(count), []);
   // The tab row moves into the newly shown panel, so keep keyboard focus on the chosen tab.
@@ -52,7 +60,7 @@ export function TicketsWorkspace({ onOpenChangeRequests, requestedSection, ...pr
     tabs={ticketsSectionTabs(toReview).filter(tab => tab.id !== "change-requests" || onOpenChangeRequests)} />;
   return <>
     <PageTabPanel tabsPrefix={PREFIX} id="tickets" current={section} className="flex min-h-0 flex-1 flex-col">
-      <TicketsDirectoryView {...props} active={active && section === "tickets"} subTabs={section === "tickets" ? tabs : undefined} />
+      <TicketsDirectoryView {...props} onShowTickets={showTickets} active={active && section === "tickets"} subTabs={section === "tickets" ? tabs : undefined} />
     </PageTabPanel>
     <PageTabPanel tabsPrefix={PREFIX} id="changes" current={section}>
       <ProductionChangesPanel active={active && section === "changes"} revision={props.revision} onReviewCount={onReviewCount}
