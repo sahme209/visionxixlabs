@@ -207,6 +207,12 @@ export async function authenticateApiKey(input: AuthenticateInput): Promise<Auth
     return { ok: false, reason: "ip_not_allowed", httpStatus: 403 };
   }
 
+  // The workspace network allow list, when the owner included API keys in it.
+  if (!(await workspaceNetworkAllows(matched.organizationId, matched.id, input.sourceIp))) {
+    await emitDeniedAudit("ip_not_allowed", input, matched.id, matched.organizationId);
+    return { ok: false, reason: "ip_not_allowed", httpStatus: 403 };
+  }
+
   // Narrow stored JSON to ApiKeyScope[] via the validator. Anything that
   // somehow got into the column unknown to the current code gets dropped,
   // so a stale schema can't accidentally widen authority.
@@ -335,4 +341,14 @@ export async function authenticateApiKey(input: AuthenticateInput): Promise<Auth
     scopes,
     env: (matched.env === "test" ? "test" : "live"),
   };
+}
+
+/** Loaded lazily so key authentication keeps working (allowing) if the allow list can't be loaded. */
+async function workspaceNetworkAllows(organizationId: string, apiKeyId: string, sourceIp: string | null): Promise<boolean> {
+  try {
+    const { networkPolicy } = await import("./networkPolicyServer");
+    return await networkPolicy.check(organizationId, `api_key:${apiKeyId}`, sourceIp, "api_key");
+  } catch {
+    return true;
+  }
 }

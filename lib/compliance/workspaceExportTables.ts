@@ -55,6 +55,8 @@ export const EXPORT_TABLES: ReadonlyArray<ExportTable> = [
   { name: "incident-webhooks", model: "workspaceIncidentWebhook", key: "id", omit: { encryptedSecret: true }, what: "Incident webhooks, without secrets" },
   { name: "api-keys", model: "apiKey", key: "id", omit: { keyHash: true }, what: "API keys, without key hashes" },
   { name: "session-policy", model: "workspaceSessionPolicy", key: "organizationId", what: "Sign-in and session rules" },
+  { name: "network-policy", model: "workspaceNetworkPolicy", key: "organizationId", what: "Network allow list" },
+  { name: "network-observations", model: "networkPolicyObservation", key: "id", what: "Requests from outside the network allow list" },
   { name: "audit-records", model: "secureAuditRecord", key: "id", what: "The audit log, every record" },
   { name: "workflow-events", model: "auditEvent", key: "id", what: "Workflow and activity events" },
 ];
