@@ -31,7 +31,7 @@ function QueueRouteHarness(){
  const [bot,setBot]=useState(false);const [who]=useState(identity);
  return createElement('div',{},createElement('button',{onClick:()=>setBot(true)},'Open Axiom Bot'),createElement('button',{onClick:()=>setBot(false)},'Return to Agent'),createElement('div',{hidden:bot},createElement(ActualChatView,{identity:who,active:!bot})),bot?createElement(AgentChatView,{identity:who}):null);
 }
-it('pauses actual queued Chat work off-route and preserves recovery/drafts when returning',async()=>{
+it('keeps running Chat work going off-route, holds the queue for review and preserves drafts when returning',async()=>{
  const summary={id:'queued-chat',title:'Existing chat',createdAt:'2026-10-24T00:00:00Z',updatedAt:'2026-10-24T00:00:00Z',turnCount:0};
  m.methods.set('listAgentConversations',vi.fn(async()=>({ok:true,data:{conversations:[summary]}})));
  m.methods.set('getAgentConversation',vi.fn(async()=>({ok:true,data:{...summary,turns:[],actions:[]}})));
@@ -43,6 +43,8 @@ it('pauses actual queued Chat work off-route and preserves recovery/drafts when 
  fireEvent.change(screen.getByLabelText('Agent request'),{target:{value:'First owned request'}});await waitFor(()=>expect((screen.getByRole('button',{name:'Send'}) as HTMLButtonElement).disabled).toBe(false));fireEvent.click(screen.getByRole('button',{name:'Send'}));await waitFor(()=>expect(send).toHaveBeenCalledTimes(1));
  fireEvent.change(screen.getByLabelText('Agent request'),{target:{value:'Queued second request'}});fireEvent.click(screen.getByRole('button',{name:'Queue message'}));await screen.findByLabelText('Queued Agent messages');
  fireEvent.change(screen.getByLabelText('Agent request'),{target:{value:'Retained third draft'}});fireEvent.click(screen.getByRole('button',{name:'Open Axiom Bot'}));await screen.findByLabelText('Bot task title');const backgroundModelReads=m.methods.get('aiProviderStatus')!.mock.calls.length;fireEvent(window,new Event('focus'));await act(async()=>{await Promise.resolve();});expect(m.methods.get('aiProviderStatus')).toHaveBeenCalledTimes(backgroundModelReads);await act(async()=>{finish();await first;});
- expect(send).toHaveBeenCalledTimes(1);expect((send.mock.calls[0][5] as {signal:AbortSignal}).signal.aborted).toBe(true);expect(m.methods.get('listAgentConversations')).toHaveBeenCalledTimes(1);const modelReads=m.methods.get('aiProviderStatus')!.mock.calls.length;
- fireEvent.click(screen.getByRole('button',{name:'Return to Agent'}));await waitFor(()=>expect(m.methods.get('aiProviderStatus')!.mock.calls.length).toBeGreaterThan(modelReads));expect(send).toHaveBeenCalledTimes(1);expect(screen.getByText('Queued second request')).toBeTruthy();expect(screen.getByText(/Request stopped/)).toBeTruthy();expect(m.methods.get('listAgentConversations')).toHaveBeenCalledTimes(1);expect((screen.getByLabelText('Agent request') as HTMLTextAreaElement).value).toBe('Retained third draft');
+ // Leaving the Agent no longer stops the running request: it finishes in the background (like a parallel
+ // agent) and the queue holds for review instead of sending more work unseen.
+ expect(send).toHaveBeenCalledTimes(1);expect((send.mock.calls[0][5] as {signal:AbortSignal}).signal.aborted).toBe(false);expect(m.methods.get('listAgentConversations')).toHaveBeenCalledTimes(1);const modelReads=m.methods.get('aiProviderStatus')!.mock.calls.length;
+ fireEvent.click(screen.getByRole('button',{name:'Return to Agent'}));await waitFor(()=>expect(m.methods.get('aiProviderStatus')!.mock.calls.length).toBeGreaterThan(modelReads));await screen.findByText('Synthetic saved response');expect(send).toHaveBeenCalledTimes(1);expect(screen.getByText('Queued second request')).toBeTruthy();expect(screen.getByRole('button',{name:'Resume queue'})).toBeTruthy();expect(m.methods.get('listAgentConversations')).toHaveBeenCalledTimes(1);expect((screen.getByLabelText('Agent request') as HTMLTextAreaElement).value).toBe('Retained third draft');
 });

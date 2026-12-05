@@ -14,6 +14,8 @@ export interface AgentDraftRequest {
   identityKey: string;
   /** Send it as soon as the Agent is ready (Home's Ask the Agent and plan hand-off), instead of leaving it in the composer. */
   send?: boolean;
+  /** Keep the Agent's current mode (a task dispatched from the Agents dashboard runs in Build, not Ask). */
+  keepMode?: boolean;
 }
 
 const instructions: Record<HomePlanningIntent, string> = {
