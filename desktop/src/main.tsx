@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { DesktopStartupGate } from "./DesktopStartupGate";
 import "./styles.css";
 import "./styles/craft.css";
+import "./styles/settings-window.css";
 import { installDesktopFetchBridge } from "./lib/desktopTransport";
 import { installCrashReporter } from "./lib/crashReporter";
 

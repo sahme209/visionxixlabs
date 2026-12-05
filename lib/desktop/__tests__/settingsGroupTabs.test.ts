@@ -101,3 +101,20 @@ it("returns to the last sub-section of a group when switching back",()=>{
   fireEvent.click(groups().getByRole("tab",{name:"Account"}));
   expect(selected("Appearance")).toBe("true");
 });
+
+it("closes the Settings window from its X and with Escape, but not while typing in the search box",()=>{
+  const onClose=vi.fn();
+  show({onClose});
+  fireEvent.click(screen.getByRole("button",{name:"Back to workspace"}));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(screen.getByRole("searchbox",{name:"Search settings"}),{key:"Escape"});
+  expect(onClose).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(screen.getByRole("tab",{name:"General"}),{key:"Escape"});
+  expect(onClose).toHaveBeenCalledTimes(2);
+});
+
+it("marks preferences stored on this computer",async()=>{
+  show({initialSection:"appearance"});
+  const theme=await screen.findByText("Theme",{selector:"p.settings-row-title"});
+  expect(within(theme).getByText("This computer")).toBeTruthy();
+});
