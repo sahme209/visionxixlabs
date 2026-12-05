@@ -8,6 +8,7 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { resolveDeploymentVariables, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
 import { cleanFacts, domainPointsAt, serverHealth, validateHostingTarget } from "@/lib/hosting/hostingKernel";
+import { reportRolloutToGitHub } from "@/lib/hosting/hostingGitHubStore";
 import { appSlot, buildImageTag, defaultHost, LOG_WATCH_MS, MAX_APPS_PER_WORKSPACE, previewDecision, previewSlot, buildsOnServer, type AppInput, type BuildMode, type RouteStatus } from "@/lib/hosting/hostingPlatform";
 import { AUTO_DOCKERFILE } from "@/lib/hosting/zeroConfig";
 
@@ -331,12 +332,13 @@ export async function handleHostingPreviewDelivery(eventKind: string, payload: u
     const devEnv = [...tiers].sort((a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier))[0];
     const variables = devEnv ? await resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId: app.organizationId, environmentId: devEnv.id }).catch(() => []) : [];
     const config: Array<[string, string]> = [...variables.map((v) => [v.key, v.value] as [string, string]), ["V19_PREVIEW", "1"], ["V19_PULL_REQUEST", String(decision.number)]];
-    await prisma.hostingRollout.create({ data: {
+    const preview = await prisma.hostingRollout.create({ data: {
       organizationId: app.organizationId, appId: app.id, serverId: server.id, repositoryFullName: app.repositoryFullName, slot, kind: "preview",
       pullRequestNumber: decision.number, pullRequestTitle: decision.title, branch: decision.branch, commitSha: decision.commitSha,
       buildMode: "dockerfile", dockerfilePath: rolloutDockerfile(app), image: buildImageTag(slot, decision.commitSha), port: app.port, healthPath: app.healthPath, domains: [], config,
     } });
     await audit({ organizationId: app.organizationId, userId: null }, "hosting.preview_started", app.id, `Pull request #${decision.number} (${decision.branch} @ ${decision.commitSha.slice(0, 12)}): building a preview of ${app.name}`, { pullRequestNumber: decision.number, commitSha: decision.commitSha });
+    await reportRolloutToGitHub(app.organizationId, preview.id);
     results.push({ appId: app.id, outcome: "building" });
   }
   return results;

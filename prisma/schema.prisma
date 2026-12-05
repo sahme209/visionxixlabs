@@ -3623,6 +3623,8 @@ model HostingApp {
   routing            Json?
   /// bcrypt hash of the password that protects every preview of this app; null leaves previews open.
   previewPasswordHash String?
+  /// Log drain: { url (encrypted), secret (encrypted), streams, lastOk, lastError, lastAt }.
+  logDrain           Json?
   createdByUserId    String
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt

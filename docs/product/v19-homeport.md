@@ -109,6 +109,23 @@ whether pull requests get previews. It is placed into environments (environment 
   directory failed clearly while the old version kept serving; password (401 without, 200 with),
   308/301 redirects and headers served by Caddy within a minute of saving.
 
+## GitHub feedback, firewall and log drains (December 5, third round)
+
+- **GitHub feedback.** `lib/hosting/hostingGitHub.ts` (pure) and `hostingGitHubStore.ts`: commit status
+  `V19 Hosting / <app> (<env|preview>)` on pending/building/healthy/failed, linking to the live URL when
+  healthy; one marked pull request comment per app for previews, edited in place. Uses the tenant's
+  installation token; bounded to 8 seconds; needs the app's commit-status and pull-request write permissions
+  (best-effort without them). Off with `V19_HOSTING_GITHUB_FEEDBACK=off`.
+- **Skip unchanged monorepo apps.** `pushTouchesRoot` reads GitHub's file lists in the push; an auto-deploy
+  is skipped (`hosting.auto_deploy_skipped`) only when every file is outside the app's root directory and
+  outside the repository's top level, and never when the list may be incomplete.
+- **Firewall.** `routing.firewall = { blockIps, allowIps }` (IPv4/IPv6, CIDR, 100 each). The agent writes
+  `remote_ip` matchers and wraps all routing in one Caddy `route` so the firewall answers before
+  `basic_auth` and redirects. Proven on Docker: blocked and not-allowed clients get 403, also on redirect paths.
+- **Log drains.** `HostingApp.logDrain` (URL and secret encrypted). `forwardLogs` posts each check-in's
+  lines per app as NDJSON with `X-V19-Signature`, to public addresses only, 4-second timeout, no retry; the
+  last outcome is stored only when it changes. Settings → Log drain, with Send test line.
+
 ## Settings and secrets
 
 - Plain configuration variables of the environment are sent with the rollout (as today for workflows).

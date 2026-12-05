@@ -9,6 +9,8 @@ import { prisma } from "@/lib/db";
 import { AUTO_DOCKERFILE, autoBuildContext } from "@/lib/hosting/zeroConfig";
 import { agentRouting, routingOf } from "@/lib/hosting/hostingRouting";
 import { alertOnEvent, alertOnFailedDeploy, alertOnTraffic } from "@/lib/hosting/hostingAlertsStore";
+import { reportRolloutToGitHub } from "@/lib/hosting/hostingGitHubStore";
+import { forwardLogs } from "@/lib/hosting/hostingLogDrainStore";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { announceDeploymentOutcome } from "@/lib/releaseops/deploymentOutcomeEvents";
 import { recordFailedDeploymentIncident, type FailedDeploymentIncidentRepo } from "@/lib/releaseops/failedDeploymentIncident";
@@ -250,6 +252,7 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
   const now = new Date();
   await prisma.hostingServer.update({ where: { id: server.id }, data: { lastSeenAt: now, ...(facts ? { facts: facts as object } : {}), ...(extra.routes ? { routeStatus: extra.routes as object[] } : {}) } }).catch(() => undefined);
   await storeLogs(server, extra.logs ?? []).catch(() => undefined);
+  const drained = forwardLogs(server.organizationId, extra.logs ?? [], now);
   if (extra.metrics) await storeMetrics(server, extra.metrics, now).catch(() => undefined);
   if (extra.traffic?.length) {
     await storeTraffic(server, extra.traffic, now).catch(() => undefined);
@@ -258,6 +261,7 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
   if (extra.events?.length) await storeEvents(server, extra.events, now).catch(() => undefined);
   if (extra.jobs?.length) await storeJobResults(server, extra.jobs, now).catch(() => undefined);
   let applied = 0;
+  const github: Promise<void>[] = [];
   for (const report of reports) {
     const row = await prisma.hostingRollout.findFirst({ where: { id: report.rolloutId, serverId: server.id, organizationId: server.organizationId } }).catch(() => null);
     if (!row) continue;
@@ -273,7 +277,9 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
     applied += 1;
     await finishExecution(server.organizationId, row.executionId, report.status, report.reason ?? null, report.builtImageId ?? row.builtImageId).catch(() => undefined);
     if (report.status === "failed" && row.kind === "release") await alertOnFailedDeploy(server.organizationId, server.id, row.slot, row.commitSha, report.reason ?? null, now, row.id);
+    if (report.status === "building" || terminal) github.push(reportRolloutToGitHub(server.organizationId, row.id, now));
   }
+  await Promise.allSettled([...github, drained]);
   return { applied };
 }
 

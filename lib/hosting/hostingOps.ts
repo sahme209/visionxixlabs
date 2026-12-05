@@ -66,6 +66,29 @@ export function pushDecision(payload: unknown): PushDecision {
   return { action: "deploy", installationId, repositoryFullName, branch, commitSha };
 }
 
+/**
+ * Whether a push changed anything an app in `rootDirectory` depends on, from the file lists GitHub includes in
+ * the push. "no" only when every listed file sits outside the folder and outside the repository's top level
+ * (shared lockfiles and configs there can affect any app); "unknown" when GitHub left the list incomplete.
+ */
+export function pushTouchesRoot(payload: unknown, rootDirectory: string): "yes" | "no" | "unknown" {
+  const root = rootDirectory.replace(/^\.\/+/, "").replace(/\/+$/, "");
+  if (!root || root === ".") return "yes";
+  const p = (payload && typeof payload === "object" ? payload : {}) as { commits?: unknown; forced?: unknown; created?: unknown };
+  if (p.forced === true || p.created === true || !Array.isArray(p.commits) || p.commits.length === 0 || p.commits.length >= 20) return "unknown";
+  const files: string[] = [];
+  for (const c of p.commits) {
+    const commit = (c && typeof c === "object" ? c : {}) as Record<string, unknown>;
+    for (const key of ["added", "removed", "modified"]) {
+      const list = commit[key];
+      if (!Array.isArray(list)) return "unknown";
+      for (const f of list) if (typeof f === "string") files.push(f);
+    }
+  }
+  if (!files.length) return "unknown";
+  return files.some((f) => !f.includes("/") || f === root || f.startsWith(`${root}/`)) ? "yes" : "no";
+}
+
 export function deployHookTokenShapeOk(token: string): boolean { return /^v19dh_[A-Za-z0-9_-]{43}$/.test(token); }
 
 // ---------- scheduled jobs (5-field cron, UTC) ----------
