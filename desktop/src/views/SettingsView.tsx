@@ -1281,7 +1281,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
                   {customRoles.map((r) => <option key={r.id} value={`custom:${r.id}`} disabled={!CUSTOM_ROLE_BASES.has(member.role)}>{r.name}</option>)}
                 </optgroup>}
               </select>}
-            {canManage && member.role !== "owner" && !isCurrentUser && <button data-help-id="settings.workspace.member-remove" type="button" aria-label={`Remove ${member.email} from workspace`} disabled={Boolean(savingUserId)} onClick={() => { setPendingRole(null); setMemberNote(null); setPendingRemoval(member.userId); }} className="rounded-lg border border-rose-500/30 px-2.5 py-2 text-[11px] text-rose-200 hover:bg-rose-500/10 disabled:opacity-50">Remove from workspace</button>}
+            {canManage && member.role !== "owner" && !isCurrentUser && <button data-help-id="settings.workspace.member-remove" type="button" aria-label={`Remove ${member.email} from workspace`} disabled={Boolean(savingUserId)} onClick={() => { setPendingRole(null); setMemberNote(null); setPendingRemoval(member.userId); }} className="btn-secondary btn-sm btn-danger">Remove from workspace</button>}
           </div>}
         />;
       })}
@@ -1299,7 +1299,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
         if (!who) return null;
         return <div role="alertdialog" aria-label="Confirm removal" className="flex flex-wrap items-center gap-2 px-4 py-3 text-[12px] text-zinc-200">
           <span>Remove {who.displayName || who.email} from this workspace? They lose access immediately, API keys they made are revoked, and earlier invites for their email stop working. To bring them back, invite them again.</span>
-          <button type="button" onClick={() => void removeMember(pendingRemoval)} disabled={Boolean(savingUserId)} className="rounded-md border border-rose-500/40 px-2.5 py-1 text-[11px] text-rose-200">Remove</button>
+          <button type="button" onClick={() => void removeMember(pendingRemoval)} disabled={Boolean(savingUserId)} className="btn-secondary btn-sm btn-danger">Remove</button>
           <button type="button" onClick={() => setPendingRemoval(null)} className="px-2.5 py-1 text-[11px] text-zinc-400">Cancel</button>
         </div>;
       })()}
@@ -1496,7 +1496,7 @@ function ModelsSection({ canAdminister = true }: { canAdminister?: boolean }) {
         <p className="mt-2 text-[11px] text-zinc-400">{installationMode === "offline" ? "The deployment operator manages the local server and token cap. Choose one accepted model; missing or expired verification blocks calls. No cloud fallback." : "Gateway supports up to 32 approved models. Agent chat starts with the workspace default; choose another approved model in the composer. Search a model name or catalog ID, including Grok. Other providers retain one active model."}</p>
       </div>
       {canAdminister && installationMode === "offline" && policy?.enabled && <div className="flex justify-end border-b border-white/6 px-4 py-3"><button data-help-id="settings.workspace.model-disable-workspace-ai" type="button" disabled={Boolean(savingModel)} onClick={() => void saveModelPolicy({enabled:false,allowedProviders:[],modelSelections:{},fallbackOrder:[]}, "customer_hosted:disable")} className="text-xs text-zinc-300 underline underline-offset-2 disabled:opacity-45">Disable workspace AI</button></div>}
-      {canAdminister && providers !== null && loadError === null && unavailableApprovalCount > 0 && <div className="flex items-center justify-between gap-3 border-b border-white/6 p-4 text-xs text-zinc-400"><p>{unavailableApprovalCount} approved Gateway model{unavailableApprovalCount === 1 ? " is" : "s are"} unavailable in the current catalog.</p><button data-help-id="settings.workspace.model-remove-unavailable" type="button" disabled={Boolean(savingModel)} onClick={() => void removeUnavailable()} className="shrink-0 text-zinc-200 underline underline-offset-2 disabled:opacity-45">Remove unavailable approvals</button></div>}
+      {canAdminister && providers !== null && loadError === null && unavailableApprovalCount > 0 && <div className="flex items-center justify-between gap-3 border-b border-white/6 p-4 text-xs text-zinc-400"><p>{unavailableApprovalCount} approved Gateway model{unavailableApprovalCount === 1 ? " is" : "s are"} unavailable in the current catalog.</p><button data-help-id="settings.workspace.model-remove-unavailable" type="button" disabled={Boolean(savingModel)} onClick={() => void removeUnavailable()} className="shrink-0 text-zinc-200 underline disabled:opacity-40">Remove unavailable approvals</button></div>}
       {providers === null && loadError === null && <p role="status" className="p-4 text-sm text-zinc-500">Checking which models are available…</p>}
       {loadError !== null && <div role="alert" className="border-b border-white/6"><ActionRow title={errorKind === "save" ? "That change didn't go through" : "Couldn't check models"} detail={loadError} action={<button data-help-id="settings.workspace.model-retry" type="button" className="btn-secondary shrink-0" onClick={() => setAttempt((current) => current + 1)}>Try again</button>} /></div>}
       {providers !== null && loadError === null && rows.length === 0 && <p className="p-4 text-sm text-zinc-500">{providers.every((provider) => provider.models.length === 0) ? installationMode === "offline" ? "No accepted local models are available. Ask the deployment operator to review verification and the workspace token budget." : "No AI model is available on this service yet." : "No configured model matches this search."}</p>}
@@ -1655,7 +1655,7 @@ function EnvironmentsSection({ identity, onOpenDeployments }: { identity: Verifi
               title={`${env.name} (${env.tier})${activeFreezeLabel(env.changeWindowRule ?? null, new Date()) ? ` · ${activeFreezeLabel(env.changeWindowRule ?? null, new Date())}` : ""}`}
               detail={`slug: ${env.slug}${env.archivedTenant ? ` · archived tenant ${env.archivedTenant}: no new deployments` : ""}${env.hasApprovalPolicy ? " · approval policy attached" : ""}${env.tags?.length ? ` · ${env.tags.join(" ")}` : ""}`}
               action={
-                <button data-help-id="settings.workspace.environment-target-toggle" type="button" onClick={() => setExpandedId(expandedId === env.id ? null : env.id)} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-white/6">
+                <button data-help-id="settings.workspace.environment-target-toggle" type="button" onClick={() => setExpandedId(expandedId === env.id ? null : env.id)} className="btn-secondary btn-sm">
                   {expandedId === env.id ? "Hide" : "Configure"}
                 </button>
               }
@@ -1784,7 +1784,7 @@ export function EnvironmentChangeWindowEditor({ environment, onSaved, now: fixed
             <input data-help-id="settings.workspace.freeze-end-reason" value={endWhy} onChange={(e) => { setEndWhy(e.target.value); setEndState({ kind: "idle" }); }} maxLength={FREEZE_END_WHY_MAX_LENGTH} className="mt-1 w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200" />
           </label>
           <div className="mt-2 flex flex-wrap gap-2">
-            {activeFreezeReasons.map((reason) => <button key={reason} data-help-id="settings.workspace.freeze-end" type="button" disabled={endState.kind === "busy" || !checkFreezeEndJustification(endWhy, reason).ok} onClick={() => void endFreeze(reason)} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{activeFreezeReasons.length > 1 ? `End freeze "${reason}" early` : "End freeze early"}</button>)}
+            {activeFreezeReasons.map((reason) => <button key={reason} data-help-id="settings.workspace.freeze-end" type="button" disabled={endState.kind === "busy" || !checkFreezeEndJustification(endWhy, reason).ok} onClick={() => void endFreeze(reason)} className="btn-secondary btn-sm">{activeFreezeReasons.length > 1 ? `End freeze "${reason}" early` : "End freeze early"}</button>)}
           </div>
           <p className="mt-1 text-[11px] text-zinc-500">Ends this freeze on every environment it covers. A freeze longer than a day needs an owner.</p>
           {(endState.kind === "done" || endState.kind === "error") && <p aria-live="polite" className={`mt-1 ${endState.kind === "error" ? "text-amber-300" : "text-zinc-300"}`}>{endState.message}</p>}
@@ -1955,7 +1955,7 @@ export function ServiceTargetsEditor({ environmentId, repositories, onChanged }:
           {targets.map((t) => (
             <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[12px] text-zinc-300">
               <span className="min-w-0 break-all"><span className="text-zinc-100">{t.repositoryFullName}</span> → {t.ecsCluster}/{t.ecsService} · container {t.containerName} · {t.imageRepository} ({t.region})</span>
-              <button type="button" disabled={busy} onClick={() => void remove(t.repositoryFullName)} className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/6 disabled:opacity-50">Remove</button>
+              <button type="button" disabled={busy} onClick={() => void remove(t.repositoryFullName)} className="btn-secondary btn-sm">Remove</button>
             </li>
           ))}
         </ul>
@@ -2033,7 +2033,7 @@ export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, 
           {targets.map((t) => (
             <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[12px] text-zinc-300">
               <span className="min-w-0 break-all"><span className="text-zinc-100">{t.repositoryFullName}</span> → .github/workflows/{t.workflowFile}</span>
-              <button type="button" disabled={busy} onClick={() => void remove(t.repositoryFullName)} className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/6 disabled:opacity-50">Remove</button>
+              <button type="button" disabled={busy} onClick={() => void remove(t.repositoryFullName)} className="btn-secondary btn-sm">Remove</button>
             </li>
           ))}
         </ul>
@@ -2155,7 +2155,7 @@ export function StartDeploymentsHint({ onOpenDeployments }: { onOpenDeployments?
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2.5 text-[12px] text-zinc-300">
       <span>Deployments are started from the Deployments tab: readiness, dispatch, approvals, rollbacks and ring rollouts.</span>
-      {onOpenDeployments && <button data-help-id="settings.workspace.open-deployments" type="button" onClick={onOpenDeployments} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6">Open Deployments</button>}
+      {onOpenDeployments && <button data-help-id="settings.workspace.open-deployments" type="button" onClick={onOpenDeployments} className="btn-secondary btn-sm">Open Deployments</button>}
     </div>);
 }
 
@@ -2817,7 +2817,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
         <ActionRow key={p.id}
           title={`${p.branchPattern} → ${environments.find((e) => e.id === p.environmentId)?.name ?? "unknown environment"} · ${repositories.find((r) => r.id === p.repositoryId)?.displayName ?? "unknown repository"}`}
           detail={[p.requirePrLink && "merged PR", p.requireTestsPassing && (p.requiredCheckNames?.length ? `checks passing: ${p.requiredCheckNames.join(", ")}` : "tests passing"), p.requireSignedCommits && "signed commits", p.requireReleaseTag && "release tag", p.requireCodeowners && "codeowners", p.requireChangeTicket && "change ticket", p.requirePromotionFromEnvironmentId && `promotion from ${environments.find((e) => e.id === p.requirePromotionFromEnvironmentId)?.name ?? "an earlier environment"}`].filter(Boolean).join(", ") || "no requirements set"}
-          action={<button data-help-id="settings.workspace.branch-policy-remove" type="button" disabled={busy} onClick={() => void remove(p.id)} className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/6 disabled:opacity-50">Remove</button>} />
+          action={<button data-help-id="settings.workspace.branch-policy-remove" type="button" disabled={busy} onClick={() => void remove(p.id)} className="btn-secondary btn-sm">Remove</button>} />
       ))}
       <div className="px-4 py-3.5 space-y-3 border-t border-white/4">
         <div className={`grid ${fixedEnvironmentId ? "grid-cols-2" : "grid-cols-3"} gap-3`}>
@@ -3136,7 +3136,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     </Disclosure>
     <div className="mt-5 flex flex-wrap items-center gap-3">
       <WebButton href="/account/integrations" label="Manage connections" />
-      <button data-help-id="settings.workspace.connections-refresh" type="button" onClick={() => void loadCloudConnections()} disabled={refreshing} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6 disabled:opacity-50">
+      <button data-help-id="settings.workspace.connections-refresh" type="button" onClick={() => void loadCloudConnections()} disabled={refreshing} className="btn-secondary">
         {refreshing ? "Checking…" : "Refresh verified status"}
       </button>
     </div>

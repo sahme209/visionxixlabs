@@ -53,8 +53,8 @@ export function RolloutStrategyHelper({ onUseWorkflow }: { onUseWorkflow?: (file
           <p className="text-zinc-300">Workflow file: <span className="font-mono">.github/workflows/{result.filename}</span></p>
           <p className="text-[11px] text-zinc-500">Commit it to the repository, add a KUBE_CONFIG repository secret, then use it as this environment&apos;s workflow target. Deploys still pass every gate first.</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <button type="button" onClick={() => void copy(result.yaml)} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6">Copy workflow</button>
-            {onUseWorkflow && <button type="button" onClick={() => onUseWorkflow(result.filename)} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6">Use as workflow file</button>}
+            <button type="button" onClick={() => void copy(result.yaml)} className="btn-secondary btn-sm">Copy workflow</button>
+            {onUseWorkflow && <button type="button" onClick={() => onUseWorkflow(result.filename)} className="btn-primary btn-sm">Use as workflow file</button>}
           </div>
           {copied && <p role="status" className="mt-1 text-[11px] text-zinc-400">{copied}</p>}
           <pre className="mt-2 max-h-56 overflow-auto rounded-md border border-white/8 bg-black/30 p-2 text-[11px] text-zinc-300"><code>{result.yaml}</code></pre>
