@@ -783,49 +783,49 @@
    "title": "Roles",
    "text": "Owner : full control, one per workspace; ownership moves only through an explicit handoff. Admin : manages members, billing, integrations and every engineer setting. Operator : runs deployments that are already approved, opens branches and pull requests, and runs scans; approves deploys only when named in an approver group; cannot manage billing or members. Security reviewer : reads findings, approvals and the audit trail, and can vote on approvals but not start engineer actions. Finance viewer : reads cost recommendations and panels, with no write access. Read-only : reads dashboards; no vote, run or manage.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "c47f56f7b42ac9107392d492655243a2ae17cb1983401a425fe1717a2bc6459f"
+   "sourceSha256": "0e1b99c59ba584acc21cb039b99696ec024748848eef2b73b44e529ad8d1edfd"
   },
   {
    "href": "/docs/members#invite",
    "title": "Invite a teammate",
    "text": "Enter an email address, choose a role (Operator by default) and choose Send invitation . V19 emails the invitation to that address and shows you the link once, so you can also send it yourself; if email isn't set up for the service, copy the link and send it. The owner role cannot be given by invitation. Invitations that haven't been accepted are listed under Pending invitations with when each was sent and how long its link has left (the last day is highlighted). Resend emails a fresh 7-day link for the same role; earlier links keep working until they expire. Cancel invite asks you to confirm, then stops every link sent to that address. The desktop app offers the same in Settings → Permissions. Starting in the paired app? See workspace access in desktop Settings for the account and workspace checks on the browser shortcut. Invitation links expire after 7 days. Removing a member also voids every earlier invitation for that email.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "c47f56f7b42ac9107392d492655243a2ae17cb1983401a425fe1717a2bc6459f"
+   "sourceSha256": "0e1b99c59ba584acc21cb039b99696ec024748848eef2b73b44e529ad8d1edfd"
   },
   {
    "href": "/docs/members#change",
    "title": "Change a role or remove someone",
    "text": "Use Update or Remove on a member's row. You cannot change your own role or the owner's. If V19 cannot confirm the audit record for a change, it says so; check the member list before trying again, because the change may already have happened. If your workspace is enrolled in Governance, promotions and new invitations wait until membership changes have reviewed Governance coverage. Demoting and removing members always work, so you can reduce access at any time.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "c47f56f7b42ac9107392d492655243a2ae17cb1983401a425fe1717a2bc6459f"
+   "sourceSha256": "0e1b99c59ba584acc21cb039b99696ec024748848eef2b73b44e529ad8d1edfd"
   },
   {
    "href": "/docs/members#requests",
    "title": "Access requests",
    "text": "Members can ask for a higher role through Ask V19. Owners and admins see requests from the last 30 days under Access requests , with the reason given. A request never changes anything by itself: if you agree, change the role in the member list.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "c47f56f7b42ac9107392d492655243a2ae17cb1983401a425fe1717a2bc6459f"
+   "sourceSha256": "0e1b99c59ba584acc21cb039b99696ec024748848eef2b73b44e529ad8d1edfd"
   },
   {
    "href": "/docs/members#scim",
    "title": "Provision people from your identity provider (SCIM)",
    "text": "Microsoft Entra ID, Okta and other SCIM 2.0 directories can keep your V19 workspace in step with your company directory. Create an API key with the scim:provision scope under API keys, then in your identity provider's provisioning settings enter: Tenant or base URL: https://visionxixlabs.com/api/scim/v2 Secret token: the API key (sent as a bearer token) Matching attribute: userName (the person's email). Groups are optional; see below. When the directory adds someone, V19 records them as provisioned but grants nothing: they still join through an invite, and their role comes from the workspace. When the directory deactivates or removes someone, V19 signs them out of every desktop session in this workspace straight away and suspends their membership. The record and the audit trail are kept. The workspace owner is never suspended by SCIM, so a directory mistake cannot lock you out. Reactivating someone in the directory does not restore access by itself: an admin re-admits them. Every change appears in the audit log with the API key that made it. API keys expire after at most 90 days, so put a reminder in your directory to replace the token. Groups work too. Turn on group provisioning in your identity provider and V19 receives each group and its members. A group grants nothing until the workspace owner maps it to a role under Settings, Security, Roles from your identity provider . Then members of that group who already belong to the workspace get that role, and changes in the dire",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "c47f56f7b42ac9107392d492655243a2ae17cb1983401a425fe1717a2bc6459f"
+   "sourceSha256": "0e1b99c59ba584acc21cb039b99696ec024748848eef2b73b44e529ad8d1edfd"
   },
   {
    "href": "/docs/members#sso",
    "title": "Company sign-in (single sign-on with OIDC or SAML)",
    "text": "People at your company can sign in to V19 through your own identity provider, such as Microsoft Entra ID, Okta or Google Workspace, using OpenID Connect or SAML. For provider-by-provider steps, see Set up company sign-in . Set it up in four steps; until all four pass, nobody can sign in this way. In your identity provider, register a web application with the redirect URI https://visionxixlabs.com/api/sso/oidc/callback . Add the connection in V19 with your issuer URL, your email domains and a role rule for each group (no default role is ever given). Then enter the client ID and client secret. The secret is stored encrypted and never shown again. Prove you own each email domain: publish the TXT record V19 shows (at _v19-verification.yourdomain.com ) and choose Verify domains. Public mail domains such as gmail.com can never be used. Run a test sign-in with a work account. A test never signs anyone in; it only confirms the round trip works. Activate the connection within 24 hours of a passing test. Require company sign-in. Once a connection is active, a workspace owner can choose Require company sign-in . From then on, anyone whose email is on one of your verified domains can sign in only through your identity provider: password, Google, GitHub, GitLab and Cognito sign-in are refused, and the sign-in page tells them to use company sign-in. That keeps your identity provider's MFA and offboarding in force. Turning it on also signs out the desktop apps of those people, and browser s",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "c47f56f7b42ac9107392d492655243a2ae17cb1983401a425fe1717a2bc6459f"
+   "sourceSha256": "0e1b99c59ba584acc21cb039b99696ec024748848eef2b73b44e529ad8d1edfd"
   },
   {
    "href": "/docs/members#enterprise",
    "title": "Manage several workspaces as one enterprise",
    "text": "Large companies often run several V19 workspaces, one per business unit or team. An enterprise groups them under one set of enterprise admins. In the desktop app, under Settings → Identity → Enterprise, the owner of a workspace can create an enterprise and becomes its owner. To add another workspace, an enterprise admin creates a one-time link code (valid for 7 days, shown once) and the owner of the other workspace enters it there. Both sides have to agree, and a workspace can belong to only one enterprise. Enterprise admins see a read-only summary of every linked workspace: its owner, how many members it has, whether company sign-in is set up, SCIM-provisioned and removed people, and deployments and failures in the last 30 days. They get no access to a workspace's records, credentials or actions. The enterprise owner can make other members of linked workspaces enterprise admins. A workspace's owner can leave at any time, and an enterprise admin can remove a workspace. Every change is recorded in the audit log. Enterprise admins also see each workspace's AI spend for the month against its budget, and can set or remove that workspace's monthly AI budget from the same screen. AI work in a workspace stops when it reaches its budget, and a warning shows at 80%. The change is the same budget a workspace owner can set in Usage & billing and is recorded in that workspace's audit log. Copy chargeback CSV gives spend by workspace and by person (scheduled and automated runs show as Aut",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "c47f56f7b42ac9107392d492655243a2ae17cb1983401a425fe1717a2bc6459f"
+   "sourceSha256": "0e1b99c59ba584acc21cb039b99696ec024748848eef2b73b44e529ad8d1edfd"
   },
   {
    "href": "/docs/oauth-setup#overview",
@@ -1434,28 +1434,28 @@
    "title": "Get incident and maintenance emails",
    "text": "Enter your address under Subscribe and embed → Incident emails on the status page . V19 sends a confirmation link first; nothing else arrives until you open it. After that you get an email when an incident opens, when it gets an update and when it is resolved, whether V19 opened it automatically or a person published it. Scheduled maintenance sends an email when it is announced, about an hour before it starts (skipped when it was announced inside that hour), when it starts and when it completes or is cancelled.",
    "source": "app/docs/status-notifications/page.tsx",
-   "sourceSha256": "ab4e0bda79dd6ce32348c66f17a94eaba45095f58b9682c06e5aa995606f0350"
+   "sourceSha256": "b3c42c0b3a74308e15fe1d82eaca72657c66ed4f954f24b5f66b9d608fd5702b"
   },
   {
    "href": "/docs/status-notifications#components",
    "title": "Choose which components you hear about",
-   "text": "Every status email ends with a link to your email settings. There you tick the components you care about, such as Billing or AI models, and choose Save . You then only get incidents and maintenance that name one of them. Notices that name no component, such as a broad outage, still go to every subscriber. Ticking none or all of them means every component. Opening the settings page changes nothing. Unsubscribe from everything stops all status emails at once, and every email also has a one-click unsubscribe link. Saving your choices never re-subscribes an address that left; that needs a fresh confirmation from the status page.",
+   "text": "Every status email ends with a link to your email settings. There you tick the components you care about, such as Billing or AI models, and choose Save choices . You then only get incidents and maintenance that name one of them. Notices that name no component, such as a broad outage, still go to every subscriber. Ticking none or all of them means every component. Opening the settings page changes nothing. Unsubscribe from everything stops all status emails at once, and every email also has a one-click unsubscribe link. Saving your choices never re-subscribes an address that left; that needs a fresh confirmation from the status page.",
    "source": "app/docs/status-notifications/page.tsx",
-   "sourceSha256": "ab4e0bda79dd6ce32348c66f17a94eaba45095f58b9682c06e5aa995606f0350"
+   "sourceSha256": "b3c42c0b3a74308e15fe1d82eaca72657c66ed4f954f24b5f66b9d608fd5702b"
   },
   {
    "href": "/docs/status-notifications#webhooks",
    "title": "Send status events to your pager or chat",
    "text": "Workspaces can receive V19's status as webhooks on the endpoints they already have. On Control → Webhooks , subscribe an endpoint to the events under V19 status : status.incident_updated : an incident opened, got an update or was resolved. status.maintenance_updated : a maintenance window was scheduled, is an hour away, started, completed or was cancelled. The payload carries the same facts as the email and a link to the public incident or maintenance page. Endpoints subscribed to all events ( * ) receive them too. Delivery uses the usual signing, retries and automatic switch-off, so a slow endpoint never delays the status page. Point the endpoint at a Slack, Discord or Google Chat incoming webhook to get a short message in that channel instead of JSON.",
    "source": "app/docs/status-notifications/page.tsx",
-   "sourceSha256": "ab4e0bda79dd6ce32348c66f17a94eaba45095f58b9682c06e5aa995606f0350"
+   "sourceSha256": "b3c42c0b3a74308e15fe1d82eaca72657c66ed4f954f24b5f66b9d608fd5702b"
   },
   {
    "href": "/docs/status-notifications#feeds",
    "title": "Follow with a feed, JSON, a spreadsheet or a badge",
    "text": "/status/feed.xml : an Atom feed of incidents and updates for a feed reader or a Slack or Teams feed app. /api/status : the same report as the page, as JSON, for your monitoring. /status/api/v2/summary.json and /status/api/v2/status.json : the status in the Statuspage v2 JSON format that many status aggregators, chat apps and vendor-monitoring tools already read. Any site may fetch them, and they refresh every 60 seconds. The format has no \"unknown\", so a check that could not run is reported as degraded_performance with \"Could not be checked\", never as operational. Also in the Statuspage v2 format: components.json , incidents/unresolved.json , incidents.json , and scheduled-maintenances.json with its upcoming and active lists. They are built from the same load as summary.json and the page, so they agree. Resolved incidents and completed maintenance appear only in the recent lists (up to 50, newest first), and cancelled maintenance is never listed. /status/history.csv : the 90 daily bars from the status page as a spreadsheet, newest first, overall and for each counted component. Hours that have happened, hours checked, hours checked and operational, and hours not checked are separate columns, so a day with no checks never reads as a good day. Today counts only the hours so far. /status/badge.svg : a small badge for a README or wiki, with a Markdown and HTML snippet on the status page. The status page reports what V19 measured. V19 offers no uptime or support SLA, and the 90-day",
    "source": "app/docs/status-notifications/page.tsx",
-   "sourceSha256": "ab4e0bda79dd6ce32348c66f17a94eaba45095f58b9682c06e5aa995606f0350"
+   "sourceSha256": "b3c42c0b3a74308e15fe1d82eaca72657c66ed4f954f24b5f66b9d608fd5702b"
   },
   {
    "href": "/docs/surfaces#desktop",
