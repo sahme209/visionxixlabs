@@ -74,6 +74,40 @@ const commitSchema = z.object({
   parents: z.array(z.object({ sha: z.string().max(64) }).passthrough()).max(64).nullish(),
 }).passthrough();
 
+const commitDetailSchema = commitSchema.extend({
+  commit: z.object({
+    message: z.string().max(65_536),
+    author: z.object({ name: z.string().max(255).nullish(), email: z.string().max(255).nullish(), date: z.string().max(64).nullish() }).passthrough().nullish(),
+    committer: z.object({ name: z.string().max(255).nullish(), date: z.string().max(64).nullish() }).passthrough().nullish(),
+    verification: z.object({ verified: z.boolean().nullish(), reason: z.string().max(500).nullish(), signer: z.object({ name: z.string().max(255).nullish() }).passthrough().nullish() }).passthrough().nullish(),
+  }).passthrough(),
+  committer: userSchema.nullish(),
+  stats: z.object({ total: z.number().nullish(), additions: z.number().nullish(), deletions: z.number().nullish() }).passthrough().nullish(),
+  files: z.array(z.object({ filename: z.string().max(4096), status: z.string().max(40).nullish() }).passthrough()).max(5000).nullish(),
+}).passthrough();
+
+const tagSchema = z.object({
+  name: z.string().min(1).max(255),
+  message: z.string().max(65_536).nullish(),
+  commit: z.object({ sha: z.string().max(64).nullish(), created: z.string().max(64).nullish() }).passthrough().nullish(),
+  zipball_url: z.string().max(2048).nullish(),
+  tarball_url: z.string().max(2048).nullish(),
+}).passthrough();
+
+const releaseSchema = z.object({
+  id: z.number().int(),
+  tag_name: z.string().min(1).max(255),
+  target_commitish: z.string().max(255).nullish(),
+  name: z.string().max(1024).nullish(),
+  body: z.string().max(200_000).nullish(),
+  draft: z.boolean().nullish(),
+  prerelease: z.boolean().nullish(),
+  created_at: z.string().max(64).nullish(),
+  published_at: z.string().max(64).nullish(),
+  author: userSchema.nullish(),
+  assets: z.array(z.object({ id: z.number().int(), name: z.string().max(1024), size: z.number().nullish(), download_count: z.number().nullish(), browser_download_url: z.string().max(4096).nullish() }).passthrough()).max(500).nullish(),
+}).passthrough();
+
 const labelSchema = z.object({ name: z.string().max(255), color: z.string().max(16).nullish() }).passthrough();
 
 const pullSchema = z.object({
@@ -271,6 +305,28 @@ export interface CodeCommit {
   date: string | null;
   /** Parent commits, when the server listed them. */
   parents?: string[];
+}
+export interface CodeCommitDetail extends CodeCommit {
+  committerName: string | null;
+  committedAt: string | null;
+  /** Whether the server verified the commit's signature, and by whom (null when the server didn't say). */
+  verified: { ok: boolean; reason: string; signer: string | null } | null;
+  additions: number;
+  deletions: number;
+  files: Array<{ path: string; status: string }>;
+}
+export interface CodeTag { name: string; sha: string | null; message: string; zipUrl: string | null; tarUrl: string | null }
+export interface CodeRelease {
+  id: number;
+  tag: string;
+  target: string | null;
+  name: string;
+  body: string;
+  draft: boolean;
+  prerelease: boolean;
+  publishedAt: string | null;
+  author: string | null;
+  assets: Array<{ id: number; name: string; size: number; downloads: number; url: string | null }>;
 }
 export interface CodePull {
   number: number;
@@ -600,14 +656,84 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       return { kind: "text", path: clean, size, text: new TextDecoder("utf-8").decode(bytes) };
     },
 
-    async listCommits(ref: string, limit = 15, path?: string): Promise<CodeCommit[]> {
+    async listCommits(ref: string, limit = 15, path?: string, page = 1): Promise<CodeCommit[]> {
       const safeRef = cleanRef(ref);
       if (!safeRef) return [];
-      const query: Record<string, string> = { sha: safeRef, limit: String(Math.min(50, Math.max(1, limit))), page: "1", stat: "false", verification: "false", files: "false" };
+      const query: Record<string, string> = { sha: safeRef, limit: String(Math.min(50, Math.max(1, limit))), page: String(Math.max(1, Math.min(1000, Math.floor(page) || 1))), stat: "false", verification: "false", files: "false" };
       const cleanPath = path ? cleanRepoPath(path) : "";
       if (cleanPath) query.path = cleanPath;
       const rows = await api.getJson(`${repoPath}/commits`, query, z.array(commitSchema).max(100), { allowMissing: true });
       return (rows ?? []).map(toCommit);
+    },
+
+    /** One commit with its stats, files, committer and signature check; null when the SHA isn't in this repository. */
+    async getCommit(sha: string): Promise<CodeCommitDetail | null> {
+      if (!COMMIT_SHA.test(sha)) return null;
+      const row = await api.getJson(`${repoPath}/git/commits/${sha}`, { stat: "true", verification: "true", files: "true" }, commitDetailSchema, { allowMissing: true, limit: 4 * 1024 * 1024 });
+      if (!row) return null;
+      const verification = row.commit.verification;
+      return {
+        ...toCommit(row),
+        message: row.commit.message.slice(0, 20_000),
+        committerName: row.commit.committer?.name ?? row.committer?.login ?? null,
+        committedAt: row.commit.committer?.date ?? null,
+        verified: verification ? { ok: Boolean(verification.verified), reason: (verification.reason ?? "").slice(0, 200), signer: verification.signer?.name ?? null } : null,
+        additions: row.stats?.additions ?? 0,
+        deletions: row.stats?.deletions ?? 0,
+        files: (row.files ?? []).map((file) => ({ path: file.filename, status: file.status ?? "modified" })),
+      };
+    },
+
+    /** How many commits `ref` has, or how many it has that `notRef` doesn't (ahead/behind); null when unknown. */
+    async countCommits(ref: string, notRef?: string): Promise<number | null> {
+      const safeRef = cleanRef(ref);
+      const safeNot = notRef === undefined ? null : cleanRef(notRef);
+      if (!safeRef || (notRef !== undefined && !safeNot)) return null;
+      return api.count(`${repoPath}/commits`, { sha: safeRef, ...(safeNot ? { not: safeNot } : {}), stat: "false", verification: "false", files: "false" });
+    },
+
+    /** The merged pull request that brought a commit in, if the server knows one. */
+    async pullForCommit(sha: string): Promise<{ number: number; title: string } | null> {
+      if (!COMMIT_SHA.test(sha)) return null;
+      const row = await api.getJson(`${repoPath}/commits/${sha}/pull`, {}, z.object({ number: z.number().int().positive(), title: z.string().max(1024), html_url: z.string().max(2048) }).passthrough(), { allowMissing: true }).catch(() => null);
+      return row && sameServer(row.html_url) ? { number: row.number, title: row.title } : null;
+    },
+
+    /** Tags, newest first as the server orders them; 50 a page. */
+    async listTags(page = 1): Promise<CodeTag[]> {
+      const rows = await api.getJson(`${repoPath}/tags`, { limit: "50", page: String(Math.max(1, Math.min(200, page))) }, z.array(tagSchema).max(100), { allowMissing: true });
+      return (rows ?? []).map((row) => ({ name: row.name, sha: row.commit?.sha && COMMIT_SHA.test(row.commit.sha) ? row.commit.sha : null, message: (row.message ?? "").slice(0, 2000), zipUrl: row.zipball_url && sameServer(row.zipball_url) ? row.zipball_url : null, tarUrl: row.tarball_url && sameServer(row.tarball_url) ? row.tarball_url : null }));
+    },
+
+    /** Releases with their notes and files, newest first (drafts only show when V19's token can push). */
+    async listReleases(page = 1): Promise<CodeRelease[]> {
+      const rows = await api.getJson(`${repoPath}/releases`, { limit: "20", page: String(Math.max(1, Math.min(200, page))) }, z.array(releaseSchema).max(50), { allowMissing: true, limit: 4 * 1024 * 1024 });
+      return (rows ?? []).map((row) => ({
+        id: row.id,
+        tag: row.tag_name,
+        target: row.target_commitish ?? null,
+        name: (row.name || row.tag_name).slice(0, 300),
+        body: row.body ?? "",
+        draft: Boolean(row.draft),
+        prerelease: Boolean(row.prerelease),
+        publishedAt: row.published_at ?? row.created_at ?? null,
+        author: row.author?.login ?? null,
+        assets: (row.assets ?? []).map((asset) => ({ id: asset.id, name: asset.name, size: asset.size ?? 0, downloads: asset.download_count ?? 0, url: asset.browser_download_url && sameServer(asset.browser_download_url) ? asset.browser_download_url : null })),
+      }));
+    },
+
+    /** Creates a branch at an exact commit. */
+    async createBranch(name: string, sha: string): Promise<void> {
+      const safe = cleanRef(name);
+      if (!safe || !COMMIT_SHA.test(sha)) throw new Error("forgejo_not_found");
+      await api.write("POST", `${repoPath}/branches`, { new_branch_name: safe, old_ref_name: sha });
+    },
+
+    /** Deletes a branch. The caller must have refused the default branch and protected branches first. */
+    async deleteBranch(name: string): Promise<void> {
+      const safe = cleanRef(name);
+      if (!safe) throw new Error("forgejo_not_found");
+      await api.write("DELETE", `${repoPath}/branches/${safe.split("/").map(encodeURIComponent).join("/")}`);
     },
 
     async listPulls(state: "open" | "closed" | "all", page = 1): Promise<CodePull[]> {

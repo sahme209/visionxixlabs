@@ -304,3 +304,26 @@ were refused.
   paired line (`splitDiff.ts`). Every line on either side keeps its comment and suggestion button,
   and conversations sit under their row. The choice is remembered in the `v19_diff_layout` cookie;
   `?diff=split` or `?diff=unified` in a link overrides it for that view.
+
+## History, branches and releases (December 5, 2026)
+
+- **Commit history.** *N commits* on a repository home opens `/commits`: commits grouped by day,
+  30 per page, each with its check result (any failure wins, then anything still running, then
+  passed), a copyable SHA and a button to browse the files at that commit. A file's **History**
+  button (on the file page) shows only the commits that touched that file. An unknown branch or tag
+  shows a clear message instead of an empty list.
+- **Commit page.** `/commit/{sha}` shows the full message, author and committer, whether the
+  signature verified, parent commits, the pull request it was merged in, every check status (linked
+  to its V19 run), and the full diff with the same Unified / Split switch as pull requests.
+- **Branches.** `/branches` lists every branch: default and protected marks, how far each one is
+  behind and ahead of the default branch (counted for the 40 most recent), its open pull request or
+  a *New pull request* link, and its history. Owners and admins can delete a branch; V19 refuses
+  the default branch, protected branches and branches with an open pull request, and refuses if
+  someone pushed after the page was loaded (`head_changed`). Right after a delete, **Restore**
+  recreates the branch at the same commit. Both are recorded in the audit trail
+  (`forgejo.branch_deleted`, `forgejo.branch_restored`) with the commit.
+- **Releases and tags.** `/releases` shows releases with Latest, Pre-release and Draft marks,
+  rendered notes, assets with sizes and download counts, and the source code archives; the *Tags*
+  tab lists every tag with its commit and archives. Each release and tag has **Deploy with V19
+  Hosting**, which opens V19 Hosting with that tag selected. Archive links point at the server
+  itself, which checks access, so V19 does not proxy downloads.

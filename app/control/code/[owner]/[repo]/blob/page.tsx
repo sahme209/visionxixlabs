@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExternalLink, FileSearch, History, Pencil, ScanText, Trash2 } from "lucide-react";
 import { BranchPicker, CopyText } from "@/components/cockpit/code/CodeClientBits";
@@ -6,7 +7,7 @@ import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT } from "@/component
 import { CodeMarkdown } from "@/components/cockpit/code/CodeMarkdown";
 import { FileLines } from "@/components/cockpit/code/CodeViews";
 import { formatBytes, languageOf, relativeTime, shortSha } from "@/components/cockpit/code/codeFormat";
-import { codeBlamePath, codeBlobPath, codeFindPath, codeDeletePath, codeEditPath, codeTreePath } from "@/lib/integrations/forgejo/codePaths";
+import { codeBlamePath, codeBlobPath, codeCommitPath, codeCommitsPath, codeFindPath, codeDeletePath, codeEditPath, codeTreePath } from "@/lib/integrations/forgejo/codePaths";
 import { openCodeRepository } from "@/lib/integrations/forgejo/forgejoCode";
 import { forgejoErrorCode } from "@/lib/integrations/forgejo/forgejoApi";
 import { cleanRef, cleanRepoPath } from "@/lib/integrations/forgejo/forgejoCodeClient";
@@ -48,7 +49,7 @@ export default async function CodeBlobPage({ params, searchParams }: { params: P
         <GoToFileShortcut href={codeFindPath(owner, repo, ref)} />
         <div className="flex flex-wrap items-center gap-2">
           <BranchPicker branches={branches} current={ref} hrefFor={hrefFor} />
-          {last && <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-zinc-400"><History aria-hidden className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{last.authorName}: {last.title}</span><span className="font-mono text-zinc-500">{shortSha(last.sha)}</span><span>{relativeTime(last.date)}</span></span>}
+          {last && <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-zinc-400"><History aria-hidden className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{last.authorName}: <Link href={codeCommitPath(owner, repo, last.sha)} className="hover:text-white hover:underline">{last.title}</Link></span><Link href={codeCommitPath(owner, repo, last.sha)} className="font-mono text-zinc-500 hover:text-white">{shortSha(last.sha)}</Link><span>{relativeTime(last.date)}</span><Link href={codeCommitsPath(owner, repo, ref, path)} className="ml-1 rounded-lg border border-white/12 px-2 py-0.5 text-[11px] text-zinc-200 hover:bg-white/5">History</Link></span>}
         </div>
         {!file ? (
           <CodeUnavailable title="File not found" message={`There is no file “${path}” on ${ref}.`} action={{ href: codeTreePath(owner, repo, ref), label: `Browse ${ref}` }} />

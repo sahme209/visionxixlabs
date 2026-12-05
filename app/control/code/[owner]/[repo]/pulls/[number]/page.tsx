@@ -11,7 +11,7 @@ import { SuggestionBatch } from "@/components/cockpit/code/CodeReviewBits";
 import { cookies } from "next/headers";
 import { ChangedFilesNav, DIFF_LAYOUT_COOKIE, DiffLayoutToggle } from "@/components/cockpit/code/CodeReviewProgress";
 import { relativeTime, shortSha } from "@/components/cockpit/code/codeFormat";
-import { codeBlobPath, codeChangeRecordPath, v19RunPathForTarget, codePullPath, codePullsPath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
+import { codeBlobPath, codeChangeRecordPath, codeCommitPath, v19RunPathForTarget, codePullPath, codePullsPath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
 import { loadPullReview } from "@/lib/integrations/forgejo/forgejoCode";
 import { requirementsFor, type Requirement } from "@/lib/integrations/forgejo/mergeRequirements";
 import { describePullRisk, FLAG_LABEL, RISK_LABEL } from "@/lib/integrations/forgejo/pullRisk";
@@ -144,10 +144,10 @@ export default async function CodePullPage({ params, searchParams }: { params: P
             <li key={commit.sha} className="flex flex-wrap items-center gap-3 border-b border-white/[0.06] px-4 py-3 last:border-0">
               <GitCommitHorizontal aria-hidden className="h-4 w-4 text-zinc-500" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] text-zinc-100">{commit.title}</p>
+                <Link href={codeCommitPath(owner, repo, commit.sha)} className="block truncate text-[13px] text-zinc-100 hover:underline">{commit.title}</Link>
                 <p className="text-[12px] text-zinc-500">{commit.authorName} · {relativeTime(commit.date)}</p>
               </div>
-              <code className="rounded bg-white/5 px-2 py-0.5 font-mono text-[12px] text-zinc-300">{shortSha(commit.sha)}</code>
+              <Link href={codeCommitPath(owner, repo, commit.sha)} className="rounded bg-white/5 px-2 py-0.5 font-mono text-[12px] text-zinc-300 hover:text-white">{shortSha(commit.sha)}</Link>
               {commit.sha === pull.headSha && <Pill tone="sky">Head</Pill>}
             </li>
           ))}

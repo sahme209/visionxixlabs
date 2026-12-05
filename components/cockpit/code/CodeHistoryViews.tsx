@@ -1,0 +1,167 @@
+import Link from "next/link";
+import { CheckCircle2, CircleDashed, Download, FileCode2, GitBranch, GitPullRequest, Package, Rocket, ShieldCheck, Tag, XCircle } from "lucide-react";
+import type { CodeCommit, CodeRelease, CodeTag } from "@/lib/integrations/forgejo/forgejoCodeClient";
+import { branchDeleteBlock, dayHeading, groupByDay, type BranchRow, type RollupState } from "@/lib/integrations/forgejo/history";
+import { codeCommitPath, codeCommitsPath, codeComparePath, codePullPath, codeTreePath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
+import { CodeMarkdown } from "./CodeMarkdown";
+import { Pill } from "./CodeChrome";
+import { CopyText } from "./CodeClientBits";
+import { BranchDeleteButton } from "./CodeHistoryBits";
+import { formatBytes, relativeTime, shortSha } from "./codeFormat";
+
+/** V19 Code history views: commit lists, branches, releases and tags. Server components. */
+
+const BLOCK_TEXT = { default_branch: "The default branch can't be deleted.", branch_protected: "Protected branches can't be deleted.", branch_has_open_pull: "This branch has an open pull request." } as const;
+
+export function CheckIcon({ state }: { state: RollupState }) {
+  if (state === "success") return <CheckCircle2 aria-label="Checks passed" className="h-4 w-4 text-emerald-300" />;
+  if (state === "failure") return <XCircle aria-label="Checks failed" className="h-4 w-4 text-rose-300" />;
+  if (state === "pending") return <CircleDashed aria-label="Checks running" className="h-4 w-4 text-amber-200" />;
+  return null;
+}
+
+export function CommitList({ owner, name, commits, checks, now }: { owner: string; name: string; commits: CodeCommit[]; checks: Record<string, RollupState>; now: Date }) {
+  return (
+    <div className="space-y-5">
+      {groupByDay(commits, (commit) => commit.date).map((group) => (
+        <section key={group.day ?? "undated"}>
+          <h2 className="mb-2 flex items-center gap-2 text-[12px] text-zinc-500"><span aria-hidden className="h-2 w-2 rounded-full border border-zinc-600" />Commits on {dayHeading(group.day)}</h2>
+          <ol className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/10">
+            {group.items.map((commit) => (
+              <li key={commit.sha} className="flex flex-wrap items-center gap-3 px-4 py-2.5 hover:bg-white/[0.02]">
+                <div className="min-w-0 flex-1">
+                  <Link href={codeCommitPath(owner, name, commit.sha)} className="text-[14px] text-zinc-100 hover:underline">{commit.title}</Link>
+                  <p className="mt-0.5 text-[12px] text-zinc-500"><span className="text-zinc-300">{commit.authorName}</span> committed {relativeTime(commit.date, now)}</p>
+                </div>
+                <CheckIcon state={checks[commit.sha] ?? "none"} />
+                <span className="inline-flex items-center overflow-hidden rounded-md border border-white/10 text-[12px]">
+                  <Link href={codeCommitPath(owner, name, commit.sha)} className="px-2 py-0.5 font-mono text-zinc-300 hover:bg-white/5">{shortSha(commit.sha)}</Link>
+                  <span className="border-l border-white/10"><CopyText text={commit.sha} label="Copy the full SHA" compact /></span>
+                </span>
+                <Link href={codeTreePath(owner, name, commit.sha)} title="Browse the files at this commit" aria-label={`Browse files at ${shortSha(commit.sha)}`} className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/10 text-zinc-400 hover:bg-white/5 hover:text-white"><FileCode2 aria-hidden className="h-3.5 w-3.5" /></Link>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+export function BranchTable({ owner, name, rows, canDelete, now }: { owner: string; name: string; rows: BranchRow[]; canDelete: boolean; now: Date }) {
+  const maxCount = Math.max(1, ...rows.map((row) => Math.max(row.ahead ?? 0, row.behind ?? 0)));
+  return (
+    <ul className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/10">
+      {rows.map((row) => {
+        const block = branchDeleteBlock(row);
+        return (
+          <li key={row.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 md:grid-cols-[minmax(0,1fr)_10rem_12rem_auto]">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <GitBranch aria-hidden className="h-4 w-4 text-zinc-500" />
+                <Link href={codeTreePath(owner, name, row.name)} className="truncate font-mono text-[13px] text-sky-200 hover:underline">{row.name}</Link>
+                {row.isDefault && <Pill>Default</Pill>}
+                {row.protected && <Pill tone="violet"><ShieldCheck aria-hidden className="h-3 w-3" />Protected</Pill>}
+              </div>
+              <p className="mt-0.5 truncate text-[12px] text-zinc-500">{row.message || "No commit message"}{row.updatedAt ? ` · updated ${relativeTime(row.updatedAt, now)}` : ""}</p>
+            </div>
+            <div className="hidden md:block">
+              {row.isDefault ? <span className="text-[11px] text-zinc-500">Base for comparisons</span> : row.ahead === null || row.behind === null ? <span className="text-[11px] text-zinc-600">Not compared</span> : (
+                <div title={`${row.behind} behind, ${row.ahead} ahead of the default branch`} aria-label={`${row.behind} commits behind, ${row.ahead} ahead`}>
+                  <div className="flex justify-between font-mono text-[11px] text-zinc-400"><span>{row.behind}</span><span>{row.ahead}</span></div>
+                  <div className="mt-1 flex h-1 gap-px">
+                    <div className="flex flex-1 justify-end"><span className="rounded-l-full bg-zinc-500" style={{ width: `${(row.behind / maxCount) * 100}%` }} /></div>
+                    <div className="flex-1"><span className="block h-full rounded-r-full bg-sky-400/70" style={{ width: `${(row.ahead / maxCount) * 100}%` }} /></div>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="hidden text-[12px] md:block">
+              {row.pull ? <Link href={codePullPath(owner, name, row.pull.number)} className="inline-flex max-w-full items-center gap-1 text-emerald-200 hover:underline"><GitPullRequest aria-hidden className="h-3.5 w-3.5 shrink-0" /><span className="truncate">#{row.pull.number} {row.pull.title}</span></Link>
+                : !row.isDefault && (row.ahead ?? 1) > 0 ? <Link href={codeComparePath(owner, name, undefined, row.name)} className="text-zinc-400 hover:text-white">New pull request</Link> : null}
+            </div>
+            <div className="flex items-center gap-1">
+              <Link href={codeCommitsPath(owner, name, row.name)} className="rounded-md px-2 py-1 text-[12px] text-zinc-400 hover:bg-white/5 hover:text-white">History</Link>
+              {canDelete && row.sha && <BranchDeleteButton repository={`${owner}/${name}`} branch={row.name} sha={row.sha} blockedReason={block ? BLOCK_TEXT[block] : null} />}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function ReleaseList({ owner, name, releases, tags, now }: { owner: string; name: string; releases: CodeRelease[]; tags: CodeTag[]; now: Date }) {
+  const latest = releases.find((release) => !release.draft && !release.prerelease);
+  return (
+    <ol className="space-y-4">
+      {releases.map((release) => {
+        const tag = tags.find((row) => row.name === release.tag);
+        return (
+          <li key={release.id} className="grid gap-4 rounded-xl border border-white/10 p-5 md:grid-cols-[11rem_minmax(0,1fr)]">
+            <div className="space-y-1.5 text-[12px] text-zinc-400">
+              <p>{relativeTime(release.publishedAt, now)}</p>
+              {release.author && <p className="text-zinc-300">{release.author}</p>}
+              <p className="inline-flex items-center gap-1 font-mono text-zinc-300"><Tag aria-hidden className="h-3.5 w-3.5" />{release.tag}</p>
+              {tag?.sha && <p><Link href={codeCommitPath(owner, name, tag.sha)} className="font-mono hover:text-white hover:underline">{shortSha(tag.sha)}</Link></p>}
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-[20px] font-semibold text-zinc-100">{release.name}</h2>
+                {release === latest && <Pill tone="emerald">Latest</Pill>}
+                {release.prerelease && <Pill tone="amber">Pre-release</Pill>}
+                {release.draft && <Pill>Draft</Pill>}
+                <Link href={hostingDeployPath(owner, name, release.tag)} className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><Rocket aria-hidden className="h-3.5 w-3.5" />Deploy {release.tag} with V19 Hosting</Link>
+              </div>
+              <div className="mt-3 text-[13px]">{release.body.trim() ? <CodeMarkdown source={release.body.slice(0, 100_000)} /> : <p className="text-zinc-500">No release notes.</p>}</div>
+              <details className="mt-4 rounded-lg border border-white/10" open={release.assets.length > 0}>
+                <summary className="cursor-pointer px-3 py-2 text-[13px] text-zinc-200"><Package aria-hidden className="mr-1.5 inline h-4 w-4 text-zinc-500" />Assets <span className="text-zinc-500">{release.assets.length + (tag?.zipUrl ? 1 : 0) + (tag?.tarUrl ? 1 : 0)}</span></summary>
+                <ul className="divide-y divide-white/[0.06] border-t border-white/10 text-[12px]">
+                  {release.assets.map((asset) => (
+                    <li key={asset.id} className="flex items-center gap-3 px-3 py-1.5">
+                      {asset.url ? <a href={asset.url} className="min-w-0 flex-1 truncate font-mono text-sky-200 hover:underline">{asset.name}</a> : <span className="min-w-0 flex-1 truncate font-mono text-zinc-300">{asset.name}</span>}
+                      <span className="text-zinc-500">{formatBytes(asset.size)}</span>
+                      <span className="w-24 text-right text-zinc-500">{asset.downloads.toLocaleString("en-US")} download{asset.downloads === 1 ? "" : "s"}</span>
+                    </li>
+                  ))}
+                  <SourceArchives tag={tag} />
+                </ul>
+              </details>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Source code downloads come straight from the server's archive of the tag (opens on the server, which checks access). */
+function SourceArchives({ tag }: { tag: CodeTag | undefined }) {
+  if (!tag || (!tag.zipUrl && !tag.tarUrl)) return null;
+  return (
+    <>
+      {tag.zipUrl && <li className="flex items-center gap-3 px-3 py-1.5"><Download aria-hidden className="h-3.5 w-3.5 text-zinc-500" /><a href={tag.zipUrl} className="text-zinc-200 hover:underline">Source code (zip)</a></li>}
+      {tag.tarUrl && <li className="flex items-center gap-3 px-3 py-1.5"><Download aria-hidden className="h-3.5 w-3.5 text-zinc-500" /><a href={tag.tarUrl} className="text-zinc-200 hover:underline">Source code (tar.gz)</a></li>}
+    </>
+  );
+}
+
+export function TagList({ owner, name, tags }: { owner: string; name: string; tags: CodeTag[] }) {
+  return (
+    <ul className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/10">
+      {tags.map((tag) => (
+        <li key={tag.name} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+          <Tag aria-hidden className="h-4 w-4 text-zinc-500" />
+          <Link href={codeTreePath(owner, name, tag.name)} className="font-mono text-[13px] text-sky-200 hover:underline">{tag.name}</Link>
+          {tag.message && <span className="min-w-0 flex-1 truncate text-[12px] text-zinc-500">{tag.message.split("\n")[0]}</span>}
+          <span className="ml-auto flex items-center gap-3 text-[12px]">
+            {tag.sha && <Link href={codeCommitPath(owner, name, tag.sha)} className="font-mono text-zinc-400 hover:text-white hover:underline">{shortSha(tag.sha)}</Link>}
+            {tag.zipUrl && <a href={tag.zipUrl} className="text-zinc-400 hover:text-white">zip</a>}
+            {tag.tarUrl && <a href={tag.tarUrl} className="text-zinc-400 hover:text-white">tar.gz</a>}
+            <Link href={hostingDeployPath(owner, name, tag.name)} className="inline-flex items-center gap-1 text-zinc-400 hover:text-white"><Rocket aria-hidden className="h-3.5 w-3.5" />Deploy</Link>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}

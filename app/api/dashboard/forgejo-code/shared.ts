@@ -33,6 +33,8 @@ export const ERROR_STATUS: Record<string, number> = {
   branch_not_found: 404,
   branch_protected: 409,
   branch_exists: 409,
+  default_branch: 409,
+  branch_has_open_pull: 409,
   file_exists: 409,
   file_changed: 409,
   secret_in_change: 422,

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { GitBranch, GitMerge, GitPullRequest, Sparkles, Check, Plus, FilePen } from "lucide-react";
+import { GitBranch, GitMerge, GitPullRequest, Sparkles, Check, Copy, Plus, FilePen } from "lucide-react";
 import { hasChangeTicket } from "@/lib/integrations/forgejo/mergeCheck";
 import { MAX_RANGE_LINES, suggestionTemplate } from "@/lib/integrations/forgejo/suggestions";
 
@@ -12,10 +12,18 @@ import { MAX_RANGE_LINES, suggestionTemplate } from "@/lib/integrations/forgejo/
  * the server token never reaches the browser.
  */
 
-export function CopyText({ text, label, icon }: { text: string; label: string; icon?: ReactNode }) {
+export function CopyText({ text, label, icon, compact = false }: { text: string; label: string; icon?: ReactNode; compact?: boolean }) {
   const [done, setDone] = useState(false);
+  const copy = () => { void navigator.clipboard?.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); }).catch(() => {}); };
+  if (compact) {
+    return (
+      <button type="button" onClick={copy} aria-label={done ? "Copied" : label} title={label} className="inline-flex h-full items-center px-1.5 py-1 text-zinc-400 hover:bg-white/5 hover:text-white">
+        {done ? <Check aria-hidden className="h-3.5 w-3.5 text-emerald-300" /> : <Copy aria-hidden className="h-3.5 w-3.5" />}
+      </button>
+    );
+  }
   return (
-    <button type="button" onClick={() => { void navigator.clipboard?.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); }).catch(() => {}); }} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5" title={text}>
+    <button type="button" onClick={copy} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5" title={text}>
       {done ? <Check aria-hidden className="h-3.5 w-3.5 text-emerald-300" /> : icon}
       <span>{done ? "Copied" : label}</span>
     </button>

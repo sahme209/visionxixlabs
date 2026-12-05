@@ -88,6 +88,16 @@ export function createForgejoApi(credential: ForgejoCredential, opts: ForgejoApi
       return schema.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
     },
 
+    /** The server's X-Total-Count for a list (fetches one row); null on 404 or when the server doesn't send it. */
+    async count(path: string, query: Record<string, string>): Promise<number | null> {
+      const { response } = await send(path, { ...query, limit: "1", page: "1" }, { method: "GET", accept: "application/json" });
+      void response.body?.cancel().catch(() => {});
+      if (response.status === 404) return null;
+      if (response.status !== 200) fail(response, false);
+      const total = Number(response.headers.get("x-total-count"));
+      return Number.isInteger(total) && total >= 0 ? total : null;
+    },
+
     /** GET text (a diff). Returns null when it is larger than `limit` bytes. */
     async getText(path: string, query: Record<string, string>, limit: number): Promise<string | null> {
       const { response, signal } = await send(path, query, { method: "GET", accept: "text/plain" }, 20_000);
@@ -118,8 +128,8 @@ export function createForgejoApi(credential: ForgejoCredential, opts: ForgejoApi
       }
     },
 
-    /** POST/PATCH JSON; returns the parsed body when there is one. */
-    async write(method: "POST" | "PATCH" | "PUT", path: string, body: unknown): Promise<unknown> {
+    /** POST/PATCH/PUT/DELETE JSON; returns the parsed body when there is one. */
+    async write(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown): Promise<unknown> {
       const { response, signal } = await send(path, {}, { method, body, accept: "application/json" }, 30_000);
       if (response.status < 200 || response.status >= 300) fail(response, true);
       if (response.status === 204 || response.headers.get("content-type")?.split(";")[0]?.toLowerCase() !== "application/json") {

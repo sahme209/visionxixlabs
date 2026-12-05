@@ -130,3 +130,23 @@ export function codeSearchPath(q = "", type: CodeSearchKind = "code", state?: "o
   const text = query.toString();
   return `/control/code/search${text ? `?${text}` : ""}`;
 }
+
+/** Commit history of a branch, optionally of one file or folder. */
+export function codeCommitsPath(owner: string, name: string, ref: string, path = "", page = 1): string {
+  const query = new URLSearchParams({ ref });
+  if (path) query.set("path", path);
+  if (page > 1) query.set("page", String(page));
+  return `${codeRepoPath(owner, name)}/commits?${query.toString()}`;
+}
+
+export function codeCommitPath(owner: string, name: string, sha: string): string {
+  return `${codeRepoPath(owner, name)}/commit/${encodeURIComponent(sha)}`;
+}
+
+export function codeBranchesPath(owner: string, name: string): string {
+  return `${codeRepoPath(owner, name)}/branches`;
+}
+
+export function codeReleasesPath(owner: string, name: string, tab?: "tags"): string {
+  return `${codeRepoPath(owner, name)}/releases${tab ? `?tab=${tab}` : ""}`;
+}
