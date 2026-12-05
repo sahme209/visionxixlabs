@@ -7,6 +7,7 @@ import {AgentApprovedActions} from "../components/AgentApprovedActions";
 import { aiUsageText } from "../lib/aiUsageText";
 import { DictationButton } from "../components/DictationButton";
 import { AgentAttachButton } from "../components/AgentAttachButton";
+import { AgentModeMenu } from "../components/AgentModeMenu";
 import { AgentPlanCard, isPlanAction, latestAgentPlan } from "../components/AgentPlanCard";
 import { AgentBuildWorkspace, BuildWriteCard, buildWriteEvents, interleaveWrites, isBuildWorkspaceAction } from "../components/AgentBuildWorkspace";
 import { appendTranscript } from "../lib/dictation";
@@ -28,7 +29,7 @@ import { agentModelChoices, modelPreferenceKey, type AgentModelChoice } from "..
 import { AgentGithubReceipts, isGithubReceiptAction } from "../components/AgentGithubReceipts";
 import { AgentRestartReceipts } from "../components/AgentRestartReceipts";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, Copy, Loader2, Pencil, RotateCcw, X } from "lucide-react";
+import { ArrowUp, Check, Copy, Loader2, Pencil, RotateCcw, X } from "lucide-react";
 import { Badge, riskToneFor } from "../components/Primitives";
 import { desktopClient, type AgentSkillCatalogItem, type DeploymentWindowNow, type VerifiedDesktopIdentity } from "../lib/desktopClient";
 import { normalizeAiProviderStatus } from "../lib/aiProviderStatus";
@@ -113,10 +114,10 @@ interface EnvironmentOption {
 }
 
 const OPERATION_MODES = [
-  { id: "build", label: "Build", description: "Ask anything and build freely in dev: the Agent creates its own v19/ branches, commits and opens pull requests right away · staging, production, environments and CI/CD files still need an approval · up to 12 decision steps" },
-  { id: "inspect", label: "Inspect", description: "Read-only evidence · up to 2 decision steps" },
-  { id: "engineer", label: "Engineer", description: "GitHub change proposals require approval · up to 4 decision steps" },
-  { id: "deepops", label: "DeepOps", description: "Complex operational proposals require approval · up to 6 decision steps" },
+  { id: "build", label: "Build", description: "Ask anything and build in dev. Branches, commits and pull requests run right away; merging, staging and production wait for an approval." },
+  { id: "inspect", label: "Inspect", description: "Read and answer only. Nothing is changed or proposed." },
+  { id: "engineer", label: "Engineer", description: "Proposes code changes as pull requests you approve first." },
+  { id: "deepops", label: "DeepOps", description: "Plans larger operational changes; each one waits for an approval." },
 ] as const;
 
 const TOOL_LABELS: Record<string, string> = {
@@ -1405,17 +1406,17 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       <div ref={scrollRef} role="region" aria-label="Agent conversation messages" tabIndex={0} onScroll={event => {const pane = event.currentTarget; followsLatest.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 96; if (followsLatest.current) setNewActivity(false);}} className="h-full overflow-y-auto px-5 py-5">
         <div className="max-w-3xl mx-auto space-y-5">
           {turns.length === 0 && (
-            <div className="rounded-2xl border border-white/6 bg-white/2 p-6 text-center">
-              <p className="text-sm text-zinc-200">Ask, research or build</p>
-              <p className="mt-2 text-xs text-zinc-500 leading-5">
+            <div className="agent-empty-state text-center">
+              <h2 className="agent-empty-title">{operationMode === "build" ? "What should we build?" : "What can I help with?"}</h2>
+              <p className="agent-empty-lede">
                 {operationMode === "build"
                   ? "Ask anything, attach files, or describe what to build. In Build mode the Agent works on its own v19/ branch and shows each file as it writes it; merging, staging and production wait for an approval."
                   : "Type below, or start from one of these. Changes always come back to you as a proposal to approve first."}
               </p>
-              <div className="mt-5 flex flex-wrap justify-center gap-2" role="group" aria-label="Suggested Agent requests">
-                <button data-help-id="agent.workspace.suggest-review-repository" type="button" disabled={!repositoryFullName || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Review this repository and tell me the highest-impact improvements."); }} className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-2 text-xs text-zinc-300 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-35">Review repository</button>
-                <button data-help-id="agent.workspace.suggest-deploy-readiness" type="button" disabled={!repositoryFullName || !environmentId || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Check whether the selected repository is ready to deploy to the selected environment."); }} className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-2 text-xs text-zinc-300 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-35">Check deploy readiness</button>
-                <button data-help-id="agent.workspace.suggest-connections" type="button" disabled={sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Show me which systems are connected and what needs attention."); }} className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-2 text-xs text-zinc-300 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-35">Check connections</button>
+              <div className="agent-empty-chips" role="group" aria-label="Suggested Agent requests">
+                <button data-help-id="agent.workspace.suggest-review-repository" type="button" disabled={!repositoryFullName || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Review this repository and tell me the highest-impact improvements."); }} className="agent-empty-chip">Review repository</button>
+                <button data-help-id="agent.workspace.suggest-deploy-readiness" type="button" disabled={!repositoryFullName || !environmentId || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Check whether the selected repository is ready to deploy to the selected environment."); }} className="agent-empty-chip">Check deploy readiness</button>
+                <button data-help-id="agent.workspace.suggest-connections" type="button" disabled={sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Show me which systems are connected and what needs attention."); }} className="agent-empty-chip">Check connections</button>
               </div>
               {(!repositoryFullName || !environmentId) && <p className="agent-suggestion-hint">{!repositoryFullName ? "Open Workspace context above and pick a repository to review it or check deploy readiness." : "Open Workspace context above and pick an environment to check deploy readiness."}</p>}
             </div>
@@ -1519,23 +1520,11 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
           <p id={requestConfigurationId} className="sr-only">
             {OPERATION_MODES.find(mode => mode.id === operationMode)?.label} · {resolveAgentProfile(agentProfile)?.label} · {modelOptions.find(model => model.key === selectedModel)?.label ?? "No approved model"}{composerMode === "code" ? ` · File: ${filePath || "Choose a file below"}` : " · Chat"}
           </p>
-          <div className="mb-3 flex flex-wrap items-center gap-1" role="group" aria-label="Agent controls">
-            {OPERATION_MODES.map((mode) => (
-              <button data-help-id="agent.workspace.operation-mode" key={mode.id} type="button" title={mode.description} aria-pressed={operationMode === mode.id} onClick={() => setOperationMode(mode.id)} className={`rounded-md px-3 py-1.5 text-xs ${operationMode === mode.id ? "bg-white/10 text-zinc-100 ring-1 ring-white/20" : "text-zinc-500 hover:text-zinc-300"}`}>{mode.label}</button>
-            ))}
-            <AgentModelSelector loading={modelState === "loading"} options={modelOptions} value={selectedModel} disabled={sending || modelState !== "ready"} onChange={key => {
-              if (!modelOptions.some(option => option.key === key && !option.unavailableReason)) return;
-              selectedChoice.current = key;
-              setSelectedModel(key);
-              setModelNotice(null);
-              try { if (preferenceKey) window.localStorage.setItem(preferenceKey, key); }
-              catch { setModelNotice("This model choice applies to the current session. Local preferences could not be saved."); }
-            }} />
-          </div>
           {ownsHomeDraft && requestedDraft && <div className="mb-3 flex items-center justify-between gap-3 text-xs text-zinc-400" role="status">
             <span>{input.trim() ? "The new request is ready once you finish or clear this draft." : "The new request will load when the Agent composer is ready."}</span>
             <button data-help-id="agent.workspace.dismiss-incoming-draft" type="button" className="shrink-0 text-zinc-300 hover:text-white" onClick={() => onDraftLoaded?.(requestedDraft)}>Dismiss</button>
           </div>}
+          <div className="agent-prompt-row agent-composer-box mb-2">
           {mentionOpen && <ul id={mentionListId} role="listbox" aria-label="Repository files" className="agent-mention-list">
             {mentionMatches.map((path, index) => <li key={path} id={`${mentionListId}-${index}`} role="option" aria-selected={index === mentionIndex}
               onMouseDown={event => { event.preventDefault(); chooseMention(path); }} onMouseEnter={() => setMentionIndex(index)}>
@@ -1543,7 +1532,6 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
               <span className="agent-mention-path">{path}</span>
             </li>)}
           </ul>}
-          <div className="agent-prompt-row mb-2 flex items-end gap-3">
           <textarea data-help-id="agent.workspace.request"
             ref={composerRef}
             aria-label="Agent request"
@@ -1577,22 +1565,36 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
             placeholder={pendingProposal ? "Approve or reject the proposed action above to continue…" : operationMode === "build" ? "Ask anything, or describe what to build…" : operationMode === "inspect" ? "Ask, research or plan in this workspace…" : operationMode === "engineer" && composerMode === "code" ? "Describe the change you want in this file…" : operationMode === "engineer" ? "Build, research or plan with your Agent…" : "Describe the operational outcome you want proposed…"}
             disabled={loadingConversation || !conversationId || Boolean(pendingProposal)}
             rows={2}
-            className="agent-prompt-input min-h-[64px] flex-1 resize-none rounded-xl border-0 bg-transparent px-4 py-4 text-sm text-zinc-100 placeholder:text-zinc-500 outline-hidden disabled:opacity-50"
+            className="agent-prompt-input block min-h-[56px] w-full resize-none border-0 bg-transparent px-3 pt-3 pb-1 text-sm leading-6 text-zinc-100 placeholder:text-zinc-500 outline-hidden disabled:opacity-50"
           />
-          <AgentAttachButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} draft={input} onAttach={block => setInput(current => current ? `${current}\n\n${block}` : block)} />
-          <DictationButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} onPhrase={phrase => setInput(current => appendTranscript(current, phrase))} />
-          <button data-help-id="agent.workspace.send"
-            type="button"
-            onClick={submitDraft}
-            disabled={submissionDisabled}
-            className="agent-send-button bg-zinc-100 text-sm font-semibold text-zinc-950 disabled:opacity-40"
-          >
-            {sending || currentQueue.length
-              ? newMessageBehavior === "interrupt" && sending ? "Interrupt & queue" : "Queue message"
-              : <><ArrowRight className="agent-send-icon hidden" size={16} aria-hidden="true"/><span className="agent-send-label">Send</span></>}
-          </button>
+          <div className="agent-composer-bar" role="group" aria-label="Agent controls">
+            <AgentAttachButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} draft={input} onAttach={block => setInput(current => current ? `${current}\n\n${block}` : block)} />
+            <AgentModeMenu modes={OPERATION_MODES} value={operationMode} onChange={id => { const mode = OPERATION_MODES.find(option => option.id === id); if (mode) setOperationMode(mode.id); }} />
+            <div className="agent-composer-bar-end">
+            <AgentModelSelector compact loading={modelState === "loading"} options={modelOptions} value={selectedModel} disabled={sending || modelState !== "ready"} onChange={key => {
+              if (!modelOptions.some(option => option.key === key && !option.unavailableReason)) return;
+              selectedChoice.current = key;
+              setSelectedModel(key);
+              setModelNotice(null);
+              try { if (preferenceKey) window.localStorage.setItem(preferenceKey, key); }
+              catch { setModelNotice("This model choice applies to the current session. Local preferences could not be saved."); }
+            }} />
+            <DictationButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} onPhrase={phrase => setInput(current => appendTranscript(current, phrase))} />
+            <button data-help-id="agent.workspace.send"
+              type="button"
+              onClick={submitDraft}
+              disabled={submissionDisabled}
+              title={submitWithCommandEnter ? "Send (⌘ / Ctrl + Enter)" : "Send (Enter)"}
+              className={`agent-send-button ${sending || currentQueue.length ? "agent-send-button-text" : "agent-send-button-round"}`}
+            >
+              {sending || currentQueue.length
+                ? newMessageBehavior === "interrupt" && sending ? "Interrupt & queue" : "Queue message"
+                : <><ArrowUp size={16} strokeWidth={2.4} aria-hidden="true"/><span className="sr-only">Send</span></>}
+            </button>
+            </div>
           </div>
-          <p id={composerHintId} className="agent-send-hint mb-3 text-[11px] text-zinc-500">{submitWithCommandEnter ? "⌘ / Ctrl + Enter to send" : "Enter to send"} · Shift + Enter for a new line</p>
+          </div>
+          <p id={composerHintId} className="sr-only">{submitWithCommandEnter ? "⌘ / Ctrl + Enter to send" : "Enter to send"} · Shift + Enter for a new line</p>
           <Disclosure className="mb-3 rounded-lg border border-white/6 px-3 py-2" buttonClassName="text-xs text-zinc-400" label={<>Agent configuration · {resolveAgentProfile(agentProfile)?.label}</>}>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <label className="text-xs text-zinc-400">Agent

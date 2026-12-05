@@ -6,6 +6,7 @@ const m = vi.hoisted(() => ({ invoke: vi.fn(), preferences: vi.fn(), client: { s
 vi.mock("@tauri-apps/api/core", () => ({ invoke: m.invoke }));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: m.client }));
 vi.mock("../../../desktop/src/lib/useNativeMenuActions", () => ({ useNativeMenuActions: vi.fn() }));
+function chooseMode(name: string) { fireEvent.click(screen.getByRole("button", { name: /^Mode: / })); fireEvent.click(screen.getByRole("menuitemradio", { name: new RegExp(`^${name}`) })); }
 vi.mock("../../../desktop/src/lib/preferences", () => ({ readDesktopPreferences: m.preferences, writeDesktopPreferences: vi.fn() }));
 import { AgentChatView } from "../../../desktop/src/views/AgentChatView";
 import App from "../../../desktop/src/App";
@@ -28,15 +29,16 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 async function draft() { await waitFor(() => expect((screen.getByRole("combobox", { name: "Agent conversation" }) as HTMLSelectElement).value).toBe("conversation-1")); fireEvent.change(screen.getByRole("textbox", {name:"Agent request"}), { target: { value: "Keep this unsent request" } }); }
-it("presents mode and model before the prompt while retaining the unsent request", async () => {
+it("keeps mode and model in the composer under the prompt, like Claude and Cursor, while retaining the unsent request", async () => {
   render(createElement(AgentChatView)); await draft();
   const controls = screen.getByRole("group", {name:"Agent controls"});
   const model = screen.getByRole("combobox", {name:"Agent model"});
   const prompt = screen.getByRole("textbox", {name:"Agent request"}) as HTMLTextAreaElement;
-  expect(controls.compareDocumentPosition(prompt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(model.compareDocumentPosition(prompt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  fireEvent.click(within(controls).getByRole("button", {name:"Engineer"}));
-  expect(within(controls).getByRole("button", {name:"Engineer"}).getAttribute("aria-pressed")).toBe("true");
+  expect(prompt.compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(controls.contains(model)).toBe(true);
+  expect(prompt.closest(".agent-composer-box")?.contains(controls)).toBe(true);
+  chooseMode("Engineer");
+  expect(screen.getByRole("button",{name:"Mode: Engineer"})).toBeTruthy();
   expect(prompt.value).toBe("Keep this unsent request");
   expect((screen.getByRole("combobox", {name:"Agent conversation"}) as HTMLSelectElement).value).toBe("conversation-1");
   expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
@@ -922,15 +924,15 @@ it("does not label an old service's unfiltered response as saved title matches",
 });
 it("restores the chosen Inspect mode after remount without carrying it into another workspace",async()=>{
  Object.assign(m.client.config,{apiBase:"https://visionxixlabs.com"});const identity={organizationId:"mode-workspace-one"} as never;
- const view=render(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});fireEvent.click(screen.getByRole("button",{name:"Inspect"}));view.unmount();
- const reopened=render(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});expect(screen.getByRole("button",{name:"Inspect"}).getAttribute("aria-pressed")).toBe("true");
- reopened.rerender(createElement(AgentChatView,{identity:{organizationId:"mode-workspace-two"} as never}));await screen.findByRole("option",{name:"Fixture model"});expect(screen.getByRole("button",{name:"Build"}).getAttribute("aria-pressed")).toBe("true");expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
+ const view=render(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});chooseMode("Inspect");view.unmount();
+ const reopened=render(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});expect(screen.getByRole("button",{name:"Mode: Inspect"})).toBeTruthy();
+ reopened.rerender(createElement(AgentChatView,{identity:{organizationId:"mode-workspace-two"} as never}));await screen.findByRole("option",{name:"Fixture model"});expect(screen.getByRole("button",{name:"Mode: Build"})).toBeTruthy();expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
 });
 it("does not carry a saved mode to another API origin or accept a malformed stored mode",async()=>{
  Object.assign(m.client.config,{apiBase:"https://visionxixlabs.com"});const identity={organizationId:"mode-workspace"} as never;
- const view=render(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});fireEvent.click(screen.getByRole("button",{name:"Inspect"}));
- m.client.config={apiBase:"https://other.invalid"} as typeof m.client.config;view.rerender(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});expect(screen.getByRole("button",{name:"Build"}).getAttribute("aria-pressed")).toBe("true");view.unmount();
- const key=Object.keys(window.localStorage).find(key=>key.startsWith("axiom.workspace.operation-mode.v1:")&&key.includes("other.invalid"))!;expect(key).toBeTruthy();window.localStorage.setItem(key,"unrecognized-mode");render(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});expect(screen.getByRole("button",{name:"Build"}).getAttribute("aria-pressed")).toBe("true");expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
+ const view=render(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});chooseMode("Inspect");
+ m.client.config={apiBase:"https://other.invalid"} as typeof m.client.config;view.rerender(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});expect(screen.getByRole("button",{name:"Mode: Build"})).toBeTruthy();view.unmount();
+ const key=Object.keys(window.localStorage).find(key=>key.startsWith("axiom.workspace.operation-mode.v1:")&&key.includes("other.invalid"))!;expect(key).toBeTruthy();window.localStorage.setItem(key,"unrecognized-mode");render(createElement(AgentChatView,{identity}));await screen.findByRole("option",{name:"Fixture model"});expect(screen.getByRole("button",{name:"Mode: Build"})).toBeTruthy();expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
 });
 
 async function openAgentConfiguration() {
@@ -1218,7 +1220,7 @@ it("coalesces manual decision reads and discards their result after credentials 
 it("sends an explicit one-call bound and clamps it to the selected mode", async () => {
   render(createElement(AgentChatView)); await draft(); await openAgentConfiguration();
   fireEvent.change(screen.getByRole("combobox", { name: "Model-call limit" }), { target: { value: "4" } });
-  fireEvent.click(screen.getByRole("button", { name: "Inspect" }));
+  chooseMode("Inspect");
   expect((screen.getByRole("combobox", { name: "Model-call limit" }) as HTMLSelectElement).value).toBe("2");
   fireEvent.change(screen.getByRole("combobox", { name: "Model-call limit" }), { target: { value: "1" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -1504,7 +1506,7 @@ it("keeps a Build-mode task going on its own when only the step budget ran out, 
 it("does not continue on its own outside Build mode", async () => {
   m.client.sendAgentMessage.mockResolvedValue({ ok: true, data: { reply: "Out of steps", proposal: null, usage: { decisionSteps: 4, inputTokens: 1, outputTokens: 1, totalTokens: 2 }, continuable: true } });
   render(createElement(AgentChatView)); await draft();
-  fireEvent.click(screen.getByRole("button", { name: "Engineer" }));
+  chooseMode("Engineer");
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await screen.findByText("Out of steps");
   await new Promise(resolve => setTimeout(resolve, 50));

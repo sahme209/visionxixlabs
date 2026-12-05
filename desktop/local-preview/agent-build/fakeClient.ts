@@ -57,3 +57,8 @@ if (new URLSearchParams(location.search).has("live")) {
     return new Promise(() => {});
   };
 }
+// ?empty=1: a fresh conversation, to check the empty state.
+if (new URLSearchParams(location.search).has("empty")) {
+  base.listAgentConversations = () => ok({ conversations: [{ id: "c2", title: null, turnCount: 0, createdAt: t(9), updatedAt: t(9) }] });
+  base.getAgentConversation = () => ok({ id: "c2", title: null, turns: [], actions: [] });
+}

@@ -24,6 +24,7 @@ const m = vi.hoisted(() => {
 });
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: m.client }));
 vi.mock("../../../desktop/src/lib/useNativeMenuActions", () => ({ useNativeMenuActions: vi.fn() }));
+function chooseMode(name: string) { fireEvent.click(screen.getByRole("button", { name: /^Mode: / })); fireEvent.click(screen.getByRole("menuitemradio", { name: new RegExp(`^${name}`) })); }
 vi.mock("../../../desktop/src/lib/preferences", () => ({ readDesktopPreferences: async () => null, writeDesktopPreferences: vi.fn() }));
 import { agentContextStorageKeys, AgentChatView } from "../../../desktop/src/views/AgentChatView";
 const ready = { ok: true, data: { providers: [{ provider: "vercel_gateway", models: [{ id: "fixture/model", label: "Fixture model", tier: "standard" }] }], policy: { enabled: true, allowedProviders: ["vercel_gateway"], modelSelections: { vercel_gateway: "fixture/model" }, fallbackOrder: ["vercel_gateway"] } } };
@@ -232,7 +233,7 @@ it("prepares an Airflow diagnosis as an unsent draft in the read-only automation
   expect((screen.getByRole("textbox",{name:"Agent request"})as HTMLTextAreaElement).value).toContain("My existing question");
   await openAgentConfiguration();
   expect((screen.getByRole("combobox",{name:"Specialized Agent"})as HTMLSelectElement).value).toBe("automation");
-  expect(screen.getByRole("button",{name:"Inspect"}).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button",{name:"Mode: Inspect"})).toBeTruthy();
   expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
   view.rerender(createElement(AgentChatView,{identity,requestedAirflow:request}));
   expect((screen.getByRole("textbox",{name:"Agent request"})as HTMLTextAreaElement).value.match(/Airflow diagnostic/g)).toHaveLength(1);
@@ -280,7 +281,7 @@ it("recovers the catalog without resending a prompt or changing the conversation
 it('starts with general engineering guidance rather than requiring a repository',async()=>{
  m.client.listGithubRepositories.mockResolvedValue({ok:false,error:'GitHub unavailable'});
  render(createElement(AgentChatView));
- await screen.findByText('Ask, research or build');
+ await screen.findByRole('heading', { name: 'What should we build?' });
  expect(screen.getByText(/Ask anything, attach files, or describe what to build. In Build mode the Agent works on its own v19\/ branch/)).toBeTruthy();
  expect(screen.getByText('Open Workspace context above and pick a repository to review it or check deploy readiness.')).toBeTruthy();
  const prompt=screen.getByRole('textbox',{name:'Agent request'});
