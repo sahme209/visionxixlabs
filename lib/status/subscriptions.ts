@@ -5,6 +5,8 @@
  * Subscribers are stored as Lead rows with source "status_subscriber".
  */
 
+import { STATUS_COMPONENT_IDS } from "./statusComponents";
+
 export const STATUS_SUBSCRIBER_SOURCE = "status_subscriber";
 /** At most one confirm email per address in this window, so the form can't be used to flood an inbox. */
 export const CONFIRM_RESEND_MS = 10 * 60 * 1000;
@@ -13,13 +15,31 @@ export const NOTIFY_BATCH_MAX = 2_000;
 /** Time one run may spend sending, so it finishes inside the cron or request time limit. */
 export const NOTIFY_TIME_BUDGET_MS = 45_000;
 
-export interface SubscriberState { confirmedAt: string | null; unsubscribedAt: string | null; confirmSentAt: string | null }
+/**
+ * `components` narrows which notices an address gets: null means every component. Notices that
+ * name no component (a general incident) still go to everyone, so nobody misses a broad outage.
+ */
+export interface SubscriberState { confirmedAt: string | null; unsubscribedAt: string | null; confirmSentAt: string | null; components: string[] | null }
 
 export function readSubscriber(raw: unknown): SubscriberState {
   const s = raw && typeof raw === "object" ? (raw as { statusSubscription?: unknown }).statusSubscription : null;
   const o = s && typeof s === "object" && !Array.isArray(s) ? (s as Record<string, unknown>) : {};
   const iso = (v: unknown) => (typeof v === "string" && Number.isFinite(Date.parse(v)) ? v : null);
-  return { confirmedAt: iso(o.confirmedAt), unsubscribedAt: iso(o.unsubscribedAt), confirmSentAt: iso(o.confirmSentAt) };
+  return { confirmedAt: iso(o.confirmedAt), unsubscribedAt: iso(o.unsubscribedAt), confirmSentAt: iso(o.confirmSentAt), components: readComponentChoice(o.components) };
+}
+
+/** Known component ids only, deduped and in page order; null for "all" (missing, invalid, empty or every one). */
+export function readComponentChoice(raw: unknown): string[] | null {
+  if (!Array.isArray(raw)) return null;
+  const picked = STATUS_COMPONENT_IDS.filter((id) => raw.includes(id));
+  return picked.length === 0 || picked.length === STATUS_COMPONENT_IDS.length ? null : picked;
+}
+
+/** Whether an address should get a notice about these components. */
+export function wantsNotice(state: Pick<SubscriberState, "components">, affected: readonly string[]): boolean {
+  if (state.components === null) return true;
+  const named = affected.filter((c) => (STATUS_COMPONENT_IDS as readonly string[]).includes(c));
+  return named.length === 0 || named.some((c) => state.components!.includes(c));
 }
 
 /** Subscribed when the latest confirm is after the latest unsubscribe. */
@@ -76,7 +96,7 @@ export function incidentEmail(i: IncidentEmailInput): { subject: string; text: s
     "",
     `Full timeline: ${i.siteUrl}/status/incidents/${encodeURIComponent(i.incident.id)}`,
     "",
-    `You get these because you subscribed on ${i.siteUrl}/status. Unsubscribe in one click: ${i.unsubscribeUrl}`,
+    `You get these because you subscribed on ${i.siteUrl}/status. Choose which components you hear about, or unsubscribe in one click: ${i.unsubscribeUrl}`,
   ];
   return { subject: `[V19 status] ${prefix}: ${i.incident.title}`.slice(0, 200), text: lines.join("\n") };
 }
