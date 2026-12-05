@@ -7351,3 +7351,50 @@ model DesktopCrashReport {
   @@index([fingerprint, createdAt], map: "DesktopCrashReport_fingerprint_idx")
   @@index([createdAt], map: "DesktopCrashReport_createdAt_idx")
 }
+
+/// Scheduled evidence delivery: a regulator evidence pack built for each finished month, quarter or
+/// year, signed with V19's published key, kept in V19 and optionally written to the workspace's own
+/// bucket through an object-storage audit stream (destinationStream = AuditStream.name).
+model EvidenceSchedule {
+  id                String    @id @default(cuid())
+  organizationId    String
+  name              String
+  framework         String
+  cadence           String
+  destinationStream String?
+  enabled           Boolean   @default(true)
+  nextRunAt         DateTime
+  lastRunAt         DateTime?
+  lastStatus        String?
+  lastError         String?
+  createdByUserId   String
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([organizationId, name])
+  @@index([enabled, nextRunAt])
+}
+
+/// One delivered (or failed) evidence pack. packJson is the full pack; signature the RS256 JWS over its digest.
+model EvidenceDelivery {
+  id             String   @id @default(cuid())
+  organizationId String
+  scheduleId     String
+  scheduleName   String
+  framework      String
+  periodFrom     DateTime
+  periodTo       DateTime
+  /// delivered (kept in V19 and written to the bucket) | stored (kept in V19 only) | failed
+  status         String
+  digest         String?
+  signature      String?
+  objectKey      String?
+  error          String?
+  trigger        String   @default("schedule")
+  packJson       Json?
+  createdByUserId String?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([scheduleId, periodFrom])
+}
