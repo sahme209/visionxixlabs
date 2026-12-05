@@ -11,7 +11,7 @@ import { setupPriceLabel, type SetupOptions, type SetupPrice, type SetupProposal
 import type { SetupTaskId } from "../../../lib/setupAssist/setupAssistTasks";
 
 type Info = { example: string } & ({ available: true; price: SetupPrice } | { available: false; reason: "ai_off" | "no_credits" | "unavailable" });
-type Line = { field: string; label: string; shown: string };
+type Line = { field: string; label: string; shown: string; items?: string[] };
 type Proposed = { proposalId: string; proposal: SetupProposal; lines: Line[] };
 type State =
   | { kind: "closed" }
@@ -89,7 +89,7 @@ export function SetupAssist({ task, options, onApply, className = "" }: { task: 
     return (
       <div className={panel} aria-label="The Agent's proposal">
         <p className="text-xs text-zinc-200">{s.proposal.question ?? s.proposal.summary}</p>
-        {s.lines.length > 0 && <dl className="mt-2 grid gap-1 text-xs">{s.lines.map((l) => <div key={l.field} className="grid grid-cols-[minmax(7rem,10rem)_1fr] gap-3"><dt className="text-zinc-400">{l.label}</dt><dd className="break-words font-mono text-zinc-100">{l.shown}</dd></div>)}</dl>}
+        {s.lines.length > 0 && <dl className="mt-2 grid gap-1 text-xs">{s.lines.map((l) => <div key={l.field} className="grid grid-cols-[minmax(7rem,10rem)_1fr] gap-3"><dt className="text-zinc-400">{l.label}</dt><dd className="break-words font-mono text-zinc-100">{l.items ? <ol className="list-decimal space-y-0.5 pl-4">{l.items.map((item, i) => <li key={i}>{item}</li>)}</ol> : l.shown}</dd></div>)}</dl>}
         {s.proposal.skipped.length > 0 && <p className="mt-2 text-xs text-zinc-400">Left for you: {s.proposal.skipped.join(", ")}.</p>}
         {s.proposal.steps.length > 0 && <Steps steps={s.proposal.steps} />}
         <div className="mt-3 flex flex-wrap gap-2">

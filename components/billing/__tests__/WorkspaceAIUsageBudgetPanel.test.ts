@@ -49,7 +49,9 @@ describe("workspace AI budget cockpit", () => {
     fireEvent.change(limitInput(), { target: { value: "8" } });
     fireEvent.click(screen.getByRole("button", { name: "Save budget" }));
     const reload = await screen.findByRole("button", { name: "Reload saved budget" });
-    expect(document.activeElement).toBe(reload);
+    // Focus moves in an effect after the button renders; wait for it rather than racing it under load
+    // (V19's flaky-job check found this failing then passing on re-runs of the same commit).
+    await waitFor(() => expect(document.activeElement).toBe(reload));
     expect(screen.queryByRole("button", { name: "Save budget" })).toBeNull();
     fireEvent.click(reload);
     await screen.findByDisplayValue("9.00");

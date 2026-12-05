@@ -136,9 +136,14 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
               <h3 className="text-xs font-medium text-zinc-200">What to fix · from your workflow files and the runs above</h3>
               <ol className="grid gap-2">
                 {report.advice.map((f) => (
-                  <li key={`${f.kind}:${f.workflowPath ?? f.workflowName}`} className="rounded-lg border border-white/8 p-3">
+                  <li key={`${f.kind}:${f.workflowPath ?? f.workflowName}:${f.title}`} className="rounded-lg border border-white/8 p-3">
                     <p className="text-sm text-zinc-100">{f.title}</p>
                     <p className="mt-1 text-xs text-zinc-400">{f.measured}</p>
+                    {(f.flakyTests ?? []).length > 0 && (
+                      <ul aria-label="Tests named in the failed attempts" className="mt-1 grid gap-0.5 font-mono text-[12px] text-zinc-300">
+                        {f.flakyTests!.map((t) => <li key={t.name} className="break-all">{t.name} <span className="text-zinc-500">· {t.failures}×</span></li>)}
+                      </ul>
+                    )}
                     <p className="mt-1 text-xs text-zinc-300">{f.fix}</p>
                     {f.snippet && (
                       <details className="mt-2 text-xs text-zinc-400">

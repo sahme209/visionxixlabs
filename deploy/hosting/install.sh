@@ -8,10 +8,13 @@
 # What it does: installs Docker if missing, creates /opt/v19-hosting, starts Caddy (ports 80 and 443,
 # automatic HTTPS certificates) and the agent container. The agent connects OUT to V19; nothing listens
 # for V19 on this server. Run it again with a new token to reconnect a server.
+#
+# --runner-only: a machine that only runs test jobs (V19 Runner, switched on under V19 → Runners). No Caddy and
+# no open ports. In both modes the cloud metadata address is blocked for test-job containers (bridge v19ci0).
 set -euo pipefail
 
 V19_URL="https://visionxixlabs.com"
-TOKEN=""; AGENT_SHA256=""; PUBLIC_IP=""; EMAIL=""
+TOKEN=""; AGENT_SHA256=""; PUBLIC_IP=""; EMAIL=""; RUNNER_ONLY=0
 AGENT_URL="https://raw.githubusercontent.com/sahme209/visionxixlabs/main/deploy/hosting/agent.mjs"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -21,6 +24,7 @@ while [ $# -gt 0 ]; do
     --agent-url) AGENT_URL="$2"; shift 2 ;;
     --public-ip) PUBLIC_IP="$2"; shift 2 ;;
     --email) EMAIL="$2"; shift 2 ;;
+    --runner-only) RUNNER_ONLY=1; shift ;;
     *) echo "Unknown option: $1" >&2; exit 64 ;;
   esac
 done
@@ -51,6 +55,41 @@ install -m 644 "$tmp" "$DIR/agent.mjs"; rm -f "$tmp"
 rm -f "$DIR/credential"
 
 docker network inspect v19-hosting >/dev/null 2>&1 || docker network create v19-hosting >/dev/null
+
+# Test jobs run repository code: never let them reach the cloud's instance metadata (credentials on some clouds).
+# The agent creates the v19ci0 bridge for them; this rule is re-applied at every boot by a small systemd unit.
+cat > /usr/local/sbin/v19-ci-firewall <<'FW'
+#!/bin/sh
+iptables -C DOCKER-USER -i v19ci0 -d 169.254.0.0/16 -j DROP 2>/dev/null || iptables -I DOCKER-USER -i v19ci0 -d 169.254.0.0/16 -j DROP
+FW
+chmod 755 /usr/local/sbin/v19-ci-firewall
+if command -v systemctl >/dev/null 2>&1; then
+  cat > /etc/systemd/system/v19-ci-firewall.service <<'UNIT'
+[Unit]
+Description=Block cloud metadata for V19 test jobs
+After=docker.service
+Requires=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/v19-ci-firewall
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload && systemctl enable --now v19-ci-firewall.service >/dev/null 2>&1 || /usr/local/sbin/v19-ci-firewall || true
+else
+  /usr/local/sbin/v19-ci-firewall || true
+fi
+
+if [ "$RUNNER_ONLY" = 1 ]; then
+  docker rm -f v19-hosting-agent >/dev/null 2>&1 || true
+  docker run -d --name v19-hosting-agent --restart unless-stopped --network v19-hosting \
+    -e V19_URL="$V19_URL" -e V19_ENROLLMENT_TOKEN="$TOKEN" \
+    -v /var/run/docker.sock:/var/run/docker.sock -v "$DIR:/data" \
+    node:22-alpine node /data/agent.mjs >/dev/null
+  echo "V19 Runner agent started (no Caddy, no open ports). Switch it on for test jobs under V19 → Runners."
+  echo "Logs: sudo docker logs -f v19-hosting-agent"
+  exit 0
+fi
 
 # Oracle's Ubuntu images block 80/443 in iptables by default.
 if command -v iptables >/dev/null 2>&1 && iptables -S INPUT 2>/dev/null | grep -q REJECT; then

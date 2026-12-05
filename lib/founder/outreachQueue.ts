@@ -8,6 +8,7 @@ import type { CustomerRow } from "./customerList";
 import { daysQuiet, isGoneQuiet, QUIET_DAYS } from "./customerList";
 import type { WorkspaceProfile } from "./workspaceLookup";
 import { nextBestAction, type NextAction } from "./accountInsights";
+import { recentContact, type ContactedEntry, type OutreachLog } from "./outreachLog";
 
 const DAY = 86_400_000;
 export const OUTREACH_LIMIT = 12;
@@ -35,8 +36,9 @@ export function outreachCandidates(rows: CustomerRow[], now: Date, limit = OUTRE
   return { ids: scored.slice(0, limit).map((x) => x.id), more: Math.max(0, scored.length - limit) };
 }
 
-export interface OutreachItem { organizationId: string; paid12mCents: number; paying: boolean; action: NextAction }
-export interface OutreachQueue { items: OutreachItem[]; urgent: number; drafts: number; more: number; asOf: string }
+export interface OutreachItem { organizationId: string; paid12mCents: number; paying: boolean; action: NextAction; contacted: ContactedEntry | null }
+/** `items` still need a step; `contacted` were reached this week for the same reason, newest first. */
+export interface OutreachQueue { items: OutreachItem[]; contacted: OutreachItem[]; urgent: number; drafts: number; more: number; asOf: string }
 
 const TONE_RANK: Record<NextAction["tone"], number> = { urgent: 0, opportunity: 1, steady: 2 };
 
@@ -45,11 +47,16 @@ const TONE_RANK: Record<NextAction["tone"], number> = { urgent: 0, opportunity: 
  * account asking for a reference is left out: that is not a today job. So is any action with
  * nowhere to act.
  */
-export function outreachQueue(profiles: WorkspaceProfile[], now: Date, more = 0): OutreachQueue {
-  const items = profiles
-    .map((p, i) => ({ i, item: { organizationId: p.organizationId, paid12mCents: p.paid12mCents, paying: p.health.paying, action: nextBestAction(p, now) } }))
+export function outreachQueue(profiles: WorkspaceProfile[], now: Date, more = 0, log: OutreachLog = { contacted: {} }): OutreachQueue {
+  const all = profiles
+    .map((p, i) => {
+      const action = nextBestAction(p, now);
+      return { i, item: { organizationId: p.organizationId, paid12mCents: p.paid12mCents, paying: p.health.paying, action, contacted: recentContact(log, p.organizationId, action.id, now) } };
+    })
     .filter(({ item }) => item.action.tone !== "steady" && item.action.href !== null)
     .sort((a, b) => TONE_RANK[a.item.action.tone] - TONE_RANK[b.item.action.tone] || a.i - b.i)
     .map(({ item }) => item);
-  return { items, urgent: items.filter((x) => x.action.tone === "urgent").length, drafts: items.filter((x) => x.action.draft).length, more, asOf: now.toISOString() };
+  const items = all.filter((x) => !x.contacted);
+  const contacted = all.filter((x) => x.contacted).sort((a, b) => Date.parse(b.contacted!.at) - Date.parse(a.contacted!.at));
+  return { items, contacted, urgent: items.filter((x) => x.action.tone === "urgent").length, drafts: items.filter((x) => x.action.draft).length, more, asOf: now.toISOString() };
 }

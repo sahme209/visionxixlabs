@@ -56,6 +56,8 @@ export interface ProviderJob {
   labels?: string[];
   runner_name?: string | null;
   runner_group_name?: string | null;
+  /** Which attempt of the run this job belongs to (jobs read with filter=all include earlier attempts). */
+  run_attempt?: number;
 }
 
 export interface ProviderRun {

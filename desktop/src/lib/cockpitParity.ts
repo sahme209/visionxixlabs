@@ -23,6 +23,7 @@ export const COCKPIT_PAGE_PLACEMENT = {
   "/control/variables": { placement: "both", title: "Variables", desktop: "Settings → Environments → Configuration", cockpitOnly: "Workspace defaults and variable sets" },
   "/control/pulls": { placement: "both", title: "Pull requests", desktop: "Repositories → Pull requests" },
   "/control/code": { placement: "cockpit", title: "Code", detail: "Browse repositories on your V19 Code server, review pull requests with risk and AI summaries, approve and merge." },
+  "/control/runners": { placement: "cockpit", title: "Runners", detail: "Run tests on your own server instead of GitHub Actions and post v19/tests; an admin sets it up once." },
   "/control/hosting": { placement: "cockpit", title: "Hosting", detail: "Run apps on your own rented cloud servers through your environments (early version)." },
   "/control/checks": { placement: "both", desktop: "Settings → Checks" },
   "/control/runbooks": { placement: "both", desktop: "Runbooks" },
