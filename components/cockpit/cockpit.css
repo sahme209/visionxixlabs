@@ -122,3 +122,9 @@
 .cockpit-command-group + .cockpit-command-group { margin-top: 4px; border-top: 1px solid rgb(255 255 255 / .06); }
 @media (prefers-reduced-motion: reduce) { .cockpit-command-option { transition: none; } }
 .cockpit-command-dot { width: 6px; height: 6px; flex: none; border-radius: 999px; background: #fbbf24; box-shadow: 0 0 0 3px rgb(251 191 36 / .15); }
+/* Run results in ⌘K: one dot per run result, same colours as the Runs page. */
+.cockpit-command-run { width: 7px; height: 7px; flex: none; border-radius: 999px; background: #71717a; }
+.cockpit-command-run[data-tone="ok"] { background: #34d399; }
+.cockpit-command-run[data-tone="bad"] { background: #fb7185; }
+.cockpit-command-run[data-tone="live"] { background: #38bdf8; }
+.cockpit-command-run[data-tone="wait"] { background: #fbbf24; }
