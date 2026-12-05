@@ -308,7 +308,7 @@ function AwsDisconnectControls({ account, suspended, onStarted, onSettled, onDis
         <p className="mt-2 text-xs leading-5 text-zinc-400">This removes V19’s saved connection configuration and stops new reads through this connection. It does not delete or modify AWS roles or trust policies, revoke existing STS sessions, stop deployments, or delete history. Previously issued STS sessions may remain valid for up to 15 minutes. The retained account still counts toward your workspace allowance.</p>
         <div className="mt-3 flex gap-2">
           <button type="button" disabled={busy || suspended} onClick={() => void disconnect()} className="rounded-lg border border-red-400/25 px-3 py-2 text-xs text-red-200 disabled:opacity-50">{busy ? "Disconnecting V19 access…" : "Disconnect V19 access"}</button>
-          {!busy && <button type="button" onClick={() => { setConfirming(false); setError(null); }} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300">{suspended ? "Close confirmation" : "Keep connection"}</button>}
+          {!busy && <button type="button" onClick={() => { setConfirming(false); setError(null); }} className="btn-secondary">{suspended ? "Close confirmation" : "Keep connection"}</button>}
         </div>
         {busy && <p className="mt-2 text-xs text-zinc-500">Leaving this screen does not cancel a server operation already started. Refresh account state when you return.</p>}
         {error && <p role="alert" className="mt-2 text-xs text-red-300">{error}</p>}

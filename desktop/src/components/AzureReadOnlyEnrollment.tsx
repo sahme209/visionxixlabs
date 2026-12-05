@@ -218,18 +218,18 @@ function AzureEnrollmentWorkspace({ identity }: {
       <label className="text-xs text-zinc-400">Azure client ID<input className={inputClass} value={clientId} onChange={event => setClientId(event.target.value)}/></label>
       <label className="text-xs text-zinc-400">Azure client secret<input type="password" autoComplete="new-password" className={inputClass} value={secret} onChange={event => setSecret(event.target.value)}/></label>
       <p className="text-xs text-zinc-500 sm:col-span-2">The secret is sent only to V19&apos;s backend encrypted vault. It clears after submission and is not saved in desktop settings. Subscription read validation does not verify a Reader-only role assignment.</p>
-      <button disabled={busy} className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-black disabled:opacity-50">{busy ? "Working…" : "Validate & connect Azure"}</button>
+      <button disabled={busy} className="btn-primary disabled:opacity-50">{busy ? "Working…" : "Validate & connect Azure"}</button>
     </form>}
     {canRead && <div className="mt-4 text-xs text-zinc-400" aria-live="polite">{catalogStatus === "loading" ? "Checking Azure connections…" : catalogStatus === "ready" && accounts.length === 0 ? "No service-recorded Azure connections were returned." : catalogStatus === "error" && accounts.length > 0 ? "Previously recorded connections are shown. Refresh to verify their current state." : null}</div>}
-    {canRead && <button type="button" aria-label="Refresh Azure connections" disabled={busy || catalogStatus === "loading"} onClick={() => void refresh()} className="mt-3 rounded-lg border border-white/15 px-3 py-2 text-xs text-zinc-300 disabled:opacity-50">Refresh Azure connections</button>}
+    {canRead && <button type="button" aria-label="Refresh Azure connections" disabled={busy || catalogStatus === "loading"} onClick={() => void refresh()} className="btn-secondary mt-3 disabled:opacity-50">Refresh Azure connections</button>}
     {error && <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}
     {notice && <p role="status" className="mt-3 text-xs text-zinc-300">{notice}</p>}
     <div className="mt-4 space-y-3">{accounts.map(account => <article key={`${account.id}:${account.connectionVersion}`} className="rounded-lg border border-white/10 p-3">
       <p className="text-sm text-zinc-200">{account.subscriptionId}</p><p className="mt-1 text-xs text-zinc-400">{account.status}</p>
       <p className="mt-1 text-xs text-zinc-500">Connection version {account.connectionVersion} · inventory requires a separate read</p>
       {account.connected && <div className="mt-3 flex gap-2">
-        <button type="button" disabled={suspended.includes(account.id) || reading.includes(account.id) || busy} onClick={() => void read(account)} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-zinc-300 disabled:opacity-50">Read first resource-group page</button>
-        {canManage && <button type="button" disabled={busy} onClick={() => void disconnect(account)} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-zinc-300 disabled:opacity-50">Disconnect Azure</button>}
+        <button type="button" disabled={suspended.includes(account.id) || reading.includes(account.id) || busy} onClick={() => void read(account)} className="btn-secondary disabled:opacity-50">Read first resource-group page</button>
+        {canManage && <button type="button" disabled={busy} onClick={() => void disconnect(account)} className="btn-secondary disabled:opacity-50">Disconnect Azure</button>}
       </div>}
       {inventories[account.id] && !suspended.includes(account.id) && <div className="mt-3 text-xs text-zinc-300"><p>First resource-group page only; this is not a complete subscription inventory.</p>{inventories[account.id].resourceGroups.length === 0 && <p>No groups observed on this first page.</p>}<ul>{inventories[account.id].resourceGroups.map(group => <li key={group.id}><span>{group.name}</span> · {group.location}</li>)}</ul></div>}
     </article>)}</div>
