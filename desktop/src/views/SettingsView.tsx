@@ -34,7 +34,6 @@ import { openCockpitPage } from "../lib/cockpitLinks";
 import { COCKPIT_ONLY_PAGES, COCKPIT_SETUP_PAGES } from "../lib/cockpitParity";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  ArrowLeft,
   Activity,
   Bot,
   Check,
@@ -57,6 +56,8 @@ import {
   ShieldCheck,
   Trees,
   ScrollText,
+  ArrowUpRight,
+  X,
 } from "lucide-react";
 import { normalizeTags, splitTagText } from "../../../lib/releaseops/environmentTags";
 import { formatInRuleZone, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
@@ -198,6 +199,23 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
   const sectionNav = useRef<HTMLElement>(null);
   const sectionSearch = useRef<HTMLInputElement>(null);
   const focusSectionOnChange = useRef(Boolean(initialSection));
+  const windowRoot = useRef<HTMLDivElement>(null);
+  const closeWindow = useRef(onClose);
+  closeWindow.current = onClose;
+  // Settings is a window over the page: focus moves into it, and Escape closes it once nothing inside
+  // (a field, a dialog, the section pane) has used the key. Listening on the document covers focus left on the page.
+  useEffect(() => {
+    const root = windowRoot.current;
+    if (root && closeWindow.current && !root.contains(document.activeElement)) root.focus({ preventScroll: true });
+    function onKeyDown(event: KeyboardEvent) {
+      if (!closeWindow.current || event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+        (event.target instanceof Element && event.target.closest('input, select, textarea, [contenteditable], [role="dialog"], [role="alertdialog"]'))) return;
+      event.preventDefault();
+      closeWindow.current();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
   useEffect(() => {
     if (focusSectionOnChange.current) {
       focusSectionOnChange.current = false;
@@ -309,12 +327,13 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
 
   if (import.meta.env.DEV && governancePreview) return <GovernanceWorkspacePreview identity={identity} executionLimits={governancePreview === "limits"} onClose={() => setGovernancePreview(undefined)} />;
   return (
-    <div className="settings-workbench studio-settings relative flex min-h-0 flex-1 flex-col bg-axiom-bg">
+    <div ref={windowRoot} tabIndex={-1} className="settings-workbench studio-settings relative flex min-h-0 flex-1 flex-col bg-axiom-bg focus:outline-hidden">
       <header className="studio-settings-heading">
         <div>
           <h1>Settings</h1>
           <p>Workspace, team, security and your preferences.</p>
         </div>
+        {onClose && <button data-help-id="settings.workspace.back-to-workspace" data-settings-close type="button" onClick={onClose} aria-label="Back to workspace" title="Close settings (Esc)" className="studio-settings-close"><X aria-hidden className="h-4 w-4" /></button>}
       </header>
       <div className="studio-settings-grid grid min-h-0 flex-1">
         <nav ref={sectionNav} aria-label="Settings sections" className="studio-settings-tabs">
@@ -330,7 +349,6 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
               <p className="mt-1 truncate text-xs text-white" title={identity.organizationId}>{identity.workspaceName ?? identity.organizationId}</p>
               <p className="mt-0.5 text-[11px] text-zinc-400">{identity.kind === "desktop_session" ? "Signed in on this computer" : "Signed in with an administrator key"}</p>
             </div>
-            {onClose && <button data-help-id="settings.workspace.back-to-workspace" type="button" onClick={onClose} className="flex items-center gap-2 rounded-md px-3 py-2 text-[13px] text-zinc-400 hover:bg-white/4 hover:text-white"><ArrowLeft aria-hidden className="h-4 w-4" />Back to workspace</button>}
           </div>
           {query ? <div className="studio-settings-search-results" aria-label="Matching settings">
             {searchResults.length === 0 && <p role="status" className="px-3 py-2 text-xs text-zinc-500">No matching settings.</p>}
@@ -358,6 +376,9 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
               <PageTabs idPrefix="settings-section" label={`${group.label} sections`} tabs={sections.filter(section => section.group === group.id)} current={active} onChange={section => selectSection(section)} className="studio-settings-sub-tabs" />
             </PageTabPanel>)}
           </>}
+          <button type="button" className="studio-settings-nav-footer" onClick={() => void open(`${cockpitOrigin()}/control`).catch(() => undefined)}>
+            <span>Web cockpit</span><ArrowUpRight aria-hidden className="h-3.5 w-3.5" />
+          </button>
         </nav>
 
         <div ref={sectionContent} role="region" aria-label="Current settings section" tabIndex={-1} onKeyDown={event => {
@@ -3034,7 +3055,7 @@ type PreferenceSectionProps = { prefs: DesktopPreferences | null; preferencesLoc
 type Option = { value: string; label: string };
 
 function SectionHeading({ title, detail }: { title: string; detail: string }) { return <div className="settings-section-heading mb-6"><h2 className="text-lg font-semibold tracking-tight text-white">{title}</h2><p className="mt-1.5 max-w-2xl text-sm leading-6 text-zinc-500">{detail}</p></div>; }
-function Group({ label, children }: { label: string; children: ReactNode }) { return <section className="mb-6"><p className="mb-2 text-xs text-zinc-500">{label}</p><div className="overflow-hidden rounded-lg border border-white/5 bg-white/1.5">{children}</div></section>; }
+function Group({ label, children }: { label: string; children: ReactNode }) { return <section className="settings-group mb-6"><p className="settings-group-label mb-2 text-xs text-zinc-500">{label}</p><div className="settings-group-body overflow-hidden rounded-lg border border-white/5 bg-white/1.5">{children}</div></section>; }
 /** Latest published desktop release versus this install. Read-only: it never downloads or installs anything. */
 function LatestReleaseRow({ installedVersion }: { installedVersion: string | null | undefined }) {
   const [tag, setTag] = useState<string | null | undefined>();
@@ -3060,9 +3081,10 @@ function LatestReleaseRow({ installedVersion }: { installedVersion: string | nul
 }
 
 function InfoRow({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) { return <div className="flex items-start justify-between gap-8 border-b border-white/4.5 px-4 py-3.5 last:border-b-0"><span className="text-sm text-zinc-400">{label}</span><span className={`max-w-[65%] break-all text-right text-sm text-zinc-200 ${mono ? "font-mono text-xs" : ""}`}>{value}</span></div>; }
-function ActionRow({ title, detail, action }: { title: string; detail: string; action: ReactNode }) { return <div className="flex items-center gap-4 border-b border-white/4.5 px-4 py-3.5 last:border-b-0"><div className="min-w-0 flex-1"><p className="text-sm text-zinc-200">{title}</p><p className="mt-1 text-xs leading-5 text-zinc-500">{detail}</p></div>{action}</div>; }
-function ToggleRow({ title, detail, enabled, disabled, onToggle, action }: { title: string; detail: string; enabled: boolean; disabled: boolean; onToggle: () => void; action?: ReactNode }) { return <ActionRow title={title} detail={detail} action={<div className="flex items-center gap-3">{action}<button data-help-id="settings.workspace.preference-toggle" type="button" role="switch" aria-checked={enabled} aria-label={title} disabled={disabled} onClick={onToggle} className={`relative h-6 w-11 shrink-0 rounded-full transition ${enabled ? "bg-emerald-600" : "bg-zinc-700"} disabled:opacity-50`}><span className={`absolute left-1 top-1 h-4 w-4 rounded-full bg-white transition-transform ${enabled ? "translate-x-5" : "translate-x-0"}`} /></button></div>} />; }
-function SelectRow({ title, detail, value, disabled, options, onChange }: { title: string; detail: string; value: string; disabled: boolean; options: Option[]; onChange: (value: string) => void }) { return <ActionRow title={title} detail={detail} action={<select data-help-id="settings.workspace.preference-select" aria-label={title} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} className="rounded-lg border border-white/10 bg-axiom-surface px-3 py-2 text-xs text-zinc-200 outline-hidden disabled:opacity-50">{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>} />; }
+/** `local` marks a preference that is stored on this computer only (never sent to the workspace). */
+function ActionRow({ title, detail, action, local }: { title: string; detail: string; action: ReactNode; local?: boolean }) { return <div className="settings-row flex items-center gap-4 border-b border-white/4.5 px-4 py-3.5 last:border-b-0"><div className="min-w-0 flex-1"><p className="settings-row-title text-sm text-zinc-200">{title}{local && <span className="settings-row-badge">This computer</span>}</p><p className="mt-1 text-xs leading-5 text-zinc-500">{detail}</p></div>{action}</div>; }
+function ToggleRow({ title, detail, enabled, disabled, onToggle, action }: { title: string; detail: string; enabled: boolean; disabled: boolean; onToggle: () => void; action?: ReactNode }) { return <ActionRow local title={title} detail={detail} action={<div className="flex items-center gap-3">{action}<button data-help-id="settings.workspace.preference-toggle" type="button" role="switch" aria-checked={enabled} aria-label={title} disabled={disabled} onClick={onToggle} className={`relative h-6 w-11 shrink-0 rounded-full transition ${enabled ? "bg-emerald-600" : "bg-zinc-700"} disabled:opacity-50`}><span className={`absolute left-1 top-1 h-4 w-4 rounded-full bg-white transition-transform ${enabled ? "translate-x-5" : "translate-x-0"}`} /></button></div>} />; }
+function SelectRow({ title, detail, value, disabled, options, onChange }: { title: string; detail: string; value: string; disabled: boolean; options: Option[]; onChange: (value: string) => void }) { return <ActionRow local title={title} detail={detail} action={<select data-help-id="settings.workspace.preference-select" aria-label={title} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} className="rounded-lg border border-white/10 bg-axiom-surface px-3 py-2 text-xs text-zinc-200 outline-hidden disabled:opacity-50">{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>} />; }
 function LockedRow({ title, detail }: { title: string; detail: string }) { return <ActionRow title={title} detail={detail} action={<span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-1 text-[10px] text-emerald-300"><LockKeyhole className="h-3 w-3" />Always on</span>} />; }
 function Notice({ title, detail }: { title: string; detail: string }) { return <div className="mb-6 rounded-lg border border-white/15 bg-white/4 p-4"><p className="text-sm font-medium text-zinc-100">{title}</p><p className="mt-2 text-xs leading-5 text-zinc-400">{detail}</p></div>; }
 function SummaryCard({ label, value, detail }: { label: string; value: string; detail: string }) { return <div className="rounded-lg border border-white/5 bg-white/1.5 p-4"><p className="text-xs text-zinc-500">{label}</p><p className="mt-2 text-2xl font-semibold capitalize">{value}</p><p className="mt-2 text-sm text-zinc-500">{detail}</p></div>; }

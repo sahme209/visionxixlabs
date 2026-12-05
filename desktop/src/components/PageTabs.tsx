@@ -1,7 +1,9 @@
-import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
 
 export interface PageTab<T extends string> {
   id: T; label: string; count?: number; hint?: string;
+  /** Optional leading icon. Hidden unless the surrounding surface opts in (see `.studio-page-tab-icon`). */
+  icon?: ComponentType<{ className?: string; "aria-hidden"?: boolean; strokeWidth?: number }>;
   /** Spoken in place of the bare number, e.g. "2 running now". */
   countLabel?: string;
   /** Something is happening now: the count gets a gentle pulse (still under reduced motion). */
@@ -36,7 +38,7 @@ export function PageTabs<T extends string>({ idPrefix: prefix, label, tabs, curr
       ref={node => { if (node) buttons.current.set(tab.id, node); else buttons.current.delete(tab.id); }}
       aria-selected={tab.id === current} aria-controls={pageTabPanelId(prefix, tab.id)} tabIndex={tab.id === current ? 0 : -1}
       title={tab.hint} onClick={() => onChange(tab.id)} onKeyDown={event => move(event, index)}>
-      {tab.label}{tab.count !== undefined && <span className={tab.live ? "studio-page-tab-count studio-page-tab-count-live" : "studio-page-tab-count"}>
+      {tab.icon && <tab.icon aria-hidden className="studio-page-tab-icon" strokeWidth={1.75} />}{tab.label}{tab.count !== undefined && <span className={tab.live ? "studio-page-tab-count studio-page-tab-count-live" : "studio-page-tab-count"}>
         <span aria-hidden={tab.countLabel ? true : undefined}>{tab.count}</span>{tab.countLabel && <span className="sr-only">{tab.countLabel}</span>}</span>}
     </button>)}
   </div>;
