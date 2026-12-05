@@ -62,15 +62,10 @@ it("only counts failures from the last day and recognises running runs", () => {
   expect(isRunningRun({status: "completed", conclusion: "success"})).toBe(false);
 });
 
-it("shows counts beside Deployments and Tickets in the menu and opens the filtered screen", () => {
-  const onNavigate = vi.fn(), onOpenNeedsYou = vi.fn();
-  render(createElement(Sidebar, {activeView: "agent", onNavigate, onOpenNeedsYou, identity, open: true, needsYou: {approvals: 2, failedRuns: 1, tickets: 3, items: []}}));
-  fireEvent.click(screen.getByRole("button", {name: "2 approvals waiting on you. Open Deployments"}));
-  expect(onOpenNeedsYou).toHaveBeenLastCalledWith({view: "deployment-requests", filter: "approvals_waiting"});
-  fireEvent.click(screen.getByRole("button", {name: "1 failed deploy in the last day. Open Deployments"}));
-  expect(onOpenNeedsYou).toHaveBeenLastCalledWith({view: "deployment-requests", filter: "failed_runs"});
-  fireEvent.click(screen.getByRole("button", {name: "3 open tickets assigned to you. Open Tickets"}));
-  expect(onOpenNeedsYou).toHaveBeenLastCalledWith({view: "tickets", filter: "assigned_to_me"});
+it("keeps needs-you counts on the tabs and bell, not repeated in the menu", () => {
+  render(createElement(Sidebar, {identity, open: true, onOpenSettings: vi.fn(), onOpenDocs: vi.fn()}));
+  expect(screen.queryByRole("button", {name: /waiting on you|assigned to you|failed deploy/})).toBeNull();
+  expect(screen.queryByRole("button", {name: "Deployments"})).toBeNull();
 });
 
 it("shows no badge when a count is unknown or zero", () => {

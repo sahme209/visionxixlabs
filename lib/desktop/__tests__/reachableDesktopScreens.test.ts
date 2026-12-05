@@ -63,8 +63,10 @@ it('keeps all ten customer screens navigable when data services are unavailable,
  fireEvent.click(menuButton);
  const menu=screen.getByRole('dialog',{name:'Navigation menu'});
  expect(menuButton.getAttribute('aria-expanded')).toBe('true');
- expect(within(menu).getByRole('navigation',{name:'V19 workspace'})).toBeDefined();
+ expect(within(menu).getByRole('navigation',{name:'Web cockpit'})).toBeDefined();
  expect(within(menu).getByRole('button',{name:'Documentation'})).toBeDefined();
+ // The menu never repeats a page from the tab row.
+ for(const tab of within(workspaceNav).getAllByRole('button'))expect(within(menu).queryByRole('button',{name:tab.textContent??''})).toBeNull();
  fireEvent.keyDown(menu,{key:'Escape'});
  expect(screen.queryByRole('dialog',{name:'Navigation menu'})).toBeNull();
  frames.welcome=view.container.innerHTML;
