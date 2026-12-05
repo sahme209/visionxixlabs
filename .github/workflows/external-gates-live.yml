@@ -1,0 +1,23 @@
+name: External deploy gates live test (manual)
+
+# Live acceptance for V19's native deploy gating in Azure DevOps, GitLab, Harness and Octopus.
+# Uses LIVE_SECRET_* repository secrets of test accounts only.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-hq0g72]
+    paths: [.github/workflows/external-gates-live.yml, scripts/live-gates/**]
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Azure DevOps probe
+        env:
+          AZ_SECRET: ${{ secrets.LIVE_SECRET_AZURE_PIPELINES }}
+        run: node scripts/live-gates/azure-probe.mjs
