@@ -89,6 +89,9 @@ export type WebhookEventKind =
   | "identity.scim_provisioned"
   | "identity.scim_deprovisioned"
   | "identity.scim_reactivated"
+  // V19's own public status page: an incident opened/updated/resolved, or a maintenance notice
+  | "status.incident_updated"
+  | "status.maintenance_updated"
   // A test delivery an admin sends from the Webhooks page; sent once, never retried
   | "webhook.ping";
 
@@ -147,6 +150,8 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "identity.scim_provisioned",
   "identity.scim_deprovisioned",
   "identity.scim_reactivated",
+  "status.incident_updated",
+  "status.maintenance_updated",
   "webhook.ping",
 ];
 const ALL_KINDS: ReadonlySet<string> = new Set<WebhookEventKind>(WEBHOOK_EVENT_KINDS);

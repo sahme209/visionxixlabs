@@ -56,6 +56,8 @@ export const WEBHOOK_EVENT_CATALOG: readonly WebhookEventEntry[] = [
   { kind: "identity.scim_provisioned", group: "Workspace", description: "Your identity provider added a person over SCIM." },
   { kind: "identity.scim_deprovisioned", group: "Workspace", description: "Your identity provider removed or deactivated a person; their sessions and keys were cut off." },
   { kind: "identity.scim_reactivated", group: "Workspace", description: "Your identity provider reactivated a person; an admin still re-admits them." },
+  { kind: "status.incident_updated", group: "V19 status", description: "An incident on V19's own status page opened, got an update or was resolved. Same content as the status email." },
+  { kind: "status.maintenance_updated", group: "V19 status", description: "V19 scheduled, started, finished or cancelled a maintenance window, or it starts within the hour." },
   { kind: "billing.threshold_crossed", group: "Billing", description: "AI usage crossed a billing threshold." },
   { kind: "billing.quota_exhausted", group: "Billing", description: "A usage quota ran out." },
   { kind: "eval.regression_detected", group: "Quality", description: "An evaluation found a regression." },
