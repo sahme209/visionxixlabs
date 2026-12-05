@@ -37,6 +37,11 @@ import { desktopClient, type AgentSkillCatalogItem, type DeploymentWindowNow, ty
 import { normalizeAiProviderStatus } from "../lib/aiProviderStatus";
 import { FileDiff } from "../components/FileDiff";
 import { plainError } from "../lib/errorMessages";
+import { AppControlDoneCard, AppControlOverlay, type AppRunRequest } from "../components/AppControlOverlay";
+import { APP_CONTROL_EXCLUDE_ATTR, collectAppSnapshot } from "../lib/appControlRunner";
+import { useAppRecorder } from "../lib/appControlRecorder";
+import { AgentPlaybooksSection, AgentTeachLayer } from "../components/AgentPlaybooks";
+import type { AppControlView, AppRunReport } from "../../../lib/axiom/agentRuntime/appControl";
 
 /**
  * The flagship surface: ask anything, and build freely in dev. In Build
@@ -50,6 +55,11 @@ import { plainError } from "../lib/errorMessages";
 /** Automatic continuations per request in Build mode (each is one more step budget). */
 export const MAX_AUTO_CONTINUES = 5;
 export const AUTO_CONTINUE_INSTRUCTION = "Continue from where you stopped.";
+/** App control: how many app runs one request may chain before handing back to the person. */
+export const MAX_APP_CONTINUES = 6;
+export const APP_RUN_CONTINUE_INSTRUCTION = "Continue the task in the app from this screen.";
+/** What the Agent chat needs to see and operate the rest of the app. */
+export type AgentAppControl = { view: string; openView: (view: AppControlView) => void };
 
 interface QueuedAgentMessage {
   id: number;
@@ -59,6 +69,8 @@ interface QueuedAgentMessage {
   /** Sent by the app to keep a Build-mode task going, not typed by the person. */
   auto?: true;
   images?: ComposerImage[];
+  /** App control: the run this continuation follows, reported to the Agent with the new screen. */
+  lastAppRun?: AppRunReport;
 }
 
 interface ChatTurn {
@@ -238,19 +250,29 @@ export function agentContextStorageKeys(apiBase: string | undefined, identity: P
   return { repositoryKey: `${ACTIVE_REPOSITORY_KEY}${scope}`, environmentKey: `${ACTIVE_ENVIRONMENT_KEY}${scope}` };
 }
 
-export function AgentChatView({ onOpenSettings, identity, active = true, compact = false, deferNewConversation = false, requestedSkill, requestedLocalCode, requestedAirflow, requestedDraft, onDraftLoaded, onReviewLocalEdit }: { onOpenSettings?: (destination: AgentSettingsDestination) => void; identity?: VerifiedDesktopIdentity; active?: boolean; compact?: boolean; deferNewConversation?: boolean; requestedSkill?: AgentSkillRequest; requestedLocalCode?: AgentLocalCodeRequest; requestedAirflow?: AgentAirflowRequest; requestedDraft?: AgentDraftRequest; onDraftLoaded?: (draft: AgentDraftRequest) => void; onReviewLocalEdit?: (edit: LocalCodingProposal, edits?: LocalCodingProposal[]) => void }) {
+export function AgentChatView({ onOpenSettings, identity, active = true, compact = false, deferNewConversation = false, requestedSkill, requestedLocalCode, requestedAirflow, requestedDraft, onDraftLoaded, onReviewLocalEdit, appControl }: { onOpenSettings?: (destination: AgentSettingsDestination) => void; identity?: VerifiedDesktopIdentity; active?: boolean; compact?: boolean; deferNewConversation?: boolean; requestedSkill?: AgentSkillRequest; requestedLocalCode?: AgentLocalCodeRequest; requestedAirflow?: AgentAirflowRequest; requestedDraft?: AgentDraftRequest; onDraftLoaded?: (draft: AgentDraftRequest) => void; onReviewLocalEdit?: (edit: LocalCodingProposal, edits?: LocalCodingProposal[]) => void; appControl?: AgentAppControl }) {
   const context = desktopClient.config;
   const workspace = identity?.organizationId;
   const [scope, setScope] = useState(() => ({ context, workspace, generation: 0 }));
   if (scope.context !== context || scope.workspace !== workspace) {
     setScope({ context, workspace, generation: scope.generation + 1 });
-    return <AgentChatSession key={scope.generation + 1} onOpenSettings={onOpenSettings} identity={identity} active={active} compact={compact} deferNewConversation={deferNewConversation} requestedSkill={requestedSkill} requestedLocalCode={requestedLocalCode} requestedAirflow={requestedAirflow} requestedDraft={requestedDraft} onDraftLoaded={onDraftLoaded} onReviewLocalEdit={onReviewLocalEdit} />;
+    return <AgentChatSession key={scope.generation + 1} onOpenSettings={onOpenSettings} identity={identity} active={active} compact={compact} deferNewConversation={deferNewConversation} requestedSkill={requestedSkill} requestedLocalCode={requestedLocalCode} requestedAirflow={requestedAirflow} requestedDraft={requestedDraft} onDraftLoaded={onDraftLoaded} onReviewLocalEdit={onReviewLocalEdit} appControl={appControl} />;
   }
-  return <AgentChatSession key={scope.generation} onOpenSettings={onOpenSettings} identity={identity} active={active} compact={compact} deferNewConversation={deferNewConversation} requestedSkill={requestedSkill} requestedLocalCode={requestedLocalCode} requestedAirflow={requestedAirflow} requestedDraft={requestedDraft} onDraftLoaded={onDraftLoaded} onReviewLocalEdit={onReviewLocalEdit} />;
+  return <AgentChatSession key={scope.generation} onOpenSettings={onOpenSettings} identity={identity} active={active} compact={compact} deferNewConversation={deferNewConversation} requestedSkill={requestedSkill} requestedLocalCode={requestedLocalCode} requestedAirflow={requestedAirflow} requestedDraft={requestedDraft} onDraftLoaded={onDraftLoaded} onReviewLocalEdit={onReviewLocalEdit} appControl={appControl} />;
 }
 
-function AgentChatSession({ onOpenSettings, identity, active, compact = false, deferNewConversation = false, requestedSkill, requestedLocalCode, requestedAirflow, requestedDraft, onDraftLoaded, onReviewLocalEdit }: { onOpenSettings?: (destination: AgentSettingsDestination) => void; identity?: VerifiedDesktopIdentity; active: boolean; compact?: boolean; deferNewConversation?: boolean; requestedSkill?: AgentSkillRequest; requestedLocalCode?: AgentLocalCodeRequest; requestedAirflow?: AgentAirflowRequest; requestedDraft?: AgentDraftRequest; onDraftLoaded?: (draft: AgentDraftRequest) => void; onReviewLocalEdit?: (edit: LocalCodingProposal, edits?: LocalCodingProposal[]) => void }) {
+function AgentChatSession({ onOpenSettings, identity, active: shownActive, compact = false, deferNewConversation = false, requestedSkill, requestedLocalCode, requestedAirflow, requestedDraft, onDraftLoaded, onReviewLocalEdit, appControl }: { onOpenSettings?: (destination: AgentSettingsDestination) => void; identity?: VerifiedDesktopIdentity; active: boolean; compact?: boolean; deferNewConversation?: boolean; requestedSkill?: AgentSkillRequest; requestedLocalCode?: AgentLocalCodeRequest; requestedAirflow?: AgentAirflowRequest; requestedDraft?: AgentDraftRequest; onDraftLoaded?: (draft: AgentDraftRequest) => void; onReviewLocalEdit?: (edit: LocalCodingProposal, edits?: LocalCodingProposal[]) => void; appControl?: AgentAppControl }) {
   const chatOptions=useDismissibleDetails();
+  // App control: while the Agent is operating the app, the chat keeps working even though the
+  // person is looking at another screen.
+  const [appRun, setAppRun] = useState<AppRunRequest | null>(null);
+  const [driving, setDriving] = useState(false);
+  const [appDone, setAppDone] = useState<string | null>(null);
+  const appContinues = useRef(0);
+  const appLabels = useRef<Map<string, string>>(new Map());
+  const active = shownActive || driving;
+  const recorder = useAppRecorder(appControl?.view);
+  const [playbookRevision, setPlaybookRevision] = useState(0);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const canBootstrapConversation = useRef(!deferNewConversation);
   canBootstrapConversation.current = !deferNewConversation;
@@ -1036,6 +1058,8 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   const evidenceUsed = evidenceActions.filter(action => !isPlanAction(action) && !isWebResearchAction(action)).slice(-8);
   const webDetail = evidenceActions.some(isWebResearchAction) ? 1 : 0;
   const detailCount = webDetail + evidenceUsed.length + (latestUsage ? 1 : 0);
+  // With App control available the panel also holds Playbooks, so it can always be opened.
+  const detailsAvailable = detailCount > 0 || Boolean(appControl);
   // Opening the workspace narrows the chat; keep the latest message in view.
   useEffect(() => {
     if (!showBuildWorkspace) return;
@@ -1114,10 +1138,31 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
     void send();
   });
 
+  function finishAppRun(report: AppRunReport) {
+    const run = appRun;
+    setAppRun(null);
+    if (!run) return;
+    void desktopClient.reportAppRun(run.id, report);
+    const owner = conversationId;
+    if (owner && (report.outcome === "completed" || report.outcome === "failed") && appContinues.current < MAX_APP_CONTINUES) {
+      appContinues.current += 1;
+      setQueuedMessages(current => [{ id: ++nextQueueId.current, conversationId: owner, instruction: APP_RUN_CONTINUE_INSTRUCTION, requestKey, auto: true, lastAppRun: report }, ...current]);
+      return;
+    }
+    setDriving(false);
+    const note = report.outcome === "declined" ? "You chose not to let V19 use the app this time."
+      : report.outcome === "stopped" ? `You stopped V19 after ${report.done} of ${report.total} app steps.`
+      : `V19 stopped using the app after ${report.done} of ${report.total} steps${report.detail ? `: ${report.detail}` : "."}`;
+    setTurns(prev => [...prev, { id: `local_${Date.now()}_app`, role: "assistant", content: note }]);
+    if (!shownActive) setAppDone(note);
+  }
+
   async function send(queued?: QueuedAgentMessage) {
     if (transportContext !== desktopClient.config) return;
     const images = queued ? queued.images ?? [] : pendingImages;
     const instruction = queued?.instruction ?? (input.trim() || (images.length ? IMAGE_ONLY_INSTRUCTION : ""));
+    // While V19 is operating the app, only its own continuation may send.
+    if (appRun && !queued?.lastAppRun) return;
     if (renamingBusy || !active || modelState !== "ready" || !selectedModel || !instruction || !conversationId || activeConversation.current !== conversationId || loadingConversation || sending || pendingProposal || messageAbort.current || recoveryRef.current.has(conversationId) || (composerMode === "code" && (!repositoryFullName.includes("/") || !branch.trim() || !filePath.trim()))) return;
     const choice = modelOptions.find(option => option.key === selectedModel);
     if (!choice || choice.unavailableReason) return;
@@ -1137,7 +1182,11 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       setError("Recovery draft capacity reached. Dismiss a retained copy or shorten this request before sending. Your draft has been kept.");
       return;
     }
-    if (!queued?.auto) autoContinues.current = 0;
+    if (!queued?.auto) { autoContinues.current = 0; appContinues.current = 0; }
+    setAppDone(null);
+    const snapshot = appControl ? collectAppSnapshot(appControl.view) : null;
+    if (snapshot) appLabels.current = new Map(snapshot.controls.map(control => [control.id, control.label]));
+    const appScreen = snapshot ? { snapshot, ...(queued?.lastAppRun ? { lastRun: queued.lastAppRun } : {}) } : undefined;
     if (queued) {
       setQueuedMessages(current => current.filter(message => message.id !== queued.id));
     } else {
@@ -1157,6 +1206,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
     const controller = new AbortController();
     messageAbort.current = controller;
     let queueContinuationVerified = false;
+    let startedAppRun = false;
     requireRecovery(ownerConversation, true);
     const currentRequest = () => owned() && messageAbort.current === controller && !controller.signal.aborted;
     try {
@@ -1171,7 +1221,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
         agentProfile,
       }, choice.preferredModel, { signal: controller.signal, onDraft: text => { if (owned() && !controller.signal.aborted) setStreamingDraft(text); }, onActivity: activity => {
         if (owned() && !controller.signal.aborted) setToolActivity(current => [...current.filter(item => item.step !== activity.step), activity]);
-      } }, ...(images.length ? [images] as [typeof images] : [] as []));
+      } }, ...((appScreen ? [images.length ? images : undefined, appScreen] : images.length ? [images] : []) as [typeof images?, typeof appScreen?]));
       if (!owned() || messageAbort.current !== controller) return;
       if (controller.signal.aborted) {
         setError("Request stopped. Completed work remains recorded; reload this conversation before trying again.");
@@ -1187,6 +1237,13 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       if (workStartedAt.current !== null) setWorkSummary({ conversationId: ownerConversation, reply: result.data.reply, seconds: Math.max(1, Math.round((Date.now() - workStartedAt.current) / 1000)), steps: toolActivityRef.current.length });
       setPendingProposal(result.data.proposal && result.data.proposal.status === "proposed" ? result.data.proposal : null);
       setLatestUsage(result.data.usage);
+      if (result.data.appRun && appControl) {
+        startedAppRun = true;
+        setDriving(true);
+        setAppRun({ ...result.data.appRun, message: result.data.reply });
+      } else if (driving && !shownActive) {
+        setAppDone(result.data.reply);
+      }
       if (result.data.issue) setLatestIssue({code: result.data.issue, instruction, conversationId: ownerConversation});
       const refreshed = await desktopClient.getAgentConversation(conversationId);
       if (!currentRequest()) return;
@@ -1222,6 +1279,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
     } catch {
       if (currentRequest()) setError("The Agent response could not be read. Reopen this conversation to inspect its saved state.");
     } finally {
+      if (!startedAppRun) setDriving(false);
       if (messageAbort.current === controller) {
         messageAbort.current = null;
         if (owned()) {
@@ -1523,8 +1581,8 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
         </div>
       </div>
       {newActivity && <button data-help-id="agent.workspace.jump-latest" type="button" onClick={jumpToLatest} className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-white/15 bg-axiom-surface-2 px-3 py-2 text-xs text-zinc-200 shadow-lg">Jump to latest</button>}
-      {detailCount > 0 && !detailsOpen && <button data-help-id="agent.workspace.details-open" type="button" onClick={() => toggleDetails(true)} aria-expanded={false} aria-controls="agent-details-panel" className="absolute right-4 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-axiom-surface-2 px-3 py-1.5 text-xs text-zinc-300 shadow-lg hover:text-white"><PanelRightOpen size={13} aria-hidden="true" />Details · {detailCount}</button>}
-      {detailCount > 0 && detailsOpen && <aside id="agent-details-panel" aria-label="Agent details" className={`agent-details-panel absolute inset-y-0 right-0 z-10 flex w-80 max-w-[85%] flex-col border-l border-white/10 bg-axiom-surface-2 shadow-xl ${showBuildWorkspace ? "" : "xl:static xl:max-w-none xl:shadow-none"}`}>
+      {detailsAvailable && !detailsOpen && <button data-help-id="agent.workspace.details-open" type="button" onClick={() => toggleDetails(true)} aria-expanded={false} aria-controls="agent-details-panel" className="absolute right-4 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-axiom-surface-2 px-3 py-1.5 text-xs text-zinc-300 shadow-lg hover:text-white"><PanelRightOpen size={13} aria-hidden="true" />{detailCount > 0 ? `Details · ${detailCount}` : "Details"}</button>}
+      {detailsAvailable && detailsOpen && <aside id="agent-details-panel" aria-label="Agent details" className={`agent-details-panel absolute inset-y-0 right-0 z-10 flex w-80 max-w-[85%] flex-col border-l border-white/10 bg-axiom-surface-2 shadow-xl ${showBuildWorkspace ? "" : "xl:static xl:max-w-none xl:shadow-none"}`}>
         <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
           <p className="text-xs font-medium text-zinc-200">Details</p>
           <button data-help-id="agent.workspace.details-close" type="button" onClick={() => toggleDetails(false)} aria-label="Hide details" aria-expanded={true} aria-controls="agent-details-panel" className="rounded-md p-1 text-zinc-400 hover:bg-white/6 hover:text-white"><PanelRightClose size={14} aria-hidden="true" /></button>
@@ -1533,6 +1591,12 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
           <AgentWebSources key={`web-${conversationId}`} actions={evidenceActions} />
           {evidenceUsed.length > 0 && <EvidencePanel actions={evidenceUsed} />}
           {latestUsage && <UsageReceipt usage={latestUsage} />}
+          {appControl && <AgentPlaybooksSection recorder={recorder} revision={playbookRevision} onChanged={() => setPlaybookRevision(value => value + 1)} onRun={playbook => {
+            if (!conversationId) return;
+            setQueuedMessages(current => [...current, { id: ++nextQueueId.current, conversationId, instruction: `Run my playbook ${JSON.stringify(playbook.name)} in the app.`, requestKey }]);
+            // Pressing Run is an explicit request, like sending a message.
+            setQueuePaused(false);
+          }} />}
         </div>
       </aside>}
       </div>
@@ -1734,7 +1798,10 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   // conversation moves to a side column and the main area shows the files it
   // writes, live. Hidden in the split view, which already has its own editor.
   const canShowBuildWorkspace = operationMode === "build" && !compact && buildFileCount > 0;
-  return <div className={`agent-build-layout${showBuildWorkspace ? " agent-build-layout-open" : ""}`}>
+  return <div {...{ [APP_CONTROL_EXCLUDE_ATTR]: "" }} className={`agent-build-layout${showBuildWorkspace ? " agent-build-layout-open" : ""}`}>
+    {appControl && <AgentTeachLayer recorder={recorder} onSaved={() => setPlaybookRevision(value => value + 1)} />}
+    {appRun && appControl && <AppControlOverlay run={appRun} labels={appLabels.current} openView={appControl.openView} onFinished={finishAppRun} />}
+    {appDone && !appRun && !shownActive && appControl && <AppControlDoneCard text={appDone} onOpenAgent={() => { setAppDone(null); appControl.openView("agent"); }} onDismiss={() => setAppDone(null)} />}
     <div className="agent-build-chat">{chatPanel}</div>
     {showBuildWorkspace && <AgentBuildWorkspace actions={buildActions} live={sending} focus={buildFocus} onHide={() => setBuildWorkspaceHidden(true)} />}
     {!showBuildWorkspace && canShowBuildWorkspace && <button data-help-id="agent.build.show" type="button" onClick={() => setBuildWorkspaceHidden(false)} className="agent-build-show">Show build workspace</button>}
@@ -1762,6 +1829,10 @@ function ChatBubble({ turn, onEdit, onRetry, workSummary, actionsDisabled = fals
   const [copied, setCopied] = useState(false);
   if (turn.role === "tool_result") {
     return <p className="text-xs text-zinc-500 italic px-1">{turn.content}</p>;
+  }
+  // Messages the app sent to keep a task going are shown as a quiet note, not as the person's words.
+  if (turn.role === "user" && (turn.content === AUTO_CONTINUE_INSTRUCTION || turn.content === APP_RUN_CONTINUE_INSTRUCTION)) {
+    return <p className="px-1 text-center text-[11px] text-zinc-500">{turn.content === APP_RUN_CONTINUE_INSTRUCTION ? "V19 looked at the new screen and kept going" : "V19 kept going on its own"}</p>;
   }
   const canEdit = turn.role === "user" && Boolean(onEdit) && !turn.id.startsWith("local_");
   async function copy() {
