@@ -1070,3 +1070,28 @@ describe("runDecisionLoop app control", () => {
     expect(prompts[0]).not.toContain("APP CONTROL");
   });
 });
+
+describe("runDecisionLoop taught playbooks", () => {
+  const playbook = { id: "p1", name: "Start a deploy", description: "Staging deploy of main", plan: { summary: "Start a deploy", steps: [{ action: "open_view" as const, view: "deployment-requests" as const }, { action: "click" as const, target: "deploy.new" }] } };
+  const screen = { snapshot: { view: "agent", controls: [] }, playbooks: [playbook] };
+  beforeEach(() => { vi.clearAllMocks(); mocks.readWorkspaceAgentIdentity.mockResolvedValue({ enabled: true, allowedTools: [], appControl: "ask" }); });
+
+  it("lists playbooks for the model and runs one across screens by name", async () => {
+    const prompts: string[] = [];
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return { action: "call_tool", toolName: "operate_desktop_app", args: { playbook: "start a deploy" }, message: "Running your playbook." }; }));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "deploy" }], operationMode: "build", appScreen: screen, executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
+    expect(prompts[0]).toContain('"Start a deploy"');
+    expect(result).toMatchObject({ kind: "app_control", playbook: "Start a deploy", plan: playbook.plan, mode: "ask" });
+  });
+
+  it("tells the model when the named playbook does not exist", async () => {
+    const extract = vi.fn()
+      .mockResolvedValueOnce({ action: "call_tool", toolName: "operate_desktop_app", args: { playbook: "Nope" }, message: "x" })
+      .mockResolvedValueOnce({ action: "respond", message: "I don't have that playbook." });
+    const prompts: string[] = [];
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return extract(); }));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "run nope" }], operationMode: "build", maxDecisionSteps: 2, appScreen: screen, executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
+    expect(result).toMatchObject({ kind: "final" });
+    expect(prompts[1]).toContain("app_control_playbook_not_found");
+  });
+});

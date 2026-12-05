@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appControlPrompt, firstUnknownTarget, isBlockedAppTarget, parseAppControlPlan, parseAppRunReport, parseAppSnapshot } from "../appControl";
+import { appControlPrompt, findPlaybook, firstUnknownTarget, isBlockedAppTarget, parseAppControlPlan, parseAppRunReport, parseAppSnapshot, parsePlaybookInput } from "../appControl";
 
 describe("app control policy", () => {
   it("accepts a small plan of open, click, type, select and wait steps", () => {
@@ -63,5 +63,21 @@ describe("app control policy", () => {
     expect(parseAppRunReport({ outcome: "completed", done: 2, total: 2 })).toEqual({ outcome: "completed", done: 2, total: 2 });
     expect(parseAppRunReport({ outcome: "completed", done: 3, total: 2 })).toBeNull();
     expect(parseAppRunReport({ outcome: "hacked", done: 0, total: 1 })).toBeNull();
+  });
+});
+
+
+describe("taught playbooks", () => {
+  it("validates a recorded playbook with the same rules as an Agent plan", () => {
+    expect(parsePlaybookInput({ name: " Start a deploy ", description: "Staging", steps: [{ action: "open_view", view: "deployment-requests" }, { action: "click", target: "deploy.new" }] })).toMatchObject({ ok: true, name: "Start a deploy", description: "Staging" });
+    expect(parsePlaybookInput({ name: "", steps: [{ action: "click", target: "deploy.new" }] })).toEqual({ ok: false, error: "invalid_playbook_name" });
+    expect(parsePlaybookInput({ name: "x".repeat(61), steps: [{ action: "click", target: "deploy.new" }] })).toEqual({ ok: false, error: "invalid_playbook_name" });
+    expect(parsePlaybookInput({ name: "Approve it", steps: [{ action: "click", target: "deploy.approve" }] })).toEqual({ ok: false, error: "app_control_target_blocked" });
+  });
+
+  it("finds a playbook by name without caring about case", () => {
+    const playbook = { id: "p1", name: "Start a deploy", description: "", plan: { summary: "Start a deploy", steps: [{ action: "click" as const, target: "deploy.new" }] } };
+    expect(findPlaybook([playbook], " start a DEPLOY ")).toBe(playbook);
+    expect(findPlaybook([playbook], "other")).toBeNull();
   });
 });

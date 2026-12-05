@@ -2703,6 +2703,24 @@ model WorkspaceAgentIdentity {
   updatedAt      DateTime @updatedAt
 }
 
+/// A playbook a person taught the Agent by doing a task in the V19 desktop app once.
+/// Steps use the App control plan shape (open_view/click/type/select/wait on
+/// data-help-id controls) and are revalidated against the blocked-control list
+/// every time they are saved or run. Running one still needs App control on.
+model AgentPlaybook {
+  id              String   @id @default(cuid())
+  organizationId  String
+  name            String
+  description     String   @default("")
+  stepsJson       Json
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([organizationId, name])
+  @@index([organizationId, updatedAt])
+}
+
 /// Per-tenant override of the autonomy charter. When a row exists,
 /// the scheduler and on-demand cockpit use this charter instead of
 /// the global default. Mode is an AutonomyMode literal validated at
