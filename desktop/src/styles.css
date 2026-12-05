@@ -2576,3 +2576,14 @@ html[data-theme="light"] .delivery-pulse-meter { background: rgb(0 0 0 / .07); }
 [data-theme="light"] .studio-settings-cockpit-links button:hover { background: rgb(0 0 0 / 0.03); }
 [data-theme="light"] .studio-settings-cockpit-links span { color: #18181b; }
 @media (max-width: 720px) { .studio-settings-cockpit-links { grid-template-columns: minmax(0, 1fr); } }
+.home-plan-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 10px 16px; border-bottom: 1px solid rgb(var(--axiom-border)); font-size: 12px; line-height: 1.45; color: rgb(var(--neutral-zinc-400)); }
+.home-plan-bar > span:first-child { flex: 1 1 280px; min-width: 0; }
+.home-plan-bar[data-running] > span:first-child { color: rgb(var(--neutral-zinc-200)); }
+.home-plan-bar .home-plan-action { display: inline-flex; align-items: center; gap: 6px; }
+.home-plan-run { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 14px; border-radius: 5px; background: #ececec; color: #141414; font-size: 12px; font-weight: 600; white-space: nowrap; transition: background-color .15s ease, transform .15s ease; }
+.home-plan-run:hover:not(:disabled) { background: #ffffff; }
+.home-plan-run:active:not(:disabled) { transform: translateY(1px); }
+.home-plan-run:disabled { opacity: .5; cursor: not-allowed; }
+html[data-theme="light"] .home-plan-run { background: #171717; color: #fafafa; }
+html[data-theme="light"] .home-plan-run:hover:not(:disabled) { background: #000; }
+@media (prefers-reduced-motion: reduce) { .home-plan-run { transition: none; } }
