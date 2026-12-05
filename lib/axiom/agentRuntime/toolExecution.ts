@@ -22,6 +22,7 @@ import { deploymentWindowNow } from "@/lib/releaseops/deploymentWindowNow";
 import { executeCloudObservationTool, type CloudObservationContext } from "./cloudObservation";
 
 import { isSensitiveRepositoryEvidencePath } from "./repositoryEvidencePolicy";
+import { parseAgentPlan } from "./agentPlan";
 
 import { resolveTenantScopedToken, parseRepositoryFullName } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { getFile, getLatestWorkflowRun, listRepositoryFiles, readChecksForRef } from "@/lib/connectors/github/githubWriteClient";
@@ -132,6 +133,10 @@ export async function executeReadOnlyTool(
   args: Record<string, unknown>,
   cloudContext?: CloudObservationContext,
 ): Promise<ToolExecutionResult> {
+  if (toolName === "update_plan") {
+    const steps = parseAgentPlan(args);
+    return steps ? { ok: true, result: { kind: "agent_plan", steps } } : { ok: false, error: "invalid_plan" };
+  }
   if (toolName === "search_microsoft_docs") {
     if (!args || typeof args !== "object" || Array.isArray(args) || Object.keys(args).some(key => key !== "query")) return {ok:false,error:"invalid_documentation_query"};
     if (!repo.agentSkillInstallation) return {ok:false,error:"mcp_not_enabled"};

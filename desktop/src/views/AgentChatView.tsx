@@ -7,6 +7,7 @@ import {AgentApprovedActions} from "../components/AgentApprovedActions";
 import { aiUsageText } from "../lib/aiUsageText";
 import { DictationButton } from "../components/DictationButton";
 import { AgentAttachButton } from "../components/AgentAttachButton";
+import { AgentPlanCard, isPlanAction, latestAgentPlan } from "../components/AgentPlanCard";
 import { AgentBuildWorkspace, BuildWriteCard, buildWriteEvents, interleaveWrites, isBuildWorkspaceAction } from "../components/AgentBuildWorkspace";
 import { appendTranscript } from "../lib/dictation";
 import { applyMention, mentionAt, rankMentionFiles, type MentionQuery } from "../lib/fileMentions";
@@ -289,6 +290,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   const [buildActions, setBuildActions] = useState<Proposal[]>([]);
   const [buildWorkspaceHidden, setBuildWorkspaceHidden] = useState(false);
   const [buildFocus, setBuildFocus] = useState<{ path: string; nonce: number } | null>(null);
+  const [planActions, setPlanActions] = useState<Array<{ id: string; toolName: string; status: string; resultJson?: unknown }>>([]);
   const [approvedActions, setApprovedActions] = useState<Proposal[]>([]);
   const decisionEpoch = useRef(0);
   const conversationEpoch = useRef(0);
@@ -494,7 +496,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
               setPendingProposal([...conversation.data.actions].reverse().find((action) => action.status === "proposed") ?? null);
               setEvidenceActions(conversation.data.actions.filter((action) => action.riskLevel === "low"));
               setRestartActions(conversation.data.actions.filter((action) => action.toolName === "trigger_aws_deploy"));
-              setGithubActions(conversation.data.actions.filter(isGithubReceiptAction)); setBuildActions(conversation.data.actions.filter(isBuildWorkspaceAction));
+              setGithubActions(conversation.data.actions.filter(isGithubReceiptAction)); setBuildActions(conversation.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(conversation.data.actions.filter(isPlanAction));
               setApprovedActions(conversation.data.actions.filter(action => action.status === "approved"));
             } else {
               setError("The most recent Agent conversation could not be reopened.");
@@ -840,7 +842,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       setPendingProposal([...result.data.actions].reverse().find((action) => action.status === "proposed") ?? null);
       setEvidenceActions(result.data.actions.filter((action) => action.riskLevel === "low"));
       setRestartActions(result.data.actions.filter((action) => action.toolName === "trigger_aws_deploy"));
-      setGithubActions(result.data.actions.filter(isGithubReceiptAction)); setBuildActions(result.data.actions.filter(isBuildWorkspaceAction));
+      setGithubActions(result.data.actions.filter(isGithubReceiptAction)); setBuildActions(result.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(result.data.actions.filter(isPlanAction));
       setApprovedActions(result.data.actions.filter(action => action.status === "approved"));
       setLatestUsage(null); setLatestIssue(null);
       setStreamingDraft("");
@@ -885,7 +887,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
         setPendingProposal([...result.data.actions].reverse().find(action => action.status === "proposed") ?? null);
         setEvidenceActions(result.data.actions.filter(action => action.riskLevel === "low"));
         setRestartActions(result.data.actions.filter(action => action.toolName === "trigger_aws_deploy"));
-        setGithubActions(result.data.actions.filter(isGithubReceiptAction)); setBuildActions(result.data.actions.filter(isBuildWorkspaceAction));
+        setGithubActions(result.data.actions.filter(isGithubReceiptAction)); setBuildActions(result.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(result.data.actions.filter(isPlanAction));
         setApprovedActions(result.data.actions.filter(action => action.status === "approved"));
       } catch {
         if (manual && owned()) setDecisionRefreshNote("The decision could not be verified. Try refreshing again.");
@@ -933,7 +935,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       setConversations((current) => [summary, ...current]);
       activeConversation.current = result.data.id;
       setConversationId(result.data.id); setTurns([]); setPendingProposal(null);
-      setEvidenceActions([]); setRestartActions([]); setGithubActions([]); setBuildActions([]); setBuildFocus(null); setApprovedActions([]); setLatestUsage(null); setLatestIssue(null); setInput("");
+      setEvidenceActions([]); setRestartActions([]); setGithubActions([]); setBuildActions([]); setPlanActions([]); setBuildFocus(null); setApprovedActions([]); setLatestUsage(null); setLatestIssue(null); setInput("");
     } catch {
       if (generation === conversationEpoch.current && context === desktopClient.config) { activeConversation.current = conversationId; setError("A new conversation could not be started."); }
     } finally { if (generation === conversationEpoch.current && context === desktopClient.config) setLoadingConversation(false); }
@@ -962,7 +964,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       activeConversation.current = result.data.id;
       pendingResend.current = { conversationId: result.data.id, text: text.trim() };
       setConversationId(result.data.id); setTurns(kept); setPendingProposal(null);
-      setEvidenceActions([]); setRestartActions([]); setGithubActions([]); setBuildActions([]); setBuildFocus(null); setApprovedActions([]); setLatestUsage(null); setLatestIssue(null);
+      setEvidenceActions([]); setRestartActions([]); setGithubActions([]); setBuildActions([]); setPlanActions([]); setBuildFocus(null); setApprovedActions([]); setLatestUsage(null); setLatestIssue(null);
       setInput(text.trim());
     } catch {
       if (generation === conversationEpoch.current && context === desktopClient.config) { activeConversation.current = source; setError("That message could not be edited. Your conversation is unchanged."); }
@@ -988,7 +990,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       inFlight = true;
       try {
         const result = await desktopClient.getAgentConversation(owner);
-        if (!cancelled && result.ok && activeConversation.current === owner && desktopClient.config === context) setBuildActions(result.data.actions.filter(isBuildWorkspaceAction));
+        if (!cancelled && result.ok && activeConversation.current === owner && desktopClient.config === context) { setBuildActions(result.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(result.data.actions.filter(isPlanAction)); }
       } catch { /* the end-of-turn refresh stays authoritative */ } finally { inFlight = false; }
     };
     const interval = window.setInterval(() => void poll(), 2500);
@@ -1010,6 +1012,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
     const found = field.selectionStart === field.selectionEnd ? mentionAt(field.value, field.selectionStart) : null;
     setMention(found); setMentionIndex(0);
   }
+  const latestPlan = useMemo(() => latestAgentPlan(planActions), [planActions]);
   const chatTimeline = useMemo(() => interleaveWrites(turns, buildWriteEvents(buildActions)), [turns, buildActions]);
   const showBuildWorkspace = operationMode === "build" && !compact && !buildWorkspaceHidden && (buildFileCount > 0 || (sending && buildActions.length > 0));
   // Opening the workspace narrows the chat; keep the latest message in view.
@@ -1152,7 +1155,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
         queueContinuationVerified = !result.data.issue && Boolean(result.data.usage) && !result.data.proposal && !refreshed.data.actions.some(action => action.status === "proposed");
         setEvidenceActions(refreshed.data.actions.filter((action) => action.riskLevel === "low"));
         setRestartActions(refreshed.data.actions.filter((action) => action.toolName === "trigger_aws_deploy"));
-        setGithubActions(refreshed.data.actions.filter(isGithubReceiptAction)); setBuildActions(refreshed.data.actions.filter(isBuildWorkspaceAction));
+        setGithubActions(refreshed.data.actions.filter(isGithubReceiptAction)); setBuildActions(refreshed.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(refreshed.data.actions.filter(isPlanAction));
         setApprovedActions(refreshed.data.actions.filter(action => action.status === "approved"));
         // Saved turns carry real ids, so Edit and Retry work on the message just sent.
         const savedTurns = Array.isArray(refreshed.data.turns) ? refreshed.data.turns.filter((turn): turn is typeof turn & { role: ChatTurn["role"] } => turn.role === "user" || turn.role === "assistant" || turn.role === "tool_result") : [];
@@ -1236,7 +1239,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
         if (generation !== decisionEpoch.current || context !== desktopClient.config || activeConversation.current !== ownerConversation) return;
         if (refreshed.ok && refreshed.data.id === conversationId) {
           setRestartActions(refreshed.data.actions.filter(action => action.toolName === "trigger_aws_deploy"));
-          setGithubActions(refreshed.data.actions.filter(isGithubReceiptAction)); setBuildActions(refreshed.data.actions.filter(isBuildWorkspaceAction));
+          setGithubActions(refreshed.data.actions.filter(isGithubReceiptAction)); setBuildActions(refreshed.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(refreshed.data.actions.filter(isPlanAction));
           setApprovedActions(refreshed.data.actions.filter(action => action.status === "approved"));
         }
         else setError("The decision is saved, but its workflow receipt could not be read. Reopen the conversation; do not approve again.");
@@ -1420,6 +1423,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
           {chatTimeline.map((entry) => entry.kind === "write"
             ? <BuildWriteCard key={`write-${entry.event.actionId}`} event={entry.event} onOpenFile={path => { setBuildWorkspaceHidden(false); setBuildFocus(current => ({ path, nonce: (current?.nonce ?? 0) + 1 })); }} />
             : <ChatBubble key={entry.turn.id} actionsDisabled={sending || loadingConversation || Boolean(pendingProposal) || renamingBusy} onEdit={text => void editFrom(entry.turn.id, text)} onRetry={entry.turn.id === lastAssistantTurnId && lastUserTurn ? () => void editFrom(lastUserTurn.id, lastUserTurn.content) : undefined} workSummary={entry.turn.id === lastAssistantTurnId && workSummary && workSummary.conversationId === conversationId && workSummary.reply === entry.turn.content ? workSummary : undefined} turn={entry.turn.role === "tool_result" && restartActions.some(action => action.id === entry.turn.actionProposalId && action.status === "executed") ? { ...entry.turn, content: "ECS restart workflow request recorded. Service outcome and application health remain unverified." } : entry.turn} />)}
+          {latestPlan && <AgentPlanCard steps={latestPlan} live={sending} />}
           {sending && toolActivity.length > 0 && <section aria-label="Agent task progress" className="agent-steps rounded-xl border border-white/10 px-4 py-3 text-xs text-zinc-400">
             <p className="mb-2 text-zinc-300">Working · {formatElapsed(elapsed)}</p>
             <ol aria-live="polite">{toolActivity.map(activity => <li key={activity.step} className={`agent-step agent-step-${activity.state}`}>
@@ -1453,7 +1457,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
           />
           <AgentGithubReceipts key={`github-${conversationId}`} actions={githubActions} />
           <AgentRestartReceipts key={conversationId} conversationId={conversationId} actions={restartActions} />
-          {evidenceActions.length > 0 && <EvidencePanel actions={evidenceActions.slice(-8)} />}
+          {evidenceActions.some(action => !isPlanAction(action)) && <EvidencePanel actions={evidenceActions.filter(action => !isPlanAction(action)).slice(-8)} />}
           {latestIssue && latestIssue.conversationId === conversationId && <section aria-label="Agent request needs attention" className="rounded-xl border border-amber-300/20 bg-amber-300/3 p-4">
             <p className="text-xs font-medium text-amber-200">Request needs attention</p>
             <p className="mt-2 text-xs leading-5 text-zinc-400">The service reported a request failure. Queued work is paused; no automatic retry is scheduled. Review recorded activity before trying again.</p>

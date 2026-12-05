@@ -2314,3 +2314,11 @@ html[data-theme="light"] .studio-needs-count { box-shadow: 0 0 0 2px rgb(var(--a
 .agent-mention-list li[aria-selected="true"] { background:rgb(var(--neutral-white) / 0.08); color:rgb(var(--neutral-zinc-100)); }
 .agent-mention-name { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; }
 .agent-mention-path { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:rgb(var(--neutral-zinc-500)); }
+/* The Agent's to-do list, like Claude Code's and Codex's plan. */
+.agent-plan-steps { display:grid; gap:5px; }
+.agent-plan-step { display:flex; align-items:flex-start; gap:8px; color:rgb(var(--neutral-zinc-300)); line-height:1.5; }
+.agent-plan-step svg { margin-top:3px; flex-shrink:0; color:rgb(var(--neutral-zinc-500)); }
+.agent-plan-step-completed { color:rgb(var(--neutral-zinc-500)); }
+.agent-plan-step-completed span:first-of-type { text-decoration:line-through; text-decoration-color:rgb(var(--neutral-zinc-600, 82 82 91)); }
+.agent-plan-step-completed svg { color:rgb(74 222 128); }
+.agent-plan-step-in_progress { color:rgb(var(--neutral-zinc-100)); }
