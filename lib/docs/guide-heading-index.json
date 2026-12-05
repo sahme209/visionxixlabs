@@ -1,7 +1,7 @@
 {
   "format": "axiom.public-guide-headings/1",
   "scope": "Literal summaries and headings only; no body, private knowledge or answers",
-  "navigationSha256": "d46a390f5cb114c793fa6afcc93a0bb31848a76fcd9a2de8cbc53a94a43951c9",
+  "navigationSha256": "35add0b90973f9ea24867a597da8268428c5fb0215a24f03999ebbcf52949d97",
   "guides": [
     {
       "href": "/docs",
@@ -42,7 +42,7 @@
     {
       "href": "/docs/getting-started",
       "source": "app/docs/getting-started/page.tsx",
-      "sourceSha256": "1d301e05fffb635d8cdb1914e1a12e737b57bf507ca3d3f3caaa7e3e0b45c774",
+      "sourceSha256": "ecce28629e0383b188d7275262d440da40a755ad1c1b081c230184a531d96e79",
       "fields": [
         "Getting started with V19",
         "Download the desktop application, verify the installer, complete browser-assisted desktop authentication, and configure only the integrations your workflow needs.",
@@ -347,7 +347,7 @@
     {
       "href": "/docs/oauth-setup",
       "source": "app/docs/oauth-setup/page.tsx",
-      "sourceSha256": "d6a3d86b45db0665ddae60cb48b53460cbec3e1a5de84d5d1399d6d72ad62050",
+      "sourceSha256": "e3f34a5760590478130c614acd3c88662ba7b962f626b65ad0547692d124153c",
       "fields": [
         "Enable Google + GitHub sign-in",
         "V19 uses NextAuth. Google and GitHub sign-in options appear when the browser confirms that the host registered those providers.",
@@ -688,7 +688,7 @@
     {
       "href": "/docs/faq",
       "source": "app/docs/faq/page.tsx",
-      "sourceSha256": "2275eb9e77f1c7de492820485d6141c7c5441599dc23d46e07f3a3d2dba99c90",
+      "sourceSha256": "dc6b6e194768874bf276bcef1d7287acab92d6480fef078b2aa295086c038e75",
       "fields": [
         "Frequently asked questions.",
         "The questions we see most often, grouped by topic. If something isn't answered here, the troubleshooting guide or product documentation usually has the answer.",
