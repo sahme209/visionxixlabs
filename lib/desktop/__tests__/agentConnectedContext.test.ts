@@ -23,7 +23,7 @@ const m = vi.hoisted(() => {
   } };
 });
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: m.client }));
-vi.mock("../../../desktop/src/lib/useNativeMenuActions", () => ({ useNativeMenuActions: vi.fn() }));
+vi.mock("../../../desktop/src/lib/useNativeMenuActions", () => ({ useNativeMenuActions: vi.fn(), useUpdateMenuCheck: () => {} }));
 function chooseMode(name: string) { fireEvent.click(screen.getByRole("button", { name: /^Mode: / })); fireEvent.click(screen.getByRole("menuitemradio", { name: new RegExp(`^${name}`) })); }
 vi.mock("../../../desktop/src/lib/preferences", () => ({ readDesktopPreferences: async () => null, writeDesktopPreferences: vi.fn() }));
 import { agentContextStorageKeys, AgentChatView } from "../../../desktop/src/views/AgentChatView";
