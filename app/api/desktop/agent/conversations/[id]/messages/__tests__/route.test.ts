@@ -32,7 +32,7 @@ vi.mock("@/lib/db", () => ({
     $transaction: mocks.transaction,
   },
 }));
-vi.mock("@/lib/axiom/agentRuntime/decisionLoop", () => ({ runDecisionLoop: mocks.runDecisionLoop }));
+vi.mock("@/lib/axiom/agentRuntime/decisionLoop", () => ({ runDecisionLoop: mocks.runDecisionLoop, MAX_AGENT_DECISION_STEPS: 12 }));
 vi.mock("@/lib/axiom/agentRuntime/toolExecution", () => ({ executeReadOnlyTool: mocks.executeReadOnlyTool, isProdEnvironmentTarget: vi.fn() }));
 vi.mock("@/lib/axiom/agentRuntime/proposalReview", () => ({ prepareProposalArgsForReview: mocks.prepareProposalArgsForReview }));
 
@@ -77,7 +77,7 @@ describe("POST /api/desktop/agent/conversations/[id]/messages", () => {
     const dispatched=mocks.runDecisionLoop.mock.calls[0][0];expect(dispatched.earlierHistoryOmitted).toBe(true);expect(dispatched.transcript).toHaveLength(32);expect(dispatched.transcript[0].content).toBe('short-1');expect(dispatched.transcript.at(-1)).toEqual({role:'user',content:'Current short request'});
   });
   it("rejects abnormal oversized current input before persistence and provider admission",async()=>{
-    const {POST}=await import("../route");const response=await POST(request({message:"界".repeat(11000)}),params);expect(response.status).toBe(400);expect(mocks.createTurn).not.toHaveBeenCalled();expect(mocks.runDecisionLoop).not.toHaveBeenCalled();
+    const {POST}=await import("../route");const response=await POST(request({message:"界".repeat(33000)}),params);expect(response.status).toBe(400);expect(mocks.createTurn).not.toHaveBeenCalled();expect(mocks.runDecisionLoop).not.toHaveBeenCalled();
   });
   it("explains an unverified model budget using the existing client-compatible failure issue",async()=>{
     mocks.runDecisionLoop.mockResolvedValue({kind:"error",error:"workspace_ai_output_bound_unverified"});
@@ -90,7 +90,7 @@ describe("POST /api/desktop/agent/conversations/[id]/messages", () => {
     expect(response.status).toBe(400); expect(await response.json()).toMatchObject({ error: "invalid_agent_profile" });
     expect(mocks.createTurn).not.toHaveBeenCalled(); expect(mocks.runDecisionLoop).not.toHaveBeenCalled();
   });
-  it.each([0, -1, 1.5, 7, "1", null])("refuses invalid model-call limits before creating a turn: %s", async maxDecisionSteps => {
+  it.each([0, -1, 1.5, 13, "1", null])("refuses invalid model-call limits before creating a turn: %s", async maxDecisionSteps => {
     const { POST } = await import("../route");
     const response = await POST(request({ message: "hi", workspaceContext: { maxDecisionSteps } }), params);
     expect(response.status).toBe(400);

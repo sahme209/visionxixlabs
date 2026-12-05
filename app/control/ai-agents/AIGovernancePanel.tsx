@@ -8,12 +8,12 @@ type GovernanceData = {
   canManage: boolean;
   installationAIMode?: "online" | "offline" | "unavailable";
   customerHostedModels?: Array<{id:string;label:string;tier:string}>;
-  providerPolicy: { enabled: boolean; allowedProviders: string[]; modelSelections: Record<string, string>; fallbackOrder: string[] };
+  providerPolicy: { enabled: boolean; allowedProviders: string[]; modelSelections: Record<string, string>; fallbackOrder: string[]; gatewaySelection?: { version: 1; defaultModelId: string; approvedModelIds: string[] } };
   availableProviders: string[];
   gatewayModels: Array<{ id: string; label: string; tier: string }> | null;
   gatewayCatalogLive: boolean;
   agentIdentityState?: "ready" | "migration_pending" | "unavailable";
-  agentIdentity: { displayName: string; enabled: boolean; allowedTools: string[]; updatedAt: string } | null;
+  agentIdentity: { displayName: string; enabled: boolean; allowedTools: string[]; devBranchWrites?: boolean; updatedAt: string } | null;
   autonomy: { mode: string; perCycleActionLimit: number; rationale: string } | null;
   budget: { defaultMaxCostCents: number | null } | null;
   tools: Tool[];
@@ -43,6 +43,9 @@ async function patchPolicy(body: Record<string, unknown>) {
 }
 
 const views = ["Configuration", "Tool permissions", "Agent profiles"] as const;
+
+/** Repository writes Build mode can run on the Agent's own v19/ branches. */
+const BUILD_WRITE_TOOLS = ["create_github_branch", "commit_github_file", "commit_github_files", "open_github_pull_request"];
 
 export function AIGovernancePanel() {
   const [view, setView] = useState<number>(0);
@@ -94,8 +97,13 @@ export function AIGovernancePanel() {
     displayName: "V19",
     enabled: false,
     allowedTools: data.tools.filter((tool) => tool.riskLevel === "low").map((tool) => tool.name),
+    devBranchWrites: true,
     updatedAt: "",
   };
+  const devBranchWrites = identity.devBranchWrites !== false;
+  const buildTools = [...data.tools.filter(tool => tool.riskLevel === "low").map(tool => tool.name), ...BUILD_WRITE_TOOLS.filter(name => data.tools.some(tool => tool.name === name))];
+  const buildReady = identity.enabled && devBranchWrites && BUILD_WRITE_TOOLS.every(name => identity.allowedTools.includes(name));
+  const approvedModels = data.providerPolicy.gatewaySelection?.approvedModelIds ?? (selectedModel !== "service-default" ? [selectedModel] : []);
   const identityUnavailable = data.agentIdentityState !== undefined && data.agentIdentityState !== "ready";
   const identityReadOnly = !data.canManage || Boolean(saving) || identityUnavailable;
   const autonomy = data.autonomy ?? { mode: "observer", perCycleActionLimit: 1, rationale: "" };
@@ -106,7 +114,22 @@ export function AIGovernancePanel() {
   const cardClass = "rounded-xl border border-white/8 bg-white/1.5 p-5";
   function saveIdentity() {
     const allowedTools = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="agent-tool"]:checked')).map(input => input.value);
-    void save("agent_identity", { displayName: (document.getElementById("agent-name") as HTMLInputElement).value, enabled: (document.getElementById("agent-enabled") as HTMLInputElement).checked, allowedTools });
+    void save("agent_identity", { displayName: (document.getElementById("agent-name") as HTMLInputElement).value, enabled: (document.getElementById("agent-enabled") as HTMLInputElement).checked, allowedTools, devBranchWrites: (document.getElementById("agent-dev-writes") as HTMLInputElement).checked });
+  }
+
+  function setUpForBuilding() {
+    void save("agent_identity", { displayName: identity.displayName || "V19", enabled: true, allowedTools: buildTools, devBranchWrites: true });
+  }
+
+  function saveModels() {
+    const approved = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="gateway-approved-model"]:checked')).map(input => input.value);
+    const chosenDefault = (document.getElementById("gateway-model") as HTMLSelectElement).value;
+    if (approved.length === 0) {
+      void save("provider_policy", { enabled: true, allowedProviders: ["vercel_gateway"], modelSelections: { vercel_gateway: chosenDefault }, fallbackOrder: ["vercel_gateway"] });
+      return;
+    }
+    const defaultModelId = approved.includes(chosenDefault) ? chosenDefault : approved[0];
+    void save("provider_policy", { enabled: true, allowedProviders: ["vercel_gateway"], modelSelections: { vercel_gateway: defaultModelId }, gatewaySelection: { version: 1, defaultModelId, approvedModelIds: approved }, fallbackOrder: ["vercel_gateway"] });
   }
 
   function saveBudget() {
@@ -142,10 +165,15 @@ export function AIGovernancePanel() {
             <p className="mt-2 text-xs leading-5 text-zinc-500">Your workspace Agent, with access limited by saved permissions.</p>
             {identityUnavailable && <p role="alert" className="mt-3 text-xs leading-5 text-amber-300">{data.agentIdentityState === "migration_pending" ? "Agent permissions storage needs an administrator-reviewed database update. Enabling and editing permissions is unavailable until storage is ready." : "Agent permissions storage is unavailable. Saved permissions could not be verified; changes are disabled until service recovery."}</p>}
             <label className="mt-4 block text-xs text-zinc-400">Identity name<input id="agent-name" defaultValue={identity.displayName} disabled={identityReadOnly} className={fieldClass} /></label>
+            <label className="mt-4 flex items-start gap-2 text-xs text-zinc-300"><input id="agent-dev-writes" type="checkbox" defaultChecked={!identityUnavailable && devBranchWrites} disabled={identityReadOnly} className="mt-0.5 accent-zinc-200" /><span>Build mode: work freely in dev<span className="mt-1 block leading-5 text-zinc-500">The Agent can create its own v19/ branches, commit to them and open pull requests without an approval each time. Merges, deployments, environments, CI/CD files and production always need an approval.</span></span></label>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <label className="flex items-center gap-2 text-xs text-zinc-300"><input id="agent-enabled" type="checkbox" defaultChecked={!identityUnavailable && identity.enabled} disabled={identityReadOnly} className="accent-zinc-200" /> Enabled</label>
               <button type="button" disabled={identityReadOnly} onClick={saveIdentity} className={buttonClass}>Save identity</button>
             </div>
+            {!buildReady && <div className="mt-4 rounded-lg border border-white/8 px-3 py-3 text-xs leading-5 text-zinc-400">
+              <p>Want the Agent to work like Claude or Codex? One click turns it on with every read tool, branch, commit and pull-request tools, and Build mode.</p>
+              <button type="button" disabled={identityReadOnly} onClick={setUpForBuilding} className={`${buttonClass} mt-3`}>Set up for building</button>
+            </div>}
             <button type="button" disabled={Boolean(saving)} onClick={() => selectView(1)} className="mt-4 text-xs text-zinc-400 underline underline-offset-4 hover:text-zinc-100 disabled:opacity-50">Review tool permissions</button>
           </section>
 
@@ -165,11 +193,18 @@ export function AIGovernancePanel() {
               <p className="mt-4 text-[11px] leading-5 text-zinc-500">The deployment operator manages the server and token cap. Missing or expired verification blocks calls. No cloud fallback.</p>
             </> : <>
             <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="agent-model-heading" className="text-sm font-medium">Approved model routing</h2><span className={`text-[11px] ${data.gatewayCatalogLive ? "text-emerald-300" : "text-amber-300"}`}>{data.gatewayCatalogLive ? "Live catalog verified" : "Catalog unavailable"}</span></div>
-            <p className="mt-2 text-xs leading-5 text-zinc-500">Choose a model for this workspace. Models run through the V19 model gateway, the same as in the desktop app.</p>
-            <label className="mt-4 block text-xs text-zinc-400">Model (via V19 model gateway)<select id="gateway-model" defaultValue={selectedModel} disabled={!data.canManage || Boolean(saving) || !data.gatewayCatalogLive} className={fieldClass}>
+            <p className="mt-2 text-xs leading-5 text-zinc-500">Pick which leading models people can choose in the Agent, and the default. Usage is paid from workspace credits, or from your own provider key under Provider keys.</p>
+            <label className="mt-4 block text-xs text-zinc-400">Default model<select id="gateway-model" defaultValue={selectedModel} disabled={!data.canManage || Boolean(saving) || !data.gatewayCatalogLive} className={fieldClass}>
               <option value="service-default">V19 default</option>{data.gatewayModels?.map(model => <option key={model.id} value={model.id}>{model.label}</option>)}
             </select></label>
-            <div className="mt-4 flex justify-end"><button type="button" disabled={!data.canManage || Boolean(saving) || !data.gatewayCatalogLive} onClick={() => void save("provider_policy", { enabled: true, allowedProviders: ["vercel_gateway"], modelSelections: { vercel_gateway: (document.getElementById("gateway-model") as HTMLSelectElement).value }, fallbackOrder: ["vercel_gateway"] })} className={buttonClass}>Save model policy</button></div>
+            {data.gatewayModels && data.gatewayModels.length > 0 && <fieldset className="mt-4" disabled={!data.canManage || Boolean(saving) || !data.gatewayCatalogLive}>
+              <legend className="text-xs text-zinc-400">Models people can choose</legend>
+              <div className="mt-2 max-h-48 space-y-1 overflow-y-auto rounded-lg border border-white/8 p-2">{data.gatewayModels.map(model => <label key={model.id} className="flex items-center gap-2 px-1 py-0.5 text-xs text-zinc-300">
+                <input type="checkbox" name="gateway-approved-model" value={model.id} defaultChecked={approvedModels.includes(model.id)} className="accent-zinc-200" />
+                <span className="min-w-0 truncate">{model.label}</span><span className="ml-auto shrink-0 text-[11px] text-zinc-500">{model.id.split("/")[0]}</span>
+              </label>)}</div>
+            </fieldset>}
+            <div className="mt-4 flex justify-end"><button type="button" disabled={!data.canManage || Boolean(saving) || !data.gatewayCatalogLive} onClick={saveModels} className={buttonClass}>Save model policy</button></div>
             <p className="mt-4 text-[11px] leading-5 text-zinc-500">{data.gatewayCatalogLive ? "V19 manages routing and provider credentials; you never paste a provider key here." : "Model changes require a verified catalog. Your saved policy remains unchanged."}</p>
             </>}
           </section>
@@ -193,7 +228,7 @@ export function AIGovernancePanel() {
 
       <div role="tabpanel" id="agent-panel-1" aria-labelledby="agent-tab-1" hidden={view !== 1}>
         <section className={cardClass} aria-labelledby="agent-tools-heading">
-          <h2 id="agent-tools-heading" className="text-sm font-medium">Tool access</h2><p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-500">Select the tools this Agent may request. Write tools still require backend approval. Changes are saved with the Agent identity.</p>
+          <h2 id="agent-tools-heading" className="text-sm font-medium">Tool access</h2><p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-500">Select the tools this Agent may use. Write tools need an approval, except Build mode work on the Agent’s own v19/ branches. Changes are saved with the Agent identity.</p>
           {identityUnavailable && <p role="alert" className="mt-3 text-xs leading-5 text-amber-300">Saved permissions are unavailable. Editing remains disabled until storage is ready.</p>}
           <div className="mt-4 space-y-3">{([['low','Read tools'],['medium','Workspace changes'],['high','High-risk tools']] as const).map(([risk,label]) => <details key={risk} className="rounded-lg border border-white/8">
             <summary className="cursor-pointer px-4 py-3 text-[13px] text-zinc-200"><span>{label}</span><span className="ml-2 text-xs tabular-nums text-zinc-500">{data.tools.filter(tool => tool.riskLevel === risk).length}</span></summary>

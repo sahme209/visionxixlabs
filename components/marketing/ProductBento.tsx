@@ -34,7 +34,7 @@ export function ScreenGallery({ id, eyebrow, title, lead, tiles }: { id: string;
 
 export const HOME_TILES: readonly ScreenTile[] = [
   { src: "/docs/desktop/deployments.webp", title: "Deployments with every gate in view", body: "Branch policy, checks, change windows and approvals before anything is dispatched.", href: "/docs/releaseops", wide: true, focus: "center 30%" },
-  { src: "/docs/desktop/agent.webp", title: "An Agent that asks first", body: "Read-only tools run inline; every write waits for a person.", href: "/docs/ask-v19", wide: false, focus: "center 25%" },
+  { src: "/docs/desktop/agent.webp", title: "Build freely, ship governed", body: "Ask anything and build on the Agent's own branches; deploys and production wait for a person.", href: "/docs/ask-v19", wide: false, focus: "center 25%" },
   { src: "/docs/cockpit/checks.webp", title: "Checks at every stage", body: "Smoke tests, scans and pinned GitHub Actions, run in your CI.", href: "/docs/releaseops", wide: false, focus: "center 20%" },
   { src: "/docs/cockpit/delivery-health.webp", title: "Delivery health", body: "Success rate, run time and stuck runs per environment.", href: "/docs/releaseops", wide: false, focus: "center 22%" },
   { src: "/docs/cockpit/custom-roles.webp", title: "Custom roles", body: "Start from a built-in role and remove what a member should not do.", href: "/docs/permissions-model", wide: false, focus: "center 20%" },
@@ -85,7 +85,7 @@ export function OperateScreens() {
 
 export const DESKTOP_TILES: readonly ScreenTile[] = [
   { src: "/docs/desktop/home.webp", title: "Home", body: "What needs you today: approvals, releases and anything blocked.", href: "/docs/desktop-install", wide: true, focus: "center 15%" },
-  { src: "/docs/desktop/agent.webp", title: "Agent", body: "Plans and explains before it acts; every write waits for a person.", href: "/docs/agent-gateway", wide: false, focus: "center 15%" },
+  { src: "/docs/desktop/agent.webp", title: "Agent", body: "Works freely in dev; merges, deploys and production wait for a person.", href: "/docs/agent-gateway", wide: false, focus: "center 15%" },
   { src: "/docs/desktop/deployments.webp", title: "Deployments", body: "Every gate in view before anything ships.", href: "/docs/releaseops", wide: false, focus: "center 15%" },
   { src: "/docs/desktop/repositories.webp", title: "Repositories", body: "Your local and connected repositories, reviewed in place.", href: "/docs/source-modes", wide: false, focus: "center 15%" },
   { src: "/docs/desktop/tickets.webp", title: "Tickets", body: "Jira and ServiceNow tickets kept in step with what shipped.", href: "/docs/integration-setup", wide: false, focus: "center 15%" },

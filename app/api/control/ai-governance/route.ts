@@ -9,7 +9,7 @@ import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { recordRequiredAudit as recordAudit } from "@/lib/audit/requiredAudit";
 import { id as idFactory } from "@/lib/domain/ids";
 import { getAIProviderManager } from "@/lib/ai/AIProviderManager";
-import { loadGatewayModelCatalog } from "@/lib/ai/gatewayModelCatalog";
+import { frontierModelChoices, loadGatewayModelCatalog } from "@/lib/ai/gatewayModelCatalog";
 import {
   loadWorkspaceAIProviderPolicyWithState,
   normalizeWorkspaceAIProviderPolicyUpdate,
@@ -76,14 +76,16 @@ export async function GET() {
   if (loadedPolicy.storageState !== "ready") {
     return NextResponse.json({ ok: false, error: "provider_policy_unavailable" }, { status: 503 });
   }
+  const providerPolicy = resolveWorkspaceAIProviderPolicy({ stored: loadedPolicy.policy, serviceEnabled: providers });
 
   return NextResponse.json({
     ok: true,
     data: {
       canManage: isAdminOrOwner({ email: ctx.email, roles: ctx.roles }),
-      providerPolicy: resolveWorkspaceAIProviderPolicy({ stored: loadedPolicy.policy, serviceEnabled: providers }),
+      providerPolicy,
       availableProviders: providers,
-      gatewayModels,
+      // Offer the leading frontier models; keep anything this workspace already approved.
+      gatewayModels: gatewayModels === null ? null : frontierModelChoices(gatewayModels, gatewayPolicyModelIds(providerPolicy)),
       customerHostedModels: local.models,
       installationAIMode: local.mode,
       gatewayCatalogLive: providers.includes("vercel_gateway") && gatewayModels !== null,
@@ -159,7 +161,7 @@ export async function PATCH(request: NextRequest) {
       await recordAudit({
         organizationId: idFactory.organization(ctx.organizationId), actorUserId: idFactory.user(ctx.userId), actorKind: "user",
         action: "policy.update", outcome: "success", entityRef: "agent_identity:workspace", correlationId, source: "live",
-        detail: { enabled: identity.enabled, displayName: identity.displayName, allowedTools: identity.allowedTools.join(",") },
+        detail: { enabled: identity.enabled, displayName: identity.displayName, allowedTools: identity.allowedTools.join(","), devBranchWrites: identity.devBranchWrites },
       });
     } catch {
       // The identity may already be saved. Do not replay or claim an audited success.
