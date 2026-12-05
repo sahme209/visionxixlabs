@@ -35,3 +35,7 @@ The short finding: they use very few values and use them everywhere.
 ## Page-sized empty states
 
 When a whole page or panel has nothing to show, the empty state is one line figure, one title, one sentence and at most one action (`.cockpit-empty` with `<EmptyFigure kind>` from `components/cockpit/EmptyFigure.tsx`). Figures come from Hairline (`@lucasmarkes/hairline`, MIT) and each kind has one meaning: `repositories`, `runs`, `connection`. Lists inside a page keep the one-line pattern (`cockpit-empty-line`), never a figure.
+
+## Long cockpit pages
+
+A cockpit page that would scroll past two screens is split with `SectionTabs` (`keepMounted`, so links to a heading and form results open the right tab). A tab that holds something waiting shows a count. Summary cards that sit above the tabs are links to the list behind the number (`a.cockpit-card.cockpit-card-link`), and a status word in a list carries a `cockpit-state-dot` (green fine, amber look, red act, grey neutral). Applied to Services, Insights and Changes.

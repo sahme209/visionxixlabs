@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 const io = vi.hoisted(() => ({ runs: vi.fn(), count: vi.fn(), incidents: vi.fn(), checks: vi.fn(), results: vi.fn(), releases: vi.fn(), audit: vi.fn(), agentReqs: vi.fn(), usage: vi.fn(), envs: vi.fn(), samples: vi.fn(), resets: vi.fn() }));
 vi.mock("server-only", () => ({}));
@@ -48,7 +48,7 @@ it("shows nothing rather than an estimate when records cannot be read", async ()
   io.runs.mockRejectedValue(new Error("db"));
   io.incidents.mockRejectedValue(new Error("db"));
   render(await Page());
-  expect(screen.getAllByRole("status").map((s) => s.textContent)).toEqual([
+  expect(screen.getAllByRole("status", { hidden: true }).map((s) => s.textContent)).toEqual([
     "Workflow run records could not be read. Nothing is shown rather than an estimate.",
     "Incident records could not be read. Nothing is shown rather than an estimate.",
   ]);
@@ -85,6 +85,7 @@ it("reports change failure rate from finished releases and their incidents", asy
 
 it("offers a release evidence download through a plain GET form", async () => {
   render(await Page());
+  fireEvent.click(screen.getByRole("tab", { name: "Evidence and reports" }));
   const form = screen.getByRole("button", { name: "Download evidence pack" }).closest("form")!;
   expect(form.getAttribute("action")).toBe("/api/control/releases/evidence-pack");
   expect(form.getAttribute("method")).toBe("get");
@@ -132,6 +133,7 @@ it("shows measured AI cost by task with settled and pending amounts", async () =
     { eventKind: "ai_invocation", model: "anthropic/claude-sonnet", inputTokens: 100, outputTokens: 50, billedCents: 30, billingStatus: "pending", metadata: { route: "api/ai/generate" } },
   ]);
   render(await Page());
+  fireEvent.click(screen.getByRole("tab", { name: "AI and agents" }));
   expect(screen.getByText("2 AI calls · $1.20 settled · $0.30 awaiting settlement")).toBeTruthy();
   const list = screen.getByRole("list", { name: "AI cost by task" });
   expect(list.textContent).toContain("Agent and assistant replies");
