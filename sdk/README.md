@@ -96,6 +96,14 @@ at it with a `governance:request` key as the password and send
 request decided by that environment's rules; V19 then passes or fails the check in Azure
 DevOps. Setup and limits: `docs/product/native-deploy-gating.md`.
 
+## Hold GitLab deployments for a V19 decision: `/api/v1/gates/gitlab`
+
+GitLab calls this endpoint as a project webhook (Deployment events, a `governance:request`
+key as the Secret token), so there is no SDK method. The protected environment requires an
+approval from the GitLab user connected on Control → Agent gateway; V19 approves or rejects
+the blocked deployment as that user once its own rules decide. Setup and limits:
+`docs/product/native-deploy-gating.md`.
+
 ## Governed deploys from CI: `/api/v1/deployments`
 
 Start a deployment from any CI system or script and get exactly the gates a person
