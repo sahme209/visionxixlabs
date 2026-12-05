@@ -13,7 +13,7 @@ type GovernanceData = {
   gatewayModels: Array<{ id: string; label: string; tier: string }> | null;
   gatewayCatalogLive: boolean;
   agentIdentityState?: "ready" | "migration_pending" | "unavailable";
-  agentIdentity: { displayName: string; enabled: boolean; allowedTools: string[]; devBranchWrites?: boolean; updatedAt: string } | null;
+  agentIdentity: { displayName: string; enabled: boolean; allowedTools: string[]; devBranchWrites?: boolean; appControl?: "off" | "ask" | "auto"; updatedAt: string } | null;
   autonomy: { mode: string; perCycleActionLimit: number; rationale: string } | null;
   budget: { defaultMaxCostCents: number | null } | null;
   tools: Tool[];
@@ -114,7 +114,7 @@ export function AIGovernancePanel() {
   const cardClass = "rounded-xl border border-white/8 bg-white/1.5 p-5";
   function saveIdentity() {
     const allowedTools = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="agent-tool"]:checked')).map(input => input.value);
-    void save("agent_identity", { displayName: (document.getElementById("agent-name") as HTMLInputElement).value, enabled: (document.getElementById("agent-enabled") as HTMLInputElement).checked, allowedTools, devBranchWrites: (document.getElementById("agent-dev-writes") as HTMLInputElement).checked });
+    void save("agent_identity", { displayName: (document.getElementById("agent-name") as HTMLInputElement).value, enabled: (document.getElementById("agent-enabled") as HTMLInputElement).checked, allowedTools, devBranchWrites: (document.getElementById("agent-dev-writes") as HTMLInputElement).checked, appControl: (document.getElementById("agent-app-control") as HTMLSelectElement).value });
   }
 
   function setUpForBuilding() {
@@ -166,6 +166,14 @@ export function AIGovernancePanel() {
             {identityUnavailable && <p role="alert" className="mt-3 text-xs leading-5 text-amber-300">{data.agentIdentityState === "migration_pending" ? "Agent permissions storage needs an administrator-reviewed database update. Enabling and editing permissions is unavailable until storage is ready." : "Agent permissions storage is unavailable. Saved permissions could not be verified; changes are disabled until service recovery."}</p>}
             <label className="mt-4 block text-xs text-zinc-400">Identity name<input id="agent-name" defaultValue={identity.displayName} disabled={identityReadOnly} className={fieldClass} /></label>
             <label className="mt-4 flex items-start gap-2 text-xs text-zinc-300"><input id="agent-dev-writes" type="checkbox" defaultChecked={!identityUnavailable && devBranchWrites} disabled={identityReadOnly} className="mt-0.5 accent-zinc-200" /><span>Build mode: work freely in dev<span className="mt-1 block leading-5 text-zinc-500">The Agent can create its own v19/ branches, commit to them and open pull requests without an approval each time. Merges, deployments, environments, CI/CD files and production always need an approval.</span></span></label>
+            <label className="mt-4 block text-xs text-zinc-300">App control: let the Agent use the desktop app
+              <select id="agent-app-control" defaultValue={identityUnavailable ? "off" : identity.appControl ?? "off"} disabled={identityReadOnly} className={fieldClass}>
+                <option value="off">Off</option>
+                <option value="ask">Ask before each run</option>
+                <option value="auto">Run with a Stop button</option>
+              </select>
+              <span className="mt-1 block leading-5 text-zinc-500">The Agent can open views, click, type and choose options in the V19 desktop app to carry out a task, with a visible cursor and a Stop button. It never presses approve, reject, sign out, delete, member, key or billing controls, and staging and production still need their normal approvals. Every run is recorded in the audit log.</span>
+            </label>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <label className="flex items-center gap-2 text-xs text-zinc-300"><input id="agent-enabled" type="checkbox" defaultChecked={!identityUnavailable && identity.enabled} disabled={identityReadOnly} className="accent-zinc-200" /> Enabled</label>
               <button type="button" disabled={identityReadOnly} onClick={saveIdentity} className={buttonClass}>Save identity</button>

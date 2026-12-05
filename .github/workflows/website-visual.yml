@@ -19,9 +19,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request replaces the older run (it checks a head that is no longer
+# the PR's head). Not a required check, so a cancelled older run never blocks a merge.
 concurrency:
   group: website-visual-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   isolated-website:

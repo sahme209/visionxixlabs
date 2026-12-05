@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ShortFilmsSection } from "@/components/marketing/V19Films";
 import { HeroAppDemo } from "@/components/marketing/v19demo/HeroAppDemo";
 import { DemoStage } from "@/components/marketing/v19demo/DemoStage";
 import { ScreenShowcase } from "@/components/marketing/ScreenShowcase";
@@ -88,6 +89,7 @@ export default function ProductPage() {
           <section aria-label="Inside a deployment decision" className="px-5 pb-8 sm:px-8"><GovernanceAssembly /></section>
         </ProductDisclosure>
 
+        <ShortFilmsSection />
         <ControlPlaneModel />
         <ProductTour heading="Walk through the desktop app" />
         <section aria-label="How V19 fits together" className="mx-auto max-w-[1080px] px-5 pt-12 sm:px-8"><ArchitectureMap /></section>
