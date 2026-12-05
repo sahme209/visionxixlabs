@@ -116,4 +116,11 @@ describe("channelAdvice", () => {
     expect(nextMoves({ ...base, feedback: feedbackReview(rows, now, "all", 0) }).you.map((x) => x.id)).toContain("feedback-theme");
     expect(feedbackMoves(feedbackReview(rows.slice(0, 6), now))).toEqual([]);
   });
+  it("puts money before product within the same priority", () => {
+    const base = { funnel: null, channels: null, revenue: null, aiMarginPct: null, atRisk: [], negativeByPage: [], openIncidents: 0, trends: null, remindersOn: true };
+    const now = new Date("2026-12-05T12:00:00Z");
+    const ai = aiEconomics([{ org: "org_x", model: "m", at: "2026-12-01T10:00:00Z", costCents: 900, billedCents: 100, status: "settled", tokens: 1 }], now);
+    const ids = nextMoves({ ...base, ai, topUnanswered: [{ topic: "sso", count: 5 }] }).you.map((m) => m.id);
+    expect(ids.indexOf("ai-losing-workspaces")).toBeLessThan(ids.indexOf("answer-gap"));
+  });
 });

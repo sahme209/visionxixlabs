@@ -16,7 +16,7 @@ export function FeedbackReviewView({ data, capped }: { data: FeedbackReview | nu
         <p className="mt-1 max-w-3xl text-sm text-zinc-400">Every message sent with the in-app feedback button over the last 12 weeks: how the mood moves, which pages frustrate people most and the words that keep coming back. Read-only; replying happens by email.</p>
       </div>
       {data === null ? (
-        <p role="status" className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-5 text-sm text-amber-100">Feedback could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
+        <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-sm text-zinc-100">Feedback could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
       ) : <Body f={data} capped={capped ?? false} />}
     </div>
   );
@@ -26,7 +26,7 @@ function Body({ f, capped }: { f: FeedbackReview; capped: boolean }) {
   const max = Math.max(1, ...f.weekly.map((w) => w.happy + w.neutral + w.frustrated));
   return (
     <>
-      {capped && <p role="note" className="rounded-xl border border-amber-300/20 bg-amber-300/5 px-4 py-2 text-sm text-amber-100">Only the latest 5,000 messages were read, so older weeks may look quieter than they were.</p>}
+      {capped && <p role="note" className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-sm text-zinc-100">Only the latest 5,000 messages were read, so older weeks may look quieter than they were.</p>}
       <section aria-labelledby="fb-mood-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
         <h2 id="fb-mood-heading" className="text-base font-medium text-zinc-50">Mood, week by week</h2>
         <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
