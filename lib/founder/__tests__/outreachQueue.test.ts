@@ -73,3 +73,19 @@ describe("reach out today: queue", () => {
     expect(FOUNDER_PAGES.find((p) => p.href === "/founder/outreach")).toMatchObject({ group: "Today", key: "n" });
   });
 });
+
+describe("reach out today: contacted accounts", () => {
+  it("moves an account contacted this week for the same reason out of the to-do list", () => {
+    const log = { contacted: { quiet: { at: ago(2), by: "f@x.test", action: "quiet-paying" } } };
+    const q = outreachQueue([profile({ organizationId: "free", plan: null }), profile({ organizationId: "quiet", lastActiveAt: ago(20), deployments30: 0 })], now, 0, log);
+    expect(q.items.map((x) => x.organizationId)).toEqual(["free"]);
+    expect(q.contacted.map((x) => x.organizationId)).toEqual(["quiet"]);
+    expect(q).toMatchObject({ urgent: 0, drafts: 1 });
+  });
+  it("brings it straight back when the reason changes", () => {
+    const log = { contacted: { quiet: { at: ago(2), by: "f@x.test", action: "trial" } } };
+    const q = outreachQueue([profile({ organizationId: "quiet", lastActiveAt: ago(20), deployments30: 0 })], now, 0, log);
+    expect(q.items).toHaveLength(1);
+    expect(q.contacted).toEqual([]);
+  });
+});
