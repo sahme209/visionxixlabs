@@ -140,7 +140,7 @@ describe("desktop first-run contract", () => {
 
   it("does not expose legacy customer credential and scan controls in Settings", () => {
     const settings = readFileSync(join(root, "desktop/src/views/SettingsView.tsx"), "utf8");
-    expect(settings).toContain("Account & session");
+    expect(settings).toContain("Your name and email come from your V19 account");
     expect(settings).toContain("Access & usage");
     expect(settings).toContain("Current plan and AI allowance come from the same billing service as the web cockpit");
     expect(settings).not.toContain("Pilot access is no-charge");
