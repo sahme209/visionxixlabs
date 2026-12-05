@@ -17,11 +17,12 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "70e273724c4c5a6b5f0ab0d3894f1170c584c8da0efe62cc5e9a13b913c48db8",
+      "sourceSha256": "59b9f8078ac051cd7e6a80e0f6d4947bea76c8616d05f462c23d5ba107747165",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
         "About the pictures",
+        "Settings, repositories, the Agent and pipelines",
         "Daily work in the desktop app",
         "Access, audit and evidence",
         "Trust Center and status page",
@@ -60,7 +61,7 @@
     {
       "href": "/docs/source-modes",
       "source": "app/docs/source-modes/page.tsx",
-      "sourceSha256": "bc6889b482ccbf1af744a58638c05daac9a2ea82c64c27e2ba1f808b2ddc031e",
+      "sourceSha256": "5f56562583447e2d28b46f2efdbf39d1485b9208b8af6ac8fb0275677ef95299",
       "fields": [
         "Know which source you are using.",
         "A file on your computer, a connected GitHub repository and a recorded result are different sources. Check the source and target before asking for an explanation or preparing a change.",
@@ -75,7 +76,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "3335cb35d409ec9e8d544e9d29bd2b7ae599d453b4ce4405677f5c970500bc70",
+      "sourceSha256": "6ec4e9b548366e95f855f75bf48b39e53db2f1268f0efb82b6f7930f3709d643",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -602,7 +603,7 @@
     {
       "href": "/docs/usage-billing",
       "source": "app/docs/usage-billing/page.tsx",
-      "sourceSha256": "afd474c29ca973c5c477a124582f7d153a1bec89511c03e241e175e0e872f679",
+      "sourceSha256": "002db2d7a40f389da3aeb6c13d535c806bf0fdc952e3572930e2682a574a34ed",
       "fields": [
         "See what you used and what it cost.",
         "Control → Usage & billing has three tabs: Overview, Usage and Invoices. Missing records are shown as unavailable, never estimated.",
@@ -615,7 +616,7 @@
     {
       "href": "/docs/settings",
       "source": "app/docs/settings/page.tsx",
-      "sourceSha256": "69778d2919df020087a8b9bc41a2d847504fedeec0b096fb89508140811ba727",
+      "sourceSha256": "193218929ba28871c217247aa5ef37222c7d2d6ddd4434452ad0f230da18dd30",
       "fields": [
         "Keep your profile and devices under control.",
         "Control → Settings & sessions contains Profile, Security and Sessions. Browser sign-in, workspace membership and paired desktop access are distinct.",
@@ -624,6 +625,7 @@
         "Review and revoke a paired device",
         "Revocation is not a remote wipe",
         "Desktop settings have a different scope",
+        "Find your way around the desktop Settings window",
         "Find the workspace owner and members in desktop Settings",
         "Manage API keys, checks, tenants and live rollouts from the desktop app"
       ]
@@ -672,7 +674,7 @@
     {
       "href": "/docs/status-notifications",
       "source": "app/docs/status-notifications/page.tsx",
-      "sourceSha256": "9488bd25cf9a627971671b51e088002cfb96a4156454b19871abbbff835eb3dc",
+      "sourceSha256": "873561cfbe752d9c18dcc835307ede6ff128b2a71f3802845573137b6b1e4902",
       "fields": [
         "Hear about V19's own status.",
         "The status page at /status shows V19's components, the last 90 days and past incidents. Incidents open, update and resolve on their own from an hourly check, and maintenance windows start and finish on schedule. You can follow both by email, webhook, feed or badge.",

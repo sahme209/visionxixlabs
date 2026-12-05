@@ -40,6 +40,7 @@ export default function StatusNotificationsDocsPage() {
    <ul className="list-disc space-y-1 pl-5 text-zinc-400">
     <li><Link href="/status/feed.xml">/status/feed.xml</Link>: an Atom feed of incidents and updates for a feed reader or a Slack or Teams feed app.</li>
     <li><Link href="/api/status">/api/status</Link>: the same report as the page, as JSON, for your monitoring.</li>
+    <li><Link href="/status/api/v2/summary.json">/status/api/v2/summary.json</Link> and <Link href="/status/api/v2/status.json">/status/api/v2/status.json</Link>: the status in the Statuspage v2 JSON format that many status aggregators, chat apps and vendor-monitoring tools already read. Any site may fetch them, and they refresh every 60 seconds. The format has no &quot;unknown&quot;, so a check that could not run is reported as <code>degraded_performance</code> with &quot;Could not be checked&quot;, never as operational.</li>
     <li><Link href="/status/badge.svg">/status/badge.svg</Link>: a small badge for a README or wiki, with a Markdown and HTML snippet on the status page.</li>
    </ul>
    <Callout variant="info" title="No uptime promise">The status page reports what V19 measured. V19 offers no uptime or support SLA, and the 90-day history shows only hours that were actually checked.</Callout>
