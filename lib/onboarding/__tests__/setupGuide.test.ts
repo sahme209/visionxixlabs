@@ -5,7 +5,7 @@ const empty: SetupDetails = { source: null, environments: [], lastDeploy: null, 
 
 describe("setup guide", () => {
   it("starts at Connect GitHub with nothing done and no summaries", () => {
-    const g = buildSetupGuide({ sourceConnections: 0, environments: 0, deployments: 0, members: 1 }, empty);
+    const g = buildSetupGuide({ sourceConnections: 0, environments: 0, deployments: 0, approvers: 1 }, empty);
     expect(g.currentId).toBe("connect");
     expect(g.done).toBe(0);
     expect(g.complete).toBe(false);
@@ -15,22 +15,24 @@ describe("setup guide", () => {
 
   it("moves to the first open step and summarizes the real records", () => {
     const details: SetupDetails = { source: { kind: "github", account: "acme", allRepositories: false }, environments: [{ name: "Staging", tier: "stage" }, { name: "Production", tier: "prod" }], lastDeploy: null, members: 1, approvers: 1 };
-    const g = buildSetupGuide({ sourceConnections: 1, environments: 2, deployments: 0, members: 1 }, details);
+    const g = buildSetupGuide({ sourceConnections: 1, environments: 2, deployments: 0, approvers: 1 }, details);
     expect(g.currentId).toBe("deploy");
     expect(g.steps[0].summary).toBe("GitHub connected as acme, selected repositories.");
     expect(g.steps[1].summary).toBe("Staging, Production.");
   });
 
   it("warns when only one person can approve production", () => {
-    const g = buildSetupGuide({ sourceConnections: 1, environments: 1, deployments: 1, members: 2 }, { ...empty, members: 2, approvers: 1, lastDeploy: { repository: "acme/api", environment: "Staging", status: "succeeded", at: "2026-12-05T00:00:00Z" } });
-    expect(g.complete).toBe(true);
-    expect(g.currentId).toBeNull();
+    const g = buildSetupGuide({ sourceConnections: 1, environments: 1, deployments: 1, approvers: 1 }, { ...empty, members: 2, approvers: 1, lastDeploy: { repository: "acme/api", environment: "Staging", status: "succeeded", at: "2026-12-05T00:00:00Z" } });
+    expect(g.currentId).toBe("team");
     expect(g.steps[2].summary).toBe("Last deploy: acme/api to Staging, succeeded.");
-    expect(g.steps[3].summary).toMatch(/only one person can approve production/);
+    expect(g.steps[3].summary).toMatch(/only one of them can approve production/);
+    const done = buildSetupGuide({ sourceConnections: 1, environments: 1, deployments: 1, approvers: 2 }, { ...empty, members: 3, approvers: 2 });
+    expect(done.complete).toBe(true);
+    expect(done.steps[3].summary).toBe("2 people can approve production (owners and admins).");
   });
 
   it("never marks a step done without its fact, even when details are missing", () => {
-    const g = buildSetupGuide({ sourceConnections: 0, environments: 0, deployments: 0, members: 1 }, null);
+    const g = buildSetupGuide({ sourceConnections: 0, environments: 0, deployments: 0, approvers: 1 }, null);
     expect(g.steps.some((s) => s.done)).toBe(false);
   });
 });

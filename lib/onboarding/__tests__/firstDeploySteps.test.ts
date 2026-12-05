@@ -4,15 +4,15 @@ import { firstDeploySteps, showFirstDeploySteps, STARTING_POINTS } from "../firs
 
 describe("first deployment steps", () => {
   it("starts with nothing done and links every step to its part of the setup guide", () => {
-    const steps = firstDeploySteps({ sourceConnections: 0, environments: 0, deployments: 0, members: 1 });
+    const steps = firstDeploySteps({ sourceConnections: 0, environments: 0, deployments: 0, approvers: 1 });
     expect(steps.map((s) => [s.id, s.done])).toEqual([["connect", false], ["environments", false], ["deploy", false], ["team", false]]);
     expect(steps.map((s) => s.href)).toEqual(["/control/setup#connect", "/control/setup#environments", "/control/setup#deploy", "/control/setup#team"]);
     expect(showFirstDeploySteps(steps)).toBe(true);
   });
   it("marks each step done only from its record, and hides when all are done", () => {
-    const some = firstDeploySteps({ sourceConnections: 1, environments: 2, deployments: 0, members: 1 });
+    const some = firstDeploySteps({ sourceConnections: 1, environments: 2, deployments: 0, approvers: 1 });
     expect(some.filter((s) => s.done).map((s) => s.id)).toEqual(["connect", "environments"]);
-    const all = firstDeploySteps({ sourceConnections: 1, environments: 2, deployments: 3, members: 2 });
+    const all = firstDeploySteps({ sourceConnections: 1, environments: 2, deployments: 3, approvers: 2 });
     expect(showFirstDeploySteps(all)).toBe(false);
   });
 });

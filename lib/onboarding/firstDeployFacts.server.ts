@@ -13,15 +13,15 @@ import type { SetupDetails } from "./setupGuide";
 
 export async function readFirstDeployFacts(organizationId: string): Promise<FirstDeployFacts | null> {
   try {
-    const [github, gitlab, forgejo, environments, deployments, members] = await Promise.all([
+    const [github, gitlab, forgejo, environments, deployments, approvers] = await Promise.all([
       prisma.gitHubInstallation.count({ where: { organizationId, status: "active" } }),
       prisma.repository.count({ where: { organizationId, provider: "gitlab" } }),
       prisma.tenantIntegrationConnection.count({ where: { organizationId, provider: "forgejo", status: "active" } }),
       prisma.environment.count({ where: { organizationId } }),
       prisma.deploymentExecution.count({ where: { organizationId } }),
-      prisma.orgMembership.count({ where: { organizationId, acceptedAt: { not: null } } }),
+      prisma.orgMembership.count({ where: { organizationId, acceptedAt: { not: null }, role: { in: ["owner", "admin"] } } }),
     ]);
-    return { sourceConnections: github + gitlab + forgejo, environments, deployments, members };
+    return { sourceConnections: github + gitlab + forgejo, environments, deployments, approvers };
   } catch {
     return null;
   }

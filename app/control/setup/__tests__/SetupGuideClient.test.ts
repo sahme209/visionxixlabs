@@ -11,7 +11,7 @@ import { buildSetupGuide } from "@/lib/onboarding/setupGuide";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); refresh.mockReset(); });
 
-const fresh = buildSetupGuide({ sourceConnections: 1, environments: 0, deployments: 0, members: 1 }, { source: { kind: "github", account: "acme", allRepositories: true }, environments: [], lastDeploy: null, members: 1, approvers: 1 });
+const fresh = buildSetupGuide({ sourceConnections: 1, environments: 0, deployments: 0, approvers: 1 }, { source: { kind: "github", account: "acme", allRepositories: true }, environments: [], lastDeploy: null, members: 1, approvers: 1 });
 
 describe("SetupGuideClient", () => {
   it("creates Staging and Production and gives Production a one-approver rule", async () => {

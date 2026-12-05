@@ -44,11 +44,9 @@ function deploySummary(d: SetupDetails["lastDeploy"]): string | null {
 }
 
 function teamSummary(details: SetupDetails): string | null {
+  if (details.approvers >= 2) return `${details.approvers} people can approve production (owners and admins).`;
   if (details.members < 2) return null;
-  const who = `${details.members} people in the workspace`;
-  return details.approvers >= 2
-    ? `${who}; ${details.approvers} of them can approve production.`
-    : `${who}; only ${details.approvers === 1 ? "one person" : "no one"} can approve production. Make a second owner or admin so deploys by the approver can be approved too.`;
+  return `${details.members} people in the workspace, but only ${details.approvers === 1 ? "one of them" : "none of them"} can approve production. Invite an owner or admin, or change a member's role in Members.`;
 }
 
 export function buildSetupGuide(facts: FirstDeployFacts, details: SetupDetails | null): SetupGuide {
