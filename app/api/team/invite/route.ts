@@ -14,7 +14,7 @@
 import { publicUrl } from "@/lib/http/publicUrl";
 import { sendWorkspaceInvite } from "@/lib/auth/emailVerification";
 import { readWorkspaceNames } from "@/lib/workspace/workspaceNames";
-import { INVITE_FLASH_COOKIE, INVITE_PENDING_COOKIE, INVITE_LIFETIME_DAYS, pendingInvites } from "@/lib/members/pendingInvites";
+import { INVITE_FLASH_COOKIE, INVITE_PENDING_COOKIE, INVITE_LIFETIME_DAYS, encodeInviteFlash, pendingInvites } from "@/lib/members/pendingInvites";
 import { NextResponse } from "next/server";
 import { requireContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
@@ -147,6 +147,6 @@ export async function POST(req: Request) {
   const workspaceName = (await readWorkspaceNames([String(org)])).get(String(org)) ?? "a V19 workspace";
   const emailed = await sendWorkspaceInvite({ to: email, url: inviteUrl, workspaceName, role }).catch(() => false);
   const response = NextResponse.redirect(publicUrl(`/dashboard/team?notice=${emailed ? "invite_emailed" : "invite_sent"}`, req), 303);
-  response.cookies.set(INVITE_FLASH_COOKIE, inviteUrl, { httpOnly: true, secure: publicUrl("/", req).protocol === "https:", sameSite: "strict", path: "/", maxAge: 120 });
+  response.cookies.set(INVITE_FLASH_COOKIE, encodeInviteFlash({ url: inviteUrl, email, resent: s(f.get("resend")) === "1" }), { httpOnly: true, secure: publicUrl("/", req).protocol === "https:", sameSite: "strict", path: "/", maxAge: 120 });
   return response;
 }

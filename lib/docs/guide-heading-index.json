@@ -547,7 +547,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "77a819938bebd37e39b2d2c94fdc68d7e479d26ca5deb1a320d98dd12c9ac573",
+      "sourceSha256": "020e05b6db9cdd46a03d40b7226fe05ceb2c2a14c702812cfb5373d28d547057",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",
@@ -615,7 +615,7 @@
     {
       "href": "/docs/settings",
       "source": "app/docs/settings/page.tsx",
-      "sourceSha256": "69778d2919df020087a8b9bc41a2d847504fedeec0b096fb89508140811ba727",
+      "sourceSha256": "914614421854f39c4b333bb0dd68246bc282d34aa44e35bdf641d59f8de54094",
       "fields": [
         "Keep your profile and devices under control.",
         "Control → Settings & sessions contains Profile, Security and Sessions. Browser sign-in, workspace membership and paired desktop access are distinct.",

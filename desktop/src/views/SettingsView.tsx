@@ -62,6 +62,7 @@ import {
 import { normalizeTags, splitTagText } from "../../../lib/releaseops/environmentTags";
 import { formatInRuleZone, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
 import { ApiKeysSection, DeploymentChecksSection, RolloutsSection, TenantsSection } from "../components/WorkspaceAdminSections";
+import { inviteExpiryLabel, inviteSentLabel } from "../../../lib/members/pendingInvites";
 import { desktopClient, type ServiceDeploymentTarget, type HostingTargetView, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember, type WorkspaceCustomRole, type PendingWorkspaceInvite } from "../lib/desktopClient";
 import { StatusIconChip } from "../components/StatusBadge";
 import { desktopUpdateState } from "../../../lib/desktop/desktopVersionCompare";
@@ -1151,20 +1152,26 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
   async function cancelInvite(email: string) {
     setPendingCancel(null); setMemberNote(null);
     if (!canManage || savingUserId) return;
+    setInviteAction("cancel");
     setSaving({ scope, userId: `invite:${email}` });
     try {
       const result = await desktopClient.cancelWorkspaceInvite(email);
       if (activeScope.current !== scope) return;
       setSaving(null);
       if (!result.ok) { setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "The invitation could not be cancelled. Try again shortly.") })); return; }
-      setMemberNote(`Cancelled the invitation for ${email}. Its link no longer works.`);
+      setResentLink((prev) => prev?.email === email ? null : prev);
+      setMemberNote(`Cancelled the invitation for ${email}. Every link sent to that address stops working.`);
       load();
     } catch { if (activeScope.current === scope) setSaving(null); }
   }
-  const [resentLink, setResentLink] = useState<{ email: string; url: string } | null>(null);
+  const [resentLinkState, setResentLink] = useState<{ scope: typeof scope; email: string; url: string } | null>(null);
+  const resentLink = resentLinkState?.scope === scope ? resentLinkState : null;
+  const [inviteAction, setInviteAction] = useState<"resend" | "cancel">("resend");
+  const busyInvite = savingUserId?.startsWith("invite:") ? savingUserId.slice("invite:".length) : null;
   async function resendInvite(email: string) {
     setPendingCancel(null); setMemberNote(null); setResentLink(null);
     if (!canManage || savingUserId) return;
+    setInviteAction("resend");
     setSaving({ scope, userId: `invite:${email}` });
     try {
       const result = await desktopClient.resendWorkspaceInvite(email);
@@ -1172,8 +1179,8 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       setSaving(null);
       if (!result.ok) { setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "The invitation could not be resent. Try again shortly.") })); return; }
       const expires = new Date(result.data.expiresAt).toLocaleDateString();
-      if (result.data.emailed) setMemberNote(`Sent ${email} a fresh invitation link. It expires ${expires}.`);
-      else if (result.data.inviteUrl) { setResentLink({ email, url: result.data.inviteUrl }); setMemberNote(`Made a fresh link for ${email}, but email isn't set up for this workspace. Copy the link and send it to them. It expires ${expires}.`); }
+      if (result.data.emailed) setMemberNote(`Sent ${email} a fresh invitation link. It expires ${expires}. Earlier links keep working until they expire; cancel to stop all of them.`);
+      else if (result.data.inviteUrl) { setResentLink({ scope, email, url: result.data.inviteUrl }); setMemberNote(`Made a fresh link for ${email}, but email isn't set up for this workspace. Copy the link and send it to them. It expires ${expires}.`); }
       load();
     } catch { if (activeScope.current === scope) setSaving(null); }
   }
@@ -1274,12 +1281,14 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
     {canManage && <Group label="Pending invitations">
       {pendingInvites === null && <ActionRow title="Invitations couldn't be read" detail="Refresh members to try again." action={null} />}
       {pendingInvites !== undefined && pendingInvites !== null && pendingInvites.length === 0 && <ActionRow title="No pending invitations" detail="Invitations appear here until they're accepted, cancelled or expire after 7 days." action={null} />}
-      {(pendingInvites ?? []).map((invite) => <ActionRow key={invite.email} title={invite.email}
-        detail={`Invited as ${invite.role.replaceAll("_", " ")} · sent ${new Date(invite.sentAt).toLocaleDateString()} · expires ${new Date(invite.expiresAt).toLocaleDateString()}`}
-        action={pendingCancel === invite.email
-          ? <div role="group" aria-label={`Confirm cancelling the invitation for ${invite.email}`} className="flex items-center gap-2"><button type="button" disabled={Boolean(savingUserId)} onClick={() => void cancelInvite(invite.email)} className="rounded-md border border-rose-500/40 px-2.5 py-1 text-[11px] text-rose-200">Cancel invitation</button><button type="button" onClick={() => setPendingCancel(null)} className="px-2.5 py-1 text-[11px] text-zinc-400">Keep</button></div>
-          : <div className="flex items-center gap-2"><button data-help-id="settings.workspace.invite-resend" type="button" aria-label={`Resend invitation to ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => void resendInvite(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 disabled:opacity-50">Resend</button><button data-help-id="settings.workspace.invite-cancel" type="button" aria-label={`Cancel invitation for ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => setPendingCancel(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 disabled:opacity-50">Cancel</button></div>} />)}
-      {resentLink && <ActionRow title={`Link for ${resentLink.email}`} detail={resentLink.url} action={<button type="button" onClick={() => void navigator.clipboard.writeText(resentLink.url).then(() => setMemberNote(`Copied the link for ${resentLink.email}.`), () => undefined)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300">Copy link</button>} />}
+      {(pendingInvites ?? []).map((invite) => { const expiry = inviteExpiryLabel(new Date(invite.expiresAt), new Date()); return <ActionRow key={invite.email} title={invite.email}
+        detail={`Invited as ${invite.role.replaceAll("_", " ")} · ${inviteSentLabel(new Date(invite.sentAt), new Date())} · link ${expiry.text}.${expiry.soon ? " Resend to give them another 7 days." : ""}`}
+        action={busyInvite === invite.email
+          ? <span role="status" className="text-[11px] text-zinc-400">{inviteAction === "resend" ? "Resending…" : "Cancelling…"}</span>
+          : pendingCancel === invite.email
+          ? <div role="group" aria-label={`Confirm cancelling the invitation for ${invite.email}`} className="flex items-center gap-2"><span className="text-[11px] text-zinc-400">Every link to this address stops working.</span><button type="button" disabled={Boolean(savingUserId)} onClick={() => void cancelInvite(invite.email)} className="rounded-md border border-rose-500/40 px-2.5 py-1 text-[11px] text-rose-200">Cancel invitation</button><button type="button" onClick={() => setPendingCancel(null)} className="px-2.5 py-1 text-[11px] text-zinc-400">Keep</button></div>
+          : <div className="flex items-center gap-2"><button data-help-id="settings.workspace.invite-resend" type="button" aria-label={`Resend invitation to ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => void resendInvite(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 disabled:opacity-50">Resend</button><button data-help-id="settings.workspace.invite-cancel" type="button" aria-label={`Cancel invitation for ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => setPendingCancel(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 disabled:opacity-50">Cancel</button></div>} />; })}
+      {resentLink && <ActionRow title={`Fresh link for ${resentLink.email}`} detail={resentLink.url} action={<button type="button" onClick={() => void navigator.clipboard.writeText(resentLink.url).then(() => setMemberNote(`Copied the link for ${resentLink.email}.`), () => undefined)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300">Copy link</button>} />}
     </Group>}
     <Group label="Authority model">
       <ActionRow title="Read" detail="Workspace and repository context without changes." action={<span className="text-xs text-zinc-500">All accepted roles</span>} />

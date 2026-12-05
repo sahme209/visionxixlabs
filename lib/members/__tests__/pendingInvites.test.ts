@@ -27,3 +27,30 @@ it("an invite cancelled by email is void, so its link is refused", async () => {
   expect(inviteRevokedBy(payload, [{ kind: "invite.revoked", subjectId: "pat@example.com", createdAt: new Date() }])).toBe("invite_revoked");
   expect(inviteRevokedBy(payload, [{ kind: "invite.revoked", subjectId: "other@example.com", createdAt: new Date() }])).toBeNull();
 });
+
+it("says how long ago an invite went out and when its link runs out", async () => {
+  const { inviteSentLabel, inviteExpiryLabel } = await import("../pendingInvites");
+  const at = (ms: number) => new Date(now.getTime() + ms);
+  expect(inviteSentLabel(at(-10 * 60_000), now)).toBe("sent just now");
+  expect(inviteSentLabel(at(-3 * 3_600_000), now)).toBe("sent 3 hours ago");
+  expect(inviteSentLabel(at(-1 * 3_600_000), now)).toBe("sent 1 hour ago");
+  expect(inviteSentLabel(at(-30 * 3_600_000), now)).toBe("sent yesterday");
+  expect(inviteSentLabel(at(-4 * 86_400_000), now)).toBe("sent 4 days ago");
+  // A just-sent invite reads as the full week, not "6 days".
+  expect(inviteExpiryLabel(at(7 * 86_400_000 - 60_000), now)).toEqual({ text: "expires in 7 days", soon: false });
+  expect(inviteExpiryLabel(at(30 * 3_600_000), now)).toEqual({ text: "expires in 1 day", soon: false });
+  expect(inviteExpiryLabel(at(5 * 3_600_000), now)).toEqual({ text: "expires in 5 hours", soon: true });
+  expect(inviteExpiryLabel(at(20 * 60_000), now)).toEqual({ text: "expires within the hour", soon: true });
+  expect(inviteExpiryLabel(at(-1), now)).toEqual({ text: "expired", soon: true });
+});
+
+it("reads the invite flash, including the earlier bare-URL format, and drops anything malformed", async () => {
+  const { encodeInviteFlash, parseInviteFlash } = await import("../pendingInvites");
+  const url = "https://app.test/accept-invite/tok";
+  expect(parseInviteFlash(encodeInviteFlash({ url, email: "pat@example.test", resent: true }))).toEqual({ url, email: "pat@example.test", resent: true });
+  expect(parseInviteFlash(url)).toEqual({ url, email: null, resent: false });
+  expect(parseInviteFlash(JSON.stringify({ url, email: "not an email", resent: "yes" }))).toEqual({ url, email: null, resent: false });
+  expect(parseInviteFlash("{broken")).toBeNull();
+  expect(parseInviteFlash(JSON.stringify({ email: "pat@example.test" }))).toBeNull();
+  expect(parseInviteFlash(undefined)).toBeNull();
+});
