@@ -1,4 +1,5 @@
 import type { RetentionViewData } from "../../../lib/audit/retentionShared";
+import type { EvidenceDeliveryView, EvidenceScheduleView } from "../../../lib/compliance/evidenceScheduleShared";
 import { batchHistoryPageSchema, type BatchHistoryCursor, type BatchHistoryPage } from "../../../lib/desktop/batchHistoryContract";
 import { releaseClosureEvidenceSchema, type ReleaseClosureEvidence } from "../../../lib/tauri/releaseClosureEvidence";
 import { deploymentRequestSummarySchema, savedReleaseLocatorSchema, type DeploymentRequestSummary } from "../../../lib/tauri/deploymentRequestSummary";
@@ -260,6 +261,14 @@ export interface FanOutStatusDto {
 }
 
 /** An audit stream as the API lists it; tokens are never returned. */
+export interface GovernedChangeView { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string; appliedAt: string | null }
+export interface ObservedChangeView { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
+export interface ChangeWatchView { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
+export interface ProductionChangesData {
+  canAcknowledge: boolean; workspaceId?: string;
+  counts: { unexplained30d: number; observed30d: number; halted30d: number; blocked30d: number; watchedEnvironments: number };
+  watches?: ChangeWatchView[]; changes: GovernedChangeView[]; observed: ObservedChangeView[];
+}
 export interface PrivilegedAccessGrantView {
   id: string; userId: string; userLabel: string; role: string; reason: string; ticket: string | null; minutes: number; status: string; breakGlass: boolean;
   requestedAt: string; decidedByUserId: string | null; decisionNote: string | null; expiresAt: string | null; minutesLeft: number; endReason: string | null;
@@ -1897,6 +1906,16 @@ export class DesktopClient {
     return this.post("/api/desktop/workspace-members/custom-role", { userId, customRoleId });
   }
 
+  /** Production changes: governed changes, changes seen in cloud audit logs and watch health (Tickets → Production changes). */
+  getProductionChanges(): Promise<ApiResult<ProductionChangesData>> {
+    return this.get("/api/desktop/changes");
+  }
+
+  /** Owners and admins record that an unexplained change was reviewed; it stays unexplained in the record. */
+  acknowledgeProductionChange(observedChangeId: string, note: string): Promise<ApiResult<unknown>> {
+    return this.post("/api/desktop/changes", { observedChangeId, note });
+  }
+
   /** Just-in-time privileged access: the policy, your own requests, and (owners and admins) everyone's. */
   getPrivilegedAccess(): Promise<ApiResult<PrivilegedAccessData>> {
     return this.get("/api/desktop/privileged-access");
@@ -1943,6 +1962,21 @@ export class DesktopClient {
 
   removeAuditStream(name: string): Promise<ApiResult<{ removed: string }>> {
     return this.delete(`/api/desktop/audit/streams?name=${encodeURIComponent(name)}`);
+  }
+
+  /** Scheduled evidence delivery: schedules, recent deliveries and the bucket streams packs can go to. */
+  listEvidenceSchedules(): Promise<ApiResult<{ schedules: EvidenceScheduleView[]; deliveries: EvidenceDeliveryView[]; destinations: string[] }>> {
+    return this.get("/api/desktop/evidence-schedules");
+  }
+
+  /** One delivered pack with its signature, to save for an auditor. */
+  downloadEvidenceDelivery(deliveryId: string): Promise<ApiResult<Record<string, unknown>>> {
+    return this.get(`/api/desktop/evidence-schedules?deliveryId=${encodeURIComponent(deliveryId)}`);
+  }
+
+  /** create | pause | resume | remove | run (owners and admins); same rules as the cockpit. */
+  evidenceScheduleAction(body: Record<string, unknown>): Promise<ApiResult<EvidenceScheduleView | EvidenceDeliveryView | { removed: true }>> {
+    return this.post("/api/desktop/evidence-schedules", body);
   }
 
   /** The signed release evidence pack for one commit, as a zip (base64) the app saves for an auditor. */

@@ -10,6 +10,7 @@ import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabi
 import { summarizeGateRefusals } from "@/lib/releaseops/gateRefusalSummary";
 import { summarizeFreezeHistory } from "@/lib/releaseops/freezeHistory";
 import { DailyOutcomeBars } from "@/components/cockpit/DailyOutcomeBars";
+import { EvidenceSchedulesPanel } from "@/components/cockpit/EvidenceSchedulesPanel";
 import { summarizeAiCostByTask } from "@/lib/billing/aiCostByTask";
 import { summarizeAgentActivity } from "@/lib/agentGateway/agentActivitySummary";
 import { readDeliveryByRepository } from "@/lib/releaseops/deliveryByRepositoryRead";
@@ -284,7 +285,7 @@ export default async function InsightsPage() {
 
       <section aria-labelledby="insights-regulator-pack" className="mt-10">
         <h2 id="insights-regulator-pack" className="text-base font-medium">Regulator evidence pack</h2>
-        <p className="mt-2 max-w-2xl text-sm text-zinc-400">The same period mapped to one framework's change-management controls: recorded, authorized, tested, independently reviewed, emergency changes agreed, a way back, and changes made outside V19. Each control shows its coverage and the exact deployments or changes that are exceptions. Includes config, flag, database and access changes and AI agent requests, not only code. Coverage is measured, not certified; your auditor decides.</p>
+        <p className="mt-2 max-w-2xl text-sm text-zinc-400">The same period mapped to one framework&apos;s change-management controls: recorded, authorized, tested, independently reviewed, emergency changes agreed, a way back, and changes made outside V19. Each control shows its coverage and the exact deployments or changes that are exceptions. Includes config, flag, database and access changes and AI agent requests, not only code. Coverage is measured, not certified; your auditor decides.</p>
         <form method="get" action="/api/control/compliance/regulator-pack" className="mt-4 flex max-w-2xl flex-wrap items-end gap-3">
           <label className="text-xs text-zinc-400">Framework
             <select name="framework" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200"><option value="dora">DORA (EU)</option><option value="sox">SOX ITGC</option><option value="soc2">SOC 2 CC8.1</option><option value="pci">PCI DSS 6.5</option><option value="iso27001">ISO 27001 A.8.32</option><option value="hipaa">HIPAA Security Rule</option><option value="hitrust">HITRUST CSF</option></select>
@@ -301,6 +302,8 @@ export default async function InsightsPage() {
           <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download pack</button>
         </form>
       </section>
+
+      <EvidenceSchedulesPanel />
 
       <section aria-labelledby="insights-downtime-avoided" className="mt-10">
         <h2 id="insights-downtime-avoided" className="text-base font-medium">Downtime avoided</h2>

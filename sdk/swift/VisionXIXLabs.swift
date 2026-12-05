@@ -296,6 +296,12 @@ public struct VisionXIXLabs {
         try await get("/api/v1/privileged-access")
     }
 
+    /// GET /api/v1/compliance/evidence-schedules — scheduled regulator evidence packs and recent
+    /// deliveries. Scope: `audit:read`. Read-only. Download a pack with `?deliveryId=` (signed, RS256).
+    public func listEvidenceSchedules() async throws -> EvidenceSchedulesResponse {
+        try await get("/api/v1/compliance/evidence-schedules")
+    }
+
     /// GET /api/v1/access-reviews — access review campaigns with progress. Scope: `audit:read`.
     public func listAccessReviews() async throws -> AccessReviewsResponse {
         try await get("/api/v1/access-reviews")
@@ -767,6 +773,14 @@ public struct AuditRetentionResponse: Decodable {
     public struct Seals: Decodable { public let total: Int; public let purged: Int; public let oldestKeptFrom: String? }
     public struct Next: Decodable { public let cutoff: String?; public let windows: Int; public let held: Int; public let stoppedBy: String }
     public struct Payload: Decodable { public let policy: Policy; public let holds: [Hold]; public let activeHoldCount: Int; public let seals: Seals; public let next: Next; public let signingKeyConfigured: Bool }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct EvidenceSchedulesResponse: Decodable {
+    public struct Schedule: Decodable { public let id: String; public let name: String; public let framework: String; public let cadence: String; public let destinationStream: String?; public let enabled: Bool; public let nextRunAt: String; public let lastRunAt: String?; public let lastStatus: String?; public let lastError: String? }
+    public struct Delivery: Decodable { public let id: String; public let scheduleId: String; public let scheduleName: String; public let framework: String; public let period: String; public let from: String; public let to: String; public let digest: String?; public let signed: Bool; public let status: String; public let objectKey: String?; public let error: String?; public let trigger: String; public let createdAt: String }
+    public struct Payload: Decodable { public let schedules: [Schedule]; public let deliveries: [Delivery]; public let destinations: [String] }
     public let ok: Bool
     public let data: Payload
 }

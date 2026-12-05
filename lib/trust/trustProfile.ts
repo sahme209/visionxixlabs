@@ -1,0 +1,79 @@
+/**
+ * The Trust Center as one machine-readable JSON document, for vendor-risk tools and procurement
+ * scripts that would otherwise scrape the page. It is assembled from the same data files as the
+ * page and the CSVs, so it can never say more than they do: no certifications, every gap and
+ * "No" answer included, and each item points back to where a person can check it.
+ */
+import { CONTROL_LIBRARY_LAST_REVIEWED, TRUST_CONTROLS, controlCounts } from "./controlLibrary";
+import { DOCUMENT_LIBRARY_LAST_REVIEWED, TRUST_DOCUMENTS } from "./documentLibrary";
+import { QUESTIONNAIRE_LAST_REVIEWED, SECURITY_QUESTIONNAIRE } from "./securityQuestionnaire";
+import { SECURITY_UPDATES } from "./securityUpdates";
+import { CSA_STAR, SECURITY_POLICIES, SECURITY_POLICY_ADOPTED, SECURITY_POLICY_VERSION, SUBPROCESSORS, TRUST_CENTER_LAST_REVIEWED } from "./trustCenter";
+import { VENDOR_PROFILE } from "./vendorProfile";
+
+/** Bumped only when a field is removed or changes meaning; new fields keep the version. */
+export const TRUST_PROFILE_SCHEMA = "v19-trust-profile/1";
+export const TRUST_PROFILE_PATH = "/trust/profile.json";
+
+const ASSURANCE_STATEMENT =
+  "All assurance information here is self-assessed. Vision XIX Labs LLC holds no SOC 2 report, no ISO/IEC 27001 certificate and no third-party penetration test report. Framework references are our own mapping for your auditor to confirm.";
+
+function latest(...dates: string[]): string {
+  return [...dates].sort().at(-1) ?? "";
+}
+
+function abs(origin: string, href: string): string {
+  return /^https?:\/\//.test(href) ? href : `${origin}${href}`;
+}
+
+export function trustProfile(origin = "https://visionxixlabs.com") {
+  const counts = controlCounts();
+  const vendor = (label: string) => VENDOR_PROFILE.find((v) => v.label === label)?.detail ?? null;
+  return {
+    schema: TRUST_PROFILE_SCHEMA,
+    lastReviewed: latest(TRUST_CENTER_LAST_REVIEWED, CONTROL_LIBRARY_LAST_REVIEWED, DOCUMENT_LIBRARY_LAST_REVIEWED, QUESTIONNAIRE_LAST_REVIEWED),
+    trustCenterUrl: `${origin}/trust`,
+    company: {
+      legalName: vendor("Legal name"),
+      entityType: vendor("Entity type"),
+      address: vendor("Business address"),
+      product: vendor("Product"),
+      securityContact: `${origin}/contact?topic=security`,
+      securityTxt: `${origin}/.well-known/security.txt`,
+    },
+    assurance: {
+      statement: ASSURANCE_STATEMENT,
+      certifications: [] as string[],
+      thirdPartyPenetrationTest: false,
+      csaStar: { level: CSA_STAR.level, questionnaire: CSA_STAR.questionnaire, status: CSA_STAR.status, submitted: CSA_STAR.submitted, registryUrl: CSA_STAR.registryUrl },
+      selfAssessments: [
+        { name: "SOC 2 Trust Services Criteria self-assessment", audited: false, url: `${origin}/trust/soc2-self-assessment.csv` },
+        { name: "WCAG 2.2 AA conformance report (self-evaluated)", audited: false, url: `${origin}/trust/accessibility-report.csv` },
+      ],
+    },
+    controls: {
+      lastReviewed: CONTROL_LIBRARY_LAST_REVIEWED,
+      counts,
+      items: TRUST_CONTROLS.map((c) => ({ id: c.id, title: c.title, category: c.category, status: c.status, detail: c.detail, evidence: abs(origin, c.evidence), soc2Mapping: c.soc2 ?? null, iso27001Mapping: c.iso27001 ?? null })),
+    },
+    questionnaire: {
+      lastReviewed: QUESTIONNAIRE_LAST_REVIEWED,
+      items: SECURITY_QUESTIONNAIRE.map((q) => ({ id: q.id, domain: q.domain, question: q.question, answer: q.answer, detail: q.detail, reference: abs(origin, q.reference) })),
+    },
+    subprocessors: SUBPROCESSORS.map((s) => ({ name: s.name, purpose: s.purpose, data: s.data, location: s.location })),
+    subprocessorFeed: `${origin}/trust/subprocessors.xml`,
+    policies: {
+      version: SECURITY_POLICY_VERSION,
+      adopted: SECURITY_POLICY_ADOPTED,
+      items: SECURITY_POLICIES.map((p) => ({ id: p.id, title: p.title, url: `${origin}/trust/policies/${p.slug}` })),
+    },
+    documents: TRUST_DOCUMENTS.map((d) => ({ id: d.id, title: d.title, kind: d.kind, access: d.access, detail: d.detail, url: d.href ? abs(origin, d.href) : null, updated: d.updated })),
+    securityUpdates: SECURITY_UPDATES.map((u) => ({ date: u.date, kind: u.kind, title: u.title, url: abs(origin, u.href) })),
+  };
+}
+
+export type TrustProfile = ReturnType<typeof trustProfile>;
+
+export function trustProfileJson(origin?: string): string {
+  return `${JSON.stringify(trustProfile(origin), null, 2)}\n`;
+}
