@@ -1436,12 +1436,19 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       <div ref={scrollRef} role="region" aria-label="Agent conversation messages" tabIndex={0} onScroll={event => {const pane = event.currentTarget; followsLatest.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 96; if (followsLatest.current) setNewActivity(false);}} className="h-full overflow-y-auto px-5 py-5">
         <div className="max-w-3xl mx-auto space-y-5">
           {turns.length === 0 && (
+<<<<<<< HEAD
             <div className="agent-empty-state text-center">
               <h2 className="agent-empty-title">{operationMode === "build" ? "What should we build?" : "What can I help with?"}</h2>
               <p className="agent-empty-lede">
                 {operationMode === "build"
                   ? "Ask anything, attach files, or describe what to build. In Build mode the Agent works on its own v19/ branch and shows each file as it writes it; merging, staging and production wait for an approval."
                   : "Type below, or start from one of these. Changes always come back to you as a proposal to approve first."}
+=======
+            <div className="rounded-2xl border border-white/6 bg-white/2 p-6 text-center">
+              <p className="text-sm text-zinc-200">Ask, research or build</p>
+              <p className="mt-2 text-xs text-zinc-500 leading-5">
+                Type below, or start from one of these. Changes always come back to you as a proposal to approve first.
+>>>>>>> 84f0902307f35f5bec7c4a8dbcc906c3178ac5cc
               </p>
               <div className="agent-empty-chips" role="group" aria-label="Suggested Agent requests">
                 <button data-help-id="agent.workspace.suggest-review-repository" type="button" disabled={!repositoryFullName || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Review this repository and tell me the highest-impact improvements."); }} className="agent-empty-chip">Review repository</button>

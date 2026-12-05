@@ -2190,6 +2190,7 @@ button.environment-board-cell:focus-visible { outline: 2px solid var(--app-focus
   line-height: 1.5;
   color: var(--status-blue, #60a5fa);
 }
+<<<<<<< HEAD
 
 /* Top bar + tab row + menu drawer (December 2026). A repository-host-style shell: the top bar holds
    what every screen needs (menu, home, where you are, search, Needs you, help, account); the tab
@@ -2514,3 +2515,5 @@ html[data-theme="light"] .delivery-pulse-meter { background: rgb(0 0 0 / .07); }
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
 }
 .app-update-floating > div { border-bottom: 0; }
+=======
+>>>>>>> 84f0902307f35f5bec7c4a8dbcc906c3178ac5cc
