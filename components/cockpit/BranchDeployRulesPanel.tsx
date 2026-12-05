@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { SetupAssist } from "@/components/cockpit/SetupAssist";
+import type { SetupValues } from "@/lib/setupAssist/setupAssist";
 
 type Rule = {
   id: string; repositoryId: string; environmentId: string; branchPattern: string; enabled: boolean; priority: number;
@@ -38,6 +40,14 @@ const CONTROLS: [keyof Rule & keyof Draft, string][] = [
   ["requireHumanReviewForAgentChanges", "AI agent changes: approver who didn't direct or write them"],
 ];
 const emptyDraft = (): Draft => ({ repositoryId: "", environmentId: "", branchPattern: "", requirePrLink: true, requireTestsPassing: true, requireReleaseTag: false, requireCodeowners: false, requireChangeTicket: false, requireSignedCommits: false, requireIndependentApprover: false, requireHumanReviewForAgentChanges: false, requirePromotionFromEnvironmentId: "", requiredCheckNames: "" });
+
+/** The Agent's validated values onto the draft; anything it left out keeps the form's value. */
+function applyRule(d: Draft, v: SetupValues): Draft {
+  const next = { ...d };
+  for (const key of ["repositoryId", "environmentId", "branchPattern", "requirePromotionFromEnvironmentId", "requiredCheckNames"] as const) if (typeof v[key] === "string") next[key] = v[key] as string;
+  for (const [key] of CONTROLS) if (typeof v[key] === "boolean") (next as Record<string, unknown>)[key] = v[key];
+  return next;
+}
 
 /** Which branches may deploy to which environment, and what each deploy must show first. Same rules as the desktop app. */
 export function BranchDeployRulesPanel() {
@@ -119,6 +129,11 @@ export function BranchDeployRulesPanel() {
       {board.canManage && !draft && <button type="button" onClick={() => { setDraft({ ...emptyDraft(), repositoryId: board.repositories.length === 1 ? board.repositories[0].id : "" }); setMessage(undefined); }} className="cockpit-btn">Add a rule</button>}
       {board.canManage && draft && (
         <form onSubmit={(e) => { e.preventDefault(); void save(); }} aria-label="New branch deploy rule" className="space-y-3 rounded-lg border border-white/10 bg-[#111111] p-4">
+          <SetupAssist task="branch_deploy_rule" onApply={(v) => setDraft((d) => d && applyRule(d, v))} options={{
+            repositoryId: board.repositories.map((r) => ({ value: r.id, label: r.displayName })),
+            environmentId: board.environments.map((e) => ({ value: e.id, label: `${e.name} (${e.tier})` })),
+            requirePromotionFromEnvironmentId: board.environments.map((e) => ({ value: e.id, label: `${e.name} (${e.tier})` })),
+          }} />
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="text-xs text-zinc-400">Repository
               <select required value={draft.repositoryId} onChange={(e) => setDraft({ ...draft, repositoryId: e.target.value })} className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100">

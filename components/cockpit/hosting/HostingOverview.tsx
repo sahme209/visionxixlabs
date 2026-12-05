@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, errorText, gb, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import { fmtCount, fmtPct } from "./OpsTabs";
 import { DatabasesSection } from "./DataTabs";
+import { SetupAssist } from "@/components/cockpit/SetupAssist";
 
 interface Facts { architecture?: string; os?: string; dockerVersion?: string; agentVersion?: string; publicIp?: string; memoryMb?: number; diskFreeMb?: number }
 interface Load { cpuPercent: number; memoryUsedMb: number; memoryTotalMb: number; diskUsedMb: number; diskTotalMb: number }
@@ -68,6 +69,7 @@ export function HostingOverview() {
 
       {addingServer && data.canEdit && (
         <form className="hosting-card flex flex-wrap items-end gap-3 p-4" onSubmit={async (e) => { e.preventDefault(); const d = await act({ action: "add_server", name: serverName }); if (d) { setInstall({ serverId: String(d.serverId), command: String(d.installCommand) }); setServerName(""); setAddingServer(false); } }}>
+          <SetupAssist task="hosting_add_server" className="w-full" onApply={(v) => { if (typeof v.name === "string") setServerName(v.name); }} />
           <label className="hosting-field min-w-[16rem] flex-1">Server name<input className="hosting-input" value={serverName} onChange={(e) => setServerName(e.target.value)} placeholder="oracle-ashburn-1" autoFocus /></label>
           <button type="submit" disabled={busy || !serverName.trim()} className="hosting-btn hosting-btn-primary">Add and get install command</button>
           <p className="w-full text-xs text-zinc-400">Any rented Linux VM with Docker works (Ubuntu, Oracle Linux, Debian; Arm or x86). The agent connects out to V19; V19 never logs in to the server and holds no key for it.</p>

@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { SkeletonRows } from "./SkeletonRows";
+import { SetupAssist } from "./SetupAssist";
 import { desktopClient, type AccessReviewCampaignView, type AccessReviewItemView, type PrivilegedAccessData } from "../lib/desktopClient";
 import { BREAK_GLASS_MAX_MINUTES, ELEVATABLE_ROLES, MIN_MINUTES, privilegedAccessErrorText } from "../../../lib/iam/privilegedAccess";
 import { BUILT_IN_ROLES, accessReviewErrorText } from "../../../lib/iam/accessReviewShared";
@@ -66,6 +67,10 @@ export function PrivilegedAccessPanel() {
             </div>
           ) : (
             <form className="mt-2 space-y-2 rounded-md border border-white/10 p-3" onSubmit={(e) => { e.preventDefault(); void act({ action: "request", role: form.role, minutes: form.minutes, reason: form.reason, ticket: form.ticket || undefined, breakGlass: form.breakGlass }, form.breakGlass ? "Break-glass access is active and flagged for review." : "Request sent. Another owner or admin decides.").then((ok) => { if (ok) setForm({ ...form, reason: "", ticket: "" }); }); }}>
+              <SetupAssist task="privileged_access_request" onApply={(v) => setForm((f) => ({ ...f, ...(typeof v.role === "string" ? { role: v.role } : {}), ...(typeof v.minutes === "string" ? { minutes: Number(v.minutes) } : {}), ...(typeof v.reason === "string" ? { reason: v.reason } : {}), ...(typeof v.ticket === "string" ? { ticket: v.ticket } : {}) }))} options={{
+                role: data.policy.allowedRoles.map((r) => ({ value: r, label: ROLE_LABEL[r] ?? r })),
+                minutes: Array.from({ length: Math.floor(data.policy.maxMinutes / 15) }, (_, i) => String((i + 1) * 15)).filter((m) => Number(m) >= MIN_MINUTES).map((m) => ({ value: m, label: `${m} minutes` })),
+              }} />
               <div className="grid gap-2 sm:grid-cols-3">
                 <label className="text-xs text-zinc-400">Role<select className={field} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>{data.policy.allowedRoles.map((r) => <option key={r} value={r}>{ROLE_LABEL[r] ?? r}</option>)}</select></label>
                 <label className="text-xs text-zinc-400">Minutes ({MIN_MINUTES}–{cap})<input className={field} type="number" min={MIN_MINUTES} max={cap} step={15} value={form.minutes} onChange={(e) => setForm({ ...form, minutes: Number(e.target.value) })} /></label>
