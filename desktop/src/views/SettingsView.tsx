@@ -69,6 +69,7 @@ import { readRememberedTab, useRememberedTab, writeRememberedTab } from "../lib/
 import { signOutDesktopCredentials } from "../lib/activeDesktopCredential";
 import { AuditLogExport } from "../components/AuditLogExport";
 import { AuditStreamsPanel } from "../components/AuditStreamsPanel";
+import { EvidenceSchedulesPanel } from "../components/EvidenceSchedulesPanel";
 import { PrivilegedAccessPanel } from "../components/PrivilegedAccessPanel";
 import { EvidencePackForm } from "../components/EvidencePackDownload";
 import { branchPolicyBlockers, deployTargetProblems, identityProviderProblems, planSummary } from "../lib/settingsForms";
@@ -379,7 +380,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           {active === "environments" && <EnvironmentsSection identity={identity} onOpenDeployments={onOpenDeployments} />}
           {active === "identity" && <IdentityPages identity={identity} />}
           {active === "audit" && <section aria-label="Audit" className="space-y-5">
-            <SectionHeading title="Audit" detail="Every deploy, approval, rollback and settings change is recorded. Review it in the browser, export it for an auditor, download a signed evidence pack per release, stream it to your SIEM, set how long it is kept, or place a legal hold." />
+            <SectionHeading title="Audit" detail="Every deploy, approval, rollback and settings change is recorded. Review it in the browser, export it for an auditor, download a signed evidence pack per release, schedule regulator packs, stream it to your SIEM, set how long it is kept, or place a legal hold." />
             <div className="flex flex-wrap items-start gap-3">
               <button type="button" className="btn-secondary" aria-describedby="settings-audit-scope" onClick={() => void openAuditLog()}>
                 <FileText size={15} strokeWidth={1.75} aria-hidden="true" />View audit log
@@ -391,6 +392,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
             <AuditIntegrityPanel />
             <AuditRetentionPanel role={identity.role} />
             <EvidencePackForm />
+            <EvidenceSchedulesPanel canManage={identity.role === "owner" || identity.role === "admin"} />
             <AuditStreamsPanel canManage={identity.role === "owner" || identity.role === "admin"} />
           </section>}
           {active === "access" && <section aria-label="Privileged access" className="space-y-5">
