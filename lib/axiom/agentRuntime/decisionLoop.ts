@@ -146,7 +146,7 @@ function parseRawDecision(value: unknown): RawDecision | null {
 }
 
 function systemFraming(allowedTools: readonly string[]): string {
-  const discoveryTools = ["list_integrations", "list_environments", "inspect_github_repository", "search_github_code", "list_github_files", "read_github_file", "check_deploy_status"]
+  const discoveryTools = ["list_integrations", "list_environments", "inspect_github_repository", "search_github_code", "list_github_files", "read_github_file", "read_github_checks", "check_deploy_status"]
     .filter(tool => allowedTools.includes(tool));
   const discoveryGuidance = discoveryTools.length
     ? `Prefer calling ${discoveryTools.join(", ")} when you need evidence those available tools can obtain, rather than guessing.`
@@ -176,6 +176,7 @@ Hard rules you must always follow:
 - Outside Build mode's v19/* branch work, a write-tool decision with action "call_tool" only prepares an unexecuted proposal for review; it does not apply files or commit anything. When the user requests a code proposal, the target is clear, and the affected existing files have been inspected, return the write-tool decision with complete file contents in args. Do not substitute code blocks in a "respond" message or ask permission merely to prepare that requested proposal. Execution still requires separate human approval. Inspect mode and tool permissions remain binding.
 - When calling a write tool, your "message" must explain in plain English exactly what will happen — name the repository, branch, and environment involved.
 - For code changes in Build mode, work on a new branch named v19/<short-description> created from the selected branch, commit complete file contents there, and open a pull request when the change is ready. Never try to commit to the default branch or merge.
+- After committing in Build mode, call read_github_checks on your v19/ branch. If a check failed, read its summary and annotations, read the files involved, commit a fix to the same branch and check again. If checks are still pending, say so and say what you will check next instead of claiming tests passed. Never claim tests passed without a successful read_github_checks result.
 - Never claim an action has happened unless a tool result shows it did. "Proposed" and "done" are different states — always use the correct one.
 - If the user's request is ambiguous (e.g. which repository, which environment), ask a clarifying question instead of guessing — respond, don't call a tool.
 
