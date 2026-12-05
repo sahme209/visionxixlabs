@@ -10,6 +10,8 @@ import { QUESTIONNAIRE_LAST_REVIEWED, SECURITY_QUESTIONNAIRE } from "./securityQ
 import { SECURITY_UPDATES } from "./securityUpdates";
 import { CSA_STAR, SECURITY_POLICIES, SECURITY_POLICY_ADOPTED, SECURITY_POLICY_VERSION, SUBPROCESSORS, TRUST_CENTER_LAST_REVIEWED } from "./trustCenter";
 import { VENDOR_PROFILE } from "./vendorProfile";
+import { STATUSPAGE_PATHS } from "@/lib/status/statuspageFormat";
+import { UPTIME_HISTORY_CSV_PATH } from "@/lib/status/uptimeHistoryCsv";
 
 /** Bumped only when a field is removed or changes meaning; new fields keep the version. */
 export const TRUST_PROFILE_SCHEMA = "v19-trust-profile/1";
@@ -17,6 +19,9 @@ export const TRUST_PROFILE_PATH = "/trust/profile.json";
 
 const ASSURANCE_STATEMENT =
   "All assurance information here is self-assessed. Vision XIX Labs LLC holds no SOC 2 report, no ISO/IEC 27001 certificate and no third-party penetration test report. Framework references are our own mapping for your auditor to confirm.";
+
+const AVAILABILITY_STATEMENT =
+  "No contractual uptime or support SLA is offered. Availability figures are measured from hourly checks and published, not promised; an hour that could not be checked is counted as not checked, never as up.";
 
 function latest(...dates: string[]): string {
   return [...dates].sort().at(-1) ?? "";
@@ -59,6 +64,17 @@ export function trustProfile(origin = "https://visionxixlabs.com") {
     questionnaire: {
       lastReviewed: QUESTIONNAIRE_LAST_REVIEWED,
       items: SECURITY_QUESTIONNAIRE.map((q) => ({ id: q.id, domain: q.domain, question: q.question, answer: q.answer, detail: q.detail, reference: abs(origin, q.reference) })),
+    },
+    availability: {
+      statement: AVAILABILITY_STATEMENT,
+      uptimeSla: false,
+      statusPage: `${origin}/status`,
+      uptimeHistoryCsv: `${origin}${UPTIME_HISTORY_CSV_PATH}`,
+      historyDays: 90,
+      statusJson: `${origin}/api/status`,
+      incidentFeed: `${origin}/status/feed.xml`,
+      statuspageApi: STATUSPAGE_PATHS.map((p) => `${origin}${p}`),
+      badge: `${origin}/status/badge.svg`,
     },
     subprocessors: SUBPROCESSORS.map((s) => ({ name: s.name, purpose: s.purpose, data: s.data, location: s.location })),
     subprocessorFeed: `${origin}/trust/subprocessors.xml`,
