@@ -24,6 +24,10 @@ export interface SealableRecord {
   id: string; actorUserId: string | null; actorKind: string; action: string; outcome: string; entityRef: string | null;
   correlationId: string; source: string; occurredAt: Date; detail: unknown; errorCode: string | null; createdAt: Date;
 }
+/** Prisma selects for the fields a seal fingerprints. */
+export const SEALABLE_EVENT_SELECT = { id: true, kind: true, subjectKind: true, subjectId: true, outcome: true, summary: true, actorUserId: true, correlationId: true, detailJson: true, createdAt: true } as const;
+export const SEALABLE_RECORD_SELECT = { id: true, actorUserId: true, actorKind: true, action: true, outcome: true, entityRef: true, correlationId: true, source: true, occurredAt: true, detail: true, errorCode: true, createdAt: true } as const;
+
 /**
  * Version 1 seals cover audit events only. Version 2 (customer round 18) also covers the workforce
  * audit records, so both halves of the trail are tamper-evident. Old seals keep verifying as version 1.
@@ -34,6 +38,11 @@ export interface SealRecord {
   version?: number | null; recordCount?: number | null; recordsRoot?: string | null;
   /** HMAC-SHA256 of sealHash with a key held outside the database (AUDIT_SIGNING_KEY). */
   signature?: string | null; signatureKeyId?: string | null;
+  /**
+   * Set when retention removed this window's history. The seal stays so the chain keeps verifying;
+   * purgeSignature (HMAC with the audit signing key) proves the application did it. Not in sealHash.
+   */
+  purgedAt?: Date | null; purgeSignature?: string | null; purgedEventCount?: number | null; purgedRecordCount?: number | null;
 }
 
 /** Stable JSON: object keys sorted recursively, so equal data always hashes equally. */
@@ -84,7 +93,14 @@ export type SealVerdict =
   | { sequence: number; status: "records_changed"; expectedCount: number; actualCount: number }
   | { sequence: number; status: "seal_altered" }
   | { sequence: number; status: "chain_broken" }
-  | { sequence: number; status: "signature_invalid" };
+  | { sequence: number; status: "signature_invalid" }
+  /** History removed under the retention policy; the seal and chain still verify. */
+  | { sequence: number; status: "purged" }
+  /** Marked purged without a valid purge signature: someone other than V19 deleted this history. */
+  | { sequence: number; status: "purge_unverified" };
+
+/** A window counts as intact when its history is unchanged or was removed under retention. */
+export const isIntactVerdict = (v: SealVerdict) => v.status === "intact" || v.status === "purged";
 
 /**
  * Verifies seals in sequence order against the events now in each window.
@@ -98,6 +114,14 @@ export function verifySeals(seals: readonly SealRecord[], eventsFor: (s: SealRec
     const expectedPrev = prev ? prev.sealHash : GENESIS_HASH;
     if (s.sequence !== (prev?.sequence ?? 0) + 1 || s.prevSealHash !== expectedPrev || (prev && s.fromCreatedAt.getTime() !== prev.toCreatedAt.getTime())) verdicts.push({ sequence: s.sequence, status: "chain_broken" });
     else if (sealHash(s) !== s.sealHash) verdicts.push({ sequence: s.sequence, status: "seal_altered" });
+    else if (s.purgedAt) {
+      // A purged window must stay empty: anything found there now was inserted afterwards.
+      const events = eventsFor(s);
+      const records = s.version === 2 ? recordsFor(s) : [];
+      if (events.length) verdicts.push({ sequence: s.sequence, status: "events_changed", expectedCount: 0, actualCount: events.length });
+      else if (records.length) verdicts.push({ sequence: s.sequence, status: "records_changed", expectedCount: 0, actualCount: records.length });
+      else verdicts.push({ sequence: s.sequence, status: "purged" });
+    }
     else {
       const events = eventsFor(s);
       const records = s.version === 2 ? recordsFor(s) : [];
@@ -107,7 +131,7 @@ export function verifySeals(seals: readonly SealRecord[], eventsFor: (s: SealRec
     }
     prev = s;
   }
-  return { intact: verdicts.every((v) => v.status === "intact"), verdicts, latestSealHash: ordered.at(-1)?.sealHash ?? null };
+  return { intact: verdicts.every(isIntactVerdict), verdicts, latestSealHash: ordered.at(-1)?.sealHash ?? null };
 }
 
 /** Events newer than this are left for the next seal, so in-flight writes are not cut off. */

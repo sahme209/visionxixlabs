@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { OrganizationSessionsPanel } from "./OrganizationSessionsPanel";
 import { AuditEvidencePanel } from "@/components/cockpit/AuditEvidencePanel";
 import { AuditStreamsPanel } from "@/components/cockpit/AuditStreamsPanel";
+import { AuditRetentionPanel } from "@/components/cockpit/AuditRetentionPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -70,6 +71,8 @@ export default async function AuditSecurityPage() {
       </form>
 
       {(context.roles.includes("owner") || context.roles.includes("admin")) && <AuditStreamsPanel />}
+
+      <AuditRetentionPanel isOwner={context.roles.includes("owner")} canPlaceHold={context.roles.includes("owner") || context.roles.includes("admin")} />
 
       {context.roles.includes("owner") && (
         <section aria-labelledby="workspace-export-heading" className="mt-6 rounded-xl border border-white/8 bg-[#111111] p-4">

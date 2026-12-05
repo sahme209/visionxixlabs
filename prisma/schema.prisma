@@ -6156,9 +6156,51 @@ model AuditSeal {
   signature      String?
   signatureKeyId String?
   createdAt      DateTime @default(now())
+  /// Retention removed this window's history. The seal stays, so the chain keeps verifying.
+  purgedAt          DateTime?
+  purgedEventCount  Int?
+  purgedRecordCount Int?
+  /// HMAC-SHA256 of (sealHash, purgedAt) with AUDIT_SIGNING_KEY: proves V19 removed it, not someone else.
+  purgeSignature    String?
 
   @@unique([organizationId, sequence])
   @@index([organizationId, toCreatedAt])
+}
+
+/// How long a workspace keeps audit history (audit events and workforce records). No row, or
+/// retentionDays null, keeps everything. Shortening waits a 7-day cooling-off (pending*).
+model AuditRetentionPolicy {
+  organizationId       String    @id
+  retentionDays        Int?
+  pendingRetentionDays Int?
+  pendingEffectiveAt   DateTime?
+  /// Remove a window only after every enabled audit stream has delivered past it.
+  requireStreamed      Boolean   @default(true)
+  updatedByUserId      String?
+  updatedAt            DateTime  @updatedAt
+  /// Last retention run: when, what it removed, and why it stopped.
+  lastRunAt            DateTime?
+  lastRunPurged        Int       @default(0)
+  lastRunStoppedBy     String?
+}
+
+/// A legal hold: audit history in its date range (open ends = everything) is never removed by
+/// retention while the hold is active (releasedAt null).
+model AuditLegalHold {
+  id               String    @id @default(cuid())
+  organizationId   String
+  name             String
+  reason           String
+  matter           String?
+  fromDate         DateTime?
+  toDate           DateTime?
+  createdByUserId  String
+  createdAt        DateTime  @default(now())
+  releasedAt       DateTime?
+  releasedByUserId String?
+  releaseNote      String?
+
+  @@index([organizationId, releasedAt])
 }
 
 /// Agent governance gateway (Phase A10): an external or internal AI agent
@@ -7132,6 +7174,8 @@ model AuditStream {
   enabled             Boolean   @default(true)
   /// Last event the destination accepted, in (time, id) order.
   cursorAt            DateTime
+  /// Where delivery started (now minus the backfill). Null on streams made before retention: their createdAt.
+  deliveredFrom       DateTime?
   cursorId            String    @default("")
   deliveredCount      Int       @default(0)
   consecutiveFailures Int       @default(0)

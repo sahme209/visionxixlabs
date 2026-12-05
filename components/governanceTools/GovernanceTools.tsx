@@ -37,7 +37,7 @@ function AuditPanel({ organizationId, canSeal }: { organizationId: string; canSe
   async function verify() {
     setBusy(true);
     const r = await call(`/api/audit/verify?organizationId=${encodeURIComponent(organizationId)}`);
-    setOut(r.ok ? (r.sealCount === 0 ? "No seals yet. Seal the log to start the chain." : r.intact ? `Intact: ${r.sealCount} seals verified. Latest ${String(r.latestSealHash).slice(0, 16)}…` : `Problem found: ${(r.verdicts as Json[]).filter((v) => v.status !== "intact").map((v) => `seal #${v.sequence} ${String(v.status).replace("_", " ")}`).join(", ")}`) : "The audit seals couldn't be checked right now. Try again shortly.");
+    setOut(r.ok ? (r.sealCount === 0 ? "No seals yet. Seal the log to start the chain." : r.intact ? `Intact: ${r.sealCount} seals verified. Latest ${String(r.latestSealHash).slice(0, 16)}…` : `Problem found: ${(r.verdicts as Json[]).filter((v) => v.status !== "intact" && v.status !== "purged").map((v) => `seal #${v.sequence} ${String(v.status).replace("_", " ")}`).join(", ")}`) : "The audit seals couldn't be checked right now. Try again shortly.");
     setBusy(false);
   }
   async function seal() {
