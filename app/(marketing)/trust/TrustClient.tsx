@@ -117,7 +117,7 @@ export function TrustClient() {
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="security-updates">
         <h2 id="security-updates" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Security updates</h2>
-        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Security and trust changes after they ship, newest first. Nothing planned is listed here. Subprocessor changes have their own <a href="#subprocessor-changes" className="underline underline-offset-2 hover:text-white">change log</a> and feed.</p>
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Security and trust changes after they ship, newest first. Nothing planned is listed here. Subprocessor changes have their own <a href="#subprocessor-changes" className="underline underline-offset-2 hover:text-white">change log</a> and feed. Re-reviewing us? See <Link href="/trust/changes" className="underline underline-offset-2 hover:text-white">what changed since your last review</Link>.</p>
         <div className="mt-6 max-w-3xl"><SecurityUpdatesLog /></div>
       </section>
 

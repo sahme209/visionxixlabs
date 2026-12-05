@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./orbit-public.css";
 import "./v19-showcase.css";
+import "./v19-craft.css";
 import "../styles/axiom-theme.css";
 import "../styles/local-fonts.css";
 import { OrganizationJsonLd, WebSiteJsonLd } from "@/components/JsonLd";

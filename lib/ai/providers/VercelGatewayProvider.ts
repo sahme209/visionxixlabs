@@ -5,7 +5,7 @@ import { boundedAIInput } from "../inputByteBound";
 import { denyIsolatedExternalIO } from "@/lib/billing/isolatedApplication/runtime";
 import "server-only";
 
-import { generateText, streamText, Output, gateway as gatewayTools, isStepCount, type TextStreamPart, type ToolSet } from "ai";
+import { generateText, streamText, transcribe, Output, gateway as gatewayTools, isStepCount, type TextStreamPart, type ToolSet } from "ai";
 import { consumeSmallSonnetDispatch } from "@/lib/billing/smallSonnetRequest";
 import { boundedAIOutputTokens } from "@/lib/billing/requestReservationCents";
 import { redact } from "@/lib/security/redaction";
@@ -354,6 +354,46 @@ export class VercelGatewayProvider implements AIProvider {
     } catch (error) {
       if (error instanceof AIProviderError) throw error;
       throw new AIProviderError({ provider: this.name, kind: "network", message: "AI Gateway search failed", retryable: false, latencyMs: Date.now() - startedAt });
+    }
+  }
+
+  /**
+   * One speech-to-text request through the Gateway. The audio is the person's own dictation; the
+   * transcript goes back to their message box for review. Metered by the Gateway generation, like text.
+   */
+  async transcribeOnce(audio: Uint8Array, model: string, options: AIRequestOptions & { abortSignal?: AbortSignal }): Promise<{ text: string; response: AITextResponse }> {
+    denyIsolatedExternalIO();assertOnlineAIDispatch();
+    if (!this.isConfigured()) throw new AIProviderError({ provider: this.name, kind: "not_configured", message: "AI Gateway is not configured" });
+    const startedAt = Date.now();
+    const correlationTag = options.correlationId ? `correlation:${options.correlationId}`.slice(0, 64) : "request:unattributed";
+    try {
+      const result = await transcribe({
+        model,
+        audio,
+        maxRetries: 0,
+        abortSignal: AbortSignal.any([AbortSignal.timeout(options.timeoutMs ?? 60_000), ...(options.abortSignal ? [options.abortSignal] : [])]),
+        providerOptions: {
+          gateway: {
+            user: options.organizationId,
+            tags: ["product:axiom-agent", "tool:dictation", correlationTag],
+            ...(options.byok ? { byok: options.byok } : {}),
+          },
+        },
+      });
+      const generationId = (result.providerMetadata?.gateway as { generationId?: unknown } | undefined)?.generationId;
+      if (typeof generationId !== "string" || !generationId) {
+        throw new AIProviderError({ provider: this.name, kind: "bad_response", message: "AI Gateway transcription is missing metering evidence" });
+      }
+      return {
+        text: typeof result.text === "string" ? result.text : "",
+        response: {
+          text: "", provider: this.name, model, latencyMs: Date.now() - startedAt, finishReason: "stop", gatewayGenerationId: generationId,
+          usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+        },
+      };
+    } catch (error) {
+      if (error instanceof AIProviderError) throw error;
+      throw new AIProviderError({ provider: this.name, kind: "network", message: "AI Gateway transcription failed", retryable: false, latencyMs: Date.now() - startedAt });
     }
   }
 
