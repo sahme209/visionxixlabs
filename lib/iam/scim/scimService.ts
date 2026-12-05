@@ -42,7 +42,23 @@ export interface ScimDb {
   secureAuditRecord: { create(args: { data: Record<string, unknown> }): Promise<unknown> };
   apiKey: RevokeKeysDb["apiKey"];
 }
-export interface ScimContext { organizationId: string; apiKeyId: string; baseUrl: string; now?: Date }
+export interface ScimContext {
+  organizationId: string; apiKeyId: string; baseUrl: string; now?: Date;
+  /** Lifecycle events collected during the change; the route sends them as webhooks only after the transaction commits. */
+  events?: ScimLifecycleEvent[];
+}
+
+/** A provisioning change a workspace's own systems may want to react to (sent as an `identity.scim_*` webhook). */
+export interface ScimLifecycleEvent {
+  eventKind: "identity.scim_provisioned" | "identity.scim_deprovisioned" | "identity.scim_reactivated";
+  data: { identityId: string; externalId: string; userName: string; active: boolean; sessionsRevoked?: number; membershipSuspended?: boolean; keysRevoked?: number; restoredAfterDelete?: boolean };
+}
+
+const LIFECYCLE_EVENT: Record<string, ScimLifecycleEvent["eventKind"] | undefined> = {
+  "identity.scim_provision": "identity.scim_provisioned",
+  "identity.scim_deprovision": "identity.scim_deprovisioned",
+  "identity.scim_reactivate": "identity.scim_reactivated",
+};
 export type ScimResult = { status: number; body: Record<string, unknown> | null };
 
 const err = (status: number, detail: string, scimType?: string): ScimResult =>
@@ -173,6 +189,17 @@ async function audit(db: ScimDb, ctx: ScimContext, action: string, row: ScimRow,
       occurredAt: ctx.now ?? new Date(), detail: { apiKeyId: ctx.apiKeyId, externalId: row.externalId, ...detail },
     },
   });
+  const eventKind = LIFECYCLE_EVENT[action];
+  if (eventKind && ctx.events) {
+    const pick = (k: string) => (k in detail ? { [k]: detail[k] } : {});
+    ctx.events.push({
+      eventKind,
+      data: {
+        identityId: row.id, externalId: row.externalId, userName: row.email, active: row.scimActive,
+        ...pick("sessionsRevoked"), ...pick("membershipSuspended"), ...pick("keysRevoked"), ...pick("restoredAfterDelete"),
+      } as ScimLifecycleEvent["data"],
+    });
+  }
 }
 
 /**

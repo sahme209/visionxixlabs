@@ -18,7 +18,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
 const words = (v: unknown) => (str(v) ?? "").replace(/[_-]+/g, " ").trim();
 
-const BILLING_KIND: Record<string, string> = { trial_ending: "the trial ending", payment_failed: "a failed card payment", cancellation_scheduled: "the scheduled cancellation" };
+const BILLING_KIND: Record<string, string> = { trial_ending: "the trial ending", payment_failed: "a failed card payment", cancellation_scheduled: "the scheduled cancellation", payment_recovered: "their failed payment going through" };
 
 type Describer = { area: AutomationArea; describe: (m: Record<string, unknown>) => string; failed?: (m: Record<string, unknown>) => boolean };
 export const AUTOMATION_ACTIONS: Record<string, Describer> = {

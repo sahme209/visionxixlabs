@@ -303,6 +303,8 @@ it("does not install stale evidence from a stopped request's delayed history ref
 it("opens recorded repository evidence inside the Agent without another service request", async () => {
   m.client.getAgentConversation.mockResolvedValue({ ok: true, data: { ...summary, turns: [], actions: [{ id: "read-record", toolName: "read_github_file", argsJson: {path: "src/main.ts"}, resultJson: { path: "src/main.ts", content: "recorded source", sha: "saved-sha" }, riskLevel: "low", status: "executed" }] } });
   render(createElement(AgentChatView));
+  // Evidence lives in the Details side panel, closed by default in a narrow window.
+  fireEvent.click(await screen.findByRole("button", { name: /^Details/ }));
   const disclosure = await screen.findByText("Inspect recorded repository evidence");
   const reads = m.client.getAgentConversation.mock.calls.length;
   fireEvent.click(disclosure);

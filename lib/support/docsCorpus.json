@@ -741,49 +741,49 @@
    "title": "Roles",
    "text": "Owner : full control, one per workspace; ownership moves only through an explicit handoff. Admin : manages members, billing, integrations and every engineer setting. Operator : runs deployments that are already approved, opens branches and pull requests, and runs scans; approves deploys only when named in an approver group; cannot manage billing or members. Security reviewer : reads findings, approvals and the audit trail, and can vote on approvals but not start engineer actions. Finance viewer : reads cost recommendations and panels, with no write access. Read-only : reads dashboards; no vote, run or manage.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "873ace2112136670566740baddd56e74021a723757d3596ea1b42dc70e7e1049"
+   "sourceSha256": "77a819938bebd37e39b2d2c94fdc68d7e479d26ca5deb1a320d98dd12c9ac573"
   },
   {
    "href": "/docs/members#invite",
    "title": "Invite a teammate",
    "text": "Enter an email address, choose a role (Operator by default) and choose Create invitation link . V19 does not email the link: copy it and send it yourself. The owner role cannot be given by invitation. Starting in the paired app? See workspace access in desktop Settings for the account and workspace checks on the browser shortcut. Invitation links expire after 7 days. Removing a member also voids every earlier invitation for that email.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "873ace2112136670566740baddd56e74021a723757d3596ea1b42dc70e7e1049"
+   "sourceSha256": "77a819938bebd37e39b2d2c94fdc68d7e479d26ca5deb1a320d98dd12c9ac573"
   },
   {
    "href": "/docs/members#change",
    "title": "Change a role or remove someone",
    "text": "Use Update or Remove on a member's row. You cannot change your own role or the owner's. If V19 cannot confirm the audit record for a change, it says so; check the member list before trying again, because the change may already have happened. If your workspace is enrolled in Governance, promotions and new invitations wait until membership changes have reviewed Governance coverage. Demoting and removing members always work, so you can reduce access at any time.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "873ace2112136670566740baddd56e74021a723757d3596ea1b42dc70e7e1049"
+   "sourceSha256": "77a819938bebd37e39b2d2c94fdc68d7e479d26ca5deb1a320d98dd12c9ac573"
   },
   {
    "href": "/docs/members#requests",
    "title": "Access requests",
    "text": "Members can ask for a higher role through Ask V19. Owners and admins see requests from the last 30 days under Access requests , with the reason given. A request never changes anything by itself: if you agree, change the role in the member list.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "873ace2112136670566740baddd56e74021a723757d3596ea1b42dc70e7e1049"
+   "sourceSha256": "77a819938bebd37e39b2d2c94fdc68d7e479d26ca5deb1a320d98dd12c9ac573"
   },
   {
    "href": "/docs/members#scim",
    "title": "Provision people from your identity provider (SCIM)",
    "text": "Microsoft Entra ID, Okta and other SCIM 2.0 directories can keep your V19 workspace in step with your company directory. Create an API key with the scim:provision scope under API keys, then in your identity provider's provisioning settings enter: Tenant or base URL: https://visionxixlabs.com/api/scim/v2 Secret token: the API key (sent as a bearer token) Matching attribute: userName (the person's email). Groups are optional; see below. When the directory adds someone, V19 records them as provisioned but grants nothing: they still join through an invite, and their role comes from the workspace. When the directory deactivates or removes someone, V19 signs them out of every desktop session in this workspace straight away and suspends their membership. The record and the audit trail are kept. The workspace owner is never suspended by SCIM, so a directory mistake cannot lock you out. Reactivating someone in the directory does not restore access by itself: an admin re-admits them. Every change appears in the audit log with the API key that made it. API keys expire after at most 90 days, so put a reminder in your directory to replace the token. Groups work too. Turn on group provisioning in your identity provider and V19 receives each group and its members. A group grants nothing until the workspace owner maps it to a role under Settings, Security, Roles from your identity provider . Then members of that group who already belong to the workspace get that role, and changes in the dire",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "873ace2112136670566740baddd56e74021a723757d3596ea1b42dc70e7e1049"
+   "sourceSha256": "77a819938bebd37e39b2d2c94fdc68d7e479d26ca5deb1a320d98dd12c9ac573"
   },
   {
    "href": "/docs/members#sso",
    "title": "Company sign-in (single sign-on with OIDC or SAML)",
    "text": "People at your company can sign in to V19 through your own identity provider, such as Microsoft Entra ID, Okta or Google Workspace, using OpenID Connect or SAML. For provider-by-provider steps, see Set up company sign-in . Set it up in four steps; until all four pass, nobody can sign in this way. In your identity provider, register a web application with the redirect URI https://visionxixlabs.com/api/sso/oidc/callback . Add the connection in V19 with your issuer URL, your email domains and a role rule for each group (no default role is ever given). Then enter the client ID and client secret. The secret is stored encrypted and never shown again. Prove you own each email domain: publish the TXT record V19 shows (at _v19-verification.yourdomain.com ) and choose Verify domains. Public mail domains such as gmail.com can never be used. Run a test sign-in with a work account. A test never signs anyone in; it only confirms the round trip works. Activate the connection within 24 hours of a passing test. Require company sign-in. Once a connection is active, a workspace owner can choose Require company sign-in . From then on, anyone whose email is on one of your verified domains can sign in only through your identity provider: password, Google, GitHub, GitLab and Cognito sign-in are refused, and the sign-in page tells them to use company sign-in. That keeps your identity provider's MFA and offboarding in force. Turning it on also signs out the desktop apps of those people, and browser s",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "873ace2112136670566740baddd56e74021a723757d3596ea1b42dc70e7e1049"
+   "sourceSha256": "77a819938bebd37e39b2d2c94fdc68d7e479d26ca5deb1a320d98dd12c9ac573"
   },
   {
    "href": "/docs/members#enterprise",
    "title": "Manage several workspaces as one enterprise",
    "text": "Large companies often run several V19 workspaces, one per business unit or team. An enterprise groups them under one set of enterprise admins. In the desktop app, under Settings → Identity → Enterprise, the owner of a workspace can create an enterprise and becomes its owner. To add another workspace, an enterprise admin creates a one-time link code (valid for 7 days, shown once) and the owner of the other workspace enters it there. Both sides have to agree, and a workspace can belong to only one enterprise. Enterprise admins see a read-only summary of every linked workspace: its owner, how many members it has, whether company sign-in is set up, SCIM-provisioned and removed people, and deployments and failures in the last 30 days. They get no access to a workspace's records, credentials or actions. The enterprise owner can make other members of linked workspaces enterprise admins. A workspace's owner can leave at any time, and an enterprise admin can remove a workspace. Every change is recorded in the audit log. Enterprise admins also see each workspace's AI spend for the month against its budget, and can set or remove that workspace's monthly AI budget from the same screen. AI work in a workspace stops when it reaches its budget, and a warning shows at 80%. The change is the same budget a workspace owner can set in Usage & billing and is recorded in that workspace's audit log. Copy chargeback CSV gives spend by workspace and by person (scheduled and automated runs show as Aut",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "873ace2112136670566740baddd56e74021a723757d3596ea1b42dc70e7e1049"
+   "sourceSha256": "77a819938bebd37e39b2d2c94fdc68d7e479d26ca5deb1a320d98dd12c9ac573"
   },
   {
    "href": "/docs/oauth-setup#overview",
@@ -1329,147 +1329,147 @@
    "title": "Values V19 gives your identity provider",
    "text": "Your users choose the company sign-in (SSO) button on the sign-in page and enter their work email. V19 picks the connection from the email domain, so a user never chooses an identity provider and one company's provider can never speak for another company's users. People can also start from your provider's portal. For SAML, an app-tile sign-in is answered with a fresh signed request back to your provider, so V19 never acts on an assertion it did not ask for; the person may see the provider for a moment before landing in V19. For OIDC, enter the initiate login URI above in your provider; Settings shows the exact address for your connection. Either way, the person lands in your company workspace.",
    "source": "app/docs/sso-setup/page.tsx",
-   "sourceSha256": "9d899abdc008ca8502705e9974b2018c6faa505bb26a53268c11ae245fb2478f"
+   "sourceSha256": "33f6fb8be4696b8288a2fc7979062240bb3c883e2be5924693a9ce03a6cd5785"
   },
   {
    "href": "/docs/sso-setup#roles",
    "title": "Decide which groups get which role",
    "text": "Every connection needs at least one role rule. A rule says: when this claim contains this value, give this role. Rules are checked in order and the first match wins. Someone who matches no rule is refused; V19 never gives a default role. Roles you can give: admin , operator , security_reviewer , finance_viewer and read_only . The owner role can never come from single sign-on. {`[ , , ]`} The claim name must match exactly what your provider sends. The provider sections below give the usual names.",
    "source": "app/docs/sso-setup/page.tsx",
-   "sourceSha256": "9d899abdc008ca8502705e9974b2018c6faa505bb26a53268c11ae245fb2478f"
+   "sourceSha256": "33f6fb8be4696b8288a2fc7979062240bb3c883e2be5924693a9ce03a6cd5785"
   },
   {
    "href": "/docs/sso-setup#okta",
    "title": "Okta",
    "text": "OIDC (recommended). In the Okta Admin Console, go to Applications → Create App Integration , choose OIDC - OpenID Connect and Web Application . Set the sign-in redirect URI to https://visionxixlabs.com/api/sso/oidc/callback . Leave the sign-out redirect empty. Assign the groups that should use V19. On the app's Sign On tab, edit OpenID Connect ID Token : set the groups claim type to Filter , name it groups , and match the groups V19 should see (for example, starts with v19- ). In V19, add an OIDC connection. The issuer is your Okta org URL, such as https://yourcompany.okta.com (or your custom authorization server's issuer). Paste the client ID and client secret. Optional: set Initiate login URI to the address Settings shows ( https://visionxixlabs.com/api/sso/oidc/initiate?iss=... ) so people can start from the Okta dashboard. Okta sends amr values that show MFA, so you can leave Require an MFA claim on. SAML. Create a SAML 2.0 app with the single sign-on URL https://visionxixlabs.com/api/sso/saml/acs , the audience set to V19's entity ID from Settings, the name ID format EmailAddress and the username set to Email . Add a group attribute statement named groups . Download the IdP metadata XML and paste it into V19. Provisioning. In the app's Provisioning tab, enable SCIM. See SCIM provisioning below.",
    "source": "app/docs/sso-setup/page.tsx",
-   "sourceSha256": "9d899abdc008ca8502705e9974b2018c6faa505bb26a53268c11ae245fb2478f"
+   "sourceSha256": "33f6fb8be4696b8288a2fc7979062240bb3c883e2be5924693a9ce03a6cd5785"
   },
   {
    "href": "/docs/sso-setup#entra",
    "title": "Microsoft Entra ID",
    "text": "OIDC. In the Entra admin center, go to App registrations → New registration . Choose single tenant. Add a Web redirect URI https://visionxixlabs.com/api/sso/oidc/callback . Under Certificates & secrets , create a client secret. Note when it expires: changing the secret in V19 pauses the connection until a new test passes. Under Token configuration , choose Add groups claim , select Security groups and the ID token. Entra sends group object IDs by default, so use those IDs as the claimValue in your V19 rules with claimKey set to groups . Also add the optional email claim to the ID token. In V19, add an OIDC connection with the issuer https://login.microsoftonline.com/TENANT-ID/v2.0 , the application (client) ID and the secret. Entra does not send an MFA claim in OIDC ID tokens by default. If you enforce MFA with Conditional Access, turn off Require an MFA claim on an OIDC connection. SAML. Under Enterprise applications → New application → Create your own application , choose a non-gallery app and set up SAML. The identifier is V19's entity ID from Settings and the reply URL is https://visionxixlabs.com/api/sso/saml/acs . Set the unique user identifier to user.mail with the email name ID format. Add a group claim; it arrives as http://schemas.microsoft.com/ws/2008/06/identity/claims/groups , so use that as the claimKey . Download the federation metadata XML for V19. Over SAML, Entra reports MFA in its authentication-methods claim ( multipleauthn ), so you can keep Require an MF",
    "source": "app/docs/sso-setup/page.tsx",
-   "sourceSha256": "9d899abdc008ca8502705e9974b2018c6faa505bb26a53268c11ae245fb2478f"
+   "sourceSha256": "33f6fb8be4696b8288a2fc7979062240bb3c883e2be5924693a9ce03a6cd5785"
   },
   {
    "href": "/docs/sso-setup#google",
    "title": "Google Workspace",
    "text": "Use SAML. Google's OIDC sign-in does not include group membership, so role rules could only match everyone the same way. In the Google Admin console, go to Apps → Web and mobile apps → Add app → Add custom SAML app . Download the IdP metadata from the Google Identity Provider details page. For service provider details, use the ACS URL https://visionxixlabs.com/api/sso/saml/acs and V19's entity ID from Settings. Set the name ID format to EMAIL and the name ID to Basic Information → Primary email . Check Signed response . Under Group membership , add the groups V19 should see and set the app attribute to groups . Turn the app on for the right organizational units, then paste the metadata into V19. Turn off Require an MFA claim and enforce 2-Step Verification in Google Workspace. Google Workspace does not offer SCIM to custom apps, so add people with invites and remove them in V19 when they leave.",
    "source": "app/docs/sso-setup/page.tsx",
-   "sourceSha256": "9d899abdc008ca8502705e9974b2018c6faa505bb26a53268c11ae245fb2478f"
+   "sourceSha256": "33f6fb8be4696b8288a2fc7979062240bb3c883e2be5924693a9ce03a6cd5785"
   },
   {
    "href": "/docs/sso-setup#other",
    "title": "Other identity providers",
    "text": "OneLogin, JumpCloud, Ping, Keycloak, Auth0 and others work the same way. Prefer OIDC when your provider can put group membership in the ID token; otherwise use SAML. Check four things: The email claim (OIDC) or email-format name ID (SAML) is the person's work email on a domain you verified. The SAML assertion is signed. Group or role membership arrives in a claim, and its name matches your V19 rules exactly. If your provider sends amr with mfa , otp or hwk , or an acr that mentions MFA (OIDC), or a two-factor AuthnContextClassRef such as smartcard, time-sync token or a class naming multi-factor (SAML), you can keep Require an MFA claim on. Otherwise turn it off and enforce MFA in the provider.",
    "source": "app/docs/sso-setup/page.tsx",
-   "sourceSha256": "9d899abdc008ca8502705e9974b2018c6faa505bb26a53268c11ae245fb2478f"
+   "sourceSha256": "33f6fb8be4696b8288a2fc7979062240bb3c883e2be5924693a9ce03a6cd5785"
   },
   {
    "href": "/docs/sso-setup#finish",
    "title": "Verify, test and turn it on",
    "text": "Verify domains. Publish the TXT record V19 shows at _v19-verification.yourdomain.com and choose Verify domains . Public mail domains such as gmail.com are refused. Test. Enter a work email and choose Test in browser , then finish the sign-in there. A test never signs anyone in; it confirms the round trip works. It does not check your role rules, so have one person sign in for real after you activate. Activate within 24 hours of a passing test. Optional: Require company sign-in so people on your verified domains can only use your provider. Turning it on also signs out the desktop apps of those people, and their browser sessions must sign in again with company sign-in. Workspace owners keep their usual sign-in, so a broken provider can't lock you out. Optional: push the desktop app setting companySignIn so the app opens company sign-in directly. See organization settings .",
    "source": "app/docs/sso-setup/page.tsx",
-   "sourceSha256": "9d899abdc008ca8502705e9974b2018c6faa505bb26a53268c11ae245fb2478f"
+   "sourceSha256": "33f6fb8be4696b8288a2fc7979062240bb3c883e2be5924693a9ce03a6cd5785"
   },
   {
    "href": "/docs/sso-setup#scim",
    "title": "SCIM provisioning",
-   "text": "Create an API key with the scim:provision scope under API keys, then enter these in your provider's provisioning settings: Deactivating someone in your directory signs them out of every desktop session at once and suspends their membership. See Members: SCIM for the full behavior.",
+   "text": "Create an API key with the scim:provision scope under API keys, then enter these in your provider's provisioning settings: Deactivating someone in your directory signs them out of every desktop session at once and suspends their membership. See Members: SCIM for the full behavior. Check that it keeps working. Control → Settings → Security shows SCIM provisioning as Connected, Needs attention or Not set up, with when your identity provider last connected, how many people are active or removed, and the last directory changes. It asks for attention when no SCIM key works, when the key expires within 14 days, or when your provider has never connected, because a directory that stops reaching V19 means people who leave keep their access. Okta only connects when something changes, so a quiet week is normal there. To react in your own systems, subscribe a webhook to identity.scim_provisioned , identity.scim_deprovisioned and identity.scim_reactivated ; they fire only after the change is saved.",
    "source": "app/docs/sso-setup/page.tsx",
-   "sourceSha256": "9d899abdc008ca8502705e9974b2018c6faa505bb26a53268c11ae245fb2478f"
+   "sourceSha256": "33f6fb8be4696b8288a2fc7979062240bb3c883e2be5924693a9ce03a6cd5785"
   },
   {
    "href": "/docs/surfaces#desktop",
    "title": "Choose a desktop destination",
    "text": "Open the installed app and use its sidebar. A destination organizes work; it does not authorize a provider action. Read-only inspection, proposing a change, independent review and execution are separate concerns. {DESTINATIONS.map(item=> Next: with sample data. Your workspace shows your own records and the controls your role allows. )}",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "b8e5c731f22ec0c6d031657e3e70e9c4d5ad916cb04cd65328715995223ed327"
+   "sourceSha256": "bf06e4339373237c63f7fe62173ff1eb232e4572bcbe4de561e590f6535c3a42"
   },
   {
    "href": "/docs/surfaces#workflow-map",
    "title": "Follow a desktop workflow",
    "text": "In desktop versions that include it, open Documentation in the sidebar and select Workflow map . Choose Release, Tickets and recovery, or Batches. Select Fit overview to see the workflow at a glance. Choose a responsibility group to jump to it. Drag an empty part of the canvas to pan when the map extends beyond its viewport. Select a step to open its details and follow a conditional next step . Select Read the guide for the relevant instructions. If the canvas is hard to read at your current window size, use Step list to browse the same steps by group. Use Close details to return focus to the step you opened, or Back to guides to return to the guide reader. The map explains which evidence and approvals a workflow requires. Use the original workspace record to confirm the current version, result and available actions.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "b8e5c731f22ec0c6d031657e3e70e9c4d5ad916cb04cd65328715995223ed327"
+   "sourceSha256": "bf06e4339373237c63f7fe62173ff1eb232e4572bcbe4de561e590f6535c3a42"
   },
   {
    "href": "/docs/surfaces#workflow-map-next-steps",
    "title": "Follow conditional next steps in the workflow map",
    "text": "In desktop versions that include the workflow map, open a step and read the condition below each option in Next steps . Matching a condition is a navigation choice. Use the original release, ticket or batch record to verify which condition applies. On the Release map, Review current authority shows Run the supported operation for Current approval and authority . If approval was rejected or expired, or the saved release changed, choose Hold for review under Rejected, expired or changed . Once the missing evidence or permission is resolved, use Return to review and verify the current saved version. On the Batches map, choose Inspect the run’s tasks for Run failed or task details needed . Follow the failed-run guide from that step for the exact task read. Selecting a branch opens the destination step’s details and moves focus to its heading. Close details returns keyboard focus to the step that opened the details. Read the guide opens the selected step’s documentation. The map is read-only. Use the separate approval and execution workflow for any action.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "b8e5c731f22ec0c6d031657e3e70e9c4d5ad916cb04cd65328715995223ed327"
+   "sourceSha256": "bf06e4339373237c63f7fe62173ff1eb232e4572bcbe4de561e590f6535c3a42"
   },
   {
    "href": "/docs/surfaces#ticket-release-draft",
    "title": "Start, save and resume a release draft from Tickets",
    "text": "In desktop versions with Start release draft , open a supported Jira or ServiceNow change in Tickets . Check its reference before opening the draft and review the scope before saving. To pause an unsaved draft, choose Close . During the same signed-in session, return to that ticket and select Resume release draft for followed by its reference. Other tickets keep their own drafts. Choose Save draft , then Open saved release draft to open the exact saved version in Deployments . Choose Return to source ticket to return to the original ticket. If the ticket is unavailable, V19 returns you to ticket search. Saving keeps the draft for review. Submission, approval and execution each have their own controls.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "b8e5c731f22ec0c6d031657e3e70e9c4d5ad916cb04cd65328715995223ed327"
+   "sourceSha256": "bf06e4339373237c63f7fe62173ff1eb232e4572bcbe4de561e590f6535c3a42"
   },
   {
    "href": "/docs/surfaces#ticket-collection-receipt",
    "title": "Check the collection receipt for incident evidence",
    "text": "In desktop versions with Check collection receipt , open the incident in Tickets , choose Evidence and select Review linked release evidence to inspect the linked release. To record collection, an authorized operator needs a completed eligible workflow run and a verified comparison baseline. If Record evidence collection returns an uncertain result, choose Check collection receipt . This read-only check looks up the exact original attempt. If the receipt is still unavailable and Retry evidence collection is offered, that control retries the same collection attempt. A recovered receipt confirms the original collection record only. It does not prove application recovery, successful rollback or current release readiness. Use the incident overview to verify the current release and comparison baseline, and consult the release readiness guide for the remaining checks.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "b8e5c731f22ec0c6d031657e3e70e9c4d5ad916cb04cd65328715995223ed327"
+   "sourceSha256": "bf06e4339373237c63f7fe62173ff1eb232e4572bcbe4de561e590f6535c3a42"
   },
   {
    "href": "/docs/surfaces#release-closure-evidence",
    "title": "Read recorded closure evidence in Deployments",
    "text": "In desktop versions with Read closure evidence , use a paired workspace session. Open Deployments and select the exact closed release version. Choose Read closure evidence below Closure recorded . V19 shows the evidence reference and reported outcome saved when that version was closed. If recording the closure returned an uncertain result, resume the closure draft and use Check closure status before attempting another write. If the evidence read is unavailable, confirm the release version and workspace, then try the read again. An unavailable receipt does not tell you that the closure failed. The receipt records a reported external outcome. Use the reference to check the original change or validation record and follow the release readiness guide for independent verification. Reading a receipt does not authorize or dispatch a deployment.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "b8e5c731f22ec0c6d031657e3e70e9c4d5ad916cb04cd65328715995223ed327"
+   "sourceSha256": "bf06e4339373237c63f7fe62173ff1eb232e4572bcbe4de561e590f6535c3a42"
   },
   {
    "href": "/docs/surfaces#batch-failed-run",
    "title": "Inspect a failed Airflow run in Batches release dependencies",
    "text": "In desktop versions with Inspect failed run , open Batches , choose Release dependencies , select the exact submitted release version and select Check batches . The check requires pipeline read access and uses the Airflow runs declared on that version. If a run failed, select Inspect failed run to open the first recorded failed run’s tasks. V19 moves focus to that run’s task control. To choose another observed run, select Inspect tasks below its workflow and run. Waiting or unverified results leave readiness unresolved. The failed-run shortcut only appears after a recorded failure. If the release version changed, reopen the current release and check its declared runs again. In versions with the Observed task states table, read the task’s status, try number, and start and end times in UTC. Missing times show as unavailable. V19 clears the old rows when a task page fails to load. Choose Retry tasks to reread that same page, or Previous task page to return to the previous page when the control is available. Task inspection reads provider evidence. To retry an Airflow run or execute a deployment, use the separately authorized workflow. For a completed check, return to the release approval workflow .",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "b8e5c731f22ec0c6d031657e3e70e9c4d5ad916cb04cd65328715995223ed327"
+   "sourceSha256": "bf06e4339373237c63f7fe62173ff1eb232e4572bcbe4de561e590f6535c3a42"
   },
   {
    "href": "/docs/surfaces#batch-closed-history",
    "title": "Find older closed releases in Batches History",
    "text": "In desktop versions with the History action, use a paired workspace session and open Batches → Release dependencies . Choose History beside the Batches heading to load older closed releases with declared Airflow runs. The archive skips closed releases already in the recent list. Use Load more history for the next page, or Retry history if a page could not be verified. Search filters the loaded releases, including pages you opened in this visit. Select the historical row and check the saved version and recorded UTC closing time, when available. Choose Open release to view that version in Deployments, then follow the recorded closure evidence guide . Choose Return to Batches to restore the historical row. Batches History shows saved closed release records. A closure receipt records a reported outcome. Use Airflow run evidence and independent validation for provider outcomes and application health. Viewing saved history makes no Airflow request and grants no approval or execution authority.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "b8e5c731f22ec0c6d031657e3e70e9c4d5ad916cb04cd65328715995223ed327"
+   "sourceSha256": "bf06e4339373237c63f7fe62173ff1eb232e4572bcbe4de561e590f6535c3a42"
   },
   {
    "href": "/docs/surfaces#batch-release-logs",
    "title": "Find release logs in desktop Batches",
    "text": "In desktop versions with Open release logs , choose Batches → Release dependencies and select the saved release. Open Logs , then choose Open release logs to open the exact release version’s Logs section in Deployments . In versions with Find recorded workflow logs , choose it to open Evidence . Load the evidence plans, choose the saved plan, and select Read recorded workflow commit . When the saved observation matches the accepted dispatch, choose Open recorded workflow logs to return to Logs. The recorded timeline shows the run and attempt, when the dispatch was accepted, and when the outcome was last observed, in UTC. Use the GitHub link to open that exact attempt. In versions with Review workflow evidence , Logs states why the exact attempt is unavailable, such as a missing run receipt or more than one matching observation. It never implies a deployment outcome. Airflow task logs and live application health are unavailable in this view. Use the failed Airflow run guide to inspect observed task state and try numbers. From Deployments → Logs , use Return to Batches to restore the selected release, open Logs section and keyboard focus. If search has hidden the selection, clear the search to show the same version again. If a refresh finds a newer version, select it explicitly before opening its logs.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "b8e5c731f22ec0c6d031657e3e70e9c4d5ad916cb04cd65328715995223ed327"
+   "sourceSha256": "bf06e4339373237c63f7fe62173ff1eb232e4572bcbe4de561e590f6535c3a42"
   },
   {
    "href": "/docs/surfaces#release-record",
    "title": "Open a release record in the browser",
    "text": "Some desktop views offer Open release record in browser . The record opens in the cockpit for your active workspace and is read-only. The heading shows the release tag, or Untagged release when none is recorded. Status , Release ID and Commit show the recorded values. Awaiting a recorded commit means no commit is stored yet. Linked change tickets lists up to 50 linked tickets, or says none are recorded. Release actions stay in V19 Studio. If the page says Release unavailable , check the workspace selector and reopen the link from the desktop app.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "b8e5c731f22ec0c6d031657e3e70e9c4d5ad916cb04cd65328715995223ed327"
+   "sourceSha256": "bf06e4339373237c63f7fe62173ff1eb232e4572bcbe4de561e590f6535c3a42"
   },
   {
    "href": "/docs/surfaces#website",
    "title": "Use the website for guidance",
    "text": "Download the desktop app — inspect the current manifest-backed installer and platform-specific verification information. Public documentation — read setup, workflow and recovery references without starting an action. Illustrative demo — explore the explanation of a workflow. Demo content is not a live workspace or evidence that an action ran. Account help (sign-in required) — use the authenticated help surface when available; this public guide grants no account access. Browser sign-in and provider-consent pages support specific authentication or connection steps. Returning from a browser does not by itself prove that desktop pairing, connection validation or an operation succeeded.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "b8e5c731f22ec0c6d031657e3e70e9c4d5ad916cb04cd65328715995223ed327"
+   "sourceSha256": "bf06e4339373237c63f7fe62173ff1eb232e4572bcbe4de561e590f6535c3a42"
   },
   {
    "href": "/docs/surfaces#recordings",
    "title": "Watch a V19 desktop recording or scripted tour",
    "text": "The public demo is a scripted tour with sample data. An authentic desktop recording is currently unavailable. The tour explains the workflow without running a provider action. When a reviewed recording is available on the homepage, its player shows the exact V19 version, platform and build source, with a still preview, captions and a transcript. Playback starts when you choose Play.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "b8e5c731f22ec0c6d031657e3e70e9c4d5ad916cb04cd65328715995223ed327"
+   "sourceSha256": "bf06e4339373237c63f7fe62173ff1eb232e4572bcbe4de561e590f6535c3a42"
   },
   {
    "href": "/docs/surfaces#next-owner",
    "title": "Know who acts next",
    "text": "The person preparing work checks its exact source, target and content. An authorized independent reviewer makes the required decision personally. Who executes next, and whether execution is a separate control, depends on the supported workflow and installed version. See Review and execution guidance . If a connection or permission is missing, use its supported setup path or ask the authorized administrator. A different screen, a catalogue entry or an old approval does not remove that requirement. Do not resend an uncertain or consumed action. Inspect the original saved record using the supported read-only history or recovery controls. A different destination is not a retry permission. Troubleshoot the current state before preparing another action.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "b8e5c731f22ec0c6d031657e3e70e9c4d5ad916cb04cd65328715995223ed327"
+   "sourceSha256": "bf06e4339373237c63f7fe62173ff1eb232e4572bcbe4de561e590f6535c3a42"
   },
   {
    "href": "/docs/troubleshooting#installation",

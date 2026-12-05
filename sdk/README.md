@@ -1123,6 +1123,7 @@ certificate.expiring               certificate.expired         slo.budget_reset
 access.elevation_requested         access.elevation_activated  access.break_glass
 access.review_completed            audit.retention_purged      audit.legal_hold_placed
 audit.legal_hold_released          evidence.pack_delivered     evidence.delivery_failed
+identity.scim_provisioned          identity.scim_deprovisioned identity.scim_reactivated
 status.incident_updated            status.maintenance_updated
 ```
 
@@ -1223,6 +1224,12 @@ and stored, and written to your bucket when the schedule has one. `evidence.deli
 fires when the pack couldn't be built, or was kept in V19 because the bucket refused it. Payload:
 `{ deliveryId, scheduleId, name, framework, period, from, to, status, digest, signed, objectKey,
 error, downloadPath }`.
+
+`identity.scim_provisioned`, `identity.scim_deprovisioned` and `identity.scim_reactivated` fire after
+your identity provider's SCIM change is saved (never for a change that was rolled back):
+`{ identityId, externalId, userName, active }`. Deprovisioning adds `{ sessionsRevoked,
+membershipSuspended, keysRevoked }`; a user brought back after a delete adds `restoredAfterDelete`.
+Reactivation never restores access by itself; an owner or admin re-admits the person.
 
 `pipeline.stage_decision_recorded` fires once per vote on a paused
 awaiting_approval stage — terminal or partial. Payload includes
