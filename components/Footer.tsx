@@ -102,6 +102,7 @@ export function Footer({showCta = true}: {showCta?: boolean} = {}) {
                     </li>
                   ))}
                 </ul>
+                {column.title === "Company" && <p className="mt-2 max-w-[19ch] text-xs leading-relaxed text-zinc-400">We also build iOS applications.</p>}
               </div>
             ))}
           </nav>
