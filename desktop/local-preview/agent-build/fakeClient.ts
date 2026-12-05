@@ -42,7 +42,7 @@ const base: Record<string, unknown> = {
   listWorkspaceMembers: () => ok({ members: [] }),
   readAgentActionEligibility: () => ok({ eligible: false, reason: "independent_reviewer_required" }),
 };
-export const desktopClient = new Proxy(base, { get: (o, k: string) => k in o ? o[k] : () => Promise.resolve({ ok: false, error: "preview_unavailable" }) });
+export const desktopClient = new Proxy(base, { get: (o, k: string) => k in o ? o[k] : k.startsWith("subscribe") ? () => () => {} : () => Promise.resolve({ ok: false, error: "preview_unavailable" }) });
 // ?live=1: a fresh build in progress. Writes appear as the conversation is re-read.
 if (new URLSearchParams(location.search).has("live")) {
   let reads = 0;
