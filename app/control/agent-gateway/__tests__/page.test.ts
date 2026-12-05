@@ -11,7 +11,7 @@ vi.mock("@/components/governance/OutageFallbackPanel", async () => {
   const { createElement } = await import("react");
   return { OutageFallbackPanel: (p: { awaitingReview: number }) => createElement("p", null, `Fallback panel, ${p.awaitingReview} to review`), EmergencyChangeReview: () => createElement("button", { type: "button" }, "Mark reviewed") };
 });
-vi.mock("@/lib/externalGates/externalGateService", () => ({ listExternalGates: m.gates, listGateConnections: async () => [{ id: "c1", provider: "gitlab", baseUrl: "https://gitlab.com", accountName: "v19-approver" }] }));
+vi.mock("@/lib/externalGates/externalGateService", () => ({ listExternalGates: m.gates, listGateConnections: async () => [{ id: "c1", provider: "gitlab", baseUrl: "https://gitlab.com", accountName: "v19-approver" }, { id: "c2", provider: "octopus", baseUrl: "https://octo.acme.example", accountName: "v19-service" }] }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn(), useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/db", () => ({ prisma: { apiKey: { findMany: m.keys }, environment: { findMany: m.envs }, user: { findMany: m.users } } }));
 import Page from "../page";
@@ -60,16 +60,21 @@ it("shows Azure DevOps and GitLab deployments waiting on V19 and how to set them
   m.gates.mockResolvedValueOnce([
     { id: "g1", provider: "azure_devops", label: "contoso · web-release · run 4821", state: "waiting", result: null, gatewayRequestId: "r1", lastError: null, createdAt: new Date(), reportedAt: null },
     { id: "g2", provider: "azure_devops", label: "contoso · web-release · run 4820", state: "reported", result: "failed", gatewayRequestId: "r0", lastError: null, createdAt: new Date(), reportedAt: new Date() },
+    { id: "g4", provider: "octopus", label: "Web 1.4.2 · ServerTasks-88", state: "reported", result: "failed", gatewayRequestId: "r3", lastError: null, createdAt: new Date(), reportedAt: new Date() },
     { id: "g3", provider: "gitlab", label: "acme/web · production · deployment 15", state: "reported", result: "succeeded", gatewayRequestId: "r2", lastError: null, createdAt: new Date(), reportedAt: new Date() },
   ]);
   render(await Page());
-  expect(screen.getByRole("heading", { name: "Deployments in Azure DevOps and GitLab" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Deployments in other CI/CD tools" })).toBeTruthy();
   const list = screen.getByRole("list", { name: "Deployments waiting on V19" });
   expect(list.textContent).toContain("Waiting on a decision below");
   expect(list.textContent).toContain("Check failed in Azure DevOps");
   expect(list.textContent).toContain("GitLab · acme/web · production · deployment 15");
   expect(list.textContent).toContain("Approved in GitLab");
+  expect(list.textContent).toContain("Rejected in Octopus Deploy");
   expect(screen.getByText(/\/api\/v1\/gates\/azure-devops$/)).toBeTruthy();
   expect(screen.getByText(/\/api\/v1\/gates\/gitlab$/)).toBeTruthy();
   expect(screen.getByRole("list", { name: "GitLab approver connections" }).textContent).toContain("https://gitlab.com as v19-approver");
+  expect(screen.getByRole("list", { name: "Octopus Deploy approver connections" }).textContent).toContain("https://octo.acme.example as v19-service");
+  expect(screen.getByText(/\/api\/v1\/gates\/harness$/)).toBeTruthy();
+  expect(screen.getByLabelText("Harness account ID")).toBeTruthy();
 });

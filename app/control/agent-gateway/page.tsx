@@ -49,7 +49,7 @@ export default async function AgentGatewayPage() {
   if (!ctx.isAuthenticated || !ctx.organizationId) redirect("/auth/signin?callbackUrl=%2Fcontrol%2Fagent-gateway");
   const organizationId = String(ctx.organizationId);
   const [requests0, scorecards, firewall, gates, fallback] = await Promise.all([listGatewayRequests(organizationId).catch(() => null), listAgentScorecards(organizationId).catch(() => []), readFirewallFindings(organizationId), listExternalGates(organizationId).catch(() => null), listFallbackRules(organizationId).catch(() => null)]);
-  const gitlabConnections = await listGateConnections(organizationId).then((rows) => rows.filter((r) => r.provider === "gitlab")).catch(() => null);
+  const gateConnections = await listGateConnections(organizationId).catch(() => null);
   const appUrl = loadAppEnv().appUrl.replace(/\/$/, "");
   const gateEndpoint = `${appUrl}/api/v1/gates/azure-devops`;
   const requests = requests0;
@@ -75,7 +75,7 @@ export default async function AgentGatewayPage() {
             </li>))}</ul>}
       </section>
       <OutageFallbackPanel organizationId={organizationId} isOwner={(ctx.roles ?? []).includes("owner")} rules={fallback?.ok ? fallback.rules : null} trustedKey={fallback?.ok ? fallback.trustedKey : null} awaitingReview={fallback?.ok ? fallback.awaitingReview : 0} />
-      <ExternalDeployGates gates={gates} endpoint={gateEndpoint} gitlabEndpoint={`${appUrl}/api/v1/gates/gitlab`} gitlabConnections={gitlabConnections} />
+      <ExternalDeployGates gates={gates} endpoint={gateEndpoint} gitlabEndpoint={`${appUrl}/api/v1/gates/gitlab`} connections={gateConnections} appUrl={appUrl} />
       {scorecards.length > 0 && <section aria-label="Agent scorecards" className="mt-6">
         <h2 className="text-base font-medium text-zinc-100">Agents</h2>
         <p className="mt-1 text-sm text-zinc-400">Last 90 days. Trust is a summary of evidence and never changes what policy allows.</p>

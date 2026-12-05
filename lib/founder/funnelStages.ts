@@ -63,6 +63,8 @@ export interface FunnelReport {
   biggestLeak: { from: string; to: string; reached: number; converted: number; pct: number } | null;
   reminders: { sent30: number; advanced: number; due: number; past: number };
   channels: Array<{ channel: SignupChannel; label: string; count: number }>;
+  /** Workspaces whose owner has no recorded sign-up channel (not measured, or declined measurement). */
+  unrecordedChannel: number;
   accounts: FunnelAccount[];
 }
 
@@ -146,6 +148,7 @@ export function funnelReport(facts: readonly WorkspaceFacts[], now: Date, opts: 
   return {
     total: facts.length, stages, steps, biggestLeak: leaks[0] ?? null,
     reminders: { sent30, advanced, due, past },
+    unrecordedChannel: facts.filter((f) => !f.channel).length,
     channels: [...byChannel.entries()].map(([channel, n]) => ({ channel, label: CHANNEL_LABEL[channel], count: n })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
     accounts,
   };

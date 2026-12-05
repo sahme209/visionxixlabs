@@ -70,7 +70,10 @@ export function channelAdvice(c: ChannelQuality | null): Move[] {
   return [{
     id: `shift-${best.channel}-${worst.channel}`, who: "you", priority: 2, area: "growth",
     title: `Put more effort into ${best.label}, less into ${worst.label}`,
-    detail: `${share(best)}% of ${best.label} sign-ups ${metric} (${best.signups} sign-ups), against ${share(worst)}% from ${worst.label} (${worst.signups}). Shift posting time or any spend toward ${best.label}; any spending stays your call.`,
+    detail: `${anyPaying && share(best) === share(worst)
+      // Paying share ties, so the deployment share decided it; say that instead of quoting two equal numbers.
+      ? `Both turned ${share(best)}% of sign-ups into paying customers, but ${best.deployedPct ?? 0}% of ${best.label} sign-ups ran a deployment (${best.signups} sign-ups) against ${worst.deployedPct ?? 0}% from ${worst.label} (${worst.signups}).`
+      : `${share(best)}% of ${best.label} sign-ups ${metric} (${best.signups} sign-ups), against ${share(worst)}% from ${worst.label} (${worst.signups}).`} Shift posting time or any spend toward ${best.label}; any spending stays your call.`,
     href: funnelHref(`channel=${worst.channel}`), hrefLabel: `See ${worst.label} accounts`,
   }];
 }

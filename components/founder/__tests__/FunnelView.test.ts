@@ -19,6 +19,7 @@ describe("FunnelView", () => {
     expect(within(stages).getByRole("link", { name: /Repository, no deployment/ }).getAttribute("href")).toBe("/founder/funnel?stage=no_deployment");
     expect(within(stages).getByRole("link", { name: /Set up, no repository/ }).getAttribute("aria-current")).toBe("true");
     expect(within(screen.getByRole("navigation", { name: "Sign-up channel" })).getByRole("link", { name: "Search (1)" }).getAttribute("href")).toBe("/founder/funnel?stage=no_repository&channel=search");
+    expect(within(screen.getByRole("navigation", { name: "Sign-up channel" })).getByRole("link", { name: "Not recorded (1)" })).toBeTruthy();
     const table = screen.getByRole("table");
     expect(within(table).getByRole("link", { name: "Workspace …111111" }).getAttribute("href")).toBe("/founder/workspaces/org_aaaaaa111111");
     expect(within(table).getByText("V19 emails the owners on its next daily run.")).toBeTruthy();
