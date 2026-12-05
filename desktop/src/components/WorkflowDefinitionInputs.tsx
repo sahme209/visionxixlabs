@@ -91,7 +91,7 @@ export function WorkflowDefinitionInputs({ repositoryFullName, refName, workflow
       })}
       {Object.keys(values).filter(name => !isV19ManagedWorkflowInput(name) && !data.inputs.some(field => field.name === name)).map(name => <div key={name} className="flex items-center justify-between gap-2 text-xs text-amber-300"><span>Undeclared input: {name}</span><button type="button" className="underline" aria-label={`Remove undeclared input ${name}`} onClick={() => change(name, "")}>Remove</button></div>)}
       {issue && <p role="alert" className="text-xs text-amber-300">{issue}</p>}
-      <p className="text-[11px] text-zinc-500">This reads fields for intake. Saving the request does not run the workflow.</p>
+      <p className="text-[12px] text-zinc-500">This reads fields for intake. Saving the request does not run the workflow.</p>
     </div>}
   </div>;
 }

@@ -92,7 +92,7 @@ export function DesktopAccessRequiredView({
         <div className="flex items-start gap-4">
           <img src="/brand/v19-mark.svg" alt="V19" className="h-10 w-10 shrink-0 object-contain" />
           <div>
-            <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-emerald-300">Identity verified</p>
+            <p className="text-[11px] font-mono uppercase tracking-[0.22em] text-emerald-300">Identity verified</p>
             <h1 className="mt-1 text-2xl font-bold">{identity.access.title}</h1>
           </div>
         </div>

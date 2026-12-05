@@ -17,7 +17,7 @@ export function Pill({ children, tone = "zinc" }: { children: ReactNode; tone?: 
     sky: "border-sky-400/30 bg-sky-400/10 text-sky-200",
     violet: "border-violet-400/30 bg-violet-400/10 text-violet-200",
   };
-  return <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4 ${tones[tone]}`}>{children}</span>;
+  return <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] font-medium leading-4 ${tones[tone]}`}>{children}</span>;
 }
 
 export function CodeUnavailable({ title, message, action }: { title: string; message: string; action?: { href: string; label: string } }) {
@@ -64,7 +64,7 @@ export function CodeBreadcrumb({ owner, name, trail = [] }: { owner: string; nam
 export function CodeRepoHeader({ owner, name, repo, active, trail }: { owner: string; name: string; repo: CodeRepository | null; active: "code" | "issues" | "pulls" | "actions" | "board" | "insights"; trail?: Array<{ label: string; href?: string }> }) {
   const tab = (id: "code" | "issues" | "pulls" | "actions" | "board" | "insights", href: string, label: string, icon: ReactNode, count?: number) => (
     <Link href={href} aria-current={active === id ? "page" : undefined} className={`inline-flex items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-[13px] transition ${active === id ? "border-zinc-100 text-zinc-100" : "border-transparent text-zinc-400 hover:border-white/20 hover:text-white"}`}>
-      {icon}{label}{count !== undefined && count > 0 && <span className="rounded-full bg-white/10 px-1.5 text-[11px] text-zinc-200">{count}</span>}
+      {icon}{label}{count !== undefined && count > 0 && <span className="rounded-full bg-white/10 px-1.5 text-[12px] text-zinc-200">{count}</span>}
     </Link>
   );
   return (

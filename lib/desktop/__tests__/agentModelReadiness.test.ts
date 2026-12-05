@@ -243,18 +243,19 @@ it("preserves the actual App composer, profile and environment across an in-app 
   expect((screen.getByRole("combobox", { name: "Active deployment environment" }) as HTMLSelectElement).value).toBe("env-1");
   expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
 });
-it("deactivation aborts streaming and never accepts a late success while retaining an unsent follow-up", async () => {
+it("leaving the Agent keeps a running request going and shows its result on return, keeping the unsent follow-up", async () => {
   const completion = deferred<unknown>(); let signal!: AbortSignal;
   m.client.sendAgentMessage.mockImplementation((...args) => { signal = args[5].signal; args[5].onDraft("Partial"); return completion.promise; });
   const view = render(createElement(AgentChatView, { active: true })); await draft();
   fireEvent.click(screen.getByRole("button", { name: "Send" })); await screen.findByText("Partial");
   fireEvent.change(screen.getByRole("textbox", {name:"Agent request"}), { target: { value: "Unsent follow-up" } });
   view.rerender(createElement(AgentChatView, { active: false }));
-  expect(signal.aborted).toBe(true);
-  await act(async () => { completion.resolve({ ok: true, data: { reply: "Late success", proposal: { id: "late", toolName: "commit_github_file", argsJson: {}, riskLevel: "medium", status: "proposed" } } }); });
+  // Like Claude, Codex or Grok: looking at another screen never stops work already running.
+  expect(signal.aborted).toBe(false);
+  await act(async () => { completion.resolve({ ok: true, data: { reply: "Finished while away", proposal: { id: "late", toolName: "commit_github_file", argsJson: {}, riskLevel: "medium", status: "proposed" } } }); });
   view.rerender(createElement(AgentChatView, { active: true }));
-  await waitFor(() => expect(m.client.aiProviderStatus.mock.calls.length).toBeGreaterThan(1));
-  expect(screen.queryByText("Late success")).toBeNull(); expect(screen.queryByRole("button", { name: "Record approval" })).toBeNull();
+  expect(await screen.findByText("Finished while away")).toBeTruthy();
+  expect(m.client.approveAgentAction).not.toHaveBeenCalled();
   expect((screen.getByRole("textbox", {name:"Agent request"}) as HTMLTextAreaElement).value).toBe("Unsent follow-up");
   expect(m.client.sendAgentMessage).toHaveBeenCalledOnce();
 });
@@ -264,7 +265,7 @@ it("requires recovery and settlement before another send after a stopped request
   m.client.sendAgentMessage.mockImplementationOnce((...args) => { args[5].onDraft("Old pending response"); return old; });
   const view = render(createElement(AgentChatView, { active: true })); await draft();
   fireEvent.click(screen.getByRole("button", { name: "Send" })); await screen.findByText("Old pending response");
-  view.rerender(createElement(AgentChatView, { active: false })); view.rerender(createElement(AgentChatView, { active: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Stop response" }));
   m.client.sendAgentMessage.mockResolvedValue({ ok: false, error: "Current request budget refusal" });
   fireEvent.change(screen.getByRole("textbox", {name:"Agent request"}), { target: { value: "New request" } });
   expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
@@ -285,7 +286,7 @@ it("does not install stale evidence from a stopped request's delayed history ref
   m.client.getAgentConversation.mockReturnValueOnce(old.promise);
   m.client.sendAgentMessage.mockResolvedValue({ ok: true, data: { reply: "First accepted reply", proposal: null, usage: null } });
   fireEvent.click(screen.getByRole("button", { name: "Send" })); await screen.findByText("First accepted reply");
-  view.rerender(createElement(AgentChatView, { active: false })); view.rerender(createElement(AgentChatView, { active: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Stop response" }));
   m.client.sendAgentMessage.mockResolvedValue({ ok: false, error: "Current request budget refusal" });
   fireEvent.change(screen.getByRole("textbox", {name:"Agent request"}), { target: { value: "New request" } });
   await waitFor(() => expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false));

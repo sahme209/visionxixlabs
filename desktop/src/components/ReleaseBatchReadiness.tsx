@@ -189,7 +189,7 @@ export function ReleaseBatchReadiness({ requestId, version, count, inspectTasks 
   return <>
     {renderProgress?.(progress, Boolean(!closed && current?.complete && !runMismatch && !needsSavedRuns))}
     <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-white/10 px-3 py-2">
-    <div><p className="text-xs text-zinc-300">{count} specific {count === 1 ? "batch" : "batches"} required</p>{message && <p role="status" className="mt-1 text-xs text-zinc-400">{message}</p>}{!closed && current?.checkedAt && <p className="mt-1 text-[10px] text-zinc-500">Last checked {new Date(current.checkedAt).toLocaleTimeString()} · refresh for current evidence</p>}</div>
+    <div><p className="text-xs text-zinc-300">{count} specific {count === 1 ? "batch" : "batches"} required</p>{message && <p role="status" className="mt-1 text-xs text-zinc-400">{message}</p>}{!closed && current?.checkedAt && <p className="mt-1 text-[12px] text-zinc-500">Last checked {new Date(current.checkedAt).toLocaleTimeString()} · refresh for current evidence</p>}</div>
     <button type="button" className="btn-secondary shrink-0" aria-disabled={closed || Boolean(current?.busy)} onClick={() => void refresh()}>{!closed && current?.busy ? "Checking batches…" : "Check batches"}</button>
     </div>
     {showSaved && !declarations && <div className="studio-batches-saved-status">

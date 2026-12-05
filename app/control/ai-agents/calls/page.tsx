@@ -75,7 +75,7 @@ export default async function AiCallsPage({ searchParams }: { searchParams: Prom
               <tbody className="divide-y divide-white/[0.07]">{data.calls.map((c) => (
                 <tr key={c.id}><td className="py-2 text-xs text-zinc-400"><time dateTime={c.startedAtIso}>{new Date(c.startedAtIso).toLocaleString("en-US", { timeZone: "UTC", dateStyle: "medium", timeStyle: "short" })} UTC</time></td>
                   <td>{engineLabel(c.engineName)}</td><td className="font-mono text-xs text-zinc-400">{c.model ?? "Not reported"}</td>
-                  <td className={TONE_TEXT[aiOutcome(c.outcome).tone]}>{aiOutcome(c.outcome).label}{c.errorMessage && c.outcome !== "ok" && <span className="block max-w-56 truncate text-[11px] text-zinc-500" title={c.errorMessage}>{c.errorMessage}</span>}</td>
+                  <td className={TONE_TEXT[aiOutcome(c.outcome).tone]}>{aiOutcome(c.outcome).label}{c.errorMessage && c.outcome !== "ok" && <span className="block max-w-56 truncate text-[12px] text-zinc-500" title={c.errorMessage}>{c.errorMessage}</span>}</td>
                   <td className="text-right tabular-nums">{aiLatencyText(c.latencyMs)}</td><td className="text-right tabular-nums">{tokens(c.promptTokens)}</td><td className="text-right tabular-nums">{tokens(c.completionTokens)}</td><td className="text-right tabular-nums">{tokens(c.totalTokens)}</td></tr>))}</tbody>
             </table>)}
         </section>

@@ -105,7 +105,7 @@ export function WebhooksBoard() {
           </li>))}</ul>)}
       {created && <div role="status" className="rounded-xl border border-white/10 bg-white/4 p-4 text-sm"><p className="text-amber-200">Signing secret for {created.name}. Copy it into your receiver now; it will not be shown again.</p><p className="mt-2 break-all font-mono text-xs text-zinc-100">{created.secret}</p><p className="mt-2 text-xs text-zinc-400">Verify the signature header on every delivery with this secret. See <a href="/docs/webhooks#verify" className="underline underline-offset-2">how to verify a delivery</a>.</p></div>}
       {data.canEdit ? (
-        <form className="rounded-xl border border-white/8 bg-[#111111] p-5" onSubmit={(e) => { e.preventDefault(); void create(); }}>
+        <form className="rounded-xl border border-white/8 bg-[#111111] p-4" onSubmit={(e) => { e.preventDefault(); void create(); }}>
           <h2 className="text-base font-medium">Add a webhook</h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <label className="text-xs text-zinc-400">Name<input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Slack bridge" className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100" /></label>

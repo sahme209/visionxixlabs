@@ -53,7 +53,7 @@ export function IncidentWebhookConnect({ onChanged }: { onChanged?: () => void }
       {endpoints.map((e) => (
         <div key={e.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/8 p-2">
           <span className="text-zinc-200">{LABEL[e.provider] ?? e.provider} · {e.lastReceivedAt ? `last delivery ${new Date(e.lastReceivedAt).toLocaleString()}` : "no delivery yet"}</span>
-          <span className="flex items-center gap-3"><span className="break-all font-mono text-[11px] text-zinc-400 select-all">{e.url}</span><button type="button" onClick={() => void remove(e.id)} className="text-rose-300 underline underline-offset-2">Disconnect</button></span>
+          <span className="flex items-center gap-3"><span className="break-all font-mono text-[12px] text-zinc-400 select-all">{e.url}</span><button type="button" onClick={() => void remove(e.id)} className="text-rose-300 underline underline-offset-2">Disconnect</button></span>
           <SecretField id={e.id} provider={e.provider} />
         </div>
       ))}

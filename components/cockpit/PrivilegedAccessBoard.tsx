@@ -26,8 +26,8 @@ function Status({ g }: { g: Grant }) {
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       <span className={`rounded-full border px-2 py-0.5 text-[11px] first-letter:uppercase ${STATUS_TONE[g.status] ?? "border-white/10 text-zinc-400"}`}>{g.status === "active" ? `Active · ${g.minutesLeft} min left` : g.status}</span>
-      {g.breakGlass && <span className="rounded-full border border-rose-400/40 px-2 py-0.5 text-[11px] text-rose-200">Break-glass</span>}
-      {g.needsReview && <span className="rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-amber-200">Needs review</span>}
+      {g.breakGlass && <span className="rounded-full border border-rose-400/40 px-2 py-0.5 text-[12px] text-rose-200">Break-glass</span>}
+      {g.needsReview && <span className="rounded-full border border-white/10 px-2 py-0.5 text-[12px] text-amber-200">Needs review</span>}
     </span>
   );
 }

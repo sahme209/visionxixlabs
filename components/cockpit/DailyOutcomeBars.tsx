@@ -22,7 +22,7 @@ export function DailyOutcomeBars({ days, endDate, label }: { days: readonly Day[
           </span>}
         </li>;
       })}</ul>
-      <figcaption className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+      <figcaption className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[12px] text-zinc-400">
         <span>{dayLabel(0)} to {dayLabel(days.length - 1)} (UTC)</span>
         <span className="flex flex-wrap gap-x-4 gap-y-1">{totals.map((t) => <span key={t.key} className="inline-flex items-center gap-1.5"><span aria-hidden className={`h-2 w-2 rounded-[2px] ${TONE_DOT[t.tone]}`} />{t.text} <span className="tabular-nums text-zinc-200">{t.count}</span></span>)}</span>
       </figcaption>

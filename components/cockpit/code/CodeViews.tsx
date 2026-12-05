@@ -36,8 +36,8 @@ export function TreeTable({ entries, hrefFor, parentHref, commitTitles, now }: {
                 <Icon aria-hidden className={`h-4 w-4 shrink-0 ${entry.kind === "dir" ? "text-sky-300/80" : "text-zinc-500"}`} />
                 <span className={`min-w-0 truncate text-zinc-200 ${commitTitles ? "w-1/3 shrink-0" : "flex-1"}`}>{entry.name}</span>
                 {commitTitles && <span className="hidden min-w-0 flex-1 truncate text-[12px] text-zinc-500 md:block">{entry.lastCommitSha ? commitTitles[entry.lastCommitSha] ?? "" : ""}</span>}
-                {entry.kind === "file" && <span className="shrink-0 text-[11px] text-zinc-500">{formatBytes(entry.size)}</span>}
-                {commitTitles && <span className="hidden w-24 shrink-0 text-right text-[11px] text-zinc-500 sm:block">{relativeTime(entry.lastCommitAt ?? null, now)}</span>}
+                {entry.kind === "file" && <span className="shrink-0 text-[12px] text-zinc-500">{formatBytes(entry.size)}</span>}
+                {commitTitles && <span className="hidden w-24 shrink-0 text-right text-[12px] text-zinc-500 sm:block">{relativeTime(entry.lastCommitAt ?? null, now)}</span>}
               </Link>
             </li>
           );
@@ -102,7 +102,7 @@ export function BlameLines({ path, lines, commitHref, maxLines = 5000 }: { path:
             const age = row.commit ? ages.get(row.commit.sha) ?? 0 : null;
             return (
               <tr key={row.line} id={`L${row.line}`} className={`target:bg-white/4 hover:bg-white/[0.02] ${startsGroup && index > 0 ? "border-t border-white/[0.06]" : ""}`}>
-                <td className="w-72 max-w-72 align-top font-sans text-[11px] leading-5">
+                <td className="w-72 max-w-72 align-top font-sans text-[12px] leading-5">
                   {startsGroup && (row.commit ? (
                     <div className="flex min-w-0 items-center gap-2 px-3">
                       <span className="w-20 shrink-0 whitespace-nowrap text-zinc-500">{relativeTime(row.commit.date)}</span>
@@ -173,7 +173,7 @@ function rangeLines(range: { start: number; end: number } | null, textAt: ((line
 /** A comment's text; a suggested change shows as a small diff of the line (or lines) it replaces. */
 export function ReviewCommentBody({ body, lineText, range = null, replaced = null }: { body: string; lineText: string | null; range?: { start: number; end: number } | null; replaced?: string[] | null }) {
   const suggestion = parseSuggestion(body);
-  const label = range ? <p className="mb-1 text-[11px] font-medium text-sky-200/80">Lines {range.start}–{range.end}</p> : null;
+  const label = range ? <p className="mb-1 text-[12px] font-medium text-sky-200/80">Lines {range.start}–{range.end}</p> : null;
   if (!suggestion) return <>{label}<CodeMarkdown source={body} /></>;
   const before = range ? replaced : lineText !== null ? [lineText] : null;
   return (
@@ -181,7 +181,7 @@ export function ReviewCommentBody({ body, lineText, range = null, replaced = nul
       {label}
       {suggestion.before && <CodeMarkdown source={suggestion.before} />}
       <div className="overflow-hidden rounded-lg border border-emerald-400/25">
-        <p className="flex items-center gap-1.5 border-b border-white/10 bg-emerald-400/[0.06] px-2.5 py-1 text-[11px] font-medium text-emerald-100"><FilePen aria-hidden className="h-3 w-3" />Suggested change</p>
+        <p className="flex items-center gap-1.5 border-b border-white/10 bg-emerald-400/[0.06] px-2.5 py-1 text-[12px] font-medium text-emerald-100"><FilePen aria-hidden className="h-3 w-3" />Suggested change</p>
         <pre className="overflow-x-auto font-mono text-[12px] leading-5">
           {before?.map((line, index) => <span key={`b${index}`} className="block bg-rose-400/[0.09] px-2.5 text-zinc-300"><span aria-hidden className="inline-block w-4 select-none text-rose-300">−</span>{line}</span>)}
           {range && !before && <span className="block px-2.5 italic text-zinc-500">Replaces lines {range.start}–{range.end}</span>}
@@ -326,13 +326,13 @@ export function DiffFileCard({ file, owners, flags, waitingForOwner, viewHref, t
         <span aria-hidden className="text-zinc-500 transition group-open:rotate-90">›</span>
         <span className="font-mono text-[12px] text-zinc-100">{file.previousPath ? <><span className="text-zinc-500">{file.previousPath} → </span>{file.path}</> : file.path}</span>
         <Pill tone={status.tone}>{status.label}</Pill>
-        <span className="text-[11px] text-emerald-300">+{file.additions}</span>
-        <span className="text-[11px] text-rose-300">−{file.deletions}</span>
+        <span className="text-[12px] text-emerald-300">+{file.additions}</span>
+        <span className="text-[12px] text-rose-300">−{file.deletions}</span>
         <ChangeBar additions={file.additions} deletions={file.deletions} />
         {flags.map((flag) => <Pill key={flag} tone={flag === "possible_secret" ? "rose" : "amber"}><ShieldAlert aria-hidden className="h-3 w-3" />{FLAG_LABEL[flag]}</Pill>)}
         {owners.length > 0 && <Pill tone={waitingForOwner ? "amber" : "violet"}><Users aria-hidden className="h-3 w-3" />{waitingForOwner ? "Waiting for " : "Owned by "}{owners.slice(0, 3).map((owner) => `@${owner}`).join(", ")}{owners.length > 3 ? ` +${owners.length - 3}` : ""}</Pill>}
         <span className="ml-auto flex items-center gap-3">
-          {viewHref && <Link href={viewHref} className="text-[11px] text-zinc-400 hover:text-white">View file</Link>}
+          {viewHref && <Link href={viewHref} className="text-[12px] text-zinc-400 hover:text-white">View file</Link>}
           {viewed && <ViewedCheckbox storageKey={viewed.storageKey} path={file.path} digest={viewed.digest} />}
         </span>
       </summary>
@@ -357,7 +357,7 @@ export function DiffFileCard({ file, owners, flags, waitingForOwner, viewHref, t
                   const line = hunk.lines[l];
                   return line.kind === "meta" ? line.text : <Tokens tokens={markSpan(tokens[l], spans.get(l))} tone={line.kind === "add" ? "add" : "del"} />;
                 };
-                const header = <tr key={`h${h}`} className="bg-sky-400/[0.06]"><td colSpan={layout === "split" ? 4 : 3} className="px-3 py-1 text-[11px] text-sky-200/80">{hunk.header}</td></tr>;
+                const header = <tr key={`h${h}`} className="bg-sky-400/[0.06]"><td colSpan={layout === "split" ? 4 : 3} className="px-3 py-1 text-[12px] text-sky-200/80">{hunk.header}</td></tr>;
                 if (layout === "split") {
                   return [header, ...splitRows(hunk.lines).map((row, r) => {
                     if (row.kind === "meta") return <tr key={`${h}-${r}`}><td colSpan={4} className="px-3 italic text-zinc-500">{hunk.lines[row.index].text}</td></tr>;

@@ -50,7 +50,7 @@ export default async function CodeBoardPage({ params, searchParams }: { params: 
           pulls: card.pulls.map((pull) => ({ ...pull, href: codePullPath(owner, repo, pull.number) })),
         }))}
       />
-      <p className="text-[11px] text-zinc-500">
+      <p className="text-[12px] text-zinc-500">
         Drag a card, or use its menu, to move it. Moving sets a <code className="font-mono">status/…</code> label on the issue, and Done closes it, so the board reads the same on the server.
         Issues nobody has placed go to In review on their own while an open pull request mentions them.
         Shows up to {BOARD_OPEN_LIMIT} open issues and the {BOARD_DONE_LIMIT} most recently closed{more ? "; there are more open issues than that, so narrow it to a milestone" : ""}.

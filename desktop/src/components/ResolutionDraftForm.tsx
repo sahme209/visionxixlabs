@@ -88,7 +88,7 @@ export function ResolutionDraftForm({ onSaved, onBack, active = true, source, di
       {!saved && <button type="button" className="btn-secondary" disabled={busy} onClick={dialog.onDiscard}>Discard draft</button>}
     </div>}
     {onBack && <button type="button" className="btn-secondary" disabled={busy} onClick={onBack}>Back to release requests</button>}
-    <div className="flex items-center justify-between gap-3"><p className="text-[11px] text-zinc-500">Saving a draft does not create a playbook, approve a change or run a deployment.</p><button type="button" className="btn-primary shrink-0" disabled={busy || changed || saved} onClick={() => void save()}>{busy ? "Saving…" : "Save draft"}</button></div>
+    <div className="flex items-center justify-between gap-3"><p className="text-[12px] text-zinc-500">Saving a draft does not create a playbook, approve a change or run a deployment.</p><button type="button" className="btn-primary shrink-0" disabled={busy || changed || saved} onClick={() => void save()}>{busy ? "Saving…" : "Save draft"}</button></div>
   </section>;
   if (!dialog) return content;
   return dialog.open ? <DesktopDialog label="Start release draft" onClose={() => dialog.onClose(saved)} busy={busy} role="dialog" isolate>

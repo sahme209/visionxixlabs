@@ -105,8 +105,8 @@ export function WorkspaceAISettingsForm() {
   }
 
   return (
-    <section className="rounded-2xl border border-white/8 bg-white/2.5 p-5 sm:p-7" aria-labelledby="ai-policy-title">
-      <p className="text-[10px] uppercase tracking-[0.18em] text-zinc-400">Workspace control</p>
+    <section className="rounded-2xl border border-white/8 bg-white/2.5 p-4 sm:p-7" aria-labelledby="ai-policy-title">
+      <p className="text-[11px] uppercase tracking-[0.18em] text-zinc-400">Workspace control</p>
       <h2 id="ai-policy-title" className="mt-3 text-lg font-medium text-zinc-100">AI provider policy</h2>
       <p className="mt-2 max-w-xl text-sm leading-6 text-zinc-500">Review the provider families approved by the service, select their approved models, and set fallback order. Credentials, prompts, and provider billing accounts never appear here.</p>
 
