@@ -206,17 +206,17 @@ export default async function StatusPage() {
         <section aria-labelledby="status-subscribe" className="mb-12">
           <h2 id="status-subscribe" className="text-xl font-medium mb-4">Subscribe and embed</h2>
           <div className="grid gap-3 md:grid-cols-3">
-            <div className="rounded-2xl border border-white/8 p-5">
+            <div className="min-w-0 rounded-2xl border border-white/8 p-5">
               <h3 className="text-[15px] font-medium text-white">Incident feed</h3>
               <p className="mt-1 text-sm leading-6 text-zinc-400">Every incident and update, newest first, for a feed reader or a Slack or Teams feed app.</p>
               <a href="/status/feed.xml" className="mt-3 inline-block text-sm text-zinc-200 underline underline-offset-4 hover:text-white">/status/feed.xml</a>
             </div>
-            <div className="rounded-2xl border border-white/8 p-5">
+            <div className="min-w-0 rounded-2xl border border-white/8 p-5">
               <h3 className="text-[15px] font-medium text-white">JSON for your monitoring</h3>
               <p className="mt-1 text-sm leading-6 text-zinc-400">The same report as this page, per component, for an uptime checker or your own dashboard.</p>
               <Link href="/api/status" className="mt-3 inline-block text-sm text-zinc-200 underline underline-offset-4 hover:text-white">/api/status</Link>
             </div>
-            <div className="rounded-2xl border border-white/8 p-5">
+            <div className="min-w-0 rounded-2xl border border-white/8 p-5">
               <h3 className="text-[15px] font-medium text-white">Status badge</h3>
               <p className="mt-1 text-sm leading-6 text-zinc-400">Put the live status in a runbook, wiki or README. It refreshes every minute.</p>
               {/* eslint-disable-next-line @next/next/no-img-element */}
