@@ -70,7 +70,8 @@ import { readReleaseRequestId } from "@/lib/releaseops/releaseRequestLink";
 import { checkReleaseRequestLink } from "@/lib/releaseops/releaseRequestLinkServer";
 import { serializeDeploymentExecution } from "@/lib/releaseops/deploymentExecutionResponder";
 import { checkLegacyEcsPromotionRequirement, evaluateDeploymentPolicy, type DeploymentPolicyRepo } from "@/lib/releaseops/deploymentPolicyGuard";
-import { checkIndependentApprovers } from "@/lib/releaseops/independentApprovalGate";
+import { checkSeparation } from "@/lib/releaseops/independentApprovalGate";
+import { describeAgents } from "@/lib/releaseops/agentAuthorship";
 import {
   releaseDeploymentDispatch,
   reserveDeploymentDispatch,
@@ -406,16 +407,19 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
         return gateRefusal(organizationId, environmentId, repositoryFullName, { error: "deploy_approval_required", requiredApprovals, commitSha: policy.sourceCommitSha, ...(riskAssessment && riskAssessment.riskApprovals >= requiredApprovals ? { risk: { level: riskAssessment.risk.level, reasons: riskAssessment.risk.reasons } } : {}) }, 409, String(session.userId));
       }
     }
-    // Separation of duties (deploy rule "independent approver"): nobody who wrote, committed or opened
-    // the change may be the approval that lets it through. The rule needs an approval rule to act on.
-    if ("requireIndependentApprover" in policy && policy.requireIndependentApprover) {
-      if (requiredApprovals === 0 || !usableApproval) {
-        return gateRefusal(organizationId, environmentId, repositoryFullName, { error: "independent_approval_rule_missing", message: "This repository's deploy rule requires an approver who didn't work on the change, but the environment requires no approval. An owner sets an approval rule under Governance → Environment approvals. Nothing was dispatched." }, 409, String(session.userId));
+    // Separation of duties (deploy rules "independent approver" and "AI agent changes"): nobody who wrote,
+    // committed or opened the change may be the approval that lets it through; for the agent rule, only
+    // when an AI coding agent worked on it. The rules need an approval rule to act on.
+    const separationRules = { independentApprover: "requireIndependentApprover" in policy && policy.requireIndependentApprover === true, agentChanges: "requireHumanReviewForAgentChanges" in policy && policy.requireHumanReviewForAgentChanges === true };
+    if (separationRules.independentApprover || separationRules.agentChanges) {
+      const separation = await checkSeparation({ organizationId, environmentId, owner: repo.owner, repo: repo.repo, commitSha: policy.sourceCommitSha, rules: separationRules, approverUserIds: usableApproval?.approverUserIds ?? [], requiredApprovals, installationToken: tokenResult.token });
+      const agents = separation.agents?.map((a) => a.vendor) ?? [];
+      if (!separation.ok) {
+        if (separation.error === "change_writers_unverifiable") return NextResponse.json({ ok: false, error: separation.error, message: separation.message }, { status: 503 });
+        return gateRefusal(organizationId, environmentId, repositoryFullName, { error: separation.error, message: separation.message, ...(agents.length ? { agents } : {}), ...("conflicts" in separation ? { conflicts: separation.conflicts.map((c) => ({ userId: c.userId, roles: c.roles })) } : {}) }, 409, String(session.userId));
       }
-      const independence = await checkIndependentApprovers({ organizationId, environmentId, owner: repo.owner, repo: repo.repo, commitSha: policy.sourceCommitSha, approverUserIds: usableApproval.approverUserIds, requiredApprovals, installationToken: tokenResult.token });
-      if (!independence.ok) {
-        if (independence.error === "change_writers_unverifiable") return NextResponse.json({ ok: false, error: independence.error, message: independence.message }, { status: 503 });
-        return gateRefusal(organizationId, environmentId, repositoryFullName, { error: independence.error, message: independence.message, conflicts: independence.conflicts.map((c) => ({ userId: c.userId, roles: c.roles })) }, 409, String(session.userId));
+      if (separation.agents?.length) {
+        await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "release.agent_change_reviewed", subjectKind: "environment", subjectId: environmentId, summary: `AI coding agent change ${repositoryFullName}@${policy.sourceCommitSha.slice(0, 12)} cleared for deploy with ${"notRequired" in separation ? "no separate approval required" : "an approval from someone who didn't work on it"}: ${describeAgents(separation.agents)}`, actorUserId: String(session.userId), detailJson: { agents: separation.agents, approvalId: usableApproval?.id ?? null } }).catch(() => undefined);
       }
     }
   }

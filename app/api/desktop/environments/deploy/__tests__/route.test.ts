@@ -86,7 +86,7 @@ vi.mock("@/lib/connectors/github/resolveTenantScopedToken", async () => {
   );
   return { ...actual, resolveTenantScopedToken: mocks.resolveTenantScopedToken };
 });
-vi.mock("@/lib/releaseops/independentApprovalGate", () => ({ checkIndependentApprovers: (...a: unknown[]) => mocks.independence(...a) }));
+vi.mock("@/lib/releaseops/independentApprovalGate", () => ({ checkSeparation: (...a: unknown[]) => mocks.independence(...a) }));
 vi.mock("@/lib/connectors/github/githubWriteClient", () => ({
   dispatchWorkflow: mocks.dispatchWorkflow,
   resolveGitReference: mocks.resolveGitReference,
@@ -533,9 +533,11 @@ describe("POST /api/desktop/environments/deploy", () => {
     mocks.findBranchPolicies.mockResolvedValue([policy]);
     // No approval rule on the environment: the rule has nothing to act on, so it fails closed.
     mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", tier: "staging", tags: [], changeWindowRuleJson: null });
+    mocks.independence.mockResolvedValueOnce({ ok: false, error: "independent_approval_rule_missing", message: "This repository's deploy rule requires an approver who didn't work on the change, but the environment requires no approval.", agents: [] });
     const missing = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", sourceRef: "main", sourceKind: "branch" }));
     expect(missing.status).toBe(409);
     expect(await missing.json()).toMatchObject({ error: "independent_approval_rule_missing" });
+    expect(mocks.independence).toHaveBeenLastCalledWith(expect.objectContaining({ rules: { independentApprover: true, agentChanges: false }, requiredApprovals: 0 }));
     // One approval required (risk), and the approver wrote part of the change.
     mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", tier: "staging", tags: ["risk-gate:on"], changeWindowRuleJson: null });
     mocks.incidentCount.mockResolvedValue(1);

@@ -1,7 +1,7 @@
 /**
  * GET  /api/desktop/branch-policies
  * POST /api/desktop/branch-policies
- * Body (POST): { repositoryId, environmentId, branchPattern, requireReleaseTag?, requireCodeowners?, requirePrLink?, requireChangeTicket?, requirePromotionFromEnvironmentId?, requireTestsPassing?, requireSignedCommits?, requireIndependentApprover?, priority? }
+ * Body (POST): { repositoryId, environmentId, branchPattern, requireReleaseTag?, requireCodeowners?, requirePrLink?, requireChangeTicket?, requirePromotionFromEnvironmentId?, requireTestsPassing?, requireSignedCommits?, requireIndependentApprover?, requireHumanReviewForAgentChanges?, priority? }
  *
  * Admin-gated tenant-wide configuration. Both deployment entry points
  * enforce these rows through lib/releaseops/deploymentPolicyGuard.ts.
