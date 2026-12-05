@@ -744,7 +744,7 @@ function RepositoryWorkspaceSession({ compact, revision, active, onAskAgent, edi
       <summary className="cursor-pointer px-4 py-2 text-xs text-zinc-400 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-300">Clone or refresh repositories</summary>
     <div className="flex flex-wrap items-center gap-2 px-4 py-3">
       <div className="w-72 min-w-0">
-        <label htmlFor="clone-source" className="mb-1 block text-[11px] text-zinc-400">Clone source · GitHub</label>
+        <label htmlFor="clone-source" className="mb-1 block text-[12px] text-zinc-400">Clone source · GitHub</label>
         <select id="clone-source" value={manualCloneRepository ? "__manual__" : cloneRepository} onChange={(event) => {
           if (event.target.value === "__manual__") {
             manualClone.current = true;
@@ -787,7 +787,7 @@ function RepositoryWorkspaceSession({ compact, revision, active, onAskAgent, edi
     </section>}
     {(error || notice) && <div role={error ? "alert" : "status"} className={`border-b px-4 py-2 text-xs ${error ? "border-rose-500/20 bg-rose-500/5 text-rose-300" : "border-emerald-500/20 bg-emerald-500/5 text-emerald-300"}`}>{error ?? notice}</div>}
     {selectedRepository && <div className="flex flex-wrap items-center gap-2 border-b border-white/6 bg-white/1.5 px-4 py-2">
-      <span className="mr-1 text-[10px] font-mono uppercase tracking-wider text-zinc-400">Verify changes</span>
+      <span className="mr-1 text-[11px] font-mono uppercase tracking-wider text-zinc-400">Verify changes</span>
       {checks.length === 0 ? <span className="text-xs text-zinc-400">No supported checks detected.</span> : checks.map((check) => <button key={check.id} type="button" disabled={Boolean(busy)} onClick={() => verify(check)} title={`${check.description} Runs: ${check.command}`} className="rounded-md border border-white/8 bg-white/3 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-white/[0.07] disabled:opacity-40">{busy === `verify:${check.id}` ? `Running ${check.label}…` : check.label}</button>)}
       {cancelAvailable && busy?.startsWith("verify:") && <button type="button" onClick={cancelVerification} className="btn-secondary">Stop check (direct child only)</button>}
       {verificationResult && <button type="button" onClick={() => setShowVerification((current) => !current)} className={`ml-auto rounded-md px-2.5 py-1.5 text-xs ${verificationStale ? "bg-white/4 text-amber-200" : verificationResult.success ? "bg-emerald-500/10 text-emerald-300" : "bg-rose-500/10 text-rose-300"}`}>{verificationStale ? "Previous check result (stale)" : verificationResult.success ? "Last check passed" : "Last check failed"} · {showVerification ? "hide output" : "show output"}</button>}
@@ -795,8 +795,8 @@ function RepositoryWorkspaceSession({ compact, revision, active, onAskAgent, edi
     {verificationResult && verificationStale && <p role="status" className="border-b border-white/10 px-4 py-2 text-xs text-amber-200">Verification is stale or superseded by a newer attempt. Save and run checks again; historical output remains available.</p>}
     {showVerification && verificationResult && <div className="max-h-56 overflow-auto border-b border-white/[0.07] bg-black/30 p-3">
       <p className="mb-2 text-xs text-zinc-500">Recorded process result only. It does not certify the current working tree or changes made outside V19.</p>
-      <div className="mb-2 flex items-center justify-between text-[10px] text-zinc-500"><span>{verificationResult.checkId}</span><span>{(verificationResult.durationMs / 1000).toFixed(1)}s · exit {verificationResult.exitCode ?? "none"}</span></div>
-      <pre tabIndex={0} className="whitespace-pre-wrap wrap-break-word font-mono text-[11px] leading-5 text-zinc-300">{verificationResult.output || "The check completed without output."}</pre>
+      <div className="mb-2 flex items-center justify-between text-[12px] text-zinc-500"><span>{verificationResult.checkId}</span><span>{(verificationResult.durationMs / 1000).toFixed(1)}s · exit {verificationResult.exitCode ?? "none"}</span></div>
+      <pre tabIndex={0} className="whitespace-pre-wrap wrap-break-word font-mono text-[12px] leading-5 text-zinc-300">{verificationResult.output || "The check completed without output."}</pre>
       {onAskAgent && <div className="mt-2 flex flex-wrap gap-2">
         <button type="button" disabled={Boolean(busy) || !verificationResult.output} onClick={askAboutVerification} className="btn-secondary disabled:opacity-40">Prepare check output for Agent</button>
         <button type="button" disabled={Boolean(busy) || verificationStale || verificationResult.success || !verificationTarget || !selectedFile || content !== savedContent || !localCodeContextPrompt({kind: "repair", ...verificationTarget, path: selectedFile, checkId: verificationResult.checkId, exitCode: verificationResult.exitCode ?? 0, stale: false, excerpt: verificationResult.output.slice(0, 8000)})} onClick={prepareRepair} className="btn-secondary disabled:opacity-40">Prepare repair with Agent</button>
@@ -804,7 +804,7 @@ function RepositoryWorkspaceSession({ compact, revision, active, onAskAgent, edi
     </div>}
     <div className="repository-files-layout flex min-h-0 flex-1">
       <aside className={`flex ${compact ? "w-44" : "w-56"} shrink-0 flex-col border-r border-white/[0.07] bg-axiom-bg-elev`}>
-        <div className="border-b border-white/6 px-3 py-2 text-[10px] font-mono uppercase tracking-wider text-zinc-500">Local repositories</div>
+        <div className="border-b border-white/6 px-3 py-2 text-[11px] font-mono uppercase tracking-wider text-zinc-500">Local repositories</div>
         <div className="max-h-40 overflow-y-auto border-b border-white/6 p-2">
           {repositories.length === 0 && <p className="px-2 py-3 text-xs text-zinc-400">Clone a connected GitHub repository to begin.</p>}
           {repositories.map((repository) => <button key={repository} type="button" onClick={() => chooseRepository(repository)} className={`mb-1 w-full truncate rounded-sm px-2 py-2 text-left text-xs ${selectedRepository === repository ? "bg-white/10 text-white" : "text-zinc-400 hover:bg-white/5"}`} title={repository}>{repository.split("/").pop()}</button>)}
@@ -816,20 +816,20 @@ function RepositoryWorkspaceSession({ compact, revision, active, onAskAgent, edi
             <button data-help-id="repositories.editor.changes" type="button" aria-pressed={fileNavigation === "changes"} onClick={() => setFileNavigation("changes")} className={`flex-1 rounded-sm px-2 py-1.5 text-xs ${fileNavigation === "changes" ? "bg-white/10 text-zinc-100" : "text-zinc-500"}`}>Changes</button>
           </div>
           <input data-help-id="repositories.editor.filter-files" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Filter files" className="w-full rounded-md border border-white/10 bg-black/20 px-2.5 py-2 text-xs outline-hidden focus:border-zinc-300/60" />
-          <div className="mt-2 flex items-center justify-between px-1 text-[10px] text-zinc-400">
+          <div className="mt-2 flex items-center justify-between px-1 text-[12px] text-zinc-400">
             <span>{fileNavigation === "changes" ? `${visibleChanges.length} recorded changes` : `${visibleFiles.length} files`}</span>
             <button data-help-id="repositories.editor.file-filter-mode" type="button" disabled={fileNavigation === "changes"} onClick={() => setShowAllFiles((current) => !current)} className="rounded-sm px-1.5 py-1 text-zinc-400 hover:bg-white/5 hover:text-zinc-200">{showAllFiles ? "Source files" : "All files"}</button>
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           {fileNavigation === "changes" && <>
-            <button data-help-id="repositories.editor.refresh-changes" type="button" disabled={Boolean(busy) || !selectedRepository} onClick={() => {if (selectedRepository) void run("refresh-changes", () => refreshRepository(selectedRepository));}} className="mx-2 my-1 rounded-sm border border-white/10 px-2 py-1 text-[10px] text-zinc-400 disabled:opacity-40">Refresh changes</button>
-            <p className="px-2 py-2 text-[10px] leading-4 text-zinc-500">Recorded Git status. Open an available file to inspect its current contents. Deleted or unavailable files cannot be opened.</p>
+            <button data-help-id="repositories.editor.refresh-changes" type="button" disabled={Boolean(busy) || !selectedRepository} onClick={() => {if (selectedRepository) void run("refresh-changes", () => refreshRepository(selectedRepository));}} className="mx-2 my-1 rounded-sm border border-white/10 px-2 py-1 text-[12px] text-zinc-400 disabled:opacity-40">Refresh changes</button>
+            <p className="px-2 py-2 text-[12px] leading-4 text-zinc-500">Recorded Git status. Open an available file to inspect its current contents. Deleted or unavailable files cannot be opened.</p>
             {!status && <p role="status" className="px-2 py-2 text-xs text-zinc-500">Repository status is not verified.</p>}
             {status && visibleChanges.length === 0 && <p role="status" className="px-2 py-2 text-xs text-zinc-500">{filter.trim() ? "No matching changed files." : "No recorded Git changes."}</p>}
-            {visibleChanges.map(change => <button data-help-id="repositories.editor.changed-file-row" key={change.path} type="button" aria-label={`${change.status} ${change.path}`} disabled={Boolean(busy) || !files.includes(change.path)} onClick={() => selectFile(change.path)} title={`${change.status} ${change.path}${!files.includes(change.path) ? " · unavailable in the current file list" : ""}`} className={`flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left font-mono text-[11px] disabled:opacity-40 ${selectedFile === change.path ? "bg-white/10 text-zinc-100" : "text-zinc-400 hover:bg-white/4"}`}><span className="w-5 shrink-0 text-amber-300">{change.status}</span><span className="truncate">{change.path}</span></button>)}
+            {visibleChanges.map(change => <button data-help-id="repositories.editor.changed-file-row" key={change.path} type="button" aria-label={`${change.status} ${change.path}`} disabled={Boolean(busy) || !files.includes(change.path)} onClick={() => selectFile(change.path)} title={`${change.status} ${change.path}${!files.includes(change.path) ? " · unavailable in the current file list" : ""}`} className={`flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left font-mono text-[12px] disabled:opacity-40 ${selectedFile === change.path ? "bg-white/10 text-zinc-100" : "text-zinc-400 hover:bg-white/4"}`}><span className="w-5 shrink-0 text-amber-300">{change.status}</span><span className="truncate">{change.path}</span></button>)}
           </>}
-          {fileNavigation === "files" && visibleFiles.map((file) => <button data-help-id="repositories.editor.file-row" key={file} type="button" onClick={() => selectFile(file)} className={`block w-full truncate rounded-sm px-2 py-1.5 text-left font-mono text-[11px] ${selectedFile === file ? "bg-white/10 text-zinc-100" : "text-zinc-500 hover:bg-white/4 hover:text-zinc-300"}`} title={file}>{file}</button>)}
+          {fileNavigation === "files" && visibleFiles.map((file) => <button data-help-id="repositories.editor.file-row" key={file} type="button" onClick={() => selectFile(file)} className={`block w-full truncate rounded-sm px-2 py-1.5 text-left font-mono text-[12px] ${selectedFile === file ? "bg-white/10 text-zinc-100" : "text-zinc-500 hover:bg-white/4 hover:text-zinc-300"}`} title={file}>{file}</button>)}
         </div>
       </aside>
       <section className="flex min-w-0 flex-1 flex-col">
@@ -844,7 +844,7 @@ function RepositoryWorkspaceSession({ compact, revision, active, onAskAgent, edi
         </details>
         {selectedFile ? <>
           <div className="flex flex-wrap items-center gap-2 border-b border-white/6 px-3 py-2">
-            <span className="mr-auto truncate font-mono text-[11px] text-zinc-400">{selectedFile}{content !== savedContent ? " · unsaved" : ""}</span>
+            <span className="mr-auto truncate font-mono text-[12px] text-zinc-400">{selectedFile}{content !== savedContent ? " · unsaved" : ""}</span>
             {onAskAgent && <button data-help-id="repositories.editor.ask-selection" type="button" aria-label="Ask Agent about selection" disabled={Boolean(busy) || selectionLength === 0 || selectionLength > 8000 || !localCodeContextPrompt({path: selectedFile, excerpt: "selection"})} onClick={askAboutSelection} className="btn-secondary disabled:opacity-40">Ask Agent</button>}
             <button data-help-id="repositories.editor.review" type="button" aria-label="Review local changes" aria-expanded={reviewOpen} onClick={() => setReviewOpen(value => !value)} className="btn-secondary">Review changes</button>
             <details className="editor-tools" open={!compact}><summary data-help-id="repositories.editor.editing-tools" className={compact ? "cursor-pointer rounded-md px-2 py-1.5 text-xs text-zinc-300" : "hidden"}>Editing tools</summary><div className={compact ? "editor-tools-menu" : "flex flex-wrap items-center gap-2"}>            <input data-help-id="repositories.editor.line-number" aria-label="Line number" inputMode="numeric" maxLength={7} placeholder="Line" value={lineTarget} onChange={event => setLineTarget(event.target.value)} onKeyDown={event => {
@@ -890,7 +890,7 @@ function RepositoryWorkspaceSession({ compact, revision, active, onAskAgent, edi
       </section>
     </div>
     {confirmation && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-6 backdrop-blur-xs" role="presentation" onMouseDown={() => setConfirmation(null)}>
-      <div role="alertdialog" aria-modal="true" aria-labelledby="repository-confirmation-title" onMouseDown={(event) => event.stopPropagation()} className="w-full max-w-md rounded-xl border border-white/10 bg-axiom-surface p-5 shadow-2xl">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="repository-confirmation-title" onMouseDown={(event) => event.stopPropagation()} className="w-full max-w-md rounded-xl border border-white/10 bg-axiom-surface p-4 shadow-2xl">
         <h2 id="repository-confirmation-title" className="text-base font-semibold text-white">{confirmation.title}</h2>
         <p className="mt-2 text-sm leading-6 text-zinc-400">{confirmation.description}</p>
         {confirmation.preview && <pre aria-label={confirmation.previewLabel ?? "Check output excerpt to prepare"} className="mt-3 max-h-48 overflow-auto whitespace-pre-wrap wrap-break-word text-xs text-zinc-300">{confirmation.preview}</pre>}

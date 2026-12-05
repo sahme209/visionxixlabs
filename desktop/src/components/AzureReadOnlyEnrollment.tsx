@@ -207,7 +207,7 @@ function AzureEnrollmentWorkspace({ identity }: {
         setNotice("V19's stored Azure credential was removed. The Azure service principal, its grants, and previously issued tokens were not revoked.");
     }
     const inputClass = "mt-1 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-sm text-zinc-200";
-    return <section className="mt-6 rounded-xl border border-white/10 p-5" aria-label="Azure read-only connection">
+    return <section className="mt-6 rounded-xl border border-white/10 p-4" aria-label="Azure read-only connection">
     <h3 className="text-base font-semibold text-zinc-200">Azure read-only connection</h3>
     <p className="mt-2 text-xs leading-5 text-zinc-400">Verify an existing service principal for one Azure subscription. After verification, you can explicitly read a limited first page of resource groups. Cloud changes and deployments remain disabled.</p>
     <CloudOnboardingStatus provider="azure" identity={identity} />

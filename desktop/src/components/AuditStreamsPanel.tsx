@@ -52,10 +52,10 @@ export function AuditStreamsPanel({ canManage }: { canManage: boolean }) {
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-zinc-100">{s.name}</span>
           <span className="text-zinc-400">{s.label ?? s.kind}</span>
-          {s.verification === "preview" && <span className="rounded-full border border-white/10 px-2 py-0.5 text-[10px] text-amber-200" title={kinds[s.kind]?.note}>Preview</span>}
+          {s.verification === "preview" && <span className="rounded-full border border-white/10 px-2 py-0.5 text-[12px] text-amber-200" title={kinds[s.kind]?.note}>Preview</span>}
           <span className={!s.enabled ? "text-zinc-500" : s.consecutiveFailures ? "text-amber-300" : "text-emerald-300"}>{!s.enabled ? "Off" : s.consecutiveFailures ? `Failing (${s.lastError ?? "error"}), retrying` : "Delivering"}</span>
         </div>
-        <p className="mt-1 break-all font-mono text-[10px] text-zinc-500">{s.kind === "datadog" ? `Datadog ${s.site}` : s.url}</p>
+        <p className="mt-1 break-all font-mono text-[12px] text-zinc-500">{s.kind === "datadog" ? `Datadog ${s.site}` : s.url}</p>
         <p className="mt-1 text-zinc-400">{s.deliveredCount.toLocaleString()} delivered · through {when(s.deliveredThrough)} · last send {when(s.lastDeliveredAt)}</p>
         {s.subject && <p className="mt-1 text-zinc-400">Trust issuer <span className="font-mono">{s.issuer}</span> for subject <span className="font-mono">{s.subject}</span>.</p>}
         <div className="mt-2 flex flex-wrap gap-2">
@@ -81,12 +81,12 @@ export function AuditStreamsPanel({ canManage }: { canManage: boolean }) {
       <label className="text-xs text-zinc-400">Name
         <input className={field} value={name} maxLength={60} placeholder="security-siem" onChange={(e) => setName(e.target.value)} />
       </label>
-      <p className="text-[11px] leading-5 text-zinc-500 sm:col-span-2">{kinds[kind]?.note}</p>
+      <p className="text-[12px] leading-5 text-zinc-500 sm:col-span-2">{kinds[kind]?.note}</p>
       {STREAM_FORM_FIELDS[kind].map((f) => <label key={f.key} className="text-xs text-zinc-400">{f.label}{f.optional ? " (optional)" : ""}
         {f.key === "site"
           ? <select className={field} value={values.site ?? ""} onChange={(e) => setValues({ ...values, site: e.target.value })}><option value="">Choose a site</option>{sites.map((site) => <option key={site} value={site}>{site}</option>)}</select>
           : <input className={field} type={f.secret ? "password" : "text"} autoComplete="off" spellCheck={false} placeholder={f.placeholder} value={values[f.key] ?? ""} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} />}
-        {f.hint && <span className="mt-1 block text-[10px] text-zinc-500">{f.hint}</span>}
+        {f.hint && <span className="mt-1 block text-[12px] text-zinc-500">{f.hint}</span>}
       </label>)}
       <label className="text-xs text-zinc-400">Also send past events
         <select className={field} value={backfill} onChange={(e) => setBackfill(Number(e.target.value))}><option value={0}>No, new events only</option><option value={1}>Last day</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option></select>
