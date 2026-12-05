@@ -4,6 +4,7 @@ import { currentContext } from "@/lib/auth/currentContext";
 import { record as auditRecord } from "@/lib/audit/secureAudit";
 import type { CorrelationId, OrganizationId, UserId } from "@/lib/domain/ids";
 import { prisma } from "@/lib/db";
+import { EXPORT_EXCLUDED } from "@/lib/compliance/workspaceFullExport";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -60,7 +61,7 @@ export async function GET(): Promise<NextResponse> {
     const truncated = Object.entries(tables).filter(([, rows]) => rows.length > CAP).map(([name]) => name);
     const trimmed = Object.fromEntries(Object.entries(tables).map(([name, rows]) => [name, rows.slice(0, CAP)]));
     const generatedAt = new Date().toISOString();
-    const body = JSON.stringify({ schema: "v19.workspace_export", schemaVersion: 1, organizationId, generatedAt, rowCapPerTable: CAP, truncated, excluded: ["webhook signing secrets", "API key hashes", "connector credentials", "AI provider keys", "identity provider secrets", "incident webhook secrets"], tables: trimmed }, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2);
+    const body = JSON.stringify({ schema: "v19.workspace_export", schemaVersion: 1, organizationId, generatedAt, rowCapPerTable: CAP, truncated, excluded: EXPORT_EXCLUDED, tables: trimmed }, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2);
     const digest = createHash("sha256").update(body).digest("hex");
     await auditRecord({ organizationId: organizationId as OrganizationId, actorUserId: String(c.userId) as UserId, action: "governance.update", outcome: "success", entityRef: "workspace_export", correlationId: randomUUID() as CorrelationId, detail: { kind: "workspace.export", sha256: digest, truncated: truncated.length } }).catch(() => undefined);
     return new NextResponse(body, { headers: { "Content-Type": "application/json; charset=utf-8", "Content-Disposition": `attachment; filename="v19-workspace-${generatedAt.slice(0, 10)}.json"`, "Cache-Control": "private, no-store", "X-V19-Export-SHA256": digest } });

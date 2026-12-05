@@ -70,6 +70,7 @@ const AT_A_GLANCE: ReadonlyArray<{ title: string; status: string; body: string; 
   { title: "Security policies", status: `Version ${SECURITY_POLICY_VERSION}`, body: `Seven written policies adopted on ${SECURITY_POLICY_ADOPTED}, free to download.`, href: "#policies" },
   { title: "Data processing agreement", status: "Template", body: "Processor terms, security measures, breach notice and transfer clauses, ready for your counsel.", href: "#dpa" },
   { title: "Subprocessors", status: `${SUBPROCESSORS.length} listed`, body: "Every vendor that handles customer data for the hosted service, with what it receives and where.", href: "#subprocessors" },
+  { title: "If you leave V19", status: "Full export", body: "Every record as a ZIP with no row limit, 30 days to export after closing, refunds, and source-code escrow on request.", href: "/trust/leaving" },
   { title: "Vulnerability disclosure", status: "Open", body: "Scope, rules and good-faith safe harbor for security researchers, with a machine-readable security.txt.", href: "#report-vulnerability" },
 ];
 
@@ -77,7 +78,7 @@ const COMPLIANCE: ReadonlyArray<{ tag: string; status: "implemented" | "unverifi
   { tag: "Approval traceability", status: "implemented", detail: "Each approval records who asked, who decided and what happened. The audit log and workspace export include these records." },
   { tag: "Secret redaction", status: "implemented", detail: "Common secret formats (cloud keys, tokens, private keys) are masked before they are stored or sent in notifications." },
   { tag: "Tenant isolation", status: "unverified", detail: "Every request is checked against your workspace, and records are stored per workspace. This has not yet been tested by an independent party." },
-  { tag: "Export, retention + deletion", status: "unverified", detail: "Owners can download all workspace data as JSON from Audit & Security. Audit records are kept for the life of the workspace. Deleting a workspace is done on request through support; customer-configurable retention is not offered yet." },
+  { tag: "Export, retention + deletion", status: "unverified", detail: "Owners can download every workspace record, with no row limit, as a ZIP from Audit & Security. Audit records are kept for the life of the workspace. Deleting a workspace is done on request through support; customer-configurable retention is not offered yet." },
   { tag: "SOC 2 / ISO 27001", status: "not_certified", detail: "No independent certification or active audit is claimed." },
   { tag: "CSA STAR", status: "unverified", detail: "Level 1 is a self-assessment: our CAIQ answers were submitted to the CSA STAR registry on 2026-12-03 and are not audited. No Level 2 certification or attestation." },
   { tag: "Customer compliance", status: "not_certified", detail: "Product controls can support a customer program; they do not make a customer compliant automatically." },
