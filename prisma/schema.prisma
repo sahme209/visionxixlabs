@@ -3729,11 +3729,56 @@ model HostingServer {
   revokedAt           DateTime?
   /// HTTPS status of each routed domain, as the agent last checked it: [{ domain, ok, issuer, validTo, error }].
   routeStatus         Json?
+  /// V19 Runner: when true this server's agent also claims test jobs (lib/ci/ciKernel.ts) with these limits.
+  ciEnabled           Boolean   @default(false)
+  ciCpus              Int       @default(2)
+  ciMemoryMb          Int       @default(10240)
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
   @@unique([organizationId, name])
   @@index([organizationId])
+}
+
+/// One test run of one commit on a V19 Runner (lib/ci). Its result is posted to GitHub as the status v19/tests.
+model CiJob {
+  id               String    @id @default(cuid())
+  organizationId   String
+  repositoryId     String
+  owner            String
+  name             String
+  commitSha        String
+  ref              String
+  prNumber         Int?
+  /// pull_request | push
+  event            String
+  /// queued | running | succeeded | failed | cancelled | timed_out
+  status           String    @default("queued")
+  /// The parsed .v19/ci.json at this commit (lib/ci/ciKernel.ts CiPipeline).
+  pipeline         Json
+  serverId         String?
+  claimedAt        DateTime?
+  leaseExpiresAt   DateTime?
+  finishedAt       DateTime?
+  durationMs       Int?
+  exitCode         Int?
+  /// [{ name, status, durationMs }] as the runner reported them.
+  steps            Json?
+  logTail          String?
+  reason           String?
+  cancelRequested  Boolean   @default(false)
+  /// posted | not_posted (the GitHub App can't write statuses yet)
+  statusPosted     String?
+  /// The GitHub Actions workflow run time for the same commit, read once after the job finishes.
+  githubDurationMs Int?
+  githubWorkflow   String?
+  githubComparedAt DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([organizationId, repositoryId, commitSha])
+  @@index([status, createdAt])
+  @@index([organizationId, createdAt])
 }
 
 /// A hosting server V19 runs on its own AWS account for a customer who paid for it (lib/hosting/managedServers.ts).
