@@ -21,19 +21,19 @@ export async function PUT(req: NextRequest, { params }: Params) {
   const a = await scimAuth(req, "PUT /api/scim/v2/Users/[id]");
   if (!a.ok) return a.response;
   const id = (await params).id, body = await readJson(req);
-  return scimResponse(await inTransaction((db) => replaceUser(db, a.ctx, id, body)));
+  return scimResponse(await inTransaction((db) => replaceUser(db, a.ctx, id, body), a.ctx));
 }
 
 export async function PATCH(req: NextRequest, { params }: Params) {
   const a = await scimAuth(req, "PATCH /api/scim/v2/Users/[id]");
   if (!a.ok) return a.response;
   const id = (await params).id, body = await readJson(req);
-  return scimResponse(await inTransaction((db) => patchUser(db, a.ctx, id, body)));
+  return scimResponse(await inTransaction((db) => patchUser(db, a.ctx, id, body), a.ctx));
 }
 
 export async function DELETE(req: NextRequest, { params }: Params) {
   const a = await scimAuth(req, "DELETE /api/scim/v2/Users/[id]");
   if (!a.ok) return a.response;
   const id = (await params).id;
-  return scimResponse(await inTransaction((db) => deleteUser(db, a.ctx, id)));
+  return scimResponse(await inTransaction((db) => deleteUser(db, a.ctx, id), a.ctx));
 }

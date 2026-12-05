@@ -85,6 +85,10 @@ export type WebhookEventKind =
   // Scheduled evidence delivery: a signed regulator pack was delivered, or could not be
   | "evidence.pack_delivered"
   | "evidence.delivery_failed"
+  // SCIM provisioning from the company's identity provider (Okta, Entra ID, ...)
+  | "identity.scim_provisioned"
+  | "identity.scim_deprovisioned"
+  | "identity.scim_reactivated"
   // V19's own public status page: an incident opened/updated/resolved, or a maintenance notice
   | "status.incident_updated"
   | "status.maintenance_updated"
@@ -143,6 +147,9 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "audit.legal_hold_released",
   "evidence.pack_delivered",
   "evidence.delivery_failed",
+  "identity.scim_provisioned",
+  "identity.scim_deprovisioned",
+  "identity.scim_reactivated",
   "status.incident_updated",
   "status.maintenance_updated",
   "webhook.ping",

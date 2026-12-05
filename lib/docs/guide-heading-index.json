@@ -61,7 +61,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "31e5864745e8cc2cd12b7bfc11aa53eb41c541d57f93d61d78431da00d03f522",
+      "sourceSha256": "3335cb35d409ec9e8d544e9d29bd2b7ae599d453b4ce4405677f5c970500bc70",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -518,7 +518,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "873ace2112136670566740baddd56e74021a723757d3596ea1b42dc70e7e1049",
+      "sourceSha256": "77a819938bebd37e39b2d2c94fdc68d7e479d26ca5deb1a320d98dd12c9ac573",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",
@@ -535,7 +535,7 @@
     {
       "href": "/docs/sso-setup",
       "source": "app/docs/sso-setup/page.tsx",
-      "sourceSha256": "9d899abdc008ca8502705e9974b2018c6faa505bb26a53268c11ae245fb2478f",
+      "sourceSha256": "33f6fb8be4696b8288a2fc7979062240bb3c883e2be5924693a9ce03a6cd5785",
       "fields": [
         "Set up company sign-in.",
         "Connect V19 to Okta, Microsoft Entra ID, Google Workspace or any other OIDC or SAML identity provider, decide which groups get which role, and keep your provider's MFA and offboarding in force.",
