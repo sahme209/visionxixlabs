@@ -85,6 +85,10 @@ export type WebhookEventKind =
   // Scheduled evidence delivery: a signed regulator pack was delivered, or could not be
   | "evidence.pack_delivered"
   | "evidence.delivery_failed"
+  // SCIM provisioning from the company's identity provider (Okta, Entra ID, ...)
+  | "identity.scim_provisioned"
+  | "identity.scim_deprovisioned"
+  | "identity.scim_reactivated"
   // A test delivery an admin sends from the Webhooks page; sent once, never retried
   | "webhook.ping";
 
@@ -140,6 +144,9 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "audit.legal_hold_released",
   "evidence.pack_delivered",
   "evidence.delivery_failed",
+  "identity.scim_provisioned",
+  "identity.scim_deprovisioned",
+  "identity.scim_reactivated",
   "webhook.ping",
 ];
 const ALL_KINDS: ReadonlySet<string> = new Set<WebhookEventKind>(WEBHOOK_EVENT_KINDS);
