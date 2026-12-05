@@ -1,13 +1,14 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { CHANGE_PROVIDER_LABEL, GOVERNED_CHANGE_STATUS_LABEL, changesErrorText } from "@/lib/changes/changesShared";
 
 interface Governed { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; riskReasons: unknown; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string }
 interface Observed { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
 interface Watch { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
 interface Data { canAcknowledge: boolean; workspaceId?: string; counts: { unexplained30d: number; observed30d: number; halted30d: number; blocked30d: number; watchedEnvironments: number }; watches?: Watch[]; changes: Governed[]; observed: Observed[] }
 
-const PROVIDER: Record<string, string> = { aws_cloudtrail: "AWS CloudTrail", azure_activity: "Azure Activity Log", gcp_audit: "Google Cloud Audit Logs", kubernetes_audit: "Kubernetes audit", launchdarkly_audit: "LaunchDarkly audit log", cloudflare_audit: "Cloudflare audit log" };
-const STATUS: Record<string, string> = { allowed: "Allowed", awaiting_approval: "Waiting for approval", blocked: "Refused", applied: "Applied", failed: "Failed", rolled_back: "Rolled back", halted: "Halted by health check" };
+const PROVIDER = CHANGE_PROVIDER_LABEL;
+const STATUS = GOVERNED_CHANGE_STATUS_LABEL;
 const RISK_TONE: Record<string, string> = { low: "text-zinc-400", medium: "text-zinc-200", high: "text-amber-300", critical: "text-red-300" };
 
 export function ChangesPanel() {
@@ -24,7 +25,7 @@ export function ChangesPanel() {
   async function acknowledge(id: string) {
     const res = await fetch("/api/control/changes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ observedChangeId: id, note: notes[id] ?? "" }) }).catch(() => null);
     const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
-    setError(body?.ok ? undefined : body?.error === "note_required" ? "Say what you found (at least 10 characters)." : "The review could not be saved.");
+    setError(body?.ok ? undefined : body?.error === "note_required" || body?.error === "observed_change_not_open" ? changesErrorText(body.error) : "The review could not be saved.");
     await load();
   }
 

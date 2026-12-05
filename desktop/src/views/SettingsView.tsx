@@ -28,6 +28,8 @@ import { AwsReadOnlyEnrollment } from "../components/AwsReadOnlyEnrollment";
 import { AzureReadOnlyEnrollment } from "../components/AzureReadOnlyEnrollment";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-shell";
+import { openCockpitPage } from "../lib/cockpitLinks";
+import { COCKPIT_ONLY_PAGES, COCKPIT_SETUP_PAGES } from "../lib/cockpitParity";
 import { invoke } from "@tauri-apps/api/core";
 import {
   ArrowLeft,
@@ -80,7 +82,7 @@ import {
   type DesktopPreferences,
 } from "../lib/preferences";
 
-const WEB_BASE = "https://visionxixlabs.com";
+
 const preferenceReadIssue = "Local preferences could not be loaded. Reopen Settings to try again.";
 
 /**
@@ -422,19 +424,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
   );
 }
 
-/** Web cockpit pages with no desktop screen, so both apps reach every feature. */
-export const COCKPIT_ONLY_PAGES = [
-  {path: "/control/insights", title: "Insights", detail: "Delivery metrics, change-management and access-review reports, and regulator evidence packs."},
-  {path: "/control/changes", title: "Changes", detail: "Config, flag, firewall and database changes, and changes made around V19."},
-  {path: "/control/services", title: "Services", detail: "Built-in secrets, automatic promotion and per-service settings."},
-  {path: "/control/variables", title: "Variables", detail: "Plain configuration per environment, with workspace defaults."},
-  {path: "/control/code", title: "Code", detail: "Browse repositories on your V19 Code server, review pull requests with risk and AI summaries, approve and merge."},
-  {path: "/control/hosting", title: "Hosting", detail: "Run apps on your own rented cloud servers through your environments (early version)."},
-  {path: "/control/import", title: "Import", detail: "Bring pipelines over from Harness, Octopus, GitHub Actions, GitLab or Jenkins."},
-  {path: "/control/agent-gateway", title: "Agent gateway", detail: "The agent firewall and the requests AI coding agents send for a person's decision."},
-  {path: "/control/webhooks", title: "Webhooks", detail: "Send V19 events to your own endpoints, Slack, Discord or Google Chat."},
-  {path: "/control/trust-tools", title: "Trust tools", detail: "Seal and verify the audit log, replay a draft rule against past deploys, and preview a change."},
-] as const;
+export { COCKPIT_ONLY_PAGES } from "../lib/cockpitParity";
 
 function GeneralSection({ identity, onOpenSection, prefs, preferenceReadFailed, preferencesLocked, onSave, onOpenGovernance, onOpenExecutionLimits }: PreferenceSectionProps & {
   identity: VerifiedDesktopIdentity;
@@ -464,7 +454,7 @@ function GeneralSection({ identity, onOpenSection, prefs, preferenceReadFailed, 
   }, []);
   async function reviewReleases() {
     setReleasePageError(false);
-    try { await open(`${WEB_BASE}/download`); }
+    try { await openCockpitPage("/download"); }
     catch { if (mounted.current) setReleasePageError(true); }
   }
   const access = useWorkspaceAccessOverview(identity);
@@ -516,7 +506,7 @@ function GeneralSection({ identity, onOpenSection, prefs, preferenceReadFailed, 
     </section>
     <section className="studio-settings-overview-links" aria-label="More in the web cockpit">
       <h2>More in the web cockpit</h2>
-      {COCKPIT_ONLY_PAGES.map(page => <ActionRow key={page.path} title={page.title} detail={page.detail} action={<WebButton href={page.path} label="Open" />} />)}
+      {[...COCKPIT_ONLY_PAGES, ...COCKPIT_SETUP_PAGES].map(page => <ActionRow key={page.path} title={page.title} detail={page.detail} action={<WebButton href={page.path} label="Open" />} />)}
     </section>
     <section className="studio-settings-overview-links" aria-label="Notifications">
       <h2>Notifications</h2>
@@ -3059,4 +3049,4 @@ function IntegrationRow({ name, group, detail, state, action, tone }: { name: st
   const cloudGroup=name==="AWS, Azure & Google Cloud";
   return <div className="flex flex-wrap items-center gap-3 rounded-lg border border-white/5 bg-white/1.5 px-4 py-3"><span className={`flex h-8 shrink-0 items-center justify-center rounded-lg border border-white/5 bg-black/20 text-zinc-300 ${cloudGroup?"px-2":"w-8"}`}>{cloudGroup?<ProviderLogoGroup providers={["aws","azure","gcp"]}/>:provider?<ProviderLogo provider={provider}/>:<Link2 className="h-4 w-4" />}</span><div className="min-w-[140px] flex-1"><p className="text-[10px] uppercase tracking-[0.14em] text-zinc-400">{group}</p><p className="mt-0.5 text-sm text-zinc-200">{name}</p><p className="mt-1 text-xs leading-5 text-zinc-500">{detail}</p></div><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full border px-2 py-1 text-[10px] ${stateClass}`}>{state}</span>{action}</div></div>;
 }
-function WebButton({ href, label, standalone = false }: { href: string; label: string; standalone?: boolean }) { return <button data-help-id="settings.workspace.browser-handoff" type="button" onClick={() => void open(`${WEB_BASE}${href}`)} className={`${standalone ? "mt-1" : ""} inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6`}>{label}<ChevronRight className="h-3.5 w-3.5" /></button>; }
+function WebButton({ href, label, standalone = false }: { href: string; label: string; standalone?: boolean }) { return <button data-help-id="settings.workspace.browser-handoff" type="button" onClick={() => void openCockpitPage(href)} className={`${standalone ? "mt-1" : ""} inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6`}>{label}<ChevronRight className="h-3.5 w-3.5" /></button>; }
