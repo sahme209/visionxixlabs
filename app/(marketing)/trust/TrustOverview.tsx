@@ -2,11 +2,14 @@
 
 /**
  * Interactive Trust Center pieces: live service status, the searchable control board, the
- * document library with request links, and the subprocessor change log. Data comes only from
+ * document library with request links, the subprocessor change log, one search over all of
+ * it, and the dated security updates. Data comes only from
  * lib/trust and the public /api/status probe.
  */
 
 import Link from "next/link";
+import { TRUST_SEARCH_SUGGESTIONS, searchTrust, trustSearchKindLabel } from "@/lib/trust/trustSearch";
+import { SECURITY_UPDATES, securityUpdateKindLabel } from "@/lib/trust/securityUpdates";
 import { useEffect, useMemo, useState } from "react";
 import {
   CONTROL_CATEGORIES,
@@ -204,5 +207,62 @@ export function SubprocessorChangeLog() {
         Subscribe with the <a href="/trust/subprocessors.xml" className="underline underline-offset-2 hover:text-white">subprocessor feed</a> in any feed reader, or give a notice email when you sign the <Link href="/trust/dpa#subprocessors" className="underline underline-offset-2 hover:text-white">DPA</Link>.
       </p>
     </div>
+  );
+}
+
+/** One search over every published Trust Center answer, control, document and vendor fact. */
+export function TrustSearch() {
+  const [query, setQuery] = useState("");
+  const results = useMemo(() => searchTrust(query), [query]);
+  const trimmed = query.trim();
+  return (
+    <div className="surface-glass rounded-2xl p-5">
+      <label htmlFor="trust-search" className="text-[14px] font-semibold text-white">Ask the Trust Center</label>
+      <p className="mt-1 text-[12.5px] text-zinc-400">Searches the published questionnaire answers, controls, documents, subprocessors and policies. It only finds what this page already says.</p>
+      <input id="trust-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="e.g. Do you support SSO? Where is data hosted?" autoComplete="off" className="mt-3 min-h-11 w-full rounded-full border border-white/10 bg-transparent px-4 text-[13.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-white/30 focus:outline-none" />
+      <div role="group" aria-label="Common questions" className="mt-3 flex flex-wrap gap-2">
+        {TRUST_SEARCH_SUGGESTIONS.map((s) => (
+          <button key={s} type="button" onClick={() => setQuery(s)} className="min-h-9 rounded-full border border-white/10 px-3 text-[12px] text-zinc-300 hover:bg-white/5">{s}</button>
+        ))}
+      </div>
+      <div aria-live="polite">
+        {trimmed && (
+          <p className="mt-4 text-[12px] text-zinc-400">{results.length === 0 ? "No published answer matches. Ask us through the Security topic on the contact page." : `${results.length} ${results.length === 1 ? "result" : "results"} for “${trimmed}”`}</p>
+        )}
+      </div>
+      {results.length > 0 && (
+        <ol className="mt-3 space-y-2" aria-label="Trust Center search results">
+          {results.map((r) => (
+            <li key={`${r.kind}-${r.id}`} className="rounded-2xl border border-white/8 px-4 py-3">
+              <span className="flex flex-wrap items-baseline gap-2">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">{trustSearchKindLabel(r.kind)}</span>
+                <span className="ml-auto text-[11px] font-mono text-zinc-300">{r.verdict}</span>
+              </span>
+              <Link href={r.href} className="mt-1 block text-[13.5px] font-medium text-white hover:underline underline-offset-2">{r.title}</Link>
+              <span className="mt-1 block text-[12.5px] text-zinc-400 leading-relaxed">{r.body}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {trimmed && results.length === 0 && (
+        <a href="/contact?topic=security" className="mt-3 inline-block text-[12.5px] underline underline-offset-2 text-zinc-300 hover:text-white">Ask a security question</a>
+      )}
+    </div>
+  );
+}
+
+/** Dated security and trust changes, newest first. */
+export function SecurityUpdatesLog() {
+  return (
+    <ol className="relative space-y-3 border-l border-white/10 pl-5">
+      {SECURITY_UPDATES.map((u) => (
+        <li key={u.id} id={`security-update-${u.id}`} className="relative">
+          <span aria-hidden="true" className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full bg-zinc-300" />
+          <span className="font-mono text-[11px] text-zinc-500">{u.date} · {securityUpdateKindLabel(u.kind)}</span>
+          <Link href={u.href} className="block text-[13.5px] font-medium text-white hover:underline underline-offset-2">{u.title}</Link>
+          <span className="block text-[12.5px] text-zinc-400 leading-relaxed">{u.body}</span>
+        </li>
+      ))}
+    </ol>
   );
 }

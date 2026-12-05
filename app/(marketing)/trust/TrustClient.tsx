@@ -12,7 +12,7 @@ import { VENDOR_PROFILE, VENDOR_PROFILE_LAST_REVIEWED, vendorStatusText } from "
 import { CSA_STAR, CUSTOMER_CONNECTED_SERVICES, DISCLOSURE, SECURITY_POLICIES, SECURITY_POLICY_ADOPTED, SECURITY_POLICY_VERSION, SUBPROCESSORS, TRUST_CENTER_LAST_REVIEWED, csaStarStatusText } from "@/lib/trust/trustCenter";
 import { DPA_LAST_REVIEWED, DPA_VERSION } from "@/lib/trust/dpaTemplate";
 import { controlCounts } from "@/lib/trust/controlLibrary";
-import { ControlBoard, DocumentLibrary, SubprocessorChangeLog, TrustLiveStatus } from "./TrustOverview";
+import { ControlBoard, DocumentLibrary, SecurityUpdatesLog, SubprocessorChangeLog, TrustLiveStatus, TrustSearch } from "./TrustOverview";
 
 const CONTROL_COUNTS = controlCounts();
 
@@ -92,6 +92,7 @@ export function TrustClient() {
         <h2 id="at-a-glance" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">At a glance</h2>
         <p className="mt-2 text-zinc-400 text-[14px]">Last reviewed {TRUST_CENTER_LAST_REVIEWED}.</p>
         <div className="mt-6"><TrustLiveStatus /></div>
+        <div className="mt-6"><TrustSearch /></div>
         <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {AT_A_GLANCE.map((g) => (
             <a key={g.title} href={g.href} className="surface-glass rounded-2xl p-5 hover:border-white/20 transition-all">
@@ -112,6 +113,12 @@ export function TrustClient() {
         <h2 id="documents" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Document library</h2>
         <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Everything a security or procurement review asks for. Most files download straight away with no form; the rest are one request away, and what doesn&apos;t exist yet is listed so you don&apos;t have to ask.</p>
         <div className="mt-6"><DocumentLibrary /></div>
+      </section>
+
+      <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="security-updates">
+        <h2 id="security-updates" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Security updates</h2>
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Security and trust changes after they ship, newest first. Nothing planned is listed here. Subprocessor changes have their own <a href="#subprocessor-changes" className="underline underline-offset-2 hover:text-white">change log</a> and feed.</p>
+        <div className="mt-6 max-w-3xl"><SecurityUpdatesLog /></div>
       </section>
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 pb-12">
