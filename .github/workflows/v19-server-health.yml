@@ -1,0 +1,65 @@
+# Watches V19's own server from outside it, so a dead machine still raises an alarm.
+# Every 30 minutes: each site must answer /api/status over HTTPS, and its certificate must have
+# more than 14 days left. A failed check fails this run, and GitHub emails the repository owner.
+# Hosts whose DNS doesn't point anywhere yet are skipped, so this starts watching on its own as
+# soon as next./staging. (and later the main domain) point at the server. Costs nothing.
+name: V19 server health
+
+on:
+  schedule:
+    - cron: "23,53 * * * *"
+  workflow_dispatch:
+    inputs:
+      hosts:
+        description: "Sites to check instead of the default (space separated)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v19-server-health
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HOSTS: ${{ inputs.hosts || 'next.visionxixlabs.com staging.visionxixlabs.com' }}
+    steps:
+      - name: Check each site
+        shell: bash
+        run: |
+          set -uo pipefail
+          failed=0; checked=0
+          echo "| Site | Status | Certificate |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          for host in $HOSTS; do
+            if ! getent hosts "$host" >/dev/null; then
+              echo "| $host | not set up yet (no DNS) | – |" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            checked=$((checked + 1))
+            code=000
+            for attempt in 1 2 3; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "https://$host/api/status") || true
+              [ "$code" = 200 ] && break
+              sleep 20
+            done
+            expiry=$(echo | timeout 15 openssl s_client -servername "$host" -connect "$host:443" 2>/dev/null \
+              | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
+            if [ -n "$expiry" ]; then
+              days=$(( ( $(date -d "$expiry" +%s) - $(date +%s) ) / 86400 ))
+              cert="$days days left"
+            else
+              days=-1; cert="could not read"
+            fi
+            status="up"
+            if [ "$code" != 200 ]; then status="DOWN (HTTP $code)"; failed=1; echo "::error::$host /api/status answered $code three times."; fi
+            if [ "$days" -lt 14 ]; then cert="$cert, RENEWAL FAILING"; failed=1; echo "::error::$host certificate: $cert."; fi
+            echo "| $host | $status | $cert |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          [ "$checked" = 0 ] && echo "No site points at the server yet; nothing to check." >> "$GITHUB_STEP_SUMMARY"
+          exit "$failed"
