@@ -11,7 +11,10 @@ import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/security/auditLog";
 import { redactSecrets } from "@/lib/security/secretRedaction";
 import { runSupportTurn, type SupportConversationState, type SupportDeps, type SupportTurnResult } from "./agent";
-import type { SupportChannel } from "./kernel";
+import { finalizeReply, type SupportChannel } from "./kernel";
+import { decideRating, isRatingValue, ratingFooter, readIncidentWatch, readRatings, recordRating, RATING_COMMENT_MAX, type IncidentWatch, type RatingRecord } from "./feedback";
+import { composeReply, SITE } from "./replies";
+import { issueRatingToken, supportTokenSecret, verifyRatingToken } from "./tokens";
 import { liveSupportDeps, sendSupportEmail } from "./tools.server";
 
 export const SUPPORT_LEAD_SOURCE: Record<SupportChannel, string> = { email: "support_email", chat: "support_chat", contact_form: "contact" };
@@ -29,6 +32,21 @@ export interface SupportPayload {
   messages: SupportMessageRecord[];
   lastMessageId?: string | null;
   aiReworded?: number;
+  /** "Did this solve it?" answers, one per rated reply. */
+  ratings?: RatingRecord[];
+  /** Set while V19 Support owes the customer a "it's fixed" follow-up. */
+  incidentWatch?: IncidentWatch | null;
+  /** How-to questions the documentation could not answer. */
+  docsGaps?: Array<{ text: string; at: string }>;
+}
+
+const MAX_GAPS = 10;
+const readGaps = (raw: unknown) => (Array.isArray(raw) ? raw : []).flatMap((g) => (g && typeof g === "object" && typeof (g as { text?: unknown }).text === "string" && typeof (g as { at?: unknown }).at === "string" ? [{ text: String((g as { text: string }).text).slice(0, 300), at: String((g as { at: string }).at).slice(0, 40) }] : [])).slice(-MAX_GAPS);
+
+/** Rating link for the reply at 1-based position `reply`, or null when no signing secret is configured. */
+export function ratingUrl(leadId: string, reply: number, now = new Date()): string | null {
+  const secret = supportTokenSecret();
+  return secret ? `${SITE}/support/rate?t=${encodeURIComponent(issueRatingToken(secret, { leadId, reply }, now))}` : null;
 }
 
 export function readSupportPayload(raw: unknown, channel: SupportChannel): SupportPayload {
@@ -44,6 +62,9 @@ export function readSupportPayload(raw: unknown, channel: SupportChannel): Suppo
     messages: Array.isArray(p.messages) ? p.messages.slice(-MAX_MESSAGES) : [],
     lastMessageId: p.lastMessageId ?? null,
     aiReworded: Number(p.aiReworded) || 0,
+    ratings: readRatings(p.ratings),
+    incidentWatch: readIncidentWatch(p.incidentWatch),
+    docsGaps: readGaps(p.docsGaps),
   };
 }
 
@@ -89,7 +110,11 @@ export async function handleSupportMessage(input: HandleSupportMessageInput, dep
   let delivered: boolean | null = null;
   if (result.reply && input.channel !== "chat") {
     const subject = input.channel === "email" && input.subject ? (/^re:/i.test(input.subject) ? input.subject : `Re: ${input.subject}`) : result.subject ?? "V19 Support";
-    delivered = await sendSupportEmail({ to: email, subject, text: result.reply, inReplyTo: input.messageId ?? payload.lastMessageId ?? null });
+    // Answered emails carry one "Did this solve it?" link for this exact reply.
+    const replyNo = messages.filter((m) => m.role === "v19_support").length;
+    const rate = result.status === "resolved" && result.outcome !== "thanks" ? ratingUrl(lead.id, replyNo) : null;
+    const text = rate ? `${result.reply}\n\n${ratingFooter(rate)}` : result.reply;
+    delivered = await sendSupportEmail({ to: email, subject, text, inReplyTo: input.messageId ?? payload.lastMessageId ?? null });
   }
 
   const current = (await prisma.lead.findUnique({ where: { id: lead.id }, select: { fullPayload: true } }))?.fullPayload as Record<string, unknown> | null;
@@ -97,6 +122,9 @@ export async function handleSupportMessage(input: HandleSupportMessageInput, dep
     channel: input.channel, state: result.state, status: result.status, intent: result.intent, escalation: result.escalation ?? payload.escalation,
     lastActions: result.actions, messages: messages.slice(-MAX_MESSAGES), lastMessageId: input.messageId ?? payload.lastMessageId ?? null,
     aiReworded: (payload.aiReworded ?? 0) + (result.aiReworded ? 1 : 0),
+    ratings: payload.ratings ?? [],
+    incidentWatch: result.incidentProblems?.length ? { since: now, problems: result.incidentProblems } : result.intent === "incident_status" ? null : payload.incidentWatch ?? null,
+    docsGaps: result.docsGap ? [...(payload.docsGaps ?? []), { text: result.docsGap, at: now }].slice(-MAX_GAPS) : payload.docsGaps ?? [],
   };
   await prisma.lead.update({
     where: { id: lead.id },
@@ -107,4 +135,89 @@ export async function handleSupportMessage(input: HandleSupportMessageInput, dep
   });
   await logAudit({ leadId: lead.id, action: "support_turn", actor: "system", metadata: { channel: input.channel, intent: result.intent, status: result.status, outcome: result.outcome, escalation: result.escalation, actions: result.actions, delivered, aiReworded: result.aiReworded } });
   return { leadId: lead.id, result, delivered };
+}
+
+// ---------------------------------------------------------------------------
+// "Did this solve it?" ratings
+// ---------------------------------------------------------------------------
+
+export type RateResult =
+  | { kind: "invalid" }
+  | { kind: "unavailable" }
+  | { kind: "needs_comment" }
+  | { kind: "unchanged"; value: "solved" | "not_solved" }
+  | { kind: "thanks" }
+  | { kind: "reopened"; delivered: boolean | null }
+  | { kind: "escalated" };
+
+/** Reads a rating link without changing anything (for the page that shows the two choices). */
+export async function describeRatingToken(token: unknown): Promise<{ ok: true; alreadyRated: "solved" | "not_solved" | null } | { ok: false }> {
+  const secret = supportTokenSecret();
+  const claims = secret ? verifyRatingToken(secret, token) : null;
+  if (!claims) return { ok: false };
+  try {
+    const lead = await prisma.lead.findUnique({ where: { id: claims.leadId }, select: { source: true, fullPayload: true } });
+    const channel = lead ? (Object.entries(SUPPORT_LEAD_SOURCE).find(([, v]) => v === lead.source)?.[0] as SupportChannel | undefined) : undefined;
+    if (!lead || !channel) return { ok: false };
+    const prior = readSupportPayload(lead.fullPayload, channel).ratings?.filter((r) => r.reply === claims.reply).at(-1);
+    return { ok: true, alreadyRated: prior?.value ?? null };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/**
+ * Applies one rating from a signed link. "Not solved" with a note is answered like a new message;
+ * a second "not solved" passes the conversation to a person and tells the customer so.
+ */
+export async function rateConversation(input: { token: unknown; value: unknown; comment?: unknown }, deps: SupportDeps = liveSupportDeps()): Promise<RateResult> {
+  const secret = supportTokenSecret();
+  const claims = secret ? verifyRatingToken(secret, input.token) : null;
+  if (!claims || !isRatingValue(input.value)) return { kind: "invalid" };
+  const value = input.value;
+  const comment = redactSecrets(typeof input.comment === "string" ? input.comment : "").slice(0, RATING_COMMENT_MAX);
+
+  const lead = await prisma.lead.findUnique({ where: { id: claims.leadId } }).catch(() => null);
+  const channel = lead ? (Object.entries(SUPPORT_LEAD_SOURCE).find(([, v]) => v === lead.source)?.[0] as SupportChannel | undefined) : undefined;
+  if (!lead || !channel) return { kind: "invalid" };
+  const payload = readSupportPayload(lead.fullPayload, channel);
+  if (claims.reply > payload.messages.filter((m) => m.role === "v19_support").length) return { kind: "invalid" };
+
+  const ratings = payload.ratings ?? [];
+  const decision = decideRating(ratings, { reply: claims.reply, value, comment }, payload.status === "escalated");
+  if (decision.kind === "needs_comment") return { kind: "needs_comment" };
+
+  const now = new Date().toISOString();
+  const nextRatings = recordRating(ratings, { reply: claims.reply, value, at: now, ...(value === "not_solved" ? { comment: comment.trim() } : {}) });
+  const save = async (support: SupportPayload, status?: string) => {
+    const current = (await prisma.lead.findUnique({ where: { id: lead.id }, select: { fullPayload: true } }))?.fullPayload as Record<string, unknown> | null;
+    await prisma.lead.update({ where: { id: lead.id }, data: { ...(status ? { status } : {}), fullPayload: { ...(current ?? {}), support } as object } });
+  };
+
+  if (decision.kind === "unchanged") {
+    if (nextRatings.length !== ratings.length || value === "not_solved") await save({ ...payload, ratings: nextRatings });
+    return { kind: "unchanged", value };
+  }
+  await logAudit({ leadId: lead.id, action: "support_rated", actor: "system", metadata: { channel, reply: claims.reply, value, decision: decision.kind } });
+
+  if (decision.kind === "thank") {
+    await save({ ...payload, ratings: nextRatings, status: payload.status === "needs_info" ? "resolved" : payload.status }, payload.status === "needs_info" ? "support_resolved" : undefined);
+    return { kind: "thanks" };
+  }
+
+  if (decision.kind === "reopen") {
+    await save({ ...payload, ratings: nextRatings });
+    const handled = await handleSupportMessage({ channel, fromEmail: lead.email, fromName: lead.name, subject: "Still not solved", text: comment, leadId: lead.id }, deps);
+    return { kind: "reopened", delivered: handled.delivered };
+  }
+
+  // escalate
+  await deps.notifyFounder({ reason: "customer_unsatisfied", leadId: lead.id, customerEmail: lead.email, channel, subject: "Customer says it is still not solved", text: comment, detail: `rated reply ${claims.reply} as not solved; an earlier answer was also rated not solved` });
+  const composed = composeReply({ kind: "escalated", reason: "customer_unsatisfied" });
+  const reply = finalizeReply({ body: composed.body, greetingName: lead.name, disclose: false });
+  const delivered = channel === "chat" ? null : await sendSupportEmail({ to: lead.email, subject: composed.subject, text: reply, inReplyTo: payload.lastMessageId ?? null });
+  const messages: SupportMessageRecord[] = [...payload.messages, { role: "customer" as const, text: comment, at: now, intent: payload.intent ?? undefined }, { role: "v19_support" as const, text: reply, at: now, status: "escalated" }].slice(-MAX_MESSAGES);
+  await save({ ...payload, ratings: nextRatings, messages, status: "escalated", escalation: "customer_unsatisfied", lastActions: ["Customer rated a second answer as not solved.", "Passed to the founder: customer_unsatisfied."] }, "support_escalated");
+  await logAudit({ leadId: lead.id, action: "support_turn", actor: "system", metadata: { channel, intent: payload.intent, status: "escalated", outcome: "escalated", escalation: "customer_unsatisfied", actions: ["rating escalation"], delivered, aiReworded: false } });
+  return { kind: "escalated" };
 }

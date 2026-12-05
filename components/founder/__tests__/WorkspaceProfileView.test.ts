@@ -17,7 +17,7 @@ const profile = workspaceProfile({
   openIncidents: [{ title: "Checkout errors", severity: "high", at: now.toISOString() }], negativeFeedback30: 0,
   automatic: [], testMode: false,
   payments: [{ source: "credits", at: now.toISOString(), cents: 5_000, refundedCents: 1_000 }],
-  support: [{ id: "lead_1", name: null, email: "owner@acme.test", channel: "email", createdAt: now.toISOString(), lastAt: now.toISOString(), status: "escalated", topic: "Refund", escalation: "Refund outside the automatic policy", lastActions: [], messages: [], customerMessages: 1, replies: 1, aiReworded: 0, waitingOnYou: true, answeredAt: null }],
+  support: [{ id: "lead_1", name: null, email: "owner@acme.test", channel: "email", createdAt: now.toISOString(), lastAt: now.toISOString(), status: "escalated", topic: "Refund", escalation: "Refund outside the automatic policy", lastActions: [], messages: [], customerMessages: 1, replies: 1, aiReworded: 0, waitingOnYou: true, answeredAt: null, rating: null, ratingComment: null, firstReplySeconds: null, awaitingIncidentFix: false, docsGaps: [] }],
 }, now);
 
 describe("WorkspaceProfileView", () => {

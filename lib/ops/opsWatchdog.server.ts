@@ -13,12 +13,20 @@ import { composeReply } from "@/lib/supportAgent/replies";
 import { finalizeReply } from "@/lib/supportAgent/kernel";
 import { takeStatusSample } from "@/lib/status/statusSample.server";
 import { CUSTOMER_NOTICES_HEARTBEAT, runCustomerNotices } from "./customerNotices.server";
+import { ANOMALY_WINDOWS, OPS_METRIC_HINT, OPS_METRIC_LABEL, describeAnomaly, detectAnomalies, rollingDailyCounts, type Anomaly, type OpsMetric } from "./anomaly";
 import { OPS_CHECK_LABEL, OPS_WATCHDOG_LIMITS, describeRepair, planOpsRepairs, shouldAlert, wasEscalated, type OpsCheck, type OpsFacts, type OpsRepair } from "./opsWatchdog";
 
 export const OPS_RECOVERED_ACTION = "ops_watchdog_recovered";
 export const OPS_ALERT_ACTION = "ops_watchdog_alert";
+export const OPS_ANOMALY_ACTION = "ops_anomaly_alert";
+const SUPPORT_SOURCES = ["support_email", "support_chat", "contact"];
 
-export interface OpsWatchdogRun { skipped?: true; repairs: Array<{ check: OpsCheck; action: OpsRepair["action"]; ok: boolean; detail: string }> }
+export interface OpsWatchdogRun {
+  skipped?: true;
+  repairs: Array<{ check: OpsCheck; action: OpsRepair["action"]; ok: boolean; detail: string }>;
+  /** Unusual activity found this run (alerted at most once a day per metric). */
+  anomalies?: Array<{ metric: OpsMetric; detail: string; alerted: boolean }>;
+}
 
 export function opsWatchdogEnabled(): boolean {
   return (process.env.OPS_WATCHDOG ?? "").trim().toLowerCase() !== "off";
@@ -121,5 +129,46 @@ export async function runOpsWatchdog(now = new Date()): Promise<OpsWatchdogRun> 
       repairs.push({ check: r.check, action: r.action, ok: false, detail: error });
     }
   }
-  return { repairs };
+  let anomalies: OpsWatchdogRun["anomalies"] = [];
+  try { anomalies = await checkAnomalies(now); } catch { /* best-effort: never blocks repairs */ }
+  return { repairs, anomalies };
+}
+
+/** Counts the last 15 days of each metric in rolling 24-hour windows. */
+async function gatherMetricSeries(now: Date): Promise<Partial<Record<OpsMetric, number[]>>> {
+  const since = new Date(now.getTime() - ANOMALY_WINDOWS * 86_400_000);
+  const times = (rows: Array<{ createdAt: Date }>) => rollingDailyCounts(rows.map((r) => r.createdAt), now);
+  const [leads, escalations, notSolved, users] = await Promise.all([
+    prisma.lead.findMany({ where: { source: { in: SUPPORT_SOURCES }, createdAt: { gte: since } }, select: { createdAt: true }, take: 20_000 }),
+    prisma.auditLog.findMany({ where: { action: "support_escalated", createdAt: { gte: since } }, select: { createdAt: true }, take: 20_000 }),
+    prisma.auditLog.findMany({ where: { action: "support_rated", createdAt: { gte: since }, metadata: { path: ["value"], equals: "not_solved" } }, select: { createdAt: true }, take: 20_000 }),
+    prisma.user.findMany({ where: { createdAt: { gte: since } }, select: { createdAt: true }, take: 20_000 }),
+  ]);
+  return { support_conversations: times(leads), support_escalations: times(escalations), support_not_solved: times(notSolved), signups: times(users) };
+}
+
+async function checkAnomalies(now: Date): Promise<NonNullable<OpsWatchdogRun["anomalies"]>> {
+  const found = detectAnomalies(await gatherMetricSeries(now));
+  const out: NonNullable<OpsWatchdogRun["anomalies"]> = [];
+  for (const a of found) {
+    let alerted = false;
+    try { alerted = await alertAnomaly(a, now); } catch { /* best-effort */ }
+    out.push({ metric: a.metric, detail: describeAnomaly(a), alerted });
+  }
+  return out;
+}
+
+async function alertAnomaly(a: Anomaly, now: Date): Promise<boolean> {
+  const last = await prisma.auditLog.findFirst({ where: { action: OPS_ANOMALY_ACTION, metadata: { path: ["metric"], equals: a.metric } }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+  if (!shouldAlert(last?.createdAt ?? null, now)) return false;
+  const detail = describeAnomaly(a);
+  await logAudit({ action: OPS_ANOMALY_ACTION, actor: "system", metadata: { metric: a.metric, kind: a.kind, current: a.current, baselineMedian: a.baselineMedian, threshold: a.threshold } });
+  const to = process.env.SUPPORT_ESCALATION_EMAIL?.trim() || listAdminEmails()[0];
+  if (!to) return true;
+  await sendSupportEmail({
+    to,
+    subject: `[V19 ops watchdog] Unusual activity: ${OPS_METRIC_LABEL[a.metric]}`,
+    text: `The ops watchdog noticed something unusual. Nothing was changed.\n\n${detail}\n\n${OPS_METRIC_HINT[a.metric]}\n\nYou'll get at most one email a day for this. Founder console: https://visionxixlabs.com/founder/support`,
+  });
+  return true;
 }

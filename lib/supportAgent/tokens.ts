@@ -7,11 +7,13 @@
  * - Refund confirmation: names one purchase and amount; the server re-checks the
  *   refund policy with fresh records when it is used, and Stripe's idempotency key
  *   makes a second use a no-op.
+ * - Rating link: names one conversation and the reply being rated. Anyone holding the
+ *   email can rate it, which is what a rating link is for; it changes no account.
  * - Webhook signatures for inbound email follow the Svix scheme used by Resend.
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
-type Purpose = "password_reset" | "refund_confirm";
+type Purpose = "password_reset" | "refund_confirm" | "rating";
 
 export function supportTokenSecret(env: Record<string, string | undefined> = process.env): string | null {
   const s = env.SUPPORT_TOKEN_SECRET?.trim() || env.NEXTAUTH_SECRET?.trim() || env.AUTH_SECRET?.trim();
@@ -81,6 +83,22 @@ export function verifyRefundConfirmToken(secret: string, token: unknown, now = n
   const { l, p: purchaseId, o, u, a } = p;
   if (typeof l !== "string" || typeof purchaseId !== "string" || typeof o !== "string" || typeof u !== "string" || typeof a !== "number" || !Number.isSafeInteger(a) || a <= 0) return null;
   return { leadId: l, purchaseId, organizationId: o, userId: u, amountCents: a };
+}
+
+export const RATING_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+export interface RatingClaims { leadId: string; reply: number }
+
+/** Signed link for "Did this solve it?" on one reply (`reply` = its 1-based position among V19 Support's replies). */
+export function issueRatingToken(secret: string, c: RatingClaims, now = new Date()): string {
+  return sign(secret, "rating", { l: c.leadId, r: c.reply, exp: now.getTime() + RATING_TTL_MS });
+}
+
+export function verifyRatingToken(secret: string, token: unknown, now = new Date()): RatingClaims | null {
+  const p = open(secret, "rating", token, now);
+  if (!p) return null;
+  if (typeof p.l !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(p.l) || typeof p.r !== "number" || !Number.isSafeInteger(p.r) || p.r < 1 || p.r > 1_000) return null;
+  return { leadId: p.l, reply: p.r };
 }
 
 /**
