@@ -1,3 +1,4 @@
+import { productUsage } from "../productUsage";
 import { describe, expect, it } from "vitest";
 import { channelAdvice, nextMoves, type MovesInput } from "../nextMoves";
 import { channelQuality } from "../channelQuality";
@@ -62,5 +63,23 @@ describe("channelAdvice", () => {
     expect(m.you.map((x) => x.id)).toEqual(expect.arrayContaining(["concentration", "retention"]));
     expect(m.you.find((x) => x.id === "retention")!.priority).toBe(1);
     expect(nextMoves({ ...base, movement: { months: [], yearOverYearKept: 1.1, concentration: { top1: 1, top5: 1, workspaces: 1 } } }).you.map((x) => x.id)).not.toContain("concentration");
+  });
+  it("turns product usage into reliability and retention moves", () => {
+    const base = { funnel: null, channels: null, revenue: null, aiMarginPct: null, atRisk: [], topUnanswered: [], negativeByPage: [], openIncidents: 0, trends: null, remindersOn: true };
+    const now = new Date("2026-12-05T12:00:00Z");
+    const ex = (org: string, day: string, conclusion: string) => ({ org, at: `${day}T10:00:00Z`, status: "completed", conclusion, source: "desktop", rollback: false });
+    const usage = productUsage({
+      executions: [
+        ...["a", "b", "c", "d", "e"].map((o) => ex(o, "2026-10-20", "success")),
+        ex("a", "2026-12-01", "failure"), ex("a", "2026-12-02", "failure"), ex("b", "2026-12-02", "success"), ex("b", "2026-12-03", "failure"), ex("a", "2026-12-04", "success"),
+      ],
+      servers: [{ org: "a", status: "active", lastSeenAt: "2026-12-05T08:00:00Z" }],
+      apps: [],
+      rollouts: ["1", "2", "3"].map((d) => ({ org: "a", at: `2026-12-0${d}T10:00:00Z`, status: "failed", kind: "release", repo: "a/web", reason: "health check failed" })),
+    }, now);
+    const ids = nextMoves({ ...base, usage }).you.map((x) => x.id);
+    expect(ids).toEqual(expect.arrayContaining(["deploy-failures", "servers-quiet", "rollout-failures", "deployers-dropping"]));
+    expect(ids[0]).toBe("deploy-failures");
+    expect(nextMoves({ ...base, usage: null }).you.map((x) => x.id)).not.toContain("deploy-failures");
   });
 });
