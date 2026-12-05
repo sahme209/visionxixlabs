@@ -8,6 +8,7 @@
  */
 import {
   APP_CONTROL_MAX_TEXT,
+  APP_CONTROL_VIEWS,
   isBlockedAppTarget,
   type AppControlPlan,
   type AppControlStep,
@@ -50,7 +51,7 @@ function kindOf(element: HTMLElement): AppSnapshotControl["kind"] {
   return "other";
 }
 
-function labelOf(element: HTMLElement): string {
+export function labelOf(element: HTMLElement): string {
   const aria = element.getAttribute("aria-label");
   if (aria) return aria;
   if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
@@ -179,10 +180,10 @@ export async function runAppPlan(plan: AppControlPlan, hooks: AppRunHooks): Prom
 /** Plain-English line for one step, shown in the overlay and the confirm card. */
 export function describeAppStep(step: AppControlStep, labels?: ReadonlyMap<string, string>): string {
   if (step.note) return step.note;
-  if (step.action === "open_view") return `Open ${step.view.replaceAll("-", " ")}`;
+  if (step.action === "open_view") return `Open ${APP_CONTROL_VIEWS[step.view]}`;
   if (step.action === "wait") return "Wait for the screen";
   const name = labels?.get(step.target) || step.target;
   if (step.action === "click") return `Click “${name}”`;
-  if (step.action === "type") return `Type into “${name}”`;
+  if (step.action === "type") return `Type “${step.text.length > 40 ? `${step.text.slice(0, 39)}…` : step.text}” into “${name}”`;
   return `Choose “${step.value}” in “${name}”`;
 }

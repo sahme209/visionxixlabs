@@ -1830,6 +1830,10 @@ function ChatBubble({ turn, onEdit, onRetry, workSummary, actionsDisabled = fals
   if (turn.role === "tool_result") {
     return <p className="text-xs text-zinc-500 italic px-1">{turn.content}</p>;
   }
+  // Messages the app sent to keep a task going are shown as a quiet note, not as the person's words.
+  if (turn.role === "user" && (turn.content === AUTO_CONTINUE_INSTRUCTION || turn.content === APP_RUN_CONTINUE_INSTRUCTION)) {
+    return <p className="px-1 text-center text-[11px] text-zinc-500">{turn.content === APP_RUN_CONTINUE_INSTRUCTION ? "V19 looked at the new screen and kept going" : "V19 kept going on its own"}</p>;
+  }
   const canEdit = turn.role === "user" && Boolean(onEdit) && !turn.id.startsWith("local_");
   async function copy() {
     try { await navigator.clipboard.writeText(messageText); setCopied(true); window.setTimeout(() => setCopied(false), 1500); } catch { setCopied(false); }

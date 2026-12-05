@@ -12,9 +12,9 @@ describe("Teach mode recorder", () => {
       <button data-help-id="deploy.new">New</button>
       <button data-help-id="deploy.approve">Approve</button>
       <button>Unlabelled</button>
-      <input data-help-id="deploy.title" />
+      <input data-help-id="deploy.title" aria-label="Title" />
       <input data-help-id="deploy.pw" type="password" />
-      <select data-help-id="deploy.env"><option value="dev">Dev</option><option value="stg">Staging</option></select>
+      <select data-help-id="deploy.env" aria-label="Environment"><option value="dev">Dev</option><option value="stg">Staging</option></select>
       <div ${APP_CONTROL_EXCLUDE_ATTR}><button data-help-id="agent.workspace.request">Send</button></div>`;
     const steps: AppControlStep[] = [];
     const detach = attachAppRecorder(step => steps.push(step));
@@ -29,9 +29,9 @@ describe("Teach mode recorder", () => {
     detach();
     document.querySelector<HTMLElement>('[data-help-id="deploy.new"]')!.click();
     expect(steps).toEqual([
-      { action: "click", target: "deploy.new" },
-      { action: "type", target: "deploy.title", text: "Release 1.4" },
-      { action: "select", target: "deploy.env", value: "Staging" },
+      { action: "click", target: "deploy.new", note: "Click “New”" },
+      { action: "type", target: "deploy.title", text: "Release 1.4", note: "Type “Release 1.4” into “Title”" },
+      { action: "select", target: "deploy.env", value: "Staging", note: "Choose “Staging” in “Environment”" },
     ]);
     expect(JSON.stringify(steps)).not.toContain("hunter2");
   });
