@@ -21,6 +21,7 @@ import { PublicFeaturePanel } from "@/components/marketing/PublicFeaturePanel";
 import { WorksWithStrip } from "@/components/marketing/WorksWithStrip";
 import { ScrollStory } from "@/components/marketing/ScrollStory";
 import { ScreenShowcase } from "@/components/marketing/ScreenShowcase";
+import { LaunchFilmSection } from "@/components/marketing/V19Films";
 
 const phases = ["Window", "Scope", "Execution", "Validation", "Recovery"];
 
@@ -56,6 +57,8 @@ export default function Home() {
         <AxiomPublicHero />
 
         <WorksWithStrip />
+
+        <LaunchFilmSection />
 
         <ScrollStory />
 

@@ -15,6 +15,7 @@ import { buildPublicStatus, statusHeadline, type StatusVerdict } from "@/lib/sta
 import { prisma } from "@/lib/db";
 import { componentDailyBars, DAY_STATE_LABEL, dayElapsedHours, incidentDuration, uptimeSummary, windowUptime, type DayBar, type DayState } from "@/lib/status/statusHistory";
 import { loadStatusHistory } from "@/lib/status/statusHistory.server";
+import { STATUSPAGE_PATHS, STATUSPAGE_SUMMARY_PATH } from "@/lib/status/statuspageFormat";
 import {
   CheckCircleIcon,
   ExclamationTriangleIcon,
@@ -249,7 +250,16 @@ export default async function StatusPage() {
             <div className="min-w-0 rounded-2xl border border-white/8 p-5">
               <h3 className="text-[15px] font-medium text-white">Status aggregators and chat apps</h3>
               <p className="mt-1 text-sm leading-6 text-zinc-400">The same status in the Statuspage v2 JSON format that status aggregators, chat integrations and vendor-monitoring tools already read. A check that could not run is reported as degraded, never as operational.</p>
-              <a href="/status/api/v2/summary.json" className="mt-3 inline-block text-sm text-zinc-200 underline underline-offset-4 hover:text-white">/status/api/v2/summary.json</a>
+              <a href={STATUSPAGE_SUMMARY_PATH} className="mt-3 inline-block text-sm text-zinc-200 underline underline-offset-4 hover:text-white">{STATUSPAGE_SUMMARY_PATH}</a>
+              <p className="mt-2 text-xs leading-5 text-zinc-400">
+                Also served:{" "}
+                {STATUSPAGE_PATHS.filter((p) => p !== STATUSPAGE_SUMMARY_PATH).map((p, i, list) => (
+                  <span key={p}>
+                    <a href={p} className="underline underline-offset-4 hover:text-white">{p.replace("/status/api/v2/", "")}</a>
+                    {i < list.length - 1 ? ", " : "."}
+                  </span>
+                ))}
+              </p>
             </div>
             <div className="min-w-0 rounded-2xl border border-white/8 p-5">
               <h3 className="text-[15px] font-medium text-white">Status badge</h3>

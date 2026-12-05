@@ -3,6 +3,7 @@ import {useSearchShortcut} from "../lib/useSearchShortcut";
 import { DESKTOP_PRODUCT_NAME, DESKTOP_VERSION } from "../lib/desktopMetadata";
 import { BookOpen, PanelLeftClose, PanelLeftOpen, ChevronRight, Copy, FileText, Folder, Link2, Search, ShieldCheck, Sparkles } from "lucide-react";
 import { DocumentationWorkflowMap } from "./DocumentationWorkflowMap";
+import { ReleasePipeline } from "./WelcomeView";
 import { ExternalLink, ViewShell } from "../components/Primitives";
 import { releaseIntakeExample } from "../../../lib/docs/releaseIntakeExample";
 import { searchDocs } from "../../../lib/desktop/docsSearch";
@@ -192,6 +193,7 @@ export function DocsView({ onNavigate, onAskAboutPage, active = true }: {
         {onAskAboutPage && <button type="button" className="btn-primary" onClick={event => askAboutSection(event.currentTarget)}><Sparkles size={16} aria-hidden />Ask about this page</button>}
       </div>}
     </header>
+    {showWorkflow && <ReleasePipeline onOpen={() => onNavigate("deployment-requests")}/>}
     {showWorkflow && <DocumentationWorkflowMap onBack={() => {
       restoreWorkflowFocus.current = true;
       setShowWorkflow(false);
