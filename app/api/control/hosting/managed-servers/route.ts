@@ -18,7 +18,7 @@ import { createAddOnCheckoutSession, creditCheckoutMode } from "@/lib/billing/st
 import { managedAwsConfig } from "@/lib/hosting/managedServerAws";
 import { isManagedServerSize, MANAGED_SERVER, MANAGED_SERVER_SIZES, managedServerSize, managedServersLive, validManagedServerName } from "@/lib/hosting/managedServers";
 import {
-  bindManagedServerCheckout, cancelManagedServer, createManagedServerIntent, createManagedServerRenewal, listManagedServers,
+  bindManagedServerCheckout, cancelManagedServer, countOwnHostingServers, createManagedServerIntent, createManagedServerRenewal, listManagedServers,
   ManagedServerIntentError, markManagedServerCheckoutNotStarted,
 } from "@/lib/hosting/managedServerStore";
 
@@ -35,9 +35,9 @@ export async function GET() {
   const c = await currentContext();
   if (!c.isAuthenticated || !c.organizationId || !c.userId || !c.roles.length) return fail("workspace_membership_required", 403);
   try {
-    const servers = await listManagedServers(String(c.organizationId));
+    const [servers, ownServers] = await Promise.all([listManagedServers(String(c.organizationId)), countOwnHostingServers(String(c.organizationId))]);
     return NextResponse.json({ ok: true, live: available(), canEdit: isAdminOrOwner({ email: c.email, roles: c.roles }), periodDays: MANAGED_SERVER.periodDays, graceDays: MANAGED_SERVER.graceDays, holdDays: MANAGED_SERVER.holdDays,
-      sizes: MANAGED_SERVER_SIZES.map(({ size, label, priceCents, vcpus, memoryGb, diskGb }) => ({ size, label, priceCents, vcpus, memoryGb, diskGb })), servers }, { headers: noStore });
+      sizes: MANAGED_SERVER_SIZES.map(({ size, label, priceCents, vcpus, memoryGb, diskGb }) => ({ size, label, priceCents, vcpus, memoryGb, diskGb })), servers, ownServers }, { headers: noStore });
   } catch {
     return fail("managed_servers_unavailable", 503);
   }
