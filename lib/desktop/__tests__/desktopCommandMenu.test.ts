@@ -108,17 +108,16 @@ it('lists what needs you first and opens the exact filtered list', async () => {
   expect(takeNavigationIntent("deployment-requests")).toEqual({view: 'deployment-requests', filter: 'approvals_waiting'});
 });
 
-it('opens Tickets on Production changes and finds cockpit-only admin pages such as the Auditor Room',async()=>{
+it('opens the Changes tab and finds cockpit-only admin pages such as the Auditor Room',async()=>{
  const shell=await import('@tauri-apps/plugin-shell');
  const navigate=vi.fn(),close=vi.fn();
  render(createElement(WorkspaceCommands,{open:true,onOpenChange:close,onNavigate:navigate}));
  const search=screen.getByRole('combobox');
  fireEvent.change(search,{target:{value:'production changes'}});
- fireEvent.click(screen.getByRole('option',{name:'Tickets: Production changes'}));
- expect(navigate).toHaveBeenCalledWith('tickets');
- const {takeNavigationIntent}=await import('../../../desktop/src/lib/navigationIntent');
- expect(takeNavigationIntent('tickets','assigned_to_me')).toBeNull();
- expect(takeNavigationIntent('tickets','production_changes')).toEqual({view:'tickets',filter:'production_changes'});
+ const changes=screen.getByRole('option',{name:'Open Changes'});
+ expect(changes.getAttribute('aria-keyshortcuts')).toBe('Meta+3 Control+3');
+ fireEvent.click(changes);
+ expect(navigate).toHaveBeenCalledWith('changes');
  fireEvent.change(search,{target:{value:'auditor room'}});
  const insights=screen.getByRole('option',{name:'Insights in the web cockpit'});
  fireEvent.click(insights);

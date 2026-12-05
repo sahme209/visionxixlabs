@@ -6,6 +6,7 @@ export const CUSTOMER_NAVIGATION = [
     items: [
       { id: "deployment-requests", label: "Deployments", title: "Plan releases and review their exact actions and evidence" },
       { id: "tickets", label: "Tickets", title: "Review recorded deployment incidents and change tickets" },
+      { id: "changes", label: "Changes", title: "Production changes nobody approved, and governed non-code changes" },
       { id: "agent", label: "Agent", title: "Work with code, local files and research" },
       { id: "axiom-bot", label: "Runbooks", title: "Reusable instructions saved in your workspace" },
     ],
@@ -35,15 +36,16 @@ export const CUSTOMER_NAVIGATION = [
  * destination; a test keeps both lists identical.
  */
 export const DESKTOP_VIEW_SHORTCUTS = {
-  // ⌘1–⌘7 follow the tab row left to right; ⌘8 is Documentation, which sits after the tabs; Settings is ⌘, as on every Mac app.
+  // ⌘1–⌘8 follow the tab row left to right; ⌘9 is Documentation, which sits after the tabs; Settings is ⌘, as on every Mac app.
   "deployment-requests": "1",
   tickets: "2",
-  agent: "3",
-  "axiom-bot": "4",
-  "repository-workspace": "5",
-  "airflow-automation": "6",
-  "plugins-skills": "7",
-  docs: "8",
+  changes: "3",
+  agent: "4",
+  "axiom-bot": "5",
+  "repository-workspace": "6",
+  "airflow-automation": "7",
+  "plugins-skills": "8",
+  docs: "9",
   settings: ",",
 } as const;
 

@@ -16,7 +16,7 @@ export const COCKPIT_PAGE_PLACEMENT = {
   "/control/governance": { placement: "both", desktop: "Deployments → Approvals", cockpitOnly: "Approval policy proposals and approver groups" },
   "/control/runs": { placement: "both", desktop: "Deployments → Runs" },
   "/control/tickets": { placement: "both", desktop: "Tickets" },
-  "/control/changes": { placement: "both", title: "Changes", desktop: "Tickets → Production changes", cockpitOnly: "Setting up cloud change watches" },
+  "/control/changes": { placement: "both", title: "Changes", desktop: "Changes", cockpitOnly: "Setting up cloud change watches" },
   "/control/insights": { placement: "cockpit", title: "Insights", detail: "Delivery metrics, change-management and access-review reports, and regulator evidence packs." },
   "/control/services": { placement: "cockpit", title: "Services", detail: "Built-in secrets, automatic promotion and per-service settings." },
   "/control/import": { placement: "cockpit", title: "Import", detail: "Bring pipelines over from Harness, Octopus, GitHub Actions, GitLab or Jenkins." },
