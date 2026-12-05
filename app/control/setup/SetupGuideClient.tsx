@@ -6,8 +6,8 @@ import { useState, type ReactNode } from "react";
 import { IntegrationConnectionAction } from "@/components/auth/IntegrationConnectionAction";
 import { environmentCreateError, missingStarterEnvironments, type SetupGuide, type SetupGuideStep } from "@/lib/onboarding/setupGuide";
 
-const primary = "inline-flex min-h-8 items-center rounded-full bg-zinc-100 px-3.5 text-[13px] font-medium text-zinc-950 hover:bg-white disabled:opacity-60";
-const secondary = "inline-flex min-h-8 items-center rounded-full bg-white/5 px-3.5 text-[13px] text-zinc-200 hover:bg-white/10";
+const primary = "cockpit-btn cockpit-btn-primary";
+const secondary = "cockpit-btn";
 const textLink = "text-xs text-zinc-300 underline underline-offset-4 hover:text-zinc-100";
 
 export function SetupGuideClient({ guide, environments, canManage, firstReceipt = null }: { guide: SetupGuide; environments: string[]; canManage: boolean; firstReceipt?: ReactNode }) {

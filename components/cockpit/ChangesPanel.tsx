@@ -77,7 +77,7 @@ export function ChangesPanel() {
                 {!o.explained && !o.acknowledgedAt && data.canAcknowledge && (
                   <form onSubmit={(e) => { e.preventDefault(); void acknowledge(o.id); }} className="mt-3 flex gap-2">
                     <input aria-label="What you found" value={notes[o.id] ?? ""} onChange={(e) => setNotes({ ...notes, [o.id]: e.target.value })} placeholder="What you found, e.g. approved hotfix INC-412" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-zinc-100" />
-                    <button type="submit" className="rounded-full bg-[#f3f3f3] px-3 text-xs text-black">Mark reviewed</button>
+                    <button type="submit" className="cockpit-btn cockpit-btn-primary cockpit-btn-sm">Mark reviewed</button>
                   </form>
                 )}
               </li>

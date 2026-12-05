@@ -57,7 +57,7 @@ export default async function CockpitPlansPage({searchParams}: {searchParams?: P
           </ul>
           <div className="mt-auto flex flex-col gap-2 pt-6">
             {creditPurchasesOpen
-              ? <Link href="/control/usage-billing" className="flex min-h-10 items-center justify-center rounded-lg bg-zinc-100 px-4 text-sm font-semibold text-zinc-950 hover:bg-white">Buy prepaid credits</Link>
+              ? <Link href="/control/usage-billing" className="cockpit-btn cockpit-btn-primary justify-center">Buy prepaid credits</Link>
               : <p className="text-xs leading-5 text-zinc-400">Credit purchases are not open yet. No charge can be started from this page.</p>}
             <Link href="/plans#ai-rates" className="text-center text-xs text-zinc-300 underline underline-offset-4">See AI rates</Link>
           </div>

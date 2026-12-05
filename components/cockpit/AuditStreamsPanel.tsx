@@ -94,7 +94,7 @@ export function AuditStreamsPanel() {
       <label className="text-xs text-zinc-400">Also send past events
         <select className={input} value={backfill} onChange={(e) => setBackfill(Number(e.target.value))}><option value={0}>No, new events only</option><option value={1}>Last day</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option></select>
       </label>
-      <div className="flex items-end sm:col-span-2"><button type="submit" disabled={busy !== null} className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white disabled:opacity-50">{busy === "create" ? "Saving…" : "Save stream"}</button></div>
+      <div className="flex items-end sm:col-span-2"><button type="submit" disabled={busy !== null} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">{busy === "create" ? "Saving…" : "Save stream"}</button></div>
     </form>
     {note && <p role={note.tone === "error" ? "alert" : "status"} className={`mt-3 text-xs ${note.tone === "error" ? "text-rose-300" : "text-zinc-300"}`}>{note.text}</p>}
   </section>;

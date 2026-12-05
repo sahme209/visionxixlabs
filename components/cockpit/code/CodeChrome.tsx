@@ -25,7 +25,7 @@ export function CodeUnavailable({ title, message, action }: { title: string; mes
     <section className="max-w-2xl rounded-2xl border border-white/10 bg-white/[0.02] p-6">
       <h1 className="text-xl font-medium">{title}</h1>
       <p className="mt-2 text-[13px] leading-6 text-zinc-400">{message}</p>
-      {action && <Link href={action.href} className="mt-4 inline-flex rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-950">{action.label}</Link>}
+      {action && <Link href={action.href} className="cockpit-btn cockpit-btn-primary mt-4">{action.label}</Link>}
     </section>
   );
 }
@@ -90,7 +90,7 @@ export function CodeRepoHeader({ owner, name, repo, active, trail }: { owner: st
               <input id="code-repo-search" name="q" placeholder="Search this repository" className="w-40 bg-transparent text-xs text-zinc-100 outline-none placeholder:text-zinc-500" />
             </form>
             {repo.cloneUrl && <CopyText text={repo.cloneUrl} label="Copy clone URL" icon={<Copy aria-hidden className="h-3.5 w-3.5" />} />}
-            <a href={repo.htmlUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5">Open on server<ExternalLink aria-hidden className="h-3 w-3" /></a>
+            <a href={repo.htmlUrl} target="_blank" rel="noreferrer noopener" className="cockpit-btn cockpit-btn-sm gap-1.5">Open on server<ExternalLink aria-hidden className="h-3 w-3" /></a>
           </div>
         )}
       </div>

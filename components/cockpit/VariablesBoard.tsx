@@ -113,8 +113,8 @@ export function VariablesBoard() {
             <label className="text-xs text-zinc-400 sm:col-span-2">Description (optional)<input value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100" /></label>
           </div>
           <div className="mt-4 flex gap-3">
-            <button type="submit" disabled={busy || !draft.key.trim()} className="inline-flex min-h-9 items-center rounded-lg bg-zinc-100 px-3 text-sm font-medium text-zinc-950 disabled:opacity-50">{busy ? "Saving…" : editing ? "Save change" : "Add variable"}</button>
-            {editing && <button type="button" onClick={() => { setDraft(EMPTY); setMessages([]); }} className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-sm text-zinc-200">Cancel</button>}
+            <button type="submit" disabled={busy || !draft.key.trim()} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">{busy ? "Saving…" : editing ? "Save change" : "Add variable"}</button>
+            {editing && <button type="button" onClick={() => { setDraft(EMPTY); setMessages([]); }} className="cockpit-btn">Cancel</button>}
           </div>
           <div aria-live="polite">{messages.length > 0 && <ul className="mt-3 list-disc pl-5 text-sm text-amber-300">{messages.map((m) => <li key={m}>{m}</li>)}</ul>}</div>
         </form>
@@ -236,8 +236,8 @@ function VariableSetsPanel({ board, onChanged }: { board: Board; onChanged: () =
         <label className="text-xs text-zinc-400">Set short name<input required value={draft.slug} readOnly={editing} onChange={(e) => setDraft({ ...draft, slug: e.target.value.toLowerCase() })} placeholder="eu" className="mt-1 block w-28 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-100" /></label>
         <label className="text-xs text-zinc-400">Set name<input required value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="EU region" className="mt-1 block w-44 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100" /></label>
         <label className="text-xs text-zinc-400">Environment tags<input required value={draft.selector} onChange={(e) => setDraft({ ...draft, selector: e.target.value })} placeholder="region:eu" spellCheck={false} className="mt-1 block w-44 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-100" /></label>
-        <button type="submit" disabled={busy} className="inline-flex min-h-9 items-center rounded-lg bg-zinc-100 px-3 text-sm font-medium text-zinc-950 disabled:opacity-50">{editing ? "Save set" : "Add set"}</button>
-        {editing && <button type="button" onClick={() => setDraft({ slug: "", name: "", selector: "" })} className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-sm text-zinc-200">Cancel</button>}
+        <button type="submit" disabled={busy} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">{editing ? "Save set" : "Add set"}</button>
+        {editing && <button type="button" onClick={() => setDraft({ slug: "", name: "", selector: "" })} className="cockpit-btn">Cancel</button>}
         <p aria-live="polite" className="basis-full text-sm text-amber-300">{message}</p>
       </form>}
     </section>);
