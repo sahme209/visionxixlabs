@@ -1,10 +1,13 @@
 /**
  * GET/POST /api/cron/change-watch-check (daily). Announces watched cloud accounts whose audit-log feed has
- * gone silent (`change.watch_silent`), once per silence. Bearer CRON_SECRET; 503 when the secret is unset.
+ * gone silent (`change.watch_silent`), once per silence, and GitHub environments that no longer have the V19 App
+ * as a deployment protection rule (`governance.protection_rule_missing`), once per removal.
+ * Bearer CRON_SECRET; 503 when the secret is unset.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { loadAppEnv } from "@/lib/config/env";
 import { checkSilentWatches } from "@/lib/changes/watchSilenceCheck";
+import { checkProtectionDrift } from "@/lib/governance/protectionDriftCheck";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -18,7 +21,9 @@ async function handle(req: NextRequest) {
   if ((req.headers.get("authorization") ?? "") !== `Bearer ${env.cronSecret}`) return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
   try {
     const r = await checkSilentWatches();
-    return NextResponse.json({ ok: true, ...r, ranAt: new Date().toISOString() });
+    // Independent of the watch check: a failure here is reported, not allowed to hide the other result.
+    const protection = await checkProtectionDrift().catch(() => null);
+    return NextResponse.json({ ok: true, ...r, protection: protection ?? { error: "protection_check_unavailable" }, ranAt: new Date().toISOString() });
   } catch {
     return NextResponse.json({ ok: false, reason: "change_watch_unavailable" }, { status: 503 });
   }

@@ -1,10 +1,10 @@
 /**
  * POST /api/v1/changes/observed — deliver audit-log records so V19 can flag production changes that
- * bypassed it. Body: { provider: "aws_cloudtrail" | "azure_activity" | "gcp_audit" | "kubernetes_audit" | "launchdarkly_audit",
+ * bypassed it. Body: { provider: "aws_cloudtrail" | "azure_activity" | "gcp_audit" | "kubernetes_audit" | "launchdarkly_audit" | "cloudflare_audit" | "github_audit",
  * records: [native records, up to 500], cluster? (Kubernetes only) }. Point an EventBridge rule, Azure
  * diagnostic setting, GCP log sink or Kubernetes audit webhook at it through a small forwarder.
  * Environments opt in with `cloud:aws-<account>`, `cloud:azure-<subscription>`, `cloud:gcp-<project>` or
- * `cloud:k8s-<cluster>` or `cloud:ld-<project>-<environment>` (LaunchDarkly) tags, and name their deployment identities with `deployer:<name>` tags.
+ * `cloud:k8s-<cluster>`, `cloud:ld-<project>-<environment>` (LaunchDarkly) or `cloud:gh-<GitHub org>` tags, and name their deployment identities with `deployer:<name>` tags.
  * Reads and failed calls are ignored; re-delivery is safe.
  *
  * A Kubernetes audit webhook can post straight here with no forwarder: point its kubeconfig server at

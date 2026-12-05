@@ -691,11 +691,14 @@ SDKs: `submitChange()` / `submit_change()` / `SubmitChange(ctx)` /
 Forward your cloud audit logs and V19 flags production changes that no V19
 deployment or governed change explains. `POST /api/v1/changes/observed` (scope
 `change:observe`) takes `{ provider: "aws_cloudtrail" | "azure_activity" |
-"gcp_audit" | "kubernetes_audit" | "launchdarkly_audit" | "cloudflare_audit",
+"gcp_audit" | "kubernetes_audit" | "launchdarkly_audit" | "cloudflare_audit" | "github_audit",
 records: [up to 500 native records], cluster? }`. Tag the environment with the
 account it owns (`cloud:aws-<account>`, `cloud:azure-<subscription>`,
 `cloud:gcp-<project>`, `cloud:k8s-<cluster>`, `cloud:ld-<project>-<environment>`,
-`cloud:cf-<account id>`) and its deployment identities (`deployer:<role name>`).
+`cloud:cf-<account id>`, `cloud:gh-<GitHub org>`) and its deployment identities
+(`deployer:<role name>`). `github_audit` keeps only actions that remove or override
+a protection V19 relies on (a deployment protection rule, branch protection, a
+ruleset, an admin override); those are never explained by a deployment.
 A change by a deployment identity while a V19 deployment ran, or by a governed
 change's `executorIdentity` while it was applied, is explained. Anything else,
 including the deployment role used outside a V19 deployment, is recorded as
@@ -1047,6 +1050,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/governance/requests`| `governance:request`  | `requestAgentApproval()` / `request_agent_approval()` / `RequestAgentApproval()` |
 | `GET  /api/v1/governance/requests/{id}` | `governance:read` | `getAgentApproval(id)` / `get_agent_approval()` / `GetAgentApproval()` |
 | `POST /api/v1/governance/requests/{id}/outcome` | `governance:request` | `recordAgentOutcome()` / `record_agent_outcome()` / `RecordAgentOutcome()` |
+| `POST /api/v1/governance/emergency-changes` | `governance:request` | `reportEmergencyChange()` / `report_emergency_change()` / `ReportEmergencyChange()`: a release the V19 gate let through under the workspace's outage fallback rule while V19 was unreachable; V19 checks the signed rule and records an emergency change for an owner or admin to review (see /docs/break-glass) |
 | `POST /api/v1/governance/requests/{id}/credentials` | `governance:request` | `getAgentCredentials()` / `get_agent_credentials()` / `GetAgentCredentials()`: one short-lived OpenID Connect token (subject `org:<workspace>:env:<slug>:agent`, 10 minutes) for a person-approved `deploy`, `infra_change`, `data_migration` or `run_command` in a named environment, once per request, subject to freezes, change window and error budget |
 | `POST /api/v1/deploy-credentials/token` | `deploy:request` | `getDeployCredentials()` / `get_deploy_credentials()` / `GetDeployCredentials(ctx)` / `vxl deploy-token` |
 | `GET/PUT/DELETE /api/v1/config-contracts` | `change:submit` (read), `change:contracts` (write) | `listConfigContracts()` / `setConfigContract()` / `removeConfigContract()` (and Python/Go/Swift equivalents) |
