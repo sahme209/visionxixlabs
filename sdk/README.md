@@ -383,6 +383,39 @@ are audited; `GET` needs `audit:read`. SDKs: `listAuditStreams()` / `setAuditStr
 `testAuditStream()` / `removeAuditStream()` (Python `set_audit_stream` / `test_audit_stream`, Go
 `SetAuditStream` / `TestAuditStream`, Swift `setAuditStream` / `testAuditStream`).
 
+## Privileged access and access reviews: `/api/v1/privileged-access`, `/api/v1/access-reviews`
+
+**Just-in-time privileged access.** A member asks for a higher built-in role (operator, security reviewer,
+finance viewer, or admin if the workspace allows it) for a limited time, with a reason and optionally a
+ticket. Another owner or admin approves it (never the requester; only an owner can approve admin), and the
+role applies to that person's cockpit and desktop sessions until it ends. Nothing about the membership
+changes, so expiry needs no job and a failed lookup simply means no elevation. If the workspace allows it,
+break-glass access starts at once for at most 60 minutes and stays flagged until another owner or admin
+reviews it. API keys never inherit an elevation and can't ask for one. Off by default; owners and admins
+turn it on in the cockpit (Settings → Privileged access) or the desktop app (Settings → Privileged access).
+
+**Access review campaigns.** An owner or admin starts a review: V19 snapshots every member's role, custom
+role, when they got it and when they last did something, with a keep / revoke / investigate
+recommendation. Reviewers keep, revoke or change each person's access (nobody reviews themselves; only an
+owner decides about an owner). Completing applies the removals and role changes in one step, refuses to
+leave the workspace without an owner, revokes API keys made by removed members, and produces a
+certification report signed with V19's published key.
+
+```bash
+curl -H "Authorization: Bearer $V19_API_KEY" https://visionxixlabs.com/api/v1/privileged-access
+curl -H "Authorization: Bearer $V19_API_KEY" https://visionxixlabs.com/api/v1/access-reviews
+curl -H "Authorization: Bearer $V19_API_KEY" "https://visionxixlabs.com/api/v1/access-reviews?id=<campaign id>"
+```
+
+The certification report (`format: v19.access-review-certification.v1`) lists every member with the
+recommendation, the decision, who decided and what was applied. `digest.value` is the SHA-256 of the
+report with keys sorted and without `digest`, `signature` and `verification`; `signature.jws` is an RS256
+token over that digest (audience `v19:access-review`) that verifies against `<issuer>/jwks`. Both
+endpoints need `audit:read` and are read-only. SDKs: `listPrivilegedAccess()` / `listAccessReviews()` /
+`getAccessReviewCertification()` (Python `list_privileged_access` / `list_access_reviews` /
+`get_access_review_certification`, Go `ListPrivilegedAccess` / `ListAccessReviews` /
+`GetAccessReviewCertification`, Swift `listPrivilegedAccess` / `listAccessReviews`).
+
 ## Certificate library: `/api/v1/certificates`
 
 Track the TLS certificates your services depend on, so none expires unnoticed. Add a certificate by
@@ -908,6 +941,8 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/deploy-credentials/token` | `deploy:request` | `getDeployCredentials()` / `get_deploy_credentials()` / `GetDeployCredentials(ctx)` / `vxl deploy-token` |
 | `GET/PUT/DELETE /api/v1/config-contracts` | `change:submit` (read), `change:contracts` (write) | `listConfigContracts()` / `setConfigContract()` / `removeConfigContract()` (and Python/Go/Swift equivalents) |
 | `GET/PUT/POST/DELETE /api/v1/audit/streams` | `audit:read` (read), `audit:streams` (write, test) | `listAuditStreams()` / `setAuditStream()` / `testAuditStream()` / `removeAuditStream()` (and Python/Go/Swift equivalents) |
+| `GET /api/v1/privileged-access` | `audit:read` | `listPrivilegedAccess()` (and Python/Go/Swift equivalents) |
+| `GET /api/v1/access-reviews` | `audit:read` | `listAccessReviews()` / `getAccessReviewCertification()` (and Python/Go equivalents) |
 | `GET/POST /api/v1/runbooks/runs` | `runbook:request` | `listRunbookRuns()` / `requestRunbookRun()` (and Python/Go/Swift equivalents); always waits for a person's approval |
 | `GET/PUT/DELETE /api/v1/badges` | `badge:manage` (writes need an owner or admin key) | `listBadges()` / `setBadge()` / `revokeBadge()` (and Python/Go/Swift equivalents) |
 | `GET /api/badges/{token}.svg` | none (public, token-addressed) | Embed the URL in a README |
@@ -998,6 +1033,8 @@ change.watch_silent
 deployment.cancelled               deployment.retried          deployment.error_budget_burn
 deployment.succeeded               deployment.failed
 certificate.expiring               certificate.expired         slo.budget_reset
+access.elevation_requested         access.elevation_activated  access.break_glass
+access.review_completed
 ```
 
 `certificate.expiring` and `certificate.expired` fire from the daily certificate check, once per
@@ -1066,6 +1103,15 @@ deleted or inserted event or a broken seal chain. It lists the failed seals.
 `workspace.access_requested` fires when a member asks Ask Axiom for a higher role.
 Payload: `{ requestedRole, currentRole, reviewUrl }`. Admins decide on Members, and
 nothing changes automatically.
+
+`access.elevation_requested` fires when a member asks for time-limited higher access.
+Payload: `{ grantId, userId, role, minutes, reason, ticket }`. Another owner or admin
+decides in Settings → Privileged access. `access.elevation_activated` fires when it is
+approved and starts (`{ grantId, userId, role, expiresAt, approvedByUserId }`), and
+`access.break_glass` when someone activates break-glass access without an approver
+(`{ grantId, userId, role, expiresAt, reason }`); it stays flagged until reviewed.
+`access.review_completed` fires when an access review is completed:
+`{ campaignId, name, kept, revoked, changed, digest, signed }`.
 
 `pipeline.stage_decision_recorded` fires once per vote on a paused
 awaiting_approval stage — terminal or partial. Payload includes

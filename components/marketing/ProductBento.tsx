@@ -8,7 +8,7 @@ export interface ScreenTile { src: string; title: string; body: string; href: st
 
 export function ScreenGallery({ id, eyebrow, title, lead, tiles }: { id: string; eyebrow: string; title: string; lead: string; tiles: readonly ScreenTile[] }) {
   return (
-    <section aria-labelledby={id} className="mx-auto max-w-[1200px] px-5 py-20 sm:px-8 lg:px-10">
+    <section aria-labelledby={id} className="public-bento mx-auto max-w-[1200px] px-5 py-20 sm:px-8 lg:px-10">
       <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-400">{eyebrow}</p>
       <h2 id={id} className="mt-3 max-w-2xl text-3xl font-semibold tracking-[-0.03em] text-white sm:text-4xl">{title}</h2>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">{lead}</p>

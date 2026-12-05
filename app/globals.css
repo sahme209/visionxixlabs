@@ -3523,13 +3523,6 @@ body:has(.site-navigation) h1 {
   }
 }
 
-/* Keep privacy access clear of the authenticated sidebar account controls. */
-@media (min-width: 1024px) {
-  body:has(.cockpit-sidebar) .privacy-choices-trigger {
-    left: auto;
-    right: 1.25rem;
-  }
-}
 
 /* Public-site finish: platform typography, calmer controls and balanced headings.
    Scoped to marketing navigation; authenticated operational surfaces stay intact. */

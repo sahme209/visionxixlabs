@@ -1,0 +1,124 @@
+name: Oracle free server retry
+
+# Keeps asking Oracle Cloud for V19's Always Free Ampere server (VM.Standard.A1.Flex,
+# 1 OCPU / 6 GB) until a zone in Ashburn has capacity. It only ever requests the Always
+# Free shape, so it cannot create charges. Once the server exists it does nothing
+# (and can be disabled). Needs the repository secret OCI_PRIVATE_KEY (Oracle API key).
+# See deploy/server/README.md.
+
+on:
+  schedule:
+    - cron: "7,17,27,37,47,57 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oracle-free-server-retry
+  cancel-in-progress: false
+
+env:
+  OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING: "True"
+  OCI_REGION: us-ashburn-1
+  OCI_USER: ocid1.user.oc1..aaaaaaaahe6imyvvcprbcthxmr2yuektflbbuf3n7g3obizgyvf4gzagghda
+  OCI_TENANCY: ocid1.tenancy.oc1..aaaaaaaa4k7pn3jewmr4lsf3ao72o3flsertzdftqjld4ucp7mx5dzobgpgq
+  OCI_FINGERPRINT: "2c:54:e4:5f:c0:62:c7:40:ef:ad:73:ec:96:fd:c7:81"
+  SUBNET_ID: ocid1.subnet.oc1.iad.aaaaaaaabeh4hhcnyr4hcjbbeqjq3sjdhwxayasa52eig65a5qdmnxbmfcxq
+  DEPLOY_PUBLIC_KEY: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINsGUO1N1H2b+3oHeqwAllEWFrD6exzntE/sD1XMLg4n v19-server-deploy
+  INSTANCE_NAME: v19-server
+
+jobs:
+  retry:
+    if: github.repository == 'sahme209/visionxixlabs'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up the Oracle command-line tool
+        env:
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OCI_PRIVATE_KEY}" ]; then
+            echo "::error::Repository secret OCI_PRIVATE_KEY is not set."
+            exit 1
+          fi
+          pipx install oci-cli >/dev/null
+          mkdir -p ~/.oci
+          umask 077
+          # Keep only the PEM block (Oracle adds an "OCI_API_KEY" label line after it).
+          printf '%s\n' "${OCI_PRIVATE_KEY}" | tr -d '\r' \
+            | sed -n '/-----BEGIN .*PRIVATE KEY-----/,/-----END .*PRIVATE KEY-----/p' > ~/.oci/key.pem
+          if ! openssl pkey -in ~/.oci/key.pem -noout -passin pass: 2>/dev/null; then
+            echo "::error::OCI_PRIVATE_KEY is not a readable, unencrypted private key."
+            exit 1
+          fi
+          fp=$(openssl pkey -in ~/.oci/key.pem -pubout -outform DER | openssl md5 -c | awk '{print $NF}')
+          if [ "$fp" != "${OCI_FINGERPRINT}" ]; then
+            echo "::error::Key fingerprint $fp does not match the Oracle API key fingerprint ${OCI_FINGERPRINT}."
+            exit 1
+          fi
+          echo "Key matches fingerprint $fp."
+          cat > ~/.oci/config <<EOF
+          [DEFAULT]
+          user=${OCI_USER}
+          fingerprint=${OCI_FINGERPRINT}
+          tenancy=${OCI_TENANCY}
+          region=${OCI_REGION}
+          key_file=~/.oci/key.pem
+          EOF
+          sed -i 's/^ *//' ~/.oci/config
+
+      - name: Request the Always Free server
+        shell: bash
+        run: |
+          set +e -uo pipefail
+          T="${OCI_TENANCY}"
+          if ! existing=$(oci compute instance list -c "$T" --display-name "$INSTANCE_NAME" --all \
+            --query "length(data[?\"lifecycle-state\"!='TERMINATED'])" --raw-output 2>/tmp/oci-err); then
+            echo "::error::Oracle refused the request:"
+            head -c 2000 /tmp/oci-err
+            exit 1
+          fi
+          if [ "${existing:-0}" != "0" ]; then
+            echo "Server $INSTANCE_NAME already exists. Nothing to do."
+            oci compute instance list -c "$T" --display-name "$INSTANCE_NAME" --all \
+              --query "data[?\"lifecycle-state\"!='TERMINATED'].{state:\"lifecycle-state\",ad:\"availability-domain\"}" --output table
+            echo "## Server exists. Disable this workflow." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          sed "s|REPLACE_WITH_THE_DEPLOY_PUBLIC_KEY|${DEPLOY_PUBLIC_KEY}|" deploy/server/cloud-init.yaml > /tmp/cloud-init.yaml
+          printf '%s\n' "${DEPLOY_PUBLIC_KEY}" > /tmp/key.pub
+          IMG=$(oci compute image list -c "$T" --operating-system "Canonical Ubuntu" --operating-system-version "24.04" \
+            --shape VM.Standard.A1.Flex --sort-by TIMECREATED --query 'data[0].id' --raw-output)
+          ADS=$(oci iam availability-domain list -c "$T" --query 'data[].name' --raw-output | tr -d '[]",')
+          echo "Image: ${IMG:-none}"
+          echo "Zones: ${ADS:-none}"
+          if [ -z "${IMG}" ] || [ -z "${ADS}" ]; then
+            echo "::error::Could not look up the Ubuntu image or availability zones."
+            exit 1
+          fi
+          for AD in $ADS; do
+            out=$(oci compute instance launch -c "$T" --availability-domain "$AD" \
+              --shape VM.Standard.A1.Flex --shape-config '{"ocpus":1,"memoryInGBs":6}' \
+              --image-id "$IMG" --subnet-id "$SUBNET_ID" --assign-public-ip true \
+              --display-name "$INSTANCE_NAME" --ssh-authorized-keys-file /tmp/key.pub \
+              --user-data-file /tmp/cloud-init.yaml 2>&1)
+            if echo "$out" | grep -q '"lifecycle-state"'; then
+              echo "Created $INSTANCE_NAME in $AD."
+              echo "## Server created in $AD" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            msg=$(echo "$out" | grep -o '"message": "[^"]*' | head -1 | cut -c13-120)
+            echo "$AD: ${msg:-unknown error}"
+            echo "- $AD: ${msg:-unknown error}" >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "No capacity this round; will retry on the next schedule."
+
+      - name: Remove the key
+        if: always()
+        run: rm -rf ~/.oci

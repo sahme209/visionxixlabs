@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows, Ticket, Server, Code2 } from "lucide-react";
+import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows, Ticket, Server, Code2, KeyRound } from "lucide-react";
 
 /**
  * Single source of truth for the V19 cockpit navigation. The sidebar, the
@@ -35,6 +35,7 @@ export const COCKPIT_NAV_GROUPS: CockpitNavGroup[] = [
   ] },
   { label: "Organization", items: [
     { href: "/control/members", label: "Members", icon: Users, goKey: "m", keywords: "people roles invite team" },
+    { href: "/control/access", label: "Privileged access", icon: KeyRound, goKey: "j", keywords: "just in time elevation break glass access review certify revoke pam" },
     { href: "/control/usage-billing", label: "Usage & billing", icon: CreditCard, goKey: "u", keywords: "credits invoices plan payment" },
     { href: "/control/audit-security", label: "Audit & Security", icon: ScrollText, goKey: "l", keywords: "audit log evidence sso" },
   ] },
@@ -47,3 +48,27 @@ export const COCKPIT_NAV_GROUPS: CockpitNavGroup[] = [
 ];
 
 export const COCKPIT_NAV_ITEMS: CockpitNavItem[] = COCKPIT_NAV_GROUPS.flatMap(group => group.items);
+
+/**
+ * The tab row under the cockpit's top bar: the destinations people use every day, in this order,
+ * with Settings last (like a repository's Settings tab). Everything else stays one click away in
+ * the ☰ menu, and an open page that is not a tab shows as an extra tab so you always see where you are.
+ */
+export const COCKPIT_TAB_HREFS = [
+  "/control", "/control/runs", "/control/governance", "/control/tickets", "/control/changes",
+  "/control/code", "/control/insights", "/control/services", "/control/integrations", "/control/settings",
+] as const;
+
+/** Shorter tab names where the menu label is long. */
+const TAB_LABELS: Record<string, string> = { "/control/settings": "Settings" };
+
+export const COCKPIT_TABS: CockpitNavItem[] = COCKPIT_TAB_HREFS.map(href => {
+  const item = COCKPIT_NAV_ITEMS.find(entry => entry.href === href);
+  if (!item) throw new Error(`Cockpit tab ${href} is missing from COCKPIT_NAV_GROUPS`);
+  return { ...item, label: TAB_LABELS[href] ?? item.label };
+});
+
+/** True when `pathname` is `href` or a page under it (Overview matches only itself). */
+export function cockpitPathActive(pathname: string, href: string): boolean {
+  return href === "/control" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+}
