@@ -584,3 +584,12 @@ body:has(.site-navigation) :is(.v19demo-primary, .v19demo-ghost) { height: 36px;
 body:has(.site-navigation) main button.rounded-full.px-3.py-1.text-xs { min-height: 28px; box-sizing: border-box; }
 body:has(.site-navigation) main :is(span, kbd, code).rounded { border-radius: 6px; }
 body:has(.site-navigation) main kbd { border-radius: 6px; }
+
+/* Round 10: the integrations hero uses the shared eyebrow, and the privacy
+   pill stays out of the way of content on phones. */
+body:has(.site-navigation) main .integration-editorial-intro > p:first-child { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 500; line-height: 1.4; color: var(--craft-muted); }
+body:has(.site-navigation) main .integration-editorial-intro > p:first-child::before { content: ""; flex: none; width: 22px; height: 8px; border-radius: 99px; background: linear-gradient(90deg, var(--craft-sun), var(--craft-ridge)); opacity: .9; }
+@media (max-width: 640px) {
+  body:has(.site-navigation) .privacy-choices-trigger { bottom: 8px; left: 8px; padding: 6px 10px; opacity: .72; box-shadow: none; }
+  body:has(.site-navigation) .privacy-choices-trigger:is(:hover, :focus-visible) { opacity: 1; }
+}
