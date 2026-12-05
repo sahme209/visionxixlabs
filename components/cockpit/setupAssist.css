@@ -3,7 +3,6 @@
 .setup-assist-trigger { display: inline-flex; align-items: center; gap: 7px; padding: 2px 0; font-size: 13px; color: #e4e4e7; background: none; border: 0; cursor: pointer; text-underline-offset: 3px; }
 .setup-assist-trigger:hover { color: #fff; text-decoration: underline; text-decoration-color: rgb(255 255 255 / .3); }
 .setup-assist-trigger:focus-visible { outline: 2px solid rgb(255 255 255 / .5); outline-offset: 2px; border-radius: 4px; }
-.setup-assist-mark { width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgb(255 255 255 / .22); background: linear-gradient(135deg, rgb(255 255 255 / .16), rgb(255 255 255 / .02)); }
 .setup-assist-panel { border: 1px solid rgb(255 255 255 / .1); border-radius: 12px; background: rgb(255 255 255 / .025); padding: 12px 14px; }
 .setup-assist-input { margin-top: 6px; width: 100%; resize: vertical; border-radius: 6px; border: 1px solid rgb(255 255 255 / .1); background: rgb(0 0 0 / .3); padding: 8px 10px; font-size: 13px; color: #f4f4f5; }
 .setup-assist-input:focus { outline: none; border-color: rgb(255 255 255 / .3); }
