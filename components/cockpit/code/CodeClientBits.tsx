@@ -222,19 +222,74 @@ export function CommentableRow({ target, path, side, line, lineText = null, oldN
   className: string;
   children: ReactNode;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const canComment = target !== null && line !== null;
+  const label = `${side === "old" ? "old" : "new"} line ${line ?? ""} of ${path}`;
+  return (
+    <>
+      <tr className={`group/line ${className}`}>
+        <td className="relative w-10 select-none px-2 text-right align-top text-zinc-600">
+          {canComment && <AddCommentButton label={label} onClick={() => setOpen(true)} />}
+          {oldNumber ?? ""}
+        </td>
+        <td className="w-10 select-none px-2 text-right align-top text-zinc-600">{newNumber ?? ""}</td>
+        {children}
+      </tr>
+      {open && target && line !== null && <LineCommentBox target={target} path={path} side={side} line={line} lineText={lineText} colSpan={3} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function AddCommentButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={`Comment on ${label}`} title="Comment on this line" className="absolute left-0.5 top-0.5 hidden h-4 w-4 items-center justify-center rounded bg-sky-500 text-white focus:flex group-hover/line:flex">
+      <Plus aria-hidden className="h-3 w-3" />
+    </button>
+  );
+}
+
+/** One half of a side-by-side diff row: line number (with the comment button) and the line itself. */
+export interface SplitHalf { line: number | null; text: string | null; className: string; content: ReactNode }
+
+/**
+ * A side-by-side diff row: the old line on the left, the new line on the right,
+ * each with its own comment button. The comment form opens under the row.
+ */
+export function SplitDiffRow({ target, path, left, right }: { target: LineCommentTarget | null; path: string; left: SplitHalf | null; right: SplitHalf | null }) {
+  const [open, setOpen] = useState<"old" | "new" | null>(null);
+  const half = (side: "old" | "new", value: SplitHalf | null) => {
+    if (!value) return [<td key={`${side}n`} className="w-10 select-none bg-white/[0.02]" />, <td key={`${side}t`} className={`bg-white/[0.02] ${side === "old" ? "border-r border-white/[0.06]" : ""}`} />];
+    const label = `${side} line ${value.line ?? ""} of ${path}`;
+    return [
+      <td key={`${side}n`} className={`relative w-10 select-none px-2 text-right align-top text-zinc-600 ${value.className}`}>
+        {target !== null && value.line !== null && <AddCommentButton label={label} onClick={() => setOpen(side)} />}
+        {value.line ?? ""}
+      </td>,
+      <td key={`${side}t`} className={`whitespace-pre-wrap pr-3 align-top [overflow-wrap:anywhere] text-zinc-200 ${value.className} ${side === "old" ? "border-r border-white/[0.06]" : ""}`}>{value.content}</td>,
+    ];
+  };
+  const chosen = open === "old" ? left : open === "new" ? right : null;
+  return (
+    <>
+      <tr className="group/line">{half("old", left)}{half("new", right)}</tr>
+      {open && chosen && target && chosen.line !== null && <LineCommentBox target={target} path={path} side={open} line={chosen.line} lineText={chosen.text} colSpan={4} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+/** The form for a comment (or suggested change) on one line or a range ending at it. */
+function LineCommentBox({ target, path, side, line, lineText, colSpan, onClose }: { target: LineCommentTarget; path: string; side: "new" | "old"; line: number; lineText: string | null; colSpan: number; onClose: () => void }) {
+  const router = useRouter();
   const shownLines = useContext(DiffLinesContext);
   const textAt = (n: number) => shownLines?.[n] ?? null;
   const [text, setText] = useState("");
   const [start, setStart] = useState<number | null>(null);
   const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; text: string }>({ kind: "idle" });
-  const canComment = target !== null && line !== null;
-  const canRange = side === "new" && line !== null && line > 1;
-  const first = canRange && start !== null && start >= Math.max(1, (line ?? 1) - MAX_RANGE_LINES + 1) && start < (line ?? 0) ? start : line;
+  const canRange = side === "new" && line > 1;
+  const first = canRange && start !== null && start >= Math.max(1, line - MAX_RANGE_LINES + 1) && start < line ? start : line;
   // The lines a suggestion would replace; null when the diff doesn't show all of them.
   const rangeText = (() => {
-    if (line === null || first === null || lineText === null) return null;
+    if (lineText === null) return null;
     if (first === line) return [lineText];
     const lines: string[] = [];
     for (let n = first; n < line; n += 1) {
@@ -245,58 +300,41 @@ export function CommentableRow({ target, path, side, line, lineText = null, oldN
     return [...lines, lineText];
   })();
   async function send() {
-    if (!target || line === null) return;
     setState({ kind: "busy" });
-    const response = await fetch("/api/dashboard/forgejo-code/line-comment", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...target, path, side, line, ...(first !== null && first !== line ? { startLine: first } : {}), body: text }) }).catch(() => null);
+    const response = await fetch("/api/dashboard/forgejo-code/line-comment", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...target, path, side, line, ...(first !== line ? { startLine: first } : {}), body: text }) }).catch(() => null);
     const body = response ? await response.json().catch(() => null) : null;
-    if (response?.ok && body?.ok) { setText(""); setStart(null); setOpen(false); setState({ kind: "idle" }); router.refresh(); return; }
+    if (response?.ok && body?.ok) { setText(""); setStart(null); setState({ kind: "idle" }); onClose(); router.refresh(); return; }
     setState({ kind: "error", text: LINE_COMMENT_ERROR[body?.error] ?? "The comment wasn't posted. Try again." });
   }
-  const label = `${side === "old" ? "old" : "new"} line ${line ?? ""} of ${path}`;
-  const formLabel = first !== null && line !== null && first !== line ? `Comment on lines ${first}–${line} of ${path}` : `Comment on ${label}`;
+  const label = `${side === "old" ? "old" : "new"} line ${line} of ${path}`;
+  const formLabel = first !== line ? `Comment on lines ${first}–${line} of ${path}` : `Comment on ${label}`;
   return (
-    <>
-      <tr className={`group/line ${className}`}>
-        <td className="relative w-10 select-none px-2 text-right align-top text-zinc-600">
-          {canComment && (
-            <button type="button" onClick={() => setOpen(true)} aria-label={`Comment on ${label}`} title="Comment on this line" className="absolute left-0.5 top-0.5 hidden h-4 w-4 items-center justify-center rounded bg-sky-500 text-white focus:flex group-hover/line:flex">
-              <Plus aria-hidden className="h-3 w-3" />
+    <tr>
+      <td colSpan={colSpan} className="border-y border-white/10 bg-black/30 px-3 py-3 font-sans">
+        <div className="flex flex-wrap items-center gap-3">
+          <label htmlFor={`lc-${path}-${side}-${line}`} className="text-xs text-zinc-400">{formLabel}</label>
+          {canRange && (
+            <label className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+              From line
+              <input type="number" min={Math.max(1, line - MAX_RANGE_LINES + 1)} max={line} value={first} onChange={(event) => setStart(Number(event.target.value) || null)} className="w-16 rounded-md border border-white/10 bg-black/40 px-1.5 py-0.5 font-mono text-[11px] text-zinc-100" />
+              <span>to {line}</span>
+            </label>
+          )}
+        </div>
+        <textarea id={`lc-${path}-${side}-${line}`} autoFocus value={text} onChange={(event) => setText(event.target.value)} rows={3} maxLength={20000} placeholder="Leave a comment. Markdown works." className="mt-1.5 w-full max-w-3xl resize-y rounded-lg border border-white/10 bg-black/40 p-2 text-[13px] text-zinc-100 placeholder:text-zinc-600" onKeyDown={(event) => { if (event.key === "Escape") onClose(); if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && text.trim()) void send(); }} />
+        <div className="mt-2 flex items-center gap-2">
+          <button type="button" disabled={state.kind === "busy" || text.trim().length === 0} onClick={() => void send()} className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Comment"}</button>
+          <button type="button" onClick={() => { setState({ kind: "idle" }); onClose(); }} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
+          {side === "new" && lineText !== null && !text.includes("suggestion\n") && (
+            <button type="button" disabled={rangeText === null} onClick={() => { if (rangeText) setText((current) => `${current.trim() ? `${current.trimEnd()}\n\n` : ""}${suggestionTemplate(rangeText.join("\n"))}`); }} className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 px-2.5 py-1 text-xs text-emerald-100 hover:bg-emerald-400/10 disabled:opacity-50" title={rangeText === null ? "Some of these lines aren't in the diff, so they can't be suggested here." : "Propose new text for these lines. The author can apply it in one click."}>
+              <FilePen aria-hidden className="h-3.5 w-3.5" />Suggest a change
             </button>
           )}
-          {oldNumber ?? ""}
-        </td>
-        <td className="w-10 select-none px-2 text-right align-top text-zinc-600">{newNumber ?? ""}</td>
-        {children}
-      </tr>
-      {open && (
-        <tr>
-          <td colSpan={3} className="border-y border-white/10 bg-black/30 px-3 py-3 font-sans">
-            <div className="flex flex-wrap items-center gap-3">
-              <label htmlFor={`lc-${path}-${side}-${line}`} className="text-xs text-zinc-400">{formLabel}</label>
-              {canRange && line !== null && (
-                <label className="flex items-center gap-1.5 text-[11px] text-zinc-500">
-                  From line
-                  <input type="number" min={Math.max(1, line - MAX_RANGE_LINES + 1)} max={line} value={first ?? line} onChange={(event) => setStart(Number(event.target.value) || null)} className="w-16 rounded-md border border-white/10 bg-black/40 px-1.5 py-0.5 font-mono text-[11px] text-zinc-100" />
-                  <span>to {line}</span>
-                </label>
-              )}
-            </div>
-            <textarea id={`lc-${path}-${side}-${line}`} autoFocus value={text} onChange={(event) => setText(event.target.value)} rows={3} maxLength={20000} placeholder="Leave a comment. Markdown works." className="mt-1.5 w-full max-w-3xl resize-y rounded-lg border border-white/10 bg-black/40 p-2 text-[13px] text-zinc-100 placeholder:text-zinc-600" onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && text.trim()) void send(); }} />
-            <div className="mt-2 flex items-center gap-2">
-              <button type="button" disabled={state.kind === "busy" || text.trim().length === 0} onClick={() => void send()} className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Comment"}</button>
-              <button type="button" onClick={() => { setOpen(false); setState({ kind: "idle" }); }} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
-              {side === "new" && lineText !== null && !text.includes("suggestion\n") && (
-                <button type="button" disabled={rangeText === null} onClick={() => { if (rangeText) setText((current) => `${current.trim() ? `${current.trimEnd()}\n\n` : ""}${suggestionTemplate(rangeText.join("\n"))}`); }} className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 px-2.5 py-1 text-xs text-emerald-100 hover:bg-emerald-400/10 disabled:opacity-50" title={rangeText === null ? "Some of these lines aren't in the diff, so they can't be suggested here." : "Propose new text for these lines. The author can apply it in one click."}>
-                  <FilePen aria-hidden className="h-3.5 w-3.5" />Suggest a change
-                </button>
-              )}
-              <span className="text-[11px] text-zinc-500">Posted by V19 with your name, on commit {target?.headSha.slice(0, 7)}.</span>
-            </div>
-            {state.kind === "error" && <p role="alert" className="mt-2 text-xs text-amber-200">{state.text}</p>}
-          </td>
-        </tr>
-      )}
-    </>
+          <span className="text-[11px] text-zinc-500">Posted by V19 with your name, on commit {target.headSha.slice(0, 7)}.</span>
+        </div>
+        {state.kind === "error" && <p role="alert" className="mt-2 text-xs text-amber-200">{state.text}</p>}
+      </td>
+    </tr>
   );
 }
 

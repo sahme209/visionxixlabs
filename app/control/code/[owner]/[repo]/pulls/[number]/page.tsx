@@ -8,7 +8,8 @@ import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT, Pill } from "@/com
 import { CodeMarkdown } from "@/components/cockpit/code/CodeMarkdown";
 import { batchableSuggestions, commentAuthor, DiffFileCard, fileAnchor, ThreadView, type ThreadContext } from "@/components/cockpit/code/CodeViews";
 import { SuggestionBatch } from "@/components/cockpit/code/CodeReviewBits";
-import { ChangedFilesNav } from "@/components/cockpit/code/CodeReviewProgress";
+import { cookies } from "next/headers";
+import { ChangedFilesNav, DIFF_LAYOUT_COOKIE, DiffLayoutToggle } from "@/components/cockpit/code/CodeReviewProgress";
 import { relativeTime, shortSha } from "@/components/cockpit/code/codeFormat";
 import { codeBlobPath, codeChangeRecordPath, v19RunPathForTarget, codePullPath, codePullsPath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
 import { loadPullReview } from "@/lib/integrations/forgejo/forgejoCode";
@@ -51,11 +52,15 @@ function Card({ title, icon, children, tone }: { title: string; icon: ReactNode;
 }
 
 /** One pull request: conversation, merge check, risk, AI summary, approvals, merge; commits; files changed. */
-export default async function CodePullPage({ params, searchParams }: { params: Promise<{ owner: string; repo: string; number: string }>; searchParams: Promise<{ tab?: string }> }) {
+export default async function CodePullPage({ params, searchParams }: { params: Promise<{ owner: string; repo: string; number: string }>; searchParams: Promise<{ tab?: string; diff?: string }> }) {
   const { owner, repo, number: rawNumber } = await params;
   const number = Number.parseInt(rawNumber, 10);
   if (!SEGMENT.test(owner) || !SEGMENT.test(repo) || !Number.isInteger(number) || number < 1 || String(number) !== rawNumber) notFound();
-  const tab = (await searchParams).tab === "files" ? "files" : (await searchParams).tab === "commits" ? "commits" : "conversation";
+  const query = await searchParams;
+  const tab = query.tab === "files" ? "files" : query.tab === "commits" ? "commits" : "conversation";
+  // ?diff=split|unified for a shared link; otherwise the reviewer's remembered choice.
+  const savedLayout = (await cookies()).get(DIFF_LAYOUT_COOKIE)?.value;
+  const layout: "unified" | "split" = (query.diff ?? savedLayout) === "split" ? "split" : "unified";
   const { organizationId, userId, canMerge } = await codePageContext(codePullPath(owner, repo, number));
   const loaded = await loadPullReview(organizationId, userId, owner, repo, number).catch(() => ({ ok: false as const, error: "forgejo_api_failed" as const }));
   if (!loaded.ok) return <CodeUnavailable title={`${owner}/${repo}#${number}`} message={FORGEJO_ERROR_TEXT[loaded.error] ?? FORGEJO_ERROR_TEXT.forgejo_api_failed} action={{ href: codePullsPath(owner, repo), label: "Back to pull requests" }} />;
@@ -117,13 +122,16 @@ export default async function CodePullPage({ params, searchParams }: { params: P
             <ChangedFilesNav storageKey={viewedKey} files={data.files.map((file) => ({ path: file.path, anchor: fileAnchor(file.path), status: file.status, digest: digests.get(file.path) ?? "", flagged: (risk.fileFlags[file.path]?.length ?? 0) > 0 }))} />
           </nav>
           <div className="min-w-0 space-y-3">
-            {lineTarget && <p className="text-[12px] text-zinc-500">Hover a line and press <span className="rounded bg-sky-500 px-1 text-white">+</span> to comment on it, or to suggest new text the author can apply in one click. Comments land on commit <code className="font-mono">{shortSha(pull.headSha)}</code>.{data.threads.length > 0 ? ` ${unresolved.length} of ${data.threads.length} conversation${data.threads.length === 1 ? "" : "s"} unresolved.` : ""}</p>}
+            <div className="flex flex-wrap items-start justify-between gap-3">
+            {lineTarget ? <p className="min-w-0 flex-1 text-[12px] text-zinc-500">Hover a line and press <span className="rounded bg-sky-500 px-1 text-white">+</span> to comment on it, or to suggest new text the author can apply in one click. Comments land on commit <code className="font-mono">{shortSha(pull.headSha)}</code>.{data.threads.length > 0 ? ` ${unresolved.length} of ${data.threads.length} conversation${data.threads.length === 1 ? "" : "s"} unresolved.` : ""}</p> : <span />}
+            <DiffLayoutToggle layout={layout} />
+            </div>
             {pull.state === "open" && (!pull.headRepo || pull.headRepo.toLowerCase() === repository.toLowerCase()) && (
               <SuggestionBatch repository={repository} number={pull.number} headSha={pull.headSha} headRef={pull.headRef} suggestions={batchableSuggestions(data.threads, (thread) => lineTextAt(data.diff, thread.path, thread.side, thread.line), pull.headSha, data.botLogin)} />
             )}
             {data.diffTooLarge && <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.06] px-4 py-3 text-[13px] text-amber-100">This diff is too large to show here in full. The file list and risk check still cover every file; open the pull request on the server for the full diff.</p>}
             {(data.diff?.files ?? []).map((file) => (
-              <DiffFileCard key={file.path} viewed={{ storageKey: viewedKey, digest: digests.get(file.path) ?? "" }} file={file} owners={ownersByFile.get(file.path) ?? []} flags={risk.fileFlags[file.path] ?? []} waitingForOwner={waiting.has(file.path)} viewHref={file.status === "deleted" ? undefined : codeBlobPath(owner, repo, pull.headRef, file.path)} threads={data.threads.filter((thread) => thread.path === file.path)} target={lineTarget} context={threadContext} botLogin={data.botLogin} />
+              <DiffFileCard key={file.path} layout={layout} viewed={{ storageKey: viewedKey, digest: digests.get(file.path) ?? "" }} file={file} owners={ownersByFile.get(file.path) ?? []} flags={risk.fileFlags[file.path] ?? []} waitingForOwner={waiting.has(file.path)} viewHref={file.status === "deleted" ? undefined : codeBlobPath(owner, repo, pull.headRef, file.path)} threads={data.threads.filter((thread) => thread.path === file.path)} target={lineTarget} context={threadContext} botLogin={data.botLogin} />
             ))}
             {data.diff?.truncated && <p className="text-xs text-zinc-500">More files changed than V19 shows inline.</p>}
           </div>

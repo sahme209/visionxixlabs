@@ -298,3 +298,9 @@ were refused.
   appears for more than six files. Marks are kept in this browser per file *version* (a fingerprint
   of its diff, `reviewMarks.ts`), so a file that changes after you viewed it comes back unticked.
   They are a reviewer's own reading aid: they are not shared and do not count as an approval.
+- **Split diff and changed-word marks.** *Files changed* has a **Unified / Split** switch. Split
+  puts each removed line beside the line that replaced it (runs of removals paired with the
+  following additions, like GitHub), and both views mark the exact words that changed inside a
+  paired line (`splitDiff.ts`). Every line on either side keeps its comment and suggestion button,
+  and conversations sit under their row. The choice is remembered in the `v19_diff_layout` cookie;
+  `?diff=split` or `?diff=unified` in a link overrides it for that view.

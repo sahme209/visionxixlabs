@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Check, Search, ShieldAlert } from "lucide-react";
 
 /**
@@ -104,6 +105,29 @@ export function ChangedFilesNav({ storageKey, files }: { storageKey: string; fil
         ))}
         {shown.length === 0 && <li className="px-2 py-1 text-[12px] text-zinc-500">No changed file matches.</li>}
       </ul>
+    </div>
+  );
+}
+
+/** Cookie that remembers Unified or Split for every pull request (read on the server). */
+export const DIFF_LAYOUT_COOKIE = "v19_diff_layout";
+
+/** Unified / Split switch above a pull request's changed files. The choice is remembered in this browser. */
+export function DiffLayoutToggle({ layout }: { layout: "unified" | "split" }) {
+  const router = useRouter();
+  const choose = (next: "unified" | "split") => {
+    if (next === layout) return;
+    document.cookie = `${DIFF_LAYOUT_COOKIE}=${next}; path=/control/code; max-age=31536000; samesite=lax`;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("diff");
+    router.replace(`${url.pathname}${url.search}${url.hash}`);
+    router.refresh();
+  };
+  return (
+    <div role="group" aria-label="Diff layout" className="inline-flex overflow-hidden rounded-md border border-white/10 text-[11px]">
+      {(["unified", "split"] as const).map((option) => (
+        <button key={option} type="button" aria-pressed={layout === option} onClick={() => choose(option)} className={`px-2 py-0.5 capitalize ${layout === option ? "bg-white/10 text-zinc-100" : "text-zinc-400 hover:text-white"}`}>{option}</button>
+      ))}
     </div>
   );
 }
