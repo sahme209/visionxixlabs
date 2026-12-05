@@ -156,6 +156,9 @@ const TOOL_LABELS: Record<string, string> = {
   commit_github_file: "Commit a file",
   commit_github_files: "Commit multiple files",
   open_github_pull_request: "Open a pull request",
+  merge_github_pull_request: "Merge a pull request",
+  deploy_hosting_app: "Deploy with V19 Hosting",
+  list_hosting_apps: "List hosted apps",
   trigger_aws_deploy: "Restart AWS ECS service",
   read_github_file: "Read a repository file",
   create_environment: "Create an environment",
@@ -180,6 +183,10 @@ function describeArgs(toolName: string, args: unknown): string {
       return `${a.repositoryFullName}: commit ${Array.isArray(a.files) ? a.files.length : 0} files on branch "${a.branch}"`;
     case "open_github_pull_request":
       return `${a.repositoryFullName}: PR "${a.title}" — ${a.head} → ${a.base}`;
+    case "merge_github_pull_request":
+      return `${a.repositoryFullName}: merge pull request #${a.pullRequestNumber}`;
+    case "deploy_hosting_app":
+      return `Hosted app ${a.appId}: ${a.ref ?? "main"} → environment ${a.environmentId}`;
     case "trigger_aws_deploy":
       return `${a.repositoryFullName} → restart environment ${a.environmentId} (workflow ref: ${a.sourceRef ?? "main"}; artifact promotion unavailable)`;
     case "create_environment":

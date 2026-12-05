@@ -46,6 +46,8 @@ const views = ["Configuration", "Tool permissions", "Agent profiles"] as const;
 
 /** Repository writes Build mode can run on the Agent's own v19/ branches. */
 const BUILD_WRITE_TOOLS = ["create_github_branch", "commit_github_file", "commit_github_files", "open_github_pull_request"];
+/** Shipping tools: governed merge and V19 Hosting deploy, each waiting for a person's approval of the exact commit. */
+const SHIP_TOOLS = ["list_hosting_apps", "merge_github_pull_request", "deploy_hosting_app"];
 
 export function AIGovernancePanel() {
   const [view, setView] = useState<number>(0);
@@ -101,7 +103,8 @@ export function AIGovernancePanel() {
     updatedAt: "",
   };
   const devBranchWrites = identity.devBranchWrites !== false;
-  const buildTools = [...data.tools.filter(tool => tool.riskLevel === "low").map(tool => tool.name), ...BUILD_WRITE_TOOLS.filter(name => data.tools.some(tool => tool.name === name))];
+  const buildTools = [...data.tools.filter(tool => tool.riskLevel === "low").map(tool => tool.name), ...[...BUILD_WRITE_TOOLS, ...SHIP_TOOLS].filter(name => data.tools.some(tool => tool.name === name))];
+  const shipReady = SHIP_TOOLS.every(name => identity.allowedTools.includes(name) || !data.tools.some(tool => tool.name === name));
   const buildReady = identity.enabled && devBranchWrites && BUILD_WRITE_TOOLS.every(name => identity.allowedTools.includes(name));
   const approvedModels = data.providerPolicy.gatewaySelection?.approvedModelIds ?? (selectedModel !== "service-default" ? [selectedModel] : []);
   const identityUnavailable = data.agentIdentityState !== undefined && data.agentIdentityState !== "ready";
@@ -119,6 +122,10 @@ export function AIGovernancePanel() {
 
   function setUpForBuilding() {
     void save("agent_identity", { displayName: identity.displayName || "V19", enabled: true, allowedTools: buildTools, devBranchWrites: true });
+  }
+
+  function letAgentShip() {
+    void save("agent_identity", { displayName: identity.displayName || "V19", enabled: identity.enabled, allowedTools: Array.from(new Set([...identity.allowedTools, ...SHIP_TOOLS.filter(name => data!.tools.some(tool => tool.name === name))])), devBranchWrites });
   }
 
   function saveModels() {
@@ -179,8 +186,12 @@ export function AIGovernancePanel() {
               <button type="button" disabled={identityReadOnly} onClick={saveIdentity} className={buttonClass}>Save identity</button>
             </div>
             {!buildReady && <div className="mt-4 rounded-lg border border-white/8 px-3 py-3 text-xs leading-5 text-zinc-400">
-              <p>Want the Agent to work like Claude or Codex? One click turns it on with every read tool, branch, commit and pull-request tools, and Build mode.</p>
+              <p>Want the Agent to work like Claude or Codex? One click turns it on with every read tool, branch, commit and pull-request tools, merging and deploying with V19 Hosting, and Build mode. Merges and staging or production deploys still wait for a person’s approval of the exact commit.</p>
               <button type="button" disabled={identityReadOnly} onClick={setUpForBuilding} className={`${buttonClass} mt-3`}>Set up for building</button>
+            </div>}
+            {buildReady && !shipReady && <div className="mt-4 rounded-lg border border-white/8 px-3 py-3 text-xs leading-5 text-zinc-400">
+              <p>Let the Agent ship what it builds: merge a pull request once its checks pass and a person approves the exact commit, then deploy with V19 Hosting. Dev and test deploys start straight away; UAT, staging and production wait for an approval.</p>
+              <button type="button" disabled={identityReadOnly} onClick={letAgentShip} className={`${buttonClass} mt-3`}>Let the Agent ship</button>
             </div>}
             <button type="button" disabled={Boolean(saving)} onClick={() => selectView(1)} className="mt-4 text-xs text-zinc-400 underline underline-offset-4 hover:text-zinc-100 disabled:opacity-50">Review tool permissions</button>
           </section>

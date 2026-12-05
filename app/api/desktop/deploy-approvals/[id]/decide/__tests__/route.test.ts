@@ -16,7 +16,7 @@ describe("POST /api/desktop/deploy-approvals/{id}/decide", () => {
     m.session.mockResolvedValue({ id: "s", userId: "u2", organizationId: "o", credentialKind: "desktop_session", role: "admin", capabilities: [] });
     const res = await call({ decision: "approve", note: "ok" });
     expect(res.status).toBe(200);
-    expect(m.decide).toHaveBeenCalledWith({ organizationId: "o", userId: "u2", roles: ["admin"], id: "req_1", decision: "approve", note: "ok" });
+    expect(m.decide).toHaveBeenCalledWith({ organizationId: "o", userId: "u2", roles: ["admin"], id: "req_1", decision: "approve", note: "ok", signedInAt: null });
   });
 
   it("leaves role and approver-group rules to the shared decision, and passes the caller's role", async () => {

@@ -21,7 +21,7 @@ import type { AgentMessageExecutionStream, AgentToolActivity } from "@/lib/deskt
 import { AGENT_TOOL_ACTIVITY_LABELS, MAX_AGENT_ACTIVITY_STEPS } from "@/lib/desktop/agentMessageStreamProtocol";
 import { resolveAgentProfile, profileToolNames, type AgentProfileId } from "./agentProfiles";
 import { isBoundedAwsObservation } from "./cloudObservationPolicy";
-import { classifyDevSandboxWrite, DEV_SANDBOX_REFUSAL_TEXT } from "./devSandbox";
+import { classifyDevSandboxWrite, DEV_SANDBOX_REFUSAL_TEXT, SELF_GATED_SHIPPING_TOOLS } from "./devSandbox";
 
 import { APP_CONTROL_TOOL, appControlPrompt, fillPlaybookValues, findPlaybook, firstUnknownTarget, parseAppControlPlan, type AppControlMode, type AppControlPlan, type AppPlaybook, type AppRunReport, type AppSnapshot } from "./appControl";
 import { findTool, toolCatalogPrompt, classifyRisk, WEB_RESEARCH_TOOL_NAMES, type ToolRiskLevel } from "./tools";
@@ -464,7 +464,7 @@ export async function runDecisionLoop(input: {
     const operationMode = normalizedOperationMode(input.operationMode);
     const modeInstruction = operationMode === "build"
       ? (identity.devBranchWrites && input.executeDevWrite
-        ? "BUILD MODE: Work freely in development. Read-only tools run immediately. Creating v19/* branches, committing to them and opening pull requests from them run immediately (except CI/CD and repository automation files, which become approval-gated proposals). Deployments, environments, deployment targets, identity providers and anything aimed at production are approval-gated proposals."
+        ? "BUILD MODE: Work freely in development. Read-only tools run immediately. Creating v19/* branches, committing to them and opening pull requests from them run immediately (except CI/CD and repository automation files, which become approval-gated proposals). Environments, deployment targets, identity providers and anything else aimed at production are approval-gated proposals. To ship, go end to end like an engineer: build on a v19/ branch, open the pull request, read its checks with read_github_checks and fix failures, then call merge_github_pull_request (it asks a person to approve the exact commit; tell them it is waiting in Deployments → Approvals and call it again once approved), then deploy_hosting_app (find ids with list_hosting_apps; dev and test deploy straight away, UAT/staging/production wait for an approval the same way). Never claim something merged or deployed unless the tool result says so, and give the live URL it returns."
         : `BUILD MODE (approvals on): ${identity.devBranchWrites ? "This person's role cannot write to repositories directly" : "The workspace admin requires an approval for every write"}. Read-only tools run immediately; any write you call becomes an approval-gated proposal.`)
       : operationMode === "inspect"
       ? "INSPECT MODE: Inspect and explain using read-only tools. Never propose or execute a write action."
@@ -576,6 +576,12 @@ export async function runDecisionLoop(input: {
         } else if (sandbox.reason !== "build_mode_off" && sandbox.reason !== "not_a_repository_write") {
           return withUsage({ kind: "proposal", message: `${DEV_SANDBOX_REFUSAL_TEXT[sandbox.reason]} ${decision.message}`, toolName: tool.name, args, riskLevel });
         }
+      }
+      if (SELF_GATED_SHIPPING_TOOLS.has(tool.name)) {
+        // Merges and V19 Hosting deploys run only from Build mode, where they
+        // ask for (never decide) their own per-commit approval. A proposal
+        // here could not be executed, so say what is needed instead.
+        return withUsage({ kind: "final", message: `${decision.message}\n\nMerging and deploying with V19 Hosting run in Build mode, where they ask a person to approve the exact commit. ${operationMode === "build" ? "Build mode writes are switched off for this workspace or your role, so ask a workspace admin to allow them under Agent settings." : "Switch this chat to Build mode and ask again."}` });
       }
       return withUsage({ kind: "proposal", message: decision.message, toolName: tool.name, args, riskLevel });
     }
