@@ -23,7 +23,7 @@ export function CheckIcon({ state }: { state: RollupState }) {
 
 export function CommitList({ owner, name, commits, checks, now }: { owner: string; name: string; commits: CodeCommit[]; checks: Record<string, RollupState>; now: Date }) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {groupByDay(commits, (commit) => commit.date).map((group) => (
         <section key={group.day ?? "undated"}>
           <h2 className="mb-2 flex items-center gap-2 text-[12px] text-zinc-500"><span aria-hidden className="h-2 w-2 rounded-full border border-zinc-600" />Commits on {dayHeading(group.day)}</h2>

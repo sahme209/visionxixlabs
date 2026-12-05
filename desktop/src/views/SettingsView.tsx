@@ -397,9 +397,9 @@ export function SettingsView({ identity, initialSection, onClose, onOpenDeployme
           target.focus();
         }} className="min-h-0 min-w-0 overflow-y-auto studio-settings-content"><div className="w-full">
           {preferenceReadFailed && active !== "general" && <p role="alert" className="studio-settings-preference-issue">{preferenceReadIssue}</p>}
-          {error && <div role="alert" className="mb-5 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</div>}
-          {savingPreferences && <p role="status" className="mb-5 text-xs text-zinc-400">Saving on this computer…</p>}
-          {saved && <div role="status" className="mb-5 flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200"><Check className="h-4 w-4" />Saved on this computer.</div>}
+          {error && <div role="alert" className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</div>}
+          {savingPreferences && <p role="status" className="mb-4 text-xs text-zinc-400">Saving on this computer…</p>}
+          {saved && <div role="status" className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200"><Check className="h-4 w-4" />Saved on this computer.</div>}
           <PageTabPanel tabsPrefix="settings-section" id={active} current={active} className="studio-settings-section-panel">
           <fieldset className="m-0 min-w-0 border-0 p-0">
           <legend className="sr-only">Settings controls</legend>
@@ -415,7 +415,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenDeployme
           {active === "environments" && <EnvironmentsSection identity={identity} onOpenDeployments={onOpenDeployments} />}
           {active === "identity" && <IdentityPages identity={identity} />}
           {active === "audit" && <AuditSection identity={identity} onOpenAuditLog={() => void openAuditLog()} openFailed={auditLogOpenFailed} />}
-          {active === "access" && <section aria-label="Privileged access" className="space-y-5">
+          {active === "access" && <section aria-label="Privileged access" className="space-y-4">
             <SectionHeading title="Privileged access" detail="Ask for a higher role for a limited time with a reason; another owner or admin approves it and it ends on its own. Owners and admins also review break-glass use and run access reviews. Same rules as the cockpit; API keys never get an elevation." />
             <PrivilegedAccessPanel />
           </section>}
@@ -856,7 +856,7 @@ function ProfileSection({ identity, prefs, onSave, preferencesLocked, onRequestS
     <Group label="Privacy">
       <ToggleRow title="Send crash reports" detail="Off unless you turn it on. A crash sends the error, app version, operating system and open screen to V19 only. Account, workspace, emails, links, file paths, IDs and credentials are removed first, on this device and again on our server." enabled={prefs?.crash_reports_enabled === true} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, crash_reports_enabled: prefs.crash_reports_enabled !== true })} />
     </Group>
-    <div className="mt-5 flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/2 p-4">
+    <div className="mt-4 flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/2 p-4">
       <div><p className="text-sm text-zinc-200">Log out on this computer</p><p className="mt-1 text-xs text-zinc-500">Removes the saved sign-in from this computer's keychain. Your account and workspace stay as they are.</p></div>
       <button data-help-id="settings.workspace.sign-out-open" type="button" onClick={onRequestSignOut} className="btn-secondary gap-2"><LogOut className="h-3.5 w-3.5" />Log out</button>
     </div>
@@ -925,7 +925,7 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
         <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message||(access.allowed?"Confirmed when this computer signed in":"")}/>
       </>}
     </div>
-    <div className="mt-5 rounded-xl border border-white/[0.07] bg-white/2.5 p-4">
+    <div className="mt-4 rounded-xl border border-white/[0.07] bg-white/2.5 p-4">
       {snapshot ? <>
         <p className="text-sm text-zinc-200">{snapshot.plan.available?`${snapshot.plan.label} workspace plan`:"Couldn't check plan and usage"}</p>
         <p className="mt-1 text-xs leading-5 text-zinc-500">Billing records and verified credits are shared with the cockpit. A balance is not permission to run an Agent or bypass approvals.</p>
@@ -953,7 +953,7 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
         </div>
       ) : (
         <>
-          <div className="flex items-start justify-between gap-5"><div><p className="text-sm text-zinc-200">Manage billing securely</p><p className="mt-1 max-w-xl text-xs leading-5 text-zinc-500">A short-lived portal session opens in Stripe. Card data is never collected by this app.</p></div><button data-help-id="settings.workspace.billing-portal-legacy" type="button" disabled={opening||(identity.role!=="owner"&&identity.role!=="admin")} onClick={() => void openBillingPortal()} className="btn-primary disabled:opacity-50">{opening ? "Opening…" : "Open billing"}</button></div>
+          <div className="flex items-start justify-between gap-4"><div><p className="text-sm text-zinc-200">Manage billing securely</p><p className="mt-1 max-w-xl text-xs leading-5 text-zinc-500">A short-lived portal session opens in Stripe. Card data is never collected by this app.</p></div><button data-help-id="settings.workspace.billing-portal-legacy" type="button" disabled={opening||(identity.role!=="owner"&&identity.role!=="admin")} onClick={() => void openBillingPortal()} className="btn-primary disabled:opacity-50">{opening ? "Opening…" : "Open billing"}</button></div>
           {error && <p role="alert" className="mt-4 text-xs text-red-300">{error}</p>}
           <p className="mt-4 border-t border-white/6 pt-4 text-[12px] leading-5 text-zinc-400">A return from Checkout does not grant access by itself. Verified subscription state remains authoritative.</p>
         </>
@@ -1075,10 +1075,10 @@ const auditPages: ReadonlyArray<{ id: AuditPage; label: string; hint: string }> 
 function AuditSection({ identity, onOpenAuditLog, openFailed }: { identity: VerifiedDesktopIdentity; onOpenAuditLog: () => void; openFailed: boolean }) {
   const [page, setPage] = useState<AuditPage>("log");
   const manager = identity.role === "owner" || identity.role === "admin";
-  return <section aria-label="Audit" className="space-y-5">
+  return <section aria-label="Audit" className="space-y-4">
     <SectionHeading title="Audit" detail="Every deploy, approval, rollback and settings change is recorded. Review and export it, download signed evidence for a release, keep it as long as you need, and stream it to your SIEM." />
     <PageTabs idPrefix="settings-audit" label="Audit pages" tabs={auditPages} current={page} onChange={setPage} className="studio-settings-page-tabs" />
-    <PageTabPanel tabsPrefix="settings-audit" id="log" current={page} className="studio-settings-section-panel space-y-5">
+    <PageTabPanel tabsPrefix="settings-audit" id="log" current={page} className="studio-settings-section-panel space-y-4">
       <div className="flex flex-wrap items-start gap-3">
         <button type="button" className="btn-secondary" aria-describedby="settings-audit-scope" onClick={onOpenAuditLog}>
           <FileText size={15} strokeWidth={1.75} aria-hidden="true" />View audit log
@@ -1089,7 +1089,7 @@ function AuditSection({ identity, onOpenAuditLog, openFailed }: { identity: Veri
       {openFailed && <div role="alert"><ActionRow title="Couldn't open the audit log" detail="Your browser didn't open. Nothing changed." action={<button type="button" className="btn-secondary" onClick={onOpenAuditLog}>Try again</button>} /></div>}
       <AuditIntegrityPanel />
     </PageTabPanel>
-    <PageTabPanel tabsPrefix="settings-audit" id="evidence" current={page} className="studio-settings-section-panel space-y-5">
+    <PageTabPanel tabsPrefix="settings-audit" id="evidence" current={page} className="studio-settings-section-panel space-y-4">
       <EvidencePackForm />
       <EvidenceSchedulesPanel canManage={manager} />
     </PageTabPanel>
@@ -1519,7 +1519,7 @@ function ModelsSection({ canAdminister = true }: { canAdminister?: boolean }) {
         const enabled = Boolean(policy && isModelApproved(policy, model.provider, model.id));
         const gatewayDefault = model.provider === "vercel_gateway" && policy?.enabled && policy.modelSelections.vercel_gateway === model.id;
         const key = `${model.provider}:${model.id}`;
-        return <div key={key} className="flex items-center justify-between gap-4 border-b border-white/5.5 px-4 py-3.5 last:border-b-0">
+        return <div key={key} className="flex items-center justify-between gap-4 border-b border-white/5.5 px-4 py-3 last:border-b-0">
           <div className="min-w-0"><p className="text-sm text-zinc-200">{model.label}{gatewayDefault && <span className="ml-2 text-[12px] text-zinc-300">Workspace default</span>}</p><p className="mt-0.5 text-[12px] text-zinc-400">{modelProviderLabel(model.provider, model.id)} · {model.provider === "customer_hosted" ? "Operator-reviewed limits" : model.managed ? "Service-managed legacy route" : model.tier}</p></div>
           <div className="flex shrink-0 items-center gap-3">
             {canAdminister && model.provider === "vercel_gateway" && model.available && enabled && !gatewayDefault && <button data-help-id="settings.workspace.model-make-default" type="button" aria-label={`Make ${model.label} workspace default`} disabled={Boolean(savingModel)} onClick={() => void makeDefault(model.id)} className="text-xs text-zinc-300 underline underline-offset-2 disabled:opacity-45">Make default</button>}
@@ -1861,7 +1861,7 @@ function NewEnvironmentForm({ onCreated, environmentCount = 0 }: { onCreated: ()
 
   return (
     <Group label="New environment">
-      <div className="px-4 py-3.5 space-y-3">
+      <div className="px-4 py-3 space-y-3">
         <div className="grid grid-cols-3 gap-3">
           <LabeledInput label="Slug" placeholder="staging" value={slug} onChange={(v) => { setSlug(v); setError(null); }} />
           <LabeledInput label="Display name" placeholder="Staging" value={name} onChange={(v) => { setName(v); setError(null); }} />
@@ -2143,7 +2143,7 @@ function DeploymentTargetPanel({ environment, environments, onOpenDeployments }:
   if (!loaded) return <div role="status" className="px-4 py-3 text-[12px] text-zinc-500">Checking the deploy target…</div>;
   if (loadError) return <div role="alert"><ActionRow title="Couldn't check the deploy target" detail={loadError} action={<button type="button" className="btn-secondary" onClick={() => setTargetAttempt((n) => n + 1)}>Try again</button>} /></div>;
   return (
-    <div className="border-t border-white/4 bg-black/20 px-4 py-3.5 space-y-3">
+    <div className="border-t border-white/4 bg-black/20 px-4 py-3 space-y-3">
       <div className="rounded-lg border border-white/[0.07] bg-white/2.5 px-3 py-2.5 text-[12px] text-zinc-400">
         {savedTarget
           ? <><span className="font-medium text-zinc-200">{environment.name}</span> deploys only to <span className="font-mono text-zinc-300">{savedTarget.region} / {savedTarget.ecsCluster} / {savedTarget.ecsService}</span> (saved target).</>
@@ -2285,7 +2285,7 @@ function OidcSetupPanel({ provider, onChanged }: { provider: IdentityProviderLis
   const testAge = provider.lastTestAssertionAt ? Date.now() - new Date(provider.lastTestAssertionAt).getTime() : null;
   return (
     <Group label={`Set up company sign-in: ${provider.issuerOrEntityId}`}>
-      <div className="space-y-4 px-4 py-3.5 text-xs text-zinc-400">
+      <div className="space-y-4 px-4 py-3 text-xs text-zinc-400">
         {provider.protocol === "saml" ? (
           <div className="space-y-1">
             <p className="text-zinc-200">1. Add V19 to your identity provider</p>
@@ -2367,7 +2367,7 @@ function ChatApprovalsSection() {
     <div className="mt-8">
       <SectionHeading title="Approve from chat" detail="Vote on approval requests from Slack or Microsoft Teams. Your vote is recorded as your V19 account and counts once, in Slack or here. Your current role is checked on every vote, and coding changes are still reviewed in V19." />
       <Group label="Slack">
-        <div className="space-y-3 px-4 py-3.5 text-xs text-zinc-400">
+        <div className="space-y-3 px-4 py-3 text-xs text-zinc-400">
           {!d ? <p role="status" className="craft-loading">Checking Slack…</p> : !d.slack.configured ? <p>Slack approvals are not switched on for this V19 service yet.</p> : !d.slack.connected ? <p>Connect Slack under Integrations first.</p> : <>
             {linked.length ? <p>Linked to Slack user <span className="text-zinc-200">{linked.map((l) => l.externalUserId).join(", ")}</span>.</p> : <p>Not linked. Create a code, then type the command in any Slack channel or direct message.</p>}
             <div className="flex flex-wrap items-center gap-2">
@@ -2384,7 +2384,7 @@ function ChatApprovalsSection() {
         </div>
       </Group>
       <Group label="Microsoft Teams">
-        <div className="space-y-3 px-4 py-3.5 text-xs text-zinc-400">
+        <div className="space-y-3 px-4 py-3 text-xs text-zinc-400">
           {!d ? <p role="status" className="craft-loading">Checking Teams…</p> : !d.teams?.configured ? <p>Teams approvals are not switched on for this V19 service yet.</p> : <>
             {d.teams.linked.length ? <p>Your Teams account is linked.</p> : <p>{d.teams.tenantBound ? "Not linked. Create a code, then send it to the V19 bot in Teams." : "Not linked. A workspace owner or admin links first; that sets which Microsoft tenant this workspace accepts."}</p>}
             <div className="flex flex-wrap items-center gap-2">
@@ -2427,7 +2427,7 @@ function EnterpriseSection() {
     <div className="mt-8">
       <SectionHeading title="Enterprise" detail="Group several workspaces under one set of enterprise admins, who see a read-only summary of each. Linking needs both sides: an enterprise admin issues a one-time code and the workspace's owner redeems it. The enterprise never gets access to a workspace's records, credentials or actions." />
       <Group label="This workspace">
-        <div className="space-y-3 px-4 py-3.5 text-xs text-zinc-400">
+        <div className="space-y-3 px-4 py-3 text-xs text-zinc-400">
           {current ? <p>Part of <span className="text-zinc-200">{current.name}</span>.</p> : <>
             <p>Not part of an enterprise. As this workspace's owner you can start one, or join one with a link code.</p>
             <div className="flex gap-2"><input aria-label="Enterprise name" className={input} placeholder="Example Health" value={name} onChange={(e) => setName(e.target.value)} /><button type="button" className={button} disabled={!name.trim()} onClick={() => void desktopClient.createEnterprise(name.trim()).then((r) => say(r, "Enterprise created."))}>Create</button></div>
@@ -2438,7 +2438,7 @@ function EnterpriseSection() {
       </Group>
       {ov && (
         <Group label={`${ov.name} · ${ov.workspaces.length} workspace${ov.workspaces.length === 1 ? "" : "s"} · you are ${ov.role}`}>
-          <div className="overflow-x-auto px-4 py-3.5">
+          <div className="overflow-x-auto px-4 py-3">
             <table className="w-full text-left text-[12px] text-zinc-300">
               <thead className="text-zinc-500"><tr><th className="py-1 pr-3 font-normal">Workspace owner</th><th className="pr-3 font-normal">Members</th><th className="pr-3 font-normal">Sign-in</th><th className="pr-3 font-normal">SCIM</th><th className="pr-3 font-normal">Deploys (30 days)</th><th className="font-normal"></th></tr></thead>
               <tbody>{ov.workspaces.map((w) => (
@@ -2486,7 +2486,7 @@ export function EnterpriseAiSpend({ ai, ownerOf, draft, setDraft, onSave, input,
   };
   const statusText = { no_budget: "No budget", ok: "Within budget", warning: "Over 80%", at_limit: "At budget: AI paused" } as const;
   return (
-    <section aria-label="AI spend" className="mt-5 border-t border-white/5 pt-4">
+    <section aria-label="AI spend" className="mt-4 border-t border-white/5 pt-4">
       <p className="text-[12px] text-zinc-200">AI spend in {ai.month}: <span className="tabular-nums">{usd(ai.totalBilledCents)}</span></p>
       <p className="mt-1 text-[12px] text-zinc-500">Prepaid credits never expire. Set a monthly budget per workspace: AI work there stops at the budget and a warning shows at 80%. Leave it empty for no budget.</p>
       <table className="mt-2 w-full text-left text-[12px] text-zinc-300">
@@ -2568,7 +2568,7 @@ function NewIdentityProviderForm({ onCreated }: { onCreated: () => void }) {
 
   return (
     <Group label="Connect an identity provider">
-      <div className="px-4 py-3.5 space-y-3">
+      <div className="px-4 py-3 space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
             <span className="mb-1 block text-[12px] text-zinc-500">Protocol</span>
@@ -2638,7 +2638,7 @@ function ScimPreviewPanel() {
   return (
     <details className="mb-6"><summary className="cursor-pointer text-xs text-zinc-400">Advanced: preview a SCIM sync (nothing runs)</summary><div className="mt-3">
     <Group label="SCIM sync preview">
-      <div className="px-4 py-3.5 space-y-3">
+      <div className="px-4 py-3 space-y-3">
         <LabeledTextArea label="Directory employees (JSON)" value={employeesJson} onChange={setEmployeesJson} />
         <LabeledTextArea label="Current grants (JSON)" value={grantsJson} onChange={setGrantsJson} />
         <div className="flex items-center gap-3">
@@ -2733,7 +2733,7 @@ function RepositoriesPanel() {
       {(repositories ?? []).map((r) => (
         <ActionRow key={r.id} title={r.displayName} detail={`${REPOSITORY_PROVIDER_NAMES[r.provider] ?? r.provider} · default branch ${r.defaultBranch}`} action={null} />
       ))}
-      <div className="px-4 py-3.5 space-y-3 border-t border-white/4">
+      <div className="px-4 py-3 space-y-3 border-t border-white/4">
         <div className="grid grid-cols-3 gap-3">
           <label className="block">
             <span className="mb-1 block text-[12px] text-zinc-500">Provider</span>
@@ -2861,7 +2861,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
           detail={[p.requirePrLink && "merged PR", p.requireTestsPassing && (p.requiredCheckNames?.length ? `checks passing: ${p.requiredCheckNames.join(", ")}` : "tests passing"), p.requireSignedCommits && "signed commits", p.requireIndependentApprover && "approver who didn't write the change", p.requireHumanReviewForAgentChanges && "AI agent changes reviewed by someone who didn't work on them", p.requireReleaseTag && "release tag", p.requireCodeowners && "codeowners", p.requireChangeTicket && "change ticket", p.requirePromotionFromEnvironmentId && `promotion from ${environments.find((e) => e.id === p.requirePromotionFromEnvironmentId)?.name ?? "an earlier environment"}`].filter(Boolean).join(", ") || "no requirements set"}
           action={<button data-help-id="settings.workspace.branch-policy-remove" type="button" disabled={busy} onClick={() => void remove(p.id)} className="btn-secondary btn-sm">Remove</button>} />
       ))}
-      <div className="px-4 py-3.5 space-y-3 border-t border-white/4">
+      <div className="px-4 py-3 space-y-3 border-t border-white/4">
         <div className={`grid ${fixedEnvironmentId ? "grid-cols-2" : "grid-cols-3"} gap-3`}>
           <label className="block">
             <span className="mb-1 block text-[12px] text-zinc-500">Repository</span>
@@ -3178,7 +3178,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
       </p>
       <p className="mt-2 text-[12px] text-zinc-400">This is integration health only. Production release observation remains unavailable until an observability connection is verified.</p>
     </Disclosure>
-    <div className="mt-5 flex flex-wrap items-center gap-3">
+    <div className="mt-4 flex flex-wrap items-center gap-3">
       <WebButton href="/account/integrations" label="Manage connections" />
       <button data-help-id="settings.workspace.connections-refresh" type="button" onClick={() => void loadCloudConnections()} disabled={refreshing} className="btn-secondary">
         {refreshing ? "Checking…" : "Refresh verified status"}
@@ -3206,7 +3206,7 @@ function LatestReleaseRow({ installedVersion }: { installedVersion: string | nul
     : state.kind === "available" ? `${state.latest} available`
     : state.kind === "ahead" ? `${state.latest} · this build is newer`
     : "Unavailable";
-  return <div className="flex items-start justify-between gap-8 border-b border-white/4.5 px-4 py-3.5 last:border-b-0" data-update={state.kind}>
+  return <div className="flex items-start justify-between gap-8 border-b border-white/4.5 px-4 py-3 last:border-b-0" data-update={state.kind}>
     <span className="text-sm text-zinc-400">Latest published</span>
     <span className="inline-flex items-center gap-2 text-right font-mono text-xs text-zinc-200">
       {state.kind === "current" && <StatusIconChip tone="green" shape="success" size={11}/>}
@@ -3216,14 +3216,14 @@ function LatestReleaseRow({ installedVersion }: { installedVersion: string | nul
   </div>;
 }
 
-function InfoRow({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) { return <div className="flex items-start justify-between gap-8 border-b border-white/4.5 px-4 py-3.5 last:border-b-0"><span className="text-sm text-zinc-400">{label}</span><span className={`max-w-[65%] break-all text-right text-sm text-zinc-200 ${mono ? "font-mono text-xs" : ""}`}>{value}</span></div>; }
+function InfoRow({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) { return <div className="flex items-start justify-between gap-8 border-b border-white/4.5 px-4 py-3 last:border-b-0"><span className="text-sm text-zinc-400">{label}</span><span className={`max-w-[65%] break-all text-right text-sm text-zinc-200 ${mono ? "font-mono text-xs" : ""}`}>{value}</span></div>; }
 /** `local` marks a preference that is stored on this computer only (never sent to the workspace). */
 /** A calm notice for a failed save or read: neutral row, red dot, optional Try again. Never a loose red line. */
 function SettingsNotice({ text, onRetry }: { text: string; onRetry?: () => void }) {
   return <div role="alert" data-tone="danger" className="read-notice"><span aria-hidden="true" className="read-notice-dot" /><p>{text}</p>{onRetry && <button type="button" onClick={onRetry} className="read-notice-retry">Try again</button>}</div>;
 }
 
-function ActionRow({ title, detail, action, local }: { title: string; detail: string; action: ReactNode; local?: boolean }) { return <div className="settings-row flex items-center gap-4 border-b border-white/4.5 px-4 py-3.5 last:border-b-0"><div className="min-w-0 flex-1"><p className="settings-row-title text-sm text-zinc-200">{title}{local && <span className="settings-row-badge">This computer</span>}</p><p className="mt-1 text-xs leading-5 text-zinc-500">{detail}</p></div>{action}</div>; }
+function ActionRow({ title, detail, action, local }: { title: string; detail: string; action: ReactNode; local?: boolean }) { return <div className="settings-row flex items-center gap-4 border-b border-white/4.5 px-4 py-3 last:border-b-0"><div className="min-w-0 flex-1"><p className="settings-row-title text-sm text-zinc-200">{title}{local && <span className="settings-row-badge">This computer</span>}</p><p className="mt-1 text-xs leading-5 text-zinc-500">{detail}</p></div>{action}</div>; }
 function ToggleRow({ title, detail, enabled, disabled, onToggle, action }: { title: string; detail: string; enabled: boolean; disabled: boolean; onToggle: () => void; action?: ReactNode }) { return <ActionRow local title={title} detail={detail} action={<div className="flex items-center gap-3">{action}<button data-help-id="settings.workspace.preference-toggle" type="button" role="switch" aria-checked={enabled} aria-label={title} disabled={disabled} onClick={onToggle} className={`relative h-6 w-11 shrink-0 rounded-full transition ${enabled ? "bg-emerald-600" : "bg-zinc-700"} disabled:opacity-50`}><span className={`absolute left-1 top-1 h-4 w-4 rounded-full bg-white transition-transform ${enabled ? "translate-x-5" : "translate-x-0"}`} /></button></div>} />; }
 function SelectRow({ title, detail, value, disabled, options, onChange }: { title: string; detail: string; value: string; disabled: boolean; options: Option[]; onChange: (value: string) => void }) { return <ActionRow local title={title} detail={detail} action={<select data-help-id="settings.workspace.preference-select" aria-label={title} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} className="rounded-lg border border-white/10 bg-axiom-surface px-3 py-2 text-xs text-zinc-200 outline-hidden disabled:opacity-50">{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>} />; }
 function LockedRow({ title, detail }: { title: string; detail: string }) { return <ActionRow title={title} detail={detail} action={<span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-1 text-[12px] text-emerald-300"><LockKeyhole className="h-3 w-3" />Always on</span>} />; }

@@ -40,7 +40,7 @@ export function CustomRolesPanel({ members }: { members: Member[] }) {
   const assignment = new Map(data.members.map((m) => [m.userId, m.customRoleId]));
   const input = "mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100";
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <p className="text-xs leading-5 text-zinc-400">A custom role starts from a member&apos;s built-in role and removes capabilities from it. It never adds any. Owners and admins keep their full role. Changes apply to the member&apos;s next request from the desktop app.</p>
       {data.roles.length === 0 ? <p className="cockpit-empty-line">No custom roles yet.</p> : (
         <ul className="divide-y divide-white/[0.07] rounded-xl border border-white/8">{data.roles.map((r) => (

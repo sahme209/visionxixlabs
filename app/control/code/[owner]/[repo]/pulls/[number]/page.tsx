@@ -97,7 +97,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
   );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <CodeRepoHeader owner={owner} name={repo} repo={meta} active="pulls" trail={[{ label: "Pull requests", href: codePullsPath(owner, repo) }, { label: `#${number}` }]} />
       <div>
         <h1 className="text-2xl font-medium tracking-tight text-zinc-100">{pull.title} <span className="font-normal text-zinc-500">#{pull.number}</span></h1>
@@ -120,7 +120,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
       </div>
 
       {tab === "files" && (
-        <div className="grid gap-5 xl:grid-cols-[16rem_minmax(0,1fr)]">
+        <div className="grid gap-4 xl:grid-cols-[16rem_minmax(0,1fr)]">
           <nav aria-label="Changed files" className="hidden xl:block">
             <ChangedFilesNav storageKey={viewedKey} files={data.files.map((file) => ({ path: file.path, anchor: fileAnchor(file.path), status: file.status, digest: digests.get(file.path) ?? "", flagged: (risk.fileFlags[file.path]?.length ?? 0) > 0 }))} />
           </nav>
@@ -159,7 +159,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
       )}
 
       {tab === "conversation" && (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="min-w-0 space-y-4">
             <article className="overflow-hidden rounded-xl border border-white/10">
               <header className="border-b border-white/10 bg-white/[0.03] px-4 py-2 text-[12px] text-zinc-400"><span className="font-medium text-zinc-200">{pull.authorLogin}</span> opened this {relativeTime(pull.createdAt)}</header>

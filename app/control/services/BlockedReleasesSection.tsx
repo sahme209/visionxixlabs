@@ -16,7 +16,7 @@ export async function BlockedReleasesSection({ organizationId, canManage, result
   const lifted = rows?.filter((r) => r.unblockedAt !== null).slice(0, 10) ?? [];
   const message = result ? RESULT[result] ?? null : null;
   return (
-    <section id="blocked-releases" aria-labelledby="blocked-releases-heading" className="mt-10 rounded-xl border border-white/8 p-4">
+    <section id="blocked-releases" aria-labelledby="blocked-releases-heading" className="mt-8 rounded-xl border border-white/8 p-4">
       <h2 id="blocked-releases-heading" className="text-base font-medium">Blocked releases</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-400">Stop a commit from being deployed anywhere, for example when a bug or vulnerability turns up in it after it reached staging. V19 refuses every deployment of a blocked commit: ordinary and automatic deploys, emergency bypasses and rollbacks. The block is recorded in the audit log, and unblocking keeps the record.</p>
       {message && <p role="status" className="mt-2 text-sm text-zinc-300">{message}</p>}
