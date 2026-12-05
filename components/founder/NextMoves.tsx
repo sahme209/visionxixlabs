@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AREA_LABEL, type Move, type Moves } from "@/lib/founder/nextMoves";
 import type { TrendSeries } from "@/lib/founder/trends";
 import { TrendCards } from "./TrendCards";
+import { BTN_PRIMARY, BTN_SECONDARY } from "./buttons";
 
 const PRIORITY: Record<Move["priority"], { label: string; cls: string }> = {
   1: { label: "Do first", cls: "border border-rose-300/30 text-rose-100" },
@@ -12,11 +13,8 @@ const PRIORITY: Record<Move["priority"], { label: string; cls: string }> = {
 /** The move's action. The first thing to do is a solid button so it reads as the next step; the rest are quieter outlined buttons. */
 function MoveLink({ m, primary = false }: { m: Move; primary?: boolean }) {
   if (!m.href) return null;
-  const cls = primary
-    ? "bg-white text-black hover:bg-zinc-200"
-    : "border border-white/15 bg-white/[0.04] text-zinc-100 hover:border-white/30 hover:bg-white/[0.08]";
   return (
-    <Link href={m.href} className={`mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${cls}`}>
+    <Link href={m.href} className={`mt-3 ${primary ? BTN_PRIMARY : BTN_SECONDARY}`}>
       {m.hrefLabel ?? "Open"}<span aria-hidden>→</span>
     </Link>
   );

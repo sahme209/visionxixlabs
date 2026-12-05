@@ -2,6 +2,7 @@ import Link from "next/link";
 import { workspaceLabel } from "@/lib/founder/business";
 import { HEALTH_LABEL, type HealthBand } from "@/lib/founder/operations";
 import { FILTER_TEXT, QUIET_DAYS, SORT_TEXT, daysQuiet, isGoneQuiet, type CustomerFilter, type CustomerList, type CustomerSort } from "@/lib/founder/customerList";
+import { BTN_SECONDARY } from "./buttons";
 
 const BAND_TONE: Record<HealthBand, string> = { healthy: "bg-emerald-400/15 text-emerald-200", watch: "bg-white/[0.04] text-zinc-100", at_risk: "bg-rose-400/15 text-rose-100", new: "bg-sky-400/15 text-sky-100" };
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(cents / 100);
@@ -23,7 +24,7 @@ export function CustomerListView({ list }: { list: CustomerList | null }) {
     <section aria-labelledby="customers-heading" className="space-y-3">
       <div className="flex flex-wrap items-end gap-3">
         <h2 id="customers-heading" className="text-lg font-medium">All workspaces <span className="text-sm font-normal text-zinc-500">({list.total})</span></h2>
-        <a href={`/api/founder/workspaces-csv${href(list.filter, list.sort).slice("/founder/workspaces".length)}`} className="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5">Download CSV</a>
+        <a href={`/api/founder/workspaces-csv${href(list.filter, list.sort).slice("/founder/workspaces".length)}`} className={BTN_SECONDARY}>Download CSV</a>
         <nav aria-label="Sort" className="ml-auto flex flex-wrap gap-1 text-xs">{(Object.keys(SORT_TEXT) as CustomerSort[]).map((s) => (
           <Link key={s} href={href(list.filter, s)} aria-current={s === list.sort ? "true" : undefined} className={`rounded-md px-2 py-1 ${s === list.sort ? "bg-white/10 text-zinc-50" : "text-zinc-400 hover:text-white"}`}>{SORT_TEXT[s]}</Link>
         ))}</nav>
