@@ -1,4 +1,6 @@
-import type { SignalProviderId } from "./desktopClient";
+// Defined here (not in desktopClient) so the web app can import these forms without pulling in
+// desktopClient's Tauri-only modules, which the self-hosted image does not install.
+export type SignalProviderId = "argo_cd" | "flux" | "pagerduty" | "opsgenie" | "sentry" | "datadog" | "launchdarkly" | "unleash" | "jenkins" | "prometheus" | "incidentio" | "rootly" | "dynatrace" | "newrelic" | "honeycomb" | "splunk_observability" | "checkly" | "elastic" | "aws_cloudwatch" | "azure_monitor" | "splunk_oncall" | "firehydrant" | "grafana_oncall" | "circleci" | "buildkite" | "azure_pipelines";
 
 /**
  * The connection form for every read-only release-signal provider, grouped as both apps show them.
