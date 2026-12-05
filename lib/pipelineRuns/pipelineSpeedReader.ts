@@ -11,7 +11,9 @@ import "server-only";
 
 import { prisma } from "@/lib/db";
 import { scopedToken, type RunReadError } from "./githubRunReader";
-import { approvalWait, summarizePipelineSpeed, type PipelineSpeedSummary, type SpeedSample, type SpeedStat } from "./pipelineSpeed";
+import { authorizedForOrganization } from "@/lib/axiom/workspaceAuthority";
+import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
+import { approvalWait, autoCancelTargets, summarizePipelineSpeed, type PipelineSpeedSummary, type SpeedSample, type SpeedStat } from "./pipelineSpeed";
 import { controlRun } from "./runControl";
 import type { ProviderJob, ProviderRun } from "./runGraph";
 
@@ -131,4 +133,90 @@ export async function cancelSupersededRuns(input: { organizationId: string; user
   }
   cache.delete(`${input.organizationId}|${input.repository}`.toLowerCase());
   return { ok: true, cancelled, skipped };
+}
+
+/* ─────────────── automatic cancel ─────────────── */
+
+const repoKey = (fullName: string) => fullName.toLowerCase();
+
+export async function readAutoCancel(organizationId: string, repository: string): Promise<boolean> {
+  try {
+    return Boolean(await prisma.pipelineAutoCancel.findUnique({ where: { organizationId_repositoryFullName: { organizationId, repositoryFullName: repoKey(repository) } }, select: { id: true } }));
+  } catch {
+    return false;
+  }
+}
+
+/** Switch automatic cancel on or off for one repository the workspace connected. Owners/admins (checked by the route); audited. */
+export async function setAutoCancel(input: { organizationId: string; userId: string; repository: string; enabled: boolean }): Promise<{ ok: true; enabled: boolean } | { ok: false; error: RunReadError }> {
+  const token = await scopedToken(input.organizationId, input.repository);
+  if (!token.ok && (token.error === "invalid_repository" || token.error === "repository_not_in_workspace")) return token;
+  const where = { organizationId_repositoryFullName: { organizationId: input.organizationId, repositoryFullName: repoKey(input.repository) } };
+  if (input.enabled) {
+    await prisma.pipelineAutoCancel.upsert({ where, create: { organizationId: input.organizationId, repositoryFullName: repoKey(input.repository), enabledByUserId: input.userId }, update: { enabledByUserId: input.userId } });
+  } else {
+    await prisma.pipelineAutoCancel.deleteMany({ where: { organizationId: input.organizationId, repositoryFullName: repoKey(input.repository) } });
+  }
+  try {
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+      organizationId: input.organizationId,
+      kind: input.enabled ? "pipeline_speed.auto_cancel_on" : "pipeline_speed.auto_cancel_off",
+      subjectKind: "repository",
+      subjectId: input.repository,
+      summary: input.enabled ? `Turned on automatic cancel of replaced runs for ${input.repository}` : `Turned off automatic cancel of replaced runs for ${input.repository}`,
+      actorUserId: input.userId,
+    });
+  } catch { /* best-effort */ }
+  return { ok: true, enabled: input.enabled };
+}
+
+interface WorkflowRunPayload {
+  action?: unknown;
+  installation?: { id?: unknown };
+  repository?: { full_name?: unknown; default_branch?: unknown };
+  workflow_run?: ProviderRun & { workflow_id?: number };
+}
+
+/**
+ * GitHub webhook (workflow_run "requested"): when a repository has automatic cancel on, cancel
+ * the older active runs this new run replaces. Acts as the person who switched it on, only while
+ * they are still an owner or admin; otherwise it pauses and says so in the audit trail.
+ */
+export async function handleAutoCancelDelivery(eventKind: string, payload: unknown): Promise<Array<{ organizationId: string; cancelled: number; outcome: string }>> {
+  if (eventKind !== "workflow_run") return [];
+  const p = (payload && typeof payload === "object" ? payload : {}) as WorkflowRunPayload;
+  const run = p.workflow_run;
+  const fullName = typeof p.repository?.full_name === "string" ? p.repository.full_name : null;
+  const installationId = typeof p.installation?.id === "number" ? String(p.installation.id) : null;
+  if (p.action !== "requested" || !run || !fullName || !installationId || typeof run.workflow_id !== "number" || !run.head_branch || !run.event) return [];
+
+  const settings = await prisma.pipelineAutoCancel.findMany({ where: { repositoryFullName: repoKey(fullName) }, take: 20 });
+  if (!settings.length) return [];
+  const installs = new Set((await prisma.gitHubInstallation.findMany({ where: { githubInstallationId: installationId, status: "active", revokedAt: null, suspendedAt: null }, select: { organizationId: true }, take: 20 })).map((i) => i.organizationId));
+  const defaultBranch = typeof p.repository?.default_branch === "string" ? p.repository.default_branch : null;
+  const results: Array<{ organizationId: string; cancelled: number; outcome: string }> = [];
+
+  for (const setting of settings) {
+    if (!installs.has(setting.organizationId)) continue;
+    if (!await authorizedForOrganization(setting.enabledByUserId, setting.organizationId, true).catch(() => false)) {
+      try {
+        await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: setting.organizationId, kind: "pipeline_speed.auto_cancel_paused", subjectKind: "repository", subjectId: fullName, summary: `Automatic cancel for ${fullName} is paused: the person who turned it on is no longer an owner or admin. An owner or admin can turn it on again.`, actorUserId: setting.enabledByUserId });
+      } catch { /* best-effort */ }
+      results.push({ organizationId: setting.organizationId, cancelled: 0, outcome: "enabler_not_admin" });
+      continue;
+    }
+    const token = await scopedToken(setting.organizationId, fullName);
+    if (!token.ok) { results.push({ organizationId: setting.organizationId, cancelled: 0, outcome: token.error }); continue; }
+    const query = `branch=${encodeURIComponent(run.head_branch)}&event=${encodeURIComponent(run.event)}&per_page=30&exclude_pull_requests=true`;
+    const [queued, inProgress] = await Promise.all(["queued", "in_progress"].map((status) =>
+      getJson<{ workflow_runs?: ProviderRun[] }>(`/repos/${token.path}/actions/workflows/${run.workflow_id}/runs?${query}&status=${status}`, token.token)));
+    const active = [...(queued?.workflow_runs ?? []), ...(inProgress?.workflow_runs ?? [])];
+    let cancelled = 0;
+    for (const target of autoCancelTargets({ trigger: run, activeRuns: active, defaultBranch }).slice(0, 10)) {
+      const res = await controlRun({ organizationId: setting.organizationId, userId: setting.enabledByUserId, repository: fullName, runId: target.id, action: "cancel", reason: "superseded_auto" });
+      if (res.ok) cancelled += 1;
+    }
+    results.push({ organizationId: setting.organizationId, cancelled, outcome: "checked" });
+  }
+  return results;
 }

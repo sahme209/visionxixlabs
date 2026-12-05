@@ -118,3 +118,30 @@ describe("formatRunnerMinutes", () => {
     expect(formatRunnerMinutes(1154.2)).toBe("1,154 runner-min");
   });
 });
+
+describe("autoCancelTargets", () => {
+  const run = (id: number, o: { created: number; status: string; branch?: string; event?: string; path?: string }) =>
+    sample(id, { created: o.created, status: o.status, branch: o.branch, event: o.event, path: o.path, jobs: null }).run;
+  it("cancels older active runs of the same workflow, branch and event", async () => {
+    const { autoCancelTargets } = await import("../pipelineSpeed");
+    const trigger = run(10, { created: 10, status: "queued", branch: "feat", event: "pull_request" });
+    const targets = autoCancelTargets({ trigger, defaultBranch: "main", activeRuns: [
+      trigger,
+      run(1, { created: 1, status: "in_progress", branch: "feat", event: "pull_request" }),
+      run(2, { created: 2, status: "queued", branch: "feat", event: "pull_request" }),
+      run(3, { created: 3, status: "completed", branch: "feat", event: "pull_request" }),
+      run(4, { created: 4, status: "queued", branch: "other", event: "pull_request" }),
+      run(5, { created: 5, status: "queued", branch: "feat", event: "push" }),
+      run(6, { created: 6, status: "queued", branch: "feat", event: "pull_request", path: ".github/workflows/x.yml" }),
+      run(11, { created: 11, status: "queued", branch: "feat", event: "pull_request" }),
+    ] });
+    expect(targets.map((r) => r.id)).toEqual([1, 2]);
+  });
+  it("leaves a default-branch run in progress and never acts on schedules", async () => {
+    const { autoCancelTargets } = await import("../pipelineSpeed");
+    const trigger = run(10, { created: 10, status: "queued" });
+    expect(autoCancelTargets({ trigger, defaultBranch: "main", activeRuns: [run(1, { created: 1, status: "in_progress" }), run(2, { created: 2, status: "queued" })] }).map((r) => r.id)).toEqual([2]);
+    const sched = run(20, { created: 20, status: "queued", event: "schedule" });
+    expect(autoCancelTargets({ trigger: sched, defaultBranch: "main", activeRuns: [run(1, { created: 1, status: "queued", event: "schedule" })] })).toEqual([]);
+  });
+});

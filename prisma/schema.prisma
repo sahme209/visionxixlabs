@@ -7351,3 +7351,19 @@ model DesktopCrashReport {
   @@index([fingerprint, createdAt], map: "DesktopCrashReport_fingerprint_idx")
   @@index([createdAt], map: "DesktopCrashReport_createdAt_idx")
 }
+
+/// Pipeline speed: a repository where V19 cancels GitHub Actions runs a newer run of the same workflow,
+/// branch and event already replaced, as soon as GitHub reports the newer run. Row present = on.
+/// Cancels act as the owner/admin who switched it on (re-checked each time) and are audited.
+model PipelineAutoCancel {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  /// owner/name as stored on Repository (lowercased).
+  repositoryFullName String
+  enabledByUserId    String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([organizationId, repositoryFullName])
+  @@index([repositoryFullName])
+}
