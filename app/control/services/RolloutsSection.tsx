@@ -39,10 +39,10 @@ export async function RolloutsSection({ organizationId, canManage, result }: { o
                   <form method="post" action="/api/control/services/rollouts" className="flex flex-wrap gap-2">
                     <input type="hidden" name="executionId" value={r.executionId} />
                     {r.manual === "pause"
-                      ? <button type="submit" name="control" value="resume" className="rounded-full border border-white/15 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Resume</button>
-                      : <button type="submit" name="control" value="pause" className="rounded-full border border-white/15 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Pause</button>}
-                    <button type="submit" name="control" value="promote" className="rounded-full border border-white/15 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Promote now</button>
-                    <button type="submit" name="control" value="abort" className="rounded-full border border-red-400/30 px-3 py-1 text-xs text-red-200 hover:bg-red-500/10">Abort and roll back</button>
+                      ? <button type="submit" name="control" value="resume" className="cockpit-btn cockpit-btn-sm">Resume</button>
+                      : <button type="submit" name="control" value="pause" className="cockpit-btn cockpit-btn-sm">Pause</button>}
+                    <button type="submit" name="control" value="promote" className="cockpit-btn cockpit-btn-sm">Promote now</button>
+                    <button type="submit" name="control" value="abort" className="cockpit-btn cockpit-btn-sm cockpit-btn-danger">Abort and roll back</button>
                   </form>)}
               </li>);
           })}

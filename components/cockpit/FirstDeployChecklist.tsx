@@ -17,7 +17,7 @@ export function FirstDeployChecklist({ steps, sampleDone = null }: { steps: read
           <h3 className="text-[13px] text-zinc-100">See it work first: a sample deploy in 2 minutes{sampleDone === true && <span className="ml-2 text-xs text-zinc-400">Done</span>}</h3>
           <p className="mt-1 text-xs leading-5 text-zinc-400">Sample service and people. Request production, watch your own approval get refused, approve as a second person and get a receipt. Nothing is deployed.</p>
         </div>
-        <Link href="/control/first-deploy" className="inline-flex min-h-8 shrink-0 items-center rounded-full bg-zinc-100 px-3.5 text-[13px] font-medium text-zinc-950 hover:bg-white">{sampleDone === true ? "Run it again" : "Try the sample deploy"}</Link>
+        <Link href="/control/first-deploy" className="cockpit-btn cockpit-btn-primary shrink-0">{sampleDone === true ? "Run it again" : "Try the sample deploy"}</Link>
       </div>
       <ol className="mt-4 grid gap-3 md:grid-cols-2">
         {/* Open steps first, keeping their step numbers; finished ones move to the bottom. */}

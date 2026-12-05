@@ -209,7 +209,7 @@ export function PipelineRunMap({ canDecide }: { canDecide: boolean }) {
             {list.data.runs.map((r) => <option key={r.id} value={r.id}>{`${LABEL[r.status]} · ${r.workflowName}${r.runNumber ? ` #${r.runNumber}` : ""} · ${r.title} · ${ago(r.createdAt)}`}</option>)}
           </select>
         </label>
-        <button type="button" className="min-h-9 rounded-md border border-white/10 px-3 text-sm text-zinc-200 hover:bg-white/5" onClick={() => { reloadList(repository); if (repository && runId) reloadGraph(repository, runId); }}>Refresh</button>
+        <button type="button" className="cockpit-btn" onClick={() => { reloadList(repository); if (repository && runId) reloadGraph(repository, runId); }}>Refresh</button>
       </div>
       {list.data.runs.length > 0 && <RunsPulse runs={list.data.runs} selectedId={runId} onOpen={setRunId} />}
       {!list.data.runs.length && <EmptyRuns title="No workflow runs yet">Push a commit or start a workflow in {repository ?? "this repository"} and the run appears here as it starts.</EmptyRuns>}
@@ -417,8 +417,8 @@ function Canvas({ graph, selected, onSelect, onSelectJob }: { graph: RunGraph; s
       </div>
       <div role="group" aria-label="Zoom" className="absolute bottom-3 right-3 flex overflow-hidden rounded-md border border-white/10 bg-[#141414] text-zinc-300">
         <button type="button" aria-label="Fit to view" title="Fit to view" onClick={fit} className="px-2 py-1 text-[12px] hover:bg-white/5">⤢</button>
-        <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomBy(-0.1)} className="border-l border-white/10 px-2 py-1 text-[12px] hover:bg-white/5">−</button>
-        <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => zoomBy(0.1)} className="border-l border-white/10 px-2 py-1 text-[12px] hover:bg-white/5">+</button>
+        <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomBy(-0.1)} className="cockpit-btn cockpit-btn-sm">−</button>
+        <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => zoomBy(0.1)} className="cockpit-btn cockpit-btn-sm">+</button>
       </div>
     </div>
   );
@@ -592,8 +592,8 @@ function GateCard({ gate, stage, runId, repository, canDecide, onDecided }: { ga
         {canDecide ? (
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <input aria-label="Note (required to reject)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={900} placeholder="Note (required to reject)" className="min-h-9 min-w-0 flex-1 rounded-md border border-white/10 bg-[#111] px-2 text-sm text-zinc-100 placeholder:text-zinc-600 sm:w-64" />
-            <button type="button" disabled={busy !== null} onClick={() => void decide("reject")} className="min-h-9 rounded-md border border-white/15 px-3 text-sm text-zinc-200 hover:bg-white/5 disabled:opacity-50">{busy === "reject" ? "Rejecting…" : "Reject"}</button>
-            <button type="button" disabled={busy !== null} onClick={() => void decide("approve")} className="min-h-9 rounded-md bg-white px-3 text-sm font-medium text-black hover:bg-zinc-200 disabled:opacity-50">{busy === "approve" ? "Approving…" : "Approve"}</button>
+            <button type="button" disabled={busy !== null} onClick={() => void decide("reject")} className="cockpit-btn disabled:opacity-50">{busy === "reject" ? "Rejecting…" : "Reject"}</button>
+            <button type="button" disabled={busy !== null} onClick={() => void decide("approve")} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">{busy === "approve" ? "Approving…" : "Approve"}</button>
           </div>
         ) : <p className="text-[12px] text-zinc-500">An owner or admin decides this stage.</p>}
       </div>
@@ -745,7 +745,7 @@ function LogView({ log, live = false, jobUrl = null }: { log: JobLog; live?: boo
           <input type="search" aria-label={`Find in the log of ${name}`} placeholder="Find in this step's log" value={query} onChange={(e) => setQuery(e.target.value)}
             className="h-7 min-w-40 max-w-xs flex-1 rounded-md border border-white/10 bg-black/40 px-2 text-[12px] text-zinc-200 placeholder:text-zinc-500 focus:border-white/30 focus:outline-none" />
           {needle && <span role="status" className="text-[12px] text-zinc-400">{shown.length} matching line{shown.length === 1 ? "" : "s"}</span>}
-          <button type="button" onClick={copy} className="h-7 rounded-md border border-white/10 px-2 text-[12px] text-zinc-300 hover:bg-white/5">{copied ? "Copied" : "Copy"}</button>
+          <button type="button" onClick={copy} className="cockpit-btn cockpit-btn-sm">{copied ? "Copied" : "Copy"}</button>
           {jobUrl && <a className="text-[12px] text-zinc-400 underline decoration-white/20 hover:text-white" href={jobUrl} target="_blank" rel="noreferrer">Full log on GitHub</a>}
         </div>
       )}

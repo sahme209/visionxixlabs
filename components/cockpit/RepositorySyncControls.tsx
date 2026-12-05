@@ -68,7 +68,7 @@ export function RepositorySyncControls({ repositoryId }: { repositoryId: string 
           type="button"
           disabled={isRunning}
           onClick={() => trigger(k)}
-          className="px-2 py-1 rounded-sm border border-white/8 bg-white/2 text-zinc-300 hover:border-white/15 hover:text-white disabled:opacity-50 disabled:cursor-wait transition-colors"
+          className="cockpit-btn cockpit-btn-sm disabled:opacity-50 disabled:cursor-wait"
         >
           {outcome.kind === "running" && outcome.which === k
             ? "syncing…"

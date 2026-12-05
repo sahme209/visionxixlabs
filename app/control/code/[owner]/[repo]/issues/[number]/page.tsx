@@ -76,7 +76,7 @@ export default async function CodeIssuePage({ params }: { params: Promise<{ owne
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-zinc-400">
           {issue.state === "open" ? <Pill tone="emerald"><CircleDot aria-hidden className="h-3 w-3" />Open</Pill> : <Pill tone="violet"><CircleCheck aria-hidden className="h-3 w-3" />Closed</Pill>}
           <span><span className="font-medium text-zinc-200">{openedInV19?.name ?? issue.authorLogin}</span> opened this {relativeTime(issue.createdAt)}{openedInV19 ? " in V19" : ""} · {events.filter((event) => event.kind === "comment").length} comments</span>
-          <a href={issue.htmlUrl} target="_blank" rel="noreferrer noopener" className="ml-auto inline-flex items-center gap-1 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5">On server<ExternalLink aria-hidden className="h-3 w-3" /></a>
+          <a href={issue.htmlUrl} target="_blank" rel="noreferrer noopener" className="cockpit-btn cockpit-btn-sm ml-auto gap-1">On server<ExternalLink aria-hidden className="h-3 w-3" /></a>
         </div>
       </div>
 
