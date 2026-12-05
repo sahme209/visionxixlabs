@@ -88,6 +88,44 @@ whether pull requests get previews. It is placed into environments (environment 
   hook deploys reaching the governed gates (stopped there by the missing local GitHub connection, as
   designed).
 
+## Builds, routing and alerts (December 5, second round)
+
+- **Zero-config builds.** `HostingApp.buildMode = "auto"` (plus `rootDirectory`, `installCommand`,
+  `buildCommand`, `startCommand`). Targets and rollouts stay `dockerfile` builds with
+  `dockerfilePath = ".v19/Dockerfile"`; `sourceArchiveFor` reads the commit's manifests from the tarball,
+  runs `detectBuild` (`lib/hosting/zeroConfig.ts`) and appends `.v19/Dockerfile` (and `.v19/Caddyfile` for
+  static sites). A Dockerfile in the root directory wins: the context becomes that folder
+  (`subdirectoryOf`). The generated file carries `LABEL v19.detected="…"` so the build log names the stack.
+  Unknown repositories get a Dockerfile that exits 1 with a clear message. The agent now reports a failed
+  step's last output line instead of Docker's "The command … returned a non-zero code".
+- **Routing.** `HostingApp.routing` (`{ redirects, headers, protect }`) and `previewPasswordHash` (bcrypt).
+  The desired state sends each slot `routing: { redirects, headers, basicAuth }` (`agentRouting`); the agent
+  re-validates every value and writes `basic_auth`, `redir` (path_regexp for `/*` prefixes) and
+  `header >Name "value"` into the slot's Caddy site. Applied on the next check-in, no redeploy.
+- **Alerts.** `HostingApp.alerts` + `HostingAlert`; see `lib/hosting/hostingAlerts.ts` (pure rules) and
+  `hostingAlertsStore.ts` (delivery, lifecycle, audit `hosting.alert_*`).
+- Proven on real Docker: a Node server, a plain static site (SPA fallback, caching headers), a Python
+  server and a subfolder's own Dockerfile deployed with no hand-written Dockerfile; a missing root
+  directory failed clearly while the old version kept serving; password (401 without, 200 with),
+  308/301 redirects and headers served by Caddy within a minute of saving.
+
+## GitHub feedback, firewall and log drains (December 5, third round)
+
+- **GitHub feedback.** `lib/hosting/hostingGitHub.ts` (pure) and `hostingGitHubStore.ts`: commit status
+  `V19 Hosting / <app> (<env|preview>)` on pending/building/healthy/failed, linking to the live URL when
+  healthy; one marked pull request comment per app for previews, edited in place. Uses the tenant's
+  installation token; bounded to 8 seconds; needs the app's commit-status and pull-request write permissions
+  (best-effort without them). Off with `V19_HOSTING_GITHUB_FEEDBACK=off`.
+- **Skip unchanged monorepo apps.** `pushTouchesRoot` reads GitHub's file lists in the push; an auto-deploy
+  is skipped (`hosting.auto_deploy_skipped`) only when every file is outside the app's root directory and
+  outside the repository's top level, and never when the list may be incomplete.
+- **Firewall.** `routing.firewall = { blockIps, allowIps }` (IPv4/IPv6, CIDR, 100 each). The agent writes
+  `remote_ip` matchers and wraps all routing in one Caddy `route` so the firewall answers before
+  `basic_auth` and redirects. Proven on Docker: blocked and not-allowed clients get 403, also on redirect paths.
+- **Log drains.** `HostingApp.logDrain` (URL and secret encrypted). `forwardLogs` posts each check-in's
+  lines per app as NDJSON with `X-V19-Signature`, to public addresses only, 4-second timeout, no retry; the
+  last outcome is stored only when it changes. Settings → Log drain, with Send test line.
+
 ## Settings and secrets
 
 - Plain configuration variables of the environment are sent with the rollout (as today for workflows).

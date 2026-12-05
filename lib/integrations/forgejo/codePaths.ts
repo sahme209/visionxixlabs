@@ -150,3 +150,7 @@ export function codeBranchesPath(owner: string, name: string): string {
 export function codeReleasesPath(owner: string, name: string, tab?: "tags"): string {
   return `${codeRepoPath(owner, name)}/releases${tab ? `?tab=${tab}` : ""}`;
 }
+
+export function codeNewReleasePath(owner: string, name: string): string {
+  return `${codeRepoPath(owner, name)}/releases/new`;
+}

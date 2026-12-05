@@ -51,7 +51,7 @@
 .cockpit-pulse-card[data-tone="blue"] { --tone: var(--blue); }
 .cockpit-pulse-card::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .2s ease; background: radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--tone) 7%, transparent), transparent 55%); }
 .cockpit-pulse-card::after { content: none; }
-.cockpit-pulse-card:hover { border-color: rgb(255 255 255 / .16); transform: translateY(-1px); box-shadow: 0 6px 18px rgb(0 0 0 / .25); }
+.cockpit-pulse-card:has(.cockpit-pulse-open):hover { border-color: rgb(255 255 255 / .16); transform: translateY(-1px); box-shadow: 0 6px 18px rgb(0 0 0 / .25); }
 .cockpit-pulse-card:is(:hover, :focus-within)::before { opacity: 1; }
 .cockpit-pulse-card dt { font-size: 12px; color: #a1a1aa; }
 .cockpit-pulse-value { font-size: 26px; line-height: 1.1; font-weight: 550; letter-spacing: -.02em; color: #f4f4f5; font-variant-numeric: tabular-nums; }
@@ -93,6 +93,31 @@
 .cockpit-pulse-progress-label { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cockpit-pulse-progress-label b { font-weight: 500; color: #a1a1aa; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .cockpit-pulse-meter > span { animation: none; } }
+/* Runs summary: strip colours for live and gated runs, the run open on the map, and the card that opened it. */
+.cockpit-pulse-strip > span[data-tone="live"] { background: color-mix(in srgb, var(--blue) 80%, transparent); }
+.cockpit-pulse-strip > span[data-tone="wait"] { background: color-mix(in srgb, var(--amber) 85%, transparent); }
+.cockpit-pulse-strip > span[data-selected] { outline: 1.5px solid #f4f4f5; outline-offset: 1px; }
+.cockpit-pulse-card[data-active] { border-color: color-mix(in srgb, var(--tone) 45%, transparent); }
+.cockpit-pulse-card[data-active]::before { opacity: .6; }
+.cockpit-pulse-foot b { font-weight: 500; color: #e4e4e7; }
+.cockpit-runs-pulse { margin-top: 0; }
+.cockpit-runs-pulse-list li > span[data-tone="blue"] { background: var(--blue); }
+.cockpit-runs-pulse-list li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cockpit-pulse-open:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 2px; }
+/* Loading placeholders: the page's real shapes with a slow light sweep, so nothing jumps when data lands. */
+.cockpit-skeleton i { display: block; border-radius: 8px; background: linear-gradient(100deg, rgb(255 255 255 / .04) 30%, rgb(255 255 255 / .085) 50%, rgb(255 255 255 / .04) 70%) 0 0 / 300% 100% fixed; animation: cockpit-skeleton-sweep 1.6s ease-in-out infinite; }
+@keyframes cockpit-skeleton-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+/* Empty states: say what's missing, why it matters and the one step that fixes it. */
+.cockpit-empty { display: grid; justify-items: center; gap: 6px; padding: 40px 24px; border: 1px dashed rgb(255 255 255 / .12); border-radius: 14px; text-align: center; animation: cockpit-empty-in .35s cubic-bezier(.2,.8,.2,1) both; }
+.cockpit-empty-mark { width: 40px; height: 40px; margin-bottom: 6px; fill: none; stroke: #71717a; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.cockpit-empty-title { font-size: 14px; font-weight: 500; color: #f4f4f5; }
+.cockpit-empty-text { max-width: 30rem; font-size: 12.5px; line-height: 1.55; color: #a1a1aa; }
+.cockpit-empty-action { margin-top: 8px; display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px; border-radius: 999px; background: #f4f4f5; color: #0a0908; font-size: 12.5px; font-weight: 500; transition: transform .15s ease, background-color .15s ease; }
+.cockpit-empty-action:hover { background: #fff; transform: translateY(-1px); }
+.cockpit-empty-action:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 2px; }
+@keyframes cockpit-empty-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cockpit-skeleton i, .cockpit-empty { animation: none; } .cockpit-empty-action:hover { transform: none; } }
+
 .cockpit-command-option { transition: background-color .12s ease, color .12s ease; }
 .cockpit-command-group + .cockpit-command-group { margin-top: 4px; border-top: 1px solid rgb(255 255 255 / .06); }
 @media (prefers-reduced-motion: reduce) { .cockpit-command-option { transition: none; } }

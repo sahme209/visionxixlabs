@@ -25,7 +25,7 @@ function debugBody(debug: boolean): { body?: string } {
 }
 const VERB: Record<RunAction, string> = { rerun_failed: "Re-ran the failed jobs of", rerun: "Re-ran every job of", cancel: "Cancelled" };
 
-export async function controlRun(input: { organizationId: string; userId: string; repository: string; runId: number; action: unknown; debug?: boolean }): Promise<RunControlResult> {
+export async function controlRun(input: { organizationId: string; userId: string; repository: string; runId: number; action: unknown; debug?: boolean; reason?: "superseded" }): Promise<RunControlResult> {
   if (!isRunAction(input.action)) return { ok: false, error: "invalid_action", status: 400 };
   if (!Number.isSafeInteger(input.runId) || input.runId <= 0) return { ok: false, error: "run_not_found", status: 404 };
   const token = await scopedToken(input.organizationId, input.repository);
@@ -62,7 +62,7 @@ export async function controlRun(input: { organizationId: string; userId: string
       kind: `pipeline_run.${input.action}`,
       subjectKind: "pipeline_run",
       subjectId: `${input.repository}#${input.runId}`,
-      summary: `${VERB[input.action]} run ${run.run_number ?? input.runId} of ${run.name ?? "the workflow"} from the run map${input.action !== "cancel" && input.debug === true ? " with debug logs" : ""}`,
+      summary: `${VERB[input.action]} run ${run.run_number ?? input.runId} of ${run.name ?? "the workflow"} ${input.reason === "superseded" ? "because a newer run replaced it (pipeline speed)" : "from the run map"}${input.action !== "cancel" && input.debug === true ? " with debug logs" : ""}`,
       actorUserId: input.userId,
     });
   } catch { /* best-effort */ }

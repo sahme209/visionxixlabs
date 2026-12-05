@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "58ade4bb7cd7394850a55e5d52eef4552c155b6cd1f3d9c817324dca65ae7ddc",
+      "sourceSha256": "bd303b7bcdae506e37a05540da6e9956df092b6001d4d21e3b483d4e7736b74a",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -236,7 +236,7 @@
     {
       "href": "/docs/desktop-install",
       "source": "app/docs/desktop-install/page.tsx",
-      "sourceSha256": "56ec9e4e88b8a670cf1b8e135def8c59437286bca4d8a88c8fd0d6c2ee4bf12a",
+      "sourceSha256": "15d417568c42d34ee3e12efab3c959afb86b7d608eb61d4ea58469b986d7ea24",
       "fields": [
         "Install the desktop app.",
         "The website explains and distributes V19 Agent. Deployment intake, approvals, guided operations, validation, and evidence workflows live in the installed application.",
@@ -617,7 +617,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "be80340b8907546c88abe84b5d3d1b9a907a4cdb310338205a54b5d1e07f48a8",
+      "sourceSha256": "36eab8a4d3955f430f1beabbc58c1de27a43de4bfeaf863d2c36ab008f13de3a",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -634,7 +634,9 @@
         "Download all workspace data",
         "Approvals recorded like signatures",
         "Find production changes made outside V19",
-        "Map changes to a regulation"
+        "Map changes to a regulation",
+        "Retention and legal holds",
+        "What retention removes"
       ]
     },
     {

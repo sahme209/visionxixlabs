@@ -104,7 +104,7 @@ export async function upsertAuditStream(writer: StreamWriter, raw: unknown): Pro
       const count = await prisma.auditStream.count({ where: { organizationId: writer.organizationId } });
       if (count >= MAX_AUDIT_STREAMS) return bad("audit_stream_limit", `At most ${MAX_AUDIT_STREAMS} streams per workspace.`, 409);
       const cursorAt = new Date(Date.now() - (b.backfillDays ?? 0) * 86_400_000);
-      row = await prisma.auditStream.create({ data: { organizationId: writer.organizationId, name: b.name, createdBy: writer.userId, cursorAt, cursorId: "", ...data }, select: STREAM_SELECT });
+      row = await prisma.auditStream.create({ data: { organizationId: writer.organizationId, name: b.name, createdBy: writer.userId, cursorAt, deliveredFrom: cursorAt, cursorId: "", ...data }, select: STREAM_SELECT });
     }
     const safe = { kind: b.kind, url, site: b.site ?? null, config, enabled: data.enabled, tokenChanged: Boolean(b.token) };
     const kind = !previous ? "audit_stream.created" : previous.enabled && !data.enabled ? "audit_stream.disabled" : "audit_stream.updated";

@@ -8,10 +8,13 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { hashToken } from "@/lib/hosting/hostingKernel";
 import {
-  bucketTraffic, describeCron, jobsOf, mergeTopPaths, nextCronRun, pushDecision, summarizeTraffic, validateJobs, validateScale, validateVariables, validBranch, variablesOf,
+  bucketTraffic, describeCron, jobsOf, mergeTopPaths, nextCronRun, pushDecision, pushTouchesRoot, summarizeTraffic, validateJobs, validateScale, validateVariables, validBranch, variablesOf,
   type TopPath, type TrafficPoint,
 } from "@/lib/hosting/hostingOps";
 import { deployOutcome, governedAppDeploy } from "@/lib/hosting/appDeploy";
+import { alertSettingsView, recentAlerts } from "@/lib/hosting/hostingAlertsStore";
+import { routingView } from "@/lib/hosting/hostingRoutingStore";
+import { logDrainView } from "@/lib/hosting/hostingLogDrainStore";
 
 type Ctx = { organizationId: string; userId: string };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -42,12 +45,13 @@ export async function appOperations(organizationId: string, appId: string, range
   const targets = await prisma.hostingTarget.findMany({ where: { appId: app.id, organizationId } });
   const pairs = targets.map((t) => ({ serverId: t.serverId, slot: t.slot }));
   const userIds = [...new Set(targets.flatMap((t) => [t.autoDeployUserId, t.deployHookUserId]).filter((x): x is string => Boolean(x)))];
-  const [samples, events, runs, environments, users] = await Promise.all([
+  const [samples, events, runs, environments, users, alerts] = await Promise.all([
     pairs.length ? prisma.hostingSlotSample.findMany({ where: { organizationId, OR: pairs, at: { gt: from } }, orderBy: { at: "asc" }, take: 20_000 }) : Promise.resolve([]),
     prisma.hostingEvent.findMany({ where: { organizationId, appId: app.id }, orderBy: { at: "desc" }, take: 50 }),
     prisma.hostingJobRun.findMany({ where: { organizationId, appId: app.id }, orderBy: { createdAt: "desc" }, take: 40 }),
     prisma.environment.findMany({ where: { organizationId, id: { in: targets.map((t) => t.environmentId) } }, select: { id: true, name: true, tier: true } }),
     userIds.length ? prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } }) : Promise.resolve([]),
+    recentAlerts(organizationId, app.id).catch(() => []),
   ]);
   const envById = new Map(environments.map((e) => [e.id, e]));
   const userById = new Map(users.map((u) => [u.id, u.name || u.email]));
@@ -74,6 +78,12 @@ export async function appOperations(organizationId: string, appId: string, range
     jobsRunIn: jobTarget ? (envById.get(jobTarget.environmentId)?.name ?? null) : null,
     jobRuns: runs.map((r) => ({ id: r.id, name: r.name, trigger: r.trigger, status: r.status, exitCode: r.exitCode, logTail: r.logTail, startedAt: r.startedAt, finishedAt: r.finishedAt, createdAt: r.createdAt })),
     variables: variablesOf(app.variables),
+    alerts: {
+      settings: alertSettingsView(app.alerts),
+      recent: alerts.map((a) => ({ ...a, environmentName: envById.get(targets.find((t) => t.id === a.targetId || t.slot === a.slot)?.environmentId ?? "")?.name ?? null })),
+    },
+    routing: routingView(app),
+    logDrain: logDrainView(app.logDrain),
   };
 }
 
@@ -191,7 +201,14 @@ export async function handleHostingPushDelivery(eventKind: string, payload: unkn
   if (!orgs.length) return [];
   const targets = await prisma.hostingTarget.findMany({ where: { organizationId: { in: orgs }, repositoryFullName: d.repositoryFullName, autoDeployBranch: d.branch, appId: { not: null }, autoDeployUserId: { not: null } }, take: 20 });
   const results: Array<{ targetId: string; outcome: string }> = [];
+  const roots = new Map((await prisma.hostingApp.findMany({ where: { id: { in: targets.map((t) => t.appId as string) } }, select: { id: true, buildMode: true, rootDirectory: true } })).map((a) => [a.id, a.buildMode === "auto" ? a.rootDirectory : ""]));
   for (const t of targets) {
+    const root = roots.get(t.appId as string) ?? "";
+    if (pushTouchesRoot(payload, root) === "no") {
+      await audit({ organizationId: t.organizationId, userId: t.autoDeployUserId }, "hosting.auto_deploy_skipped", t.appId as string, `Push to ${d.branch} (${d.commitSha.slice(0, 12)}) changed nothing in ${root}/, so no deploy to ${await envName(t.organizationId, t.environmentId)}`, { targetId: t.id, commitSha: d.commitSha, rootDirectory: root });
+      results.push({ targetId: t.id, outcome: "unchanged" });
+      continue;
+    }
     const res = await governedAppDeploy({ organizationId: t.organizationId, userId: t.autoDeployUserId as string, appId: t.appId as string, idempotencyKey: `hosting-push:${t.id}:${d.commitSha}`, input: { environmentId: t.environmentId, ref: d.branch } }).catch(() => null);
     const outcome = res ? await deployOutcome(res) : { ok: false, error: "deploy_unavailable", status: 503, executionId: null, approvalRequired: false };
     const env = await envName(t.organizationId, t.environmentId);

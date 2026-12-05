@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT } from "@/components/cockpit/code/CodeChrome";
 import { codeInsightsPath, codePullPath, codePullsPath } from "@/lib/integrations/forgejo/codePaths";
 import { INSIGHT_REVIEW_SAMPLE, loadRepositoryInsights } from "@/lib/integrations/forgejo/forgejoWorkspace";
+import { loadActivity } from "@/lib/integrations/forgejo/forgejoReleases";
+import { CommitActivityChart, ContributorList, WeekdayChart } from "@/components/cockpit/code/CodeHistoryViews";
 import { formatHours, SIZE_BANDS } from "@/lib/integrations/forgejo/pullInsights";
 import { codePageContext, SEGMENT } from "../../../codeAccess";
 
@@ -42,7 +44,8 @@ export default async function CodeInsightsPage({ params }: { params: Promise<{ o
   const { owner, repo } = await params;
   if (!SEGMENT.test(owner) || !SEGMENT.test(repo)) notFound();
   const { organizationId } = await codePageContext(codeInsightsPath(owner, repo));
-  const loaded = await loadRepositoryInsights(organizationId, owner, repo).catch(() => null);
+  const [loaded, activityLoaded] = await Promise.all([loadRepositoryInsights(organizationId, owner, repo).catch(() => null), loadActivity(organizationId, owner, repo).catch(() => null)]);
+  const activity = activityLoaded?.ok ? activityLoaded.data : null;
   if (!loaded || !loaded.ok) return <CodeUnavailable title={`${owner}/${repo}`} message={FORGEJO_ERROR_TEXT[loaded?.error ?? "forgejo_api_failed"]} action={{ href: "/control/code", label: "Back to Code" }} />;
   const { repo: meta, insights, read } = loaded.data;
   const { reviewed, sampled } = insights.reviewedBeforeMerge;
@@ -64,6 +67,17 @@ export default async function CodeInsightsPage({ params }: { params: Promise<{ o
         <p className="rounded-xl border border-amber-400/20 bg-amber-400/[0.04] px-4 py-3 text-[13px] text-amber-100">
           Oldest open: <Link href={codePullPath(owner, repo, insights.oldestOpen.number)} className="underline underline-offset-2">#{insights.oldestOpen.number} {insights.oldestOpen.title}</Link>, open {insights.oldestOpen.days} day{insights.oldestOpen.days === 1 ? "" : "s"}. <Link href={codePullsPath(owner, repo)} className="text-amber-200/80 underline underline-offset-2">See all open</Link>
         </p>
+      )}
+      {activity && (
+        <section className="space-y-3" aria-labelledby="v19-activity">
+          <h2 id="v19-activity" className="text-[15px] font-medium text-zinc-100">Commit activity and contributors</h2>
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <CommitActivityChart weeks={activity.activity.weeks} weekly={activity.activity.weekly} />
+            <WeekdayChart byWeekday={activity.activity.byWeekday} />
+          </div>
+          {activity.activity.contributors.length > 0 ? <ContributorList contributors={activity.activity.contributors.slice(0, 25)} weeks={activity.activity.weeks} /> : <p className="rounded-xl border border-white/10 px-4 py-6 text-center text-[13px] text-zinc-500">No commits on {activity.meta.defaultBranch} yet.</p>}
+          <p className="text-[11px] text-zinc-500">From the {activity.activity.commitsRead.toLocaleString("en-US")} most recent commits on {activity.meta.defaultBranch}{activity.complete ? " (all of them)" : activity.activity.since ? `, back to ${activity.activity.since.slice(0, 10)}` : ""}. People are matched by account, or by commit name when a commit has no account.</p>
+        </section>
       )}
       <p className="text-[11px] text-zinc-500">Read from the {read} most recently updated pull requests on the server (up to 75 closed and 50 open). Sizes use the same S, M, L and XL labels as the pull request list.</p>
     </div>
