@@ -854,23 +854,28 @@ function WorkspaceAccessOverview({ access, onOpenPermissions }: {
   </section>;
 }
 
+const ROLE_NAMES: Record<NonNullable<VerifiedDesktopIdentity["role"]>, string> = { owner: "Owner", admin: "Admin", operator: "Operator", security_reviewer: "Security reviewer", finance_viewer: "Finance viewer", read_only: "Read only" };
+
 function ProfileSection({ identity, prefs, onSave, preferencesLocked, onRequestSignOut }: PreferenceSectionProps & { identity: VerifiedDesktopIdentity; onRequestSignOut: () => void }) {
-  const email = identity.email ?? (identity.kind === "api_key" ? "Administrator credential" : "Not available");
+  const email = identity.email ?? (identity.kind === "api_key" ? "Administrator key, no email" : "Not on your account");
   const shownEmail = prefs?.hide_email && email.includes("@") ? email.replace(/^(.{2}).*(@.*)$/, "$1••••$2") : email;
+  const workspaceName = identity.workspaceName?.trim();
   return <div>
-    <SectionHeading title="Profile" detail="Account & session identity details are provided by the authenticated web account and cannot be silently changed by the desktop app." />
-    <Group label="Verified identity">
-      <InfoRow label="Name" value={identity.displayName ?? "Not provided"} />
+    <SectionHeading title="Profile" detail="Who is signed in on this computer. Your name and email come from your V19 account, so the app can't change them." />
+    <Group label="Signed in as">
+      <InfoRow label="Name" value={identity.displayName?.trim() || "Not set on your account"} />
       <InfoRow label="Email" value={shownEmail} />
-      <InfoRow label="Workspace" value={identity.organizationId} mono />
-      <InfoRow label="Authentication" value={identity.kind === "desktop_session" ? "Signed in through your browser" : "Administrator key"} />
-      <ToggleRow title="Hide email address" detail="Partially mask the address in this desktop interface." enabled={prefs?.hide_email ?? false} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, hide_email: !prefs.hide_email })} />
+      {identity.role && <InfoRow label="Role" value={ROLE_NAMES[identity.role] ?? identity.role} />}
+      <InfoRow label="Workspace" value={workspaceName || identity.organizationId} mono={!workspaceName} />
+      {workspaceName && <InfoRow label="Workspace ID" value={identity.organizationId} mono />}
+      <InfoRow label="Signed in with" value={identity.kind === "desktop_session" ? "Your browser" : "Administrator key"} />
+      <ToggleRow title="Hide email address" detail="Shows only the first two letters of your email in this app." enabled={prefs?.hide_email ?? false} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, hide_email: !prefs.hide_email })} />
     </Group>
     <Group label="Privacy">
-      <ToggleRow title="Send crash reports" detail="Off unless you turn it on. When V19 crashes, it sends the error, the app version, your operating system and which screen was open to V19's own service, with no sign-in attached. Account, workspace, emails, links, file paths, IDs and credentials are removed on this device first, and again on our server. No other company receives them." enabled={prefs?.crash_reports_enabled === true} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, crash_reports_enabled: prefs.crash_reports_enabled !== true })} />
+      <ToggleRow title="Send crash reports" detail="Off unless you turn it on. A crash sends the error, app version, operating system and open screen to V19 only. Account, workspace, emails, links, file paths, IDs and credentials are removed first, on this device and again on our server." enabled={prefs?.crash_reports_enabled === true} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, crash_reports_enabled: prefs.crash_reports_enabled !== true })} />
     </Group>
     <div className="mt-5 flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/2 p-4">
-      <div><p className="text-sm text-zinc-200">Log out on this device</p><p className="mt-1 text-xs text-zinc-500">Removes the local credential from the operating-system vault.</p></div>
+      <div><p className="text-sm text-zinc-200">Log out on this computer</p><p className="mt-1 text-xs text-zinc-500">Removes the saved sign-in from this computer's keychain. Your account and workspace stay as they are.</p></div>
       <button data-help-id="settings.workspace.sign-out-open" type="button" onClick={onRequestSignOut} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6"><LogOut className="h-3.5 w-3.5" />Log out</button>
     </div>
   </div>;
@@ -2136,6 +2141,14 @@ function IdentityPages({ identity }: { identity: VerifiedDesktopIdentity }) {
   </div>;
 }
 
+function identityProviderStatus(p: IdentityProviderListItem): { label: string; className: string } {
+  if (p.revokedAt || p.status === "revoked") return { label: "Revoked", className: "bg-zinc-500/15 text-zinc-400" };
+  if (p.status === "active") return { label: "Active", className: "bg-emerald-500/15 text-emerald-300" };
+  if (p.status === "needs_attention") return { label: "Needs attention", className: "bg-rose-500/15 text-rose-300" };
+  if (p.status === "pending") return { label: "Setup not finished", className: "bg-amber-500/15 text-amber-300" };
+  return { label: p.status.replaceAll("_", " "), className: "bg-sky-500/15 text-sky-300" };
+}
+
 function IdentitySection({ identity }: { identity?: VerifiedDesktopIdentity }) {
   const canAdminister = identity ? authorityFor(identity).canAdminister : true;
   const [providers, setProviders] = useState<IdentityProviderListItem[] | null>(null);
@@ -2153,20 +2166,21 @@ function IdentitySection({ identity }: { identity?: VerifiedDesktopIdentity }) {
   return (
     <div>
       <SectionHeading title="Identity" detail="Company sign-in through your identity provider (OIDC or SAML) and SCIM provisioning. A connection signs no one in until its client is set, every domain is verified, a test sign-in passes and you activate it." />
-      {loadError && <p role="alert" className="mb-4 text-[12px] text-rose-300">{loadError}</p>}
-      <Group label="Configured identity providers">
-        {providers === null && loadError === null && <ActionRow title="Loading…" detail="Checking configured providers." action={null} />}
-        {providers !== null && providers.length === 0 && <ActionRow title="No identity provider configured" detail="Add one below. It stays pending, and sign-in is unaffected, until you finish the setup steps and activate it." action={null} />}
-        {(providers ?? []).map((p) => (
-          <ActionRow
-            key={p.id}
-            title={`${p.protocol.toUpperCase()} — ${p.issuerOrEntityId}`}
-            detail={`${p.status}${p.revokedAt ? " · revoked" : ""} · domains: ${p.managedDomains.join(", ")}${p.requireMfaClaim ? " · MFA required" : ""}${p.enforceSso ? " · company sign-in required" : ""}`}
-            action={!p.revokedAt ? <RevokeProviderButton id={p.id} onRevoked={load} /> : null}
-          />
-        ))}
-      </Group>
       {!canAdminister && <p role="note" className="mb-3 text-[12px] text-zinc-400">You can see this workspace's company sign-in setup. Only owners and admins can change it.</p>}
+      <Group label="Identity providers">
+        {loadError && <div role="alert"><ActionRow title={providers === null ? "Couldn't check identity providers" : "Couldn't refresh identity providers"} detail={`${/[.!?]$/.test(loadError.trim()) ? loadError.trim() : `${loadError.trim()}.`} Sign-in keeps working as it was.`} action={<button data-help-id="settings.workspace.identity-retry" type="button" className="btn-secondary" onClick={load}>Try again</button>} /></div>}
+        {providers === null && loadError === null && <ActionRow title="Checking…" detail="Reading this workspace's identity providers." action={null} />}
+        {providers !== null && providers.length === 0 && <ActionRow title="No identity provider yet" detail="Add one below. It stays pending, and sign-in is unaffected, until you finish the setup steps and activate it." action={null} />}
+        {(providers ?? []).map((p) => {
+          const status = identityProviderStatus(p);
+          return <ActionRow
+            key={p.id}
+            title={`${p.protocol.toUpperCase()} · ${p.issuerOrEntityId}`}
+            detail={[p.managedDomains.length ? p.managedDomains.join(", ") : "No domains yet", p.requireMfaClaim ? "MFA required" : "", p.enforceSso ? "Company sign-in required" : ""].filter(Boolean).join(" · ")}
+            action={<div className="flex shrink-0 items-center gap-3"><span className={`studio-settings-idp-status rounded-full px-2 py-0.5 text-[11px] ${status.className}`}>{status.label}</span>{!p.revokedAt && canAdminister ? <RevokeProviderButton id={p.id} onRevoked={load} /> : null}</div>}
+          />;
+        })}
+      </Group>
       <fieldset disabled={!canAdminister} className="contents">
       {(providers ?? []).filter((p) => (p.protocol === "oidc" || p.protocol === "saml") && !p.revokedAt && p.status !== "revoked").map((p) => <OidcSetupPanel key={p.id} provider={p} onChanged={load} />)}
       <NewIdentityProviderForm onCreated={load} />
