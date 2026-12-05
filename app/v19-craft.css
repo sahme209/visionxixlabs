@@ -548,3 +548,10 @@ body:has(.site-navigation) .v19-gallery-stage::before { background: radial-gradi
 body:has(.site-navigation) .v19-tilt::before { background: radial-gradient(60% 60% at 30% 30%, rgb(255 255 255 / .08), transparent 70%); }
 body:has(.site-navigation) .v19-hero-stage::before { background: radial-gradient(60% 60% at 50% 30%, rgb(255 255 255 / .06) 0%, transparent 70%); }
 body:has(.site-navigation) .public-pricing-page section[aria-label="How V19 is offered"] > article.public-plan-featured { background: radial-gradient(ellipse 90% 60% at 50% 0%, rgb(255 255 255 / .06), transparent 70%), var(--public-surface); box-shadow: 0 30px 80px -40px rgb(0 0 0 / .9); }
+
+/* Round 7. Tamper test (security page): changed and removed entries are marked without an amber
+   wash, and a broken link keeps its red edge but no tinted fill. */
+body:has(.site-navigation) .v19-tamper-chain ul li[data-changed] { background: rgb(255 255 255 / .08); color: var(--craft-ink); }
+body:has(.site-navigation) .v19-tamper-chain ul li[data-removed] { border-color: var(--craft-line-strong); color: var(--craft-muted); text-decoration: line-through; }
+body:has(.site-navigation) .v19-tamper-controls button:focus-visible { outline-color: var(--craft-sun); }
+body:has(.site-navigation) :is(.v19-tamper-controls button[aria-pressed="true"], .v19-tamper-chain > li[data-state="broken"]) { background: rgb(255 255 255 / .03); }

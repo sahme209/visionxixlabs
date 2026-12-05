@@ -1,11 +1,11 @@
 /** @vitest-environment jsdom */
 import { createElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const m = vi.hoisted(() => ({
   toDecide: vi.fn(), mine: vi.fn(), decide: vi.fn(), fanOut: vi.fn(), preflight: vi.fn(), deploy: vi.fn(), observe: vi.fn(),
-  envs: vi.fn(), execs: vi.fn(), repos: vi.fn(), checks: vi.fn(),
+  envs: vi.fn(), execs: vi.fn(), repos: vi.fn(), checks: vi.fn(), changeRequests: vi.fn(),
 }));
 vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -14,7 +14,7 @@ vi.mock("../../../desktop/src/lib/desktopClient", async (orig) => {
   return { ...actual, desktopClient: Object.assign(Object.create(Object.getPrototypeOf(actual.desktopClient)), actual.desktopClient, {
     listDeployApprovalsToDecide: m.toDecide, listMyDeployApprovals: m.mine, decideDeployApproval: m.decide, fanOutStatus: m.fanOut,
     preflightAwsDeploy: m.preflight, triggerAwsDeploy: m.deploy, observeDeploymentExecution: m.observe, listEnvironments: m.envs,
-    listDeploymentExecutions: m.execs, listRepositories: m.repos, listBlockingDeploymentChecks: m.checks,
+    listDeploymentExecutions: m.execs, listRepositories: m.repos, listBlockingDeploymentChecks: m.checks, deploymentRequests: m.changeRequests,
   }) };
 });
 import { DeployApprovalsPanel } from "../../../desktop/src/components/deploy/DeployApprovalsPanel";
@@ -22,8 +22,10 @@ import { FanOutPanel } from "../../../desktop/src/components/deploy/FanOutPanel"
 import { EnvironmentDeployPanel } from "../../../desktop/src/components/deploy/EnvironmentDeployPanel";
 import { DeployLauncher } from "../../../desktop/src/components/deploy/DeployLauncher";
 import { StartDeploymentsHint } from "../../../desktop/src/views/SettingsView";
+import { openDeployForChange } from "../../../desktop/src/lib/deploymentEvents";
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
+beforeEach(() => { m.changeRequests.mockResolvedValue({ ok: true, data: [] }); });
 const C = "a".repeat(40);
 const env = (id: string, name: string, tier: string, over: Record<string, unknown> = {}) => ({ id, slug: id, name, tier, displayOrder: 1, hasApprovalPolicy: false, tags: [] as string[], ...over });
 const environments = [env("stage", "Staging", "stage"), env("prod", "Production", "prod")];
@@ -150,6 +152,30 @@ describe("Deploy area", () => {
     const choice = await screen.findByRole("radio", { name: /Production/ });
     expect(choice.textContent).toMatch(/Frozen until Sat, Dec 5, 00:00 UTC/);
     expect(await screen.findByText("No deployment recorded here yet.")).toBeTruthy();
+  });
+
+  it("Deploy in window opens Deploy with the change's environment selected and the request linked, and says so when the environment is unknown", async () => {
+    m.envs.mockResolvedValue({ ok: true, data: { environments } });
+    m.execs.mockResolvedValue({ ok: true, data: { executions: [] } });
+    m.repos.mockResolvedValue({ ok: true, data: { repositories: [] } });
+    m.checks.mockResolvedValue({ ok: true, data: { checks: [] } });
+    m.toDecide.mockResolvedValue({ ok: true, data: { requests: [] } });
+    m.mine.mockResolvedValue({ ok: true, data: { requests: [] } });
+    m.changeRequests.mockResolvedValue({ ok: true, data: [
+      { id: "cr1", title: "Rotate TLS certificates", status: "submitted", submittedAt: "2026-12-05T10:00:00Z", closedAt: null },
+      { id: "cr2", title: "Other change", status: "submitted", submittedAt: "2026-12-05T10:00:00Z", closedAt: null },
+    ] });
+    render(createElement(DeployLauncher, { identity }));
+    expect((await screen.findByRole("radio", { name: /Staging/ })).getAttribute("aria-checked")).toBe("true");
+    openDeployForChange({ requestId: "cr1", requestTitle: "Rotate TLS certificates", environment: "production" });
+    await waitFor(() => expect(screen.getByRole("radio", { name: /Production/ }).getAttribute("aria-checked")).toBe("true"));
+    expect(screen.getByText(/Deploying to/).textContent).toContain("Production");
+    const link = await screen.findByLabelText<HTMLSelectElement>(/Release request this deployment carries out/);
+    await waitFor(() => expect(link.value).toBe("cr1"));
+    openDeployForChange({ requestId: "cr2", requestTitle: "Other change", environment: "qa-eu" });
+    expect(await screen.findByText(/“qa-eu” isn't one of your environments/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.queryByText(/isn't one of your environments/)).toBeNull();
   });
 
   it("Settings points to the Deployments tab instead of starting deployments", () => {

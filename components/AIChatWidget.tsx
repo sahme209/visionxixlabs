@@ -9,7 +9,6 @@ import {
   ChatBubbleLeftRightIcon,
   XMarkIcon,
   ClipboardDocumentIcon,
-  ChatBubbleBottomCenterTextIcon,
 } from "@heroicons/react/24/outline";
 import { SparklesIcon } from "@heroicons/react/24/solid";
 import { SUPPORT_EMAIL } from "@/lib/constants/company";
@@ -82,6 +81,13 @@ const SUGGESTIONS = [
   "What happens before V19 can deploy to production?",
   "How does AI pricing work?",
   "Are credentials stored?",
+];
+
+const SUPPORT_SUGGESTIONS = [
+  "I can't sign in",
+  "My verification email never arrived",
+  "Is V19 having problems right now?",
+  "I'd like a refund for an unused credit pack",
 ];
 
 const internalSourceHref = /^(\/(?:[a-z0-9-]+(?:\/[a-z0-9-]+)*)?)(?:#([a-z0-9-]+))?$/;
@@ -300,24 +306,30 @@ export default function AIChatWidget() {
             closeChat();
           }}
         >
-          <div className="flex items-center justify-between border-b border-white/6 bg-zinc-600 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/20">
-                <SparklesIcon className="h-5 w-5 text-white" />
+          <div className="border-b border-white/8 bg-[#171717] px-4 pb-3 pt-3.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04]">
+                  <SparklesIcon className="h-4 w-4 text-zinc-200" />
+                </div>
+                <div>
+                  <h2 id="v19-assistant-title" ref={titleRef} tabIndex={-1} className="text-sm font-semibold text-zinc-50 focus:outline-none">V19 Assistant</h2>
+                  <p className="text-xs text-zinc-400">{supportMode ? "AI support that can fix account and billing issues" : "Answers from V19's docs, with sources"}</p>
+                </div>
               </div>
-              <div>
-                <h2 id="v19-assistant-title" ref={titleRef} tabIndex={-1} className="text-sm font-semibold text-white">V19 Assistant</h2>
-                <p className="text-xs text-white/90">Ask about cloud operations</p>
-              </div>
+              <button
+                type="button"
+                onClick={closeChat}
+                aria-label="Close chat"
+                className="grid min-h-11 min-w-11 place-items-center rounded-lg p-1.5 text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100 md:min-h-8 md:min-w-8"
+              >
+                <XMarkIcon className="h-5 w-5" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={closeChat}
-              aria-label="Close chat"
-              className="grid min-h-11 min-w-11 place-items-center rounded-lg p-1.5 text-white/80 hover:bg-white/20 hover:text-white md:min-h-0 md:min-w-0"
-            >
-              <XMarkIcon className="h-6 w-6" />
-            </button>
+            <div role="group" aria-label="Who answers" className="mt-3 grid grid-cols-2 gap-1 rounded-lg border border-white/8 bg-black/30 p-1 text-xs">
+              <button type="button" aria-pressed={!supportMode} onClick={() => setSupportMode(false)} className={`min-h-8 rounded-md px-2 font-medium transition-colors ${!supportMode ? "bg-white/[0.09] text-zinc-50" : "text-zinc-400 hover:text-zinc-100"}`}>Docs answers</button>
+              <button type="button" aria-pressed={supportMode} onClick={() => setSupportMode(true)} className={`min-h-8 rounded-md px-2 font-medium transition-colors ${supportMode ? "bg-white/[0.09] text-zinc-50" : "text-zinc-400 hover:text-zinc-100"}`}>Talk to V19 Support</button>
+            </div>
           </div>
 
           <div
@@ -329,17 +341,17 @@ export default function AIChatWidget() {
           >
             {messages.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center text-center">
-                <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/2 border border-white/6">
-                  <ChatBubbleLeftRightIcon className="h-6 w-6 text-zinc-600" />
+                <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-white/8 bg-white/[0.03]">
+                  <ChatBubbleLeftRightIcon className="h-5 w-5 text-zinc-400" />
                 </div>
-                <p className="text-sm font-medium text-white">Ask V19</p>
-                <p className="mt-1 text-xs text-zinc-400">Answers from V19&apos;s public docs, with sources. Never share passwords or keys here.</p>
+                <p className="text-sm font-medium text-zinc-50">{supportMode ? "What can V19 Support fix for you?" : "Ask V19"}</p>
+                <p className="mt-1 max-w-[30ch] text-xs leading-5 text-zinc-400">{supportMode ? "Sign-in, verification, live status and refunds within policy. Never share passwords or keys here." : "Answers from V19's public docs, with sources. Never share passwords or keys here."}</p>
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  {SUGGESTIONS.slice(0, 4).map((s) => (
+                  {(supportMode ? SUPPORT_SUGGESTIONS : SUGGESTIONS).map((s) => (
                     <button
                       key={s}
                       onClick={() => setInput(s)}
-                      className="rounded-lg border border-white/6 bg-white/2 px-3 py-1.5 text-left text-xs text-zinc-400 hover:border-zinc-400 hover:text-zinc-100 focus-visible:text-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-300"
+                      className="rounded-lg border border-white/8 bg-white/[0.03] px-3 py-1.5 text-left text-xs text-zinc-300 hover:border-white/20 hover:text-zinc-50 focus-visible:text-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-300"
                     >
                       {s}
                     </button>
@@ -354,19 +366,19 @@ export default function AIChatWidget() {
                     className={`flex chat-msg-enter ${m.role === "user" ? "justify-end" : "justify-start"}`}
                   >
                     <div
-                      className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${
+                      className={`rounded-2xl text-sm ${
                         m.role === "user"
-                          ? "bg-zinc-600 text-white rounded-br-xl"
-                          : "bg-white/2 border border-white/6 text-white rounded-bl-xl"
+                          ? "max-w-[85%] rounded-br-md bg-white/[0.09] px-3 py-2 text-zinc-50"
+                          : "w-full px-0.5 py-1 text-zinc-100"
                       }`}
                     >
                       {m.role === "assistant" && (
                         <div className="mb-1 flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-medium text-slate-500">{m.mode === "support" ? "V19 Support · AI assistant" : m.mode === "ai" ? "Ask V19 · AI answer from the cited docs" : "Ask V19 · from the docs"}</span>
+                          <span className="text-[11px] font-medium text-zinc-500">{m.mode === "support" ? "V19 Support · AI assistant" : m.mode === "ai" ? "Ask V19 · AI answer from the cited docs" : "Ask V19 · from the docs"}</span>
                           <button
                             onClick={() => copyResponse(m.content)}
                             aria-label="Copy"
-                            className="rounded-sm p-0.5 text-slate-400 hover:bg-white/6 hover:text-slate-700"
+                            className="rounded-sm p-0.5 text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-100"
                           >
                             <ClipboardDocumentIcon className="h-3.5 w-3.5" />
                           </button>
@@ -396,10 +408,10 @@ export default function AIChatWidget() {
                 ))}
                 {loading && (
                   <div className="flex justify-start">
-                    <div className="flex gap-1 rounded-2xl rounded-bl-xl border border-white/6 bg-white/2 px-3 py-2">
-                      <span className="h-2 w-2 animate-pulse rounded-full bg-zinc-600" />
-                      <span className="h-2 w-2 animate-pulse rounded-full bg-zinc-600 [animation-delay:0.2s]" />
-                      <span className="h-2 w-2 animate-pulse rounded-full bg-zinc-600 [animation-delay:0.4s]" />
+                    <div role="status" aria-label={supportMode ? "V19 Support is replying" : "Finding an answer"} className="flex gap-1 px-0.5 py-2">
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-zinc-400" />
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-zinc-400 [animation-delay:0.2s]" />
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-zinc-400 [animation-delay:0.4s]" />
                     </div>
                   </div>
                 )}
@@ -407,51 +419,33 @@ export default function AIChatWidget() {
             )}
           </div>
 
-          <div className="border-t border-white/6 px-4 py-2">
-            <button
-              type="button"
-              onClick={() => setSupportMode((v) => !v)}
-              aria-pressed={supportMode}
-              className="flex items-center gap-2 text-xs text-zinc-400 hover:text-zinc-200"
-            >
-              <ChatBubbleBottomCenterTextIcon className="h-4 w-4" />
-              {supportMode ? "Back to docs answers" : "Talk to V19 Support (AI assistant that can fix account and billing issues)"}
-            </button>
-            {supportMode && sessionStatus !== "authenticated" && (
-              <input type="email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} placeholder="Your email, so we can follow up" aria-label="Your email" autoComplete="email" className="mt-2 w-full rounded-lg border border-white/6 bg-white/3 px-2.5 py-1.5 text-xs text-white placeholder:text-slate-400" />
-            )}
-            {supportMode && <p className="mt-1 text-[10px] text-zinc-500">V19 Support is an AI assistant. Money outside our refund policy, legal and irreversible matters go to a person. You can also email {SUPPORT_EMAIL}.</p>}
-          </div>
-
-          <div className="border-t border-white/6 p-3">
+          <div className="border-t border-white/8 bg-[#141414] p-3">
             {error && <p role="alert" className="mb-2 text-xs text-red-300">{error}</p>}
-            <div className="flex gap-2">
+            {supportMode && sessionStatus !== "authenticated" && (
+              <input type="email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} placeholder="Your email, so we can follow up" aria-label="Your email" autoComplete="email" className="mb-2 w-full rounded-lg border border-white/8 bg-black/30 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-white/25 focus:outline-none" />
+            )}
+            <div className="flex items-center gap-2">
               <input
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Ask about setup, security, pricing…"
+                placeholder={supportMode ? "Tell V19 Support what's wrong…" : "Ask about setup, security, pricing…"}
                 aria-label="Ask V19 a question"
                 readOnly={loading}
-                className="min-w-0 flex-1 rounded-xl border border-white/6 bg-white/3 px-3 py-2.5 text-base md:text-sm text-white placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-orange-500/40 focus:border-orange-500/50 transition-all duration-300"
+                className="min-w-0 flex-1 rounded-xl border border-white/8 bg-black/30 px-3 py-2.5 text-base text-zinc-50 placeholder:text-zinc-500 transition-colors focus:border-white/25 focus:outline-hidden md:text-sm"
               />
               <DictationButton disabled={loading} onPhrase={(p) => setInput((cur) => appendTranscript(cur, p))} />
               <button
                 onClick={sendMessage}
                 disabled={!input.trim() || loading}
-                className="rounded-xl bg-orange-600 px-3 py-2.5 text-white hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-zinc-50 text-zinc-950 transition-colors hover:bg-white disabled:cursor-not-allowed disabled:bg-white/[0.08] disabled:text-zinc-500"
                 aria-label="Send"
               >
-                <PaperAirplaneIcon className="h-5 w-5" />
+                <PaperAirplaneIcon className="h-4 w-4" />
               </button>
             </div>
-            <Link
-              href="/product"
-              className="mt-2 block text-center text-[10px] text-zinc-400 hover:text-zinc-200"
-            >
-              Learn about V19
-            </Link>
+            {supportMode && <p className="mt-2 text-[11px] leading-4 text-zinc-500">V19 Support is an AI assistant. Money outside our refund policy, legal and irreversible matters go to a person. You can also email {SUPPORT_EMAIL}.</p>}
           </div>
         </div>
       )}
