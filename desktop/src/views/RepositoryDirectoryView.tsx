@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { SkeletonRows } from "../components/SkeletonRows";
 import { ArrowLeft, ArrowRight, ChevronDown, CircleCheck, Clock, Columns3, GitBranch, LayoutGrid, List, RefreshCw, Search, ShieldCheck, TriangleAlert } from "lucide-react";
 import { z } from "zod";
 import { DesktopDialog } from "../components/DesktopDialog";
@@ -310,7 +311,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
         <button type="button" className="btn-secondary" onClick={() => { setReviewNote(false); setOpenPrsOnly(false); setPage(0); }}>Show all repositories</button>
         <button type="button" className="btn-secondary" aria-label="Dismiss review note" onClick={() => setReviewNote(false)}>Dismiss</button>
       </div>}
-      {directory.state === "loading" && <p role="status">Loading repositories…</p>}
+      {directory.state === "loading" && <SkeletonRows rows={6} label="Loading repositories…" />}
       {directory.state === "unavailable" && <p role="alert">Repository directory is unavailable. Refresh to try again.</p>}
       {directory.state === "ready" && <>
         {layout === "grid" && <ul className="studio-repository-grid" aria-label="Loaded repository cards">{visible.map(row => <li key={row.id}>
