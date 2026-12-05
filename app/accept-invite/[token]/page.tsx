@@ -101,7 +101,7 @@ export default async function AcceptInvitePage({
   if (!await workspaceUnenrolled(organizationId)) {
     return (
       <div className="max-w-xl mx-auto px-4 py-16">
-        <div className="rounded-md border border-amber-500/20 bg-amber-500/4 p-6 text-center">
+        <div className="rounded-md border border-white/12 bg-white/2 p-6 text-center">
           <p className="text-sm text-zinc-200">This workspace is enrolled in Governance, so new members are paused until membership changes have reviewed Governance coverage.</p>
           <p className="mt-2 text-xs text-zinc-400">Nothing was changed. Ask a workspace admin when invitations reopen.</p>
         </div>

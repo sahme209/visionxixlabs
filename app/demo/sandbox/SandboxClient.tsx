@@ -18,7 +18,7 @@ const TICK_MS = 900;
 const STEPS: StepName[] = ["checks", "deploy", "health"];
 
 const STATUS_TEXT: Record<SandboxRun["status"], { label: string; cls: string }> = {
-  waiting_approval: { label: "Waiting for approval", cls: "border-amber-300/30 bg-amber-300/10 text-amber-200" },
+  waiting_approval: { label: "Waiting for approval", cls: "border-white/18 bg-white/5 text-zinc-200" },
   running: { label: "Running", cls: "border-sky-300/30 bg-sky-300/10 text-sky-200" },
   succeeded: { label: "Succeeded", cls: "border-emerald-400/30 bg-emerald-400/10 text-emerald-200" },
   rolled_back: { label: "Rolled back", cls: "border-rose-400/30 bg-rose-400/10 text-rose-200" },
