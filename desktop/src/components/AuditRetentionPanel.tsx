@@ -29,8 +29,11 @@ export function AuditRetentionPanel({ role }: { role: string | null | undefined 
     setDays(p.pendingRetentionDays !== null ? String(p.pendingRetentionDays) : p.retentionDays === null ? "keep" : String(p.retentionDays));
     setRequireStreamed(p.requireStreamed);
   }, []);
-  const load = useCallback(async () => apply(await desktopClient.getAuditRetention()), [apply]);
-  useEffect(() => { void desktopClient.getAuditRetention().then(apply); }, [apply]);
+  const fetchRetention = useCallback(async (): Promise<Awaited<ReturnType<typeof desktopClient.getAuditRetention>>> => {
+    try { return await desktopClient.getAuditRetention(); } catch { return { ok: false, error: "unavailable" } as Awaited<ReturnType<typeof desktopClient.getAuditRetention>>; }
+  }, []);
+  const load = useCallback(async () => apply(await fetchRetention()), [apply, fetchRetention]);
+  useEffect(() => { void fetchRetention().then(apply); }, [apply, fetchRetention]);
 
   async function act(body: Record<string, unknown>, success: string): Promise<boolean> {
     setBusy(true); setNote(null);
