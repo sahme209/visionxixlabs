@@ -7,6 +7,7 @@ import {AgentApprovedActions} from "../components/AgentApprovedActions";
 import { aiUsageText } from "../lib/aiUsageText";
 import { DictationButton } from "../components/DictationButton";
 import { AgentAttachButton } from "../components/AgentAttachButton";
+import { AgentBuildWorkspace, isBuildWorkspaceAction } from "../components/AgentBuildWorkspace";
 import { appendTranscript } from "../lib/dictation";
 import {useDismissibleDetails} from "../lib/useDismissibleDetails";
 import { Disclosure } from "../components/Disclosure";
@@ -277,6 +278,9 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [restartActions, setRestartActions] = useState<Proposal[]>([]);
   const [githubActions, setGithubActions] = useState<Proposal[]>([]);
+  /** Build-mode writes already run on the Agent's own branch: drives the IDE-style workspace. */
+  const [buildActions, setBuildActions] = useState<Proposal[]>([]);
+  const [buildWorkspaceHidden, setBuildWorkspaceHidden] = useState(false);
   const [approvedActions, setApprovedActions] = useState<Proposal[]>([]);
   const decisionEpoch = useRef(0);
   const conversationEpoch = useRef(0);
@@ -464,7 +468,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
               setPendingProposal([...conversation.data.actions].reverse().find((action) => action.status === "proposed") ?? null);
               setEvidenceActions(conversation.data.actions.filter((action) => action.riskLevel === "low"));
               setRestartActions(conversation.data.actions.filter((action) => action.toolName === "trigger_aws_deploy"));
-              setGithubActions(conversation.data.actions.filter(isGithubReceiptAction));
+              setGithubActions(conversation.data.actions.filter(isGithubReceiptAction)); setBuildActions(conversation.data.actions.filter(isBuildWorkspaceAction));
               setApprovedActions(conversation.data.actions.filter(action => action.status === "approved"));
             } else {
               setError("The most recent Agent conversation could not be reopened.");
@@ -810,7 +814,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       setPendingProposal([...result.data.actions].reverse().find((action) => action.status === "proposed") ?? null);
       setEvidenceActions(result.data.actions.filter((action) => action.riskLevel === "low"));
       setRestartActions(result.data.actions.filter((action) => action.toolName === "trigger_aws_deploy"));
-      setGithubActions(result.data.actions.filter(isGithubReceiptAction));
+      setGithubActions(result.data.actions.filter(isGithubReceiptAction)); setBuildActions(result.data.actions.filter(isBuildWorkspaceAction));
       setApprovedActions(result.data.actions.filter(action => action.status === "approved"));
       setLatestUsage(null); setLatestIssue(null);
       setStreamingDraft("");
@@ -855,7 +859,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
         setPendingProposal([...result.data.actions].reverse().find(action => action.status === "proposed") ?? null);
         setEvidenceActions(result.data.actions.filter(action => action.riskLevel === "low"));
         setRestartActions(result.data.actions.filter(action => action.toolName === "trigger_aws_deploy"));
-        setGithubActions(result.data.actions.filter(isGithubReceiptAction));
+        setGithubActions(result.data.actions.filter(isGithubReceiptAction)); setBuildActions(result.data.actions.filter(isBuildWorkspaceAction));
         setApprovedActions(result.data.actions.filter(action => action.status === "approved"));
       } catch {
         if (manual && owned()) setDecisionRefreshNote("The decision could not be verified. Try refreshing again.");
@@ -903,7 +907,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       setConversations((current) => [summary, ...current]);
       activeConversation.current = result.data.id;
       setConversationId(result.data.id); setTurns([]); setPendingProposal(null);
-      setEvidenceActions([]); setRestartActions([]); setGithubActions([]); setApprovedActions([]); setLatestUsage(null); setLatestIssue(null); setInput("");
+      setEvidenceActions([]); setRestartActions([]); setGithubActions([]); setBuildActions([]); setApprovedActions([]); setLatestUsage(null); setLatestIssue(null); setInput("");
     } catch {
       if (generation === conversationEpoch.current && context === desktopClient.config) { activeConversation.current = conversationId; setError("A new conversation could not be started."); }
     } finally { if (generation === conversationEpoch.current && context === desktopClient.config) setLoadingConversation(false); }
@@ -915,6 +919,35 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   const requestConfigurationId = useId();
   const composerRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { followsLatest.current = true; setNewActivity(false); setRenamingBusy(false); }, [conversationId]);
+  // Build mode: each write is recorded the moment it runs, so re-read the
+  // conversation while the Agent works and let files appear in the build
+  // workspace live, the way an IDE agent shows them. Read-only; turns and
+  // proposals keep their normal end-of-turn refresh.
+  useEffect(() => {
+    if (!active || !sending || operationMode !== "build" || !conversationId) return;
+    const owner = conversationId, context = desktopClient.config;
+    let cancelled = false, inFlight = false;
+    const poll = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const result = await desktopClient.getAgentConversation(owner);
+        if (!cancelled && result.ok && activeConversation.current === owner && desktopClient.config === context) setBuildActions(result.data.actions.filter(isBuildWorkspaceAction));
+      } catch { /* the end-of-turn refresh stays authoritative */ } finally { inFlight = false; }
+    };
+    const interval = window.setInterval(() => void poll(), 2500);
+    return () => { cancelled = true; window.clearInterval(interval); };
+  }, [active, sending, operationMode, conversationId]);
+  useEffect(() => { setBuildWorkspaceHidden(false); }, [conversationId]);
+  const buildFileCount = buildActions.filter(action => action.status === "executed" && action.toolName.startsWith("commit_github_file")).length;
+  const showBuildWorkspace = operationMode === "build" && !compact && !buildWorkspaceHidden && (buildFileCount > 0 || (sending && buildActions.length > 0));
+  // Opening the workspace narrows the chat; keep the latest message in view.
+  useEffect(() => {
+    if (!showBuildWorkspace) return;
+    followsLatest.current = true; setNewActivity(false);
+    const frame = window.requestAnimationFrame(() => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [showBuildWorkspace]);
   useEffect(() => {
     if (followsLatest.current) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: sending ? "auto" : "smooth" });
     else setNewActivity(true);
@@ -1038,7 +1071,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
         queueContinuationVerified = !result.data.issue && Boolean(result.data.usage) && !result.data.proposal && !refreshed.data.actions.some(action => action.status === "proposed");
         setEvidenceActions(refreshed.data.actions.filter((action) => action.riskLevel === "low"));
         setRestartActions(refreshed.data.actions.filter((action) => action.toolName === "trigger_aws_deploy"));
-        setGithubActions(refreshed.data.actions.filter(isGithubReceiptAction));
+        setGithubActions(refreshed.data.actions.filter(isGithubReceiptAction)); setBuildActions(refreshed.data.actions.filter(isBuildWorkspaceAction));
         setApprovedActions(refreshed.data.actions.filter(action => action.status === "approved"));
       }
       setConversations((current) => {
@@ -1111,7 +1144,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
         if (generation !== decisionEpoch.current || context !== desktopClient.config || activeConversation.current !== ownerConversation) return;
         if (refreshed.ok && refreshed.data.id === conversationId) {
           setRestartActions(refreshed.data.actions.filter(action => action.toolName === "trigger_aws_deploy"));
-          setGithubActions(refreshed.data.actions.filter(isGithubReceiptAction));
+          setGithubActions(refreshed.data.actions.filter(isGithubReceiptAction)); setBuildActions(refreshed.data.actions.filter(isBuildWorkspaceAction));
           setApprovedActions(refreshed.data.actions.filter(action => action.status === "approved"));
         }
         else setError("The decision is saved, but its workflow receipt could not be read. Reopen the conversation; do not approve again.");
@@ -1125,7 +1158,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
     }
   }
 
-  return (
+  const chatPanel = (
     <div className={`agent-workspace flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden bg-axiom-bg ${compact ? "agent-workspace-compact" : ""}`}>
       <div className="agent-conversation-bar flex flex-wrap items-center gap-2 border-b border-white/6 px-3 py-3">
         <label className="flex min-w-[160px] flex-1 items-center gap-2 text-[11px] text-zinc-500">
@@ -1280,7 +1313,9 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
             <div className="rounded-2xl border border-white/6 bg-white/2 p-6 text-center">
               <p className="text-sm text-zinc-200">Ask, research or build</p>
               <p className="mt-2 text-xs text-zinc-500 leading-5">
-                Type below, or start from one of these. Changes always come back to you as a proposal to approve first.
+                {operationMode === "build"
+                  ? "Ask anything, attach files, or describe what to build. In Build mode the Agent works on its own v19/ branch and shows each file as it writes it; merging, staging and production wait for an approval."
+                  : "Type below, or start from one of these. Changes always come back to you as a proposal to approve first."}
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-2" role="group" aria-label="Suggested Agent requests">
                 <button data-help-id="agent.workspace.suggest-review-repository" type="button" disabled={!repositoryFullName || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Review this repository and tell me the highest-impact improvements."); }} className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-2 text-xs text-zinc-300 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-35">Review repository</button>
@@ -1296,9 +1331,16 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
             <ol aria-live="polite">{toolActivity.map(activity => <li key={activity.step}>
               {AGENT_TOOL_ACTIVITY_LABELS[activity.toolName]} · {activity.state === "running" ? "In progress" : activity.state === "completed" ? "Read completed" : "Read failed"}
             </li>)}</ol>
-            <p className="mt-2 text-[10px] text-zinc-500">Progress only. Changes still require a reviewed proposal and approval.</p>
+            <p className="mt-2 text-[10px] text-zinc-500">{operationMode === "build" ? "Progress only. Work on v19/ branches runs right away; merging, staging and production wait for an approval." : "Progress only. Changes still require a reviewed proposal and approval."}</p>
           </section>}
-          {sending && <div className="rounded-xl border border-white/15 bg-white/3 px-4 py-3" role="group" aria-label="Agent response in progress">
+          {sending && operationMode === "build" && <div role="group" aria-label="Agent response in progress" className="agent-assistant-message w-full min-w-0 text-sm leading-7 text-zinc-100">
+            <div className="flex items-center justify-between gap-4">
+              <p role="status" className="flex items-center gap-2 text-xs text-zinc-400"><span className="agent-build-live-dot" aria-hidden="true" />{buildActions.length > 0 ? "V19 is building" : streamingDraft ? "V19 is answering" : "V19 is thinking"}</p>
+              <button data-help-id="agent.workspace.stop-response" type="button" onClick={() => messageAbort.current?.abort()} aria-label="Stop response" className="rounded-sm border border-white/15 px-2 py-1 text-xs text-zinc-300">Stop</button>
+            </div>
+            {streamingDraft && <p className="mt-2 whitespace-pre-wrap wrap-break-word text-zinc-200">{streamingDraft}<span className="agent-stream-caret" aria-hidden="true" /></p>}
+          </div>}
+          {sending && operationMode !== "build" && <div className="rounded-xl border border-white/15 bg-white/3 px-4 py-3" role="group" aria-label="Agent response in progress">
             <div className="flex items-center justify-between gap-4"><p className="text-xs text-zinc-200" role="status">Draft · decision and usage verification pending</p><button data-help-id="agent.workspace.stop-response" type="button" onClick={() => messageAbort.current?.abort()} className="rounded-sm border border-white/15 px-2 py-1 text-xs text-zinc-300">Stop response</button></div>
             {streamingDraft && <p className="mt-3 whitespace-pre-wrap wrap-break-word text-sm text-zinc-300">{streamingDraft}</p>}
             <p className="mt-2 text-[11px] text-zinc-500">Draft text does not approve or execute changes. Completed work remains recorded if you stop.</p>
@@ -1502,6 +1544,15 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       </div>
     </div>
   );
+  // Build mode works like an IDE agent: once it starts writing files, the
+  // conversation moves to a side column and the main area shows the files it
+  // writes, live. Hidden in the split view, which already has its own editor.
+  const canShowBuildWorkspace = operationMode === "build" && !compact && buildFileCount > 0;
+  return <div className={`agent-build-layout${showBuildWorkspace ? " agent-build-layout-open" : ""}`}>
+    <div className="agent-build-chat">{chatPanel}</div>
+    {showBuildWorkspace && <AgentBuildWorkspace actions={buildActions} live={sending} onHide={() => setBuildWorkspaceHidden(true)} />}
+    {!showBuildWorkspace && canShowBuildWorkspace && <button data-help-id="agent.build.show" type="button" onClick={() => setBuildWorkspaceHidden(false)} className="agent-build-show">Show build workspace</button>}
+  </div>;
 }
 
 function ChatBubble({ turn }: { turn: ChatTurn }) {

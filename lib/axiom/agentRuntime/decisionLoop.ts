@@ -17,6 +17,7 @@
 import "server-only";
 import {CONVERSATION_PROMPT_LIMITS,boundedConversationPrompt,currentConversationRequestWithinBudget,CurrentToolEvidenceLimitError} from "./conversationPromptBudget";
 import type { AgentMessageExecutionStream, AgentToolActivity } from "@/lib/desktop/agentMessageStreamProtocol";
+import { AGENT_TOOL_ACTIVITY_LABELS, MAX_AGENT_ACTIVITY_STEPS } from "@/lib/desktop/agentMessageStreamProtocol";
 import { resolveAgentProfile, profileToolNames, type AgentProfileId } from "./agentProfiles";
 import { isBoundedAwsObservation } from "./cloudObservationPolicy";
 import { classifyDevSandboxWrite, DEV_SANDBOX_REFUSAL_TEXT } from "./devSandbox";
@@ -334,15 +335,21 @@ export async function runDecisionLoop(input: {
   };
 
   let activityStep = 0;
-  const startActivity = (toolName: string): AgentToolActivity => {
-    const activity: AgentToolActivity = {step: ++activityStep, toolName, state: "running"};
+  // Progress events follow the wire contract that shipped desktop clients
+  // validate: labelled read tools only, at most MAX_AGENT_ACTIVITY_STEPS.
+  // Other tools (Build-mode writes, longer turns) still run; they just
+  // don't stream a progress row, so an older client never sees an event it
+  // would reject.
+  const startActivity = (toolName: string): AgentToolActivity | null => {
     input.streaming?.abortSignal.throwIfAborted();
+    if (!Object.prototype.hasOwnProperty.call(AGENT_TOOL_ACTIVITY_LABELS, toolName) || activityStep >= MAX_AGENT_ACTIVITY_STEPS) return null;
+    const activity: AgentToolActivity = {step: ++activityStep, toolName, state: "running"};
     input.streaming?.onActivity?.(activity);
     return activity;
   };
-  const finishActivity = (activity: AgentToolActivity, ok: boolean) => {
+  const finishActivity = (activity: AgentToolActivity | null, ok: boolean) => {
     input.streaming?.abortSignal.throwIfAborted();
-    input.streaming?.onActivity?.({...activity, state: ok ? "completed" : "failed"});
+    if (activity) input.streaming?.onActivity?.({...activity, state: ok ? "completed" : "failed"});
   };
   const transcript = [...input.transcript];
   /** Build-mode writes that already ran this turn; reported even if the step budget runs out. */

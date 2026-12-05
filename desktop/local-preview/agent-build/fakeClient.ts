@@ -1,0 +1,59 @@
+import { FILES } from "./files";
+import { AWS_ECS_DEPLOY_WORKFLOW_FILENAME as WF } from "../../../lib/releaseops/awsEcsDeployWorkflowTemplate";
+const sha = "4f1c2b9e8d7a6c5b4a3f2e1d0c9b8a7f6e5d4c3b";
+const repo = "northwind-bank/payments-api";
+const t = (m: number) => new Date(Date.UTC(2026, 11, 5, 9, m)).toISOString();
+const conversation = {
+  id: "c1", title: "Add rate limiting to payments API",
+  turns: [
+    { id: "t1", role: "user", content: "What's the difference between a token bucket and a sliding window rate limiter? Which fits a payments API?", actionProposalId: null, createdAt: t(1) },
+    { id: "t2", role: "assistant", content: "A **token bucket** refills tokens at a fixed rate and lets short bursts through up to the bucket size. A **sliding window** counts requests over the last N seconds, so limits are smoother but bursts are capped harder.\n\nFor a payments API, use a token bucket per API key: card checkouts arrive in bursts (a merchant's batch at closing), and you still get a hard ceiling per second. Keep the state in Redis so every instance shares it.", actionProposalId: null, createdAt: t(2) },
+    { id: "t3", role: "user", content: "Attached file: ratelimit-spec.md\n```\n# Rate limit spec\n- 100 requests/sec per API key, burst 200\n- Return 429 with Retry-After\n- Exempt /health\n```\n\nImplement this spec in the payments API and open a PR.", actionProposalId: null, createdAt: t(4) },
+    { id: "t4", role: "assistant", content: "Done. I worked on my own branch, so nothing needed an approval:\n\n- Created branch `v19/rate-limit-token-bucket` from `main`\n- Committed 3 files: `src/middleware/rateLimit.ts`, `src/app.ts`, `test/rateLimit.test.ts`\n- Opened pull request #412 into `main`\n\nThe limiter is a Redis token bucket (100/s, burst 200), returns 429 with `Retry-After`, and skips `/health`. Merging and deploying wait for a person.", actionProposalId: null, createdAt: t(6) },
+    { id: "t5", role: "user", content: "Great, now deploy it to production.", actionProposalId: null, createdAt: t(7) },
+    { id: "t6", role: "assistant", content: "Production deploys always need a person's approval, so I've prepared the request instead of running it. Review it below: an approver can run it once PR #412 is merged, tagged v2.14.0 and checks pass.", actionProposalId: "a4", createdAt: t(8) },
+  ],
+  actions: [
+    { id: "a1", toolName: "create_github_branch", argsJson: { repositoryFullName: repo, baseBranch: "main", newBranchName: "v19/rate-limit-token-bucket" }, riskLevel: "medium", status: "executed", resultJson: { ref: "refs/heads/v19/rate-limit-token-bucket" }, errorMessage: null, createdAt: t(5) },
+    { id: "a2", toolName: "commit_github_files", argsJson: { repositoryFullName: repo, branch: "v19/rate-limit-token-bucket", message: "Add token bucket rate limiting", files: FILES.map(({ path, content }) => ({ path, content })), _review: { kind: "github_files", files: FILES.map(({ path, base }) => ({ path, baseSha: base ? "c".repeat(40) : null, baseContent: base, htmlUrl: null })) } }, riskLevel: "medium", status: "executed", resultJson: { sha, fileCount: 3, htmlUrl: `https://github.com/${repo}/commit/${sha}` }, errorMessage: null, createdAt: t(5) },
+    { id: "a3", toolName: "open_github_pull_request", argsJson: { repositoryFullName: repo, head: "v19/rate-limit-token-bucket", base: "main", title: "Add token bucket rate limiting" }, riskLevel: "medium", status: "executed", resultJson: { number: 412, htmlUrl: `https://github.com/${repo}/pull/412` }, errorMessage: null, createdAt: t(6) },
+    { id: "a4", requiresIndependentReviewer: true, toolName: "trigger_aws_deploy", argsJson: { repositoryFullName: repo, environmentId: "env-prod", sourceRef: "v2.14.0", sourceKind: "tag",
+      _restartSource: { kind: "github_immutable_restart_source_v1", repositoryFullName: repo, repositoryId: "804211937", tagName: "v2.14.0", ref: "refs/tags/v2.14.0", tagObjectSha: sha, tagObjectType: "commit", sourceCommitSha: sha, releaseId: "212004871", publishedAt: "2026-12-05T09:07:00Z", workflowFile: WF, workflowBlobSha: "b7e2d1c0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4", workflowContentSha256: "3c9a1f0e2d4b6a8c0e1f3a5b7c9d1e2f4a6b8c0d2e4f6a8b0c1d3e5f7a9b1c2d" },
+      _review: { kind: "ecs_restart_target", environmentId: "env-prod", environmentTier: "prod", roleArn: "arn:aws:iam::123456789012:role/v19-deploy", region: "us-east-1", ecsCluster: "payments-prod", ecsService: "payments-api", targetUpdatedAt: "2026-12-05T09:07:30Z" } }, riskLevel: "high", status: "proposed", resultJson: null, errorMessage: null, createdAt: t(8), passport: { agent: "V19 Agent", model: "anthropic/claude-sonnet-5.5", tools: ["trigger_aws_deploy"], digest: "sha256:9f2c…e41a" } },
+  ],
+};
+const ok = (data: unknown) => Promise.resolve({ ok: true, data });
+const base: Record<string, unknown> = {
+  config: { apiBase: "https://visionxixlabs.com", sessionToken: "preview" },
+  subscribeContext: () => () => {}, getContextRevision: () => 1,
+  listAgentConversations: () => ok({ conversations: [{ id: "c1", title: conversation.title, turnCount: 6, createdAt: t(1), updatedAt: t(8) }] }),
+  getAgentConversation: () => ok(conversation),
+  aiProviderStatus: () => ok({ providers: [{ provider: "vercel_gateway", models: [
+    { id: "anthropic/claude-sonnet-5.5", label: "Claude Sonnet 5.5", tier: "standard" },
+    { id: "anthropic/claude-opus-5.5", label: "Claude Opus 5.5", tier: "premium" },
+    { id: "openai/gpt-5.5", label: "GPT-5.5", tier: "premium" },
+    { id: "google/gemini-3-pro", label: "Gemini 3 Pro", tier: "standard" } ] }],
+    policy: { enabled: true, allowedProviders: ["vercel_gateway"], modelSelections: { vercel_gateway: "anthropic/claude-sonnet-5.5" }, fallbackOrder: ["vercel_gateway"] } }),
+  listAgentSkills: () => ok({ skills: [] }),
+  listGithubRepositories: () => ok({ repositories: [{ id: "r1", fullName: repo, defaultBranch: "main", visibility: "private" }] }),
+  listGithubBranches: () => ok({ branches: [{ name: "main", protected: true }, { name: "v19/rate-limit-token-bucket", protected: false }] }),
+  listGithubFiles: () => ok({ files: [], truncated: false }),
+  listEnvironments: () => ok({ environments: [{ id: "env-dev", name: "Development", tier: "dev" }, { id: "env-prod", name: "Production", tier: "prod" }] }),
+  listWorkspaceMembers: () => ok({ members: [] }),
+  readAgentActionEligibility: () => ok({ eligible: false, reason: "independent_reviewer_required" }),
+};
+export const desktopClient = new Proxy(base, { get: (o, k: string) => k in o ? o[k] : () => Promise.resolve({ ok: false, error: "preview_unavailable" }) });
+// ?live=1: a fresh build in progress. Writes appear as the conversation is re-read.
+if (new URLSearchParams(location.search).has("live")) {
+  let reads = 0;
+  const liveTurns = conversation.turns.slice(0, 2);
+  const [branch, commit, pr] = conversation.actions;
+  const one = (index: number) => ({ ...commit, id: `c${index}`, argsJson: { ...(commit.argsJson as Record<string, unknown>), files: [{ path: FILES[index].path, content: FILES[index].content }], _review: { kind: "github_files", files: [{ path: FILES[index].path, baseSha: null, baseContent: FILES[index].base, htmlUrl: null }] } }, resultJson: { sha, fileCount: 1, htmlUrl: `https://github.com/${repo}/commit/${sha}` } });
+  const steps: unknown[][] = [[], [], [branch], [branch, one(0)], [branch, one(0), one(1)], [branch, one(0), one(1), one(2)], [branch, one(0), one(1), one(2), pr]];
+  base.getAgentConversation = () => { const actions = steps[Math.min(reads++, steps.length - 1)]; return ok({ ...conversation, turns: liveTurns, actions }); };
+  base.sendAgentMessage = (_id: string, _m: string, _p: unknown, _c: unknown, _model: unknown, streaming?: { onDraft: (text: string) => void }) => {
+    const text = "Got it. I'll add a Redis token bucket as Express middleware, wire it in before the payments routes, and cover the 429 and /health cases with tests. Writing the files on v19/rate-limit-token-bucket now";
+    let i = 0; const timer = setInterval(() => { i = Math.min(text.length, i + 6); streaming?.onDraft(text.slice(0, i)); if (i >= text.length) clearInterval(timer); }, 30);
+    return new Promise(() => {});
+  };
+}

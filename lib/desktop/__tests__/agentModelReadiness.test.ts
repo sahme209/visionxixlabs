@@ -170,7 +170,7 @@ it.each(["chat", "code"])("shows real-time %s drafts without granting approval a
   }
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await screen.findByText("Reviewing the selected code");
-  expect(screen.getByText(/verification pending/)).toBeTruthy();
+  expect(within(screen.getByRole("group", { name: "Agent response in progress" })).getByRole("status").textContent).toMatch(/V19 is answering/);
   expect(screen.queryByRole("button", { name: "Record approval" })).toBeNull();
   expect(m.client.sendAgentMessage.mock.calls[0][3]).toMatchObject({ mode, ...(mode === "code" ? { filePath: "src/app.ts" } : {}) });
   await act(async () => { completion.resolve({ ok: true, data: { reply: "Reviewed change ready", proposal: { id: "p", toolName: "commit_github_file", argsJson: { repositoryFullName: "fixture/repository", branch: "main", path: "src/app.ts", content: "new code" }, riskLevel: "medium", status: "proposed" }, usage: null } }); });
