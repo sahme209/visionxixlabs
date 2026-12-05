@@ -23,7 +23,7 @@ import { DocsView } from "./views/DocsView";
 import { SettingsView } from "./views/SettingsView";
 import { PluginsSkillsView } from "./views/PluginsSkillsView";
 import { AgentPlanContextView } from "./views/AgentPlanContextView";
-import { TicketsDirectoryView } from "./views/TicketsDirectoryView";
+import { TicketsWorkspace } from "./views/TicketsWorkspace";
 import { RepositoryDirectoryView } from "./views/RepositoryDirectoryView";
 import { RepositoryWorkspaceView } from "./views/RepositoryWorkspaceView";
 import { BatchesWorkspaceView } from "./views/BatchesWorkspaceView";
@@ -547,7 +547,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
         </div>}
         {(activeView === "tickets" || ownsTicketPlanReturn || ownsParkedTicketDrafts || keepTicketsForRelease) && <div hidden={!ticketsActive} className={ticketsActive ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           <WorkspaceViewBoundary key={JSON.stringify([identityKey, contextRevision])} onReturnToAgent={() => navigate("agent")}>
-            <TicketsDirectoryView active={ticketsActive} identity={identity} revision={contextRevision}
+            <TicketsWorkspace active={ticketsActive} identity={identity} revision={contextRevision}
               onParkedDraftsChange={onParkedTicketDraftsChange}
               onOpenReleases={() => navigate("deployment-requests")}
               onOpenSavedDraft={release => {if (ticketsActive) selectSavedRelease(release, "tickets");}}
