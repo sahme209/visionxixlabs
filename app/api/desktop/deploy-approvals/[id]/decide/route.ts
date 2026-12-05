@@ -19,6 +19,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const body = await request.json().catch(() => null) as { decision?: unknown; note?: unknown } | null;
   if (body?.decision !== "approve" && body?.decision !== "reject") return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
   const r = await decideDeployApproval({ organizationId: String(session.organizationId), userId: String(session.userId), roles: session.role ? [session.role] : [], id, decision: body.decision, note: body.note });
-  if (!r.ok) return NextResponse.json({ ok: false, error: r.error }, { status: r.httpStatus });
+  if (!r.ok) return NextResponse.json({ ok: false, error: r.error, ...(r.message ? { message: r.message } : {}) }, { status: r.httpStatus });
   return NextResponse.json({ ok: true, data: { status: r.status, approvals: r.approvals, requiredApprovals: r.requiredApprovals, kind: r.kind ?? "deploy" } });
 }

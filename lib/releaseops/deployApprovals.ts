@@ -74,7 +74,7 @@ export async function findUsableApproval(input: { organizationId: string; enviro
     if (approvals.some((a) => a.userId === input.deployerUserId)) continue;
     const eligible = eligibleApprovers({ groupMembers, ownersAndAdmins: membership.ownersAndAdmins, acceptedMembers: membership.accepted, requestedBy: c.requestedBy });
     if (!approvalsStillValid(approvals.map((a) => a.userId), eligible)) continue;
-    return { id: c.id, requestedBy: c.requestedBy };
+    return { id: c.id, requestedBy: c.requestedBy, approverUserIds: approvals.map((a) => a.userId) };
   }
   return null;
 }

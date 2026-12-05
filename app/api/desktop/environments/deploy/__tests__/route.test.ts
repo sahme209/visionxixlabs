@@ -45,6 +45,7 @@ const mocks = vi.hoisted(() => ({
   sloSamples: vi.fn(async (): Promise<unknown[]> => []),
   incidentCount: vi.fn(async (): Promise<number> => 0),
   certificates: vi.fn(async (): Promise<unknown[]> => []),
+  independence: vi.fn(async (..._a: unknown[]): Promise<unknown> => ({ ok: true, independentApprovers: 1, writersChecked: 1 })),
   hardening: vi.fn(async (): Promise<unknown> => ({ ok: true, data: { branch: "main", classic: null, rules: [], actions: { allowed_actions: "all" }, pushProtection: "disabled" } })),
 }));
 
@@ -85,6 +86,7 @@ vi.mock("@/lib/connectors/github/resolveTenantScopedToken", async () => {
   );
   return { ...actual, resolveTenantScopedToken: mocks.resolveTenantScopedToken };
 });
+vi.mock("@/lib/releaseops/independentApprovalGate", () => ({ checkIndependentApprovers: (...a: unknown[]) => mocks.independence(...a) }));
 vi.mock("@/lib/connectors/github/githubWriteClient", () => ({
   dispatchWorkflow: mocks.dispatchWorkflow,
   resolveGitReference: mocks.resolveGitReference,
@@ -520,6 +522,39 @@ describe("POST /api/desktop/environments/deploy", () => {
     expect(await res.json()).toMatchObject({ error: "deploy_approval_required", requiredApprovals: 1, risk: { level: "high", reasons: expect.arrayContaining(["an incident is open", "no earlier successful deploy here to roll back to"]) } });
     expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
     mocks.incidentCount.mockResolvedValue(0);
+  });
+
+  it("separation of duties: a deploy rule requiring an independent approver refuses approvals from people who worked on the change", async () => {
+    const { POST } = await import("../route");
+    const policy = { id: "policy_sod", branchPattern: "main", requireReleaseTag: false, requireCodeowners: false, requirePrLink: false, requireChangeTicket: false, requirePromotionFromEnvironmentId: null, requireTestsPassing: false, requireIndependentApprover: true, priority: 100 };
+    mocks.findTarget.mockResolvedValue(target);
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    mocks.findRepositories.mockResolvedValue([{ id: "repo_1", organizationId: "org-1", provider: "github", remoteOwner: "acme", remoteName: "widgets" }]);
+    mocks.findBranchPolicies.mockResolvedValue([policy]);
+    // No approval rule on the environment: the rule has nothing to act on, so it fails closed.
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", tier: "staging", tags: [], changeWindowRuleJson: null });
+    const missing = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", sourceRef: "main", sourceKind: "branch" }));
+    expect(missing.status).toBe(409);
+    expect(await missing.json()).toMatchObject({ error: "independent_approval_rule_missing" });
+    // One approval required (risk), and the approver wrote part of the change.
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", tier: "staging", tags: ["risk-gate:on"], changeWindowRuleJson: null });
+    mocks.incidentCount.mockResolvedValue(1);
+    mocks.members.mockResolvedValue([{ userId: "user-1", role: "owner" }, { userId: "user-2", role: "admin" }]);
+    mocks.bypassRequests.mockResolvedValue([{ id: "appr_1", requestedBy: "user-1", approverGroupId: null, approvals: [{ userId: "user-2", at: new Date().toISOString() }] }]);
+    mocks.independence.mockResolvedValueOnce({ ok: false, error: "approver_wrote_change", conflicts: [{ userId: "user-2", label: "Robin", roles: ["author"] }], independentApprovers: 0, requiredApprovals: 1, message: "Separation of duties: Robin (wrote a commit) worked on it." });
+    const refused = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", sourceRef: "main", sourceKind: "branch" }));
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ error: "approver_wrote_change", conflicts: [{ userId: "user-2", roles: ["author"] }] });
+    expect(mocks.independence).toHaveBeenCalledWith(expect.objectContaining({ owner: "acme", repo: "widgets", commitSha: "sha-main", approverUserIds: ["user-2"], requiredApprovals: 1 }));
+    expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
+    expect(mocks.approvalClaim).not.toHaveBeenCalled();
+    // GitHub couldn't list the change: unavailable, not a pass.
+    mocks.independence.mockResolvedValueOnce({ ok: false, error: "change_writers_unverifiable", message: "couldn't list" });
+    const unknown = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", sourceRef: "main", sourceKind: "branch" }));
+    expect(unknown.status).toBe(503);
+    expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
+    mocks.incidentCount.mockResolvedValue(0);
+    mocks.bypassRequests.mockResolvedValue([]);
   });
 
   it("refuses while the repository has open secret-scanning alerts when the environment opts in", async () => {

@@ -6,10 +6,10 @@ import { useCallback, useEffect, useState } from "react";
 type Rule = {
   id: string; repositoryId: string; environmentId: string; branchPattern: string; enabled: boolean; priority: number;
   requireReleaseTag: boolean; requireCodeowners: boolean; requirePrLink: boolean; requireChangeTicket: boolean;
-  requireTestsPassing: boolean; requireSignedCommits?: boolean; requirePromotionFromEnvironmentId: string | null; requiredCheckNames?: string[];
+  requireTestsPassing: boolean; requireSignedCommits?: boolean; requireIndependentApprover?: boolean; requirePromotionFromEnvironmentId: string | null; requiredCheckNames?: string[];
 };
 type Board = { canManage: boolean; policies: Rule[]; repositories: { id: string; displayName: string }[]; environments: { id: string; name: string; tier: string }[] };
-type Draft = { repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireTestsPassing: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireSignedCommits: boolean; requirePromotionFromEnvironmentId: string; requiredCheckNames: string };
+type Draft = { repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireTestsPassing: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireSignedCommits: boolean; requireIndependentApprover: boolean; requirePromotionFromEnvironmentId: string; requiredCheckNames: string };
 
 const ERRORS: Record<string, string> = {
   workspace_admin_required: "Only owners and admins can change branch deploy rules.",
@@ -34,8 +34,9 @@ const CONTROLS: [keyof Rule & keyof Draft, string][] = [
   ["requireCodeowners", "Code owner review"],
   ["requireChangeTicket", "Change ticket"],
   ["requireSignedCommits", "Signed commits"],
+  ["requireIndependentApprover", "Approver who didn't write the change"],
 ];
-const emptyDraft = (): Draft => ({ repositoryId: "", environmentId: "", branchPattern: "", requirePrLink: true, requireTestsPassing: true, requireReleaseTag: false, requireCodeowners: false, requireChangeTicket: false, requireSignedCommits: false, requirePromotionFromEnvironmentId: "", requiredCheckNames: "" });
+const emptyDraft = (): Draft => ({ repositoryId: "", environmentId: "", branchPattern: "", requirePrLink: true, requireTestsPassing: true, requireReleaseTag: false, requireCodeowners: false, requireChangeTicket: false, requireSignedCommits: false, requireIndependentApprover: false, requirePromotionFromEnvironmentId: "", requiredCheckNames: "" });
 
 /** Which branches may deploy to which environment, and what each deploy must show first. Same rules as the desktop app. */
 export function BranchDeployRulesPanel() {
