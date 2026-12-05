@@ -49,7 +49,7 @@ it('footer separates account support, learning and utility destinations',()=>{
  expect(footerNav.getByRole('link',{name:'Account support (sign-in required)'}).getAttribute('href')).toBe('/account/help');
  expect(footerNav.getByRole('link',{name:'Founding Supporters'}).getAttribute('href')).toBe('/supporters');
  expect(footerNav.queryByRole('link',{name:'Support V19'})).toBeNull();
- for(const [name,href] of [['Documentation','/docs'],['Resources','/resources'],['Getting started','/docs/getting-started'],['Access and pricing','/plans'],['Desktop updates','/docs/desktop-install#updates'],['Apps & Skills guide','/docs/plugins'],['API keys','/docs/api-keys'],['MCP tools','/docs/mcp-tools'],['Troubleshooting','/docs/troubleshooting'],['Trust center','/trust'],['Contact','/contact'],['Download','/download']]){
+ for(const [name,href] of [['Documentation','/docs'],['Resources','/resources'],['Getting started','/docs/getting-started'],['Access and pricing','/plans'],['Desktop updates','/docs/desktop-install#updates'],['Apps & Skills guide','/docs/plugins'],['API keys','/docs/api-keys'],['Connectors','/docs/mcp-tools'],['Troubleshooting','/docs/troubleshooting'],['Trust center','/trust'],['Contact','/contact'],['Download','/download']]){
   expect(footerNav.getByRole('link',{name}).getAttribute('href')).toBe(href);
  }
  expect(utilities.getByRole('link',{name:'Service status'}).getAttribute('href')).toBe('/status');

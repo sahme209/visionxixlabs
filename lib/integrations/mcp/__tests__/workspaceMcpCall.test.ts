@@ -13,7 +13,7 @@ const call = (rows: McpServerRow[], args: unknown, connect = okConnect()) => ({ 
 describe("workspace MCP tool calls", () => {
   it("lists only approved tools on enabled servers", async () => {
     const r = await listAgentMcpTools(repo([row(), row({ registryName: "x/off", enabled: false }), row({ registryName: "x/none", allowedTools: [] })]), "org_1");
-    expect(r).toEqual({ ok: true, result: { servers: [{ server: "com.microsoft/microsoft-learn-mcp", title: "Microsoft Learn MCP", tools: ["microsoft_docs_search"] }] } });
+    expect(r).toEqual({ ok: true, result: { servers: [{ server: "com.microsoft/microsoft-learn-mcp", title: "Microsoft Learn MCP", mode: "Allowed", tools: ["microsoft_docs_search"], needsApproval: [] }] } });
   });
   it("calls an approved tool and returns only text, marked untrusted", async () => {
     const { connect, run } = call([row()], { server: "com.microsoft/microsoft-learn-mcp", tool: "microsoft_docs_search", arguments: { query: "azure app service" } });
@@ -50,5 +50,46 @@ describe("workspace MCP tool calls", () => {
     expect(await call([row()], { server: "com.microsoft/microsoft-learn-mcp", tool: "microsoft_docs_search" }, err).run).toEqual({ ok: false, error: "mcp_tool_failed" });
     const down = vi.fn<Connect>(async () => { throw new Error("connect"); });
     expect(await call([row()], { server: "com.microsoft/microsoft-learn-mcp", tool: "microsoft_docs_search" }, down).run).toEqual({ ok: false, error: "mcp_server_unreachable" });
+  });
+
+  describe("connector rules and sign-in", () => {
+    const catalogRow = (over: Partial<McpServerRow> = {}) => row({ id: "srv_1", registryName: "catalog/linear", catalogId: "linear", title: "Linear", toolNames: ["list_issues", "create_issue"], allowedTools: ["list_issues", "create_issue"], readOnlyTools: ["list_issues"], ...over });
+    const withPolicy = (rows: McpServerRow[], mode?: string) => ({ ...repo(rows), workspaceConnectorPolicy: { findMany: vi.fn(async () => (mode ? [{ connectorKey: "linear", mode }] : [])) } });
+    it("marketplace connectors default to reads only: reads run, changes need a person", async () => {
+      const r = await listAgentMcpTools(withPolicy([catalogRow()]), "org_1");
+      expect(r.ok && r.result.servers[0]).toMatchObject({ mode: "Reads only", needsApproval: ["create_issue"] });
+      const connect = okConnect();
+      expect(await callWorkspaceMcpTool(withPolicy([catalogRow()]), "org_1", { server: "catalog/linear", tool: "create_issue", arguments: {} }, { lookup: publicDns, connect })).toMatchObject({ ok: false, error: expect.stringMatching(/^connector_call_needs_approval/) });
+      expect(connect).not.toHaveBeenCalled();
+      expect((await callWorkspaceMcpTool(withPolicy([catalogRow()]), "org_1", { server: "catalog/linear", tool: "list_issues", arguments: {} }, { lookup: publicDns, connect })).ok).toBe(true);
+      expect((await callWorkspaceMcpTool(withPolicy([catalogRow()]), "org_1", { server: "catalog/linear", tool: "create_issue", arguments: {} }, { lookup: publicDns, connect, approved: true })).ok).toBe(true);
+    });
+    it("blocked connectors are hidden from the Agent and refused even when approved", async () => {
+      const r = await listAgentMcpTools(withPolicy([catalogRow()], "blocked"), "org_1");
+      expect(r.ok && r.result.servers).toEqual([]);
+      const connect = okConnect();
+      expect(await callWorkspaceMcpTool(withPolicy([catalogRow()], "blocked"), "org_1", { server: "catalog/linear", tool: "list_issues" }, { lookup: publicDns, connect, approved: true })).toEqual({ ok: false, error: "connector_blocked_by_admin" });
+      expect(connect).not.toHaveBeenCalled();
+    });
+    it("ask every time needs approval for reads too", async () => {
+      expect(await callWorkspaceMcpTool(withPolicy([catalogRow()], "ask"), "org_1", { server: "catalog/linear", tool: "list_issues" }, { lookup: publicDns, connect: okConnect() })).toMatchObject({ ok: false });
+    });
+    it("writes the attempt to the audit log before calling, and refuses when it can't", async () => {
+      const connect = okConnect();
+      const audit = vi.fn(async () => {});
+      await callWorkspaceMcpTool(withPolicy([catalogRow()]), "org_1", { server: "catalog/linear", tool: "list_issues", arguments: { q: "bug" } }, { lookup: publicDns, connect, audit });
+      expect(audit.mock.calls.map((c) => (c as unknown[])[0])).toEqual(["attempt", "result"]);
+      expect(JSON.stringify(audit.mock.calls)).not.toContain("bug");
+      const failing = vi.fn(async () => { throw new Error("down"); });
+      const c2 = okConnect();
+      expect(await callWorkspaceMcpTool(withPolicy([catalogRow()]), "org_1", { server: "catalog/linear", tool: "list_issues" }, { lookup: publicDns, connect: c2, audit: failing })).toEqual({ ok: false, error: "connector_audit_unavailable" });
+      expect(c2).not.toHaveBeenCalled();
+    });
+    it("refuses with a reconnect message when the saved sign-in can't be read", async () => {
+      const connect = okConnect();
+      const r = await callWorkspaceMcpTool(withPolicy([catalogRow({ credentialCiphertext: "not-a-real-ciphertext", authKind: "token" })]), "org_1", { server: "catalog/linear", tool: "list_issues" }, { lookup: publicDns, connect });
+      expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/^connector_sign_in_expired/) });
+      expect(connect).not.toHaveBeenCalled();
+    });
   });
 });
