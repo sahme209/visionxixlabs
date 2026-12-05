@@ -40,7 +40,7 @@ describe("mobile website contract", () => {
     expect(navigation).toContain('{ href: "/contact", label: "Contact"');
     expect(navigation).toContain('{ href: "/status", label: "Status"');
     expect(navigation).toContain('{ href: "/plans", label: "Get started"');
-    expect(navigation).toContain('{ href: "/support", label: "Founding Supporters" }');
+    expect(navigation).toContain('{ href: "/supporters", label: "Founding Supporters" }');
     expect(navigation).toContain('document.body.style.overflow = "hidden"');
     expect(navigation).toContain('document.documentElement.style.overflow = "hidden"');
     expect(navigation).toContain('h-16');
