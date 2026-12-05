@@ -265,12 +265,13 @@ it('guards command-menu navigation away from intake and invalidates the confirma
 
 it('uses the current intake guard for native menu actions without replacing its subscription', async () => {
   await openIntake();
-  expect(ports.listen).toHaveBeenCalledTimes(1);
+  // Two menu subscriptions: navigation (guarded here) and the app-wide Check for Updates… listener.
+  expect(ports.listen).toHaveBeenCalledTimes(2);
 
   act(() => emitMenuAction({payload: 'open_settings'}));
 
   expect(screen.getByRole('alertdialog', {name: 'Leave this release plan?'})).toBeTruthy();
-  expect(ports.listen).toHaveBeenCalledTimes(1);
+  expect(ports.listen).toHaveBeenCalledTimes(2);
 });
 
 it('rejects a pending discard after same-token config replacement', async () => {

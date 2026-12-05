@@ -1259,42 +1259,42 @@
    "title": "Change your display name",
    "text": "Open Settings & sessions → Profile . Edit Display name , then choose Save profile . Names must contain 1–80 characters; the server trims surrounding whitespace and normalizes repeated spaces. This changes your own account name, not the workspace name. The profile form cannot change your sign-in email or workspace permissions. If saving is not confirmed, refresh to inspect the saved name before trying again; a failed response does not prove that the change was rolled back.",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "869fd982e75b4e58f4c047176c213a6045fca27809aa11ed04396c26fb9567b5"
+   "sourceSha256": "69778d2919df020087a8b9bc41a2d847504fedeec0b096fb89508140811ba727"
   },
   {
    "href": "/docs/settings#security",
    "title": "Understand the Security tab",
    "text": "Security shows the sign-in email and browser-session status. It is not a password, MFA or role-management form. Use Members and roles for workspace access. Signing out ends the browser session; paired desktop sessions remain independent.",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "869fd982e75b4e58f4c047176c213a6045fca27809aa11ed04396c26fb9567b5"
+   "sourceSha256": "69778d2919df020087a8b9bc41a2d847504fedeec0b096fb89508140811ba727"
   },
   {
    "href": "/docs/settings#sessions",
    "title": "Review and revoke a paired device",
    "text": "Open Sessions . V19 lists active pairings belonging to your account in the current workspace, with device label, platform, app version when available and last-seen time. It does not show bearer tokens or provider credentials. An unavailable list is not proof that no devices exist. Choose Revoke device , check the named device in the confirmation and confirm. The selected pairing loses access to protected APIs; this does not sign out your browser or revoke other devices. If the result is unconfirmed, refresh the session list before retrying. This revokes the pairing. It does not uninstall the app, erase local files, revoke an independent provider credential or prove that earlier work was cancelled.",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "869fd982e75b4e58f4c047176c213a6045fca27809aa11ed04396c26fb9567b5"
+   "sourceSha256": "69778d2919df020087a8b9bc41a2d847504fedeec0b096fb89508140811ba727"
   },
   {
    "href": "/docs/settings#desktop",
    "title": "Desktop settings have a different scope",
    "text": "This guide describes browser account settings. The desktop Agent has its own settings and saved session. Use the desktop installation guide for installation and pairing, and confirm the active account and workspace in the app before acting. For the desktop Settings shortcut and browser workspace scope, see View the audit log from desktop Settings .",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "869fd982e75b4e58f4c047176c213a6045fca27809aa11ed04396c26fb9567b5"
+   "sourceSha256": "69778d2919df020087a8b9bc41a2d847504fedeec0b096fb89508140811ba727"
   },
   {
    "href": "/docs/settings#desktop-workspace-access",
    "title": "Find the workspace owner and members in desktop Settings",
-   "text": "In paired versions that show the owner, open Settings → General and look below the workspace ID and device time zone. The Owner row uses accepted owner records from that workspace. Access & roles previews up to three accepted members. Choose View permissions to open the member and role view. If workspace members are unavailable, use Refresh members . If the list can't load, that doesn't mean the workspace has no owner or members. Check that the app is paired to the intended workspace before relying on the result. Invite member , when available, opens Control → Members in the browser. The desktop rechecks your permission and the browser requires the same account and workspace with a current membership. If the browser asks you to return to desktop Permissions, verify the browser account and workspace, then re-open the shortcut from desktop.",
+   "text": "In paired versions that show the owner, open Settings → General and look below the workspace ID and device time zone. The Owner row uses accepted owner records from that workspace. Access & roles previews up to three accepted members. Choose View permissions to open the member and role view. If workspace members are unavailable, use Refresh members . If the list can't load, that doesn't mean the workspace has no owner or members. Check that the app is paired to the intended workspace before relying on the result. Invite member , when available, opens Control → Members in the browser. The desktop rechecks your permission and the browser requires the same account and workspace with a current membership. If the browser asks you to return to desktop Permissions, verify the browser account and workspace, then re-open the shortcut from desktop. Owners and admins also see Pending invitations in Access & roles. Resend sends the invitee a fresh 7-day link for the same role (if email isn't set up for the workspace, the app shows the link to copy instead), and Cancel stops every earlier link for that address from working. While the workspace is enrolled in Governance, a resend waits like any new invitation.",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "869fd982e75b4e58f4c047176c213a6045fca27809aa11ed04396c26fb9567b5"
+   "sourceSha256": "69778d2919df020087a8b9bc41a2d847504fedeec0b096fb89508140811ba727"
   },
   {
    "href": "/docs/settings#desktop-workspace-admin",
    "title": "Manage API keys, checks, tenants and live rollouts from the desktop app",
    "text": "Settings → API keys (under Team & security) lists the workspace's active keys with their permissions, creator, last use and expiry. Owners and admins can create a key there, with the same permissions, 1 to 90 day expiry and optional IP allowlist as Control → API keys . The secret is shown once, with Copy secret ; V19 never shows it again. Revoke ends a key immediately, cancels requests it made that haven't started, and is recorded in the audit log. Keys can only be created from a paired desktop session, never with another key, and new keys wait while the workspace is enrolled in Governance. Settings → Checks (under Delivery) lists every deployment check in stage order (blocking or advisory, on or off) with its latest reported result and run link. The Runbooks screen keeps saved instructions and, under Procedures with approvals , the workspace's incident, failed-deploy and freeze runbooks with their steps, the approval each step needs, the workflow each starts and its recent runs. Settings → Tenants lists each tenant with its rollout ring, its environments and what each one runs now; archived tenants are hidden until you ask. Settings → Live rollouts shows canary and blue-green rollouts V19 is steering, with Pause, Resume, Promote now and Abort for owners and admins. Any member can read these screens. Adding or editing checks, writing or running runbooks and onboarding tenants stay in the cockpit, linked from each screen. If a list can't be loaded the screen says so, rather th",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "869fd982e75b4e58f4c047176c213a6045fca27809aa11ed04396c26fb9567b5"
+   "sourceSha256": "69778d2919df020087a8b9bc41a2d847504fedeec0b096fb89508140811ba727"
   },
   {
    "href": "/docs/source-modes#local-files",

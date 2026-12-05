@@ -1875,7 +1875,7 @@ export class DesktopClient {
     return () => { this.workspaceRenameListeners.delete(listener); };
   };
 
-  listRepositories(): Promise<ApiResult<{ generatedAt: string; repositories: Array<{ id: string; provider: "github" | "gitlab" | "azuredevops" | "other"; displayName: string; remoteUrl: string; defaultBranch: string; protectionStrength: "strong" | "weak" | "none"; flavorBadge: string | null; openPrCount: number; recentTagCount: number; lastWorkflow: { name: string; state: "queued" | "in_progress" | "completed"; conclusion: string | null; startedAtIso: string | null; commitSha?: string | null; syncedAtIso?: string | null } | null }>; summary: { total: number; byProvider: Record<string, number>; weakProtection: number } }>> {
+  listRepositories(): Promise<ApiResult<{ generatedAt: string; repositories: Array<{ id: string; provider: "github" | "gitlab" | "azuredevops" | "other"; displayName: string; remoteUrl: string; defaultBranch: string; protectionStrength: "strong" | "weak" | "none"; flavorBadge: string | null; openPrCount: number; recentTagCount: number; lastWorkflow: { name: string; state: "queued" | "in_progress" | "completed"; conclusion: string | null; startedAtIso: string | null; commitSha?: string | null; syncedAtIso?: string | null } | null; totalWorkflowRuns?: number; openPrCountCapped?: boolean; signals?: Record<"workflow" | "pullRequests" | "protection", { status: "live" | "recorded" } | { status: "unavailable"; reason: string; fix: string }> }>; summary: { total: number; byProvider: Record<string, number>; weakProtection: number } }>> {
     return this.get("/api/desktop/repositories");
   }
 
@@ -1909,6 +1909,11 @@ export class DesktopClient {
   /** Cancel every pending invitation for an email (owners and admins). */
   cancelWorkspaceInvite(email: string): Promise<ApiResult<{ email: string; cancelled: true }>> {
     return this.post("/api/desktop/workspace-members/invites/cancel", { email });
+  }
+
+  /** Send a pending invitation again with a fresh 7-day link (owners and admins). inviteUrl comes back only when email isn't configured. */
+  resendWorkspaceInvite(email: string): Promise<ApiResult<{ email: string; role: string; emailed: boolean; expiresAt: string; inviteUrl?: string }>> {
+    return this.post("/api/desktop/workspace-members/invites/resend", { email });
   }
 
   /** Give a member a workspace custom role, or clear it with null (owners and admins). */
