@@ -21,7 +21,7 @@ export function PhoneCollapse({ total, noun, limit = 4, children }: { total: num
       const target = document.getElementById(hash);
       if (target && ref.current.contains(target)) {
         setOpen(true);
-        requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
+        requestAnimationFrame(() => target.scrollIntoView?.({ block: "start" }));
       }
     };
     reveal();
