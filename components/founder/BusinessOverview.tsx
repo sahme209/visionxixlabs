@@ -196,7 +196,7 @@ function GrowthPath({ plan }: { plan: ReturnType<typeof growthPlan> & { paidWork
     <section aria-labelledby="growth-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="growth-heading" className="text-base font-medium text-zinc-50">Path to a $2B company</h2>
-        <p className="text-xs text-zinc-500">Goal: {usd(ARR_GOAL_CENTS)} a year in revenue, about $2B at {REVENUE_MULTIPLE}× revenue</p>
+        <p className="text-xs text-zinc-500">Goal: {usd(ARR_GOAL_CENTS)} a year in revenue, about $2B at {REVENUE_MULTIPLE}× revenue · <Link href="/founder/plan" className="text-zinc-300 underline underline-offset-4 hover:text-white">Model the path</Link></p>
       </div>
       <div className="mt-3 h-2 rounded-full bg-white/5" role="img" aria-label={`${plan.progressPct.toFixed(3)}% of the way to the annual revenue goal`}><div className="h-2 rounded-full bg-sky-400" style={{ width: `${Math.max(plan.progressPct, plan.arrCents > 0 ? 0.5 : 0)}%` }} /></div>
       <Valuation plan={plan} />
