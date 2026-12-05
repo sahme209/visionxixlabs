@@ -118,8 +118,8 @@ body:has(.site-navigation) main :is(article, li, aside, .rounded-xl, .rounded-2x
 
 /* ── Section rhythm ─────────────────────────────────────────────────────────
    A hairline that fades at both ends separates top-level bands. */
-body:has(.site-navigation) main > section + section:not(.site-footer-cta, .v19-hero-stage, [class*="border-t"], [class*="border-y"]) { position: relative; }
-body:has(.site-navigation) main > section + section:not(.site-footer-cta, .v19-hero-stage, [class*="border-t"], [class*="border-y"])::before {
+body:has(.site-navigation) main > section + section:is([class*="py-"], [class*="pt-"]):not(.site-footer-cta, .v19-hero-stage, [class*="border-t"], [class*="border-y"]) { position: relative; }
+body:has(.site-navigation) main > section + section:is([class*="py-"], [class*="pt-"]):not(.site-footer-cta, .v19-hero-stage, [class*="border-t"], [class*="border-y"])::before {
   content: "";
   position: absolute;
   inset: 0 var(--public-gutter) auto;
@@ -334,4 +334,124 @@ body:has(.site-navigation) main :is(.text-center, [class*="GovernanceAssembly"][
   body:has(.site-navigation) .integration-catalog-heading { flex-direction: column; align-items: flex-start; }
   body:has(.site-navigation) .integration-catalog-operations ul { flex-direction: column; }
   body:has(.site-navigation) .integration-catalog-operations li + li::before { content: none; }
+}
+
+/* ── Round 3: the same details on every remaining page ──────────────────────
+   Section dividers only sit above sections that bring their own top padding
+   (the selector above); without it the rule ran through the heading. */
+
+/* Plain heroes, docs headers, the changelog and the two demo labels join the
+   one eyebrow: sentence case, muted, with the two-tone dab. */
+body:has(.site-navigation) main :is(.public-doc-header > p:first-child, .v19-doc-api-eyebrow),
+body:has(.site-navigation) main > section:first-child > p:first-child:has(+ h1),
+body:has(.site-navigation) main > p:first-child.uppercase:has(+ h1) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 500 13px/1.4 var(--font-inter), Inter, sans-serif;
+  letter-spacing: -.005em;
+  text-transform: none;
+  color: var(--craft-muted);
+}
+body:has(.site-navigation) main :is(.public-doc-header > p:first-child, .v19-doc-api-eyebrow)::before,
+body:has(.site-navigation) main > section:first-child > p:first-child:has(+ h1)::before,
+body:has(.site-navigation) main > p:first-child.uppercase:has(+ h1)::before {
+  content: "";
+  flex: none;
+  width: 22px;
+  height: 8px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--craft-sun), var(--craft-ridge));
+  opacity: .9;
+}
+/* The docs kicker carried an index number and a rule; the dab replaces both. */
+body:has(.site-navigation) main .public-doc-header > p:first-child > span { display: none; }
+/* "Cockpit · Settings" says where a control lives: a quiet path, not a green code comment. */
+body:has(.site-navigation) main .v19-ctl-where { font: 500 12px/1.4 var(--font-inter), Inter, sans-serif; letter-spacing: 0; text-transform: none; color: var(--craft-faint); }
+
+/* Changelog: a rail down the date column, with a marker that travels with the sticky date. */
+@media (min-width: 640px) {
+  body:has(.site-navigation) main > ol > li:has(> time) { position: relative; }
+  body:has(.site-navigation) main > ol > li:has(> time)::before {
+    content: "";
+    position: absolute;
+    left: 136px;
+    top: 4px;
+    bottom: -56px;
+    width: 1px;
+    background: var(--craft-line-strong);
+  }
+  body:has(.site-navigation) main > ol > li:has(> time):last-child::before { bottom: 0; background: linear-gradient(180deg, var(--craft-line-strong), transparent); }
+  body:has(.site-navigation) main > ol > li > time { color: var(--craft-body); font-variant-numeric: tabular-nums; }
+  body:has(.site-navigation) main > ol > li > time::after {
+    content: "";
+    position: absolute;
+    left: 132px;
+    top: 6px;
+    width: 9px;
+    height: 9px;
+    border-radius: 99px;
+    background: #0a0908;
+    border: 1px solid var(--craft-sun);
+    box-shadow: 0 0 0 4px #0a0908;
+  }
+}
+
+/* Plain text lists of what is included read as checklists. */
+body:has(.site-navigation) main section ul.space-y-3.text-sm:not([class*="list-"]) > li:not([class]) { position: relative; padding-left: 26px; }
+body:has(.site-navigation) main section ul.space-y-3.text-sm:not([class*="list-"]) > li:not([class])::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: .5em;
+  width: 11px;
+  height: 6px;
+  border-left: 1.5px solid var(--craft-sun);
+  border-bottom: 1.5px solid var(--craft-sun);
+  rotate: -45deg;
+  opacity: .85;
+}
+
+/* Rows that are each their own grid share one column set, so text lines up down the list. */
+@media (min-width: 640px) {
+  body:has(.site-navigation) main li.grid[class*="grid-cols-[1fr_1.6fr_auto]"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 15rem; }
+}
+/* A two-line eyebrow keeps its dab on the first line. */
+body:has(.site-navigation) main > section:first-child > p:first-child:has(+ h1)::before { align-self: flex-start; margin-top: 5px; }
+
+/* Product page disclosures: a pair of rows that look pressable, with a plus that turns when open. */
+body:has(.site-navigation) .public-model-disclosure {
+  border-color: var(--craft-line);
+  border-radius: var(--craft-radius);
+  background: linear-gradient(180deg, var(--craft-surface-2), var(--craft-surface));
+  box-shadow: inset 0 1px 0 rgb(255 244 224 / .05);
+  transition: border-color .2s;
+}
+body:has(.site-navigation) .public-model-disclosure:hover { border-color: var(--craft-line-strong); }
+body:has(.site-navigation) .public-model-disclosure + .public-model-disclosure { margin-top: -36px; }
+body:has(.site-navigation) .public-model-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -.01em;
+  list-style: none;
+}
+body:has(.site-navigation) .public-model-disclosure > summary::-webkit-details-marker { display: none; }
+body:has(.site-navigation) .public-model-disclosure > summary::after {
+  content: "";
+  flex: none;
+  width: 12px;
+  height: 12px;
+  background:
+    linear-gradient(var(--craft-muted), var(--craft-muted)) center / 12px 1.5px no-repeat,
+    linear-gradient(var(--craft-muted), var(--craft-muted)) center / 1.5px 12px no-repeat;
+  transition: rotate .25s ease;
+}
+body:has(.site-navigation) .public-model-disclosure[open] > summary::after { rotate: 45deg; }
+@media (prefers-reduced-motion: reduce) {
+  body:has(.site-navigation) .public-model-disclosure, body:has(.site-navigation) .public-model-disclosure > summary::after { transition: none; }
 }

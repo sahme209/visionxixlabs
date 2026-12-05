@@ -1,7 +1,8 @@
 /**
  * Sends the daily automatic billing notices planned by `billingNotices.ts` to each workspace's
  * owners, admins and finance viewers, and records every send as an AuditLog row
- * (`billing_notice_sent`, metadata { organizationId, kind, key, recipients }).
+ * (`billing_notice_sent`, metadata { organizationId, kind, key, recipients }). Workspaces emailed about
+ * a failed payment in the last 60 days are read too, so a recovered payment gets its confirmation.
  */
 import "server-only";
 import { prisma } from "@/lib/db";
@@ -14,13 +15,15 @@ const HISTORY_DAYS = 60;
 
 export async function runBillingNotices(now = new Date()): Promise<Array<{ organizationId: string; kind: PlannedNotice["kind"]; sent: boolean }>> {
   if (process.env.BILLING_NOTICES === "off") return [];
+  const rows = await prisma.auditLog.findMany({ where: { action: BILLING_NOTICE_ACTION, createdAt: { gte: new Date(now.getTime() - HISTORY_DAYS * 86_400_000) } }, select: { metadata: true, createdAt: true } });
+  const sent = rows.map((r) => parseSentNotice(r.metadata, r.createdAt)).filter((s): s is NonNullable<typeof s> => s !== null);
+  // Workspaces we emailed about a failed payment may be active again; they get one "it went through".
+  const dunned = [...new Set(sent.filter((s) => s.kind === "payment_failed").map((s) => s.organizationId))];
   const plans = await prisma.tenantBillingPlan.findMany({
-    where: { OR: [{ status: "trialing" }, { status: "past_due" }, { cancelAtPeriodEnd: true }] },
+    where: { OR: [{ status: "trialing" }, { status: "past_due" }, { cancelAtPeriodEnd: true }, ...(dunned.length ? [{ organizationId: { in: dunned } }] : [])] },
     select: { organizationId: true, tier: true, status: true, trialEndsAt: true, currentPeriodEndsAt: true, cancelAtPeriodEnd: true },
   });
   if (plans.length === 0) return [];
-  const rows = await prisma.auditLog.findMany({ where: { action: BILLING_NOTICE_ACTION, createdAt: { gte: new Date(now.getTime() - HISTORY_DAYS * 86_400_000) } }, select: { metadata: true, createdAt: true } });
-  const sent = rows.map((r) => parseSentNotice(r.metadata, r.createdAt)).filter((s): s is NonNullable<typeof s> => s !== null);
   const notices = planBillingNotices(plans, sent, now);
   const results: Array<{ organizationId: string; kind: PlannedNotice["kind"]; sent: boolean }> = [];
   for (const n of notices) {
