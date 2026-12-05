@@ -47,7 +47,7 @@ const ICON: Record<StatusVerdict, typeof CheckCircleIcon> = {
 const DAY_TONE: Record<DayState, string> = {
   operational: "bg-emerald-400/70",
   partial: "bg-emerald-400/35",
-  degraded: "bg-amber-300/70",
+  degraded: "bg-zinc-300/70",
   down: "bg-rose-400/80",
   no_data: "bg-white/10",
 };

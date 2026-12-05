@@ -105,7 +105,7 @@ export default async function RegulationPage({ params }: Params) {
 
       <section id="sample-pack" aria-labelledby="reg-sample" className="scroll-mt-24 border-y border-white/8 bg-[var(--public-surface)]">
         <div className="mx-auto max-w-[1080px] px-5 py-16 sm:px-8">
-          <p className="text-xs font-mono uppercase tracking-wider text-amber-200/80">Sample data</p>
+          <p className="text-xs font-mono uppercase tracking-wider text-zinc-400">Sample data</p>
           <h2 id="reg-sample" className="mt-2 text-xl font-medium tracking-tight text-zinc-100">What the {p.short} pack looks like</h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">
             Built by V19&apos;s own pack builder from one fictional month at {SAMPLE_ORGANIZATION}: {sample.population.productionDeployments} production deployments, {sample.population.productionGovernedChanges} governed changes, an AI agent action and {sample.population.unexplainedChanges} changes seen only in cloud audit logs. Exceptions are named, never hidden.
