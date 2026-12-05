@@ -174,7 +174,7 @@ export function TeamOfOneClient() {
           A whole IT team{" "}
           <span className="relative inline-block">
             in one platform.
-            <span aria-hidden className="absolute left-0 -bottom-0.5 h-[2px] w-full rounded-full bg-linear-to-r from-brand-coral via-amber-400/70 to-transparent" />
+            <span aria-hidden className="absolute left-0 -bottom-0.5 h-[2px] w-full rounded-full bg-linear-to-r from-brand-coral via-white/35 to-transparent" />
           </span>
         </motion.h1>
 
@@ -271,7 +271,7 @@ export function TeamOfOneClient() {
           whileInView={{ opacity: 1 }}
           viewport={{ once: true, amount: 0.3 }}
           transition={{ duration: 0.7 }}
-          className="rounded-3xl border border-white/8 bg-linear-to-br from-zinc-500/[0.07] via-orange-500/4 to-transparent p-8 md:p-12"
+          className="rounded-3xl border border-white/8 bg-linear-to-br from-zinc-500/[0.07] via-white/2 to-transparent p-8 md:p-12"
         >
           <p className="text-[10px] font-mono uppercase tracking-widest text-zinc-300 mb-3">
             ROI · loaded annual cost

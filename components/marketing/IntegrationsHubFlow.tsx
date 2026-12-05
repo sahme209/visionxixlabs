@@ -12,7 +12,7 @@ const OUTCOMES = ["Context for the Agent", "A reviewed pull request", "A governe
 /** Short labels keep tool names readable in narrow cards; the full status is in the catalog. */
 const SHORT: Record<string, string> = { "implementation review": "in review", "configuration required": "setup needed" };
 const shortStatus = (s: string) => SHORT[s] ?? s;
-const statusTone = (s: string) => (s === "available" ? "text-emerald-300/90" : s === "planned" ? "text-zinc-600" : "text-amber-200/80");
+const statusTone = (s: string) => (s === "available" ? "text-emerald-300/90" : s === "planned" ? "text-zinc-600" : "text-zinc-200/80");
 
 /** Integrations page: tools → Axiom checks → outcomes. Calm 2D, real logos, real statuses. */
 export function IntegrationsHubFlow() {

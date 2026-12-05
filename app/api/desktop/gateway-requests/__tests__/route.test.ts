@@ -2,10 +2,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const m = vi.hoisted(() => ({ session: vi.fn(), list: vi.fn(), decide: vi.fn(), user: vi.fn() }));
+const m = vi.hoisted(() => ({ session: vi.fn(), list: vi.fn(), decide: vi.fn(), user: vi.fn(), settle: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: m.session }));
 vi.mock("@/lib/agentGateway/gatewayService", () => ({ listGatewayRequests: m.list, decideGatewayRequest: m.decide }));
+vi.mock("@/lib/externalGates/externalGateService", () => ({ settleGatesAfterResponse: m.settle }));
 vi.mock("@/lib/db", () => ({ prisma: { user: { findUnique: m.user } } }));
 
 import { GET } from "../route";
@@ -42,6 +43,8 @@ describe("POST /api/desktop/gateway-requests/{id}/decide", () => {
     expect(res.status).toBe(200);
     expect(m.decide).toHaveBeenCalledWith({ organizationId: "o", userId: "u1", userEmail: "owner@example.test", id: "g1", decision: "approve", note: "Checked the candidate" });
     expect((await res.json()).data.status).toBe("approved");
+    // A deployment waiting in Azure DevOps on this request hears the decision.
+    expect(m.settle).toHaveBeenCalledWith("o", "g1");
   });
 
   it("passes the gateway's refusal through, such as separation of duties", async () => {

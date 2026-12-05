@@ -4103,6 +4103,9 @@ model BranchEnvironmentPolicy {
   /// When set, the resolved commit must carry a signature GitHub verified (GPG, SSH or S/MIME, or a
   /// commit GitHub made itself), checked through the GitHub API before every deploy.
   requireSignedCommits Boolean @default(false)
+  /// Separation of duties: no approver of the deploy may have written or committed any commit in
+  /// the change (since the environment's last successful deploy), matched by commit email.
+  requireIndependentApprover Boolean @default(false)
   /// With requireTestsPassing: only these check run names / status contexts count as the tests (each
   /// must be present and pass). Empty = every check and status on the commit counts.
   requiredCheckNames String[] @default([])
@@ -6410,6 +6413,40 @@ model AgentGatewayRequest {
 
   @@index([organizationId, status, createdAt])
   @@index([apiKeyId, createdAt])
+}
+
+/// A deployment in another CI/CD system (Azure DevOps today) waiting on a V19 decision.
+/// V19 reports the decision back to that system once the linked Agent gateway request settles.
+model ExternalDeployGate {
+  id               String    @id @default(cuid())
+  organizationId   String
+  apiKeyId         String
+  gatewayRequestId String
+  /// azure_devops
+  provider         String
+  /// Provider-side identity of this check, unique per provider (Azure: planId:taskInstanceId).
+  externalKey      String
+  /// Where and how to report the decision, encrypted with the credential vault (holds the provider's job token).
+  callbackEncrypted String   @db.Text
+  /// Readable label for people: organization/project and pipeline run.
+  label            String
+  /// waiting | reported | gave_up
+  state            String    @default("waiting")
+  /// succeeded | failed once reported
+  result           String?
+  attempts         Int       @default(0)
+  lastError        String?
+  nextAttemptAt    DateTime  @default(now())
+  /// After this, the provider's job token no longer works; the gate gives up.
+  expiresAt        DateTime
+  reportedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([provider, externalKey])
+  @@index([state, nextAttemptAt])
+  @@index([gatewayRequestId])
+  @@index([organizationId, createdAt])
 }
 
 /// LOCAL proposed platform-only Governance storage. No production migration is

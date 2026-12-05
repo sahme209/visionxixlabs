@@ -1,7 +1,7 @@
 {
   "format": "axiom.public-guide-headings/1",
   "scope": "Literal summaries and headings only; no body, private knowledge or answers",
-  "navigationSha256": "d46a390f5cb114c793fa6afcc93a0bb31848a76fcd9a2de8cbc53a94a43951c9",
+  "navigationSha256": "35add0b90973f9ea24867a597da8268428c5fb0215a24f03999ebbcf52949d97",
   "guides": [
     {
       "href": "/docs",
@@ -17,11 +17,12 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "69a46566d0ed53372541ebba196a51ffc679e535ba15082d6f8157ba8bd1b421",
+      "sourceSha256": "3e1cc8116e4be6dbc6cfc4a9605b744824fe7c6a49c2b91c374018a78d71ec74",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
         "About the pictures",
+        "Run the plan, recurring access reviews and honest pipeline numbers",
         "Plans that run, change requests in Tickets, App control and cleaner screens",
         "Settings, repositories, the Agent and pipelines",
         "Daily work in the desktop app",
@@ -43,7 +44,7 @@
     {
       "href": "/docs/getting-started",
       "source": "app/docs/getting-started/page.tsx",
-      "sourceSha256": "7d3b7c118ce0f9249b15f1b0a8d0d7e7d11ed9941f1df6b320d40d0b2c1d61a3",
+      "sourceSha256": "dec7cc16c7889c4d46890c4557d413bc7c5ab98ce3c3f89b8117f393206772f7",
       "fields": [
         "Getting started with V19",
         "Download the desktop application, verify the installer, complete browser-assisted desktop authentication, and configure only the integrations your workflow needs.",
@@ -327,7 +328,7 @@
     {
       "href": "/docs/permissions-model",
       "source": "app/docs/permissions-model/page.tsx",
-      "sourceSha256": "f5ed7d4750ece9f0e600e54fb72da9039e4dd513f602f6f550a199bf5240ca36",
+      "sourceSha256": "fd47f350a29ec9e132b230698c669c6d978f1d23a720c8208432d116fc8f73e1",
       "fields": [
         "Each capability has its own authority boundary.",
         "Signing in, reading a repository, proposing a write, approving it, and deploying are separate permissions. V19 does not treat one successful connection as authority for everything else.",
@@ -348,7 +349,7 @@
     {
       "href": "/docs/oauth-setup",
       "source": "app/docs/oauth-setup/page.tsx",
-      "sourceSha256": "d6a3d86b45db0665ddae60cb48b53460cbec3e1a5de84d5d1399d6d72ad62050",
+      "sourceSha256": "e3f34a5760590478130c614acd3c88662ba7b962f626b65ad0547692d124153c",
       "fields": [
         "Enable Google + GitHub sign-in",
         "V19 uses NextAuth. Google and GitHub sign-in options appear when the browser confirms that the host registered those providers.",
@@ -649,7 +650,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "482463975e325f7a25223e75c980139e252e2a98664a668b08ea22cb9ece69f6",
+      "sourceSha256": "4e6536f72a91dc065759764d7962ad56af456345a5bb0c0dd8ea799ab50c61d7",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -689,7 +690,7 @@
     {
       "href": "/docs/faq",
       "source": "app/docs/faq/page.tsx",
-      "sourceSha256": "2275eb9e77f1c7de492820485d6141c7c5441599dc23d46e07f3a3d2dba99c90",
+      "sourceSha256": "dc6b6e194768874bf276bcef1d7287acab92d6480fef078b2aa295086c038e75",
       "fields": [
         "Frequently asked questions.",
         "The questions we see most often, grouped by topic. If something isn't answered here, the troubleshooting guide or product documentation usually has the answer.",

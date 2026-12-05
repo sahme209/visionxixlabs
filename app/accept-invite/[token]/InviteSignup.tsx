@@ -47,7 +47,7 @@ export function InviteSignup({ token, email, workspaceLabel, role }: { token: st
           <label htmlFor="invite-password" className="block text-xs text-zinc-400">Password (at least 12 characters)<input id="invite-password" name="password" type="password" required minLength={12} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" className={input} /></label>
           <label className="flex items-start gap-2 text-xs text-zinc-300"><input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} className="mt-0.5" required /><span>I accept the <a href="/terms" target="_blank" rel="noreferrer" className="underline underline-offset-2">Terms</a> and <a href="/privacy" target="_blank" rel="noreferrer" className="underline underline-offset-2">Privacy Policy</a></span></label>
           <button type="submit" disabled={state.kind === "busy" || password.length < 12 || !accepted} className="inline-flex min-h-10 items-center rounded-lg bg-zinc-100 px-4 text-sm font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Creating…" : "Create account"}</button>
-          {state.kind === "error" && <p role="alert" className="text-xs text-amber-300">{state.message}</p>}
+          {state.kind === "error" && <p role="alert" className="text-xs text-zinc-300">{state.message}</p>}
         </form>
       )}
     </div>

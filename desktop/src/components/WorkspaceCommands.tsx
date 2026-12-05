@@ -7,10 +7,19 @@ import {DESKTOP_VIEW_SHORTCUTS, shortcutLabel} from "../lib/customerNavigation";
 import {setNavigationIntent, type NavigationIntent} from "../lib/navigationIntent";
 import type {NeedsYouCounts} from "../lib/needsYouCounts";
 import {needsYouBadges} from "../lib/needsYouBadges";
+import {SETTINGS_SEARCH, type SettingsSection} from "../views/SettingsView";
 
 type ReleaseHit = {id: string; version: number; title: string; status: string; environment: string | null};
 type RunHit = {id: string; repository: string; ref: string | null; status: string; conclusion: string | null; createdAt: string};
-type ResultGroup = "Needs you" | "Recent" | "Go to" | "Releases" | "Runs";
+type ResultGroup = "Needs you" | "Recent" | "Go to" | "Do" | "Settings" | "Releases" | "Runs";
+
+/** Things to do, not just places to go. Each opens the exact screen where the work starts. */
+const ACTIONS: Array<{key: string; label: string; keywords: string; description: string; intent: NavigationIntent}> = [
+  {key: "action-deploy", label: "Start a deploy", keywords: "deploy ship release environment readiness rollout now", description: "Deployments → Deploy: pick an environment and check readiness", intent: {view: "deployment-requests", filter: "deploy"}},
+  {key: "action-change-request", label: "Plan a change request", keywords: "change request plan release window rollback cab owners", description: "Tickets → Change requests: window, owners, validation and rollback plan", intent: {view: "deployment-requests", filter: "releases"}},
+  {key: "action-approvals", label: "Review approvals waiting on me", keywords: "approve approval waiting review decide sign off", description: "Deployments → Deploy → Approvals", intent: {view: "deployment-requests", filter: "approvals_waiting"}},
+  {key: "action-failed-runs", label: "Open the latest failed run", keywords: "failed failure broken red run error investigate", description: "Deployments → Runs → Run history, opened on the newest failure", intent: {view: "deployment-requests", filter: "failed_runs"}},
+];
 
 /** "3 min ago" style age for run rows; empty when the time cannot be read. */
 export function commandAge(iso: string, now = Date.now()): string {
@@ -47,7 +56,7 @@ const DESCRIPTIONS:Record<CustomerView,string>={
  tickets:"Recorded deployment incidents and change tickets", "airflow-automation":"Airflow runs and batch operations", "plugins-skills":"Connections and reusable skills",
  docs:"Guides and operating references", settings:"Account, models and preferences",
 };
-export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease, needsYou}: {open: boolean; onOpenChange: (open: boolean) => void; onNavigate: (view: CustomerView) => void; onOpenRelease?: (release: {id: string; version: number}) => void; needsYou?: NeedsYouCounts}) {
+export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease, onOpenSettings, needsYou}: {open: boolean; onOpenChange: (open: boolean) => void; onNavigate: (view: CustomerView) => void; onOpenRelease?: (release: {id: string; version: number}) => void; /** Opens one Settings section; without it, Settings sections are not listed. */ onOpenSettings?: (section: SettingsSection) => void; needsYou?: NeedsYouCounts}) {
   const [query, setQuery] = useState(""), [selected, setSelected] = useState(0);
   const [releases, setReleases] = useState<ReleaseHit[] | null | undefined>();
   const [runs, setRuns] = useState<RunHit[] | null | undefined>();
@@ -55,6 +64,9 @@ export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease
   const field = useRef<HTMLInputElement>(null), dialog = useRef<HTMLDivElement>(null);
   const needle = query.trim().toLowerCase();
   const destinations = COMMANDS.filter(command => matchesWords(`${command.label} ${command.keywords} ${command.description ?? DESCRIPTIONS[command.view]}`, needle));
+  const actionHits = ACTIONS.filter(action => matchesWords(`${action.label} ${action.keywords} ${action.description}`, needle));
+  // Settings sections only when typing, so the empty menu stays short.
+  const settingsHits = onOpenSettings && needle ? SETTINGS_SEARCH.filter(entry => matchesWords(`${entry.label} ${entry.group} settings ${entry.keywords}`, needle)).slice(0, 5) : [];
   const releaseHits = onOpenRelease && releases ? releases.filter(release => matchesWords(`${release.title} ${release.environment ?? ""} ${release.status} v${release.version} release`, needle)).slice(0, needle ? 6 : 3) : [];
   const runHits = runs ? runs.filter(run => matchesWords(`${run.repository} ${run.ref ?? ""} ${runStatusLabel(run.status, run.conclusion)} run deploy`, needle)).slice(0, needle ? 6 : 3) : [];
   // With nothing typed, places opened from this menu before come first (destinations only, never data).
@@ -64,7 +76,7 @@ export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease
   // What is waiting on this person comes first, and opens the exact filtered list behind it.
   const waiting = (["deployment-requests", "tickets"] as const).flatMap(view => needsYouBadges(view, needsYou))
     .filter(badge => !needle || `${badge.label} needs you review waiting`.toLowerCase().includes(needle));
-  type Result = {key: string; group: ResultGroup; label: string; description: string; release?: ReleaseHit; run?: RunHit; view?: CustomerView; intent?: NavigationIntent; shortcut?: string; ariaShortcut?: string; tone?: "amber" | "red"; remember?: boolean};
+  type Result = {key: string; group: ResultGroup; label: string; description: string; settings?: SettingsSection; release?: ReleaseHit; run?: RunHit; view?: CustomerView; intent?: NavigationIntent; shortcut?: string; ariaShortcut?: string; tone?: "amber" | "red"; remember?: boolean};
   const destinationResult = (command: typeof COMMANDS[number], group: ResultGroup): Result => {
     const key = command.intent ? undefined : (DESKTOP_VIEW_SHORTCUTS as Record<string, string>)[command.view];
     return {key: command.key ?? command.view, group, label: command.label, description: command.description ?? DESCRIPTIONS[command.view], view: command.view, intent: command.intent, shortcut: key ? shortcutLabel(key) : undefined, ariaShortcut: key ? `Meta+${key} Control+${key}` : undefined, remember: true};
@@ -73,6 +85,8 @@ export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease
     ...waiting.map(badge => ({key: `needs-${badge.key}`, group: "Needs you" as const, label: badge.label.charAt(0).toUpperCase() + badge.label.slice(1), description: "Needs you · open the list", view: badge.intent.view, intent: badge.intent, tone: badge.tone})),
     ...recentDestinations.map(command => destinationResult(command, "Recent")),
     ...otherDestinations.map(command => destinationResult(command, "Go to")),
+    ...actionHits.map(action => ({key: action.key, group: "Do" as const, label: action.label, description: action.description, view: action.intent.view, intent: action.intent, remember: true})),
+    ...settingsHits.map(entry => ({key: `settings-${entry.section}`, group: "Settings" as const, label: `Settings: ${entry.label}`, description: `Settings → ${entry.group} → ${entry.label}`, settings: entry.section, remember: true})),
     ...releaseHits.map(release => ({key: `release-${release.id}-${release.version}`, group: "Releases" as const, label: `Open release ${release.title}`, description: `Version ${release.version}${release.environment ? ` · ${release.environment}` : ""} · ${release.status}`, release})),
     ...runHits.map(run => ({key: `run-${run.id}`, group: "Runs" as const, label: `Open run ${run.repository}${run.ref ? ` · ${run.ref}` : ""}`, description: [runStatusLabel(run.status, run.conclusion), commandAge(run.createdAt)].filter(Boolean).join(" · "), run, view: "deployment-requests" as const, intent: {view: "deployment-requests" as const, filter: "run" as const, runId: run.id}})),
   ];
@@ -114,7 +128,7 @@ export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease
     setQuery(""); setSelected(0); setRecent(readRecentCommands()); field.current?.focus();
     return () => {if (previous?.isConnected) previous.focus();};
   }, [open]);
-  function choose(index: number) {const item = results[index]; if (!item) return; if (item.remember) rememberCommand(item.key); if (item.release) onOpenRelease?.({id: item.release.id, version: item.release.version}); else if (item.view) { if (item.intent) setNavigationIntent(item.intent); onNavigate(item.view); } onOpenChange(false);}
+  function choose(index: number) {const item = results[index]; if (!item) return; if (item.remember) rememberCommand(item.key); if (item.settings) onOpenSettings?.(item.settings); else if (item.release) onOpenRelease?.({id: item.release.id, version: item.release.version}); else if (item.view) { if (item.intent) setNavigationIntent(item.intent); onNavigate(item.view); } onOpenChange(false);}
   if (!open) return null;
   return <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-6 pt-[12vh]" onMouseDown={event => {if (event.target === event.currentTarget) onOpenChange(false);}}>
     <div ref={dialog} role="dialog" aria-modal="true" aria-label="Desktop commands" className="w-full max-w-xl overflow-hidden rounded-xl border border-white/15 bg-[#1a1b1e] shadow-2xl" onKeyDown={event => {

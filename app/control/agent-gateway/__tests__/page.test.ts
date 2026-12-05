@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-const m = vi.hoisted(() => ({ keys: vi.fn(), envs: vi.fn(), requests: vi.fn(async () => [] as unknown[]), users: vi.fn(async () => [] as unknown[]) }));
+const m = vi.hoisted(() => ({ gates: vi.fn(async () => [] as unknown[]), keys: vi.fn(), envs: vi.fn(), requests: vi.fn(async () => [] as unknown[]), users: vi.fn(async () => [] as unknown[]) }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/lib/auth/currentContext", () => ({ currentContext: async () => ({ isAuthenticated: true, organizationId: "org1" }) }));
 vi.mock("@/lib/agentGateway/gatewayService", () => ({ listGatewayRequests: m.requests, listAgentScorecards: async () => [] }));
 vi.mock("@/components/portal/ModuleIntro", () => ({ ModuleIntro: () => null }));
 vi.mock("@/components/agentGateway/AgentGatewayDecision", () => ({ AgentGatewayDecision: () => null }));
+vi.mock("@/lib/externalGates/externalGateService", () => ({ listExternalGates: m.gates }));
 vi.mock("@/lib/db", () => ({ prisma: { apiKey: { findMany: m.keys }, environment: { findMany: m.envs }, user: { findMany: m.users } } }));
 import Page from "../page";
 
@@ -40,4 +41,17 @@ it("shows the review lane and when a second approver is needed", async () => {
   render(await Page());
   expect(screen.getByText("Two approvers")).toBeTruthy();
   expect(screen.getByText(/a different admin must approve too/)).toBeTruthy();
+});
+
+it("shows Azure DevOps deployments waiting on V19 and how to set the check up", async () => {
+  m.gates.mockResolvedValueOnce([
+    { id: "g1", provider: "azure_devops", label: "contoso · web-release · run 4821", state: "waiting", result: null, gatewayRequestId: "r1", lastError: null, createdAt: new Date(), reportedAt: null },
+    { id: "g2", provider: "azure_devops", label: "contoso · web-release · run 4820", state: "reported", result: "failed", gatewayRequestId: "r0", lastError: null, createdAt: new Date(), reportedAt: new Date() },
+  ]);
+  render(await Page());
+  expect(screen.getByRole("heading", { name: "Deployments in Azure DevOps" })).toBeTruthy();
+  const list = screen.getByRole("list", { name: "Azure DevOps deployments" });
+  expect(list.textContent).toContain("Waiting on a decision below");
+  expect(list.textContent).toContain("Check failed in Azure DevOps");
+  expect(screen.getByText(/\/api\/v1\/gates\/azure-devops$/)).toBeTruthy();
 });

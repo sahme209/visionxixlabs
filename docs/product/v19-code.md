@@ -81,7 +81,8 @@ Better than a plain "required reviews" setting:
   committed any commit in the pull request (commit author or committer, matched to a server login),
   so pushing a commit onto a colleague's branch and then approving it gets nothing past the check.
   GitHub only offers "the most recent pusher can't approve"; earlier pushers and commit authors still
-  count there. The check says *Waiting: approvals from people who wrote or committed commits in it
+  count there. (Deploys from GitHub-hosted repositories get the same rule per environment: see
+  [separation-of-duties.md](separation-of-duties.md).) The check says *Waiting: approvals from people who wrote or committed commits in it
   don't count* and names them (`ignoredApprovals`, also in the audit detail). The same applies to
   code owners (a contributor can't approve their own file as its owner) and to approvals given in
   V19 (an approver whose email is on any commit doesn't count). V19 reads up to 250 commits

@@ -26,7 +26,7 @@ export function DocSequenceNav() {
           <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest mb-1 inline-flex items-center gap-1.5">
             <ArrowLeftIcon className="h-3 w-3" /> Previous
           </p>
-          <p className="text-sm font-semibold text-white group-hover:text-orange-300 transition-colors">{prev.label}</p>
+          <p className="text-sm font-semibold text-white group-hover:text-zinc-300 transition-colors">{prev.label}</p>
         </Link>
       ) : <span />}
       {next ? (
@@ -34,7 +34,7 @@ export function DocSequenceNav() {
           <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest mb-1 inline-flex items-center justify-end gap-1.5 w-full">
             Next <ArrowRightIcon className="h-3 w-3" />
           </p>
-          <p className="text-sm font-semibold text-white group-hover:text-orange-300 transition-colors">{next.label}</p>
+          <p className="text-sm font-semibold text-white group-hover:text-zinc-300 transition-colors">{next.label}</p>
         </Link>
       ) : <span />}
     </nav>

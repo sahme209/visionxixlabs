@@ -183,6 +183,9 @@ export const SETTINGS_GROUP_STORAGE_KEY = "v19.settings.group";
 export const SETTINGS_SECTION_STORAGE_KEY = "v19.settings.section";
 function groupOf(section: Section): SettingsGroup { return sections.find(item => item.id === section)?.group ?? "account"; }
 function firstSectionOf(group: SettingsGroup): Section { return sections.find(item => item.group === group)?.id ?? "general"; }
+/** Every Settings section with its group and search words, for ⌘K. */
+export const SETTINGS_SEARCH: ReadonlyArray<{ section: SettingsSection; label: string; group: string; keywords: string }> =
+  sections.map(entry => ({ section: entry.id, label: entry.label, group: settingsGroups.find(group => group.id === entry.group)?.label ?? "", keywords: sectionKeywords[entry.id] }));
 function sectionMatches(section: (typeof sections)[number], query: string) { return `${section.label} ${sectionKeywords[section.id]}`.toLowerCase().includes(query); }
 /** Restores the remembered sub-section when it belongs to the remembered group, otherwise opens that group's first section. */
 function rememberedSection(group: SettingsGroup): Section {
@@ -1010,11 +1013,22 @@ function UsageSummaryCard({usage,error}:{usage:DesktopUsageSummary|null;error:st
   );
 }
 
+type AgentsPage = "behaviour" | "coding";
+const agentsPages: ReadonlyArray<{ id: AgentsPage; label: string; hint: string }> = [
+  { id: "behaviour", label: "How the Agent works", hint: "Conversation settings, profiles and the workspace Agent policy" },
+  { id: "coding", label: "Connect a coding agent", hint: "Guard a coding agent on this computer and check it for exposed keys" },
+];
+
 function AgentsSection({ prefs, onSave, preferencesLocked }: PreferenceSectionProps) {
+  const [page, setPage] = useState<AgentsPage>("behaviour");
   return <div>
     <SectionHeading title="Agents" detail="Conversation behavior is local. Authorization and production safety remain service enforced." />
-    <AgentGuardSetup />
-    <AgentKeyCheck />
+    <PageTabs idPrefix="settings-agents" label="Agents pages" tabs={agentsPages} current={page} onChange={setPage} className="studio-settings-page-tabs" />
+    <PageTabPanel tabsPrefix="settings-agents" id="coding" current={page} className="studio-settings-section-panel">
+      <AgentGuardSetup />
+      <AgentKeyCheck />
+    </PageTabPanel>
+    <PageTabPanel tabsPrefix="settings-agents" id="behaviour" current={page} className="studio-settings-section-panel">
     <Group label="Conversation">
       <ToggleRow title="Submit with ⌘ / Ctrl + Enter" detail="Use Command–Enter on Mac or Ctrl–Enter on Windows/Linux to send. Enter adds a new line; Shift–Enter always adds a new line." enabled={prefs?.submit_with_command_enter ?? false} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, submit_with_command_enter: !prefs.submit_with_command_enter })} />
       <SelectRow title="Messages sent while an agent is working" detail="Queue waits for the current operation; Interrupt asks the agent to stop at the next safe boundary." value={prefs?.new_message_behavior ?? "queue"} disabled={preferencesLocked || !prefs} options={[{ value: "queue", label: "Queue" }, { value: "interrupt", label: "Interrupt" }]} onChange={(value) => prefs && void onSave({ ...prefs, new_message_behavior: value as DesktopPreferences["new_message_behavior"] })} />
@@ -1028,6 +1042,7 @@ function AgentsSection({ prefs, onSave, preferencesLocked }: PreferenceSectionPr
     <p className="mb-3 text-xs text-zinc-500">Profiles narrow the current workspace tool policy. They do not grant credentials, bypass approval or start independent background workers.</p>
     <WebButton href="/control/ai-agents" label="Manage workspace tool permissions" standalone />
     <Notice title="Execution controls are organization policy" detail="Run mode, allowlists, connector permissions, and approval thresholds are managed by the service. The desktop app does not offer local switches that could weaken them." />
+    </PageTabPanel>
   </div>;
 }
 
@@ -2655,6 +2670,8 @@ function ScimPreviewPanel() {
 interface RepositoryListItem { id: string; displayName: string; provider: string; defaultBranch: string }
 const REPOSITORIES_CHANGED = "v19:repositories-changed";
 
+const REPOSITORY_PROVIDER_NAMES: Record<string, string> = { github: "GitHub", gitlab: "GitLab", azuredevops: "Azure DevOps", forgejo: "V19 Code", other: "Other" };
+
 function RepositoriesPanel() {
   const [repositories, setRepositories] = useState<RepositoryListItem[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -2667,36 +2684,45 @@ function RepositoriesPanel() {
   // A self-hosted server has no default host, so its https:// address is required.
   const needsUrl = provider === "forgejo";
 
+  const [registered, setRegistered] = useState<string | null>(null);
   const load = useCallback(() => {
-    void desktopClient.listRepositories().then((result) => {
+    setLoadError(null);
+    void Promise.resolve().then(() => desktopClient.listRepositories()).then((result) => {
       if (result.ok) { setRepositories(result.data.repositories); setLoadError(null); }
-      else setLoadError(plainError(result.error));
-    });
+      else setLoadError(plainError(result.error, "The service didn't answer. Registered repositories are unchanged."));
+    }, () => setLoadError("The service didn't answer. Registered repositories are unchanged."));
   }, []);
+  const wantedName = `${remoteOwner.trim()}/${remoteName.trim()}`.toLowerCase();
+  const alreadyRegistered = Boolean(remoteOwner.trim() && remoteName.trim()) && (repositories ?? []).some((r) => r.provider === provider && r.displayName.toLowerCase() === wantedName);
 
   useEffect(() => { load(); }, [load]);
 
   async function register() {
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setRegistered(null);
+    const name = `${remoteOwner.trim()}/${remoteName.trim()}`;
     try {
       const result = await desktopClient.registerRepository({ provider, remoteOwner, remoteName, ...(needsUrl ? { remoteUrl: remoteUrl.trim() } : {}) });
       // The server's owner/name codes are shared with other forms; say it in repository terms here.
       if (!result.ok) { setError(plainError(result.error === "owner_invalid" || result.error === "name_invalid" ? "repository_name_invalid" : result.error)); return; }
       setRemoteOwner(""); setRemoteName(""); setRemoteUrl("");
+      setRegistered(name);
       load();
       // Other settings (branch policies) list repositories too; tell them to reload.
       window.dispatchEvent(new Event(REPOSITORIES_CHANGED));
+    } catch {
+      setError("The service didn't answer. Check the list before registering again.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Group label="Repositories">
-      {loadError && <div className="px-4 py-2 text-[12px] text-rose-300">{loadError}</div>}
+    <Group label={repositories && repositories.length > 0 ? `Repositories · ${repositories.length}` : "Repositories"}>
+      {loadError && <div role="alert"><ActionRow title="Couldn't check repositories" detail={loadError} action={<button data-help-id="settings.workspace.repository-retry" type="button" className="btn-secondary" onClick={load}>Try again</button>} /></div>}
+      {repositories === null && !loadError && <ActionRow title="Checking…" detail="Reading the repositories registered in this workspace." action={null} />}
       {repositories !== null && repositories.length === 0 && <ActionRow title="No repositories registered" detail="Register one below, then add its deploy rules under Environments → Configure." action={null} />}
       {(repositories ?? []).map((r) => (
-        <ActionRow key={r.id} title={r.displayName} detail={`${r.provider} · default branch: ${r.defaultBranch}`} action={null} />
+        <ActionRow key={r.id} title={r.displayName} detail={`${REPOSITORY_PROVIDER_NAMES[r.provider] ?? r.provider} · default branch ${r.defaultBranch}`} action={null} />
       ))}
       <div className="px-4 py-3.5 space-y-3 border-t border-white/4">
         <div className="grid grid-cols-3 gap-3">
@@ -2714,19 +2740,22 @@ function RepositoriesPanel() {
           <LabeledInput label="Repo name" placeholder="widgets" value={remoteName} onChange={setRemoteName} />
         </div>
         {needsUrl && <LabeledInput label="Repository address" placeholder="https://code.example.com/acme/widgets" value={remoteUrl} onChange={setRemoteUrl} />}
-        <div className="flex items-center gap-3">
-          <button data-help-id="settings.workspace.repository-register" type="button" onClick={() => void register()} disabled={busy || !remoteOwner || !remoteName || (needsUrl && !remoteUrl.trim().startsWith("https://"))} className="btn-primary">
+        <div className="flex flex-wrap items-center gap-3">
+          <button data-help-id="settings.workspace.repository-register" type="button" onClick={() => void register()} disabled={busy || alreadyRegistered || !remoteOwner.trim() || !remoteName.trim() || (needsUrl && !remoteUrl.trim().startsWith("https://"))} className="btn-primary">
             {busy ? "Registering…" : "Register repository"}
           </button>
+          {alreadyRegistered && <p className="text-[12px] text-zinc-400">Already registered.</p>}
+          {needsUrl && remoteUrl.trim() !== "" && !remoteUrl.trim().startsWith("https://") && <p className="text-[12px] text-zinc-400">The address must start with https://</p>}
+          {registered && !error && <p role="status" className="text-[12px] text-zinc-300">Registered {registered}. Add its deploy rules in Environments → Configure.</p>}
         </div>
-        {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
+        {error && <div role="alert" className="-mx-4 border-t border-white/4"><ActionRow title="Couldn't register this repository" detail={error} action={null} /></div>}
       </div>
     </Group>
   );
 }
 
 function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: string } = {}) {
-  const [policies, setPolicies] = useState<Array<{ id: string; repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireTestsPassing: boolean; requireSignedCommits?: boolean; requiredCheckNames?: string[]; requirePromotionFromEnvironmentId: string | null }> | null>(null);
+  const [policies, setPolicies] = useState<Array<{ id: string; repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireTestsPassing: boolean; requireSignedCommits?: boolean; requireIndependentApprover?: boolean; requiredCheckNames?: string[]; requirePromotionFromEnvironmentId: string | null }> | null>(null);
   const [repositories, setRepositories] = useState<Array<{ id: string; displayName: string }>>([]);
   const [environments, setEnvironments] = useState<Array<{ id: string; name: string; tier: string }>>([]);
   const [repositoryId, setRepositoryId] = useState("");
@@ -2738,6 +2767,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
   const [requireChangeTicket, setRequireChangeTicket] = useState(false);
   const [requireTestsPassing, setRequireTestsPassing] = useState(true);
   const [requireSignedCommits, setRequireSignedCommits] = useState(false);
+  const [requireIndependentApprover, setRequireIndependentApprover] = useState(false);
   const [requiredChecksText, setRequiredChecksText] = useState("");
   const [requirePromotionFromEnvironmentId, setRequirePromotionFromEnvironmentId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -2788,6 +2818,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
         requireChangeTicket,
         requireTestsPassing,
         requireSignedCommits,
+        requireIndependentApprover,
         requiredCheckNames: requiredChecksText.split(",").map((n) => n.trim()).filter(Boolean),
         ...(requirePromotionFromEnvironmentId ? { requirePromotionFromEnvironmentId } : {}),
       });
@@ -2816,7 +2847,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
       {shownPolicies.map((p) => (
         <ActionRow key={p.id}
           title={`${p.branchPattern} → ${environments.find((e) => e.id === p.environmentId)?.name ?? "unknown environment"} · ${repositories.find((r) => r.id === p.repositoryId)?.displayName ?? "unknown repository"}`}
-          detail={[p.requirePrLink && "merged PR", p.requireTestsPassing && (p.requiredCheckNames?.length ? `checks passing: ${p.requiredCheckNames.join(", ")}` : "tests passing"), p.requireSignedCommits && "signed commits", p.requireReleaseTag && "release tag", p.requireCodeowners && "codeowners", p.requireChangeTicket && "change ticket", p.requirePromotionFromEnvironmentId && `promotion from ${environments.find((e) => e.id === p.requirePromotionFromEnvironmentId)?.name ?? "an earlier environment"}`].filter(Boolean).join(", ") || "no requirements set"}
+          detail={[p.requirePrLink && "merged PR", p.requireTestsPassing && (p.requiredCheckNames?.length ? `checks passing: ${p.requiredCheckNames.join(", ")}` : "tests passing"), p.requireSignedCommits && "signed commits", p.requireIndependentApprover && "approver who didn't write the change", p.requireReleaseTag && "release tag", p.requireCodeowners && "codeowners", p.requireChangeTicket && "change ticket", p.requirePromotionFromEnvironmentId && `promotion from ${environments.find((e) => e.id === p.requirePromotionFromEnvironmentId)?.name ?? "an earlier environment"}`].filter(Boolean).join(", ") || "no requirements set"}
           action={<button data-help-id="settings.workspace.branch-policy-remove" type="button" disabled={busy} onClick={() => void remove(p.id)} className="btn-secondary btn-sm">Remove</button>} />
       ))}
       <div className="px-4 py-3.5 space-y-3 border-t border-white/4">
@@ -2842,6 +2873,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
             { label: "Require a linked, merged pull request", checked: requirePrLink, set: setRequirePrLink, locked: isProductionPolicy },
             { label: "Require repository tests to pass", checked: requireTestsPassing, set: setRequireTestsPassing, locked: isProductionPolicy },
             { label: "Require a signed commit (verified by GitHub)", checked: requireSignedCommits, set: setRequireSignedCommits },
+            { label: "Require an approver who didn't write, commit or open the change", checked: requireIndependentApprover, set: setRequireIndependentApprover },
             { label: "Require a release tag", checked: requireReleaseTag, set: setRequireReleaseTag },
             { label: "Require CODEOWNERS enforcement and approval", checked: requireCodeowners, set: setRequireCodeowners },
             { label: "Require a CHG, INC, or REQ ticket in the PR", checked: requireChangeTicket, set: setRequireChangeTicket },

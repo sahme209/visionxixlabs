@@ -1,14 +1,16 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-const m = vi.hoisted(() => ({ ctx: vi.fn(), row: vi.fn(), env: vi.fn(), group: vi.fn(), update: vi.fn(async () => ({})), audit: vi.fn(async () => true) }));
+const m = vi.hoisted(() => ({ ctx: vi.fn(), row: vi.fn(), env: vi.fn(), group: vi.fn(), update: vi.fn(async () => ({})), audit: vi.fn(async () => true), independentRequired: vi.fn(async () => false), wroteChange: vi.fn(async () => null as null | { error: string; message: string }) }));
+vi.mock("@/lib/releaseops/independentApprovalGate", () => ({ independentApproverRequired: m.independentRequired, approverWroteChange: m.wroteChange }));
+vi.mock("@/lib/connectors/github/resolveTenantScopedToken", () => ({ parseRepositoryFullName: (n: string) => { const [owner, repo] = n.split("/"); return owner && repo ? { owner, repo } : null; }, resolveTenantScopedToken: async () => ({ ok: true, token: "t" }) }));
 vi.mock("@/lib/auth/currentContext", () => ({ currentContext: m.ctx }));
 vi.mock("@/lib/auth/requestOrigin", () => ({ isSameOriginRequest: () => true }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => {
   const tx = { $executeRaw: async () => 0, deployApprovalRequest: { findFirst: m.row, update: m.update }, environment: { findFirst: m.env }, approverGroup: { findFirst: m.group }, user: { findUnique: async (a: { where: { id: string } }) => ({ email: `${a.where.id}@pharma.test`, name: null }) } };
-  return { prisma: { $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx) } };
+  return { prisma: { deployApprovalRequest: { findFirst: m.row }, $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx) } };
 });
 import { POST } from "../route";
 
@@ -76,4 +78,23 @@ it("round 19/21: an emergency bypass on a PCI or PHI environment needs a member 
   expect((await decide()).status).toBe(200);
   m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "o", userId: "own", roles: ["owner"] });
   expect(await (await decide()).json()).toMatchObject({ error: "not_in_approver_group" });
+});
+
+it("separation of duties: where the deploy rule requires an independent approver, someone who worked on the change can't approve it", async () => {
+  m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "o", userId: "b1", roles: ["member"] });
+  m.independentRequired.mockResolvedValue(true);
+  m.wroteChange.mockResolvedValue({ error: "approver_wrote_change", message: "You worked on this change." });
+  const refused = await decide();
+  expect(refused.status).toBe(403);
+  expect(await refused.json()).toMatchObject({ error: "approver_wrote_change", message: "You worked on this change." });
+  expect(m.update).not.toHaveBeenCalled();
+  expect(m.wroteChange).toHaveBeenCalledWith(expect.objectContaining({ owner: "acme", repo: "app", commitSha: "c".repeat(40), userId: "b1" }));
+  // A colleague who didn't work on it approves.
+  m.wroteChange.mockResolvedValue(null);
+  expect((await decide()).status).toBe(200);
+  // Rejecting never needs the check.
+  m.wroteChange.mockClear();
+  await decide("reject");
+  expect(m.wroteChange).not.toHaveBeenCalled();
+  m.independentRequired.mockResolvedValue(false);
 });
