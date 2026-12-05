@@ -73,10 +73,10 @@ export default async function CodeRepositoryPage({ params, searchParams }: { par
           <Link href={codeBranchesPath(owner, repo)} className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white"><GitBranch aria-hidden className="h-3.5 w-3.5" />{branches.length} branch{branches.length === 1 ? "" : "es"}</Link>
           <Link href={codeReleasesPath(owner, repo, "tags")} className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white"><Tag aria-hidden className="h-3.5 w-3.5" />Tags</Link>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {ref !== meta.defaultBranch && branchPulls.length === 0 && <Link href={codeComparePath(owner, repo, meta.defaultBranch, ref)} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-400"><GitPullRequest aria-hidden className="h-3.5 w-3.5" />Open a pull request</Link>}
-            <Link href={codeFindPath(owner, repo, ref)} title="Go to file (press t)" className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><FileSearch aria-hidden className="h-3.5 w-3.5" />Go to file</Link>
-            {branches.some((branch) => branch.name === ref) && <Link href={codeNewFilePath(owner, repo, ref, path)} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><FilePlus aria-hidden className="h-3.5 w-3.5" />Add file</Link>}
-            <Link href={hostingDeployPath(owner, repo, ref)} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><Rocket aria-hidden className="h-3.5 w-3.5" />Deploy {ref} with V19 Hosting</Link>
+            {ref !== meta.defaultBranch && branchPulls.length === 0 && <Link href={codeComparePath(owner, repo, meta.defaultBranch, ref)} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm gap-1.5"><GitPullRequest aria-hidden className="h-3.5 w-3.5" />Open a pull request</Link>}
+            <Link href={codeFindPath(owner, repo, ref)} title="Go to file (press t)" className="cockpit-btn cockpit-btn-sm gap-1.5"><FileSearch aria-hidden className="h-3.5 w-3.5" />Go to file</Link>
+            {branches.some((branch) => branch.name === ref) && <Link href={codeNewFilePath(owner, repo, ref, path)} className="cockpit-btn cockpit-btn-sm gap-1.5"><FilePlus aria-hidden className="h-3.5 w-3.5" />Add file</Link>}
+            <Link href={hostingDeployPath(owner, repo, ref)} className="cockpit-btn cockpit-btn-sm gap-1.5"><Rocket aria-hidden className="h-3.5 w-3.5" />Deploy {ref} with V19 Hosting</Link>
           </div>
         </div>
         {branchPulls.length > 0 && (
@@ -122,7 +122,7 @@ export default async function CodeRepositoryPage({ params, searchParams }: { par
             </section>
             {!path && (
               <section className="rounded-xl border border-white/10 p-4">
-                <h2 className="flex items-center justify-between text-[13px] font-medium"><Link href={codeReleasesPath(owner, repo)} className="hover:underline">Releases</Link>{releases.length > 0 && <span className="rounded-full bg-white/10 px-1.5 text-[11px] text-zinc-300">{releases.length}{releases.length === 20 ? "+" : ""}</span>}</h2>
+                <h2 className="flex items-center justify-between text-[13px] font-medium"><Link href={codeReleasesPath(owner, repo)} className="hover:underline">Releases</Link>{releases.length > 0 && <span className="rounded-full bg-white/10 px-1.5 text-[12px] text-zinc-300">{releases.length}{releases.length === 20 ? "+" : ""}</span>}</h2>
                 {(() => {
                   const top = releases.find((release) => !release.draft && !release.prerelease) ?? releases[0];
                   return top ? (

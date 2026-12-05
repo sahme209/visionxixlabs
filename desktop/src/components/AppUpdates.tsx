@@ -58,7 +58,7 @@ export function AppUpdateBanner({ floating = false }: { floating?: boolean } = {
   if (phase.kind !== "offer" || dismissed === `${phase.offer.kind}:${phase.offer.version}`) return null;
   const { offer } = phase;
   const rollback = offer.kind === "rollback";
-  return <div role="status" className={`flex shrink-0 flex-wrap items-center gap-3 border-b px-4 py-2 text-[12px]${floating ? " app-update-floating" : ""} ${rollback ? "border-amber-500/20 bg-amber-500/8 text-amber-200" : "border-white/10 bg-white/4 text-zinc-200"}`}>
+  return <div role="status" className={`flex shrink-0 flex-wrap items-center gap-3 border-b px-4 py-2 text-[12px]${floating ? " app-update-floating" : ""} ${rollback ? "border-white/10 bg-white/4 text-amber-200" : "border-white/10 bg-white/4 text-zinc-200"}`}>
     <span className="min-w-0 flex-1">{rollback
       ? `This version of V19 was withdrawn${offer.reason ? ` (${offer.reason})` : ""}. Go back to ${offer.version}, the last good release.`
       : `V19 ${offer.version} is ready. It installs in under a minute and V19 restarts where you left off.`}</span>
@@ -84,7 +84,7 @@ export function AppUpdateSettings() {
   const [confirmBack, setConfirmBack] = useState(false);
   useEffect(() => { void loadUpdateSupport(); }, []);
   const row = "flex flex-wrap items-center gap-4 border-b border-white/4.5 px-4 py-3.5 last:border-b-0";
-  if (support === undefined) return <div className={row}><p className="text-sm text-zinc-400">Checking how this copy of V19 is updated…</p></div>;
+  if (support === undefined) return <div className={row}><p role="status" className="craft-loading">Checking how this copy of V19 is updated…</p></div>;
   if (!support?.supported) return <div className={row}><div className="min-w-0 flex-1"><p className="text-sm text-zinc-200">Desktop updates</p><p className="mt-1 text-xs leading-5 text-zinc-500">{support ? UNSUPPORTED[support.reason] ?? UNSUPPORTED.development_build : "Update information is unavailable in this copy of V19."}</p></div></div>;
 
   const busy = phase.kind === "checking" || phase.kind === "installing";

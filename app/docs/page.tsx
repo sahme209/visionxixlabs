@@ -32,6 +32,7 @@ const PATHS = [
   ] },
   { title: "Resolve a problem", description: "Inspect the current state before deciding what to do next.", items: [
     ["/docs/troubleshooting", "Find troubleshooting guidance", "Start with the symptom and inspect existing records."],
+    ["/docs/break-glass", "Ship safely when V19 is down", "The fallback rule, break-glass steps and the record they leave."],
     ["/docs/faq", "Read frequently asked questions", "Find answers about setup and product behavior."],
     ["/docs/releaseops/readiness", "Understand release readiness", "Check readiness signals and their limitations."],
   ] },

@@ -72,10 +72,10 @@ export function TicketReleaseDraft({ source, label }: { source?: DraftSource; la
     {error && <p role="alert" className="text-xs text-amber-300">{error}</p>}
     {saved && <p role="status" className="text-xs text-emerald-300">Draft saved. Open it in the desktop app under Deployments to add the release details before submitting.</p>}
     <div className="flex flex-wrap items-center gap-2">
-      {!saved && <button type="button" className="rounded-lg bg-zinc-100 px-3 py-1.5 text-sm font-medium text-zinc-950 hover:bg-white disabled:opacity-60" disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save draft"}</button>}
-      <button type="button" className="rounded-lg border border-white/15 px-3 py-1.5 text-sm text-zinc-200 hover:bg-white/5" disabled={busy} onClick={() => saved ? discard() : setOpen(false)}>Close</button>
+      {!saved && <button type="button" className="cockpit-btn cockpit-btn-primary disabled:opacity-60" disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save draft"}</button>}
+      <button type="button" className="cockpit-btn" disabled={busy} onClick={() => saved ? discard() : setOpen(false)}>Close</button>
       {!saved && <button type="button" className="rounded-lg px-3 py-1.5 text-sm text-zinc-400 hover:text-zinc-200" disabled={busy} onClick={discard}>Discard draft</button>}
     </div>
-    <p className="text-[11px] text-zinc-500">Saving a draft does not approve a change or run a deployment.</p>
+    <p className="text-[12px] text-zinc-500">Saving a draft does not approve a change or run a deployment.</p>
   </section>;
 }

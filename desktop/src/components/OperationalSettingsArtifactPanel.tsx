@@ -26,7 +26,7 @@ export function OperationalSettingsArtifactPanel({actionId,planDigest,requesterU
   finally{running.current=false;if(owns())setBusy(false)}
  }
  if(revision!==owner.revision||!owns())return <p role="status">Account or action changed. Reopen the original artifact step.</p>;
- return <section aria-label="Protected settings artifact entry" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-5 space-y-4">
+ return <section aria-label="Protected settings artifact entry" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-4 space-y-4">
   <header><p className="text-xs uppercase tracking-wider text-zinc-400">Requester preparation · local only</p><h2 className="mt-2 text-xl font-medium">Prepare the protected values</h2><p className="mt-2 text-sm text-zinc-400">Save each exact artifact before independent review. This does not change provider settings. Real custody qualification and customer activation remain unavailable.</p></header>
   <button type="button" className="btn-secondary" disabled={busy} onClick={()=>void run('load')}>Load exact artifact targets</button>
   {preview&&<><p>Project: {preview.target.projectId} · Team: {preview.target.teamId}</p><ul>{preview.settings.map(s=><li key={s.artifactId}>{s.name} · {s.environment} · {s.artifactStatus}</li>)}</ul>

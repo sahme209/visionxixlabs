@@ -72,7 +72,7 @@ function EvidenceChips({ items, compact = false }: { items: RunEvidence[]; compa
   return (
     <span className="flex flex-wrap gap-1">
       {items.map((e) => (
-        <span key={e.kind} title={`${EVIDENCE_LABEL[e.kind]} ${EVIDENCE_WORD[e.state]} (${e.source})`} className={`inline-flex items-center gap-1 rounded border px-1.5 ${compact ? "text-[10px] leading-4" : "text-[11px] leading-5"} ${EVIDENCE_TONE[e.state]}`}>
+        <span key={e.kind} title={`${EVIDENCE_LABEL[e.kind]} ${EVIDENCE_WORD[e.state]} (${e.source})`} className={`inline-flex items-center gap-1 rounded border px-1.5 ${compact ? "text-[12px] leading-4" : "text-[12px] leading-5"} ${EVIDENCE_TONE[e.state]}`}>
           {e.state === "passed" ? "✓" : e.state === "failed" ? "✕" : "•"} {EVIDENCE_LABEL[e.kind]}
         </span>
       ))}
@@ -198,18 +198,18 @@ export function PipelineRunMap({ canDecide }: { canDecide: boolean }) {
   return (
     <div className="mt-6 space-y-4">
       <div className="flex flex-wrap items-end gap-3">
-        <label className="grid gap-1 text-[11px] text-zinc-500">Repository
+        <label className="grid gap-1 text-[12px] text-zinc-500">Repository
           <select className="min-h-9 rounded-md border border-white/10 bg-[#111] px-2 text-sm text-zinc-100" value={repository ?? ""} onChange={(e) => { setRunId(null); reloadList(e.target.value); }}>
             {list.data.repositories.map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
         </label>
-        <label className="grid min-w-[18rem] flex-1 gap-1 text-[11px] text-zinc-500">Run
+        <label className="grid min-w-[18rem] flex-1 gap-1 text-[12px] text-zinc-500">Run
           <select className="min-h-9 rounded-md border border-white/10 bg-[#111] px-2 text-sm text-zinc-100" value={runId ?? ""} onChange={(e) => setRunId(Number(e.target.value))}>
             {runId && !list.data.runs.some((r) => r.id === runId) && <option value={runId}>{`Run ${runId} (linked)`}</option>}
             {list.data.runs.map((r) => <option key={r.id} value={r.id}>{`${LABEL[r.status]} · ${r.workflowName}${r.runNumber ? ` #${r.runNumber}` : ""} · ${r.title} · ${ago(r.createdAt)}`}</option>)}
           </select>
         </label>
-        <button type="button" className="min-h-9 rounded-md border border-white/10 px-3 text-sm text-zinc-200 hover:bg-white/5" onClick={() => { reloadList(repository); if (repository && runId) reloadGraph(repository, runId); }}>Refresh</button>
+        <button type="button" className="cockpit-btn" onClick={() => { reloadList(repository); if (repository && runId) reloadGraph(repository, runId); }}>Refresh</button>
       </div>
       {list.data.runs.length > 0 && <RunsPulse runs={list.data.runs} selectedId={runId} onOpen={setRunId} />}
       {!list.data.runs.length && <EmptyRuns title="No workflow runs yet">Push a commit or start a workflow in {repository ?? "this repository"} and the run appears here as it starts.</EmptyRuns>}
@@ -277,15 +277,15 @@ function RunView({ graph, repository, canDecide, selected, onSelect, onDecided, 
         <Stat label="Artifacts" value={run.artifacts ?? "–"} sub={run.url ? <a className="underline decoration-white/20 hover:decoration-white" href={run.url} target="_blank" rel="noreferrer">Open on GitHub</a> : ""} />
       </div>
       {(run.evidence.length > 0 || graph.insights.annotations.failure + graph.insights.annotations.warning > 0) && (
-        <p className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
+        <p className="flex flex-wrap items-center gap-2 text-[12px] text-zinc-500">
           {run.evidence.length > 0 && <><span>Evidence from this run</span><EvidenceChips items={run.evidence} /></>}
           {graph.insights.annotations.failure > 0 && <span className="rounded border border-rose-400/35 px-1.5 leading-5 text-rose-200">{graph.insights.annotations.failure} error{graph.insights.annotations.failure === 1 ? "" : "s"}</span>}
-          {graph.insights.annotations.warning > 0 && <span className="rounded border border-amber-300/30 px-1.5 leading-5 text-amber-200">{graph.insights.annotations.warning} warning{graph.insights.annotations.warning === 1 ? "" : "s"}</span>}
+          {graph.insights.annotations.warning > 0 && <span className="rounded border border-white/10 px-1.5 leading-5 text-amber-200">{graph.insights.annotations.warning} warning{graph.insights.annotations.warning === 1 ? "" : "s"}</span>}
         </p>
       )}
 
       {graph.insights.regressions.length > 0 && (
-        <p className="rounded-lg border border-amber-300/20 bg-amber-300/[0.03] px-4 py-2.5 text-[12px] leading-5 text-amber-100/90">
+        <p className="rounded-lg border border-white/10 bg-white/4 px-4 py-2.5 text-[12px] leading-5 text-amber-100/90">
           Slower than usual: {graph.insights.regressions.slice(0, 3).map((r, i) => <span key={r.nodeId}>{i ? "; " : ""}<button type="button" className="underline decoration-amber-200/30 hover:decoration-amber-100" onClick={() => selectNode(r.nodeId)}>{titleOf(r.nodeId)}</button> took {formatDuration(r.durationMs)}, usually {formatDuration(r.baselineMs)}</span>)}.
         </p>
       )}
@@ -295,14 +295,14 @@ function RunView({ graph, repository, canDecide, selected, onSelect, onDecided, 
       <div className="grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
         <JobList graph={graph} selected={selected} focusJob={focusJob} onSelectJob={selectJob} onSelect={selectNode} />
         <div className="relative min-w-0 overflow-hidden rounded-xl border border-white/10 bg-[#0b0b0b]">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-white/8 px-4 py-2.5 text-[11px] text-zinc-500">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-white/8 px-4 py-2.5 text-[12px] text-zinc-500">
             <span className="font-mono text-zinc-200">{run.workflowPath?.split("/").pop() ?? run.workflowName}</span>
             {run.event && <span>on: {run.event}</span>}
             {graph.insights.criticalPath.length > 1 && <span><span aria-hidden className="mr-1.5 inline-block h-0.5 w-4 translate-y-[-2px] bg-sky-400" />Critical path</span>}
             {!graph.layoutFromWorkflow && <span>Workflow file unavailable; stages shown in start order.</span>}
             {LIVE.has(run.status) && <span className="text-sky-300">Live · updates every 5s</span>}
             <span role="group" aria-label="View" className="ml-auto inline-flex overflow-hidden rounded-md border border-white/10">
-              {(["map", "timeline"] as const).map((m) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={`px-2.5 py-1 text-[11px] ${mode === m ? "bg-white/10 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>{m === "map" ? "Stage map" : "Timeline"}</button>)}
+              {(["map", "timeline"] as const).map((m) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={`px-2.5 py-1 text-[12px] ${mode === m ? "bg-white/10 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>{m === "map" ? "Stage map" : "Timeline"}</button>)}
             </span>
           </div>
           {mode === "map" ? <Canvas graph={graph} selected={selected} onSelect={selectNode} onSelectJob={selectJob} /> : <div className="overflow-x-auto"><Timeline graph={graph} selected={selected} onSelect={selectNode} /></div>}
@@ -314,9 +314,9 @@ function RunView({ graph, repository, canDecide, selected, onSelect, onDecided, 
       {run.artifactList.length > 0 && (
         <section aria-label="Artifacts" className="rounded-xl border border-white/10 bg-[#0e0e0e] p-4">
           <h2 className="text-sm font-medium text-zinc-100">Artifacts</h2>
-          <p className="text-[11px] text-zinc-500">Produced during this run{run.url ? <> · download on <a className="underline decoration-white/20 hover:decoration-white" href={`${run.url}#artifacts`} target="_blank" rel="noreferrer">GitHub</a></> : null}</p>
+          <p className="text-[12px] text-zinc-500">Produced during this run{run.url ? <> · download on <a className="underline decoration-white/20 hover:decoration-white" href={`${run.url}#artifacts`} target="_blank" rel="noreferrer">GitHub</a></> : null}</p>
           <ul className="mt-2 divide-y divide-white/5">
-            {run.artifactList.map((a) => <li key={a.name} className="flex items-center gap-3 py-1.5 text-[13px]"><span className={`min-w-0 flex-1 truncate font-mono ${a.expired ? "text-zinc-500 line-through" : "text-zinc-200"}`}>{a.name}</span>{a.expired && <span className="text-[11px] text-zinc-500">expired</span>}<span className="font-mono text-[11px] text-zinc-500">{formatBytes(a.sizeBytes)}</span></li>)}
+            {run.artifactList.map((a) => <li key={a.name} className="flex items-center gap-3 py-1.5 text-[13px]"><span className={`min-w-0 flex-1 truncate font-mono ${a.expired ? "text-zinc-500 line-through" : "text-zinc-200"}`}>{a.name}</span>{a.expired && <span className="text-[12px] text-zinc-500">expired</span>}<span className="font-mono text-[12px] text-zinc-500">{formatBytes(a.sizeBytes)}</span></li>)}
           </ul>
         </section>
       )}
@@ -325,7 +325,7 @@ function RunView({ graph, repository, canDecide, selected, onSelect, onDecided, 
 }
 
 function Stat({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
-  return <div className="min-w-0 bg-[#0e0e0e] px-4 py-3"><p className="text-[11px] text-zinc-500">{label}</p><p className="mt-1 truncate text-[15px] font-medium text-zinc-100">{value}</p>{sub ? <p className="mt-0.5 truncate text-[11px] text-zinc-500">{sub}</p> : null}</div>;
+  return <div className="min-w-0 bg-[#0e0e0e] px-4 py-3"><p className="text-[12px] text-zinc-500">{label}</p><p className="mt-1 truncate text-[15px] font-medium text-zinc-100">{value}</p>{sub ? <p className="mt-0.5 truncate text-[12px] text-zinc-500">{sub}</p> : null}</div>;
 }
 
 type Placed = { x: number; y: number; h: number };
@@ -349,7 +349,7 @@ function placeNodes(graph: RunGraph, expanded: Set<string>): { pos: Map<string, 
   return { pos, width: PAD * 2 + (cols - 1) * COL_W + NODE_W, height: Math.max(height - GAP_Y - TAB_H + PAD + 36, 140) };
 }
 
-const GATE_TAB: Record<RunGate["state"], string> = { pending: "border-amber-300/50 bg-amber-300/10 text-amber-100", approved: "border-emerald-400/40 bg-emerald-400/10 text-emerald-100", rejected: "border-rose-400/45 bg-rose-400/10 text-rose-100", expired: "border-white/15 bg-white/5 text-zinc-300", other: "border-white/15 bg-white/5 text-zinc-300" };
+const GATE_TAB: Record<RunGate["state"], string> = { pending: "border-white/10 bg-white/4 text-amber-100", approved: "border-emerald-400/40 bg-emerald-400/10 text-emerald-100", rejected: "border-rose-400/45 bg-rose-400/10 text-rose-100", expired: "border-white/15 bg-white/5 text-zinc-300", other: "border-white/15 bg-white/5 text-zinc-300" };
 const GATE_WORD: Record<RunGate["state"], string> = { pending: "waiting", approved: "approved", rejected: "rejected", expired: "expired", other: "" };
 
 const MIN_ZOOM = 0.3;
@@ -417,8 +417,8 @@ function Canvas({ graph, selected, onSelect, onSelectJob }: { graph: RunGraph; s
       </div>
       <div role="group" aria-label="Zoom" className="absolute bottom-3 right-3 flex overflow-hidden rounded-md border border-white/10 bg-[#141414] text-zinc-300">
         <button type="button" aria-label="Fit to view" title="Fit to view" onClick={fit} className="px-2 py-1 text-[12px] hover:bg-white/5">⤢</button>
-        <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomBy(-0.1)} className="border-l border-white/10 px-2 py-1 text-[12px] hover:bg-white/5">−</button>
-        <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => zoomBy(0.1)} className="border-l border-white/10 px-2 py-1 text-[12px] hover:bg-white/5">+</button>
+        <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomBy(-0.1)} className="cockpit-btn cockpit-btn-sm">−</button>
+        <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => zoomBy(0.1)} className="cockpit-btn cockpit-btn-sm">+</button>
       </div>
     </div>
   );
@@ -433,16 +433,16 @@ function StageNode({ node: n, at, graph, selected, expanded, onSelect, onSelectJ
   const waiting = n.jobs.find((j) => j.waitReason && (j.status === "queued" || j.status === "waiting"))?.waitReason ?? (n.jobs.length ? null : n.waitReason);
   const now = !group && n.status === "running" ? n.jobs[0]?.currentStep ?? null : null;
   return (
-    <div className={`absolute rounded-lg border bg-[#141414] transition ${selected ? "border-white/45" : pendingGate ? "border-amber-300/55" : n.status === "failed" ? "border-rose-400/45" : "border-white/10 hover:border-white/25"} ${n.status === "skipped" || n.status === "pending" ? "opacity-70" : ""}`} style={{ left: at.x, top: at.y, width: NODE_W, height: at.h }}>
+    <div className={`absolute rounded-lg border bg-[#141414] transition ${selected ? "border-white/45" : pendingGate ? "border-white/10" : n.status === "failed" ? "border-rose-400/45" : "border-white/10 hover:border-white/25"} ${n.status === "skipped" || n.status === "pending" ? "opacity-70" : ""}`} style={{ left: at.x, top: at.y, width: NODE_W, height: at.h }}>
       {gate ? (
-        <span className={`absolute -top-[20px] left-2 flex h-5 max-w-[92%] items-center gap-1 truncate rounded-t-md border border-b-0 px-2 text-[10px] font-medium ${GATE_TAB[gate.state]}`}>
+        <span className={`absolute -top-[20px] left-2 flex h-5 max-w-[92%] items-center gap-1 truncate rounded-t-md border border-b-0 px-2 text-[12px] font-medium ${GATE_TAB[gate.state]}`}>
           <svg aria-hidden viewBox="0 0 16 16" className="h-3 w-3 shrink-0"><path d="M8 1l5.5 2v4.2c0 3.4-2.3 6.3-5.5 7.3-3.2-1-5.5-3.9-5.5-7.3V3z" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
           {gate.kind === "v19_approval" ? "V19 approval" : "Environment"} · {gate.environment}{GATE_WORD[gate.state] ? ` · ${GATE_WORD[gate.state]}` : ""}
         </span>
       ) : group ? (
-        <span className="absolute -top-[20px] left-2 flex h-5 max-w-[92%] items-center truncate rounded-t-md border border-b-0 border-white/10 bg-[#141414] px-2 text-[10px] font-medium text-zinc-300">Matrix: {n.group ? `${n.group.title} / ` : ""}{n.title}</span>
+        <span className="absolute -top-[20px] left-2 flex h-5 max-w-[92%] items-center truncate rounded-t-md border border-b-0 border-white/10 bg-[#141414] px-2 text-[12px] font-medium text-zinc-300">Matrix: {n.group ? `${n.group.title} / ` : ""}{n.title}</span>
       ) : n.group ? (
-        <span title={`Runs inside the reusable workflow ${n.group.workflow}`} className="absolute -top-[20px] left-2 flex h-5 max-w-[92%] items-center gap-1 truncate rounded-t-md border border-b-0 border-white/10 bg-[#141414] px-2 text-[10px] font-medium text-zinc-400">
+        <span title={`Runs inside the reusable workflow ${n.group.workflow}`} className="absolute -top-[20px] left-2 flex h-5 max-w-[92%] items-center gap-1 truncate rounded-t-md border border-b-0 border-white/10 bg-[#141414] px-2 text-[12px] font-medium text-zinc-400">
           <svg aria-hidden viewBox="0 0 16 16" className="h-3 w-3 shrink-0"><path d="M4 2v7a3 3 0 003 3h5m-2.5-2.5L12 12l-2.5 2.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
           {n.group.title}
         </span>
@@ -453,9 +453,9 @@ function StageNode({ node: n, at, graph, selected, expanded, onSelect, onSelectJ
         <span className="flex w-full items-center gap-2">
           <StatusIcon status={n.status} />
           <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-zinc-100" title={n.title}>{group ? `${done}/${n.jobs.length} jobs completed` : n.title}</span>
-          <span className={`shrink-0 font-mono text-[11px] ${slower ? "text-amber-200" : "text-zinc-500"}`} title={n.baselineMs ? `Usually ${formatDuration(n.baselineMs)}` : undefined}>{formatDuration(n.durationMs)}</span>
+          <span className={`shrink-0 font-mono text-[12px] ${slower ? "text-amber-200" : "text-zinc-500"}`} title={n.baselineMs ? `Usually ${formatDuration(n.baselineMs)}` : undefined}>{formatDuration(n.durationMs)}</span>
         </span>
-        <span className={`mt-0.5 truncate pl-6 text-[11px] text-zinc-500 ${group ? "pr-20" : ""}`}>
+        <span className={`mt-0.5 truncate pl-6 text-[12px] text-zinc-500 ${group ? "pr-20" : ""}`}>
           {n.failedStep ? <span className="text-rose-200">Failed at: {n.failedStep}</span>
             : waiting ? <span className="text-amber-200/90">{waiting}</span>
             : slower ? <span className="text-amber-200">+{formatDuration(slower.deltaMs)} vs usual {formatDuration(slower.baselineMs)}</span>
@@ -465,7 +465,7 @@ function StageNode({ node: n, at, graph, selected, expanded, onSelect, onSelectJ
         </span>
       </button>
       {group && (
-        <button type="button" aria-expanded={expanded} onClick={onToggle} className="absolute right-2 top-[30px] rounded px-1 text-[10px] text-zinc-400 hover:text-zinc-100">{expanded ? "Hide jobs" : "Show all jobs"}</button>
+        <button type="button" aria-expanded={expanded} onClick={onToggle} className="absolute right-2 top-[30px] rounded px-1 text-[12px] text-zinc-400 hover:text-zinc-100">{expanded ? "Hide jobs" : "Show all jobs"}</button>
       )}
       {n.evidence.length > 0 && <div className="px-3 pl-9" style={{ height: EVIDENCE_H }}><EvidenceChips items={n.evidence} compact /></div>}
       {expanded && (
@@ -473,7 +473,7 @@ function StageNode({ node: n, at, graph, selected, expanded, onSelect, onSelectJ
           {n.jobs.map((j) => (
             <li key={j.id} style={{ height: JOB_ROW_H }}>
               <button type="button" onClick={() => onSelectJob(n.id, j.id)} title={j.waitReason ?? (j.currentStep ? `Now: ${j.currentStep}` : j.name)} className="flex h-full w-full items-center gap-2 rounded text-left text-[12px] text-zinc-300 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400">
-                <StatusIcon status={j.status} /><span className="min-w-0 flex-1 truncate">{shortJobName(n, j)}</span><span className="font-mono text-[10px] text-zinc-500">{formatDuration(j.durationMs)}</span>
+                <StatusIcon status={j.status} /><span className="min-w-0 flex-1 truncate">{shortJobName(n, j)}</span><span className="font-mono text-[12px] text-zinc-500">{formatDuration(j.durationMs)}</span>
               </button>
             </li>
           ))}
@@ -495,7 +495,7 @@ function JobList({ graph, selected, focusJob, onSelect, onSelectJob }: { graph: 
   let lastGroup: string | null = null;
   const rows: React.ReactNode[] = [];
   for (const n of graph.nodes) {
-    if (n.group && n.group.id !== lastGroup) rows.push(<li key={`g${n.group.id}`} className="px-2 pb-0.5 pt-2 text-[11px] font-medium text-zinc-400" title={`Reusable workflow ${n.group.workflow}`}>{n.group.title}</li>);
+    if (n.group && n.group.id !== lastGroup) rows.push(<li key={`g${n.group.id}`} className="px-2 pb-0.5 pt-2 text-[12px] font-medium text-zinc-400" title={`Reusable workflow ${n.group.workflow}`}>{n.group.title}</li>);
     lastGroup = n.group?.id ?? null;
     const indent = n.group ? "pl-5" : "pl-2";
     if (!n.jobs.length) {
@@ -503,7 +503,7 @@ function JobList({ graph, selected, focusJob, onSelect, onSelectJob }: { graph: 
         <li key={`n${n.id}`}>
           <button type="button" onClick={() => onSelect(selected === n.id ? null : n.id)} aria-current={selected === n.id ? "true" : undefined}
             className={`flex w-full items-start gap-2 rounded-md py-1.5 pr-2 text-left text-[12px] hover:bg-white/[0.04] ${indent} ${selected === n.id ? "bg-white/[0.06] text-white" : "text-zinc-300"}`}>
-            <StatusIcon status={n.status} /><span className="min-w-0 flex-1"><span className="block truncate">{n.title}</span>{n.waitReason && <span className="block truncate text-[11px] text-zinc-500">{n.waitReason}</span>}</span>
+            <StatusIcon status={n.status} /><span className="min-w-0 flex-1"><span className="block truncate">{n.title}</span>{n.waitReason && <span className="block truncate text-[12px] text-zinc-500">{n.waitReason}</span>}</span>
           </button>
         </li>,
       );
@@ -517,7 +517,7 @@ function JobList({ graph, selected, focusJob, onSelect, onSelectJob }: { graph: 
           <button type="button" onClick={() => (current ? onSelect(null) : onSelectJob(n.id, j.id))} aria-current={current ? "true" : undefined}
             className={`flex w-full items-start gap-2 rounded-md py-1.5 pr-2 text-left text-[12px] hover:bg-white/[0.04] ${indent} ${current ? "bg-white/[0.06] text-white" : "text-zinc-300"}`}>
             <StatusIcon status={j.status} />
-            <span className="min-w-0 flex-1"><span className="block truncate">{shortJobName(n, j)}</span>{sub && <span className={`block truncate text-[11px] ${j.failedStep ? "text-rose-200/80" : "text-zinc-500"}`}>{sub}</span>}</span>
+            <span className="min-w-0 flex-1"><span className="block truncate">{shortJobName(n, j)}</span>{sub && <span className={`block truncate text-[12px] ${j.failedStep ? "text-rose-200/80" : "text-zinc-500"}`}>{sub}</span>}</span>
           </button>
         </li>,
       );
@@ -525,7 +525,7 @@ function JobList({ graph, selected, focusJob, onSelect, onSelectJob }: { graph: 
   }
   return (
     <nav aria-label="All jobs" className="min-w-0 rounded-xl border border-white/10 bg-[#0e0e0e] p-2 lg:max-h-[680px] lg:overflow-auto">
-      <p className="px-2 pb-1 pt-1 text-[11px] text-zinc-500">All jobs</p>
+      <p className="px-2 pb-1 pt-1 text-[12px] text-zinc-500">All jobs</p>
       <ul>{rows}</ul>
     </nav>
   );
@@ -545,7 +545,7 @@ function NodeDetail({ node, graph, focusJob, canDecide, repository, onClose, onR
         <StatusDot tone={TONE[node.status]} label={LABEL[node.status]} />
         <button type="button" onClick={onClose} className="ml-auto rounded-sm px-2 text-xs text-zinc-400 hover:text-white">Close</button>
       </div>
-      <p className="mt-1 text-[11px] text-zinc-500">
+      <p className="mt-1 text-[12px] text-zinc-500">
         {node.durationMs !== null ? `Took ${formatDuration(node.durationMs)}` : "Not started"}
         {node.baselineMs !== null ? ` · usually ${formatDuration(node.baselineMs)}` : ""}
         {node.queuedMs ? ` · waited ${formatDuration(node.queuedMs)} for a machine` : ""}
@@ -556,7 +556,7 @@ function NodeDetail({ node, graph, focusJob, canDecide, repository, onClose, onR
         {node.jobs.length === 0 && <li className="text-xs text-zinc-500">{node.waitReason ?? "GitHub has not started this stage yet."}</li>}
         {node.jobs.map((j) => <JobPanel key={j.id} node={node} job={j} open={isOpen(j)} onToggle={() => toggle(j.id)} runId={graph.run.id} repository={repository} canRerun={canDecide && graph.run.canRerunJobs} onRunChanged={onRunChanged} />)}
       </ul>
-      {node.gates.filter((g) => g.state !== "pending").map((g) => <p key={`${g.kind}:${g.requestId ?? g.environment}`} className="mt-2 text-[11px] text-zinc-400">{g.kind === "v19_approval" ? "V19 approval" : "GitHub environment"} for {g.environment}: {g.state}{g.decidedAt ? ` ${ago(g.decidedAt)}` : ""}{g.note ? ` · “${g.note}”` : ""}</p>)}
+      {node.gates.filter((g) => g.state !== "pending").map((g) => <p key={`${g.kind}:${g.requestId ?? g.environment}`} className="mt-2 text-[12px] text-zinc-400">{g.kind === "v19_approval" ? "V19 approval" : "GitHub environment"} for {g.environment}: {g.state}{g.decidedAt ? ` ${ago(g.decidedAt)}` : ""}{g.note ? ` · “${g.note}”` : ""}</p>)}
     </section>
   );
 }
@@ -579,7 +579,7 @@ function GateCard({ gate, stage, runId, repository, canDecide, onDecided }: { ga
     finally { setBusy(null); }
   };
   return (
-    <div role="region" aria-label={`Approval for ${gate.environment}`} className="rounded-xl border border-amber-300/30 bg-amber-300/[0.04] p-4">
+    <div role="region" aria-label={`Approval for ${gate.environment}`} className="rounded-xl border border-white/10 bg-white/4 p-4">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-amber-100">{stage ? `${stage} is waiting` : "This run is waiting"} for approval to {gate.environment}</p>
@@ -592,8 +592,8 @@ function GateCard({ gate, stage, runId, repository, canDecide, onDecided }: { ga
         {canDecide ? (
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <input aria-label="Note (required to reject)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={900} placeholder="Note (required to reject)" className="min-h-9 min-w-0 flex-1 rounded-md border border-white/10 bg-[#111] px-2 text-sm text-zinc-100 placeholder:text-zinc-600 sm:w-64" />
-            <button type="button" disabled={busy !== null} onClick={() => void decide("reject")} className="min-h-9 rounded-md border border-white/15 px-3 text-sm text-zinc-200 hover:bg-white/5 disabled:opacity-50">{busy === "reject" ? "Rejecting…" : "Reject"}</button>
-            <button type="button" disabled={busy !== null} onClick={() => void decide("approve")} className="min-h-9 rounded-md bg-white px-3 text-sm font-medium text-black hover:bg-zinc-200 disabled:opacity-50">{busy === "approve" ? "Approving…" : "Approve"}</button>
+            <button type="button" disabled={busy !== null} onClick={() => void decide("reject")} className="cockpit-btn disabled:opacity-50">{busy === "reject" ? "Rejecting…" : "Reject"}</button>
+            <button type="button" disabled={busy !== null} onClick={() => void decide("approve")} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">{busy === "approve" ? "Approving…" : "Approve"}</button>
           </div>
         ) : <p className="text-[12px] text-zinc-500">An owner or admin decides this stage.</p>}
       </div>
@@ -624,26 +624,26 @@ function JobPanel({ node, job, open, onToggle, runId, repository, canRerun, onRu
     <li className="rounded-lg border border-white/8 bg-black/20">
       <div className="flex items-center gap-2 px-3 py-2 text-[13px]">
         <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400">
-          <span aria-hidden className={`text-[10px] text-zinc-500 transition ${open ? "rotate-90" : ""}`}>▶</span>
+          <span aria-hidden className={`text-[12px] text-zinc-500 transition ${open ? "rotate-90" : ""}`}>▶</span>
           <StatusIcon status={job.status} />
           <span className="min-w-0 flex-1 truncate text-zinc-100">{shortJobName(node, job)}</span>
-          <span className="font-mono text-[11px] text-zinc-500">{formatDuration(job.durationMs)}</span>
+          <span className="font-mono text-[12px] text-zinc-500">{formatDuration(job.durationMs)}</span>
         </button>
         {canRerun && <RerunJobButton job={job} runId={runId} repository={repository} onDone={onRunChanged} />}
-        {job.url && <a className="text-[11px] text-zinc-400 underline decoration-white/20 hover:text-white" href={job.url} target="_blank" rel="noreferrer">GitHub</a>}
+        {job.url && <a className="text-[12px] text-zinc-400 underline decoration-white/20 hover:text-white" href={job.url} target="_blank" rel="noreferrer">GitHub</a>}
       </div>
       {open && (
         <div className="border-t border-white/5 px-3 pb-3 pt-2">
           {job.waitReason && (job.status === "queued" || job.status === "waiting" || job.status === "pending") && (
-            <p role="status" className="mb-2 rounded-md border border-amber-300/20 bg-amber-300/[0.04] px-3 py-2 text-[12px] text-amber-100/90">{job.waitReason}{job.queuedMs ? ` · ${formatDuration(job.queuedMs)} so far` : ""}</p>
+            <p role="status" className="mb-2 rounded-md border border-white/10 bg-white/4 px-3 py-2 text-[12px] text-amber-100/90">{job.waitReason}{job.queuedMs ? ` · ${formatDuration(job.queuedMs)} so far` : ""}</p>
           )}
-          {meta && <p className="text-[11px] text-zinc-500">{meta}</p>}
+          {meta && <p className="text-[12px] text-zinc-500">{meta}</p>}
           {job.annotations.length > 0 && (
             <ul aria-label="Errors and warnings" className="mt-2 space-y-1">
               {job.annotations.map((a, i) => (
                 <li key={i} className="rounded-md border border-white/8 bg-white/[0.02] px-3 py-1.5 text-[12px] leading-5">
                   <span className={`font-medium ${ANNOTATION_TONE[a.level]}`}>{ANNOTATION_WORD[a.level]}</span>
-                  {a.path && <span className="ml-2 font-mono text-[11px] text-zinc-400">{a.path}{a.line ? `:${a.line}` : ""}</span>}
+                  {a.path && <span className="ml-2 font-mono text-[12px] text-zinc-400">{a.path}{a.line ? `:${a.line}` : ""}</span>}
                   <span className="block whitespace-pre-wrap text-zinc-300">{a.title ? `${a.title}: ` : ""}{a.message}</span>
                 </li>
               ))}
@@ -655,17 +655,17 @@ function JobPanel({ node, job, open, onToggle, runId, repository, canRerun, onRu
                 <li key={st.number}>
                   <button type="button" aria-expanded={stepOpen(st)} disabled={st.status === "pending" || st.status === "queued"} onClick={() => toggleStep(st)}
                     className="flex w-full items-center gap-2 rounded px-1 py-1 text-left text-[12px] text-zinc-300 hover:bg-white/[0.03] disabled:cursor-default disabled:hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400">
-                    <span aria-hidden className={`w-3 text-[9px] text-zinc-600 transition ${stepOpen(st) ? "rotate-90" : ""}`}>{st.status === "pending" || st.status === "queued" ? "" : "▶"}</span>
+                    <span aria-hidden className={`w-3 text-[12px] text-zinc-600 transition ${stepOpen(st) ? "rotate-90" : ""}`}>{st.status === "pending" || st.status === "queued" ? "" : "▶"}</span>
                     <StatusIcon status={st.status} />
                     <span className={`min-w-0 flex-1 truncate ${st.status === "skipped" ? "text-zinc-500" : ""}`}>{st.name}</span>
-                    <span className="font-mono text-[11px] text-zinc-500">{st.status === "skipped" ? "skipped" : formatDuration(st.durationMs)}</span>
+                    <span className="font-mono text-[12px] text-zinc-500">{st.status === "skipped" ? "skipped" : formatDuration(st.durationMs)}</span>
                   </button>
                   {stepOpen(st) && <StepLog job={job} step={st} runId={runId} repository={repository} />}
                 </li>
               ))}
             </ol>
           ) : (
-            <p className="mt-2 text-[11px] text-zinc-500">{job.status === "queued" || job.status === "pending" || job.status === "waiting" ? "Steps appear once a machine picks the job up." : "GitHub reported no steps for this job."}</p>
+            <p className="mt-2 text-[12px] text-zinc-500">{job.status === "queued" || job.status === "pending" || job.status === "waiting" ? "Steps appear once a machine picks the job up." : "GitHub reported no steps for this job."}</p>
           )}
         </div>
       )}
@@ -686,10 +686,10 @@ function StepLog({ job, step, runId, repository }: { job: RunJob; step: RunStep;
     const timer = setInterval(() => { if (document.visibilityState === "visible") load(); }, POLL_MS);
     return () => { alive = false; clearInterval(timer); };
   }, [runId, job.id, repository, step.number, running, step.completedAt]);
-  if (log.kind === "loading") return <p className="ml-7 py-1 text-[11px] text-zinc-500">Reading this step&apos;s log from GitHub…</p>;
+  if (log.kind === "loading") return <p role="status" className="cockpit-loading ml-7 py-1">Reading this step&apos;s log from GitHub…</p>;
   if (log.kind === "error") {
     const text = log.error === "log_unavailable" && running ? "GitHub has not published this step's output yet. V19 checks again every 5 seconds." : ERRORS[log.error] ?? "The log could not be read.";
-    return <p role="alert" className="ml-7 py-1 text-[11px] text-zinc-400">{text}</p>;
+    return <p role="alert" className="ml-7 py-1 text-[12px] text-zinc-400">{text}</p>;
   }
   return <LogView log={log.data} live={running} jobUrl={job.url} />;
 }
@@ -711,9 +711,9 @@ function RerunJobButton({ job, runId, repository, onDone }: { job: RunJob; runId
   };
   return (
     <span className="flex items-center gap-2">
-      {message && <span role="status" className="text-[11px] text-zinc-400">{message}</span>}
+      {message && <span role="status" className="text-[12px] text-zinc-400">{message}</span>}
       <button type="button" disabled={busy} onClick={() => void go()} onBlur={() => setArmed(false)} aria-label={`Re-run job ${job.name}`}
-        className={`rounded border px-2 py-0.5 text-[11px] disabled:opacity-50 ${armed ? "border-white/50 text-white" : "border-white/10 text-zinc-300 hover:bg-white/5"}`}>
+        className={`rounded border px-2 py-0.5 text-[12px] disabled:opacity-50 ${armed ? "border-white/50 text-white" : "border-white/10 text-zinc-300 hover:bg-white/5"}`}>
         {busy ? "Starting…" : armed ? "Confirm re-run" : "Re-run job"}
       </button>
     </span>
@@ -732,26 +732,26 @@ function LogView({ log, live = false, jobUrl = null }: { log: JobLog; live?: boo
     <div className="mb-2 ml-7 mt-1 space-y-2">
       {log.errors.length > 0 && (
         <ul aria-label="Errors" className="space-y-1 rounded-md border border-rose-400/20 bg-rose-400/[0.04] px-3 py-2">
-          {log.errors.map((e, i) => <li key={i} className="font-mono text-[11px] leading-5 text-rose-100">{e}</li>)}
+          {log.errors.map((e, i) => <li key={i} className="font-mono text-[12px] leading-5 text-rose-100">{e}</li>)}
         </ul>
       )}
       {log.warnings.length > 0 && (
-        <ul aria-label="Warnings" className="space-y-1 rounded-md border border-amber-300/20 bg-amber-300/[0.03] px-3 py-2">
-          {log.warnings.map((e, i) => <li key={i} className="font-mono text-[11px] leading-5 text-amber-100/90">{e}</li>)}
+        <ul aria-label="Warnings" className="space-y-1 rounded-md border border-white/10 bg-white/4 px-3 py-2">
+          {log.warnings.map((e, i) => <li key={i} className="font-mono text-[12px] leading-5 text-amber-100/90">{e}</li>)}
         </ul>
       )}
       {log.lines.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <input type="search" aria-label={`Find in the log of ${name}`} placeholder="Find in this step's log" value={query} onChange={(e) => setQuery(e.target.value)}
-            className="h-7 min-w-40 max-w-xs flex-1 rounded-md border border-white/10 bg-black/40 px-2 text-[11px] text-zinc-200 placeholder:text-zinc-500 focus:border-white/30 focus:outline-none" />
-          {needle && <span role="status" className="text-[11px] text-zinc-400">{shown.length} matching line{shown.length === 1 ? "" : "s"}</span>}
-          <button type="button" onClick={copy} className="h-7 rounded-md border border-white/10 px-2 text-[11px] text-zinc-300 hover:bg-white/5">{copied ? "Copied" : "Copy"}</button>
-          {jobUrl && <a className="text-[11px] text-zinc-400 underline decoration-white/20 hover:text-white" href={jobUrl} target="_blank" rel="noreferrer">Full log on GitHub</a>}
+            className="h-7 min-w-40 max-w-xs flex-1 rounded-md border border-white/10 bg-black/40 px-2 text-[12px] text-zinc-200 placeholder:text-zinc-500 focus:border-white/30 focus:outline-none" />
+          {needle && <span role="status" className="text-[12px] text-zinc-400">{shown.length} matching line{shown.length === 1 ? "" : "s"}</span>}
+          <button type="button" onClick={copy} className="cockpit-btn cockpit-btn-sm">{copied ? "Copied" : "Copy"}</button>
+          {jobUrl && <a className="text-[12px] text-zinc-400 underline decoration-white/20 hover:text-white" href={jobUrl} target="_blank" rel="noreferrer">Full log on GitHub</a>}
         </div>
       )}
-      <pre aria-label={log.step ? `Log of step ${log.step.name}` : `Last lines of ${log.jobName}`} className="max-h-80 overflow-auto rounded-md border border-white/10 bg-black/60 p-3 font-mono text-[11px] leading-5 text-zinc-300">{log.truncated && !needle ? "…\n" : ""}{shown.join("\n") || (needle ? "No line matches." : live ? "No output yet." : "This step wrote no output.")}</pre>
-      {log.truncated && <p className="text-[11px] text-zinc-500">Showing the last {log.lines.length} lines of this step.</p>}
-      {live && <p className="text-[11px] text-sky-300">Live · refreshes every 5s</p>}
+      <pre aria-label={log.step ? `Log of step ${log.step.name}` : `Last lines of ${log.jobName}`} className="max-h-80 overflow-auto rounded-md border border-white/10 bg-black/60 p-3 font-mono text-[12px] leading-5 text-zinc-300">{log.truncated && !needle ? "…\n" : ""}{shown.join("\n") || (needle ? "No line matches." : live ? "No output yet." : "This step wrote no output.")}</pre>
+      {log.truncated && <p className="text-[12px] text-zinc-500">Showing the last {log.lines.length} lines of this step.</p>}
+      {live && <p className="text-[12px] text-sky-300">Live · refreshes every 5s</p>}
     </div>
   );
 }
@@ -805,7 +805,7 @@ function Timeline({ graph, selected, onSelect }: { graph: RunGraph; selected: st
   const ticks = [0, 0.25, 0.5, 0.75, 1];
   return (
     <div className="min-w-[640px] px-4 py-3">
-      <div className="relative mb-2 h-4 text-[10px] text-zinc-500" style={{ marginLeft: TL_LABEL_W }}>
+      <div className="relative mb-2 h-4 text-[12px] text-zinc-500" style={{ marginLeft: TL_LABEL_W }}>
         {ticks.map((t) => <span key={t} className="absolute -translate-x-1/2 font-mono" style={{ left: `${t * 100}%` }}>{formatDuration(total * t)}</span>)}
       </div>
       <ul className="space-y-1.5">
@@ -823,15 +823,15 @@ function Timeline({ graph, selected, onSelect }: { graph: RunGraph; selected: st
                   <span aria-hidden className="absolute inset-y-[9px] left-0 right-0 bg-white/[0.04]" />
                   <span aria-hidden className={`absolute inset-y-1 rounded-sm ${TL_BAR_COLOR[n.status]} ${n.status === "running" ? "animate-pulse motion-reduce:animate-none" : ""}`} style={{ left: pct(start), width: `max(2px, calc(${pct(end)} - ${pct(start)}))` }} />
                   {usualEnd !== null && <span aria-hidden title={`Usually ends here (${formatDuration(n.baselineMs)})`} className="absolute inset-y-0 w-px bg-white/50" style={{ left: pct(usualEnd) }} />}
-                  <span className="absolute top-0.5 font-mono text-[10px] text-zinc-400" style={{ left: `calc(${pct(end)} + 6px)` }}>{formatDuration(n.durationMs)}</span>
+                  <span className="absolute top-0.5 font-mono text-[12px] text-zinc-400" style={{ left: `calc(${pct(end)} + 6px)` }}>{formatDuration(n.durationMs)}</span>
                 </span>
               </button>
             </li>
           );
         })}
       </ul>
-      {notRun.length > 0 && <p className="mt-3 text-[11px] text-zinc-500">Not run: {notRun.map((n) => n.title).join(", ")}</p>}
-      <p className="mt-2 text-[11px] text-zinc-600">The thin white mark shows where a stage usually ends, from recent successful runs.</p>
+      {notRun.length > 0 && <p className="mt-3 text-[12px] text-zinc-500">Not run: {notRun.map((n) => n.title).join(", ")}</p>}
+      <p className="mt-2 text-[12px] text-zinc-600">The thin white mark shows where a stage usually ends, from recent successful runs.</p>
     </div>
   );
 }

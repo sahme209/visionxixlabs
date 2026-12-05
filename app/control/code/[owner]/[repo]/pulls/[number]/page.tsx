@@ -66,6 +66,8 @@ export default async function CodePullPage({ params, searchParams }: { params: P
   if (!loaded.ok) return <CodeUnavailable title={`${owner}/${repo}#${number}`} message={FORGEJO_ERROR_TEXT[loaded.error] ?? FORGEJO_ERROR_TEXT.forgejo_api_failed} action={{ href: codePullsPath(owner, repo), label: "Back to pull requests" }} />;
   const data = loaded.data;
   const { pull, verdict, risk, meta } = data;
+  const writers = new Set([pull.authorLogin, ...(data.contributors?.logins ?? [])].map((login) => login.toLowerCase()));
+  const signedRecords = Boolean(process.env.AUDIT_SIGNING_KEY && process.env.AUDIT_SIGNING_KEY.trim().length >= 32);
   const repository = `${data.repository.owner}/${data.repository.name}`;
   const requirements = requirementsFor(data);
   const pendingApprovals = data.approvals.filter((approval) => approval.status === "pending");
@@ -89,8 +91,8 @@ export default async function CodePullPage({ params, searchParams }: { params: P
     : pull.draft ? <Pill><GitPullRequest aria-hidden className="h-3 w-3" />Draft</Pill>
     : <Pill tone="emerald"><GitPullRequest aria-hidden className="h-3 w-3" />Open</Pill>;
   const tabLink = (id: "conversation" | "commits" | "files", label: string, icon: ReactNode, count?: number) => (
-    <Link href={codePullPath(owner, repo, number, id === "conversation" ? undefined : id)} aria-current={tab === id ? "page" : undefined} className={`inline-flex items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-[13px] ${tab === id ? "border-orange-400 text-zinc-100" : "border-transparent text-zinc-400 hover:text-white"}`}>
-      {icon}{label}{count !== undefined && <span className="rounded-full bg-white/10 px-1.5 text-[11px] text-zinc-200">{count}</span>}
+    <Link href={codePullPath(owner, repo, number, id === "conversation" ? undefined : id)} aria-current={tab === id ? "page" : undefined} className={`inline-flex items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-[13px] ${tab === id ? "border-zinc-100 text-zinc-100" : "border-transparent text-zinc-400 hover:text-white"}`}>
+      {icon}{label}{count !== undefined && <span className="rounded-full bg-white/10 px-1.5 text-[12px] text-zinc-200">{count}</span>}
     </Link>
   );
 
@@ -104,9 +106,10 @@ export default async function CodePullPage({ params, searchParams }: { params: P
           <span><span className="font-medium text-zinc-200">{pull.authorLogin}</span> {pull.state === "merged" ? `merged ${relativeTime(pull.mergedAt)}` : `wants to merge ${data.commits.length} commit${data.commits.length === 1 ? "" : "s"}`} into <code className="rounded bg-sky-400/10 px-1.5 py-px font-mono text-[12px] text-sky-200">{pull.baseRef}</code> from <code className="rounded bg-sky-400/10 px-1.5 py-px font-mono text-[12px] text-sky-200">{pull.headRef}</code></span>
           <span className="text-emerald-300">+{risk.totals.additions}</span><span className="text-rose-300">−{risk.totals.deletions}</span>
           <span className="ml-auto flex items-center gap-2">
-            <a href={codeChangeRecordPath(owner, repo, pull.number)} download title="Who wrote it, which commits, who reviewed which commit, the merge check, owners, risk, V19 approvals and every V19 action, with a SHA-256 digest" className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><Download aria-hidden className="h-3.5 w-3.5" />Change record</a>
-            <Link href={hostingDeployPath(owner, repo, pull.headRef)} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><Rocket aria-hidden className="h-3.5 w-3.5" />Deploy this branch</Link>
-            <a href={pull.htmlUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5">On server<ExternalLink aria-hidden className="h-3 w-3" /></a>
+            <a href={codeChangeRecordPath(owner, repo, pull.number)} download title="Who wrote it, which commits, who reviewed which commit, the merge check, owners, risk, V19 approvals and every V19 action, with a SHA-256 digest" className="cockpit-btn cockpit-btn-sm gap-1.5"><Download aria-hidden className="h-3.5 w-3.5" />Change record</a>
+            {signedRecords && <a href={codeChangeRecordPath(owner, repo, pull.number, "signed")} download title="The change record's JSON with V19's Ed25519 signature, to check offline against the key at /api/trust/change-record-key" className="cockpit-btn cockpit-btn-sm gap-1.5"><ShieldCheck aria-hidden className="h-3.5 w-3.5" />Signed copy</a>}
+            <Link href={hostingDeployPath(owner, repo, pull.headRef)} className="cockpit-btn cockpit-btn-sm gap-1.5"><Rocket aria-hidden className="h-3.5 w-3.5" />Deploy this branch</Link>
+            <a href={pull.htmlUrl} target="_blank" rel="noreferrer noopener" className="cockpit-btn cockpit-btn-sm gap-1">On server<ExternalLink aria-hidden className="h-3 w-3" /></a>
           </span>
         </div>
         <div className="mt-4 flex gap-1 border-b border-white/10">
@@ -129,7 +132,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
             {pull.state === "open" && (!pull.headRepo || pull.headRepo.toLowerCase() === repository.toLowerCase()) && (
               <SuggestionBatch repository={repository} number={pull.number} headSha={pull.headSha} headRef={pull.headRef} suggestions={batchableSuggestions(data.threads, (thread) => lineTextAt(data.diff, thread.path, thread.side, thread.line), pull.headSha, data.botLogin)} />
             )}
-            {data.diffTooLarge && <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.06] px-4 py-3 text-[13px] text-amber-100">This diff is too large to show here in full. The file list and risk check still cover every file; open the pull request on the server for the full diff.</p>}
+            {data.diffTooLarge && <p className="rounded-xl border border-white/10 bg-white/4 px-4 py-3 text-[13px] text-amber-100">This diff is too large to show here in full. The file list and risk check still cover every file; open the pull request on the server for the full diff.</p>}
             {(data.diff?.files ?? []).map((file) => (
               <DiffFileCard key={file.path} layout={layout} viewed={{ storageKey: viewedKey, digest: digests.get(file.path) ?? "" }} file={file} owners={ownersByFile.get(file.path) ?? []} flags={risk.fileFlags[file.path] ?? []} waitingForOwner={waiting.has(file.path)} viewHref={file.status === "deleted" ? undefined : codeBlobPath(owner, repo, pull.headRef, file.path)} threads={data.threads.filter((thread) => thread.path === file.path)} target={lineTarget} context={threadContext} botLogin={data.botLogin} />
             ))}
@@ -173,7 +176,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
                   return (
                     <li key={`r${review.id}`} className="relative">
                       <span aria-hidden className={`absolute -left-[1.4rem] top-1.5 h-2.5 w-2.5 rounded-full ${approved ? "bg-emerald-400" : changes ? "bg-rose-400" : "bg-zinc-500"}`} />
-                      <p className="text-[12px] text-zinc-400"><span className="font-medium text-zinc-200">{review.login}</span> {approved ? "approved these changes" : changes ? "requested changes" : "reviewed"} {relativeTime(review.submittedAt)}{review.commitId && review.commitId !== pull.headSha ? <> on an older commit <span className="text-amber-200">(doesn&apos;t count for the latest)</span></> : null}{review.stale ? " (dismissed)" : ""}{isBot ? " (V19's account, never counted)" : ""}</p>
+                      <p className="text-[12px] text-zinc-400"><span className="font-medium text-zinc-200">{review.login}</span> {approved ? "approved these changes" : changes ? "requested changes" : "reviewed"} {relativeTime(review.submittedAt)}{review.commitId && review.commitId !== pull.headSha ? <> on an older commit <span className="text-amber-200">(doesn&apos;t count for the latest)</span></> : null}{review.stale ? " (dismissed)" : ""}{isBot ? " (V19's account, never counted)" : ""}{approved && !isBot && writers.has(review.login.toLowerCase()) ? <span className="text-zinc-500"> (wrote or committed part of this change, so it doesn&apos;t count)</span> : null}</p>
                       {review.body.trim() && <div className="mt-2 rounded-xl border border-white/10 px-4 py-3"><CodeMarkdown source={review.body} /></div>}
                     </li>
                   );
@@ -212,9 +215,9 @@ export default async function CodePullPage({ params, searchParams }: { params: P
             </ol>
 
             {pull.state === "open" && (
-              <section className={`rounded-xl border p-4 ${ready ? "border-emerald-400/30 bg-emerald-400/[0.04]" : verdict?.state === "failure" ? "border-rose-400/25 bg-rose-400/[0.03]" : "border-amber-300/25 bg-amber-300/[0.03]"}`}>
+              <section className={`rounded-xl border p-4 ${ready ? "border-emerald-400/30 bg-emerald-400/[0.04]" : verdict?.state === "failure" ? "border-rose-400/25 bg-rose-400/[0.03]" : "border-white/10 bg-white/4"}`}>
                 <div className="flex items-start gap-3">
-                  {ready ? <ShieldCheck aria-hidden className="mt-0.5 h-5 w-5 text-emerald-300" /> : <ShieldAlert aria-hidden className={`mt-0.5 h-5 w-5 ${verdict?.state === "failure" ? "text-rose-300" : "text-amber-200"}`} />}
+                  {ready ? <ShieldCheck aria-hidden className="mt-0.5 h-5 w-5 text-emerald-300" /> : <ShieldAlert aria-hidden className={`mt-0.5 h-5 w-5 ${verdict?.state === "failure" ? "text-rose-300" : "text-zinc-300"}`} />}
                   <div className="min-w-0 flex-1">
                     <h2 className="text-[14px] font-medium text-zinc-100">{ready ? "Ready to merge" : pull.mergeable === false ? "This branch has conflicts" : verdict?.state === "failure" ? "Merging is blocked" : "Waiting on the merge check"}</h2>
                     <p className="mt-0.5 text-[12px] text-zinc-400">{data.environments.length > 0 ? `${pull.baseRef} feeds ${data.environments.join(", ")}. V19's rules for those environments decide.` : `No V19 deploy rule covers ${pull.baseRef}; only the server's own branch protection applies.`}</p>
@@ -242,12 +245,12 @@ export default async function CodePullPage({ params, searchParams }: { params: P
                     <li key={finding.flag} className="text-[12px]">
                       <Pill tone={finding.flag === "possible_secret" ? "rose" : "amber"}>{FLAG_LABEL[finding.flag]}</Pill>
                       <p className="mt-1 text-zinc-300">{finding.text}</p>
-                      {finding.where.length > 0 && <p className="mt-0.5 truncate font-mono text-[11px] text-zinc-500" title={finding.where.join(", ")}>{finding.where.join(", ")}</p>}
+                      {finding.where.length > 0 && <p className="mt-0.5 truncate font-mono text-[12px] text-zinc-500" title={finding.where.join(", ")}>{finding.where.join(", ")}</p>}
                     </li>
                   ))}
                 </ul>
               )}
-              <p className="mt-3 text-[11px] text-zinc-500">Worked out by V19 from the changed files, the same way every time.</p>
+              <p className="mt-3 text-[12px] text-zinc-500">Worked out by V19 from the changed files, the same way every time.</p>
             </Card>
 
             <Card title="AI review summary" icon={<Sparkles aria-hidden className="h-4 w-4 text-violet-300" />}>

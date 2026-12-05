@@ -23,6 +23,7 @@ export const FOUNDER_PAGES: readonly FounderPage[] = [
   { href: "/founder", label: "Company today", group: "Today", hint: "What to do next, the numbers and the path to $2B", keywords: "home overview dashboard moves valuation", key: "h" },
   { href: "/founder/week", label: "This week", group: "Today", hint: "The last 7 days against the 7 before", keywords: "weekly review summary", key: "k" },
   { href: "/founder/operations", label: "Run the business", group: "Today", hint: "Needs attention, billing follow-ups, health and to-dos", keywords: "operations attention todo checklist security billing", key: "o" },
+  { href: "/founder/outreach", label: "Reach out today", group: "Today", hint: "Accounts where a personal note comes next, each with its draft", keywords: "outreach follow up email draft contact customers churn save reach", key: "n" },
   { href: "/founder/workspaces", label: "Workspaces", group: "Customers", hint: "Every customer workspace, searchable", keywords: "customers accounts search health", key: "w" },
   { href: "/founder/funnel", label: "Funnel and accounts", group: "Customers", hint: "Each workspace in its stage, and the biggest leak", keywords: "funnel conversion activation stalled", key: "f" },
   { href: "/founder/channels", label: "Where customers come from", group: "Customers", hint: "Sign-up channels followed to money", keywords: "channels acquisition marketing utm source", key: "c" },

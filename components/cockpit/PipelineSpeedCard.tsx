@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { PipelineSpeedReport } from "@/lib/pipelineRuns/pipelineSpeedReader";
 import type { SpeedStat } from "@/lib/pipelineRuns/pipelineSpeed";
-import { CONCURRENCY_SNIPPET, formatRunnerMinutes as runnerMinutes, formatSpeedMinutes } from "@/lib/pipelineRuns/pipelineSpeedWording";
+import { CONCURRENCY_SNIPPET, formatGiveBack, formatRunnerMinutes as runnerMinutes, formatSpanNote, formatSpeedMinutes } from "@/lib/pipelineRuns/pipelineSpeedWording";
 
 /**
  * Pipeline speed card for the cockpit. Push-to-result time of a repository's GitHub Actions runs
@@ -27,7 +27,7 @@ const m = formatSpeedMinutes;
 const p90 = (s: SpeedStat | null) => (s ? `p90 ${m(s.p90)}` : "No finished runs yet");
 
 function Stat({ label, value, note }: { label: string; value: string; note: string }) {
-  return <div className="rounded-lg border border-white/8 bg-[#111] p-3"><dt className="text-xs text-zinc-400">{label}</dt><dd className="mt-1 text-xl tabular-nums text-zinc-100">{value}</dd><dd className="mt-0.5 text-[11px] text-zinc-400">{note}</dd></div>;
+  return <div className="rounded-lg border border-white/8 bg-[#111] p-3"><dt className="text-xs text-zinc-400">{label}</dt><dd className="mt-1 text-xl tabular-nums text-zinc-100">{value}</dd><dd className="mt-0.5 text-[12px] text-zinc-400">{note}</dd></div>;
 }
 
 export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
@@ -96,7 +96,7 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
           </select>
         )}
       </div>
-      {state.kind === "loading" && <p className="mt-3 text-xs text-zinc-400">Reading the last 7 days of runs from GitHub…</p>}
+      {state.kind === "loading" && <p role="status" className="cockpit-loading mt-3">Reading the last 7 days of runs from GitHub…</p>}
       {state.kind === "error" && <p role="alert" className="mt-3 text-xs text-zinc-300">{ERRORS[state.error] ?? "Pipeline speed could not be read."}</p>}
       {data && !data.repositories.length && <p className="mt-3 text-xs text-zinc-400">Connect a GitHub repository to see its pipeline speed.</p>}
       {report && s && (
@@ -107,9 +107,9 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
             <Stat label="Running" value={m(s.running?.median)} note={p90(s.running)} />
             <Stat label="Waiting on V19 approvals" value={m(report.approvalWait?.median)} note={report.approvalWait ? `${report.approvalWait.count} decided` : "No decided approvals"} />
           </dl>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-300/25 bg-sky-300/[0.04] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 p-3">
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-sky-100">Runner time V19 can give back: {runnerMinutes(s.recoverableRunnerMinutesPerDay)} a day</p>
+              <p className="text-sm font-medium text-zinc-100">Runner time V19 can give back: {formatGiveBack(s)}</p>
               <p className="mt-1 text-xs text-zinc-400">{s.superseded.runs} run{s.superseded.runs === 1 ? "" : "s"} still ran after a newer push replaced them ({runnerMinutes(s.superseded.runnerMinutes)}); {s.repeatBuilds.runs} repeat build{s.repeatBuilds.runs === 1 ? "" : "s"} of the same commit ({runnerMinutes(s.repeatBuilds.runnerMinutes)}). V19 promotes one build from staging to production instead of rebuilding.</p>
               <p className="mt-1 text-xs text-zinc-400">Saved by V19 this week: {report.cancelledByV19} replaced run{report.cancelledByV19 === 1 ? "" : "s"} cancelled.</p>
               <label className="mt-2 flex items-center gap-2 text-xs text-zinc-200">
@@ -120,7 +120,7 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
             </div>
             {s.cancelCandidates.length > 0 && data?.repository
               ? (canCancel
-                ? <button type="button" disabled={busy} onClick={() => void cancel(data.repository!, s.cancelCandidates.length)} className="min-h-9 rounded-md border border-white/15 px-3 text-sm text-zinc-100 hover:border-white/30 disabled:opacity-50">{busy ? "Cancelling…" : `Cancel ${s.cancelCandidates.length} replaced run${s.cancelCandidates.length === 1 ? "" : "s"}`}</button>
+                ? <button type="button" disabled={busy} onClick={() => void cancel(data.repository!, s.cancelCandidates.length)} className="cockpit-btn disabled:opacity-50">{busy ? "Cancelling…" : `Cancel ${s.cancelCandidates.length} replaced run${s.cancelCandidates.length === 1 ? "" : "s"}`}</button>
                 : <span className="text-xs text-zinc-400">{s.cancelCandidates.length} replaced run{s.cancelCandidates.length === 1 ? "" : "s"} queued; an owner or admin can cancel</span>)
               : <span className="text-xs text-zinc-500">Nothing to cancel right now</span>}
           </div>
@@ -143,7 +143,7 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
                     {f.snippet && (
                       <details className="mt-2 text-xs text-zinc-400">
                         <summary className="cursor-pointer text-zinc-300">Show the YAML{f.workflowPath ? ` for ${f.workflowPath}` : ""}</summary>
-                        <pre className="mt-2 overflow-x-auto rounded-md bg-black/40 p-3 font-mono text-[11px] text-zinc-200"><code>{f.snippet}</code></pre>
+                        <pre className="mt-2 overflow-x-auto rounded-md bg-black/40 p-3 font-mono text-[12px] text-zinc-200"><code>{f.snippet}</code></pre>
                       </details>
                     )}
                     {f.workflowPath && data?.repository && <a className="mt-2 inline-block text-xs text-zinc-300 underline underline-offset-2 hover:text-white" href={`https://github.com/${data.repository}/blob/HEAD/${f.workflowPath}`} target="_blank" rel="noreferrer">Open {f.workflowPath} on GitHub</a>}
@@ -155,10 +155,10 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
           {!(report.advice ?? []).some((f) => f.kind === "add_concurrency") && <details className="text-xs text-zinc-400">
             <summary className="cursor-pointer text-zinc-300">Stop replaced runs in the workflow itself</summary>
             <p className="mt-2">Add this to each workflow: a newer push to a pull request cancels the older run, and the default branch keeps every run.</p>
-            <pre className="mt-2 overflow-x-auto rounded-md bg-black/40 p-3 font-mono text-[11px] text-zinc-200"><code>{CONCURRENCY_SNIPPET}</code></pre>
+            <pre className="mt-2 overflow-x-auto rounded-md bg-black/40 p-3 font-mono text-[12px] text-zinc-200"><code>{CONCURRENCY_SNIPPET}</code></pre>
           </details>}
-          <p className="text-[11px] text-zinc-500">
-            Measured from GitHub&apos;s timestamps for {s.runsMeasured} of {s.runsSeen} runs{report.truncated ? " (older runs in the window were not read)" : ""}. Waiting to start covers a free runner and GitHub environment reviews. A default-branch run already in progress is never cancelled.
+          <p className="text-[12px] text-zinc-500">
+            Measured from GitHub&apos;s timestamps for {s.runsMeasured} of {s.runsSeen} runs{formatSpanNote(s)}{report.truncated ? " (older runs in the window were not read)" : ""}. Waiting to start covers a free runner and GitHub environment reviews. A default-branch run already in progress is never cancelled.
           </p>
         </div>
       )}

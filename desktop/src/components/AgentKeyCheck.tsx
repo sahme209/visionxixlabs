@@ -27,13 +27,13 @@ export function AgentKeyCheck() {
         <h3 id="agent-key-check-heading" className="text-sm text-zinc-200">Key check</h3>
         <p className="mt-1 text-[11px] leading-5 text-zinc-400">An agent running on this computer can read any key you can. This looks for long-lived cloud and database keys in your cloud tool settings, the environment this app sees and the .env files of repositories in V19&apos;s folder. It only reads, shows where each key is and never shows or sends the key itself.</p>
       </div>
-      <button data-help-id="settings.agents.key-check" type="button" onClick={() => void check()} disabled={busy} className="shrink-0 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-200 hover:bg-white/6 disabled:opacity-50">{busy ? "Checking…" : report ? "Check again" : "Check this computer"}</button>
+      <button data-help-id="settings.agents.key-check" type="button" onClick={() => void check()} disabled={busy} className="btn-secondary shrink-0">{busy ? "Checking…" : report ? "Check again" : "Check this computer"}</button>
     </div>
     {error && <p role="alert" className="mt-3 text-xs text-amber-300">{error}</p>}
     {report && <div className="mt-4" role="status" aria-live="polite">
       <p className="text-xs text-zinc-200">{keyCheckSummary(report)}</p>
       {report.findings.length > 0 && <ul className="mt-3 space-y-2" aria-label="Keys found">
-        {report.findings.map((f, i) => <li key={`${f.location}-${f.label ?? ""}-${i}`} className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3">
+        {report.findings.map((f, i) => <li key={`${f.location}-${f.label ?? ""}-${i}`} className="rounded-lg border border-white/10 bg-white/4 p-3">
           <p className="text-xs text-zinc-100">{KEY_KIND_TITLE[f.kind]}{f.label ? <span className="text-zinc-400"> · {f.label}</span> : null}</p>
           <p className="mt-1 break-all font-mono text-[11px] text-zinc-400">{f.location}</p>
           <p className="mt-2 text-[11px] leading-5 text-zinc-300">{KEY_KIND_ADVICE[f.kind]}</p>

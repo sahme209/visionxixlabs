@@ -76,4 +76,20 @@ describe("regulator evidence pack", () => {
     expect(c.reviewed!.exceptions).not.toContain("agent:a_ok");
     expect(c.authorized!.exceptions).not.toContain("agent:a_auto");
   });
+
+  it("counts releases let through during a V19 outage as emergency changes until someone reviews them", () => {
+    const p = buildRegulatorPack({
+      framework: "dora", report, generatedAt: at("30"), approvedExecutionIds: new Set(["d_fail"]), governedChanges: [], observedChanges: [],
+      agentRequests: [
+        { id: "e_open", date: at("12").toISOString(), agentName: "deploy-api", actionKind: "deploy", target: "acme/api@abc", status: "emergency_unreviewed", policyDecision: "outage_fallback", decidedBy: null, outcome: null },
+        { id: "e_done", date: at("13").toISOString(), agentName: "deploy-api", actionKind: "deploy", target: "acme/api@def", status: "emergency_reviewed", policyDecision: "outage_fallback", decidedBy: "cto@corvane.test", outcome: "succeeded" },
+      ],
+    });
+    const c = Object.fromEntries(p.controls.map((x) => [x.key, x]));
+    expect(c.emergency!.exceptions).toEqual(["agent:e_open"]);
+    expect(c.emergency!.population).toBeGreaterThanOrEqual(2);
+    expect(c.authorized!.exceptions).toContain("agent:e_open");
+    expect(c.authorized!.exceptions).not.toContain("agent:e_done");
+    expect(c.reviewed!.exceptions).toContain("agent:e_open");
+  });
 });

@@ -47,6 +47,8 @@ export function weekReview(thisWeek: WeekCounts, lastWeek: WeekCounts, now: Date
   if (v("passedToYou").thisWeek > 0) highlights.push(`V19 Support passed ${v("passedToYou").thisWeek} conversation${v("passedToYou").thisWeek === 1 ? "" : "s"} to you.`);
   const failed = v("failedDeployments"), runs = v("deployments");
   if (runs.thisWeek >= 3 && failed.thisWeek / runs.thisWeek >= 0.3) highlights.push(`${Math.round((failed.thisWeek / runs.thisWeek) * 100)}% of customer deployments failed.`);
+  // A jump in failures is worth saying even when the share stays low: it is often one release or one connector.
+  else if (failed.thisWeek >= 3 && failed.thisWeek >= failed.lastWeek * 2) highlights.push(`Failed customer deployments rose to ${failed.thisWeek} from ${failed.lastWeek}.`);
   if (v("incidentsOpened").thisWeek > 0) highlights.push(`${v("incidentsOpened").thisWeek} customer incident${v("incidentsOpened").thisWeek === 1 ? " was" : "s were"} opened.`);
   if (highlights.length === 0) highlights.push("A quiet week: no new paying workspaces, sign-ups, escalations or incidents.");
   return { from: new Date(now.getTime() - 7 * 86_400_000).toISOString(), to: now.toISOString(), rows, highlights };

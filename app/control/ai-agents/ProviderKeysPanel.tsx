@@ -57,7 +57,7 @@ export function ProviderKeysPanel() {
 
   const percent = Math.round(feeRate * 100);
   return (
-    <section aria-labelledby="provider-keys-heading" className="mt-10 rounded-xl border border-white/8 p-5">
+    <section aria-labelledby="provider-keys-heading" className="mt-10 rounded-xl border border-white/8 p-4">
       <h2 id="provider-keys-heading" className="text-sm font-medium">Bring your own key</h2>
       <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">
         Use your company&apos;s own Anthropic or OpenAI contract. Calls on that provider&apos;s models run on your key and your provider bills you directly.
@@ -75,7 +75,7 @@ export function ProviderKeysPanel() {
               <div key={provider} className="rounded-lg border border-white/8 p-4">
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="text-[13px] font-medium">{LABEL[provider]}</h3>
-                  <span className="text-[11px] text-zinc-400">{saved ? `Key ending ${saved.lastFour}` : "Using V19 credits"}</span>
+                  <span className="text-[12px] text-zinc-400">{saved ? `Key ending ${saved.lastFour}` : "Using V19 credits"}</span>
                 </div>
                 <label htmlFor={inputId} className="mt-3 block text-xs text-zinc-400">{saved ? "Replace key" : "API key"}</label>
                 <input id={inputId} type="password" autoComplete="off" spellCheck={false} value={drafts[provider]} placeholder={PLACEHOLDER[provider]}
@@ -83,7 +83,7 @@ export function ProviderKeysPanel() {
                   className="mt-1 w-full rounded-md border border-white/10 bg-transparent px-3 py-2 text-xs text-zinc-100" />
                 <div className="mt-3 flex flex-wrap gap-3">
                   <button type="button" disabled={busy !== null || !drafts[provider].trim()} onClick={() => void save(provider)}
-                    className="rounded-md border border-white/15 px-3 py-1.5 text-xs text-zinc-100 disabled:opacity-50">{busy === provider ? "Saving…" : "Save key"}</button>
+                    className="cockpit-btn disabled:opacity-50">{busy === provider ? "Saving…" : "Save key"}</button>
                   {saved && <button type="button" disabled={busy !== null} onClick={() => void remove(provider)}
                     className="text-xs text-zinc-400 underline underline-offset-4 hover:text-zinc-100 disabled:opacity-50">Remove key</button>}
                 </div>

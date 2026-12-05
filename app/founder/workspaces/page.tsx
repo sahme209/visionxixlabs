@@ -4,6 +4,7 @@ import { customerList, parseFilter, parseSort } from "@/lib/founder/customerList
 import { CustomerListView } from "@/components/founder/CustomerList";
 import { parseLookupQuery } from "@/lib/founder/workspaceLookup";
 import { workspaceLabel } from "@/lib/founder/business";
+import { BTN_PRIMARY, BTN_SECONDARY } from "@/components/founder/buttons";
 
 export const dynamic = "force-dynamic";
 
@@ -17,16 +18,19 @@ export default async function FounderWorkspacesPage({ searchParams }: { searchPa
   return (
     <div className="max-w-5xl space-y-4 pb-10">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Workspaces</h1>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">Workspaces</h1>
+          <Link href="/founder/outreach" className={BTN_PRIMARY}>Reach out today<span aria-hidden>→</span></Link>
+        </div>
         <p className="mt-1 text-sm text-zinc-400">Every customer workspace is listed below. To jump to one, search by the end of its id (as shown on Run the business) or by a member&apos;s email. Open a workspace to see its plan, people, payments, support conversations, activity and what V19 did for it automatically.</p>
       </div>
       <form method="get" role="search" className="flex gap-2">
         <label htmlFor="q" className="sr-only">Workspace id or member email</label>
         <input id="q" name="q" defaultValue={raw} maxLength={120} placeholder="abc123 or name@company.com" className="w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600" />
-        <button type="submit" className="rounded-lg border border-white/10 px-3 py-2 text-sm text-zinc-200 hover:bg-white/5">Search</button>
+        <button type="submit" className={BTN_SECONDARY}>Search</button>
       </form>
-      {raw && !query && <p role="status" className="text-sm text-amber-300">Enter at least 4 letters or digits of a workspace id, or part of an email address.</p>}
-      {query && matches === null && <p role="status" className="text-sm text-amber-300">The search could not run right now. Try again.</p>}
+      {raw && !query && <p role="status" className="text-sm text-zinc-300">Enter at least 4 letters or digits of a workspace id, or part of an email address.</p>}
+      {query && matches === null && <p role="status" className="text-sm text-zinc-300">The search could not run right now. Try again.</p>}
       {matches && (matches.length === 0 ? <p role="status" className="text-sm text-zinc-400">No workspace matches.</p> : (
         <ul className="space-y-1.5">{matches.map((m) => (
           <li key={m.organizationId}>

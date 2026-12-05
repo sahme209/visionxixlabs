@@ -3,10 +3,19 @@ import { SkeletonRows } from "../components/SkeletonRows";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ViewShell } from "../components/Primitives";
 import { desktopClient } from "../lib/desktopClient";
+import {
+  aiEngineHealth,
+  aiEngineLabel,
+  aiLatencyText as ms,
+  aiOutcome,
+  aiRateTone,
+  aiSuccessPct,
+  type AiTone,
+} from "../../../lib/ai/aiCallPresentation";
 
 /**
- * AI call log — Phase 531 desktop sibling.
- * Engineer-facing observability for every AI provider call.
+ * AI call log (Settings → AI → AI calls). Same labels, colours and health words as the cockpit's
+ * /control/ai-agents/calls page, from lib/ai/aiCallPresentation.ts, so the two never disagree.
  */
 
 type CircuitState = "closed" | "open" | "half_open";
@@ -62,29 +71,27 @@ interface LogData {
 
 type Body = { ok: true; data: LogData } | { ok: false; error: string; hint?: string };
 
-const STATE_CLASS: Record<CircuitState, string> = {
-  closed:    "bg-emerald-500/15 text-emerald-300 border-emerald-500/25",
-  open:      "bg-rose-500/20 text-rose-200 border-rose-500/40",
-  half_open: "bg-white/15 text-zinc-300 border-white/25",
+const RECENT_PREVIEW = 25;
+const num = new Intl.NumberFormat("en-US");
+
+const TONE_TEXT: Record<AiTone, string> = {
+  green: "text-[color:var(--status-green)]",
+  amber: "text-[color:var(--status-amber)]",
+  red: "text-[color:var(--status-red)]",
+  muted: "text-zinc-400",
+};
+const TONE_DOT: Record<AiTone, string> = {
+  green: "bg-[color:var(--status-green)]",
+  amber: "bg-[color:var(--status-amber)]",
+  red: "bg-[color:var(--status-red)]",
+  muted: "bg-zinc-600",
 };
 
-const OUTCOME_CLASS: Record<string, string> = {
-  ok:            "bg-emerald-500/15 text-emerald-300 border-emerald-500/25",
-  error:         "bg-rose-500/15 text-rose-300 border-rose-500/25",
-  timeout:       "bg-white/15 text-zinc-300 border-white/25",
-  short_circuit: "bg-violet-500/15 text-violet-300 border-violet-500/25",
-};
-
-const ENGINE_LABEL: Record<string, string> = {
-  council_voter:         "Council voter",
-  council_rationale:     "Council rationale",
-  triage_rationale:      "Triage rationale",
-  remediation_rationale: "Remediation rationale",
-  memory_summary:        "Memory summary",
-  memory_chat:           "Memory chat",
-  proactive_suggestion:  "Proactive suggestion",
-  ad_hoc:                "Ad-hoc",
-};
+function when(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "Unknown time";
+  return date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
 
 /** `embedded` renders inside Settings → AI → AI calls without its own page frame. */
 export function AiCallLogView({ embedded = false }: { embedded?: boolean } = {}) {
@@ -101,19 +108,26 @@ function ScopedAiCallLog({ revision, embedded }: { revision: number; embedded: b
   const [loading, setLoading] = useState(true);
   const [networkError, setNetworkError] = useState<string | null>(null);
   const [engineFilter, setEngineFilter] = useState<string | null>(null);
+  // Engine names from the last unfiltered load, so the other engines stay pickable while one is selected.
+  const [allEngines, setAllEngines] = useState<string[]>([]);
+  const [showAll, setShowAll] = useState(false);
 
   const generation = useRef(0);
   function load() {
     const request = ++generation.current;
     const current = () => request === generation.current && revision === desktopClient.getContextRevision();
+    const filter = engineFilter;
     setResp(null);
     setLoading(true);
     setNetworkError(null);
-    void desktopClient.aiCallLog<LogData>({ take: 200, ...(engineFilter ? { engineName: engineFilter } : {}) })
+    setShowAll(false);
+    void desktopClient.aiCallLog<LogData>({ take: 200, ...(filter ? { engineName: filter } : {}) })
       .then((result) => {
         if (!current()) return;
-        if (result.ok) setResp({ ok: true, data: result.data });
-        else setNetworkError(result.error === "desktop_session_required"
+        if (result.ok) {
+          setResp({ ok: true, data: result.data });
+          if (!filter) setAllEngines(result.data.engines.map((e) => e.engineName));
+        } else setNetworkError(result.error === "desktop_session_required"
           ? "Sign in to your workspace again to view AI call history."
           : result.error === "migration_pending"
             ? "AI call history is temporarily unavailable while a service update is pending."
@@ -126,169 +140,211 @@ function ScopedAiCallLog({ revision, embedded }: { revision: number; embedded: b
 
   const data = resp?.ok ? resp.data : null;
   const errorBody = resp && !resp.ok ? resp : null;
-  const overallSuccessRate = useMemo(() => {
-    if (!data) return 0;
-    const provider = data.summary.ok + data.summary.error + data.summary.timeout;
-    return provider === 0 ? 0 : Math.round((data.summary.ok / provider) * 100);
-  }, [data]);
-  const openCircuits = useMemo(
-    () => data?.engines.filter((e) => e.state === "open" || e.state === "half_open") ?? [],
-    [data],
-  );
+  const successPct = data ? aiSuccessPct(data.summary) : null;
+  const unhealthy = useMemo(() => data?.engines.filter((e) => e.state !== "closed") ?? [], [data]);
+  const engineChoices = useMemo(() => {
+    const names = new Set(allEngines);
+    if (engineFilter) names.add(engineFilter);
+    data?.engines.forEach((e) => names.add(e.engineName));
+    return [...names].sort((a, b) => aiEngineLabel(a).localeCompare(aiEngineLabel(b)));
+  }, [allEngines, engineFilter, data]);
+  const calls = data ? (showAll ? data.calls : data.calls.slice(0, RECENT_PREVIEW)) : [];
 
   const Heading = embedded ? "h2" : "h1";
   return (
     <Frame embedded={embedded}>
       <div>
-        <Heading id="ai-call-log-title" className="text-xl font-bold tracking-tight">AI call log</Heading>
-        <p className="text-sm text-zinc-500 mt-0.5">
-          Every provider call · circuit breaker · p50/p95 latency · token usage{data ? ` · ${data.summary.total} calls · ${overallSuccessRate}% success` : ""}
+        <Heading id="ai-call-log-title" className="text-xl font-semibold tracking-tight">AI call log</Heading>
+        <p className="text-sm text-zinc-400 mt-0.5">
+          Every call V19 made to an AI model for this workspace: which feature asked, which model answered, how long it took and the tokens the provider reported.
         </p>
       </div>
 
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-[10px] font-mono text-zinc-500">Workspace-scoped</span>
-        <FilterPill label="All engines" active={!engineFilter} onClick={() => setEngineFilter(null)} />
-        {data?.engines.map((e) => (
-          <FilterPill key={e.engineName} label={ENGINE_LABEL[e.engineName] ?? e.engineName} active={engineFilter === e.engineName} onClick={() => setEngineFilter(e.engineName)} />
+      <div className="flex items-center gap-2 flex-wrap" role="group" aria-label="Filter by feature">
+        <FilterPill label="All features" active={!engineFilter} onClick={() => setEngineFilter(null)} />
+        {engineChoices.map((name) => (
+          <FilterPill key={name} label={aiEngineLabel(name)} active={engineFilter === name} onClick={() => setEngineFilter(name)} />
         ))}
         <button
           type="button"
           onClick={load}
-          className="ml-auto px-2.5 py-1 rounded-md border border-zinc-700/40 bg-zinc-900/40 text-[11px] font-mono text-zinc-300 hover:bg-zinc-800/60"
+          className="ml-auto px-3 py-1.5 rounded-md border border-zinc-700/60 bg-zinc-900/40 text-xs font-medium text-zinc-200 hover:bg-zinc-800/60"
         >
           {loading ? "Refreshing…" : "Refresh"}
         </button>
       </div>
 
       {data && (
-        <div className="grid grid-cols-5 gap-2">
-          <Stat label="Total" value={String(data.summary.total)} />
-          <Stat label="Ok" value={String(data.summary.ok)} tone={data.summary.ok > 0 ? "emerald" : "zinc"} />
-          <Stat label="Error" value={String(data.summary.error)} tone={data.summary.error > 0 ? "rose" : "zinc"} />
-          <Stat label="Timeout" value={String(data.summary.timeout)} tone={data.summary.timeout > 0 ? "amber" : "zinc"} />
-          <Stat label="Short-circuit" value={String(data.summary.shortCircuit)} tone={data.summary.shortCircuit > 0 ? "violet" : "zinc"} />
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <Stat label="Calls" value={num.format(data.summary.total)} tone={data.summary.total > 0 ? "blue" : "muted"} />
+          <Stat
+            label="Succeeded"
+            value={successPct === null ? "No calls yet" : `${successPct}%`}
+            note={successPct === null ? undefined : `${num.format(data.summary.ok)} of ${num.format(data.summary.ok + data.summary.error + data.summary.timeout)}`}
+            tone={successPct === null ? "muted" : aiRateTone(successPct)}
+          />
+          <Stat
+            label="Errors and timeouts"
+            value={num.format(data.summary.error + data.summary.timeout)}
+            note={data.summary.timeout > 0 ? `${num.format(data.summary.timeout)} timed out` : undefined}
+            tone={data.summary.error + data.summary.timeout > 0 ? "red" : "muted"}
+          />
+          <Stat
+            label="Paused calls"
+            value={num.format(data.summary.shortCircuit)}
+            note="Skipped while a feature recovered"
+            tone={data.summary.shortCircuit > 0 ? "amber" : "muted"}
+          />
         </div>
       )}
 
-      {openCircuits.length > 0 && (
-        <div className="glass-card p-3 border border-rose-500/30">
-          <p className="text-[12px] font-semibold text-rose-200 mb-1.5">
-            ⚡ {openCircuits.length} circuit{openCircuits.length === 1 ? "" : "s"} tripped
+      {unhealthy.length > 0 && (
+        <div className="rounded-lg border border-zinc-700/60 bg-zinc-900/40 px-4 py-3">
+          <p className="text-sm font-medium text-zinc-100">
+            {unhealthy.length === 1 ? "1 feature is" : `${unhealthy.length} features are`} not calling AI normally right now
           </p>
-          <div className="flex flex-wrap gap-1.5">
-            {openCircuits.map((e) => (
-              <span key={e.engineName} className={`text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-sm border ${STATE_CLASS[e.state]}`}>
-                {ENGINE_LABEL[e.engineName] ?? e.engineName} · {e.state}
-              </span>
-            ))}
-          </div>
+          <ul className="mt-1.5 space-y-1">
+            {unhealthy.map((e) => {
+              const health = aiEngineHealth(e.state);
+              return (
+                <li key={e.engineName} className="flex items-center gap-2 text-xs text-zinc-300">
+                  <span aria-hidden className={`h-2 w-2 rounded-full ${TONE_DOT[health.tone]}`} />
+                  <span className="font-medium text-zinc-100">{aiEngineLabel(e.engineName)}</span>
+                  <span className={TONE_TEXT[health.tone]}>{health.label}.</span>
+                  <span className="text-zinc-400">{health.explain}</span>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       )}
 
       {loading && <div className="glass-card p-4"><SkeletonRows rows={5} label="Loading call log…" /></div>}
       {!loading && networkError && (
-        <div className="glass-card p-4 text-sm text-rose-300 border border-rose-500/20">{networkError}</div>
+        <div className="rounded-lg border border-zinc-700/60 bg-zinc-900/40 px-4 py-3 text-sm text-zinc-200 flex items-center gap-2">
+          <span aria-hidden className="h-2 w-2 rounded-full bg-[color:var(--status-red)]" />
+          {networkError}
+        </div>
       )}
       {!loading && errorBody?.error === "migration_pending" && (
-        <div className="glass-card p-4 border border-white/30">
-          <p className="text-sm font-semibold text-zinc-300 mb-1">Schema migration pending</p>
+        <div className="rounded-lg border border-zinc-700/60 bg-zinc-900/40 px-4 py-3">
+          <p className="text-sm font-medium text-zinc-200 mb-1">Service update pending</p>
           <p className="text-xs text-zinc-400">{errorBody.hint}</p>
         </div>
       )}
 
       {data && data.engines.length > 0 && (
         <div className="space-y-2">
-          <p className="text-[12px] font-semibold text-zinc-200">Per-engine breakdown</p>
-          {data.engines.map((e) => <EngineBreakdownCard key={e.engineName} engine={e} />)}
+          <h3 className="text-sm font-semibold text-zinc-100">By feature</h3>
+          <div className="glass-card overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-white/6 text-zinc-400">
+                  <th className="text-left font-medium px-3 py-2">Feature</th>
+                  <th className="text-left font-medium px-3 py-2">Health</th>
+                  <th className="text-right font-medium px-3 py-2">Success</th>
+                  <th className="text-right font-medium px-3 py-2">Typical / slow</th>
+                  <th className="text-right font-medium px-3 py-2">Tokens in / out</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.engines.map((e) => {
+                  const health = aiEngineHealth(e.state);
+                  const tried = e.stats.okCount + e.stats.errorCount + e.stats.timeoutCount;
+                  const pct = tried === 0 ? null : Math.round(e.stats.successRate * 100);
+                  return (
+                    <tr key={e.engineName} className="border-b border-white/4 last:border-0">
+                      <td className="px-3 py-2 text-zinc-100 font-medium">{aiEngineLabel(e.engineName)}</td>
+                      <td className="px-3 py-2">
+                        <span className="inline-flex items-center gap-1.5" title={health.explain}>
+                          <span aria-hidden className={`h-2 w-2 rounded-full ${TONE_DOT[health.tone]}`} />
+                          <span className={health.tone === "green" ? "text-zinc-200" : TONE_TEXT[health.tone]}>{health.label}</span>
+                        </span>
+                      </td>
+                      <td className={`px-3 py-2 text-right tabular-nums ${pct === null ? "text-zinc-500" : TONE_TEXT[aiRateTone(pct)]}`}>
+                        {pct === null ? "No calls" : `${pct}%`}
+                        {pct !== null && <span className="text-zinc-500"> · {num.format(e.stats.okCount)} of {num.format(tried)}</span>}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums text-zinc-300">{ms(e.stats.latencyP50Ms)} / {ms(e.stats.latencyP95Ms)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-zinc-300">{num.format(e.stats.promptTokensTotal)} / {num.format(e.stats.completionTokensTotal)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-xs text-zinc-500">Typical is the median call time and slow is the 95th percentile, over each feature's most recent calls.</p>
         </div>
       )}
 
       {data && data.calls.length === 0 && (
-        <div className="glass-card p-8 text-center text-sm text-zinc-400">
-          No AI calls logged yet. Trigger any AGI engine to populate this surface.
+        <div className="glass-card p-8 text-center">
+          <p className="text-sm font-medium text-zinc-200">No AI calls yet{engineFilter ? ` for ${aiEngineLabel(engineFilter)}` : ""}</p>
+          <p className="text-xs text-zinc-400 mt-1">Calls appear here as soon as the agent, a release review or any other AI feature runs in this workspace.</p>
         </div>
       )}
 
       {data && data.calls.length > 0 && (
         <div className="space-y-2">
-          <p className="text-[12px] font-semibold text-zinc-200">Recent calls</p>
-          <p className="text-xs text-zinc-500">Provider-reported counts only. Missing usage is not zero; tokens are not a bill or a measure of task quality.</p>
+          <div className="flex items-baseline justify-between gap-3">
+            <h3 className="text-sm font-semibold text-zinc-100">Recent calls</h3>
+            <p className="text-xs text-zinc-500">Tokens are what the provider reported. Missing usage is not zero.</p>
+          </div>
           <div className="glass-card overflow-x-auto">
-            <table className="w-full text-[11.5px] font-mono">
+            <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-white/6">
-                  <th className="text-left px-3 py-2 text-zinc-500 uppercase tracking-[0.18em] text-[10px]">When</th>
-                  <th className="text-left px-3 py-2 text-zinc-500 uppercase tracking-[0.18em] text-[10px]">Engine</th>
-                  <th className="text-left px-3 py-2 text-zinc-500 uppercase tracking-[0.18em] text-[10px]">Model</th>
-                  <th className="text-left px-3 py-2 text-zinc-500 uppercase tracking-[0.18em] text-[10px]">Outcome</th>
-                  <th className="text-right px-3 py-2 text-zinc-500 uppercase tracking-[0.18em] text-[10px]">Lat</th>
-                  <th className="text-right px-3 py-2 text-zinc-500 uppercase tracking-[0.18em] text-[10px]">Input tokens</th>
-                  <th className="text-right px-3 py-2 text-zinc-500 uppercase tracking-[0.18em] text-[10px]">Output tokens</th>
-                  <th className="text-right px-3 py-2 text-zinc-500 uppercase tracking-[0.18em] text-[10px]">Total tokens</th>
+                <tr className="border-b border-white/6 text-zinc-400">
+                  <th className="text-left font-medium px-3 py-2">When</th>
+                  <th className="text-left font-medium px-3 py-2">Feature</th>
+                  <th className="text-left font-medium px-3 py-2">Model</th>
+                  <th className="text-left font-medium px-3 py-2">Outcome</th>
+                  <th className="text-right font-medium px-3 py-2">Time</th>
+                  <th className="text-right font-medium px-3 py-2">Input tokens</th>
+                  <th className="text-right font-medium px-3 py-2">Output tokens</th>
+                  <th className="text-right font-medium px-3 py-2">Total tokens</th>
                 </tr>
               </thead>
               <tbody>
-                {data.calls.map((c) => (
-                  <tr key={c.id} className="border-b border-white/4 last:border-0">
-                    <td className="px-3 py-1.5 text-zinc-300">{new Date(c.startedAtIso).toLocaleString()}</td>
-                    <td className="px-3 py-1.5 text-zinc-200">{ENGINE_LABEL[c.engineName] ?? c.engineName}</td>
-                    <td className="px-3 py-1.5 text-zinc-400">{c.model ?? "—"}</td>
-                    <td className="px-3 py-1.5">
-                      <span className={`px-1.5 py-0.5 rounded-sm border text-[10px] uppercase tracking-wider ${OUTCOME_CLASS[c.outcome] ?? OUTCOME_CLASS.error}`}>
-                        {c.outcome}
-                      </span>
-                    </td>
-                    <td className="px-3 py-1.5 text-right text-zinc-300">{c.latencyMs}ms</td>
-                    <td className="px-3 py-1.5 text-right text-zinc-400">{reportedTokenText(c.promptTokens) ?? "Not reported"}</td>
-                    <td className="px-3 py-1.5 text-right text-zinc-400">{reportedTokenText(c.completionTokens) ?? "Not reported"}</td>
-                    <td className="px-3 py-1.5 text-right text-zinc-400">{reportedTokenText(c.totalTokens) ?? "Not reported"}</td>
-                  </tr>
-                ))}
+                {calls.map((c) => {
+                  const outcome = aiOutcome(c.outcome);
+                  return (
+                    <tr key={c.id} className="border-b border-white/4 last:border-0 align-top">
+                      <td className="px-3 py-2 text-zinc-300 whitespace-nowrap">
+                        <time dateTime={c.startedAtIso} title={new Date(c.startedAtIso).toLocaleString()}>{when(c.startedAtIso)}</time>
+                      </td>
+                      <td className="px-3 py-2 text-zinc-100">{aiEngineLabel(c.engineName)}</td>
+                      <td className="px-3 py-2 text-zinc-400 font-mono text-[12px]">{c.model ?? "Not reported"}</td>
+                      <td className="px-3 py-2">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span aria-hidden className={`h-2 w-2 rounded-full ${TONE_DOT[outcome.tone]}`} />
+                          <span className={outcome.tone === "green" ? "text-zinc-200" : TONE_TEXT[outcome.tone]}>{outcome.label}</span>
+                        </span>
+                        {c.outcome !== "ok" && c.errorMessage && (
+                          <p className="mt-0.5 max-w-[36ch] text-[12px] text-zinc-500 break-words">{c.errorMessage}</p>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums text-zinc-300">{ms(c.latencyMs)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-zinc-400">{reportedTokenText(c.promptTokens) ?? "Not reported"}</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-zinc-400">{reportedTokenText(c.completionTokens) ?? "Not reported"}</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-zinc-400">{reportedTokenText(c.totalTokens) ?? "Not reported"}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
+          {data.calls.length > RECENT_PREVIEW && (
+            <button
+              type="button"
+              onClick={() => setShowAll((v) => !v)}
+              className="text-xs font-medium text-zinc-300 hover:text-zinc-100 underline-offset-2 hover:underline"
+            >
+              {showAll ? `Show the latest ${RECENT_PREVIEW}` : `Show all ${num.format(data.calls.length)} calls`}
+            </button>
+          )}
         </div>
       )}
     </Frame>
-  );
-}
-
-function EngineBreakdownCard({ engine }: { engine: EngineBreakdown }) {
-  const successPct = Math.round(engine.stats.successRate * 100);
-  return (
-    <div className="glass-card p-3">
-      <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-        <span className="text-[11.5px] font-semibold text-white">{ENGINE_LABEL[engine.engineName] ?? engine.engineName}</span>
-        <span className={`text-[9.5px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-sm border ${STATE_CLASS[engine.state]}`}>
-          circuit {engine.state}
-        </span>
-        <span className="text-[10px] font-mono text-zinc-500 ml-auto">window: {engine.stats.windowSize}</span>
-      </div>
-      <div className="grid grid-cols-2 md:grid-cols-6 gap-2 text-[10.5px] font-mono">
-        <Inline label="Success" value={`${successPct}%`} tone={successPct >= 80 ? "emerald" : successPct >= 50 ? "amber" : "rose"} />
-        <Inline label="p50" value={`${engine.stats.latencyP50Ms}ms`} />
-        <Inline label="p95" value={`${engine.stats.latencyP95Ms}ms`} />
-        <Inline label="Ok/Err/TO/SC" value={`${engine.stats.okCount}/${engine.stats.errorCount}/${engine.stats.timeoutCount}/${engine.stats.shortCircuitCount}`} />
-        <Inline label="Prompt tok" value={String(engine.stats.promptTokensTotal)} />
-        <Inline label="Compl tok" value={String(engine.stats.completionTokensTotal)} />
-      </div>
-    </div>
-  );
-}
-
-function Inline({ label, value, tone = "zinc" }: { label: string; value: string; tone?: "emerald" | "amber" | "rose" | "zinc" }) {
-  const cls = {
-    emerald: "text-emerald-300",
-    amber:   "text-zinc-300",
-    rose:    "text-rose-300",
-    zinc:    "text-zinc-200",
-  }[tone];
-  return (
-    <div className="rounded-sm border border-zinc-700/40 bg-zinc-900/40 px-1.5 py-1">
-      <p className="text-zinc-500 uppercase tracking-[0.18em] text-[8px]">{label}</p>
-      <p className={`${cls} font-bold`}>{value}</p>
-    </div>
   );
 }
 
@@ -296,11 +352,12 @@ function FilterPill({ label, active, onClick }: { label: string; active: boolean
   return (
     <button
       type="button"
+      aria-pressed={active}
       onClick={onClick}
-      className={`px-2.5 py-1 rounded-md border text-[11px] font-mono transition-colors ${
+      className={`px-3 py-1.5 rounded-md border text-xs font-medium transition-colors ${
         active
-          ? "border-violet-500/40 bg-violet-500/[0.14] text-violet-100"
-          : "border-zinc-700/40 bg-zinc-900/40 text-zinc-300 hover:bg-zinc-800/60"
+          ? "border-zinc-300/60 bg-zinc-100 text-zinc-900"
+          : "border-zinc-700/60 bg-zinc-900/40 text-zinc-300 hover:bg-zinc-800/60"
       }`}
     >
       {label}
@@ -308,18 +365,14 @@ function FilterPill({ label, active, onClick }: { label: string; active: boolean
   );
 }
 
-function Stat({ label, value, tone = "zinc" }: { label: string; value: string; tone?: "emerald" | "amber" | "rose" | "violet" | "zinc" }) {
-  const cls = {
-    emerald: "border-emerald-500/20 text-emerald-200",
-    amber:   "border-white/20 text-zinc-200",
-    rose:    "border-rose-500/20 text-rose-200",
-    violet:  "border-violet-500/20 text-violet-200",
-    zinc:    "border-zinc-700/40 text-zinc-200",
-  }[tone];
+function Stat({ label, value, note, tone }: { label: string; value: string; note?: string; tone: "blue" | AiTone }) {
   return (
-    <div className={`glass-card p-3 border ${cls}`}>
-      <p className="text-[9px] font-mono uppercase tracking-wider opacity-70">{label}</p>
-      <p className="text-lg font-bold mt-0.5">{value}</p>
-    </div>
+    <dl className="studio-stat glass-card px-4 py-3 text-zinc-100" data-tone={tone}>
+      <dt className="text-xs text-zinc-400">{label}</dt>
+      <dd className="mt-1">
+        <span className="block text-xl font-semibold tabular-nums">{value}</span>
+        {note && <span className="block text-[12px] font-normal text-zinc-500 mt-0.5">{note}</span>}
+      </dd>
+    </dl>
   );
 }

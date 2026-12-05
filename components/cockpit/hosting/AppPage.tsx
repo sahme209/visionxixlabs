@@ -174,7 +174,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         </div>
       </header>
 
-      {message && <p role="status" className={`mt-4 rounded-lg border p-3 text-sm ${message.tone === "ok" ? "border-emerald-400/30 bg-emerald-400/5 text-emerald-100" : "border-amber-400/30 bg-amber-400/5 text-amber-100"}`}>{message.text}</p>}
+      {message && <p role="status" className={`mt-4 rounded-lg border p-3 text-sm ${message.tone === "ok" ? "border-emerald-400/30 bg-emerald-400/5 text-emerald-100" : "border-white/10 bg-white/4 text-amber-100"}`}>{message.text}</p>}
 
       <OpsStrip ops={strip} />
       <FiringAlerts ops={ops} onOpen={() => selectTab("observability")} />
@@ -214,7 +214,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         {TABS.map(([id, label]) => (
           <button key={id} type="button" role="tab" id={`hosting-tab-${id}`} aria-selected={tab === id} aria-controls={`hosting-panel-${id}`} onClick={() => selectTab(id)}
             className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-[13px] transition ${tab === id ? "border-zinc-100 text-zinc-50" : "border-transparent text-zinc-400 hover:text-white"}`}>
-            {label}{id === "previews" && openPreviews > 0 ? <span className="ml-1.5 rounded-full bg-white/10 px-1.5 text-[11px]">{openPreviews}</span> : null}
+            {label}{id === "previews" && openPreviews > 0 ? <span className="ml-1.5 rounded-full bg-white/10 px-1.5 text-[12px]">{openPreviews}</span> : null}
           </button>
         ))}
       </div>
@@ -234,7 +234,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
 
       {deploy && (
         <div className="hosting-dialog" role="dialog" aria-modal="true" aria-labelledby="hosting-deploy-title" onKeyDown={(e) => { if (e.key === "Escape") setDeploy(null); }}>
-          <div className="hosting-card p-5">
+          <div className="hosting-card p-4">
             <h2 id="hosting-deploy-title" className="text-base font-medium">{deploy.promotedFromExecutionId ? "Promote" : "Deploy"} {app.name}</h2>
             <p className="mt-1 text-xs text-zinc-400">{deploy.promotedFromExecutionId ? `Runs ${deploy.fromLabel}, the same release, in the next environment.` : "V19 resolves the branch to one commit, checks the environment's rules, then the server builds (or pulls) and switches traffic only after the health check passes."}</p>
             <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); void runDeploy(deploy); }}>
@@ -281,8 +281,8 @@ function Deployments({ data, selected, onSelect, onRollback, onCanary, busy }: {
               <div className={`rounded-lg border px-3 py-2 ${shown === r.id ? "border-white/20 bg-white/[0.04]" : "border-transparent hover:bg-white/[0.02]"}`}>
                 <button type="button" className="block w-full text-left" onClick={() => onSelect(r.id)} aria-pressed={shown === r.id}>
                   <span className="flex flex-wrap items-center gap-2 text-sm"><span className="hosting-mono text-zinc-100">{shortSha(r.commitSha)}</span><span className="text-zinc-400">{r.branch ?? ""}</span><span className="text-zinc-500">→ {envName(r.environmentId)}</span>
-                    {currentIds.has(r.id) && <span className="hosting-pill py-0 text-[11px]">current</span>}{r.rollback && <span className="hosting-pill py-0 text-[11px]">rollback</span>}{r.promoted && <span className="hosting-pill py-0 text-[11px]">promoted</span>}
-                    {r.canary && <span className="hosting-pill py-0 text-[11px]">{r.canary.state === "running" ? `gradual · ${r.canary.percent}%` : r.canary.state === "rolled_back" ? "gradual · rolled back" : "gradual"}</span>}</span>
+                    {currentIds.has(r.id) && <span className="hosting-pill py-0 text-[12px]">current</span>}{r.rollback && <span className="hosting-pill py-0 text-[12px]">rollback</span>}{r.promoted && <span className="hosting-pill py-0 text-[12px]">promoted</span>}
+                    {r.canary && <span className="hosting-pill py-0 text-[12px]">{r.canary.state === "running" ? `gradual · ${r.canary.percent}%` : r.canary.state === "rolled_back" ? "gradual · rolled back" : "gradual"}</span>}</span>
                   <span className="mt-1 block text-xs text-zinc-400">{canaryIds.has(r.id) ? "Rolling out gradually beside the live version" : r.canary?.state === "rolled_back" ? "Rolled back during its gradual rollout" : replaced ? "Ran, then replaced by a newer deploy" : (ROLLOUT_LABEL[r.status] ?? r.status)} · {timeAgo(r.createdAt)}{r.triggeredBy ? ` · ${r.triggeredBy}` : ""}{durationLabel(r.startedAt ?? r.createdAt, r.finishedAt) ? ` · took ${durationLabel(r.startedAt ?? r.createdAt, r.finishedAt)}` : ""}</span>
                   {(r.status === "failed" || r.canary?.state === "rolled_back") && r.reason && <span className="mt-1 block text-xs text-red-200">{r.reason}</span>}
                 </button>
@@ -356,7 +356,7 @@ function LiveLogs({ data }: { data: Detail }) {
 }
 
 function Section({ title, children, note }: { title: string; children: ReactNode; note?: ReactNode }) {
-  return <section className="hosting-card p-5"><h2 className="text-sm font-medium">{title}</h2>{note && <p className="mt-1 text-xs text-zinc-400">{note}</p>}<div className="mt-4">{children}</div></section>;
+  return <section className="hosting-card p-4"><h2 className="text-sm font-medium">{title}</h2>{note && <p className="mt-1 text-xs text-zinc-400">{note}</p>}<div className="mt-4">{children}</div></section>;
 }
 
 type Save = (payload: Record<string, unknown>, done: string) => Promise<boolean>;
@@ -377,7 +377,7 @@ function Domains({ data, busy, save }: { data: Detail; busy: boolean; save: Save
                 return (
                   <li key={d.domain} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
                     <a href={`https://${d.domain}`} target="_blank" rel="noreferrer" className="hosting-mono text-zinc-100 hover:underline">{d.domain}</a>
-                    {d.kind === "default" && <span className="hosting-pill py-0 text-[11px]">default address</span>}
+                    {d.kind === "default" && <span className="hosting-pill py-0 text-[12px]">default address</span>}
                     <span className="ml-auto flex flex-wrap gap-2">
                       {d.kind === "custom" && <StatusPill label={dns.label} tone={dns.tone} />}
                       <StatusPill label={https.label} tone={https.tone} />
@@ -416,7 +416,7 @@ function Environment({ data, busy, save, extra }: { data: Detail; busy: boolean;
         {data.availableSecrets.length === 0 ? <p className="text-sm text-zinc-400">No secrets in this workspace yet. Add them under <Link className="underline" href="/control/variables">Variables &amp; secrets</Link>.</p> : (
           <ul className="grid gap-2 sm:grid-cols-2">
             {data.availableSecrets.map((name) => (
-              <li key={name}><label className="hosting-raised flex items-center gap-2 px-3 py-2 text-sm"><input type="checkbox" disabled={!data.canEdit} checked={picked.includes(name)} onChange={(e) => setPicked(e.target.checked ? [...picked, name] : picked.filter((x) => x !== name))} /><span className="hosting-mono text-zinc-100">{name}</span><span className="hosting-mono ml-auto text-[11px] text-zinc-500">{envKey(name)}</span></label></li>
+              <li key={name}><label className="hosting-raised flex items-center gap-2 px-3 py-2 text-sm"><input type="checkbox" disabled={!data.canEdit} checked={picked.includes(name)} onChange={(e) => setPicked(e.target.checked ? [...picked, name] : picked.filter((x) => x !== name))} /><span className="hosting-mono text-zinc-100">{name}</span><span className="hosting-mono ml-auto text-[12px] text-zinc-500">{envKey(name)}</span></label></li>
             ))}
           </ul>
         )}
@@ -460,8 +460,8 @@ function MetricsTab({ data }: { data: Detail }) {
                     <li key={a.slot} className="hosting-raised p-3">
                       <p className="text-sm text-zinc-100">{slotEnv.get(a.slot) ?? (a.slot.includes("-pr-") ? `Preview ${a.slot.split("-pr-")[1]}` : a.slot)} <span className="hosting-mono text-xs text-zinc-500">{a.slot}</span></p>
                       <div className="mt-2 grid grid-cols-2 gap-3">
-                        <div><p className="text-[11px] text-zinc-400">CPU {Math.round(cpu[cpu.length - 1] ?? 0)}%</p><Sparkline values={cpu} label={`${a.slot} CPU`} /></div>
-                        <div><p className="text-[11px] text-zinc-400">Memory {Math.round(memSeries[memSeries.length - 1] ?? 0)} MB</p><Sparkline values={memSeries} label={`${a.slot} memory`} /></div>
+                        <div><p className="text-[12px] text-zinc-400">CPU {Math.round(cpu[cpu.length - 1] ?? 0)}%</p><Sparkline values={cpu} label={`${a.slot} CPU`} /></div>
+                        <div><p className="text-[12px] text-zinc-400">Memory {Math.round(memSeries[memSeries.length - 1] ?? 0)} MB</p><Sparkline values={memSeries} label={`${a.slot} memory`} /></div>
                       </div>
                     </li>
                   );

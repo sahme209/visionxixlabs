@@ -42,6 +42,8 @@ import type { InitialReadOnlyToolCall } from "@/lib/axiom/agentRuntime/decisionL
 import { agentImageHistoryNote, parseAgentImages } from "@/lib/ai/agentImages";
 import { APP_CONTROL_TOOL, parseAppRunReport, parseAppSnapshot } from "@/lib/axiom/agentRuntime/appControl";
 import { listAgentPlaybooks } from "@/lib/axiom/agentRuntime/agentPlaybooks";
+import { SELF_GATED_SHIPPING_TOOLS } from "@/lib/axiom/agentRuntime/devSandbox";
+import { deployHostingAppForAgent, mergePullRequestForAgent } from "@/lib/axiom/agentRuntime/agentShipping";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -377,8 +379,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         executeDevWrite: async (toolName: string, args: Record<string, unknown>) => {
           toolsUsedThisTurn.push(toolName);
           const signal = streaming?.abortSignal ?? request.signal;
-          const reviewed = await prepareProposalArgsForReview(organizationId, toolName, args, prisma, signal);
-          const result = reviewed.ok
+          // Shipping tools carry their own per-commit approval gate (lib/axiom/agentRuntime/agentShipping.ts).
+          const shipping = SELF_GATED_SHIPPING_TOOLS.has(toolName);
+          const reviewed = shipping ? { ok: true as const, args } : await prepareProposalArgsForReview(organizationId, toolName, args, prisma, signal);
+          const result = shipping
+            ? (toolName === "deploy_hosting_app"
+              ? await deployHostingAppForAgent({ organizationId, userId: String(actor.userId), args, operationId: `agent_deploy_${randomUUID()}` })
+              : await mergePullRequestForAgent({ organizationId, userId: String(actor.userId), args }))
+            : reviewed.ok
             ? await executeApprovedAction(prisma as unknown as ActionExecutionRepo, organizationId, toolName, reviewed.args, String(actor.userId), `agent_dev_write_${randomUUID()}`)
             : { ok: false as const, error: reviewed.error };
           const recordedArgs = reviewed.ok ? reviewed.args : args;
@@ -397,7 +405,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           await appendAuditEvent(prisma as unknown as AuditEventRepo, {
             organizationId, actorUserId: String(actor.userId), correlationId: String(correlationId),
             kind: result.ok ? "agent.dev_write_executed" : "agent.dev_write_failed", subjectKind: "agent_conversation", subjectId: conversationId,
-            summary: `Build mode ${toolName.replaceAll("_", " ")} on ${typeof args.repositoryFullName === "string" ? args.repositoryFullName : "repository"}`,
+            summary: `Build mode ${toolName.replaceAll("_", " ")} on ${typeof args.repositoryFullName === "string" ? args.repositoryFullName : typeof args.appId === "string" ? `hosted app ${args.appId}` : "repository"}`,
             detailJson: { toolName, branch: args.branch ?? args.newBranchName ?? args.head ?? null, ok: result.ok, ...(result.ok ? {} : { error: result.error }) },
           }).catch(() => undefined);
           if (result.ok) await rememberToolContext(memoryRepo, organizationId, recordedArgs).catch(() => undefined);

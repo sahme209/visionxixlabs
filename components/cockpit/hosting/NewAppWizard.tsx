@@ -87,9 +87,9 @@ export function NewAppWizard({ initialRepo, initialRef }: { initialRepo: string;
   return (
     <form className="hosting mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]" onSubmit={(e) => { e.preventDefault(); void submit(true); }}>
       <div className="space-y-6">
-        {message && <p role="alert" className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-100">{message}</p>}
+        {message && <p role="alert" className="rounded-lg border border-white/10 bg-white/4 p-3 text-sm text-amber-100">{message}</p>}
 
-        <section className="hosting-card space-y-4 p-5" aria-labelledby="new-app-source">
+        <section className="hosting-card space-y-4 p-4" aria-labelledby="new-app-source">
           <h2 id="new-app-source" className="text-sm font-medium">Repository</h2>
           <label className="hosting-field">GitHub repository (owner/name)
             <input className="hosting-input hosting-mono" list="hosting-repos" value={repo} onChange={(e) => setRepo(e.target.value.trim().toLowerCase())} placeholder="acme/web" required autoFocus={!initialRepo} />
@@ -102,7 +102,7 @@ export function NewAppWizard({ initialRepo, initialRef }: { initialRepo: string;
           <label className="hosting-field">Branch or tag to deploy first<input className="hosting-input hosting-mono" value={ref} onChange={(e) => setRef(e.target.value)} placeholder={known?.defaultBranch ?? "main"} /></label>
         </section>
 
-        <section className="hosting-card space-y-4 p-5" aria-labelledby="new-app-build">
+        <section className="hosting-card space-y-4 p-4" aria-labelledby="new-app-build">
           <h2 id="new-app-build" className="text-sm font-medium">Build</h2>
           <div className="hosting-segment" role="group" aria-label="How the app is built">
             <button type="button" aria-pressed={buildMode === "auto"} onClick={() => setBuildMode("auto")}>Automatic</button>
@@ -123,7 +123,7 @@ export function NewAppWizard({ initialRepo, initialRef }: { initialRepo: string;
           </div>
         </section>
 
-        <section className="hosting-card space-y-3 p-5" aria-labelledby="new-app-where">
+        <section className="hosting-card space-y-3 p-4" aria-labelledby="new-app-where">
           <h2 id="new-app-where" className="text-sm font-medium">Where it runs</h2>
           <p className="text-xs text-zinc-400">Choose the environments this app runs in. Each one gets its own HTTPS address right away; add your own domain now or later. Every rule of the environment (approvals, freezes, change tickets) applies to its deploys.</p>
           {data.environments.length === 0 && <p className="text-sm text-amber-100">This workspace has no environments yet. Create one under Deployments → Environments.</p>}
@@ -162,7 +162,7 @@ export function NewAppWizard({ initialRepo, initialRef }: { initialRepo: string;
         </div>
         <button type="submit" disabled={busy || !canSubmit} className="hosting-btn hosting-btn-primary w-full">{busy ? "Working…" : "Create and deploy"}</button>
         <button type="button" disabled={busy || !canSubmit} className="hosting-btn w-full" onClick={() => void submit(false)}>Create without deploying</button>
-        <p className="text-[11px] leading-4 text-zinc-500">GitHub must be connected for this workspace so V19 can read the commit. Secrets can be attached on the app&apos;s Environment tab.</p>
+        <p className="text-[12px] leading-4 text-zinc-500">GitHub must be connected for this workspace so V19 can read the commit. Secrets can be attached on the app&apos;s Environment tab.</p>
       </aside>
     </form>
   );

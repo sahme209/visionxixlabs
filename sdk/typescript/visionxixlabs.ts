@@ -164,11 +164,13 @@ export type AuditStreamKind = "splunk_hec" | "datadog" | "elastic" | "syslog" | 
 export interface AuditStreamInput { name: string; kind: AuditStreamKind; url?: string; site?: string; token?: string; config?: Record<string, string>; enabled?: boolean; backfillDays?: number }
 export interface PrivilegedAccessGrant { id: string; userId: string; userLabel: string; role: "admin" | "operator" | "security_reviewer" | "finance_viewer"; reason: string; ticket: string | null; minutes: number; status: "pending" | "active" | "denied" | "cancelled" | "expired" | "revoked" | "lapsed"; breakGlass: boolean; requestedAt: string; decidedByUserId: string | null; decidedAt: string | null; decisionNote: string | null; activatedAt: string | null; expiresAt: string | null; minutesLeft: number; endedAt: string | null; endReason: string | null; reviewedByUserId: string | null; reviewedAt: string | null; reviewNote: string | null; needsReview: boolean }
 export interface PrivilegedAccessPolicy { enabled: boolean; maxMinutes: number; allowedRoles: Array<PrivilegedAccessGrant["role"]>; breakGlass: boolean; requireTicket: boolean }
-export interface AccessReviewCampaign { id: string; name: string; status: "open" | "completed" | "cancelled"; dueAt: string | null; overdue: boolean; unusedDays: number; createdAt: string; createdByUserId: string; completedAt: string | null; completedByUserId: string | null; digest: string | null; signed: boolean; progress: { total: number; decided: number; pending: number; keep: number; revoke: number; change: number; percent: number } }
+export interface AccessReviewCampaign { id: string; name: string; status: "open" | "completed" | "cancelled"; dueAt: string | null; overdue: boolean; unusedDays: number; createdAt: string; createdByUserId: string; completedAt: string | null; completedByUserId: string | null; digest: string | null; signed: boolean; scheduled?: boolean; progress: { total: number; decided: number; pending: number; keep: number; revoke: number; change: number; percent: number } }
 export interface AuditRetention { policy: { retentionDays: number | null; pendingRetentionDays: number | null; pendingEffectiveAt: string | null; requireStreamed: boolean; updatedAt: string | null; lastRunAt: string | null; lastRunPurged: number; lastRunStoppedBy: string | null }; holds: Array<{ id: string; name: string; reason: string; matter: string | null; fromDate: string | null; toDate: string | null; createdByUserId: string; createdAt: string; releasedAt: string | null; releasedByUserId: string | null; releaseNote: string | null; active: boolean }>; activeHoldCount: number; seals: { total: number; purged: number; oldestKeptFrom: string | null }; next: { cutoff: string | null; windows: number; held: number; stoppedBy: string }; signingKeyConfigured: boolean; streams: { enabled: number }; checkedAt: string }
 export interface EvidenceSchedule { id: string; name: string; framework: "dora" | "sox" | "soc2" | "pci" | "iso27001" | "hipaa" | "hitrust"; cadence: "monthly" | "quarterly" | "annual"; destinationStream: string | null; enabled: boolean; nextRunAt: string; lastRunAt: string | null; lastStatus: string | null; lastError: string | null; createdByUserId: string; createdAt: string }
 export interface EvidenceDelivery { id: string; scheduleId: string; scheduleName: string; framework: string; period: string; from: string; to: string; digest: string | null; signed: boolean; status: "delivered" | "stored" | "failed"; objectKey: string | null; error: string | null; trigger: "schedule" | "manual"; createdAt: string }
 export interface EvidenceDeliveryPack { format: "v19.evidence-delivery.v1"; delivery: EvidenceDelivery; pack: Record<string, unknown> | null; signature: { algorithm: "RS256"; jws: string } | null }
+/** The workspace's recurring access review schedule (null when none was ever set). */
+export interface AccessReviewSchedule { enabled: boolean; cadence: "monthly" | "quarterly" | "semiannual" | "annual"; dueDays: number; unusedDays: number; nextRunAt: string | null; lastRunAt: string | null; lastStatus: "opened" | "skipped_open_review" | "failed" | null; lastCampaignId: string | null; updatedAt: string; updatedByUserId: string }
 export interface AccessReviewCertification { format: "v19.access-review-certification.v1"; organizationId: string; campaign: { id: string; name: string; createdAt: string; createdByUserId: string; dueAt: string | null; unusedDays: number; completedAt: string; completedByUserId: string }; totals: AccessReviewCampaign["progress"] & { followedRecommendation: number }; items: Array<{ userId: string; userLabel: string; role: string; customRoleId: string | null; grantedAt: string | null; lastActivityAt: string | null; recommendation: string; reason: string; decision: string; newRole: string | null; decidedByUserId: string | null; decidedAt: string | null; note: string | null; applyResult: string | null }>; digest: { algorithm: "sha256"; value: string }; signature: { algorithm: "RS256"; jws: string; keyId: string; issuer: string; jwksUri: string; audience: "v19:access-review" } | null; verification: { digestMatchesStoredRecord: boolean } }
 export interface AuditStream { name: string; kind: AuditStreamKind; url: string; site: string | null; config: Record<string, string> | null; issuer?: string; subject?: string; label: string; verification: "standard" | "preview"; enabled: boolean; hasToken: boolean; deliveredThrough: string; deliveredCount: number; consecutiveFailures: number; lastDeliveredAt: string | null; lastError: string | null; createdBy: string; updatedAt: string }
 export interface DeploymentOutputs { id: string; environmentId: string; outputs: Record<string, string>; promotedFrom: { id: string; environmentId: string; outputs: Record<string, string> } | null }
@@ -246,7 +248,7 @@ export interface ChangeHealthSignals {
 export type ChangeOutcomeResponse = { ok: true; data: { id: string; status: string; verification?: { verdict: string; reasons: string[] } } };
 
 export interface ObservedChangesInput {
-  provider: "aws_cloudtrail" | "azure_activity" | "gcp_audit" | "kubernetes_audit" | "launchdarkly_audit" | "cloudflare_audit";
+  provider: "aws_cloudtrail" | "azure_activity" | "gcp_audit" | "kubernetes_audit" | "launchdarkly_audit" | "cloudflare_audit" | "github_audit";
   /** Native audit-log records, up to 500. */
   records: unknown[];
   /** Kubernetes only: the cluster name used in the environment's `cloud:k8s-<cluster>` tag. */
@@ -648,7 +650,7 @@ export class VisionXIXLabs {
   }
 
   /** GET /api/v1/access-reviews — access review campaigns with progress. Scope: audit:read. */
-  listAccessReviews(): Promise<{ ok: true; data: { campaigns: AccessReviewCampaign[] } }> {
+  listAccessReviews(): Promise<{ ok: true; data: { campaigns: AccessReviewCampaign[]; schedule: AccessReviewSchedule | null } }> {
     return this.get("/api/v1/access-reviews");
   }
 
@@ -821,6 +823,15 @@ export class VisionXIXLabs {
   /** POST /api/v1/governance/requests/{id}/outcome — report what happened. Scope: governance:request. */
   recordAgentOutcome(id: string, outcome: "succeeded" | "failed" | "abandoned", detail?: string): Promise<AgentRequestResponse> {
     return this.post<AgentRequestResponse>(`/api/v1/governance/requests/${encodeURIComponent(id)}/outcome`, { outcome, ...(detail ? { detail } : {}) });
+  }
+
+  /**
+   * POST /api/v1/governance/emergency-changes — report a release your gate let through under the workspace's
+   * outage fallback rule while V19 could not be reached (the record `scripts/v19-gate/gate.sh` writes). V19
+   * checks the signed rule and records an emergency change for an owner or admin to review. Scope: governance:request.
+   */
+  reportEmergencyChange(report: { rule: string; repository: string; environment: "development" | "staging" | "production"; job: string; commit: string; ref?: string; actor?: string; runUrl: string; requestId?: string | null; unreachableSince: string; allowedAt: string; lastError?: string; outcome?: "succeeded" | "failed" | "abandoned" | null; detail?: string | null }): Promise<{ ok: true; id: string; duplicate: boolean; flags: string[] }> {
+    return this.post<{ ok: true; id: string; duplicate: boolean; flags: string[] }>("/api/v1/governance/emergency-changes", report);
   }
 
   /**

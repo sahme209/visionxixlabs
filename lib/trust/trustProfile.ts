@@ -10,6 +10,8 @@ import { QUESTIONNAIRE_LAST_REVIEWED, SECURITY_QUESTIONNAIRE } from "./securityQ
 import { SECURITY_UPDATES } from "./securityUpdates";
 import { CSA_STAR, SECURITY_POLICIES, SECURITY_POLICY_ADOPTED, SECURITY_POLICY_VERSION, SUBPROCESSORS, TRUST_CENTER_LAST_REVIEWED } from "./trustCenter";
 import { VENDOR_PROFILE } from "./vendorProfile";
+import { LEAVING_LAST_REVIEWED, SOURCE_ESCROW } from "./leaving";
+import { EXPORT_EXCLUDED, FULL_EXPORT_SCHEMA, EXPORT_TABLES } from "@/lib/compliance/workspaceExportTables";
 import { STATUSPAGE_PATHS } from "@/lib/status/statuspageFormat";
 import { UPTIME_HISTORY_CSV_PATH } from "@/lib/status/uptimeHistoryCsv";
 
@@ -31,12 +33,15 @@ function abs(origin: string, href: string): string {
   return /^https?:\/\//.test(href) ? href : `${origin}${href}`;
 }
 
+/** The newest review date across every part of the Trust Center: what the page and profile both show. */
+export const TRUST_LAST_REVIEWED = latest(TRUST_CENTER_LAST_REVIEWED, CONTROL_LIBRARY_LAST_REVIEWED, DOCUMENT_LIBRARY_LAST_REVIEWED, QUESTIONNAIRE_LAST_REVIEWED);
+
 export function trustProfile(origin = "https://visionxixlabs.com") {
   const counts = controlCounts();
   const vendor = (label: string) => VENDOR_PROFILE.find((v) => v.label === label)?.detail ?? null;
   return {
     schema: TRUST_PROFILE_SCHEMA,
-    lastReviewed: latest(TRUST_CENTER_LAST_REVIEWED, CONTROL_LIBRARY_LAST_REVIEWED, DOCUMENT_LIBRARY_LAST_REVIEWED, QUESTIONNAIRE_LAST_REVIEWED),
+    lastReviewed: TRUST_LAST_REVIEWED,
     trustCenterUrl: `${origin}/trust`,
     company: {
       legalName: vendor("Legal name"),
@@ -75,6 +80,13 @@ export function trustProfile(origin = "https://visionxixlabs.com") {
       incidentFeed: `${origin}/status/feed.xml`,
       statuspageApi: STATUSPAGE_PATHS.map((p) => `${origin}${p}`),
       badge: `${origin}/status/badge.svg`,
+    },
+    portability: {
+      page: `${origin}/trust/leaving`,
+      lastReviewed: LEAVING_LAST_REVIEWED,
+      fullExport: { schema: FULL_EXPORT_SCHEMA, format: "zip of ndjson with sha-256 manifest", rowLimit: null, ownerOnly: true, audited: true, tables: EXPORT_TABLES.map((t) => t.name), excluded: [...EXPORT_EXCLUDED] },
+      retentionAfterClose: { exportWindowDays: 30, deletedWithinFurtherDays: 60 },
+      sourceEscrow: { available: SOURCE_ESCROW.available, eligibility: "annual commitment", agentSigned: SOURCE_ESCROW.agentSigned, status: SOURCE_ESCROW.statusText },
     },
     subprocessors: SUBPROCESSORS.map((s) => ({ name: s.name, purpose: s.purpose, data: s.data, location: s.location })),
     subprocessorFeed: `${origin}/trust/subprocessors.xml`,

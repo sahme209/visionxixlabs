@@ -3,6 +3,7 @@ import type { PeriodStats, ProductUsage } from "@/lib/founder/productUsage";
 
 const share = (v: number) => `${Math.round(v * 100)}%`;
 const SOURCE_TEXT: Record<string, string> = { desktop: "Desktop app", agent: "V19 agent" };
+const sourceText = (s: string) => SOURCE_TEXT[s] ?? s.charAt(0).toUpperCase() + s.slice(1);
 const DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC" });
 
 function change(now: number, before: number): string {
@@ -20,7 +21,7 @@ export function ProductUsageView({ data }: { data: { usage: ProductUsage; capped
         <p className="mt-1 max-w-3xl text-sm text-zinc-400">How much customers actually use V19 across every workspace: governed deployments and V19 Hosting, the last 30 days against the 30 before. Read-only.</p>
       </div>
       {data === null ? (
-        <p role="status" className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-5 text-sm text-amber-100">Usage records could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
+        <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-sm text-zinc-100">Usage records could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
       ) : <Body u={data.usage} capped={data.capped} />}
     </div>
   );
@@ -30,14 +31,14 @@ function Body({ u, capped }: { u: ProductUsage; capped: boolean }) {
   const max = Math.max(1, ...u.daily.map((d) => d.count));
   return (
     <>
-      {capped && <p role="note" className="rounded-xl border border-amber-300/20 bg-amber-300/5 px-4 py-2 text-sm text-amber-100">Only the first 50,000 records of a kind were read, so some counts may be low.</p>}
+      {capped && <p role="note" className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-sm text-zinc-100">Only the first 50,000 records of a kind were read, so some counts may be low.</p>}
       <section aria-labelledby="usage-deploy-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
         <h2 id="usage-deploy-heading" className="text-base font-medium text-zinc-50">Governed deployments</h2>
         <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
           <Stat label="Deployments" value={String(u.last30.deployments)} note={change(u.last30.deployments, u.prev30.deployments)} />
           <Stat label="Succeeded" value={u.successRate === null ? "None finished" : share(u.successRate)} note={`${u.last30.failed} failed`} warn={u.successRate !== null && u.successRate < 0.8} />
           <Stat label="Workspaces deploying" value={String(u.last30.workspaces)} note={change(u.last30.workspaces, u.prev30.workspaces)} />
-          <Stat label="Rollbacks" value={String(u.last30.rollbacks)} note={u.bySource.map((s) => `${SOURCE_TEXT[s.source] ?? s.source} ${s.count}`).join(" · ") || "No deployments yet"} />
+          <Stat label="Rollbacks" value={String(u.last30.rollbacks)} note={u.last30.deployments === 0 ? "No deployments yet" : `${share(u.last30.rollbacks / u.last30.deployments)} of deployments`} />
         </dl>
         <div aria-hidden="true" className="mt-5 flex h-24 items-end gap-1">
           {u.daily.map((d) => (
@@ -47,7 +48,7 @@ function Body({ u, capped }: { u: ProductUsage; capped: boolean }) {
             </div>
           ))}
         </div>
-        <p className="mt-1 text-[11px] text-zinc-500">Each day of the last 30 (UTC). Red is failed.</p>
+        <p className="mt-1 text-[11px] text-zinc-500">Each day of the last 30 (UTC). Red is failed.{u.bySource.length > 0 && <> Started from: {u.bySource.map((x) => `${sourceText(x.source)} ${x.count}`).join(" · ")}.</>}</p>
       </section>
 
       <section aria-labelledby="usage-top-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
@@ -116,5 +117,5 @@ function Periods({ last, prev }: { last: PeriodStats; prev: PeriodStats }) {
 }
 
 function Stat({ label, value, note, warn }: { label: string; value: string; note: string; warn?: boolean }) {
-  return <div><dt className="text-xs text-zinc-500">{label}</dt><dd className={`mt-0.5 text-2xl font-semibold tabular-nums ${warn ? "text-amber-100" : ""}`}>{value}</dd><dd className="text-[11px] text-zinc-500">{note}</dd></div>;
+  return <div><dt className="text-xs text-zinc-500">{label}</dt><dd className={`mt-0.5 text-2xl font-semibold tabular-nums ${warn ? "text-rose-300" : ""}`}>{value}</dd><dd className="text-[11px] text-zinc-500">{note}</dd></div>;
 }

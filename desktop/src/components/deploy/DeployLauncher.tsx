@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { PageTabPanel, PageTabs } from "../PageTabs";
-import { DEPLOY_SECTION_EVENT, type DeploySection } from "../../lib/deploymentEvents";
+import { DEPLOY_CHANGE_EVENT, DEPLOY_SECTION_EVENT, matchEnvironment, type DeployChangeTarget, type DeploySection } from "../../lib/deploymentEvents";
 import { readRememberedTab, writeRememberedTab } from "../../lib/rememberedTab";
 import { desktopClient, type DeploymentExecution, type VerifiedDesktopIdentity } from "../../lib/desktopClient";
 import { plainError } from "../../lib/errorMessages";
@@ -34,6 +34,15 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string>("");
   const [refreshKey, setRefreshKey] = useState(0);
+  // Deploy in window (Deployments → Scheduled): select the change's environment and link the request.
+  const [changeTarget, setChangeTarget] = useState<DeployChangeTarget | null>(null);
+  useEffect(() => {
+    const open = (event: Event) => { const detail = (event as CustomEvent<DeployChangeTarget>).detail; if (detail?.requestId) { setSection("deploy"); setChangeTarget(detail); } };
+    window.addEventListener(DEPLOY_CHANGE_EVENT, open);
+    return () => window.removeEventListener(DEPLOY_CHANGE_EVENT, open);
+  }, [setSection]);
+  const changeEnvironment = changeTarget && environments ? matchEnvironment(environments.filter((e) => !e.archivedTenant), changeTarget.environment) : undefined;
+  useEffect(() => { if (changeEnvironment) setSelectedId(changeEnvironment.id); }, [changeEnvironment]);
   const load = useCallback(() => {
     void Promise.resolve().then(() => desktopClient.listEnvironments()).then((r) => {
       if (r.ok) { setEnvironments(r.data.environments); setError(null); setSelectedId((current) => current || r.data.environments.find((e) => !(e as EnvironmentListItem).archivedTenant)?.id || ""); }
@@ -68,8 +77,18 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
       </div>
       {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
       <PageTabPanel tabsPrefix={sectionsId} id="deploy" current={shown} className="space-y-4">
+        {changeTarget && environments !== null && (
+          <div role="status" className="studio-deploy-change flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/4 px-4 py-3 text-[12px] text-zinc-300">
+            <p><span className="text-zinc-500">Change request:</span> {changeTarget.requestTitle}. {changeEnvironment
+              ? <>Deploying to <b className="font-medium text-white">{changeEnvironment.name}</b>, linked to the request. Check readiness, then dispatch.</>
+              : changeTarget.environment
+                ? <>Its environment “{changeTarget.environment}” isn't one of your environments. Pick one below.</>
+                : <>It has no environment set. Pick one below.</>}</p>
+            <button type="button" className="btn-secondary" onClick={() => setChangeTarget(null)}>Clear</button>
+          </div>
+        )}
         <DeployGroup label="Environments">
-          {environments === null && !error && <p className="px-4 py-3 text-[12px] text-zinc-500">Loading environments…</p>}
+          {environments === null && !error && <p role="status" className="craft-loading px-4 py-3">Loading environments…</p>}
           {environments !== null && live.length === 0 && <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"><p className="text-[12px] text-zinc-500">No environments yet. Create development, staging and production first, then deploy here.</p>{onOpenEnvironments && <button type="button" className="btn-secondary" onClick={onOpenEnvironments}>Create environments</button>}</div>}
           {live.length > 0 && (
             <div role="radiogroup" aria-label="Environment to deploy to" className="flex flex-wrap gap-2 px-4 py-3">
@@ -78,7 +97,7 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
                 return (
                   <button key={e.id} type="button" role="radio" aria-checked={e.id === selectedId} onClick={() => setSelectedId(e.id)} className={`rounded-lg border px-3 py-1.5 text-left text-[12px] ${e.id === selectedId ? "border-white/40 bg-white/10 text-white" : "border-white/10 text-zinc-300 hover:bg-white/6"}`}>
                     {e.name} <span className="text-zinc-500">({e.tier})</span>
-                    {frozen && <span className="ml-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-200">{frozen}</span>}
+                    {frozen && <span className="ml-2 rounded-full border border-white/10 bg-white/4 px-1.5 py-0.5 text-[12px] text-amber-200">{frozen}</span>}
                   </button>);
               })}
             </div>
@@ -87,7 +106,7 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
         {selected && (
           <DeployGroup label={`Deploy to ${selected.name}`}>
             <div className="px-4 pt-3"><EnvironmentDeployStatus environmentId={selected.id} executions={executions} onChanged={changed} canDeploy={canDeploy} /></div>
-            <EnvironmentDeployPanel key={selected.id} environment={selected} environments={live} identity={identity} executions={executions} onDeployed={changed} />
+            <EnvironmentDeployPanel key={selected.id} environment={selected} environments={live} identity={identity} executions={executions} onDeployed={changed} linkReleaseRequestId={changeTarget && changeEnvironment?.id === selected.id ? changeTarget.requestId : undefined} />
           </DeployGroup>
         )}
       </PageTabPanel>

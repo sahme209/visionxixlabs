@@ -50,7 +50,7 @@ export function GrowthModel({ recorded, assumed, now }: { recorded: Drivers; ass
       <div role="radiogroup" aria-label="Scenario" className="flex flex-wrap gap-1.5">
         {(["records", "steady", "strong", "top"] as const).map((id) => (
           <button key={id} type="button" role="radio" aria-checked={scenario === id} onClick={() => pick(id)}
-            className={`rounded-full border px-3 py-1 text-xs transition ${scenario === id ? "border-sky-300/50 bg-sky-300/10 text-sky-100" : "border-white/10 text-zinc-400 hover:text-white"}`}>
+            className={`rounded-full border px-3 py-1 text-xs transition ${scenario === id ? "border-white bg-white text-black" : "border-white/10 text-zinc-400 hover:text-white"}`}>
             {id === "records" ? "From your records" : SCENARIOS[id].label}
           </button>
         ))}
@@ -87,8 +87,8 @@ export function GrowthModel({ recorded, assumed, now }: { recorded: Drivers; ass
           </div>
           <div className="mt-3 space-y-3">{FIELDS.map((f) => (
             <label key={f.key} className="block">
-              <span className="flex items-baseline justify-between gap-2 text-xs text-zinc-300">{f.label}{assumed.includes(f.key) && scenario === "records" && <span className="rounded bg-amber-300/10 px-1.5 text-[10px] text-amber-200">assumed</span>}</span>
-              <span className="mt-1 flex items-center rounded-lg border border-white/10 bg-black/30 focus-within:border-sky-300/50">
+              <span className="flex items-baseline justify-between gap-2 text-xs text-zinc-300">{f.label}{assumed.includes(f.key) && scenario === "records" && <span className="rounded bg-white/[0.04] px-1.5 text-[10px] text-zinc-300">assumed</span>}</span>
+              <span className="mt-1 flex items-center rounded-lg border border-white/10 bg-black/30 focus-within:border-white/30">
                 {f.kind === "money" && <span className="pl-2.5 text-xs text-zinc-500">$</span>}
                 <input type="number" inputMode="decimal" step={f.step} min={f.kind === "pct" && f.key === "acquisitionGrowth" ? -50 : 0}
                   value={toInput(f, drivers[f.key])}
@@ -102,7 +102,7 @@ export function GrowthModel({ recorded, assumed, now }: { recorded: Drivers; ass
         </section>
       </div>
 
-      <section aria-labelledby="need-heading" className="rounded-2xl border border-sky-300/15 bg-gradient-to-br from-sky-400/[0.06] to-transparent p-5">
+      <section aria-labelledby="need-heading" className="rounded-2xl border border-white/12 bg-white/[0.02] p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="need-heading" className="text-sm font-medium text-zinc-100">What reaching $100M a year takes</h2>
           <label className="flex items-center gap-2 text-xs text-zinc-400">By the end of
@@ -130,7 +130,7 @@ function Stat({ label, value, sub, tone }: { label: string; value: string; sub: 
   return (
     <div className="bg-[#0d0d10] px-4 py-3.5">
       <dt className="text-[11px] text-zinc-500">{label}</dt>
-      <dd className={`mt-1 text-xl font-semibold tabular-nums tracking-tight ${tone === "warn" ? "text-amber-100" : tone === "good" ? "text-zinc-50" : "text-zinc-50"}`}>{value}</dd>
+      <dd className={`mt-1 text-xl font-semibold tabular-nums tracking-tight ${tone === "warn" ? "text-zinc-100" : tone === "good" ? "text-zinc-50" : "text-zinc-50"}`}>{value}</dd>
       <dd className="mt-0.5 text-[11px] text-zinc-500">{sub}</dd>
     </div>
   );

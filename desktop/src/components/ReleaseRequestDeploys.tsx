@@ -17,7 +17,7 @@ export function ReleaseRequestDeploys({ requestId }: { requestId: string }) {
   return (
     <div data-release-request-deploys aria-label="Deploys that carried out this request">
       <h4>Deploys for this request</h4>
-      {!current ? <p>Loading deploys…</p>
+      {!current ? <p role="status" className="craft-loading">Loading deploys…</p>
         : "error" in current ? <p>The deploys for this request couldn&apos;t be loaded. Nothing is assumed about them.</p>
         : current.executions.length === 0 ? <p>No deploy has named this request yet. Pick it under &ldquo;Release request this deployment carries out&rdquo; when you deploy an environment.</p>
         : <ul>

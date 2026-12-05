@@ -40,7 +40,7 @@ html[data-theme="light"] .studio-repository-directory {
   border-radius: 4px;
   background: var(--studio-repo-field);
   color: rgb(var(--neutral-zinc-400));
-  font-size: 11px;
+  font-size: 12px;
 }
 .studio-repository-filters button[aria-pressed="true"] { border-color: currentColor; color: rgb(var(--neutral-zinc-200)); }
 @media (max-width: 650px) {
@@ -71,7 +71,7 @@ html[data-theme="light"] .studio-repository-directory {
   gap: 9px;
   min-inline-size: 185px;
   border: 1px solid var(--studio-repo-line);
-  border-radius: 5px;
+  border-radius: 6px;
   padding: 10px;
   background: var(--studio-repo-field);
   font-size: 12px;
@@ -86,7 +86,7 @@ html[data-theme="light"] .studio-repository-directory {
   gap: 8px;
   padding: 5px 10px;
   border: 1px solid rgb(var(--axiom-border));
-  border-radius: 5px;
+  border-radius: 6px;
   background: var(--studio-repo-field);
   font-size: 12px;
 }
@@ -105,13 +105,13 @@ html[data-theme="light"] .studio-repository-directory {
   border-radius: 6px;
   background: var(--studio-repo-field);
   color: inherit;
-  font-size: 11px;
+  font-size: 12px;
 }
 .studio-repository-select select {
   appearance: none;
   padding: 2px 10px 2px 29px;
 }
-.studio-repository-select select:has(option[value=""]:checked) { width: 91px; }
+.studio-repository-select select:has(option[value=""]:checked) { width: 100px; }
 .studio-repository-toolbar .studio-repository-columns > summary { padding: 4px 10px; }
 .studio-repository-toolbar > label { width: min(100%, 380px); }
 .studio-repository-toolbar kbd { border: 1px solid rgb(var(--axiom-border)); border-radius: 4px; padding-inline: 4px; color: rgb(var(--neutral-zinc-400)); }
@@ -119,11 +119,11 @@ html[data-theme="light"] .studio-repository-directory {
 .studio-repository-table { overflow: auto; border-bottom: 1px solid var(--studio-repo-line); }
 .studio-repository-table table { width: 100%; text-align: left; font-size: 13px; }
 .studio-repository-table th, .studio-repository-table td { padding: 12px 14px; border-bottom: 1px solid var(--studio-repo-row-line); overflow-wrap: anywhere; }
-.studio-repository-table th { color: rgb(var(--neutral-zinc-400)); font-size: 11px; font-weight: 500; }
+.studio-repository-table th { color: rgb(var(--neutral-zinc-400)); font-size: 12px; font-weight: 500; }
 .studio-repository-table:focus-visible { outline-offset: -2px; }
 .studio-repository-table td { padding-block: 11px; }
 .studio-repository-table td:last-child { width: 96px; min-width: 96px; padding-inline-end: 14px; }
-.studio-repository-table td:last-child button { min-height: 30px; padding: 5px 10px; border-radius: 5px; font-size: 12px; min-width: max-content; overflow-wrap: normal; white-space: nowrap; }
+.studio-repository-table td:last-child button { min-height: 30px; padding: 5px 10px; border-radius: 6px; font-size: 12px; min-width: max-content; overflow-wrap: normal; white-space: nowrap; }
 .studio-repository-table tbody tr:last-child td { border-bottom: 0; }
 @media (max-width: 1180px) {
   .studio-repository-table :is(th, td):last-child {
@@ -136,7 +136,7 @@ html[data-theme="light"] .studio-repository-directory {
 
 .studio-repository-name { display: flex; align-items: center; gap: 10px; }
 .studio-repository-name strong { font-weight: 500; }
-.studio-repository-workflow small, .studio-repository-name small { display: block; margin-top: 4px; color: rgb(var(--neutral-zinc-400)); font-size: 11px; }
+.studio-repository-workflow small, .studio-repository-name small { display: block; margin-top: 4px; color: rgb(var(--neutral-zinc-400)); font-size: 12px; }
 .studio-repository-workflow small { display: flex; align-items: flex-start; gap: 5px; }
 .studio-repository-workflow small svg { flex: none; margin-top: 2px; }
 .studio-repository-workflow-outcome { display: flex; align-items: baseline; gap: 5px; }
@@ -186,7 +186,7 @@ html[data-theme="light"] .studio-repository-workflow-outcome[data-outcome="faile
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-.studio-repository-inspector-facts dt { color: rgb(var(--neutral-zinc-400)); font-size: 11px; }
+.studio-repository-inspector-facts dt { color: rgb(var(--neutral-zinc-400)); font-size: 12px; }
 .studio-repository-inspector-facts dd { margin-top: 4px; }
 .studio-repository-inspector-workflow {
   padding-top: 12px;
@@ -195,19 +195,19 @@ html[data-theme="light"] .studio-repository-workflow-outcome[data-outcome="faile
   overflow-wrap: anywhere;
 }
 .studio-repository-inspector-workflow h3 { margin-bottom: 8px; font-weight: 500; }
-.studio-repository-workflow-time { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 9px; color: rgb(var(--neutral-zinc-400)); font-size: 11px; }
+.studio-repository-workflow-time { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 9px; color: rgb(var(--neutral-zinc-400)); font-size: 12px; }
 
 /* List/grid layout toggle and repository cards. */
-.studio-repository-layout { display: inline-flex; border: 1px solid rgb(var(--axiom-border)); border-radius: 8px; overflow: hidden; }
-.studio-repository-layout button { display: grid; place-items: center; width: 32px; height: 30px; color: rgb(var(--neutral-zinc-400)); transition: background-color .15s, color .15s; }
+.studio-repository-layout { display: inline-flex; border: 1px solid rgb(var(--axiom-border)); border-radius: 6px; overflow: hidden; }
+.studio-repository-layout button { display: grid; place-items: center; width: 32px; height: 30px; color: rgb(var(--neutral-zinc-400)); transition: background-color .12s, color .12s; }
 .studio-repository-layout button + button { border-inline-start: 1px solid rgb(var(--axiom-border)); }
 .studio-repository-layout button:hover { color: rgb(var(--neutral-zinc-200)); }
 .studio-repository-layout button[aria-pressed="true"] { color: rgb(var(--neutral-zinc-100)); background: rgb(var(--axiom-surface)); }
 .studio-repository-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 14px; }
-.studio-repository-grid > li { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 14px; border: 1px solid rgb(var(--axiom-border)); border-radius: 12px; background: rgb(var(--axiom-surface) / .6); transition: border-color .2s ease, transform .2s ease, background-color .2s ease; animation: studio-repo-card-in .35s cubic-bezier(.22,1,.36,1) both; }
+.studio-repository-grid > li { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 14px; border: 1px solid rgb(var(--axiom-border)); border-radius: 12px; background: rgb(var(--axiom-surface) / .6); transition: border-color .18s ease, transform .18s ease, background-color .18s ease; animation: studio-repo-card-in .35s cubic-bezier(.22,1,.36,1) both; }
 .studio-repository-grid > li:hover { border-color: rgb(var(--neutral-zinc-500)); background: rgb(var(--axiom-surface)); transform: translateY(-2px); }
 .studio-repository-grid dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; font-size: 12px; }
-.studio-repository-grid dt { color: rgb(var(--neutral-zinc-500)); font-size: 11px; }
+.studio-repository-grid dt { color: rgb(var(--neutral-zinc-500)); font-size: 12px; }
 .studio-repository-grid dd { min-width: 0; color: rgb(var(--neutral-zinc-200)); overflow-wrap: anywhere; }
 .studio-repository-grid > li > .btn-secondary { margin-top: auto; align-self: flex-start; }
 @keyframes studio-repo-card-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

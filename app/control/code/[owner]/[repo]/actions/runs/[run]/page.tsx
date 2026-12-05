@@ -43,7 +43,7 @@ export default async function CodeRunPage({ params, searchParams }: { params: Pr
             {run.startedAt && <span>Started {relativeTime(run.startedAt)}</span>}
           </p>
         </div>
-        {run.htmlUrl && <a href={run.htmlUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5">On server<ExternalLink aria-hidden className="h-3 w-3" /></a>}
+        {run.htmlUrl && <a href={run.htmlUrl} target="_blank" rel="noreferrer noopener" className="cockpit-btn cockpit-btn-sm gap-1">On server<ExternalLink aria-hidden className="h-3 w-3" /></a>}
       </div>
       <div className="grid gap-5 lg:grid-cols-[15rem_1fr]">
         <nav aria-label="Jobs" className="space-y-1">
@@ -54,7 +54,7 @@ export default async function CodeRunPage({ params, searchParams }: { params: Pr
               <Link key={row.id} href={codeRunPath(owner, repo, run.id, row.id)} aria-current={job?.id === row.id ? "page" : undefined} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] ${job?.id === row.id ? "bg-white/[0.06] text-zinc-100" : "text-zinc-400 hover:bg-white/[0.03] hover:text-white"}`}>
                 <RunStateIcon status={row.status} conclusion={row.conclusion} className="h-3.5 w-3.5" />
                 <span className="flex-1 truncate">{row.name}</span>
-                {seconds !== null && <span className="text-[11px] tabular-nums text-zinc-500">{formatDuration(seconds)}</span>}
+                {seconds !== null && <span className="text-[12px] tabular-nums text-zinc-500">{formatDuration(seconds)}</span>}
               </Link>
             );
           })}
@@ -71,7 +71,7 @@ export default async function CodeRunPage({ params, searchParams }: { params: Pr
                   </li>
                 ))}
               </ul>
-              {run.htmlUrl && <a href={run.htmlUrl} target="_blank" rel="noreferrer noopener" className="mt-1 inline-flex items-center gap-1 px-2 text-[11px] text-zinc-400 underline-offset-2 hover:text-white hover:underline">Download on the server<ExternalLink aria-hidden className="h-3 w-3" /></a>}
+              {run.htmlUrl && <a href={run.htmlUrl} target="_blank" rel="noreferrer noopener" className="mt-1 inline-flex items-center gap-1 px-2 text-[12px] text-zinc-400 underline-offset-2 hover:text-white hover:underline">Download on the server<ExternalLink aria-hidden className="h-3 w-3" /></a>}
             </div>
           )}
         </nav>
@@ -80,7 +80,7 @@ export default async function CodeRunPage({ params, searchParams }: { params: Pr
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="flex items-center gap-2 text-[15px] font-medium text-zinc-100"><RunStateIcon status={job.status} conclusion={job.conclusion} />{job.name}</h2>
               <span className="text-[12px] text-zinc-500">{job.runner ? `on ${job.runner}` : ""}{job.labels.length ? ` · ${job.labels.join(", ")}` : ""}</span>
-              {log && log !== "too_large" && <a href={codeJobLogPath(owner, repo, job.id)} download className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><Download aria-hidden className="h-3.5 w-3.5" />Raw log</a>}
+              {log && log !== "too_large" && <a href={codeJobLogPath(owner, repo, job.id)} download className="cockpit-btn cockpit-btn-sm ml-auto gap-1.5"><Download aria-hidden className="h-3.5 w-3.5" />Raw log</a>}
             </div>
           )}
           {!job ? null : log === null ? (
@@ -90,7 +90,7 @@ export default async function CodeRunPage({ params, searchParams }: { params: Pr
           ) : (
             <>
               <JobLogViewer sections={log.sections} durations={log.sections.map((section) => formatDuration(secondsBetween(section.startedAt, section.endedAt)))} />
-              {log.truncated && <p className="text-[11px] text-amber-200/80">Showing the last {log.sections.reduce((sum, section) => sum + section.lines.length, 0).toLocaleString("en-US")} of {log.lineCount.toLocaleString("en-US")} lines; download the raw log for all of it.</p>}
+              {log.truncated && <p className="text-[12px] text-amber-200/80">Showing the last {log.sections.reduce((sum, section) => sum + section.lines.length, 0).toLocaleString("en-US")} of {log.lineCount.toLocaleString("en-US")} lines; download the raw log for all of it.</p>}
             </>
           )}
         </section>

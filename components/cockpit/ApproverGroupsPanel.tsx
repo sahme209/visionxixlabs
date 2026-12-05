@@ -47,18 +47,18 @@ export function ApproverGroupsPanel(props: { groups: Group[]; people: Person[]; 
       {props.groups.map((g) => (
         <div key={g.slug} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-white/8 p-3">
           <div className="min-w-0">
-            <p className="text-sm">{g.name} <span className="font-mono text-[11px] text-zinc-500">{g.slug}</span></p>
+            <p className="text-sm">{g.name} <span className="font-mono text-[12px] text-zinc-500">{g.slug}</span></p>
             <p className="mt-1 text-xs text-zinc-400">{g.memberUserIds.map(nameOf).join(", ")}</p>
           </div>
           {props.canEdit && (
             <span className="flex gap-2">
-              <button type="button" onClick={() => setEditing({ slug: g.slug, name: g.name, members: [...g.memberUserIds] })} className="rounded-md border border-white/12 px-2.5 py-1 text-xs text-zinc-200">Edit</button>
-              {props.isOwner && <button type="button" onClick={() => void remove(g.slug)} className="rounded-md border border-white/12 px-2.5 py-1 text-xs text-zinc-200">Delete</button>}
+              <button type="button" onClick={() => setEditing({ slug: g.slug, name: g.name, members: [...g.memberUserIds] })} className="cockpit-btn cockpit-btn-sm">Edit</button>
+              {props.isOwner && <button type="button" onClick={() => void remove(g.slug)} className="cockpit-btn cockpit-btn-sm">Delete</button>}
             </span>
           )}
         </div>
       ))}
-      {props.canEdit && !editing && <button type="button" onClick={() => setEditing({ slug: null, name: "", members: [] })} className="rounded-md border border-white/12 px-3 py-1.5 text-xs text-zinc-100">New approver group</button>}
+      {props.canEdit && !editing && <button type="button" onClick={() => setEditing({ slug: null, name: "", members: [] })} className="cockpit-btn">New approver group</button>}
       {editing && (
         <div className="rounded-lg border border-white/12 p-3 text-xs">
           <label className="block text-zinc-400">Name
@@ -70,7 +70,7 @@ export function ApproverGroupsPanel(props: { groups: Group[]; people: Person[]; 
             ))}</div>
           </fieldset>
           <div className="mt-3 flex gap-2">
-            <button type="button" disabled={!editing.name.trim() || editing.members.length === 0} onClick={() => void save()} className="rounded-md bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-950 disabled:opacity-50">Save group</button>
+            <button type="button" disabled={!editing.name.trim() || editing.members.length === 0} onClick={() => void save()} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">Save group</button>
             <button type="button" onClick={() => { setEditing(null); setMessage(undefined); }} className="px-2 py-1.5 text-xs text-zinc-400">Cancel</button>
           </div>
         </div>

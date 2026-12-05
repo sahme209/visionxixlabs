@@ -11,6 +11,8 @@ import { summarizeGateRefusals } from "@/lib/releaseops/gateRefusalSummary";
 import { summarizeFreezeHistory } from "@/lib/releaseops/freezeHistory";
 import { DailyOutcomeBars } from "@/components/cockpit/DailyOutcomeBars";
 import { EvidenceSchedulesPanel } from "@/components/cockpit/EvidenceSchedulesPanel";
+import { AuditorRoomPanel } from "@/components/cockpit/AuditorRoomPanel";
+import { paidAddOnsLive } from "@/lib/billing/paidAddOns";
 import { summarizeAiCostByTask } from "@/lib/billing/aiCostByTask";
 import { summarizeAgentActivity } from "@/lib/agentGateway/agentActivitySummary";
 import { readDeliveryByRepository } from "@/lib/releaseops/deliveryByRepositoryRead";
@@ -44,7 +46,7 @@ function duration(seconds: number | null): string {
 
 
 function Metric({ label, value, note }: { label: string; value: string; note?: string }) {
-  return <div className="rounded-xl border border-white/8 bg-[#111111] p-4"><dt className="text-xs text-zinc-400">{label}</dt><dd className="mt-2 text-2xl tabular-nums text-zinc-100">{value}</dd>{note && <dd className="mt-1 text-[11px] text-zinc-400">{note}</dd>}</div>;
+  return <div className="rounded-xl border border-white/8 bg-[#111111] p-4"><dt className="text-xs text-zinc-400">{label}</dt><dd className="mt-2 text-2xl tabular-nums text-zinc-100">{value}</dd>{note && <dd className="mt-1 text-[12px] text-zinc-400">{note}</dd>}</div>;
 }
 
 export default async function InsightsPage() {
@@ -232,7 +234,7 @@ export default async function InsightsPage() {
               return <li key={t.task} className="text-sm">
                 <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="text-zinc-200">{t.task}</span><span className="tabular-nums text-zinc-300">{usd(total)} <span className="text-xs text-zinc-500">· {t.calls.toLocaleString()} calls · {t.averageCents === null ? "—" : `${usd(t.averageCents)} per call`}</span></span></div>
                 <div aria-hidden="true" className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-white/5"><span className="bg-sky-400" style={{ width: `${(t.settledCents / max) * 100}%` }} /><span className="bg-amber-300/70" style={{ width: `${(t.pendingCents / max) * 100}%` }} /></div>
-                <p className="mt-1 text-[11px] text-zinc-500">{t.tokens.toLocaleString()} tokens · {t.models.join(", ") || "model not recorded"}</p>
+                <p className="mt-1 text-[12px] text-zinc-500">{t.tokens.toLocaleString()} tokens · {t.models.join(", ") || "model not recorded"}</p>
               </li>; })}</ul>
             <p className="mt-3 text-xs text-zinc-500">Blue is settled cost; amber is awaiting settlement. Cost is what V19 billed for each recorded call.</p></>}
       </section>
@@ -262,7 +264,7 @@ export default async function InsightsPage() {
           <label className="text-xs text-zinc-400">Format
             <select name="format" defaultValue="zip" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200"><option value="zip">Zip for auditors</option><option value="json">JSON only</option></select>
           </label>
-          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download evidence pack</button>
+          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download evidence pack</button>
         </form>
       </section>
 
@@ -279,7 +281,7 @@ export default async function InsightsPage() {
           <label className="text-xs text-zinc-400">Format
             <select name="format" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200"><option value="csv">CSV</option><option value="json">JSON</option></select>
           </label>
-          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download report</button>
+          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download report</button>
         </form>
       </section>
 
@@ -299,9 +301,11 @@ export default async function InsightsPage() {
           <label className="text-xs text-zinc-400">Format
             <select name="format" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200"><option value="json">JSON (full)</option><option value="csv">CSV (controls)</option></select>
           </label>
-          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download pack</button>
+          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download pack</button>
         </form>
       </section>
+
+      <AuditorRoomPanel live={paidAddOnsLive()} />
 
       <EvidenceSchedulesPanel />
 
@@ -324,7 +328,7 @@ export default async function InsightsPage() {
           <label className="text-xs text-zinc-400">Failure rate 0–1 (optional)
             <input type="number" name="changeFailureRate" min="0" max="1" step="0.01" placeholder="measured" className="mt-1 block w-28 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
           </label>
-          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download estimate</button>
+          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download estimate</button>
         </form>
       </section>
 
@@ -338,7 +342,7 @@ export default async function InsightsPage() {
           <label className="text-xs text-zinc-400">Format
             <select name="format" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200"><option value="csv">CSV</option><option value="json">JSON</option></select>
           </label>
-          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download review</button>
+          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download review</button>
         </form>
       </section>
 

@@ -16,7 +16,13 @@ import {
 
 const TICK_MS = 800;
 const STEPS: StepName[] = ["checks", "deploy", "health"];
-const DOT: Record<string, string> = { pending: "bg-white/15", running: "bg-sky-300 motion-safe:animate-pulse", passed: "bg-emerald-400", failed: "bg-rose-400" };
+/** Step state as a shape, not just a colour, so passed and failed read the same on every host and theme. */
+function StepGlyph({ state }: { state: string }) {
+  if (state === "passed") return <svg aria-hidden="true" viewBox="0 0 12 12" className="h-3 w-3 text-emerald-300"><circle cx="6" cy="6" r="5.5" fill="currentColor" opacity=".18" /><path d="M3.6 6.2l1.6 1.6 3.2-3.4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+  if (state === "failed") return <svg aria-hidden="true" viewBox="0 0 12 12" className="h-3 w-3 text-rose-300"><circle cx="6" cy="6" r="5.5" fill="currentColor" opacity=".18" /><path d="M4.2 4.2l3.6 3.6M7.8 4.2L4.2 7.8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>;
+  if (state === "running") return <svg aria-hidden="true" viewBox="0 0 12 12" className="h-3 w-3 text-zinc-200 motion-safe:animate-spin"><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" strokeOpacity=".25" strokeWidth="1.4" /><path d="M6 1.4a4.6 4.6 0 0 1 4.6 4.6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>;
+  return <svg aria-hidden="true" viewBox="0 0 12 12" className="h-3 w-3 text-zinc-600"><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.2" strokeDasharray="2 2" /></svg>;
+}
 const btn = "inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-[13px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-200 disabled:cursor-not-allowed disabled:opacity-40";
 const primary = `${btn} bg-zinc-100 text-zinc-950 hover:bg-white`;
 const secondary = `${btn} border border-white/12 text-zinc-200 hover:bg-white/5`;
@@ -84,10 +90,11 @@ export function SampleFirstDeploy({ onComplete, allowDownload = false, next, sto
             const on = x.id === scenario;
             return (
               <button key={x.id} type="button" aria-pressed={on} onClick={() => choose(x.id)}
-                className={`rounded-xl border p-3.5 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-200 ${on ? "border-zinc-200/60 bg-white/[0.07]" : "border-white/8 bg-white/[0.025] hover:bg-white/[0.05]"}`}>
+                className={`relative overflow-hidden rounded-xl border p-3.5 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-200 ${on ? "border-zinc-200/60 bg-white/[0.07]" : "border-white/8 bg-white/[0.025] hover:bg-white/[0.05]"}`}>
+                {on && <span aria-hidden="true" className="absolute inset-x-0 top-0 h-0.5 bg-zinc-100" />}
                 <span className="flex items-center justify-between gap-2">
-                  <span className="text-[13px] font-medium text-zinc-100"><span aria-hidden="true" className="mr-1.5 tabular-nums text-zinc-500">{i + 1}</span>{x.title}</span>
-                  {done.includes(x.id) && <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[11px] text-emerald-300">Done</span>}
+                  <span className="text-[13px] font-medium text-zinc-100"><span aria-hidden="true" className={`mr-1.5 tabular-nums ${on ? "text-zinc-100" : "text-zinc-500"}`}>{i + 1}</span>{x.title}</span>
+                  {done.includes(x.id) ? <span className="rounded-full bg-white/8 px-2 py-0.5 text-[11px] text-zinc-300">✓ Done</span> : on && <span className="rounded-full bg-white/8 px-2 py-0.5 text-[11px] text-zinc-300">Playing</span>}
                 </span>
                 <span className="mt-1 block text-xs leading-5 text-zinc-400">{x.tagline}</span>
                 <span className="mt-1.5 block text-[11px] tabular-nums text-zinc-500">{x.total} steps · about {x.total > 6 ? 3 : 2} min</span>
@@ -151,6 +158,14 @@ function Body({ scenario, initial, onFinished, allowDownload, next, storageKey, 
 
   const press = useCallback(() => { for (const a of tourActions(s, Date.now(), scenario)) dispatch(a); }, [s, scenario]);
   const restart = () => { dispatch({ type: "reset" }); reported.current = null; };
+  // The payoff sits below the pipeline; take the person there instead of leaving them on a card that only says Start again.
+  const showReceipt = () => {
+    const el = document.getElementById("sample-receipt");
+    if (!el) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView?.({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    el.focus({ preventScroll: true });
+  };
 
   // N moves the guide on, unless the person is typing somewhere.
   useEffect(() => {
@@ -178,7 +193,7 @@ function Body({ scenario, initial, onFinished, allowDownload, next, storageKey, 
             <p className="text-xs tabular-nums text-zinc-400">{meta.title} · Step {step.number} of {step.total}</p>
             <span className="flex items-center gap-2">
               {started && <span className="font-mono text-[11px] tabular-nums text-zinc-400" aria-label={`Elapsed ${elapsed}`}>{elapsed}</span>}
-              <span className="rounded-full border border-amber-300/25 bg-amber-300/10 px-2 py-0.5 text-[11px] text-amber-200">Sample data</span>
+              <span className="rounded-full border border-white/12 px-2 py-0.5 text-[11px] text-zinc-300">Sample data</span>
             </span>
           </div>
           <div aria-hidden="true" className="mt-3 flex gap-1">
@@ -186,7 +201,7 @@ function Body({ scenario, initial, onFinished, allowDownload, next, storageKey, 
           </div>
           <h2 id="sample-step-title" className="mt-4 text-lg font-medium tracking-tight text-zinc-100">{step.title}</h2>
           <p className="mt-1 max-w-xl text-[13px] leading-5 text-zinc-400">{step.detail}</p>
-          {s.lastRefusal && <p role="status" className="mt-3 rounded-lg border border-amber-300/25 bg-amber-300/5 p-3 text-[13px] leading-5 text-amber-100">Refused: {REFUSAL_TEXT[s.lastRefusal]}</p>}
+          {s.lastRefusal && <p role="status" className="mt-3 flex gap-2.5 rounded-lg border border-white/10 bg-white/[0.03] p-3 text-[13px] leading-5 text-zinc-200"><span aria-hidden="true" className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-amber-300" /><span><span className="font-medium text-zinc-100">Refused.</span> {REFUSAL_TEXT[s.lastRefusal]}</span></p>}
           <div className="mt-4 flex flex-wrap items-center gap-2">
             {step.action && (
               <button type="button" className={primary} onClick={press}>
@@ -194,7 +209,8 @@ function Body({ scenario, initial, onFinished, allowDownload, next, storageKey, 
                 <kbd aria-hidden="true" className="rounded border border-zinc-950/15 px-1 font-sans text-[10px] text-zinc-600">N</kbd>
               </button>
             )}
-            {step.running && <p role="status" className="inline-flex min-h-9 items-center gap-2 text-[13px] text-sky-200"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-sky-300 motion-safe:animate-pulse" />Running…</p>}
+            {step.running && <p role="status" className="inline-flex min-h-9 items-center gap-2 text-[13px] text-zinc-300"><StepGlyph state="running" />Running…</p>}
+            {isDone && receipt && <button type="button" className={primary} onClick={showReceipt}>See the receipt</button>}
             {(started || step.id === "off_path") && <button type="button" className={secondary} onClick={restart}>Start again</button>}
             {step.actor && step.actor !== s.actingAs && <span className="text-xs text-zinc-500">Switches you to {ACTORS[step.actor].name}</span>}
           </div>
@@ -211,7 +227,8 @@ function Body({ scenario, initial, onFinished, allowDownload, next, storageKey, 
 }
 
 const RUN_STATUS: Record<SandboxRun["status"], string> = { waiting_approval: "Waiting for approval", running: "Running", succeeded: "Succeeded", rolled_back: "Rolled back", rejected: "Rejected" };
-const RUN_TONE: Record<SandboxRun["status"], string> = { waiting_approval: "text-amber-200 bg-amber-300/10", running: "text-sky-200 bg-sky-300/10", succeeded: "text-emerald-300 bg-emerald-400/10", rolled_back: "text-rose-300 bg-rose-400/10", rejected: "text-zinc-300 bg-white/5" };
+const RUN_TONE: Record<SandboxRun["status"], string> = { waiting_approval: "text-zinc-100 bg-white/10 ring-1 ring-inset ring-white/15", running: "text-zinc-200 bg-white/8", succeeded: "text-zinc-100 bg-white/8", rolled_back: "text-zinc-100 bg-white/8", rejected: "text-zinc-400 bg-white/5" };
+const RUN_GLYPH: Record<SandboxRun["status"], string | null> = { waiting_approval: null, running: "running", succeeded: "passed", rolled_back: "failed", rejected: null };
 
 /** Staging → production lanes for the sample service, with who you are acting as. */
 function Pipeline({ s, serviceName }: { s: SandboxState; serviceName: string }) {
@@ -235,20 +252,20 @@ function Pipeline({ s, serviceName }: { s: SandboxState; serviceName: string }) 
           const frozen = env === "production" && s.productionFrozen;
           return [
             i === 1 && <li key="arrow" aria-hidden="true" className="hidden items-center text-zinc-600 sm:flex">→</li>,
-            <li key={env} className={`min-w-0 rounded-xl border p-4 ${frozen ? "border-sky-300/30 bg-sky-300/[0.04]" : "border-white/6 bg-white/[0.03]"}`}>
+            <li key={env} className={`min-w-0 rounded-xl border p-4 ${frozen ? "border-white/20 bg-white/[0.05]" : "border-white/6 bg-white/[0.03]"}`}>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs capitalize text-zinc-400">{env}</span>
-                {frozen && <span className="rounded-full bg-sky-300/15 px-2 py-0.5 text-[11px] text-sky-200">Frozen</span>}
+                {frozen && <span className="rounded-full border border-white/15 px-2 py-0.5 text-[11px] text-zinc-200">Frozen</span>}
               </div>
               <p className="mt-1 font-mono text-base tabular-nums text-zinc-100">{svc.deployed[env].version}<span className="sr-only"> running</span></p>
               {run ? (
                 <div className="mt-3 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="text-zinc-300">{run.kind === "rollback" ? `Rollback to ${run.version}` : `Release ${run.version}`}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] ${RUN_TONE[run.status]}`}>{RUN_STATUS[run.status]}</span>
+                    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] ${RUN_TONE[run.status]}`}>{RUN_GLYPH[run.status] && <StepGlyph state={RUN_GLYPH[run.status]!} />}{RUN_STATUS[run.status]}</span>
                   </div>
                   <ul aria-label={`${env} steps`} className="flex flex-wrap gap-x-3 gap-y-1">
-                    {STEPS.map((n) => <li key={n} className="flex items-center gap-1 text-[11px] text-zinc-400"><span aria-hidden="true" className={`h-2 w-2 rounded-full ${DOT[run.steps[n]]}`} />{STEP_LABEL[n]}<span className="sr-only">: {run.steps[n]}</span></li>)}
+                    {STEPS.map((n) => <li key={n} className="flex items-center gap-1.5 text-[11px] text-zinc-400"><StepGlyph state={run.steps[n]} />{STEP_LABEL[n]}<span className="sr-only">: {run.steps[n]}</span></li>)}
                   </ul>
                   {run.note && <p className="text-[11px] leading-4 text-zinc-500">{run.note}</p>}
                 </div>
@@ -261,7 +278,7 @@ function Pipeline({ s, serviceName }: { s: SandboxState; serviceName: string }) 
   );
 }
 
-const TRAIL_TONE: Partial<Record<AuditEntry["kind"], string>> = { refused: "text-amber-200", auto_rollback: "text-rose-300", deploy_succeeded: "text-emerald-300", approved: "text-zinc-100", freeze_on: "text-sky-200", freeze_off: "text-sky-200" };
+const TRAIL_TONE: Partial<Record<AuditEntry["kind"], string>> = { refused: "text-zinc-100", auto_rollback: "text-zinc-100", deploy_succeeded: "text-zinc-100", approved: "text-zinc-100" };
 
 function AuditTrail({ audit }: { audit: readonly AuditEntry[] }) {
   return (
@@ -305,10 +322,10 @@ function Receipt({ receipt, allowDownload, next, onNextScenario, nextScenarioTit
   const verify = () => { checkSampleReceipt(shown, webCryptoSha256).then(setCheck, () => setCheck({ ok: false, reason: "head_mismatch", seq: null })); };
 
   return (
-    <section aria-labelledby="sample-receipt-title" className={`rounded-2xl border p-5 ${rolledBack ? "border-rose-400/20 bg-rose-400/[0.04]" : "border-emerald-400/20 bg-emerald-400/[0.04]"}`}>
+    <section id="sample-receipt" aria-labelledby="sample-receipt-title" tabIndex={-1} className={`${card} scroll-mt-24 focus:outline-none`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 id="sample-receipt-title" className="text-sm font-medium text-zinc-100">Receipt</h3>
-        <span className={`text-xs ${rolledBack ? "text-rose-300" : "text-emerald-300"}`}>{rolledBack ? `Rolled back: production runs ${receipt.runningVersion}` : `Deployed: production runs ${receipt.runningVersion}`}</span>
+        <span className="inline-flex items-center gap-1.5 text-xs text-zinc-200"><StepGlyph state={rolledBack ? "failed" : "passed"} />{rolledBack ? `Rolled back: production runs ${receipt.runningVersion}` : `Deployed: production runs ${receipt.runningVersion}`}</span>
       </div>
       <p className="mt-1 text-xs leading-5 text-zinc-400">{receipt.notice}</p>
       <dl className="mt-3 grid gap-2 text-[13px] sm:grid-cols-2">
@@ -324,15 +341,15 @@ function Receipt({ receipt, allowDownload, next, onNextScenario, nextScenarioTit
         <button type="button" className={secondary} onClick={() => { navigator.clipboard?.writeText(text).then(() => setCopied(true), () => setCopied(false)); }}>{copied ? "Copied" : "Copy receipt"}</button>
         {allowDownload && <a className={secondary} download={`v19-sample-receipt-${receipt.scenario}-${TOUR_VERSION}.json`} href={`data:application/json;charset=utf-8,${encodeURIComponent(text)}`}>Download receipt</a>}
       </div>
-      {tamper && <p className="mt-3 rounded-lg border border-amber-300/25 bg-amber-300/5 p-3 text-[13px] leading-5 text-amber-100">Tampered copy: {tamper} The stored hashes were left as they were. Press Verify the chain.</p>}
-      {check && <p role="status" className={`mt-3 text-[13px] ${check.ok ? "text-emerald-300" : "text-rose-300"}`}>{checkText(check, tamper !== null)}</p>}
+      {tamper && <p className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] p-3 text-[13px] leading-5 text-zinc-200">Tampered copy: {tamper} The stored hashes were left as they were. Press Verify the chain.</p>}
+      {check && <p role="status" className={`mt-3 text-[13px] flex items-center gap-1.5 text-zinc-200`}><StepGlyph state={check.ok ? "passed" : "failed"} />{checkText(check, tamper !== null)}</p>}
 
       <h4 className="mt-6 text-xs font-medium text-zinc-300">What an auditor can check</h4>
       <ul aria-label="Evidence in this receipt" className="mt-2 divide-y divide-white/6 overflow-hidden rounded-xl border border-white/8">
         {evidence.map((row) => (
           <li key={row.id} className="grid gap-1 p-3 sm:grid-cols-[13rem_1fr] sm:gap-3">
             <span className="flex items-center gap-2 text-[13px] text-zinc-100">
-              <span aria-hidden="true" className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] ${row.shown ? "bg-emerald-400/20 text-emerald-300" : "bg-white/8 text-zinc-500"}`}>{row.shown ? "✓" : "–"}</span>
+              <span aria-hidden="true" className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] ${row.shown ? "bg-white/12 text-zinc-100" : "bg-white/8 text-zinc-500"}`}>{row.shown ? "✓" : "–"}</span>
               {row.control}<span className="sr-only">{row.shown ? " (shown in this receipt)" : " (not in this run)"}</span>
             </span>
             <span className={`text-xs leading-5 ${row.shown ? "text-zinc-300" : "text-zinc-500"}`}>{row.evidence}</span>

@@ -7,10 +7,11 @@
  * Environments opt in with a `cloud:` tag naming the account they own:
  *   cloud:aws-<account id>   cloud:azure-<subscription id>   cloud:gcp-<project id>   cloud:k8s-<cluster name>
  *   cloud:ld-<LaunchDarkly project key>-<environment key>   cloud:cf-<Cloudflare account id>
+ *   cloud:gh-<GitHub organization or user>
  * and name their deployment identities with `deployer:<role or principal name>` tags.
  */
 
-export const OBSERVED_PROVIDERS = ["aws_cloudtrail", "azure_activity", "gcp_audit", "kubernetes_audit", "launchdarkly_audit", "cloudflare_audit"] as const;
+export const OBSERVED_PROVIDERS = ["aws_cloudtrail", "azure_activity", "gcp_audit", "kubernetes_audit", "launchdarkly_audit", "cloudflare_audit", "github_audit"] as const;
 export type ObservedProvider = (typeof OBSERVED_PROVIDERS)[number];
 
 export interface NormalizedChangeEvent {
@@ -22,7 +23,27 @@ export interface NormalizedChangeEvent {
   resource: string;
   /** The `cloud:` tag value that owns the event, e.g. "aws-123456789012". */
   scope: string;
+  /** The event removed or overrode a protection V19 relies on: no V19 activity can explain it. */
+  weakensProtection?: boolean;
 }
+
+/**
+ * GitHub audit-log actions that remove or override the protections V19 relies on: the V19 App's deployment
+ * protection rule on an environment, the environment itself, branch protection and rulesets, and an admin
+ * overriding branch protection. `v19.protection_rule_missing` is V19's own daily check finding the V19 App
+ * gone from an environment it used to protect (GitHub logs some of these changes only for API calls).
+ */
+export const GITHUB_PROTECTION_ACTIONS: Record<string, string> = {
+  "environment.remove_protection_rule": "removed a deployment protection rule from the environment",
+  "environment.update_protection_rule": "changed a deployment protection rule on the environment",
+  "environment.delete": "deleted the environment and its protection rules",
+  "protected_branch.destroy": "turned off branch protection",
+  "protected_branch.policy_override": "overrode branch protection as an administrator",
+  "protected_branch.authorized_users_teams": "changed who may bypass branch protection",
+  "repository_ruleset.destroy": "deleted a repository ruleset",
+  "repository_ruleset.update": "changed a repository ruleset",
+  "v19.protection_rule_missing": "V19's deployment protection rule is no longer on the environment",
+};
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -99,6 +120,21 @@ export function normalizeEvent(provider: ObservedProvider, raw: unknown, context
     const zone = str(r.ZoneName);
     const resource = `${zone ? `${zone}/` : ""}${type}${id ? `/${id}` : ""}`;
     return { provider, eventId, occurredAt, actor: str(r.ActorEmail) ?? str(r.ActorID) ?? "unknown", action: `cloudflare:${str(r.ResourceProduct) ? `${str(r.ResourceProduct)}.` : ""}${action}`, resource, scope: `cf-${account.toLowerCase()}` };
+  }
+  if (provider === "github_audit") {
+    // A GitHub audit log entry (REST /orgs/{org}/audit-log, audit log streaming, or V19's own drift check).
+    // Only the actions that weaken V19's protection are kept; everything else in the log is not a change here.
+    const eventId = str(r._document_id) ?? str(r.document_id);
+    const ts = typeof r["@timestamp"] === "number" ? r["@timestamp"] : typeof r.created_at === "number" ? r.created_at : null;
+    const occurredAt = ts !== null && Number.isFinite(ts) ? new Date(ts) : date(r.created_at) ?? date(r["@timestamp"]);
+    const action = str(r.action);
+    const repo = str(r.repo) ?? str(r.repository);
+    const owner = str(r.org) ?? str(r.user) ?? (repo && repo.includes("/") ? repo.split("/")[0] : null);
+    if (!eventId || !occurredAt || Number.isNaN(occurredAt.getTime()) || !action || !owner || !(action in GITHUB_PROTECTION_ACTIONS)) return null;
+    const environment = action.startsWith("environment.") || action.startsWith("v19.") ? str(r.environment_name) ?? str(r.name) : null;
+    const target = environment ? `environments/${environment}` : str(r.name) ? `${action.startsWith("protected_branch.") ? "branches" : "rulesets"}/${str(r.name)}` : null;
+    const resource = [repo ?? owner, target].filter(Boolean).join("/");
+    return { provider, eventId, occurredAt, actor: str(r.actor) ?? "unknown", action: `github:${action}`, resource, scope: `gh-${owner.toLowerCase()}`, weakensProtection: true };
   }
   // kubernetes_audit
   const eventId = str(r.auditID); const occurredAt = date(r.stageTimestamp) ?? date(r.requestReceivedTimestamp); const verb = str(r.verb);
@@ -179,6 +215,11 @@ export function isSpecificExecutor(executor: string): boolean {
 export type Explanation = { explained: true; by: "deployment" | "governed_change"; id: string; reason: string } | { explained: false; reason: string };
 
 export function explainEvent(input: { event: NormalizedChangeEvent; deployerNames: readonly string[]; activity: readonly V19Activity[] }): Explanation {
+  // Removing or overriding the protection V19 relies on is never explained by a deployment, even one running.
+  if (input.event.weakensProtection) {
+    const what = GITHUB_PROTECTION_ACTIONS[input.event.action.replace(/^github:/, "")] ?? "weakened a protection V19 relies on";
+    return { explained: false, reason: `${what}: releases there can now skip V19. Put the protection back, or record why it was removed` };
+  }
   const t = input.event.occurredAt.getTime();
   const inWindow = (a: V19Activity) => t >= a.startedAt.getTime() - EXPLAIN_BEFORE_MINUTES * 60_000 && t <= (a.endedAt ?? a.startedAt).getTime() + EXPLAIN_AFTER_MINUTES * 60_000;
   // A governed change that names this exact executor and was applied around this time explains it.

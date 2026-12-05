@@ -19,7 +19,7 @@ export default function NotFound() {
       <div aria-hidden className="pointer-events-none absolute inset-0">
         <div className="ambient-drift absolute top-0 left-1/2 -translate-x-1/2 w-[820px] h-[480px] rounded-full bg-brand-orange/8 blur-[150px]" />
         <div className="ambient-drift absolute top-[30%] right-[5%] w-[460px] h-[400px] rounded-full bg-brand-coral/[0.07] blur-[140px]" style={{ animationDelay: "-9s" }} />
-        <div className="ambient-drift absolute bottom-0 left-[5%] w-[380px] h-[300px] rounded-full bg-orange-500/5 blur-[120px]" style={{ animationDelay: "-15s" }} />
+        <div className="ambient-drift absolute bottom-0 left-[5%] w-[380px] h-[300px] rounded-full bg-white/2.5 blur-[120px]" style={{ animationDelay: "-15s" }} />
       </div>
 
       <Navigation />
@@ -38,7 +38,7 @@ export default function NotFound() {
               This page didn&apos;t{" "}
               <span className="relative inline-block">
                 make the cut.
-                <span aria-hidden className="absolute left-0 -bottom-1 h-[2px] w-full rounded-full bg-linear-to-r from-brand-coral via-amber-400/70 to-transparent" />
+                <span aria-hidden className="absolute left-0 -bottom-1 h-[2px] w-full rounded-full bg-linear-to-r from-brand-coral via-white/35 to-transparent" />
               </span>
             </h1>
 

@@ -33,6 +33,12 @@ describe("weekReview", () => {
     ]);
   });
 
+  it("calls out a jump in failed deployments even when most still succeed", () => {
+    const h = weekReview({ ...zero, deployments: 140, failedDeployments: 6 }, { ...zero, deployments: 120, failedDeployments: 2 }, now).highlights;
+    expect(h).toContain("Failed customer deployments rose to 6 from 2.");
+    expect(weekReview({ ...zero, deployments: 140, failedDeployments: 3 }, { ...zero, deployments: 120, failedDeployments: 2 }, now).highlights.join(" ")).not.toContain("rose to");
+  });
+
   it("says so when the week was quiet", () => {
     expect(weekReview(zero, zero, now).highlights).toEqual(["A quiet week: no new paying workspaces, sign-ups, escalations or incidents."]);
   });

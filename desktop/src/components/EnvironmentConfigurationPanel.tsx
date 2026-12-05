@@ -50,7 +50,7 @@ export function EnvironmentConfigurationPanel({ environmentId }: { environmentId
   return (
     <div className="mx-4 mb-3 rounded-lg border border-white/8 bg-white/[0.02] p-3 text-[12px]" aria-label="Environment configuration" role="group">
       <p className="text-zinc-300">Configuration</p>
-      <p className="mt-0.5 text-[11px] text-zinc-500">Values your deploy workflow reads (GET /api/v1/environments/&lt;slug&gt;/variables with a pipeline:read key). Each deployment records the fingerprint it used. Don&apos;t paste secret values here. Point a variable at a secret instead: secret://v19/&lt;name&gt; for one saved in V19&apos;s built-in store (cockpit Services → Secrets), or a reference to your own manager such as secret://aws-sm/prod/db#password.</p>
+      <p className="mt-0.5 text-[12px] text-zinc-500">Values your deploy workflow reads (GET /api/v1/environments/&lt;slug&gt;/variables with a pipeline:read key). Each deployment records the fingerprint it used. Don&apos;t paste secret values here. Point a variable at a secret instead: secret://v19/&lt;name&gt; for one saved in V19&apos;s built-in store (cockpit Services → Secrets), or a reference to your own manager such as secret://aws-sm/prod/db#password.</p>
       {error && <p role="alert" className="mt-2 text-amber-300">{error}</p>}
       {view && (
         <>
@@ -62,7 +62,7 @@ export function EnvironmentConfigurationPanel({ environmentId }: { environmentId
           {view.conflicts.length > 0 && <p className="mt-1 text-amber-300">Variable sets disagree on {view.conflicts.map((c) => `${c.key} (${c.sets.join(", ")})`).join("; ")}. The set with the more specific selector wins; fix the sets in the cockpit.</p>}
           {view.variables.length === 0 ? <p className="mt-2 text-zinc-500">No configuration yet.</p> : (
             <table className="mt-2 w-full table-fixed text-left">
-              <thead><tr className="text-[11px] text-zinc-500"><th className="w-1/4 font-normal">Name</th><th className="font-normal">Value</th><th className="w-1/5 font-normal">From</th>{view.canEdit && <th className="w-16 font-normal"><span className="sr-only">Actions</span></th>}</tr></thead>
+              <thead><tr className="text-[12px] text-zinc-500"><th className="w-1/4 font-normal">Name</th><th className="font-normal">Value</th><th className="w-1/5 font-normal">From</th>{view.canEdit && <th className="w-16 font-normal"><span className="sr-only">Actions</span></th>}</tr></thead>
               <tbody>
                 {view.variables.map((v) => (
                   <tr key={v.key} className="align-top">
@@ -70,11 +70,11 @@ export function EnvironmentConfigurationPanel({ environmentId }: { environmentId
                     <td className="py-1 pr-2 font-mono text-zinc-300 break-all">
                       {v.secretReference ? <>
                         <span>{v.secretReference.providerName}: {v.secretReference.path}{v.secretReference.field ? ` (${v.secretReference.field})` : ""}</span>
-                        <span className="mt-0.5 block text-[11px] text-zinc-500">Your CI resolves it with: <code className="select-all">{v.secretReference.resolveCommand}</code></span>
+                        <span className="mt-0.5 block text-[12px] text-zinc-500">Your CI resolves it with: <code className="select-all">{v.secretReference.resolveCommand}</code></span>
                       </> : v.value}
                     </td>
                     <td className="py-1 pr-2 text-zinc-500">{v.source === "set" && v.set ? `set ${v.set}` : SOURCE_LABEL[v.source]}</td>
-                    {view.canEdit && <td className="py-1">{own(v.key) && <button type="button" disabled={busy} onClick={() => void remove(v.key)} className="text-[11px] text-zinc-400 underline underline-offset-2">Remove</button>}</td>}
+                    {view.canEdit && <td className="py-1">{own(v.key) && <button type="button" disabled={busy} onClick={() => void remove(v.key)} className="text-[12px] text-zinc-400 underline underline-offset-2">Remove</button>}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -84,9 +84,9 @@ export function EnvironmentConfigurationPanel({ environmentId }: { environmentId
             <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
               <input aria-label="Variable name" value={key} onChange={(e) => setKey(e.target.value)} placeholder="API_URL" spellCheck={false} className="rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[12px] text-zinc-200" />
               <input aria-label="Value for this environment" value={value} onChange={(e) => setValue(e.target.value)} placeholder="https://api.example.com or secret://aws-sm/prod/db" spellCheck={false} className="rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[12px] text-zinc-200" />
-              <button type="button" disabled={busy || !key.trim() || !value} onClick={() => void save()} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{own(key.trim()) ? "Update" : "Set for this environment"}</button>
+              <button type="button" disabled={busy || !key.trim() || !value} onClick={() => void save()} className="btn-primary btn-sm">{own(key.trim()) ? "Update" : "Set for this environment"}</button>
             </div>
-          ) : <p className="mt-2 text-[11px] text-zinc-500">Only owners and admins can change configuration.</p>}
+          ) : <p className="mt-2 text-[12px] text-zinc-500">Only owners and admins can change configuration.</p>}
           {note && <p role="status" className={`mt-2 ${note.tone === "error" ? "text-amber-300" : "text-zinc-300"}`}>{note.text}</p>}
         </>
       )}

@@ -39,8 +39,8 @@ export default async function CodeCommitsPage({ params, searchParams }: { params
       ) : <CommitList owner={owner} name={repo} commits={commits} checks={checks} now={new Date()} />}
       {(page > 1 || hasMore) && (
         <nav aria-label="Commit pages" className="flex justify-center gap-2">
-          {page > 1 && <Link href={codeCommitsPath(owner, repo, ref, path, page - 1)} className="rounded-lg border border-white/12 px-3 py-1 text-[13px] text-zinc-200 hover:bg-white/5">Newer</Link>}
-          {hasMore && <Link href={codeCommitsPath(owner, repo, ref, path, page + 1)} className="rounded-lg border border-white/12 px-3 py-1 text-[13px] text-zinc-200 hover:bg-white/5">Older</Link>}
+          {page > 1 && <Link href={codeCommitsPath(owner, repo, ref, path, page - 1)} className="cockpit-btn cockpit-btn-sm">Newer</Link>}
+          {hasMore && <Link href={codeCommitsPath(owner, repo, ref, path, page + 1)} className="cockpit-btn cockpit-btn-sm">Older</Link>}
         </nav>
       )}
     </div>

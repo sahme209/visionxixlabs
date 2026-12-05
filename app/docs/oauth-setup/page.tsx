@@ -37,7 +37,7 @@ NEXTAUTH_URL=https://your-domain.example.com
 NEXTAUTH_SECRET=<openssl rand -base64 32>
 `}</CodeBlock>
         <p className="text-sm text-zinc-400">
-          <code className="text-orange-300">NEXTAUTH_URL</code> must exactly match the public origin (no trailing
+          <code className="text-zinc-300">NEXTAUTH_URL</code> must exactly match the public origin (no trailing
           slash). On Vercel set it under Project → Settings → Environment Variables for Production +
           Preview environments.
         </p>
@@ -47,7 +47,7 @@ NEXTAUTH_SECRET=<openssl rand -base64 32>
         <Step number={1} title="Create an OAuth client">
           <p>
             Open the{" "}
-            <a className="text-orange-300 underline underline-offset-2" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">
+            <a className="text-zinc-300 underline underline-offset-2" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">
               Google Cloud Console → APIs & Services → Credentials
             </a>
             . Click <strong>Create Credentials → OAuth client ID → Web application</strong>.
@@ -57,7 +57,7 @@ NEXTAUTH_SECRET=<openssl rand -base64 32>
           <p>Under <strong>Authorized redirect URIs</strong>, add:</p>
           <CodeBlock language="text">{`https://your-domain.example.com/api/auth/callback/google`}</CodeBlock>
           <p className="text-sm text-zinc-400">
-            For local development add <code className="wrap-anywhere text-orange-300">http://localhost:3000/api/auth/callback/google</code> as well.
+            For local development add <code className="wrap-anywhere text-zinc-300">http://localhost:3000/api/auth/callback/google</code> as well.
           </p>
         </Step>
         <Step number={3} title="Copy the credentials">
@@ -78,7 +78,7 @@ GOOGLE_CLIENT_SECRET=GOCSPX-xxxxxxxxxxxxxxxxx`}</CodeBlock>
         <Step number={1} title="Create an OAuth app">
           <p>
             Open{" "}
-            <a className="text-orange-300 underline underline-offset-2" href="https://github.com/settings/developers" target="_blank" rel="noopener noreferrer">
+            <a className="text-zinc-300 underline underline-offset-2" href="https://github.com/settings/developers" target="_blank" rel="noopener noreferrer">
               GitHub → Settings → Developer settings → OAuth Apps
             </a>{" "}
             and click <strong>New OAuth App</strong>.
@@ -113,7 +113,7 @@ GITHUB_CLIENT_SECRET=ghp_xxxxxxxxxxxxxxxxxxxxxxxx`}</CodeBlock>
           <li>Open the sign-in page in an incognito window.</li>
           <li>Confirm the configured options appear. GitHub appears below email sign-in.</li>
           <li>Complete the provider flow and confirm that the browser returns to V19 Control or the page that requested sign-in.</li>
-          <li>To connect the installed app, <Link href="/docs/desktop-install" className="text-orange-300 underline underline-offset-2">complete desktop pairing</Link> and approve the requested connection.</li>
+          <li>To connect the installed app, <Link href="/docs/desktop-install" className="text-zinc-300 underline underline-offset-2">complete desktop pairing</Link> and approve the requested connection.</li>
         </ol>
         <Callout variant="warning">
           If you see <code>error=Configuration</code> after the OAuth round-trip, check the host configuration,
@@ -138,7 +138,7 @@ GITHUB_CLIENT_SECRET=ghp_xxxxxxxxxxxxxxxxxxxxxxxx`}</CodeBlock>
           <div>
             <p className="font-semibold text-white">Works locally but not in production</p>
             <p className="text-zinc-400">
-              <code className="text-orange-300">NEXTAUTH_URL</code> not set or doesn&apos;t match the production
+              <code className="text-zinc-300">NEXTAUTH_URL</code> not set or doesn&apos;t match the production
               origin. NextAuth uses this to construct callback URLs.
             </p>
           </div>
@@ -148,7 +148,7 @@ GITHUB_CLIENT_SECRET=ghp_xxxxxxxxxxxxxxxxxxxxxxxx`}</CodeBlock>
       <DocFooterNav />
       <DocFeedback />
       <p className="mt-6 text-[11px] text-zinc-400">
-        Need help? <Link href="/contact?topic=security" className="text-orange-300 hover:text-orange-200">Open a security review request</Link>.
+        Need help? <Link href="/contact?topic=security" className="text-zinc-300 hover:text-zinc-200">Open a security review request</Link>.
       </p>
     </article>
   );

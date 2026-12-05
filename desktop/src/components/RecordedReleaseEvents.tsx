@@ -53,7 +53,7 @@ export function RecordedReleaseEvents<EventType extends string>({subject, labels
       const last = validDate(events[events.length - 1].at);
       const span = first && last && events.length > 1 ? formatRunElapsed(first, last) : null;
       return <>
-        {span && <p className="recorded-release-events-span text-[11px] text-zinc-500">{events.length} recorded steps over {span}</p>}
+        {span && <p className="recorded-release-events-span text-[12px] text-zinc-500">{events.length} recorded steps over {span}</p>}
         <ol aria-label={`Recorded ${subject} events`} className="recorded-release-events space-y-1 text-xs text-zinc-400">
           {events.map((event, index) => {
             const at = validDate(event.at);

@@ -34,7 +34,7 @@ export async function AutoPromotionSection({ organizationId, canManage, result, 
                 <span className="block text-xs text-zinc-400">{r.soakMinutes > 0 ? `After ${r.soakMinutes} minutes of soak` : "Right after success"}</span>
                 <span className="block text-xs text-zinc-400">Last: {describePromotionOutcome(r.lastOutcome)}{r.lastCommitSha ? ` · ${r.lastCommitSha.slice(0, 7)}` : ""}{r.lastCheckedAt ? ` · ${r.lastCheckedAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : ""}</span>
               </div>
-              {canManage && <form method="post" action="/api/control/services/auto-promotions"><input type="hidden" name="action" value="delete" /><input type="hidden" name="id" value={r.id} /><button type="submit" className="rounded-full border border-white/15 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Remove</button></form>}
+              {canManage && <form method="post" action="/api/control/services/auto-promotions"><input type="hidden" name="action" value="delete" /><input type="hidden" name="id" value={r.id} /><button type="submit" className="cockpit-btn cockpit-btn-sm">Remove</button></form>}
             </li>))}
         </ul>)}
       {canManage && options && (options.repos.length === 0 || options.environments.length < 2
@@ -49,7 +49,7 @@ export async function AutoPromotionSection({ organizationId, canManage, result, 
           <label className="text-xs text-zinc-400">When it succeeds in<select name="fromEnvironmentId" required className={input}>{options.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
           <label className="text-xs text-zinc-400">Promote to<select name="toEnvironmentId" required defaultValue={options.environments[1]?.id} className={input}>{options.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
           <label className="text-xs text-zinc-400">Deploy as API key<select name="apiKeyId" required className={input}>{options.deployKeys.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</select></label>
-          <div className="sm:col-span-2"><button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Add automatic promotion</button></div>
+          <div className="sm:col-span-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add automatic promotion</button></div>
         </form>))}
     </section>
   );

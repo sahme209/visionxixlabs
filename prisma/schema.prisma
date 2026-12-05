@@ -1348,6 +1348,36 @@ model AddOnPurchase {
   @@index([correlationId])
 }
 
+/// Auditor Room (paid add-on, memo 2026-12-05): a read-only room for a customer's auditor, one
+/// regulator framework and period. Paid once through its AddOnPurchase (sku auditor_room); the room
+/// is open only while that purchase is paid and unrefunded, for 90 days after payment.
+model AuditorRoom {
+  id                String    @id @default(cuid())
+  organizationId    String
+  /// dora | sox | soc2 | pci | iso27001 | hipaa | hitrust
+  framework         String
+  periodFrom        DateTime
+  periodTo          DateTime
+  /// The audit firm or person the room is for, as the owner typed it.
+  auditorLabel      String
+  purchaseId        String    @unique
+  createdBy         String
+  viewCount         Int       @default(0)
+  lastViewedAt      DateTime?
+  /// SHA-256 of the regulator pack the auditor last saw.
+  lastPackDigest    String?
+  closedAt          DateTime?
+  closedBy          String?
+  /// closed_by_owner | expired | refunded
+  closedReason      String?
+  /// SHA-256 closing record: room, period, views, pack digest, close time and reason.
+  closingDigest     String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([organizationId, createdAt])
+}
+
 /// Pay by invoice (owner-approved 2026-11-29): AI credit added now and billed on a
 /// net-30 Stripe invoice. The credit is the linked AddOnPurchase row (sku invoice_credit).
 /// An open invoice past dueAt pauses AI admission for the workspace, never deployments.
@@ -4073,6 +4103,9 @@ model BranchEnvironmentPolicy {
   /// When set, the resolved commit must carry a signature GitHub verified (GPG, SSH or S/MIME, or a
   /// commit GitHub made itself), checked through the GitHub API before every deploy.
   requireSignedCommits Boolean @default(false)
+  /// Separation of duties: no approver of the deploy may have written or committed any commit in
+  /// the change (since the environment's last successful deploy), matched by commit email.
+  requireIndependentApprover Boolean @default(false)
   /// With requireTestsPassing: only these check run names / status contexts count as the tests (each
   /// must be present and pass). Empty = every check and status on the commit counts.
   requiredCheckNames String[] @default([])
@@ -6382,6 +6415,61 @@ model AgentGatewayRequest {
   @@index([apiKeyId, createdAt])
 }
 
+/// A deployment in another CI/CD system (Azure DevOps today) waiting on a V19 decision.
+/// V19 reports the decision back to that system once the linked Agent gateway request settles.
+model ExternalDeployGate {
+  id               String    @id @default(cuid())
+  organizationId   String
+  apiKeyId         String
+  gatewayRequestId String
+  /// azure_devops | gitlab
+  provider         String
+  /// Provider-side identity of this check, unique per provider (Azure: planId:taskInstanceId; GitLab: origin:projectId:deploymentId).
+  externalKey      String
+  /// Where and how to report the decision, encrypted with the credential vault (Azure: holds the job token).
+  callbackEncrypted String   @db.Text
+  /// Readable label for people: organization/project and pipeline run.
+  label            String
+  /// waiting | reported | gave_up
+  state            String    @default("waiting")
+  /// succeeded | failed once reported
+  result           String?
+  attempts         Int       @default(0)
+  lastError        String?
+  nextAttemptAt    DateTime  @default(now())
+  /// After this, the provider's job token no longer works; the gate gives up.
+  expiresAt        DateTime
+  reportedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([provider, externalKey])
+  @@index([state, nextAttemptAt])
+  @@index([gatewayRequestId])
+  @@index([organizationId, createdAt])
+}
+
+/// A workspace's link to another CI/CD system that V19 acts in to release held deployments
+/// (GitLab: a bot user that is the protected environment's approver).
+model ExternalGateConnection {
+  id               String    @id @default(cuid())
+  organizationId   String
+  /// gitlab
+  provider         String
+  /// https origin, e.g. https://gitlab.com
+  baseUrl          String
+  /// The approver user's access token, encrypted with the credential vault.
+  tokenEncrypted   String    @db.Text
+  /// Username the token belongs to, read from the provider when connected.
+  accountName      String
+  createdByUserId  String
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([organizationId, provider, baseUrl])
+}
+
 /// LOCAL proposed platform-only Governance storage. No production migration is
 /// authorized. Never use a fabricated tenant organization for platform actions.
 model PlatformGovernanceAction {
@@ -6839,9 +6927,37 @@ model AccessReviewCampaign {
   digest            String?
   signature         String?
   signingKeyId      String?
+  /// Set when a recurring schedule opened this review (AccessReviewSchedule.id).
+  scheduleId        String?
+  /// When the one overdue reminder was sent (owners/admins emailed, access.review_overdue webhook).
+  remindedAt        DateTime?
 
   @@index([organizationId, status])
   @@index([organizationId, createdAt])
+  @@index([status, dueAt])
+}
+
+/// Recurring access reviews: one schedule per workspace. The hourly evidence-schedules cron opens a
+/// campaign at the start of each period and sends one reminder when a review is past due.
+model AccessReviewSchedule {
+  id              String    @id @default(cuid())
+  organizationId  String    @unique
+  enabled         Boolean   @default(true)
+  /// monthly | quarterly | semiannual | annual
+  cadence         String
+  dueDays         Int       @default(14)
+  unusedDays      Int       @default(90)
+  nextRunAt       DateTime?
+  lastRunAt       DateTime?
+  /// opened | skipped_open_review | failed
+  lastStatus      String?
+  lastCampaignId  String?
+  createdByUserId String
+  updatedByUserId String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([enabled, nextRunAt])
 }
 
 model AccessReviewItem {

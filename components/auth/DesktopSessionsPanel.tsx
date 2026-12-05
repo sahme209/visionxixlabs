@@ -67,8 +67,8 @@ export function DesktopSessionsPanel() {
   }
 
   return (
-    <section className="rounded-2xl border border-white/8 bg-white/2.5 p-5 sm:p-7" aria-labelledby="paired-devices-title">
-      <p className="text-[10px] uppercase tracking-[0.18em] text-orange-300">Session security</p>
+    <section className="rounded-2xl border border-white/8 bg-white/2.5 p-4 sm:p-7" aria-labelledby="paired-devices-title">
+      <p className="text-[11px] uppercase tracking-[0.18em] text-zinc-400">Session security</p>
       <h2 ref={sessionsHeading} tabIndex={-1} id="paired-devices-title" className="mt-3 text-lg font-medium text-zinc-100">Paired V19 devices</h2>
       <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-500">Review active desktop pairings for this workspace. Revoking a device immediately prevents its paired session from reaching V19&apos;s protected APIs.</p>
 

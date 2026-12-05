@@ -22,7 +22,7 @@ const EVIDENCE = [
     body: "Explore fictional deployment records without cloud credentials, production connections, or private tenant data.",
     href: "/demo",
     label: "Explore the sandbox",
-    tone: "from-amber-500/20 to-transparent border-amber-500/30",
+    tone: "from-white/10 to-transparent border-white/18",
     external: false,
   },
   {
@@ -30,7 +30,7 @@ const EVIDENCE = [
     body: "Review installation, permissions, workflow boundaries, and known limitations before connecting an environment.",
     href: "/docs",
     label: "Read documentation",
-    tone: "from-orange-500/20 to-transparent border-orange-500/30",
+    tone: "from-white/10 to-transparent border-white/18",
     external: false,
   },
 ] as const;
@@ -67,11 +67,11 @@ export function SocialProofRail() {
             <h3 className="text-sm font-semibold text-white">{item.title}</h3>
             <p className="mt-2 text-[13px] leading-relaxed text-zinc-300">{item.body}</p>
             {item.external ? (
-              <a href={item.href} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex text-xs font-medium text-orange-200 hover:text-white">
+              <a href={item.href} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex text-xs font-medium text-zinc-200 hover:text-white">
                 {item.label} →
               </a>
             ) : (
-              <Link href={item.href} className="mt-5 inline-flex text-xs font-medium text-orange-200 hover:text-white">
+              <Link href={item.href} className="mt-5 inline-flex text-xs font-medium text-zinc-200 hover:text-white">
                 {item.label} →
               </Link>
             )}

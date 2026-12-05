@@ -33,7 +33,7 @@ function RecentDeliveries({ endpointId, name }: { endpointId: string; name: stri
     return () => { live = false; };
   }, [endpointId]);
   if (rows === "error") return <p role="alert" className="mt-2 text-xs text-amber-300">Deliveries could not be loaded.</p>;
-  if (!rows) return <p className="mt-2 text-xs text-zinc-400">Loading deliveries…</p>;
+  if (!rows) return <p role="status" className="cockpit-loading mt-2">Loading deliveries…</p>;
   if (rows.length === 0) return <p className="mt-2 text-xs text-zinc-400">No deliveries yet. A delivery appears here when a chosen event happens.</p>;
   return (
     <table aria-label={`Recent deliveries for ${name}`} className="mt-2 w-full text-left text-xs">
@@ -90,7 +90,7 @@ export function WebhooksBoard() {
     finally { setBusy(false); }
   }
   if (data === "error") return <p role="alert" className="mt-8 text-sm text-amber-300">Webhooks could not be loaded. Refresh to try again.</p>;
-  if (!data) return <p className="mt-8 text-sm text-zinc-400">Loading webhooks…</p>;
+  if (!data) return <p role="status" className="cockpit-loading mt-8">Loading webhooks…</p>;
   return (
     <div className="mt-8 space-y-8">
       <p aria-live="polite" className="text-sm text-zinc-300">{testMessage}</p>
@@ -103,9 +103,9 @@ export function WebhooksBoard() {
             {data.canEdit && <button type="button" disabled={busy} onClick={() => void sendTest(e.id, e.name)} aria-label={`Send test delivery to ${e.name}`} className="text-xs text-zinc-300 underline underline-offset-2">Send test</button>}
             {data.canEdit && <button type="button" disabled={busy} onClick={() => { if (window.confirm(`Revoke the webhook "${e.name}"? It stops receiving events immediately.`)) void revoke(e.id); }} aria-label={`Revoke webhook ${e.name}`} className="text-xs text-zinc-300 underline underline-offset-2">Revoke</button>}
           </li>))}</ul>)}
-      {created && <div role="status" className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-4 text-sm"><p className="text-amber-200">Signing secret for {created.name}. Copy it into your receiver now; it will not be shown again.</p><p className="mt-2 break-all font-mono text-xs text-zinc-100">{created.secret}</p><p className="mt-2 text-xs text-zinc-400">Verify the signature header on every delivery with this secret. See <a href="/docs/webhooks#verify" className="underline underline-offset-2">how to verify a delivery</a>.</p></div>}
+      {created && <div role="status" className="rounded-xl border border-white/10 bg-white/4 p-4 text-sm"><p className="text-amber-200">Signing secret for {created.name}. Copy it into your receiver now; it will not be shown again.</p><p className="mt-2 break-all font-mono text-xs text-zinc-100">{created.secret}</p><p className="mt-2 text-xs text-zinc-400">Verify the signature header on every delivery with this secret. See <a href="/docs/webhooks#verify" className="underline underline-offset-2">how to verify a delivery</a>.</p></div>}
       {data.canEdit ? (
-        <form className="rounded-xl border border-white/8 bg-[#111111] p-5" onSubmit={(e) => { e.preventDefault(); void create(); }}>
+        <form className="rounded-xl border border-white/8 bg-[#111111] p-4" onSubmit={(e) => { e.preventDefault(); void create(); }}>
           <h2 className="text-base font-medium">Add a webhook</h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <label className="text-xs text-zinc-400">Name<input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Slack bridge" className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100" /></label>
@@ -118,7 +118,7 @@ export function WebhooksBoard() {
                   <label key={e.kind} className="mt-1.5 flex items-start gap-2 text-xs text-zinc-300"><input type="checkbox" checked={events.includes(e.kind)} onChange={() => setEvents(events.includes(e.kind) ? events.filter((k) => k !== e.kind) : [...events, e.kind])} className="mt-0.5" /><span><span className="font-mono text-zinc-200">{e.kind}</span><br /><span className="text-zinc-400">{e.description}</span></span></label>))}
               </div>))}</div>
           </fieldset>
-          <button type="submit" disabled={busy || !name.trim() || !url.trim() || events.length === 0} className="mt-4 inline-flex min-h-9 items-center rounded-lg bg-zinc-100 px-3 text-sm font-medium text-zinc-950 disabled:opacity-50">Add webhook</button>
+          <button type="submit" disabled={busy || !name.trim() || !url.trim() || events.length === 0} className="cockpit-btn cockpit-btn-primary mt-4 disabled:opacity-50">Add webhook</button>
           <p aria-live="polite" className="mt-2 text-sm text-amber-300">{message}</p>
         </form>
       ) : <p className="text-sm text-zinc-400">Only workspace owners and admins can change webhooks.</p>}

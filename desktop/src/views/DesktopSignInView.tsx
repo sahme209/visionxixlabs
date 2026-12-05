@@ -125,19 +125,19 @@ export function DesktopSignInView({
             type="button"
             onClick={() => void continueInBrowser("sign_in")}
             disabled={state !== "idle" || checkingKey}
-            className="group relative w-full rounded-xl bg-white px-5 py-3.5 text-sm font-semibold text-black transition-all duration-150 hover:bg-zinc-100 hover:shadow-[0_4px_20px_rgba(255,255,255,0.12)] active:scale-[0.99] disabled:opacity-60 disabled:active:scale-100"
+            className="group relative w-full rounded-xl bg-white px-5 py-3.5 text-sm font-semibold text-black transition-all duration-[120ms] hover:bg-zinc-100 hover:shadow-[0_4px_20px_rgba(255,255,255,0.12)] active:scale-[0.99] disabled:opacity-60 disabled:active:scale-100"
           >
             <span className="inline-flex items-center justify-center gap-2">
               {state !== "idle" && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-black/20 border-t-black/70" aria-hidden />}
               {state === "retrying" ? "Checking saved sign-in…" : state === "saving" ? "Saving secure sign-in…" : state === "opening" ? "Opening secure browser…" : state === "waiting" ? "Waiting for browser approval…" : "Log in"}
             </span>
           </button>
-          <button type="button" onClick={() => void continueInBrowser("sign_up")} disabled={state !== "idle" || checkingKey} className="mt-1.5 w-full rounded-xl px-5 py-3.5 text-sm font-medium text-zinc-200 transition-colors duration-150 hover:bg-white/6 disabled:opacity-60">
+          <button type="button" onClick={() => void continueInBrowser("sign_up")} disabled={state !== "idle" || checkingKey} className="mt-1.5 w-full rounded-xl px-5 py-3.5 text-sm font-medium text-zinc-200 transition-colors duration-[120ms] hover:bg-white/6 disabled:opacity-60">
             Create account
           </button>
         </div>
         {state === "waiting" && notice && (
-          <p role="status" className="mt-3 rounded-xl border border-amber-300/20 bg-amber-300/5 px-4 py-3 text-left text-xs leading-5 text-amber-100">{notice}</p>
+          <p role="status" className="mt-3 rounded-xl border border-white/10 bg-white/4 px-4 py-3 text-left text-xs leading-5 text-amber-100">{notice}</p>
         )}
         {(state === "opening" || state === "waiting" || state === "retrying") && (
           <button type="button" onClick={cancelBrowserSignIn} className="mt-3 w-full rounded-xl px-5 py-2 text-sm font-medium text-zinc-500 transition-colors hover:bg-white/4 hover:text-white">

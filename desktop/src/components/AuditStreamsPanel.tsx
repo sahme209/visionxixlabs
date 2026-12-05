@@ -45,17 +45,17 @@ export function AuditStreamsPanel({ canManage }: { canManage: boolean }) {
     <h3 id="desktop-audit-streams" className="text-sm font-medium text-zinc-100">Audit streams (SIEM)</h3>
     <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">Send every audit event to your security tools as it happens, in order, resumed from the last accepted event after any outage. Preview destinations follow the vendor&apos;s published API but V19 has not yet delivered to a live account of that product, so send a test event first.</p>
     {loadError && <p role="alert" className="mt-2 text-xs text-rose-300">{loadError}</p>}
-    {!streams && !loadError && <p className="mt-2 text-xs text-zinc-500">Loading streams…</p>}
+    {!streams && !loadError && <p role="status" className="craft-loading mt-2">Loading streams…</p>}
     {streams && streams.length === 0 && <p className="mt-3 text-xs text-zinc-500">No audit streams yet.</p>}
     {streams && streams.length > 0 && <ul className="mt-3 space-y-2">
       {streams.map((s) => <li key={s.name} className="rounded-lg border border-white/8 bg-black/15 p-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-zinc-100">{s.name}</span>
           <span className="text-zinc-400">{s.label ?? s.kind}</span>
-          {s.verification === "preview" && <span className="rounded-full border border-amber-400/30 px-2 py-0.5 text-[10px] text-amber-200" title={kinds[s.kind]?.note}>Preview</span>}
+          {s.verification === "preview" && <span className="rounded-full border border-white/10 px-2 py-0.5 text-[12px] text-amber-200" title={kinds[s.kind]?.note}>Preview</span>}
           <span className={!s.enabled ? "text-zinc-500" : s.consecutiveFailures ? "text-amber-300" : "text-emerald-300"}>{!s.enabled ? "Off" : s.consecutiveFailures ? `Failing (${s.lastError ?? "error"}), retrying` : "Delivering"}</span>
         </div>
-        <p className="mt-1 break-all font-mono text-[10px] text-zinc-500">{s.kind === "datadog" ? `Datadog ${s.site}` : s.url}</p>
+        <p className="mt-1 break-all font-mono text-[12px] text-zinc-500">{s.kind === "datadog" ? `Datadog ${s.site}` : s.url}</p>
         <p className="mt-1 text-zinc-400">{s.deliveredCount.toLocaleString()} delivered · through {when(s.deliveredThrough)} · last send {when(s.lastDeliveredAt)}</p>
         {s.subject && <p className="mt-1 text-zinc-400">Trust issuer <span className="font-mono">{s.issuer}</span> for subject <span className="font-mono">{s.subject}</span>.</p>}
         <div className="mt-2 flex flex-wrap gap-2">
@@ -81,12 +81,12 @@ export function AuditStreamsPanel({ canManage }: { canManage: boolean }) {
       <label className="text-xs text-zinc-400">Name
         <input className={field} value={name} maxLength={60} placeholder="security-siem" onChange={(e) => setName(e.target.value)} />
       </label>
-      <p className="text-[11px] leading-5 text-zinc-500 sm:col-span-2">{kinds[kind]?.note}</p>
+      <p className="text-[12px] leading-5 text-zinc-500 sm:col-span-2">{kinds[kind]?.note}</p>
       {STREAM_FORM_FIELDS[kind].map((f) => <label key={f.key} className="text-xs text-zinc-400">{f.label}{f.optional ? " (optional)" : ""}
         {f.key === "site"
           ? <select className={field} value={values.site ?? ""} onChange={(e) => setValues({ ...values, site: e.target.value })}><option value="">Choose a site</option>{sites.map((site) => <option key={site} value={site}>{site}</option>)}</select>
           : <input className={field} type={f.secret ? "password" : "text"} autoComplete="off" spellCheck={false} placeholder={f.placeholder} value={values[f.key] ?? ""} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} />}
-        {f.hint && <span className="mt-1 block text-[10px] text-zinc-500">{f.hint}</span>}
+        {f.hint && <span className="mt-1 block text-[12px] text-zinc-500">{f.hint}</span>}
       </label>)}
       <label className="text-xs text-zinc-400">Also send past events
         <select className={field} value={backfill} onChange={(e) => setBackfill(Number(e.target.value))}><option value={0}>No, new events only</option><option value={1}>Last day</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option></select>

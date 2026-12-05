@@ -67,9 +67,9 @@ export function BranchTable({ owner, name, rows, canDelete, now }: { owner: stri
               <p className="mt-0.5 truncate text-[12px] text-zinc-500">{row.message || "No commit message"}{row.updatedAt ? ` · updated ${relativeTime(row.updatedAt, now)}` : ""}</p>
             </div>
             <div className="hidden md:block">
-              {row.isDefault ? <span className="text-[11px] text-zinc-500">Base for comparisons</span> : row.ahead === null || row.behind === null ? <span className="text-[11px] text-zinc-600">Not compared</span> : (
+              {row.isDefault ? <span className="text-[12px] text-zinc-500">Base for comparisons</span> : row.ahead === null || row.behind === null ? <span className="text-[12px] text-zinc-600">Not compared</span> : (
                 <div title={`${row.behind} behind, ${row.ahead} ahead of the default branch`} aria-label={`${row.behind} commits behind, ${row.ahead} ahead`}>
-                  <div className="flex justify-between font-mono text-[11px] text-zinc-400"><span>{row.behind}</span><span>{row.ahead}</span></div>
+                  <div className="flex justify-between font-mono text-[12px] text-zinc-400"><span>{row.behind}</span><span>{row.ahead}</span></div>
                   <div className="mt-1 flex h-1 gap-px">
                     <div className="flex flex-1 justify-end"><span className="rounded-l-full bg-zinc-500" style={{ width: `${(row.behind / maxCount) * 100}%` }} /></div>
                     <div className="flex-1"><span className="block h-full rounded-r-full bg-sky-400/70" style={{ width: `${(row.ahead / maxCount) * 100}%` }} /></div>
@@ -100,7 +100,7 @@ export function ReleaseList({ owner, name, releases, tags, now, canEdit = false 
         const tag = tags.find((row) => row.name === release.tag);
         const previous = releases.slice(index + 1).find((row) => !row.draft);
         return (
-          <li key={release.id} className="grid gap-4 rounded-xl border border-white/10 p-5 md:grid-cols-[11rem_minmax(0,1fr)]">
+          <li key={release.id} className="grid gap-4 rounded-xl border border-white/10 p-4 md:grid-cols-[11rem_minmax(0,1fr)]">
             <div className="space-y-1.5 text-[12px] text-zinc-400">
               <p>{relativeTime(release.publishedAt, now)}</p>
               {release.author && <p className="text-zinc-300">{release.author}</p>}
@@ -115,7 +115,7 @@ export function ReleaseList({ owner, name, releases, tags, now, canEdit = false 
                 {release === latest && <Pill tone="emerald">Latest</Pill>}
                 {release.prerelease && <Pill tone="amber">Pre-release</Pill>}
                 {release.draft && <Pill>Draft</Pill>}
-                <Link href={hostingDeployPath(owner, name, release.tag)} className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><Rocket aria-hidden className="h-3.5 w-3.5" />Deploy {release.tag} with V19 Hosting</Link>
+                <Link href={hostingDeployPath(owner, name, release.tag)} className="cockpit-btn cockpit-btn-sm ml-auto gap-1.5"><Rocket aria-hidden className="h-3.5 w-3.5" />Deploy {release.tag} with V19 Hosting</Link>
               </div>
               <div className="mt-3 text-[13px]">{release.body.trim() ? <CodeMarkdown source={release.body.slice(0, 100_000)} /> : <p className="text-zinc-500">No release notes.</p>}</div>
               <details className="mt-4 rounded-lg border border-white/10" open={release.assets.length > 0}>
@@ -187,12 +187,12 @@ export function CommitActivityChart({ weeks, weekly }: { weeks: string[]; weekly
           {weekly.map((value, index) => (
             <li key={weeks[index]} className="group relative flex h-full flex-1 items-end" title={`Week of ${weekLabel(weeks[index])}: ${value} commit${value === 1 ? "" : "s"}`} aria-label={`Week of ${weekLabel(weeks[index])}: ${value} commits`}>
               <span className={`block w-full rounded-t-[4px] ${value ? "bg-sky-400/70 group-hover:bg-sky-300" : ""}`} style={{ height: value ? `${Math.max(4, (value / max) * 100)}%` : 0 }} />
-              {index === peak && value > 0 && <span className="absolute -top-4 left-1/2 -translate-x-1/2 text-[10px] tabular-nums text-zinc-300">{value}</span>}
+              {index === peak && value > 0 && <span className="absolute -top-4 left-1/2 -translate-x-1/2 text-[12px] tabular-nums text-zinc-300">{value}</span>}
             </li>
           ))}
         </ol>
       </div>
-      <div className="mt-1.5 flex justify-between text-[11px] text-zinc-500"><span>{weekLabel(weeks[0])}</span><span>This week</span></div>
+      <div className="mt-1.5 flex justify-between text-[12px] text-zinc-500"><span>{weekLabel(weeks[0])}</span><span>This week</span></div>
     </figure>
   );
 }

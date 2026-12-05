@@ -74,7 +74,7 @@ export default async function CodePullsPage({ params, searchParams }: { params: 
               {state !== "open" && <input type="hidden" name="state" value={state} />}
               <label className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-black/30 px-2 py-1"><Search aria-hidden className="h-3.5 w-3.5 text-zinc-500" /><span className="sr-only">Filter pull requests</span><input name="q" defaultValue={query.q ?? ""} placeholder="Filter by title, author, branch" className="w-56 bg-transparent text-xs text-zinc-100 outline-none placeholder:text-zinc-600" /></label>
             </form>
-            <Link href={codeComparePath(owner, repo)} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-400"><GitPullRequest aria-hidden className="h-3.5 w-3.5" />New pull request</Link>
+            <Link href={codeComparePath(owner, repo)} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm gap-1.5"><GitPullRequest aria-hidden className="h-3.5 w-3.5" />New pull request</Link>
           </div>
           <ul className="divide-y divide-white/[0.06]">
             {rows.map(({ pull, statuses }) => {
@@ -88,7 +88,7 @@ export default async function CodePullsPage({ params, searchParams }: { params: 
                     <div className="flex flex-wrap items-center gap-2">
                       <Link href={codePullPath(owner, repo, pull.number)} className="text-[14px] font-medium text-zinc-100 hover:text-sky-200">{pull.title}</Link>
                       {pull.draft && <Pill>Draft</Pill>}
-                      {pull.labels.slice(0, 4).map((label) => <span key={label.name} className="rounded-full border px-2 py-px text-[11px]" style={label.color && /^[0-9a-f]{6}$/i.test(label.color.replace("#", "")) ? { borderColor: `#${label.color.replace("#", "")}66`, color: `#${label.color.replace("#", "")}` } : undefined}>{label.name}</span>)}
+                      {pull.labels.slice(0, 4).map((label) => <span key={label.name} className="rounded-full border px-2 py-px text-[12px]" style={label.color && /^[0-9a-f]{6}$/i.test(label.color.replace("#", "")) ? { borderColor: `#${label.color.replace("#", "")}66`, color: `#${label.color.replace("#", "")}` } : undefined}>{label.name}</span>)}
                       <MergeCheckPill statuses={statuses} />
                     </div>
                     <p className="mt-1 text-[12px] text-zinc-500">
@@ -107,8 +107,8 @@ export default async function CodePullsPage({ params, searchParams }: { params: 
         </div>
         {(page > 1 || pulls.length === PULLS_PER_PAGE) && (
           <nav aria-label="Pages" className="flex justify-center gap-2 text-xs">
-            {page > 1 && <Link href={pageHref(page - 1)} className="rounded-lg border border-white/12 px-3 py-1 text-zinc-200 hover:bg-white/5">Newer</Link>}
-            {pulls.length === PULLS_PER_PAGE && <Link href={pageHref(page + 1)} className="rounded-lg border border-white/12 px-3 py-1 text-zinc-200 hover:bg-white/5">Older</Link>}
+            {page > 1 && <Link href={pageHref(page - 1)} className="cockpit-btn cockpit-btn-sm">Newer</Link>}
+            {pulls.length === PULLS_PER_PAGE && <Link href={pageHref(page + 1)} className="cockpit-btn cockpit-btn-sm">Older</Link>}
           </nav>
         )}
       </div>

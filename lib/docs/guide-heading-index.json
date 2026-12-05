@@ -1,12 +1,12 @@
 {
   "format": "axiom.public-guide-headings/1",
   "scope": "Literal summaries and headings only; no body, private knowledge or answers",
-  "navigationSha256": "d46a390f5cb114c793fa6afcc93a0bb31848a76fcd9a2de8cbc53a94a43951c9",
+  "navigationSha256": "2eea676e0ef88cdd5a1a3f3a7a955f484983d6eb0a1a3ded1e2ea25eb6c69994",
   "guides": [
     {
       "href": "/docs",
       "source": "app/docs/page.tsx",
-      "sourceSha256": "02ee19d97c908f510032d9d0d7b8a283d5e6b3ff24c8f224785d64d638114ceb",
+      "sourceSha256": "4a779a8faa36977e9d8a774901013722658ab0ea7b43b07975fc57d38d52a9fb",
       "fields": [
         "Find your next step.",
         "Set up, follow a task, check a control or investigate an outcome. Pick the guide for the work in front of you.",
@@ -17,11 +17,14 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "59b9f8078ac051cd7e6a80e0f6d4947bea76c8616d05f462c23d5ba107747165",
+      "sourceSha256": "bcf3a79c85955834157566da845bbd838c2343757d5165928af055f40adbc554",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
         "About the pictures",
+        "Several agents at once, deploy gating in other CI/CD tools and an honest way out",
+        "Run the plan, recurring access reviews and honest pipeline numbers",
+        "Plans that run, change requests in Tickets, App control and cleaner screens",
         "Settings, repositories, the Agent and pipelines",
         "Daily work in the desktop app",
         "Access, audit and evidence",
@@ -42,7 +45,7 @@
     {
       "href": "/docs/getting-started",
       "source": "app/docs/getting-started/page.tsx",
-      "sourceSha256": "1d301e05fffb635d8cdb1914e1a12e737b57bf507ca3d3f3caaa7e3e0b45c774",
+      "sourceSha256": "dec7cc16c7889c4d46890c4557d413bc7c5ab98ce3c3f89b8117f393206772f7",
       "fields": [
         "Getting started with V19",
         "Download the desktop application, verify the installer, complete browser-assisted desktop authentication, and configure only the integrations your workflow needs.",
@@ -76,7 +79,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "985bdca1ada5790213fb1cd32cc861bc86c0d422dddc3fd948385248de63b95b",
+      "sourceSha256": "f84329c82fd611add8fa799283072393227b9e2e3689192780dc8025e14477b3",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -326,7 +329,7 @@
     {
       "href": "/docs/permissions-model",
       "source": "app/docs/permissions-model/page.tsx",
-      "sourceSha256": "ca82c011269585319ddc9dd59e4d37f89569963cf82d88e64c771ab221325ab2",
+      "sourceSha256": "fd47f350a29ec9e132b230698c669c6d978f1d23a720c8208432d116fc8f73e1",
       "fields": [
         "Each capability has its own authority boundary.",
         "Signing in, reading a repository, proposing a write, approving it, and deploying are separate permissions. V19 does not treat one successful connection as authority for everything else.",
@@ -347,7 +350,7 @@
     {
       "href": "/docs/oauth-setup",
       "source": "app/docs/oauth-setup/page.tsx",
-      "sourceSha256": "d6a3d86b45db0665ddae60cb48b53460cbec3e1a5de84d5d1399d6d72ad62050",
+      "sourceSha256": "e3f34a5760590478130c614acd3c88662ba7b962f626b65ad0547692d124153c",
       "fields": [
         "Enable Google + GitHub sign-in",
         "V19 uses NextAuth. Google and GitHub sign-in options appear when the browser confirms that the host registered those providers.",
@@ -362,7 +365,7 @@
     {
       "href": "/docs/trust-center",
       "source": "app/docs/trust-center/page.tsx",
-      "sourceSha256": "0911b3de55ac6a6438a460a3bced446e7f8fc0c674753921fd9afeeb7971c94e",
+      "sourceSha256": "49d3887e46307b83ee5a874385c770d93d9dfe43c73c4fc0497a1f211db5fd27",
       "fields": [
         "Review V19 as a vendor.",
         "The Trust Center publishes V19's controls, questionnaire answers, policies, subprocessors and security updates. These tools help a security or procurement reviewer get through a first review or a yearly re-review without waiting on anyone.",
@@ -377,7 +380,7 @@
     {
       "href": "/docs/agent-gateway",
       "source": "app/docs/agent-gateway/page.tsx",
-      "sourceSha256": "6aa034dd981d65356c76f9b2a20eb94644ed764922443dce972246f3ac77f759",
+      "sourceSha256": "04d85900a48baa406a8d71551984bb8541c103ba372a6a210c1acd33c1a2d0d5",
       "fields": [
         "Govern any AI agent.",
         "Agents ask V19 before a consequential action. A person approves the exact change, and the outcome is recorded.",
@@ -394,7 +397,9 @@
         "What this does and doesn&apos;t do",
         "Key check on your computer",
         "Guard Claude Code, Cursor and GitHub Copilot",
-        "When V19 can&apos;t be reached"
+        "When V19 can&apos;t be reached",
+        "Deployments in other CI/CD tools",
+        "Harness and Octopus Deploy"
       ]
     },
     {
@@ -548,7 +553,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "29a63c179d13de5638062d7605012c0c1e32a1d4a0750900852508a547f9a602",
+      "sourceSha256": "c47f56f7b42ac9107392d492655243a2ae17cb1983401a425fe1717a2bc6459f",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",
@@ -584,7 +589,7 @@
     {
       "href": "/docs/governance-approvals",
       "source": "app/docs/governance-approvals/page.tsx",
-      "sourceSha256": "7a0732c90e29594a1085b6128bf36e0733aa043cc483d7bcbbc7b80b165fdd1d",
+      "sourceSha256": "35ee7fc40b7763ca364b3bf5b3a4c0a267ee0c995299581240652a6733269899",
       "fields": [
         "Decide pending Agent actions.",
         "Control → Governance lists Agent actions waiting for a decision, your workspace's roles and each environment's approval policy.",
@@ -616,7 +621,7 @@
     {
       "href": "/docs/settings",
       "source": "app/docs/settings/page.tsx",
-      "sourceSha256": "ae54cec6772982e17a00b68b8f38ccda181c71d0c9f5367a59b651c5b508485d",
+      "sourceSha256": "44ee8af4f658ef6181773c1eed562678985cbf9a6c26d7b31fc75c4f347daabf",
       "fields": [
         "Keep your profile and devices under control.",
         "Control → Settings & sessions contains Profile, Security and Sessions. Browser sign-in, workspace membership and paired desktop access are distinct.",
@@ -648,7 +653,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "04ee68391729d6592e85b6c1c7cec38d1bf329057eabbbfce00f13eecd0e7873",
+      "sourceSha256": "0d55c56029db02370de01a37a106f9781e765d32423dc240d80becbec35124e6",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -672,23 +677,39 @@
       ]
     },
     {
+      "href": "/docs/break-glass",
+      "source": "app/docs/break-glass/page.tsx",
+      "sourceSha256": "bc3e72ebeddec8d2d5272cf18514569534d4149c3e1c3e3bb75eec221c5299a3",
+      "fields": [
+        "Ship safely when V19 is down.",
+        "What protected releases do when V19 can't answer, the owner-set fallback rule, the one-page break-glass steps, and how every release made that way stays on the record.",
+        "By default, nothing ships without V19",
+        "Optional: the owner-set fallback rule",
+        "What counts as V19 being down",
+        "Break-glass steps",
+        "Removing V19's protection is flagged",
+        "What the regulator pack shows",
+        "What this is not"
+      ]
+    },
+    {
       "href": "/docs/status-notifications",
       "source": "app/docs/status-notifications/page.tsx",
-      "sourceSha256": "873561cfbe752d9c18dcc835307ede6ff128b2a71f3802845573137b6b1e4902",
+      "sourceSha256": "4d7ca5f34262744c21fc29e2182e4f62cd13544e169290bf79d1c6b8041dd5e5",
       "fields": [
         "Hear about V19's own status.",
         "The status page at /status shows V19's components, the last 90 days and past incidents. Incidents open, update and resolve on their own from an hourly check, and maintenance windows start and finish on schedule. You can follow both by email, webhook, feed or badge.",
         "Get incident and maintenance emails",
         "Choose which components you hear about",
         "Send status events to your pager or chat",
-        "Follow with a feed, JSON or a badge",
+        "Follow with a feed, JSON, a spreadsheet or a badge",
         "No uptime promise"
       ]
     },
     {
       "href": "/docs/faq",
       "source": "app/docs/faq/page.tsx",
-      "sourceSha256": "2275eb9e77f1c7de492820485d6141c7c5441599dc23d46e07f3a3d2dba99c90",
+      "sourceSha256": "dc6b6e194768874bf276bcef1d7287acab92d6480fef078b2aa295086c038e75",
       "fields": [
         "Frequently asked questions.",
         "The questions we see most often, grouped by topic. If something isn't answered here, the troubleshooting guide or product documentation usually has the answer.",

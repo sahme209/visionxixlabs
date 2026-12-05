@@ -49,8 +49,8 @@ export default async function CodeHomePage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-zinc-500">Server: <span className="font-mono text-zinc-300">{workspace.credential.baseUrl}</span> · {repos.length} repositor{repos.length === 1 ? "y" : "ies"} registered</p>
         <span className="flex flex-wrap gap-2">
-          {repos.length > 0 && <Link href="/control/code/board" className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5"><KanbanSquare aria-hidden className="h-3.5 w-3.5" />Board across repositories</Link>}
-          {canManage && <Link href="/control/integrations/forgejo" className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Server settings</Link>}
+          {repos.length > 0 && <Link href="/control/code/board" className="cockpit-btn cockpit-btn-sm gap-1.5"><KanbanSquare aria-hidden className="h-3.5 w-3.5" />Board across repositories</Link>}
+          {canManage && <Link href="/control/integrations/forgejo" className="cockpit-btn cockpit-btn-sm">Server settings</Link>}
         </span>
       </div>
       {repos.length > 0 && (
@@ -58,7 +58,7 @@ export default async function CodeHomePage() {
           <Search aria-hidden className="h-4 w-4 text-zinc-500" />
           <label className="sr-only" htmlFor="code-home-search">Search code across every repository</label>
           <input id="code-home-search" name="q" placeholder="Search code across every repository, e.g. retry lang:ts" className="w-full bg-transparent text-[14px] text-zinc-100 outline-none placeholder:text-zinc-500" />
-          <kbd aria-hidden className="rounded border border-white/15 px-1.5 text-[11px] text-zinc-500">/</kbd>
+          <kbd aria-hidden className="rounded border border-white/15 px-1.5 text-[12px] text-zinc-500">/</kbd>
           <CodeShortcut keyName="/" href={codeSearchPath()} />
         </form>
       )}
@@ -82,7 +82,7 @@ export default async function CodeHomePage() {
               <div className="mt-3 flex flex-wrap items-center gap-4 text-[12px] text-zinc-400">
                 <Link href={codePullsPath(repository.owner, repository.name)} className="inline-flex items-center gap-1.5 hover:text-white"><GitPullRequest aria-hidden className="h-3.5 w-3.5" />{meta?.openPullRequests ?? 0} open</Link>
                 {meta && <span className="inline-flex items-center gap-1.5"><Star aria-hidden className="h-3.5 w-3.5" />{meta.stars}</span>}
-                {meta?.defaultBranch && <span className="font-mono text-[11px]">{meta.defaultBranch}</span>}
+                {meta?.defaultBranch && <span className="font-mono text-[12px]">{meta.defaultBranch}</span>}
                 {meta?.updatedAt && <span>Updated {relativeTime(meta.updatedAt)}</span>}
               </div>
             </li>

@@ -12,12 +12,12 @@ export function Pill({ children, tone = "zinc" }: { children: ReactNode; tone?: 
   const tones: Record<string, string> = {
     zinc: "border-white/12 text-zinc-300",
     emerald: "border-emerald-400/30 bg-emerald-400/10 text-emerald-200",
-    amber: "border-amber-300/30 bg-amber-300/10 text-amber-100",
+    amber: "border-white/10 bg-white/4 text-amber-100",
     rose: "border-rose-400/30 bg-rose-400/10 text-rose-200",
     sky: "border-sky-400/30 bg-sky-400/10 text-sky-200",
     violet: "border-violet-400/30 bg-violet-400/10 text-violet-200",
   };
-  return <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4 ${tones[tone]}`}>{children}</span>;
+  return <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] font-medium leading-4 ${tones[tone]}`}>{children}</span>;
 }
 
 export function CodeUnavailable({ title, message, action }: { title: string; message: string; action?: { href: string; label: string } }) {
@@ -25,7 +25,7 @@ export function CodeUnavailable({ title, message, action }: { title: string; mes
     <section className="max-w-2xl rounded-2xl border border-white/10 bg-white/[0.02] p-6">
       <h1 className="text-xl font-medium">{title}</h1>
       <p className="mt-2 text-[13px] leading-6 text-zinc-400">{message}</p>
-      {action && <Link href={action.href} className="mt-4 inline-flex rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-950">{action.label}</Link>}
+      {action && <Link href={action.href} className="cockpit-btn cockpit-btn-primary mt-4">{action.label}</Link>}
     </section>
   );
 }
@@ -63,8 +63,8 @@ export function CodeBreadcrumb({ owner, name, trail = [] }: { owner: string; nam
 
 export function CodeRepoHeader({ owner, name, repo, active, trail }: { owner: string; name: string; repo: CodeRepository | null; active: "code" | "issues" | "pulls" | "actions" | "board" | "insights"; trail?: Array<{ label: string; href?: string }> }) {
   const tab = (id: "code" | "issues" | "pulls" | "actions" | "board" | "insights", href: string, label: string, icon: ReactNode, count?: number) => (
-    <Link href={href} aria-current={active === id ? "page" : undefined} className={`inline-flex items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-[13px] transition ${active === id ? "border-orange-400 text-zinc-100" : "border-transparent text-zinc-400 hover:border-white/20 hover:text-white"}`}>
-      {icon}{label}{count !== undefined && count > 0 && <span className="rounded-full bg-white/10 px-1.5 text-[11px] text-zinc-200">{count}</span>}
+    <Link href={href} aria-current={active === id ? "page" : undefined} className={`inline-flex items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-[13px] transition ${active === id ? "border-zinc-100 text-zinc-100" : "border-transparent text-zinc-400 hover:border-white/20 hover:text-white"}`}>
+      {icon}{label}{count !== undefined && count > 0 && <span className="rounded-full bg-white/10 px-1.5 text-[12px] text-zinc-200">{count}</span>}
     </Link>
   );
   return (
@@ -90,7 +90,7 @@ export function CodeRepoHeader({ owner, name, repo, active, trail }: { owner: st
               <input id="code-repo-search" name="q" placeholder="Search this repository" className="w-40 bg-transparent text-xs text-zinc-100 outline-none placeholder:text-zinc-500" />
             </form>
             {repo.cloneUrl && <CopyText text={repo.cloneUrl} label="Copy clone URL" icon={<Copy aria-hidden className="h-3.5 w-3.5" />} />}
-            <a href={repo.htmlUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5">Open on server<ExternalLink aria-hidden className="h-3 w-3" /></a>
+            <a href={repo.htmlUrl} target="_blank" rel="noreferrer noopener" className="cockpit-btn cockpit-btn-sm gap-1.5">Open on server<ExternalLink aria-hidden className="h-3 w-3" /></a>
           </div>
         )}
       </div>

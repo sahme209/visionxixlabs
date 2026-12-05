@@ -35,7 +35,7 @@ export function OperationalEcsHistoryPanel({actionId,currentUserId,client,canObs
   finally{running.current=false;if(owns())setBusy(false)}
  }
  if(revision!==owner.revision||!owns())return <p role="status">Account or action changed. Reopen the original history.</p>;
- return <section aria-label="Original ECS deployment history" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-5 space-y-4">
+ return <section aria-label="Original ECS deployment history" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-4 space-y-4">
   <header><p className="text-xs uppercase tracking-wider text-zinc-400">Original evidence · prepared locally</p><h2 className="mt-2 text-xl font-medium">What happened to this deployment?</h2><p className="mt-2 text-sm text-zinc-400">Read the saved attempt. Loading history never renews approval, issues credentials or sends a deployment.</p></header>
   <button type="button" className="btn-secondary" disabled={busy} onClick={()=>void load()}>Load original deployment history</button>
   {history&&<>

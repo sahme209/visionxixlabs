@@ -52,7 +52,7 @@ export function HostingOverview() {
 
   return (
     <div className="hosting mt-6 space-y-8">
-      {message && <p role="status" className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-100">{message}</p>}
+      {message && <p role="status" className="rounded-lg border border-white/10 bg-white/4 p-3 text-sm text-amber-100">{message}</p>}
 
       <div className="flex flex-wrap items-center gap-2">
         {data.canEdit && <Link href="/control/hosting/new" className="hosting-btn hosting-btn-primary">New app</Link>}
@@ -151,13 +151,13 @@ export function HostingOverview() {
                     <div className="mt-4 grid grid-cols-3 gap-4">
                       <div><p className="hosting-eyebrow">CPU</p><p className="hosting-kpi text-lg">{Math.round(s.load.cpuPercent)}%</p><Sparkline values={s.cpuSeries} max={100} label={`${s.name} CPU over the last hour`} /></div>
                       <div><p className="hosting-eyebrow">Memory</p><p className="hosting-kpi text-lg">{Math.round(memPct)}%</p><Sparkline values={s.memorySeries} max={100} label={`${s.name} memory over the last hour`} /></div>
-                      <div><p className="hosting-eyebrow">Disk</p><p className="hosting-kpi text-lg">{Math.round(diskPct)}%</p><p className="mb-2 text-[11px] text-zinc-400">{gb(s.load.diskUsedMb)} of {gb(s.load.diskTotalMb)}</p><Meter percent={diskPct} label={`${s.name} disk used`} /></div>
+                      <div><p className="hosting-eyebrow">Disk</p><p className="hosting-kpi text-lg">{Math.round(diskPct)}%</p><p className="mb-2 text-[12px] text-zinc-400">{gb(s.load.diskUsedMb)} of {gb(s.load.diskTotalMb)}</p><Meter percent={diskPct} label={`${s.name} disk used`} /></div>
                     </div>
                   ) : <p className="mt-4 text-xs text-zinc-500">Load appears a minute after the agent checks in.</p>}
                   {install?.serverId === s.id && (
                     <div className="hosting-raised mt-4 p-3">
                       <p className="text-xs text-zinc-300">Run this once on the server. It works for 1 hour, only once, and isn&apos;t shown again:</p>
-                      <pre className="hosting-mono mt-2 overflow-x-auto whitespace-pre-wrap break-all text-[11px] text-zinc-100">{install.command}</pre>
+                      <pre className="hosting-mono mt-2 overflow-x-auto whitespace-pre-wrap break-all text-[12px] text-zinc-100">{install.command}</pre>
                       <button type="button" className="hosting-btn mt-2 text-xs" onClick={() => void navigator.clipboard?.writeText(install.command)}>Copy command</button>
                     </div>
                   )}

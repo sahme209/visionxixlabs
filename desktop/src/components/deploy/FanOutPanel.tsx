@@ -130,7 +130,7 @@ export function FanOutPanel({ environments, onDeployed, blockedReason }: { envir
                 <li key={String(r.ring)}>
                   <span className="text-zinc-400">{r.ring === null ? "No ring" : `Ring ${r.ring}`} · {r.state.replace("_", " ")}:</span>{" "}
                   <span className="text-zinc-200">{r.environments.map(envLabel).join(", ")}</span>
-                  {r.environments.filter((e) => e.state === "waiting" && (e.detail || e.waitingFor)).slice(0, 3).map((e) => <span key={e.id} className="block text-[11px] text-zinc-500">{e.name}: {e.detail ?? WAITING_FOR[e.waitingFor ?? ""] ?? "Waiting for an earlier gate."}</span>)}
+                  {r.environments.filter((e) => e.state === "waiting" && (e.detail || e.waitingFor)).slice(0, 3).map((e) => <span key={e.id} className="block text-[12px] text-zinc-500">{e.name}: {e.detail ?? WAITING_FOR[e.waitingFor ?? ""] ?? "Waiting for an earlier gate."}</span>)}
                 </li>))}</ol>}
         </div>
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
@@ -139,15 +139,15 @@ export function FanOutPanel({ environments, onDeployed, blockedReason }: { envir
           <select aria-label="Tag or branch" value={refKind} onChange={(e) => setRefKind(e.target.value as "tag" | "branch")} className="rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-[12px] text-zinc-200"><option value="tag">Tag (recommended)</option><option value="branch">Branch</option></select>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <button type="button" disabled={!canCheck || checking || deploying} onClick={() => void check()} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{checking ? "Checking…" : "Check rollout"}</button>
-          {rollout && deployable.length > 0 && <button type="button" disabled={deploying || checking || Boolean(blockedReason)} aria-describedby={blockedReason ? "fan-out-blocked" : undefined} onClick={() => void deployNextRing()} className="rounded-md bg-zinc-100 px-2.5 py-1 text-[11px] font-medium text-zinc-950 disabled:opacity-50">{deploying ? "Deploying…" : `${ringResults.some((x) => !x.ok) ? "Try again: " : ""}Deploy ${ringName}${blocked.length ? ` (${deployable.length} ready)` : ""}`}</button>}
-          {blockedReason && <span id="fan-out-blocked" role="note" className="text-[11px] text-zinc-400">{blockedReason}</span>}
-          {rollout?.complete && <span className="text-[11px] text-zinc-300">Every environment has {rollout.commit.slice(0, 12)}.</span>}
+          <button type="button" disabled={!canCheck || checking || deploying} onClick={() => void check()} className="btn-secondary btn-sm">{checking ? "Checking…" : "Check rollout"}</button>
+          {rollout && deployable.length > 0 && <button type="button" disabled={deploying || checking || Boolean(blockedReason)} aria-describedby={blockedReason ? "fan-out-blocked" : undefined} onClick={() => void deployNextRing()} className="btn-primary btn-sm disabled:opacity-50">{deploying ? "Deploying…" : `${ringResults.some((x) => !x.ok) ? "Try again: " : ""}Deploy ${ringName}${blocked.length ? ` (${deployable.length} ready)` : ""}`}</button>}
+          {blockedReason && <span id="fan-out-blocked" role="note" className="text-[12px] text-zinc-400">{blockedReason}</span>}
+          {rollout?.complete && <span className="text-[12px] text-zinc-300">Every environment has {rollout.commit.slice(0, 12)}.</span>}
         </div>
         {rolloutError && <p className="mt-2 text-amber-300">{rolloutError}</p>}
         {blocked.length > 0 && <ul aria-label="Why these environments can't deploy yet" className="mt-2 space-y-0.5 text-amber-300">{blocked.map((e) => <li key={e.id}>{e.name}: {(readiness[e.id] as { message: string }).message}</li>)}</ul>}
         {ringResults.length > 0 && <ul className="mt-2 space-y-0.5">{ringResults.map((r) => <li key={r.name} className={r.ok ? "text-zinc-300" : "text-amber-300"}>{r.name}: {r.message}</li>)}</ul>}
-        <details className="mt-3 text-[11px] text-zinc-500"><summary className="cursor-pointer text-zinc-400">How rings work</summary><p className="mt-1">Each environment deploys on its own, with its own policy, checks, change tickets and approvals; Check rollout runs that same readiness check for the next ring. A ring above 0 waits for the previous ring (add rollout:all to wait for all of it), the rollout halts if the previous ring failed the commit, and batch:K limits how many environments in a ring deploy at once. Environments that only accept promotions are promoted from their source environment's successful deployment of the same commit. Use a tag so every ring gets the same commit.</p></details>
+        <details className="mt-3 text-[12px] text-zinc-500"><summary className="cursor-pointer text-zinc-400">How rings work</summary><p className="mt-1">Each environment deploys on its own, with its own policy, checks, change tickets and approvals; Check rollout runs that same readiness check for the next ring. A ring above 0 waits for the previous ring (add rollout:all to wait for all of it), the rollout halts if the previous ring failed the commit, and batch:K limits how many environments in a ring deploy at once. Environments that only accept promotions are promoted from their source environment's successful deployment of the same commit. Use a tag so every ring gets the same commit.</p></details>
       </div>
     </DeployGroup>);
 }

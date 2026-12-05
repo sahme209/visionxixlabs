@@ -41,6 +41,7 @@ it('offers Deploy in window only while the window is open, and says what still n
   expect(within(later).getByRole<HTMLButtonElement>('button', {name: 'Deploy in window: Change later'}).disabled).toBe(true);
   fireEvent.click(within(open).getByRole('button', {name: 'Deploy in window: Change open'}));
   expect(onDeploy).toHaveBeenCalledTimes(1);
+  expect(onDeploy.mock.calls[0][0].id).toBe('open');
 });
 
 it('points to Tickets → Change requests when nothing is scheduled, and never guesses after a failed read', () => {

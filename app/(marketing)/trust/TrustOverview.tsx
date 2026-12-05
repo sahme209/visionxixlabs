@@ -11,6 +11,7 @@ import Link from "next/link";
 import { TRUST_SEARCH_SUGGESTIONS, searchTrust, trustSearchKindLabel } from "@/lib/trust/trustSearch";
 import { SECURITY_UPDATES, securityUpdateKindLabel } from "@/lib/trust/securityUpdates";
 import { useEffect, useMemo, useState } from "react";
+import { PhoneCollapse } from "./PhoneCollapse";
 import {
   CONTROL_CATEGORIES,
   CONTROL_LIBRARY_LAST_REVIEWED,
@@ -40,7 +41,7 @@ const VERDICT_TEXT: Record<Verdict, string> = {
 };
 const VERDICT_DOT: Record<Verdict, string> = {
   operational: "bg-emerald-400",
-  degraded: "bg-amber-300",
+  degraded: "bg-zinc-200",
   down: "bg-rose-400",
   unknown: "bg-zinc-400",
 };
@@ -78,7 +79,7 @@ export function TrustLiveStatus() {
 const STATUS_TONE: Record<ControlStatus, string> = {
   in_place: "text-emerald-300 border-emerald-500/30 bg-emerald-500/6",
   partial: "text-zinc-200 border-white/20 bg-white/4",
-  not_yet: "text-amber-300 border-amber-400/30 bg-amber-400/5",
+  not_yet: "text-zinc-400 border-dashed border-white/20 bg-transparent",
 };
 
 export function ControlBoard() {
@@ -98,7 +99,7 @@ export function ControlBoard() {
           <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-white/8" role="img" aria-label={`${counts.in_place} in place, ${counts.partial} partly in place, ${counts.not_yet} not yet`}>
             <span className="bg-emerald-400/80" style={{ width: `${(counts.in_place / counts.total) * 100}%` }} />
             <span className="bg-zinc-300/60" style={{ width: `${(counts.partial / counts.total) * 100}%` }} />
-            <span className="bg-amber-300/70" style={{ width: `${(counts.not_yet / counts.total) * 100}%` }} />
+            <span className="bg-white/15" style={{ width: `${(counts.not_yet / counts.total) * 100}%` }} />
           </div>
           <p className="mt-2 text-[12px] text-zinc-400 tabular-nums">{inPlacePercent}% in place · {counts.partial} partly · {counts.not_yet} not yet</p>
           <p className="mt-3 text-[11.5px] leading-relaxed text-zinc-500">Self-assessed {CONTROL_LIBRARY_LAST_REVIEWED}. Not audited. The gaps are listed on purpose.</p>
@@ -138,7 +139,7 @@ export function ControlBoard() {
       {visible.length === 0 ? (
         <p className="mt-3 rounded-2xl border border-white/8 px-4 py-6 text-center text-[13px] text-zinc-400">No control matches. Try another word or clear the filters.</p>
       ) : (
-        <ul className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="mt-3"><PhoneCollapse key={`${category}-${status}-${query}`} total={visible.length} noun="controls" limit={4}><ul className="phone-collapse-items grid grid-cols-1 gap-3 md:grid-cols-2">
           {visible.map((c) => (
             <li key={c.id} id={`control-${c.id}`} className="rounded-2xl border border-white/8 p-4">
               <div className="flex flex-wrap items-center gap-2">
@@ -154,7 +155,7 @@ export function ControlBoard() {
               </div>
             </li>
           ))}
-        </ul>
+        </ul></PhoneCollapse></div>
       )}
       <p className="mt-4 text-[11.5px] text-zinc-500">The SOC 2 and ISO 27001 references are our own mapping to help your review. V19 holds neither certification.</p>
     </div>
@@ -164,13 +165,13 @@ export function ControlBoard() {
 const ACCESS_TONE = {
   download: "text-emerald-300",
   on_request: "text-zinc-200",
-  not_available: "text-amber-300",
+  not_available: "text-zinc-500",
 } as const;
 
 export function DocumentLibrary() {
   return (
     <div>
-      <ul className="overflow-hidden rounded-2xl border border-white/8">
+      <PhoneCollapse total={TRUST_DOCUMENTS.length} noun="documents" limit={5}><ul className="phone-collapse-items overflow-hidden rounded-2xl border border-white/8">
         {TRUST_DOCUMENTS.map((d) => (
           <li key={d.id} className="grid grid-cols-1 gap-1 border-t border-white/6 px-4 py-3 first:border-t-0 md:grid-cols-[1fr_8rem_9rem] md:items-center md:gap-4">
             <span className="text-[13px]">
@@ -186,7 +187,7 @@ export function DocumentLibrary() {
             </span>
           </li>
         ))}
-      </ul>
+      </ul></PhoneCollapse>
       <p className="mt-3 text-[12px] text-zinc-400">Requests go to V19 Support, which sends documents that can be shared and passes signatures to the founder. Last reviewed {DOCUMENT_LIBRARY_LAST_REVIEWED}.</p>
     </div>
   );
@@ -195,14 +196,14 @@ export function DocumentLibrary() {
 export function SubprocessorChangeLog() {
   return (
     <div>
-      <ol className="space-y-2">
+      <PhoneCollapse total={SUBPROCESSOR_CHANGES.length} noun="changes" limit={3}><ol className="phone-collapse-items space-y-2">
         {SUBPROCESSOR_CHANGES.map((c) => (
           <li key={c.id} id={`subprocessor-change-${c.id}`} className="rounded-2xl border border-white/8 px-4 py-3 text-[12.5px]">
             <span className="font-mono text-[11px] text-zinc-500">{c.date} · {c.kind}</span>
             <span className="block text-zinc-300">{c.summary}</span>
           </li>
         ))}
-      </ol>
+      </ol></PhoneCollapse>
       <p className="mt-3 text-[12px] text-zinc-400">
         Subscribe with the <a href="/trust/subprocessors.xml" className="underline underline-offset-2 hover:text-white">subprocessor feed</a> in any feed reader, or give a notice email when you sign the <Link href="/trust/dpa#subprocessors" className="underline underline-offset-2 hover:text-white">DPA</Link>.
       </p>
@@ -259,7 +260,7 @@ export function TrustSearch() {
 /** Dated security and trust changes, newest first. */
 export function SecurityUpdatesLog() {
   return (
-    <ol className="relative space-y-3 border-l border-white/10 pl-5">
+    <PhoneCollapse total={SECURITY_UPDATES.length} noun="updates" limit={4}><ol className="phone-collapse-items relative space-y-3 border-l border-white/10 pl-5">
       {SECURITY_UPDATES.map((u) => (
         <li key={u.id} id={`security-update-${u.id}`} className="relative">
           <span aria-hidden="true" className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full bg-zinc-300" />
@@ -268,6 +269,6 @@ export function SecurityUpdatesLog() {
           <span className="block text-[12.5px] text-zinc-400 leading-relaxed">{u.body}</span>
         </li>
       ))}
-    </ol>
+    </ol></PhoneCollapse>
   );
 }

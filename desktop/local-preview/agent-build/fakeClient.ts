@@ -90,3 +90,16 @@ if (new URLSearchParams(location.search).has("app")) {
       { action: "select", target: "deploy.env", value: "Staging" },
       { action: "wait", ms: 4000, note: "Wait for the deploy form to check the release" } ] } } });
 }
+if (new URLSearchParams(location.search).has("fleet")) {
+  // Several agents: new agents get their own empty chat; sends keep "working" for a while.
+  let next = 2;
+  const fresh = new Map<string, { id: string; title: string | null; turns: unknown[]; actions: unknown[] }>();
+  base.createAgentConversation = () => { const id = `c${next++}`; fresh.set(id, { id, title: null, turns: [], actions: [] }); return ok({ id, title: null, createdAt: t(9) }); };
+  const original = base.getAgentConversation as (id: string) => Promise<unknown>;
+  base.getAgentConversation = (id: string) => fresh.has(id) ? ok(fresh.get(id)) : original(id);
+  base.sendAgentMessage = (id: string, message: string, _p: unknown, _c: unknown, _m: unknown, streaming?: { onDraft: (text: string) => void; onActivity?: (a: unknown) => void }) => {
+    const entry = fresh.get(id); if (entry) entry.title = message.slice(0, 60);
+    streaming?.onActivity?.({ step: 1, toolName: "read_github_file", state: "running" });
+    return new Promise(resolve => setTimeout(() => resolve({ ok: true, data: { reply: "Done: the flaky test now waits for the session cookie. Committed on v19/fix-login-test.", proposal: null, usage: { decisionSteps: 3, inputTokens: 1200, outputTokens: 200, totalTokens: 1400 } } }), 600000));
+  };
+}

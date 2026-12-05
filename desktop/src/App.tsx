@@ -14,7 +14,8 @@ import { TopBar } from "./components/TopBar";
 import { WorkspaceViewBoundary } from "./components/WorkspaceViewBoundary";
 import { OfflineBanner } from "./components/OfflineBanner";
 import { setCrashReportView } from "./lib/crashReporter";
-import { AgentChatView, type AgentSkillRequest, type AgentLocalCodeRequest, type AgentAirflowRequest } from "./views/AgentChatView";
+import { type AgentSkillRequest, type AgentLocalCodeRequest, type AgentAirflowRequest } from "./views/AgentChatView";
+import { AgentFleet } from "./views/AgentFleet";
 import { WelcomeView, type SavedReleaseLink } from "./views/WelcomeView";
 import { AxiomBotView } from "./views/AxiomBotView";
 import { DeploymentRequestsWorkspace as DeploymentRequestsView } from "./views/DeploymentRequestsWorkspace";
@@ -210,7 +211,7 @@ function AppScreens() {
           <p role="alert" className="mt-4 text-sm leading-6 text-zinc-300">{policyDecision === "not_allowed"
             ? `${managedPolicy.kind === "ok" && managedPolicy.policy.managedBy ? managedPolicy.policy.managedBy : "Your organization"} limits V19 on this computer to its own workspaces. Sign out and sign in with your work account.`
             : "V19 stays locked until the settings file your IT team installed can be read. Contact your IT team."}</p>
-          {managedPolicy.kind !== "none" && <p className="mt-3 font-mono text-[11px] text-zinc-500">{managedPolicy.path}</p>}
+          {managedPolicy.kind !== "none" && <p className="mt-3 font-mono text-[12px] text-zinc-500">{managedPolicy.path}</p>}
           <button type="button" className="mt-5 rounded-lg border border-white/20 px-4 py-2 text-sm" onClick={() => void signOut(false, credentialContext)}>Sign out</button>
         </section>
       </main>
@@ -520,7 +521,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
           }} />
         <OfflineBanner />
         <AppUpdateBanner />
-        {identity.kind === "api_key" && <div role="status" className="shrink-0 border-b border-amber-500/20 bg-amber-500/8 px-4 py-2 text-[12px] text-amber-200">Recovery access: signed in with a workspace API key, not a person. Screens that need a paired desktop session (people, approvals, deployments, settings) show as unavailable. Sign out and use Log in for full access.</div>}
+        {identity.kind === "api_key" && <div role="status" className="shrink-0 border-b border-white/10 bg-white/4 px-4 py-2 text-[12px] text-amber-200">Recovery access: signed in with a workspace API key, not a person. Screens that need a paired desktop session (people, approvals, deployments, settings) show as unavailable. Sign out and use Log in for full access.</div>}
         <main id="studio-workspace-content" ref={content} tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col focus:outline-hidden">
         <div hidden={!welcomeVisible && !underHome} inert={underHome} className={welcomeVisible || underHome ? "flex min-h-0 flex-1 flex-col" : "hidden"}><WelcomeView active={welcomeVisible} returnActivity={returnActivity?.config === verifiedConfig && returnActivity.revision === contextRevision && returnActivity.identityKey === identityKey ? returnActivity.release : undefined} key={JSON.stringify([contextRevision, identityKey])} displayName={identity.displayName} releaseConfig={verifiedConfig} releaseOwner={JSON.stringify([contextRevision, identityKey])} contextAccess={identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read") ? {repositories: identity.capabilities.includes("github:read")} : undefined} plannerDrafts={homeDraftsOwned ? homeDrafts.drafts : undefined} onEditPlannerDraft={updateHomeDraft} onReviewPlan={reviewPlan} onOpenSavedRelease={openSavedRelease} onBot={() => navigate("axiom-bot")} onBuild={() => navigate("agent")} onAutomate={() => navigate("airflow-automation")} onDeploy={() => navigate("deployment-requests")} onOpenChangeRequests={() => { navigate("deployment-requests"); setReleaseMode("changes"); }} workspace={identity.organizationId} askWorkspaceUse={identity.workspaceNamed === false} releasePlanBlockedReason={viewerRestriction(identity.role, "plan_release")} onHandOff={handOffPlan} deployBlockedReason={identity.kind === "api_key" || identity.role === "owner" || identity.role === "admin" || identity.capabilities.includes("deploy:execute") ? undefined : viewerRestriction(identity.role, "deploy") ?? "Your role can't start deployments or rollbacks. An owner, admin or someone with deploy rights can run these steps."} onOpenSetup={(identity.role === "owner" || identity.role === "admin") ? destination => { if (destination === "deployments") { navigate("deployment-requests"); return; } navigate("settings"); setSettingsDestination(destination); } : undefined} /></div>
         <div hidden={!workspaceVisible} style={{display: workspaceVisible ? "flex" : "none"}} className={`engineering-panes min-h-0 flex-1 ${splitVisible ? "engineering-panes-split" : "flex-col"}`}>
@@ -533,7 +534,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
               ? <header className="studio-agent-plan-heading"><h1>Agent</h1><p>A focused workspace for planning and reviewing changes.</p></header>
               : activeView === "agent" && <h1 className="sr-only">Agent</h1>}
             <div className={`studio-agent-plan-layout${ownsAgentPlan && agentPlanActive ? " studio-agent-plan-layout-selected" : ""}`}>
-              <div ref={agentConversation} className="studio-agent-plan-chat"><AgentChatView deferNewConversation={ownsAgentPlan} requestedDraft={plannerRequest} onDraftLoaded={loaded => setPlannerRequest(current => current === loaded ? undefined : current)} compact={splitVisible} requestedAirflow={requestedAirflow} onReviewLocalEdit={(edit, edits) => { openLocalEditor(); setEditRequest({edit, edits, context: desktopClient.config, workspace: identity.organizationId}); setRepositoryVisited(true); navigate("repository-workspace"); }} requestedLocalCode={requestedLocalCode} requestedSkill={requestedSkill} active={!welcomeVisible && (splitVisible || activeView === "agent")} identity={identity} onOpenSettings={(destination) => { settingsReturnView.current = "agent"; settingsReturnHome.current = false; setSettingsDestination(destination); setActiveView("settings"); }} appControl={{ view: welcomeVisible ? "welcome" : activeView, openView: view => navigate(view) }} /></div>
+              <div ref={agentConversation} className="studio-agent-plan-chat"><AgentFleet deferNewConversation={ownsAgentPlan} requestedDraft={plannerRequest} onDraftLoaded={loaded => setPlannerRequest(current => current === loaded ? undefined : current)} compact={splitVisible} requestedAirflow={requestedAirflow} onReviewLocalEdit={(edit, edits) => { openLocalEditor(); setEditRequest({edit, edits, context: desktopClient.config, workspace: identity.organizationId}); setRepositoryVisited(true); navigate("repository-workspace"); }} requestedLocalCode={requestedLocalCode} requestedSkill={requestedSkill} active={!welcomeVisible && (splitVisible || activeView === "agent")} identity={identity} onOpenSettings={(destination) => { settingsReturnView.current = "agent"; settingsReturnHome.current = false; setSettingsDestination(destination); setActiveView("settings"); }} appControl={{ view: welcomeVisible ? "welcome" : activeView, openView: view => navigate(view) }} /></div>
               {ownsAgentPlan && agentPlan && <AgentPlanContextView key={JSON.stringify([agentPlan.release, contextRevision, identityKey])}
                 active={agentPlanActive} release={agentPlan.release} workspaceId={identity.organizationId} ownerConfig={agentPlan.config} revision={agentPlan.revision}
                 onReturn={section => selectSavedRelease(agentPlan.release, "agent", section)} onClose={closeAgentPlan} />}
@@ -650,7 +651,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
             }}>Leave without saving</button>
           </div>
         </DesktopDialog>
-      ) : <WorkspaceCommands open={commandsOpen} onOpenChange={setCommandsOpen} onNavigate={navigate} needsYou={needsYou} onOpenRelease={identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read") ? release => selectSavedRelease(release) : undefined} />}
+      ) : <WorkspaceCommands open={commandsOpen} onOpenChange={setCommandsOpen} onNavigate={navigate} needsYou={needsYou} onOpenSettings={section => { navigate("settings"); setSettingsDestination(section); }} onOpenRelease={identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read") ? release => selectSavedRelease(release) : undefined} />}
     </div>
   );
 }
@@ -661,7 +662,7 @@ function BootScreen({ status }: { status: string }) {
       <div className="relative z-10 flex flex-col items-center">
         <img src="/brand/v19-mark.svg" alt="" className="h-10 w-10 shrink-0 object-contain" />
         <p className="mt-6 text-base font-semibold tracking-tight text-white">{DESKTOP_PRODUCT_NAME}</p>
-        <p className="mt-2 text-[10px] font-mono text-zinc-500 tracking-[0.22em] uppercase">{status}</p>
+        <p className="mt-2 text-[11px] font-mono text-zinc-500 tracking-[0.22em] uppercase">{status}</p>
         <div className="mt-6 w-48 h-[2px] bg-zinc-800/70 rounded-full overflow-hidden">
           <div className="h-full w-1/3 bg-zinc-200 animate-[boot-bar_1s_ease-in-out_infinite]" />
         </div>

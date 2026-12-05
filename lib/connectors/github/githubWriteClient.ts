@@ -535,6 +535,45 @@ export async function createPullRequest(
   return { ok: true, data: { number: result.data.number, htmlUrl: result.data.html_url } };
 }
 
+export type PullRequestForMerge = { number: number; state: "open" | "closed"; merged: boolean; draft: boolean; headSha: string; headRef: string; headRepository: string; baseRef: string; title: string; htmlUrl: string };
+
+/** Read-only: the facts a governed merge needs about one pull request. */
+export async function getPullRequestForMerge(input: { owner: string; repo: string; pullRequestNumber: number; installationToken: string; signal?: AbortSignal }): Promise<GithubWriteResult<PullRequestForMerge>> {
+  if (!Number.isSafeInteger(input.pullRequestNumber) || input.pullRequestNumber < 1) return { ok: false, error: "invalid_pull_request_number" };
+  const result = await gh<{ number?: number; state?: string; merged?: boolean; draft?: boolean; title?: string; html_url?: string; head?: { ref?: string; sha?: string; repo?: { full_name?: string } | null }; base?: { ref?: string } }>(
+    `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/pulls/${input.pullRequestNumber}`,
+    input.installationToken,
+    { signal: input.signal },
+  );
+  if (!result.ok) return { ok: false, error: result.error.startsWith("github_404") ? "pull_request_not_found" : result.error };
+  const d = result.data;
+  if (typeof d?.head?.sha !== "string" || !/^[a-f0-9]{40}$/.test(d.head.sha) || typeof d.base?.ref !== "string" || (d.state !== "open" && d.state !== "closed")) return { ok: false, error: "pull_request_unavailable" };
+  return { ok: true, data: { number: input.pullRequestNumber, state: d.state, merged: d.merged === true, draft: d.draft === true, headSha: d.head.sha, headRef: d.head.ref ?? "", headRepository: d.head.repo?.full_name ?? "", baseRef: d.base.ref, title: typeof d.title === "string" ? d.title : "", htmlUrl: typeof d.html_url === "string" ? d.html_url : "" } };
+}
+
+/**
+ * Merges a pull request only if its head is still exactly the approved commit
+ * (GitHub's `sha` precondition refuses the merge when the head moved).
+ */
+export async function mergePullRequest(input: { owner: string; repo: string; pullRequestNumber: number; expectedHeadSha: string; method: "merge" | "squash" | "rebase"; installationToken: string; beforeWrite: () => Promise<void>; signal?: AbortSignal }): Promise<GithubWriteResult<{ sha: string }>> {
+  if (typeof input.beforeWrite !== "function") return { ok: false, error: "github_write_authority_unavailable" };
+  if (!/^[a-f0-9]{40}$/.test(input.expectedHeadSha) || !Number.isSafeInteger(input.pullRequestNumber) || input.pullRequestNumber < 1) return { ok: false, error: "invalid_merge_request" };
+  if (!["merge", "squash", "rebase"].includes(input.method)) return { ok: false, error: "invalid_merge_method" };
+  const result = await gh<{ merged?: boolean; sha?: string }>(
+    `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/pulls/${input.pullRequestNumber}/merge`,
+    input.installationToken,
+    { method: "PUT", beforeWrite: input.beforeWrite, signal: input.signal, body: { sha: input.expectedHeadSha, merge_method: input.method } },
+  );
+  if (!result.ok) {
+    if (result.error === "action_outcome_unknown" || result.error === "github_write_authority_unavailable") return { ok: false, error: result.error };
+    if (result.error.startsWith("github_409")) return { ok: false, error: "pull_request_head_changed" };
+    if (result.error.startsWith("github_405")) return { ok: false, error: `pull_request_not_mergeable: ${result.error.slice(11, 200)}` };
+    return { ok: false, error: `pull_request_merge_failed: ${result.error}` };
+  }
+  if (result.data?.merged !== true || typeof result.data.sha !== "string" || !/^[a-f0-9]{40}$/.test(result.data.sha)) return { ok: false, error: "action_outcome_unknown" };
+  return { ok: true, data: { sha: result.data.sha } };
+}
+
 export type GitReferenceKind = "branch" | "tag";
 
 /** Resolves the exact commit behind a branch or tag using the repo-scoped token. */
@@ -878,6 +917,89 @@ export async function findMergedPullRequestForCommit(input: { owner: string; rep
   const sha = input.commitSha.toLowerCase();
   const merged = r.data.filter((p) => p.merged_at && (p.merge_commit_sha?.toLowerCase() === sha || p.head?.sha?.toLowerCase() === sha));
   return { ok: true, data: merged.length === 1 && Number.isInteger(merged[0].number) ? merged[0].number : null };
+}
+
+/** One person who wrote, committed or opened part of a change, as GitHub reports them. */
+export interface ChangeWriter { email: string | null; login: string | null; name: string | null; role: "author" | "committer" | "pull_request_author" }
+
+export interface ChangeWriters {
+  /** False when GitHub couldn't list every commit (over 250, or a page failed): callers must fail closed. */
+  complete: boolean;
+  commitCount: number;
+  pullRequestNumber: number | null;
+  writers: ChangeWriter[];
+}
+
+type GithubCommitRow = { commit?: { author?: { email?: unknown; name?: unknown }; committer?: { email?: unknown; name?: unknown } }; author?: { login?: unknown } | null; committer?: { login?: unknown } | null };
+
+const MAX_CHANGE_COMMITS = 250;
+
+function writersOf(rows: GithubCommitRow[]): ChangeWriter[] {
+  const out: ChangeWriter[] = [];
+  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  for (const row of rows) {
+    out.push({ email: str(row.commit?.author?.email), login: str(row.author?.login), name: str(row.commit?.author?.name), role: "author" });
+    const committerLogin = str(row.committer?.login);
+    const committerEmail = str(row.commit?.committer?.email);
+    // GitHub's own web-flow identity commits merges and web edits for the person who clicked: not a writer.
+    if (committerLogin === "web-flow" || committerEmail === "noreply@github.com") continue;
+    out.push({ email: committerEmail, login: committerLogin, name: str(row.commit?.committer?.name), role: "committer" });
+  }
+  return out;
+}
+
+/**
+ * Everyone who wrote or committed a change, and who opened its pull request: the commits from `base`
+ * (the environment's last successful deploy) to `head`, or, for a first deploy, the commits of the
+ * merged pull request that produced `head` (just `head` itself when there is none). Lists up to 250
+ * commits; more than that, or any failed page, is reported as incomplete.
+ */
+export async function listChangeWriters(input: { owner: string; repo: string; head: string; base: string | null; installationToken: string }): Promise<GithubWriteResult<ChangeWriters>> {
+  if (!/^[a-f0-9]{40}$/.test(input.head) || (input.base !== null && !/^[a-f0-9]{40}$/.test(input.base))) return { ok: false, error: "invalid_commit" };
+  const path = `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}`;
+  const pr = await findMergedPullRequestForCommit({ owner: input.owner, repo: input.repo, commitSha: input.head, installationToken: input.installationToken });
+  if (!pr.ok) return { ok: false, error: pr.error };
+  const pullRequestNumber = pr.data;
+  const rows: GithubCommitRow[] = [];
+  let complete = true;
+  if (input.base !== null && input.base !== input.head) {
+    for (let page = 1; page <= 3; page++) {
+      const r = await gh<{ total_commits?: unknown; commits?: GithubCommitRow[] }>(`${path}/compare/${input.base}...${input.head}?per_page=100&page=${page}`, input.installationToken);
+      if (!r.ok) return { ok: false, error: `compare_unavailable: ${r.error}` };
+      const batch = Array.isArray(r.data.commits) ? r.data.commits : [];
+      rows.push(...batch);
+      const total = typeof r.data.total_commits === "number" ? r.data.total_commits : null;
+      if (total === null) { complete = false; break; }
+      if (total > MAX_CHANGE_COMMITS) { complete = false; break; }
+      if (rows.length >= total || batch.length < 100) { complete = rows.length >= total; break; }
+    }
+  } else if (input.base === null && pullRequestNumber !== null) {
+    for (let page = 1; page <= 3; page++) {
+      const r = await gh<GithubCommitRow[]>(`${path}/pulls/${pullRequestNumber}/commits?per_page=100&page=${page}`, input.installationToken);
+      if (!r.ok) return { ok: false, error: `pull_commits_unavailable: ${r.error}` };
+      const batch = Array.isArray(r.data) ? r.data : [];
+      rows.push(...batch);
+      if (batch.length < 100) break;
+      // GitHub lists at most 250 commits for a pull request; a full third page means there may be more.
+      if (page === 3) complete = false;
+    }
+    // The head is the merge commit when the PR was merged with one: whoever made it is a committer too.
+    const head = await gh<GithubCommitRow>(`${path}/commits/${input.head}`, input.installationToken);
+    if (!head.ok) return { ok: false, error: `commit_unavailable: ${head.error}` };
+    rows.push(head.data);
+  } else if (input.base === null) {
+    const head = await gh<GithubCommitRow>(`${path}/commits/${input.head}`, input.installationToken);
+    if (!head.ok) return { ok: false, error: `commit_unavailable: ${head.error}` };
+    rows.push(head.data);
+  }
+  const writers = writersOf(rows);
+  if (pullRequestNumber !== null) {
+    const pull = await gh<{ user?: { login?: unknown } | null }>(`${path}/pulls/${pullRequestNumber}`, input.installationToken);
+    if (!pull.ok) return { ok: false, error: `pull_unavailable: ${pull.error}` };
+    const login = typeof pull.data.user?.login === "string" ? pull.data.user.login : null;
+    if (login) writers.push({ email: null, login, name: null, role: "pull_request_author" });
+  }
+  return { ok: true, data: { complete, commitCount: rows.length, pullRequestNumber, writers } };
 }
 
 export type CommitCiState = "success" | "failure" | "pending" | "no_checks" | "required_missing";

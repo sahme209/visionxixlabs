@@ -60,7 +60,7 @@ export function RepositorySyncControls({ repositoryId }: { repositoryId: string 
 
   const isRunning = outcome.kind === "running";
   return (
-    <div className="mt-3 pt-3 border-t border-white/4 flex items-center gap-2 flex-wrap text-[10px] font-mono">
+    <div className="mt-3 pt-3 border-t border-white/4 flex items-center gap-2 flex-wrap text-[12px] font-mono">
       <span className="text-zinc-500 uppercase tracking-[0.18em]">Sync from provider</span>
       {(["pull_requests", "releases", "workflow_runs"] as const).map((k) => (
         <button
@@ -68,7 +68,7 @@ export function RepositorySyncControls({ repositoryId }: { repositoryId: string 
           type="button"
           disabled={isRunning}
           onClick={() => trigger(k)}
-          className="px-2 py-1 rounded-sm border border-white/8 bg-white/2 text-zinc-300 hover:border-white/15 hover:text-white disabled:opacity-50 disabled:cursor-wait transition-colors"
+          className="cockpit-btn cockpit-btn-sm disabled:opacity-50 disabled:cursor-wait"
         >
           {outcome.kind === "running" && outcome.which === k
             ? "syncing…"

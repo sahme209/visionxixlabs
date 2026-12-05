@@ -18,8 +18,10 @@
 
 import type { PricingPlan, PlanTier } from "./planRegistry";
 import { AI_RATE_CARD, deliveredCreditCentsForPrice, providerCostBudgetCentsForPrice } from "./aiRateCard";
+import { AUDITOR_ROOM } from "./paidAddOns";
 
-export type AddOnCategory = "ai_credits" | "seats" | "connectors";
+/** "services": a one-time paid add-on such as the Auditor Room. It delivers no AI credit. */
+export type AddOnCategory = "ai_credits" | "seats" | "connectors" | "services";
 export type AddOnValidity = "current_month" | "permanent";
 
 export interface AddOnPackageDef {
@@ -121,6 +123,24 @@ const CONNECTOR_ADDON: AddOnPackageDef = {
   allowedTiers: ["starter", "growth", "business"],
 };
 
+/**
+ * Auditor Room (paid add-on, memo 2026-12-05). Bought from Insights only, and only when
+ * V19_PAID_ADDONS=on. It is never offered as a credit pack and delivers no credit, so it never
+ * changes the prepaid balance; a refund closes the room.
+ */
+const AUDITOR_ROOM_ADDON: AddOnPackageDef = {
+  sku: AUDITOR_ROOM.sku,
+  displayName: "Auditor Room",
+  category: "services",
+  tagline: `A read-only room for your auditor for one framework and period, open ${AUDITOR_ROOM.openDays} days. Paid once, no renewal.`,
+  priceCents: AUDITOR_ROOM.priceCents,
+  deliveredAICreditsCents: 0,
+  deliveredSeats: 0,
+  deliveredConnectors: 0,
+  validFor: "permanent",
+  allowedTiers: ["starter", "growth", "business"],
+};
+
 export const ADD_ON_CATALOG: ReadonlyArray<AddOnPackageDef> = [
   AI_CREDITS_SMALL,
   AI_CREDITS_MEDIUM,
@@ -138,6 +158,7 @@ export const ADD_ON_CATALOG: ReadonlyArray<AddOnPackageDef> = [
   { ...AI_CREDITS_BONUS, sku: "invoice_credit", displayName: "AI credits · invoice", tagline: "AI credit billed on a net-30 invoice. Never expires; removed if the invoice is voided." },
   SEAT_ADDON,
   CONNECTOR_ADDON,
+  AUDITOR_ROOM_ADDON,
 ];
 
 export function findAddOn(sku: string): AddOnPackageDef | null {

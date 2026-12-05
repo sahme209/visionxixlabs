@@ -59,7 +59,7 @@ const RUN: Record<string, { label: string; tone: Tone }> = { requested: { label:
 
 export function Panel({ title, note, actions, children }: { title: string; note?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   return (
-    <section className="hosting-card p-5">
+    <section className="hosting-card p-4">
       <div className="flex flex-wrap items-start gap-3"><div className="min-w-0"><h2 className="text-sm font-medium">{title}</h2>{note && <p className="mt-1 text-xs text-zinc-400">{note}</p>}</div>{actions && <div className="ml-auto flex flex-wrap gap-2">{actions}</div>}</div>
       <div className="mt-4">{children}</div>
     </section>
@@ -240,7 +240,7 @@ function AlertHistory({ alerts }: { alerts: AlertRow[] }) {
             <span className="ml-2"><StatusPill label={a.state === "firing" ? "Firing" : a.state === "resolved" ? `Resolved${lasted ? ` after ${lasted}` : ""}` : "Notice"} tone={tone} /></span>
             <span className="ml-2 text-xs text-zinc-500">{timeAgo(a.startedAt)}</span>
             <p className="text-xs text-zinc-400">{a.summary}{a.resolvedSummary ? ` ${a.resolvedSummary}` : ""}</p>
-            <p className="text-[11px] text-zinc-500">{sent ? `Sent to ${sent}` : "Not sent: no destination was set"}</p>
+            <p className="text-[12px] text-zinc-500">{sent ? `Sent to ${sent}` : "Not sent: no destination was set"}</p>
           </li>
         );
       })}
@@ -319,7 +319,7 @@ export function JobsTab({ ops, act, busy }: { ops: Ops | null; act: OpsAction; b
             {jobs.map((j, i) => (
               <div key={i} className="hosting-raised grid gap-3 p-3 sm:grid-cols-[10rem_11rem_1fr_auto]">
                 <label className="hosting-field">Name<input className="hosting-input hosting-mono" value={j.name} placeholder="nightly-report" onChange={(e) => set(i, { name: e.target.value.toLowerCase() })} /></label>
-                <label className="hosting-field">Schedule<input className="hosting-input hosting-mono" value={j.schedule} placeholder="*/15 * * * *" onChange={(e) => set(i, { schedule: e.target.value })} /><span className="mt-1 block text-[11px] text-zinc-500">{describeCron(j.schedule)}</span></label>
+                <label className="hosting-field">Schedule<input className="hosting-input hosting-mono" value={j.schedule} placeholder="*/15 * * * *" onChange={(e) => set(i, { schedule: e.target.value })} /><span className="mt-1 block text-[12px] text-zinc-500">{describeCron(j.schedule)}</span></label>
                 <label className="hosting-field">Command<input className="hosting-input hosting-mono" value={j.command} placeholder="node scripts/report.js" onChange={(e) => set(i, { command: e.target.value })} /></label>
                 <button type="button" className="hosting-btn hosting-btn-quiet self-center text-xs" onClick={() => setDraft(jobs.filter((_, k) => k !== i))} aria-label={`Remove job ${j.name || i + 1}`}>Remove</button>
               </div>
@@ -415,7 +415,7 @@ export function AutomationPanel({ ops, act, busy }: { ops: Ops | null; act: OpsA
                     </div>
                   )}
                   {hookUrl?.targetId === env.targetId && (
-                    <div className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-xs text-amber-100">
+                    <div className="mt-3 rounded-lg border border-white/10 bg-white/4 p-3 text-xs text-amber-100">
                       <p>Copy it now; V19 keeps only a fingerprint and can&apos;t show it again. Call it with <span className="hosting-mono">curl -X POST</span>.</p>
                       <div className="mt-2 flex gap-2"><input readOnly className="hosting-input hosting-mono mt-0" value={hookUrl.url} aria-label="Deploy hook URL" onFocus={(e) => e.currentTarget.select()} /><button type="button" className="hosting-btn" onClick={() => void navigator.clipboard?.writeText(hookUrl.url)}>Copy</button></div>
                     </div>
@@ -529,7 +529,7 @@ export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActio
               {saved.webhook && ops.canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={() => void act({ action: "alerts", webhookUrl: null }, "Webhook alerts removed.")}>Remove</button>}</div>
           </div>
           {secret && (
-            <div className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-xs text-amber-100">
+            <div className="rounded-lg border border-white/10 bg-white/4 p-3 text-xs text-amber-100">
               <p>Signing secret. Copy it now; V19 can&apos;t show it again.</p>
               <div className="mt-2 flex gap-2"><input readOnly className="hosting-input hosting-mono mt-0" value={secret} aria-label="Webhook signing secret" onFocus={(e) => e.currentTarget.select()} /><button type="button" className="hosting-btn" onClick={() => void navigator.clipboard?.writeText(secret)}>Copy</button></div>
             </div>
@@ -653,7 +653,7 @@ export function LogDrainPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAct
           ))}
         </div>
         {secret && (
-          <div className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-xs text-amber-100">
+          <div className="rounded-lg border border-white/10 bg-white/4 p-3 text-xs text-amber-100">
             <p>Signing secret. Copy it now; V19 can&apos;t show it again.</p>
             <div className="mt-2 flex gap-2"><input readOnly className="hosting-input hosting-mono mt-0" value={secret} aria-label="Log drain signing secret" onFocus={(e) => e.currentTarget.select()} /><button type="button" className="hosting-btn" onClick={() => void navigator.clipboard?.writeText(secret)}>Copy</button></div>
           </div>

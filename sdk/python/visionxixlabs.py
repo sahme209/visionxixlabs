@@ -369,7 +369,8 @@ class VisionXIXLabs:
         return self._get(f"/api/v1/privileged-access{'?limit=' + str(int(limit)) if limit else ''}")
 
     def list_access_reviews(self) -> Dict[str, Any]:
-        """GET /api/v1/access-reviews — access review campaigns with progress. Scope: audit:read."""
+        """GET /api/v1/access-reviews — access review campaigns with progress, plus the recurring
+        schedule (`data.schedule`, None when never set). Scope: audit:read."""
         return self._get("/api/v1/access-reviews")
 
     def get_access_review_certification(self, campaign_id: str) -> Dict[str, Any]:
@@ -463,7 +464,7 @@ class VisionXIXLabs:
         """POST /api/v1/changes/observed — deliver audit-log records for bypass detection.
 
         Required scope: change:observe. ``provider`` is aws_cloudtrail, azure_activity, gcp_audit,
-        launchdarkly_audit, cloudflare_audit or kubernetes_audit (which needs ``cluster``).
+        launchdarkly_audit, cloudflare_audit, github_audit or kubernetes_audit (which needs ``cluster``).
         """
         body: Dict[str, Any] = {"provider": provider, "records": records}
         if cluster:
@@ -594,6 +595,11 @@ class VisionXIXLabs:
         if detail:
             body["detail"] = detail
         return self._post(f"/api/v1/governance/requests/{quote(request_id, safe='')}/outcome", body)
+
+    def report_emergency_change(self, report: Dict[str, Any]) -> Dict[str, Any]:
+        """POST /api/v1/governance/emergency-changes — report a release let through under the outage fallback rule
+        while V19 could not be reached (the record scripts/v19-gate/gate.sh writes). Scope: governance:request."""
+        return self._post("/api/v1/governance/emergency-changes", report)
 
     def get_agent_credentials(self, request_id: str, audience: Optional[str] = None) -> Dict[str, Any]:
         """POST /api/v1/governance/requests/{id}/credentials — one short-lived OpenID Connect token for a

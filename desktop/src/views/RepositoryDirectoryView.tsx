@@ -266,14 +266,14 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
     <header className="studio-repository-heading">
       <div><h1>Repositories</h1><p>Connect and govern the source behind every release.</p></div>
       <div className="studio-repository-actions">
-        {canRead && <button type="button" className="btn-secondary" aria-disabled={directory.state === "loading"}
+        {canRead && <button type="button" className="btn-secondary btn-quiet" aria-disabled={directory.state === "loading"}
           onClick={() => { if (active && directory.state !== "loading") { setDirectory({state: "loading"}); setRefresh(value => value + 1); } }}>
           <RefreshCw size={15} aria-hidden="true"/>Refresh directory
         </button>}
-        {onRegister && <button type="button" className={rows.length ? "btn-secondary" : "btn-primary"} onClick={onRegister}>Register a repository</button>}
-        {onConnect && <button type="button" className="btn-secondary" onClick={onConnect}>GitHub connection</button>}
+        {onConnect && <button type="button" className="btn-secondary btn-quiet" onClick={onConnect}>GitHub connection</button>}
         {canRead && <button type="button" className="btn-secondary" onClick={() => setCloneOpen(true)}>Clone to this computer</button>}
         <button ref={localEditorButton} type="button" className="btn-secondary" onClick={() => {restoreLocalFocus.current = true; onOpenLocal();}}>Open local editor</button>
+        {onRegister && <button type="button" className="btn-primary" onClick={onRegister}>Register a repository</button>}
       </div>
     </header>
     {active && cloneOpen && <DesktopDialog label="Clone a repository to this computer" role="dialog" onClose={() => setCloneOpen(false)}>

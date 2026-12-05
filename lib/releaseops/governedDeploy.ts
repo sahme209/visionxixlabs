@@ -70,6 +70,7 @@ import { readReleaseRequestId } from "@/lib/releaseops/releaseRequestLink";
 import { checkReleaseRequestLink } from "@/lib/releaseops/releaseRequestLinkServer";
 import { serializeDeploymentExecution } from "@/lib/releaseops/deploymentExecutionResponder";
 import { checkLegacyEcsPromotionRequirement, evaluateDeploymentPolicy, type DeploymentPolicyRepo } from "@/lib/releaseops/deploymentPolicyGuard";
+import { checkIndependentApprovers } from "@/lib/releaseops/independentApprovalGate";
 import {
   releaseDeploymentDispatch,
   reserveDeploymentDispatch,
@@ -347,7 +348,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
 
   // Blocking deployment checks for earlier stages must have passed in CI for this exact commit.
   // An audited emergency bypass skips them, as it skips branch policy.
-  let usableApproval: { id: string } | null = null;
+  let usableApproval: { id: string; approverUserIds: string[] } | null = null;
   // The change ticket this deploy is made under: only one the environment's rule checked is recorded.
   let acceptedTicket: string | null = null;
   let riskAssessment: DeployRiskAssessment | null = null;
@@ -403,6 +404,18 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
       usableApproval = await findUsableApproval({ organizationId, environmentId, repositoryFullName, commitSha: policy.sourceCommitSha, now: new Date(), deployerUserId: String(session.userId), requiredApprovals }).catch(() => null);
       if (!usableApproval) {
         return gateRefusal(organizationId, environmentId, repositoryFullName, { error: "deploy_approval_required", requiredApprovals, commitSha: policy.sourceCommitSha, ...(riskAssessment && riskAssessment.riskApprovals >= requiredApprovals ? { risk: { level: riskAssessment.risk.level, reasons: riskAssessment.risk.reasons } } : {}) }, 409, String(session.userId));
+      }
+    }
+    // Separation of duties (deploy rule "independent approver"): nobody who wrote, committed or opened
+    // the change may be the approval that lets it through. The rule needs an approval rule to act on.
+    if ("requireIndependentApprover" in policy && policy.requireIndependentApprover) {
+      if (requiredApprovals === 0 || !usableApproval) {
+        return gateRefusal(organizationId, environmentId, repositoryFullName, { error: "independent_approval_rule_missing", message: "This repository's deploy rule requires an approver who didn't work on the change, but the environment requires no approval. An owner sets an approval rule under Governance → Environment approvals. Nothing was dispatched." }, 409, String(session.userId));
+      }
+      const independence = await checkIndependentApprovers({ organizationId, environmentId, owner: repo.owner, repo: repo.repo, commitSha: policy.sourceCommitSha, approverUserIds: usableApproval.approverUserIds, requiredApprovals, installationToken: tokenResult.token });
+      if (!independence.ok) {
+        if (independence.error === "change_writers_unverifiable") return NextResponse.json({ ok: false, error: independence.error, message: independence.message }, { status: 503 });
+        return gateRefusal(organizationId, environmentId, repositoryFullName, { error: independence.error, message: independence.message, conflicts: independence.conflicts.map((c) => ({ userId: c.userId, roles: c.roles })) }, 409, String(session.userId));
       }
     }
   }

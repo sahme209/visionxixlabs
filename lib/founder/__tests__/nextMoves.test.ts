@@ -29,7 +29,7 @@ describe("nextMoves", () => {
   it("splits at-risk accounts between automatic billing notices and personal outreach", () => {
     const m = nextMoves(base({ atRisk: [{ label: "W1", reason: "Payment past due" }, { label: "W2", reason: "Paid plan, no activity in 14 days" }] }));
     expect(m.v19.map((x) => x.id)).toEqual(["billing-notices"]);
-    expect(m.you.find((x) => x.id === "idle-paying")?.href).toBe("/founder/workspaces?filter=gone_quiet&sort=paid");
+    expect(m.you.find((x) => x.id === "idle-paying")?.href).toBe("/founder/outreach");
   });
   it("flags falling revenue, AI sold below cost, open incidents, repeated questions, bad pages and slowing sign-ups", () => {
     const old = Array.from({ length: 10 }, (_, i) => ws(`o${i}`, { createdAt: ago(35 + i) }));
@@ -58,6 +58,17 @@ describe("channelAdvice", () => {
     expect(m.title).toBe("Put more effort into Search, less into Hacker News");
     expect(m.detail).toContain("80% of Search sign-ups ran a deployment");
     expect(m.href).toBe("/founder/funnel?channel=hacker_news");
+  });
+  it("says the deployment share decided it when two channels pay at the same rate", () => {
+    const records = [...Array.from({ length: 5 }, (_, i) => rec(`s${i}`, "search")), ...Array.from({ length: 5 }, (_, i) => rec(`h${i}`, "hacker_news"))];
+    type Outcome = { workspace: boolean; deployed: boolean; paying: boolean; paidCents: number };
+    const outcomes = new Map<string, Outcome>([
+      ...Array.from({ length: 5 }, (_, i): [string, Outcome] => [`s${i}`, { workspace: true, deployed: true, paying: i === 0, paidCents: i === 0 ? 4_900 : 0 }]),
+      ["h0", { workspace: true, deployed: false, paying: true, paidCents: 4_900 }],
+    ]);
+    const [m] = channelAdvice(channelQuality(records, outcomes, 180));
+    expect(m.title).toBe("Put more effort into Search, less into Hacker News");
+    expect(m.detail).toContain("Both turned 20% of sign-ups into paying customers, but 100% of Search sign-ups ran a deployment");
   });
   it("warns about revenue that depends on one customer or shrinks year on year", () => {
     const base = { funnel: null, channels: null, revenue: null, aiMarginPct: null, atRisk: [], topUnanswered: [], negativeByPage: [], openIncidents: 0, trends: null, remindersOn: true };
@@ -115,5 +126,12 @@ describe("channelAdvice", () => {
     const base = { funnel: null, channels: null, revenue: null, aiMarginPct: null, atRisk: [], topUnanswered: [], negativeByPage: [], openIncidents: 0, trends: null, remindersOn: true };
     expect(nextMoves({ ...base, feedback: feedbackReview(rows, now, "all", 0) }).you.map((x) => x.id)).toContain("feedback-theme");
     expect(feedbackMoves(feedbackReview(rows.slice(0, 6), now))).toEqual([]);
+  });
+  it("puts money before product within the same priority", () => {
+    const base = { funnel: null, channels: null, revenue: null, aiMarginPct: null, atRisk: [], negativeByPage: [], openIncidents: 0, trends: null, remindersOn: true };
+    const now = new Date("2026-12-05T12:00:00Z");
+    const ai = aiEconomics([{ org: "org_x", model: "m", at: "2026-12-01T10:00:00Z", costCents: 900, billedCents: 100, status: "settled", tokens: 1 }], now);
+    const ids = nextMoves({ ...base, ai, topUnanswered: [{ topic: "sso", count: 5 }] }).you.map((m) => m.id);
+    expect(ids.indexOf("ai-losing-workspaces")).toBeLessThan(ids.indexOf("answer-gap"));
   });
 });

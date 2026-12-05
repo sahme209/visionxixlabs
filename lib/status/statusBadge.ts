@@ -7,7 +7,7 @@ import type { StatusVerdict } from "./publicStatusBuilder";
 
 const BADGE: Record<StatusVerdict, { text: string; color: string }> = {
   operational: { text: "operational", color: "#2ea44f" },
-  degraded: { text: "degraded", color: "#d4a72c" },
+  degraded: { text: "degraded", color: "#57606a" },
   down: { text: "outage", color: "#cf222e" },
   unknown: { text: "unknown", color: "#6e7781" },
 };

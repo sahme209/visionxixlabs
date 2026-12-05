@@ -14,7 +14,7 @@ interface Data { policy: Policy; mine: Grant[]; active: Grant | null; grants: Gr
 
 const ROLE_LABEL: Record<string, string> = { admin: "Admin", operator: "Operator", security_reviewer: "Security reviewer", finance_viewer: "Finance viewer" };
 const STATUS_TONE: Record<string, string> = {
-  pending: "border-amber-400/30 text-amber-200", active: "border-emerald-400/30 text-emerald-200", denied: "border-white/10 text-zinc-400",
+  pending: "border-white/10 text-amber-200", active: "border-emerald-400/30 text-emerald-200", denied: "border-white/10 text-zinc-400",
   cancelled: "border-white/10 text-zinc-500", expired: "border-white/10 text-zinc-400", revoked: "border-white/10 text-zinc-400", lapsed: "border-white/10 text-zinc-500",
 };
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
@@ -26,8 +26,8 @@ function Status({ g }: { g: Grant }) {
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       <span className={`rounded-full border px-2 py-0.5 text-[11px] first-letter:uppercase ${STATUS_TONE[g.status] ?? "border-white/10 text-zinc-400"}`}>{g.status === "active" ? `Active · ${g.minutesLeft} min left` : g.status}</span>
-      {g.breakGlass && <span className="rounded-full border border-rose-400/40 px-2 py-0.5 text-[11px] text-rose-200">Break-glass</span>}
-      {g.needsReview && <span className="rounded-full border border-amber-400/40 px-2 py-0.5 text-[11px] text-amber-200">Needs review</span>}
+      {g.breakGlass && <span className="rounded-full border border-rose-400/40 px-2 py-0.5 text-[12px] text-rose-200">Break-glass</span>}
+      {g.needsReview && <span className="rounded-full border border-white/10 px-2 py-0.5 text-[12px] text-amber-200">Needs review</span>}
     </span>
   );
 }
@@ -69,7 +69,7 @@ export function PrivilegedAccessBoard({ reviews }: { reviews?: ReactNode } = {})
   }
 
   const reviewsOnly = reviews ? <section aria-label="Access reviews" className="mt-6">{reviews}</section> : null;
-  if (data === null) return <><div className="cockpit-card" aria-busy="true"><p className="text-sm text-zinc-400">Loading time-limited access…</p></div>{reviewsOnly}</>;
+  if (data === null) return <><div className="cockpit-card" aria-busy="true"><p role="status" className="cockpit-loading">Loading time-limited access…</p></div>{reviewsOnly}</>;
   if (data === "error") return <><div className="cockpit-card" data-tone="amber"><p role="alert" className="text-sm text-amber-200">Time-limited access could not be loaded.</p><p className="mt-1 text-xs text-zinc-400">Nothing was changed. Refresh the page to try again.</p></div>{reviewsOnly}</>;
   const { policy } = data;
   const open = data.mine.find((g) => g.status === "pending" || g.status === "active") ?? null;

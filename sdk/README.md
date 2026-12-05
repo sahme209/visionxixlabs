@@ -87,6 +87,31 @@ vxl guard config --for cursor        # save as .cursor/hooks.json
 vxl guard config --for copilot       # save as .github/hooks/v19-guard.json or ~/.copilot/hooks/v19-guard.json
 ```
 
+## Hold Azure DevOps deployments for a V19 decision: `/api/v1/gates/azure-devops`
+
+Azure DevOps calls this endpoint itself from an environment check ("Invoke REST API",
+completion event Callback), so there is no SDK method. Point a Generic service connection
+at it with a `governance:request` key as the password and send
+`{"environment": "<V19 environment>"}` as the body. The deployment becomes an agent gateway
+request decided by that environment's rules; V19 then passes or fails the check in Azure
+DevOps. Setup and limits: `docs/product/native-deploy-gating.md`.
+
+## Hold GitLab deployments for a V19 decision: `/api/v1/gates/gitlab`
+
+GitLab calls this endpoint as a project webhook (Deployment events, a `governance:request`
+key as the Secret token), so there is no SDK method. The protected environment requires an
+approval from the GitLab user connected on Control → Agent gateway; V19 approves or rejects
+the blocked deployment as that user once its own rules decide. Setup and limits:
+`docs/product/native-deploy-gating.md`.
+
+## Hold Harness and Octopus Deploy runs for a V19 decision: `/api/v1/gates/harness`, `/api/v1/gates/octopus`
+
+An HTTP step (Harness) or script step (Octopus) posts the waiting run's ids with a
+`governance:request` key as a Bearer token; the run then waits on a Harness Approval step or
+Octopus manual intervention that only the V19 service account (connected on Control → Agent
+gateway) can complete. No SDK method is needed. Body fields and setup:
+`docs/product/native-deploy-gating.md`.
+
 ## Governed deploys from CI: `/api/v1/deployments`
 
 Start a deployment from any CI system or script and get exactly the gates a person
@@ -411,7 +436,11 @@ role, when they got it and when they last did something, with a keep / revoke / 
 recommendation. Reviewers keep, revoke or change each person's access (nobody reviews themselves; only an
 owner decides about an owner). Completing applies the removals and role changes in one step, refuses to
 leave the workspace without an owner, revokes API keys made by removed members, and produces a
-certification report signed with V19's published key.
+certification report signed with V19's published key. Reviews can also recur: an owner or admin sets a
+schedule (every month, quarter, half-year or year, due 3–60 days after opening) in the cockpit, and V19
+opens each review itself at the start of the period (14:00 UTC on the first day), never stacking one on
+top of a review that is still open, and sends one reminder when a review runs past its due date. The list
+response carries it as `data.schedule` (`null` when never set); Go has `GetAccessReviewSchedule()`.
 
 ```bash
 curl -H "Authorization: Bearer $V19_API_KEY" https://visionxixlabs.com/api/v1/privileged-access
@@ -687,11 +716,14 @@ SDKs: `submitChange()` / `submit_change()` / `SubmitChange(ctx)` /
 Forward your cloud audit logs and V19 flags production changes that no V19
 deployment or governed change explains. `POST /api/v1/changes/observed` (scope
 `change:observe`) takes `{ provider: "aws_cloudtrail" | "azure_activity" |
-"gcp_audit" | "kubernetes_audit" | "launchdarkly_audit" | "cloudflare_audit",
+"gcp_audit" | "kubernetes_audit" | "launchdarkly_audit" | "cloudflare_audit" | "github_audit",
 records: [up to 500 native records], cluster? }`. Tag the environment with the
 account it owns (`cloud:aws-<account>`, `cloud:azure-<subscription>`,
 `cloud:gcp-<project>`, `cloud:k8s-<cluster>`, `cloud:ld-<project>-<environment>`,
-`cloud:cf-<account id>`) and its deployment identities (`deployer:<role name>`).
+`cloud:cf-<account id>`, `cloud:gh-<GitHub org>`) and its deployment identities
+(`deployer:<role name>`). `github_audit` keeps only actions that remove or override
+a protection V19 relies on (a deployment protection rule, branch protection, a
+ruleset, an admin override); those are never explained by a deployment.
 A change by a deployment identity while a V19 deployment ran, or by a governed
 change's `executorIdentity` while it was applied, is explained. Anything else,
 including the deployment role used outside a V19 deployment, is recorded as
@@ -1043,6 +1075,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/governance/requests`| `governance:request`  | `requestAgentApproval()` / `request_agent_approval()` / `RequestAgentApproval()` |
 | `GET  /api/v1/governance/requests/{id}` | `governance:read` | `getAgentApproval(id)` / `get_agent_approval()` / `GetAgentApproval()` |
 | `POST /api/v1/governance/requests/{id}/outcome` | `governance:request` | `recordAgentOutcome()` / `record_agent_outcome()` / `RecordAgentOutcome()` |
+| `POST /api/v1/governance/emergency-changes` | `governance:request` | `reportEmergencyChange()` / `report_emergency_change()` / `ReportEmergencyChange()`: a release the V19 gate let through under the workspace's outage fallback rule while V19 was unreachable; V19 checks the signed rule and records an emergency change for an owner or admin to review (see /docs/break-glass) |
 | `POST /api/v1/governance/requests/{id}/credentials` | `governance:request` | `getAgentCredentials()` / `get_agent_credentials()` / `GetAgentCredentials()`: one short-lived OpenID Connect token (subject `org:<workspace>:env:<slug>:agent`, 10 minutes) for a person-approved `deploy`, `infra_change`, `data_migration` or `run_command` in a named environment, once per request, subject to freezes, change window and error budget |
 | `POST /api/v1/deploy-credentials/token` | `deploy:request` | `getDeployCredentials()` / `get_deploy_credentials()` / `GetDeployCredentials(ctx)` / `vxl deploy-token` |
 | `GET/PUT/DELETE /api/v1/config-contracts` | `change:submit` (read), `change:contracts` (write) | `listConfigContracts()` / `setConfigContract()` / `removeConfigContract()` (and Python/Go/Swift equivalents) |
@@ -1147,6 +1180,7 @@ access.review_completed            audit.retention_purged      audit.legal_hold_
 audit.legal_hold_released          evidence.pack_delivered     evidence.delivery_failed
 identity.scim_provisioned          identity.scim_deprovisioned identity.scim_reactivated
 status.incident_updated            status.maintenance_updated
+access.review_started              access.review_overdue
 ```
 
 `status.incident_updated` and `status.maintenance_updated` report V19's own public status page
@@ -1231,7 +1265,10 @@ decides in Settings → Privileged access. `access.elevation_activated` fires wh
 approved and starts (`{ grantId, userId, role, expiresAt, approvedByUserId }`), and
 `access.break_glass` when someone activates break-glass access without an approver
 (`{ grantId, userId, role, expiresAt, reason }`); it stays flagged until reviewed.
-`access.review_completed` fires when an access review is completed:
+`access.review_started` fires when an access review opens, by hand or from the workspace's recurring
+schedule: `{ campaignId, name, dueAt, members, scheduled }`. `access.review_overdue` fires once when
+an open review passes its due date: `{ campaignId, name, dueAt, pending, total }` (owners and admins
+also get one email). `access.review_completed` fires when an access review is completed:
 `{ campaignId, name, kept, revoked, changed, digest, signed }`.
 
 `audit.retention_purged` fires when the hourly retention run removes audit history older than the

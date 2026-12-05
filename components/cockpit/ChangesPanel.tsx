@@ -30,7 +30,7 @@ export function ChangesPanel() {
   }
 
   if (error && !data) return <p className="mt-6 text-sm text-red-300">{error}</p>;
-  if (!data) return <p className="mt-6 text-sm text-zinc-500">Loading…</p>;
+  if (!data) return <p role="status" className="cockpit-loading mt-6">Loading…</p>;
   const c = data.counts;
   return (
     <section className="mt-8 space-y-10">
@@ -48,7 +48,7 @@ export function ChangesPanel() {
           <p className="mt-1 text-sm text-zinc-400">A watch that sends nothing looks just like a safe account, so check any account marked below. Quiet can be normal for an idle account.</p>
           <ul className="mt-3 space-y-2">
             {data.watches!.map((w) => (
-              <li key={w.environmentId} className={`rounded-xl border p-4 text-sm ${w.state === "receiving" ? "border-white/10" : "border-amber-400/40"}`}>
+              <li key={w.environmentId} className={`rounded-xl border p-4 text-sm ${w.state === "receiving" ? "border-white/10" : "border-white/10"}`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="font-medium">{w.environment}</span>
                   <span className="text-xs text-zinc-500">{w.state === "never" ? "Nothing received yet" : w.state === "quiet" ? `Quiet since ${new Date(w.lastSeenAt!).toLocaleDateString()}` : `Last change ${new Date(w.lastSeenAt!).toLocaleString()}`}</span>
@@ -66,7 +66,7 @@ export function ChangesPanel() {
         {data.observed.length === 0 ? <p className="mt-2 text-sm text-zinc-500">Nothing yet.</p> : (
           <ul className="mt-3 space-y-2">
             {data.observed.map((o) => (
-              <li key={o.id} className={`rounded-xl border p-4 text-sm ${o.explained ? "border-white/10" : o.acknowledgedAt ? "border-white/20" : "border-amber-400/40"}`}>
+              <li key={o.id} className={`rounded-xl border p-4 text-sm ${o.explained ? "border-white/10" : o.acknowledgedAt ? "border-white/20" : "border-white/10"}`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="font-medium">{o.explained ? "Explained" : o.acknowledgedAt ? "Unexplained, reviewed" : "Unexplained"} · {o.environment}</span>
                   <span className="text-xs text-zinc-500">{PROVIDER[o.provider] ?? o.provider} · {new Date(o.occurredAt).toLocaleString()}</span>
@@ -77,7 +77,7 @@ export function ChangesPanel() {
                 {!o.explained && !o.acknowledgedAt && data.canAcknowledge && (
                   <form onSubmit={(e) => { e.preventDefault(); void acknowledge(o.id); }} className="mt-3 flex gap-2">
                     <input aria-label="What you found" value={notes[o.id] ?? ""} onChange={(e) => setNotes({ ...notes, [o.id]: e.target.value })} placeholder="What you found, e.g. approved hotfix INC-412" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-zinc-100" />
-                    <button type="submit" className="rounded-full bg-[#f3f3f3] px-3 text-xs text-black">Mark reviewed</button>
+                    <button type="submit" className="cockpit-btn cockpit-btn-primary cockpit-btn-sm">Mark reviewed</button>
                   </form>
                 )}
               </li>

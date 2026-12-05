@@ -26,10 +26,10 @@ export function ReleaseHealthPanel({ defaultRelease, commit, rollback = null }: 
     <div className="mt-3 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2 text-[12px]">
       <p className="text-zinc-300">Release health</p>
       <div className="mt-2 flex flex-wrap items-end gap-2">
-        <label className="text-[11px] text-zinc-500">Release name in your tools
+        <label className="text-[12px] text-zinc-500">Release name in your tools
           <input value={release} onChange={(e) => { setRelease(e.target.value); setState({ kind: "idle" }); }} spellCheck={false} className="mt-1 block w-48 rounded-md border border-white/10 bg-black/30 px-2 py-1 font-mono text-[12px] text-zinc-200" />
         </label>
-        <button data-help-id="settings.workspace.release-health" type="button" disabled={!release.trim() || state.kind === "busy"} onClick={() => void check()} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{state.kind === "busy" ? "Checking…" : "Check release health"}</button>
+        <button data-help-id="settings.workspace.release-health" type="button" disabled={!release.trim() || state.kind === "busy"} onClick={() => void check()} className="btn-secondary btn-sm">{state.kind === "busy" ? "Checking…" : "Check release health"}</button>
       </div>
       <div aria-live="polite">
         {state.kind === "error" && <p className="mt-2 text-amber-300">{state.message}</p>}
@@ -43,7 +43,7 @@ export function ReleaseHealthPanel({ defaultRelease, commit, rollback = null }: 
           {d.staleFlags && d.staleFlags.length > 0 && <p className="text-zinc-400">Temporary flags still on after 30 days: {d.staleFlags.join(", ")}</p>}
           {d.verification.missing.length > 0 && <p className="text-zinc-500">Not available: {d.verification.missing.join(", ")}.</p>}
           {d.verification.verdict === "unhealthy" && (rollback
-            ? <button data-help-id="settings.workspace.release-health-rollback" type="button" onClick={rollback.prepare} className="mt-1 rounded-md border border-rose-400/30 px-2.5 py-1 text-[11px] text-rose-100 hover:bg-rose-400/10">Prepare rollback to <span className="font-mono">{rollback.commit.slice(0, 12)}</span></button>
+            ? <button data-help-id="settings.workspace.release-health-rollback" type="button" onClick={rollback.prepare} className="mt-1 rounded-md border border-rose-400/30 px-2.5 py-1 text-[12px] text-rose-100 hover:bg-rose-400/10">Prepare rollback to <span className="font-mono">{rollback.commit.slice(0, 12)}</span></button>
             : <p className="text-zinc-400">No earlier good version is recorded here to roll back to.</p>)}
         </div>}
       </div>

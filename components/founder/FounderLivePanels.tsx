@@ -5,6 +5,7 @@ import { departmentCost, stepCost, type Blueprint, type SignalKey } from "@/lib/
 import { TONE_DOT, TONE_TEXT } from "@/lib/cockpit/statusTone";
 import type { FounderLive, LiveSignals } from "./useFounderActivity";
 import { AUTOMATION_SHORT, SIGNAL_TEXT, STATUS_LABEL, STATUS_TONE, signalValue, usd } from "./founderText";
+import { BTN_PRIMARY, BTN_SECONDARY } from "./buttons";
 
 const DAY = 86_400_000;
 
@@ -14,9 +15,9 @@ function Counter({ label, value, sub, tone }: { label: string; value: string; su
   const [flash, setFlash] = useState(false);
   useEffect(() => { if (prev.current !== value) { prev.current = value; setFlash(true); const t = setTimeout(() => setFlash(false), 1600); return () => clearTimeout(t); } }, [value]);
   return (
-    <div className={`min-w-[132px] flex-1 rounded-xl border px-3 py-2 transition-colors duration-700 ${flash ? "border-sky-300/60 bg-sky-400/10" : "border-white/8 bg-white/[0.02]"}`}>
+    <div className={`min-w-[132px] flex-1 rounded-xl border px-3 py-2 transition-colors duration-700 ${flash ? "border-white/40 bg-white/[0.06]" : "border-white/8 bg-white/[0.02]"}`}>
       <p className="truncate text-[11px] text-zinc-400">{label}</p>
-      <p className={`mt-0.5 text-lg font-medium tabular-nums ${tone === "failure" ? "text-rose-300" : tone === "attention" ? "text-amber-200" : "text-zinc-50"}`}>{value}</p>
+      <p className={`mt-0.5 text-lg font-medium tabular-nums ${tone === "failure" ? "text-rose-300" : tone === "attention" ? "text-zinc-300" : "text-zinc-50"}`}>{value}</p>
       {sub && <p className="truncate text-[11px] text-zinc-500">{sub}</p>}
     </div>
   );
@@ -80,9 +81,9 @@ export function ActivityRail({ live, signals, doc, suggestionsCount, onOpenSugge
         <h2 id="needs-heading" className="text-sm font-medium text-zinc-100">Needs attention</h2>
         {needs.length === 0 ? <p className="mt-2 text-xs text-zinc-400">Nothing needs you right now.</p> : (
           <ul className="mt-2 space-y-1.5">{needs.map((n) => (
-            <li key={n.key} className={`rounded-lg border px-3 py-2 text-xs ${n.tone === "failure" ? "border-rose-400/30 bg-rose-400/5" : "border-amber-300/30 bg-amber-300/5"}`}>
+            <li key={n.key} className={`rounded-lg border px-3 py-2 text-xs ${n.tone === "failure" ? "border-rose-400/30 bg-rose-400/5" : "border-white/10 bg-white/[0.04]"}`}>
               <p className="text-zinc-100">{n.text}</p>
-              {n.href ? <a href={n.href} className="mt-1 inline-block text-zinc-300 underline underline-offset-4">{n.action}</a> : <button type="button" onClick={n.onClick} className="mt-1 text-zinc-300 underline underline-offset-4">{n.action}</button>}
+              {n.href ? <a href={n.href} className={`mt-2 ${BTN_SECONDARY}`}>{n.action}</a> : <button type="button" onClick={n.onClick} className={`mt-2 ${BTN_SECONDARY}`}>{n.action}</button>}
             </li>))}</ul>)}
       </section>
 
@@ -94,7 +95,7 @@ export function ActivityRail({ live, signals, doc, suggestionsCount, onOpenSugge
           </div>
         </div>
         <p className="mt-1 text-[11px] text-zinc-500">From V19 records across all workspaces, newest first. No customer content is shown.</p>
-        {live.unavailable.length > 0 && <p className="mt-1 text-[11px] text-amber-300">Could not read: {live.unavailable.join(", ")}.</p>}
+        {live.unavailable.length > 0 && <p className="mt-1 text-[11px] text-zinc-300">Could not read: {live.unavailable.join(", ")}.</p>}
         {live.state === "loading" && live.events.length === 0 ? <p className="mt-3 text-xs text-zinc-400">Loading activity…</p>
           : shown.length === 0 ? <p className="mt-3 text-xs text-zinc-400">{filter === "all" ? "Quiet: nothing recorded in the last 7 days." : "No problems in the last 7 days."}</p> : (
           <ol aria-label="Events" className="mt-2 space-y-1">{shown.map((e) => {
@@ -192,14 +193,14 @@ export function AutopilotControl({ version, now, onChanged, onMessage }: { versi
     finally { setBusy(false); void read(); }
   }
   if (state === null) return <span className="text-xs text-zinc-500">Autopilot…</span>;
-  if (state === "error") return <span className="text-xs text-amber-300">Autopilot unavailable</span>;
+  if (state === "error") return <span className="text-xs text-zinc-300">Autopilot unavailable</span>;
   const last = state.runs[0];
   return (
     <div className="flex items-center gap-1.5" role="group" aria-label="Autopilot">
-      <button type="button" disabled={busy} aria-pressed={!state.paused} onClick={() => void toggle(!state.paused)} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-xs ${state.paused ? "bg-amber-300/10 text-amber-100" : "bg-sky-400/10 text-sky-100"} disabled:opacity-50`}>
+      <button type="button" disabled={busy} aria-pressed={!state.paused} onClick={() => void toggle(!state.paused)} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-xs border border-white/15 bg-white/[0.04] text-zinc-100 hover:border-white/30 disabled:opacity-50`}>
         <span aria-hidden className={`h-2 w-2 rounded-full ${state.paused ? "bg-amber-300" : "bg-sky-400"}`} />{state.paused ? "Autopilot paused" : "Autopilot on"}
       </button>
-      <button type="button" disabled={busy || state.paused} onClick={() => void run()} className="min-h-9 rounded-lg bg-white/5 px-3 text-xs text-zinc-200 hover:bg-white/10 disabled:opacity-40">{busy ? "Running…" : "Run now"}</button>
+      <button type="button" disabled={busy || state.paused} onClick={() => void run()} className={`min-h-9 ${BTN_SECONDARY}`}>{busy ? "Running…" : "Run now"}</button>
       <span className="hidden text-[11px] text-zinc-500 xl:inline">{last ? `Last change ${timeAgo(last.createdAt, now)}` : "Runs hourly"}</span>
     </div>
   );
@@ -212,7 +213,7 @@ export function AutopilotLog({ proposals, onApprove, version }: { proposals: Arr
   return (
     <section aria-labelledby="autopilot-heading">
       <h2 id="autopilot-heading" className="text-sm font-medium text-zinc-100">Autopilot</h2>
-      {proposals.length > 0 && <ul className="mt-2 space-y-1.5">{proposals.map((p) => <li key={p.stepId} className="rounded-lg border border-amber-300/30 bg-amber-300/5 px-3 py-2 text-xs"><p className="text-zinc-100">Waiting for you: {p.text}</p><button type="button" onClick={() => onApprove(p.stepId)} className="mt-1 text-zinc-200 underline underline-offset-4">Approve and save</button></li>)}</ul>}
+      {proposals.length > 0 && <ul className="mt-2 space-y-1.5">{proposals.map((p) => <li key={p.stepId} className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs"><p className="text-zinc-100">Waiting for you: {p.text}</p><button type="button" onClick={() => onApprove(p.stepId)} className={`mt-2 ${BTN_PRIMARY}`}>Approve and save</button></li>)}</ul>}
       {runs === null ? <p className="mt-2 text-xs text-zinc-500">Loading…</p> : runs.length === 0 ? <p className="mt-2 text-xs text-zinc-400">No changes made by the autopilot yet. It runs every hour and when you choose Run now.</p> : (
         <ol className="mt-2 space-y-1 text-xs">{runs.slice(0, 6).map((r) => <li key={r.version} className="flex justify-between gap-2"><span className="text-zinc-300">{r.summary}</span><span className="shrink-0 text-zinc-500">v{r.version}</span></li>)}</ol>)}
       <p className="mt-1 text-[11px] text-zinc-500">Each change is saved as a version you can restore from History.</p>

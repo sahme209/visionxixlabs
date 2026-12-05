@@ -94,6 +94,9 @@ const MESSAGES: Record<string, string> = {
   previous_ring_rolled_back: "An environment in the previous ring was rolled back from this version, so later rings wait. Fix it there and deploy it again first.",
   not_in_approver_group: "Only members of this environment's approver group can decide.",
   approver_rule_changed: "Who may approve changed after this was requested. Ask for approval again.",
+  approver_wrote_change: "Separation of duties: this environment needs an approver who didn't write, commit or open the change, and you (or an approver) worked on it. Ask a colleague who didn't work on it to approve.",
+  change_writers_unverifiable: "This environment needs an approver who didn't work on the change, and V19 couldn't list every commit in it from GitHub (it reads up to 250). Nothing was dispatched; try again, or deploy a smaller change.",
+  independent_approval_rule_missing: "This repository's deploy rule needs an approver who didn't work on the change, but the environment requires no approval. An owner sets an approval rule under Governance → Environment approvals. Nothing was dispatched.",
   branch_policy_promotion_artifact_unverified: "This repository deploys through a workflow, and CI hasn't reported a build-once digest for this commit, so V19 can't prove the earlier environment ran the same build. Report a digest from CI (a check of kind build-once artifact), or deploy without choosing an earlier deployment.",
   github_not_connected: "Connect the V19 GitHub App to this workspace (Settings → Integrations → GitHub) before deploying. Nothing was dispatched.",
   github_token_unavailable: "GitHub didn't issue a token for this repository. The V19 GitHub App may have been uninstalled or lost access to it; reconnect it under Settings → Integrations → GitHub. Nothing was dispatched.",
@@ -102,7 +105,9 @@ const MESSAGES: Record<string, string> = {
   workflow_file_unavailable: "GitHub couldn't confirm the workflow file. Try again shortly.",
   workflow_targets_unavailable: "Workflow targets couldn't be reached right now, so nothing changed. Try again shortly.",
   artifact_signature_required: "This workspace requires signed builds, and no verified signature was reported for this build. Report the build with its Sigstore attestation, then deploy again.",
-  self_approval_team_recently_changed: "You created this key, and the team changed in the last 24 hours, so another owner or admin must decide. Try again after 24 hours without team changes, or ask another admin.",
+  self_approval_team_recently_changed: "Your team changed in the last 24 hours, so someone else has to decide. Try again after 24 hours without team changes, or ask another owner or admin.",
+  self_approval_fresh_sign_in_required: "To approve your own request, sign out and sign in again in the V19 app first. Sign-ins older than 12 hours don't count.",
+  self_approval_owner_required: "Only the workspace owner can approve their own request in a one-person workspace.",
   artifact_digest_conflict: "CI reported more than one image digest for this commit. Build once and report one digest, then deploy again.",
   artifact_digest_unavailable: "Build results couldn't be read. Try again shortly.",
   service_targets_unavailable: "Service targets couldn't be read, so nothing was deployed. Try again shortly.",
@@ -169,6 +174,8 @@ export function humanError(code: string | null | undefined, fallback: string): s
   if (!code) return fallback;
   if (MESSAGES[code]) return MESSAGES[code];
   if (OFFLINE.test(code.trim())) return OFFLINE_MESSAGE;
+  // A bare status line ("HTTP 404") says nothing a person can act on.
+  if (/^HTTP \d{3}$/.test(code.trim())) return fallback;
   // A raw snake_case code is never useful to a person; anything else is already a sentence.
   return /^[a-z][a-z0-9_.]*$/.test(code) ? fallback : code;
 }

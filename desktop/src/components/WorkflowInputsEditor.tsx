@@ -58,6 +58,6 @@ export function WorkflowInputsEditor({ value, onChange, onIssueChange }: {
     {state.issue && <p role="alert" className="text-xs text-amber-300">{state.issue}</p>}
     <button type="button" className="text-xs text-zinc-400 underline" aria-expanded={advanced} onClick={() => setAdvanced(open => !open)}>Advanced JSON</button>
     {advanced && <label className="block space-y-1 text-xs text-zinc-400"><span>Advanced workflow inputs JSON</span><textarea className={`${inputClass} min-h-24 font-mono`} value={value} onChange={event => editJson(event.target.value)} /></label>}
-    <p className="text-[11px] text-zinc-500">These values are recorded with the request for review. Saving intake does not run the workflow.</p>
+    <p className="text-[12px] text-zinc-500">These values are recorded with the request for review. Saving intake does not run the workflow.</p>
   </div>;
 }

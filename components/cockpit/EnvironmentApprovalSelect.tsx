@@ -45,17 +45,17 @@ export function EnvironmentApprovalSelect(props: { environmentId: string; enviro
     }
   }
 
-  if (!props.canEdit) return <span className="text-[11px] text-zinc-300">{LABEL(level)}{groupInfo ? ` from ${groupInfo.name}` : ""}</span>;
+  if (!props.canEdit) return <span className="text-[12px] text-zinc-300">{LABEL(level)}{groupInfo ? ` from ${groupInfo.name}` : ""}</span>;
   return (
     <div className="flex flex-col items-end gap-1">
-      <label className="flex items-center gap-2 text-[11px] text-zinc-400">
+      <label className="flex items-center gap-2 text-[12px] text-zinc-400">
         <span className="sr-only">Approvals required for {props.environmentName}</span>
         <select value={level} disabled={state.kind === "busy"} onChange={(e) => void change(Number(e.target.value))} className="rounded-md border border-white/10 bg-black/30 px-2 py-1 text-xs text-zinc-100">
           {LEVELS.map((option) => <option key={option} value={option} disabled={!props.isOwner && option < props.level}>{LABEL(option)}</option>)}
         </select>
       </label>
       {(props.groups?.length ?? 0) > 0 && (
-        <label className="flex items-center gap-2 text-[11px] text-zinc-400">
+        <label className="flex items-center gap-2 text-[12px] text-zinc-400">
           <span className="sr-only">Who may approve for {props.environmentName}</span>
           <select value={group ?? ""} disabled={state.kind === "busy" || !props.isOwner} onChange={(e) => void change(level, e.target.value || null)} className="rounded-md border border-white/10 bg-black/30 px-2 py-1 text-xs text-zinc-100">
             <option value="">Owners and admins</option>
@@ -63,9 +63,9 @@ export function EnvironmentApprovalSelect(props: { environmentId: string; enviro
           </select>
         </label>
       )}
-      {short > 0 && <p className="max-w-56 text-right text-[11px] leading-4 text-amber-300">{groupInfo ? <>Add {short} more {short === 1 ? "person" : "people"} to {groupInfo.name}</> : <>Invite {short} more {short === 1 ? "owner or admin" : "owners or admins"}</>}, or releases here can&apos;t be approved.</p>}
-      {shortForMembers > 0 && <p className="max-w-56 text-right text-[11px] leading-4 text-zinc-400">People can&apos;t approve their own release, so when someone {groupInfo ? <>in {groupInfo.name}</> : <>who is an owner or admin</>} deploys here, {shortForMembers} more {shortForMembers === 1 ? "approver is" : "approvers are"} needed than {groupInfo ? "the group" : "the workspace"} has.</p>}
-      <span aria-live="polite">{state.kind === "error" && <span className="text-[11px] text-red-300">{state.message}</span>}</span>
+      {short > 0 && <p className="max-w-56 text-right text-[12px] leading-4 text-amber-300">{groupInfo ? <>Add {short} more {short === 1 ? "person" : "people"} to {groupInfo.name}</> : <>Invite {short} more {short === 1 ? "owner or admin" : "owners or admins"}</>}, or releases here can&apos;t be approved.</p>}
+      {shortForMembers > 0 && <p className="max-w-56 text-right text-[12px] leading-4 text-zinc-400">People can&apos;t approve their own release, so when someone {groupInfo ? <>in {groupInfo.name}</> : <>who is an owner or admin</>} deploys here, {shortForMembers} more {shortForMembers === 1 ? "approver is" : "approvers are"} needed than {groupInfo ? "the group" : "the workspace"} has.</p>}
+      <span aria-live="polite">{state.kind === "error" && <span className="text-[12px] text-red-300">{state.message}</span>}</span>
     </div>
   );
 }

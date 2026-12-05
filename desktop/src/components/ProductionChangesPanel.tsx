@@ -64,7 +64,7 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
   return <section aria-label="Production changes" className="studio-tickets studio-production-changes">
     {header}
     {loadError && <p role="alert" className="text-xs text-amber-300">{loadError}</p>}
-    {data === undefined && !loadError && <p role="status" className="text-xs text-zinc-400">Loading production changes…</p>}
+    {data === undefined && !loadError && <p role="status" className="craft-loading">Loading production changes…</p>}
     {data && <>
       <dl className="delivery-pulse-cards" aria-label="Production changes in the last 30 days">
         {([
@@ -92,7 +92,7 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
       <PageTabPanel tabsPrefix="production-changes" id="review" current={section}>
         {toReview.length === 0
           ? <p role="status" className="text-xs text-zinc-400">Nothing to review. Every change seen in your audit logs is explained by a V19 deploy or governed change, or has been reviewed.</p>
-          : <ul className="space-y-2" aria-label="Unexplained changes to review">{toReview.map(o => <li key={o.id} className="rounded-lg border border-amber-400/40 p-3 text-xs">
+          : <ul className="space-y-2" aria-label="Unexplained changes to review">{toReview.map(o => <li key={o.id} className="rounded-lg border border-white/10 p-3 text-xs">
             <ObservedLine change={o} />
             {data.canAcknowledge
               ? <form className="mt-2 flex gap-2" onSubmit={event => { event.preventDefault(); void acknowledge(o); }}>
@@ -124,7 +124,7 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
 
       <PageTabPanel tabsPrefix="production-changes" id="watches" current={section}>
         {!data.watches?.length ? <p role="status" className="text-xs text-zinc-400">No watched accounts yet.</p>
-          : <ul className="space-y-2" aria-label="Watched accounts">{data.watches.map(w => <li key={w.environmentId} className={`rounded-lg border p-3 text-xs ${w.state === "receiving" ? "border-white/10" : "border-amber-400/40"}`}>
+          : <ul className="space-y-2" aria-label="Watched accounts">{data.watches.map(w => <li key={w.environmentId} className={`rounded-lg border p-3 text-xs ${w.state === "receiving" ? "border-white/10" : "border-white/10"}`}>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="font-medium text-zinc-100"><span aria-hidden="true" className="delivery-pulse-dot" data-tone={w.state === "receiving" ? "green" : "amber"}/>{w.environment}</span>
               <span className="text-zinc-500">{w.state === "never" ? "Nothing received yet" : w.state === "quiet" ? `Quiet since ${new Date(w.lastSeenAt!).toLocaleDateString()}` : `Last change ${when(w.lastSeenAt!)}`}</span>

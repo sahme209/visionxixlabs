@@ -82,7 +82,7 @@ export async function ImageFeedsSection({ organizationId, canManage, selectedFee
               </div>
               <div className="flex gap-2">
                 <Link href={`/control/services?feed=${f.id}#image-feeds`} aria-current={selected?.id === f.id ? "true" : undefined} className="rounded-full border border-white/15 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Show versions</Link>
-                {canManage && <form method="post" action="/api/control/services/image-feeds"><input type="hidden" name="action" value="delete" /><input type="hidden" name="id" value={f.id} /><button type="submit" className="rounded-full border border-white/15 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Remove</button></form>}
+                {canManage && <form method="post" action="/api/control/services/image-feeds"><input type="hidden" name="action" value="delete" /><input type="hidden" name="id" value={f.id} /><button type="submit" className="cockpit-btn cockpit-btn-sm">Remove</button></form>}
               </div>
             </li>))}
         </ul>)}
@@ -128,7 +128,7 @@ export async function ImageFeedsSection({ organizationId, canManage, selectedFee
                   <span className="block font-mono text-xs text-zinc-400">{t.repositoryFullName}</span>
                   <span className="block text-xs text-zinc-400">Last: {describeFeedTriggerOutcome(t.lastOutcome)}{t.lastTag ? ` · ${t.lastTag}` : ""}{t.lastCheckedAt ? ` · ${t.lastCheckedAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : ""}</span>
                 </div>
-                {canManage && <form method="post" action="/api/control/services/feed-triggers"><input type="hidden" name="action" value="delete" /><input type="hidden" name="id" value={t.id} /><button type="submit" className="rounded-full border border-white/15 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Remove</button></form>}
+                {canManage && <form method="post" action="/api/control/services/feed-triggers"><input type="hidden" name="action" value="delete" /><input type="hidden" name="id" value={t.id} /><button type="submit" className="cockpit-btn cockpit-btn-sm">Remove</button></form>}
               </li>))}
           </ul>)}
         {canManage && feeds && feeds.length > 0 && triggerOptions && (triggerOptions.repos.length === 0 || triggerOptions.environments.length === 0
@@ -143,7 +143,7 @@ export async function ImageFeedsSection({ organizationId, canManage, selectedFee
             <label className="text-xs text-zinc-400">Repository the image is built from<select name="repository" required className={input}>{triggerOptions.repos.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
             <label className="text-xs text-zinc-400">Environment<select name="environmentId" required className={input}>{triggerOptions.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
             <label className="text-xs text-zinc-400">Deploy as API key<select name="apiKeyId" required className={input}>{triggerOptions.deployKeys.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</select></label>
-            <div className="sm:col-span-2"><button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Add feed trigger</button></div>
+            <div className="sm:col-span-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add feed trigger</button></div>
           </form>))}
       </div>
       {canManage && (
@@ -160,7 +160,7 @@ export async function ImageFeedsSection({ organizationId, canManage, selectedFee
           <label className="text-xs text-zinc-400">App client ID (ACR)<input name="clientId" maxLength={36} className={input} /></label>
           <label className="text-xs text-zinc-400">Workload identity provider (Artifact Registry)<input name="workloadIdentityProvider" maxLength={300} className={input} /></label>
           <label className="text-xs text-zinc-400">Service account (Artifact Registry, optional)<input name="serviceAccount" maxLength={120} className={input} /></label>
-          <div className="sm:col-span-2"><button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Add image feed</button></div>
+          <div className="sm:col-span-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add image feed</button></div>
         </form>)}
     </section>
   );

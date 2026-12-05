@@ -9,6 +9,7 @@ import { loadBoard, type BoardCard } from "./forgejoIssues";
 import { MERGE_APPROVAL_KIND, mergeApprovalSubject } from "./forgejoMergeApprovals";
 import { buildCodeQueue, type CodeQueue, type QueueInput } from "./codeQueue";
 import { buildChangeRecord, type ChangeRecord } from "./changeEvidence";
+import { changeRecordSigner } from "./changeRecordSigning";
 import { firstReviewTime, pullInsights, type InsightPull, type PullInsights } from "./pullInsights";
 
 /**
@@ -136,12 +137,13 @@ export async function exportChangeRecord(input: {
     environments: data.environments,
     verdict: data.verdict,
     codeOwners: data.codeOwners,
+    contributors: data.contributors,
     risk: data.risk,
     approvals: data.approvals,
     activity,
     generatedAt: input.now ?? new Date(),
     generatedBy: input.userName,
-  });
+  }, changeRecordSigner(process.env.AUDIT_SIGNING_KEY));
   await appendAuditEvent(prisma as unknown as AuditEventRepo, {
     organizationId: input.organizationId,
     kind: CHANGE_RECORD_EXPORTED_KIND,
@@ -149,7 +151,7 @@ export async function exportChangeRecord(input: {
     subjectId: data.repository.id,
     summary: `Downloaded the change record for ${data.repository.owner}/${data.repository.name}#${data.pull.number}`,
     actorUserId: input.userId,
-    detailJson: { number: data.pull.number, headSha: data.pull.headSha, digest: record.digest },
+    detailJson: { number: data.pull.number, headSha: data.pull.headSha, digest: record.digest, signatureKeyId: record.signature?.keyId ?? null },
   });
   return { ok: true, record };
 }

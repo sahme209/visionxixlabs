@@ -7,7 +7,7 @@ import { workspaceProfile } from "@/lib/founder/workspaceLookup";
 afterEach(cleanup);
 
 const now = new Date();
-const profile = workspaceProfile({
+const profileInput: Parameters<typeof workspaceProfile>[0] = {
   organizationId: "org_paying_abc123",
   plan: { tier: "pro", status: "past_due", trialEndsAt: null, currentPeriodEndsAt: null, cancelAtPeriodEnd: true, stripeCustomerId: "cus_123" },
   members: [{ email: "owner@acme.test", name: "Dana", role: "owner", joinedAt: new Date(now.getTime() - 60 * 86_400_000).toISOString(), accepted: true }],
@@ -18,9 +18,21 @@ const profile = workspaceProfile({
   automatic: [], testMode: false,
   payments: [{ source: "credits", at: now.toISOString(), cents: 5_000, refundedCents: 1_000 }],
   support: [{ id: "lead_1", name: null, email: "owner@acme.test", channel: "email", createdAt: now.toISOString(), lastAt: now.toISOString(), status: "escalated", topic: "Refund", escalation: "Refund outside the automatic policy", lastActions: [], messages: [], customerMessages: 1, replies: 1, aiReworded: 0, waitingOnYou: true, answeredAt: null, rating: null, ratingComment: null, firstReplySeconds: null, awaitingIncidentFix: false, docsGaps: [] }],
-}, now);
+};
+const profile = workspaceProfile(profileInput, now);
 
 describe("WorkspaceProfileView", () => {
+  it("shows the email draft for an email action, with one button that opens it", () => {
+    const cancelling = workspaceProfile({ ...profileInput, plan: { ...profileInput.plan!, status: "active" }, invoices: [] }, now);
+    render(createElement(WorkspaceProfileView, { p: cancelling }));
+    const next = screen.getByRole("region", { name: /Ask why they are leaving/ });
+    const draft = within(next).getByRole("figure", { name: "Draft email" });
+    expect(draft.textContent).toContain("Hi Dana,");
+    expect(draft.textContent).toContain("to owner@acme.test");
+    const open = within(next).getByRole("link", { name: /Open the draft in email/ });
+    expect(open.getAttribute("href")).toMatch(/^mailto:owner@acme\.test\?subject=.+&body=Hi%20Dana%2C/);
+    expect(open.className).toContain("bg-white text-black");
+  });
   it("shows plan, money, people, activity and automatic actions", () => {
     render(createElement(WorkspaceProfileView, { p: profile }));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/Workspace …abc123/);
