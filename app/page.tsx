@@ -11,7 +11,6 @@ import {
 } from "@heroicons/react/24/outline";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
-import { ProductBento } from "@/components/marketing/ProductBento";
 import { HomeFaq } from "@/components/marketing/HomeFaq";
 import { HomepageMediaShowcase } from "@/components/marketing/HomepageMediaShowcase";
 import { CinematicAxiomDemo } from "@/components/marketing/CinematicAxiomDemo";
@@ -102,8 +101,6 @@ export default function Home() {
         </section>
 
         <ProductTour />
-
-        <ProductBento />
 
         <section className="px-5 py-24 sm:px-8 lg:px-10" aria-labelledby="public-benefits-title">
           <div className="mx-auto max-w-[1080px]">
