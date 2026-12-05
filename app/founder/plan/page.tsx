@@ -24,7 +24,7 @@ export default async function FounderPlanPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Growth model</h1>
         <p className="mt-1 max-w-3xl text-sm text-zinc-400">Today&apos;s recorded revenue and customers, run forward month by month. Change any driver, or pick a scenario, to see when each milestone on the way to a $2B company lands and what growth the goal needs.</p>
       </div>
-      {(!r || !money) && <p role="status" className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-4 text-sm text-amber-100">Some records could not be read right now, so the starting numbers are marked as assumptions. Reload to try again.</p>}
+      {(!r || !money) && <p role="status" className="rounded-xl border border-white/10 bg-white/[0.04] p-4 text-sm text-zinc-100">Some records could not be read right now, so the starting numbers are marked as assumptions. Reload to try again.</p>}
       <GrowthModel recorded={drivers} assumed={!r || !money ? ["startMrrCents", "startCustomers", ...assumed] : assumed} now={now.toISOString()} />
     </div>
   );

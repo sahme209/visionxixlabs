@@ -9,7 +9,7 @@ const share = (v: number) => `${Math.round(v * 100)}%`;
 function tone(v: number): string {
   if (v >= 1) return "bg-emerald-400/30 text-emerald-50";
   if (v >= 0.8) return "bg-emerald-400/15 text-zinc-100";
-  if (v >= 0.5) return "bg-amber-300/15 text-amber-50";
+  if (v >= 0.5) return "bg-white/[0.04] text-zinc-100";
   return "bg-rose-400/15 text-rose-100";
 }
 
@@ -22,7 +22,7 @@ export function CohortRetentionView({ data }: { data: { cohorts: CohortRetention
         <p className="mt-1 max-w-3xl text-sm text-zinc-400">Workspaces grouped by the month they first paid. Each row shows how much of that first month&apos;s money was still coming in later, and how many of those workspaces still paid. Above 100% means customers paid more than when they started. Read-only.</p>
       </div>
       {data === null ? (
-        <p role="status" className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-5 text-sm text-amber-100">Payments could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
+        <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-sm text-zinc-100">Payments could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
       ) : <Body c={data.cohorts} testMode={data.testMode} capped={data.capped} />}
     </div>
   );
@@ -32,8 +32,8 @@ function Body({ c, testMode, capped }: { c: CohortRetention; testMode: boolean; 
   const m3 = c.averageMoney[3], m1 = c.averageMoney[1], p1 = c.averagePaying[1];
   return (
     <>
-      {testMode && <p role="note" className="rounded-xl border border-sky-400/20 bg-sky-400/5 px-4 py-2 text-sm text-sky-100">Stripe is in test mode, so these are test payments, not real money.</p>}
-      {capped && <p role="note" className="rounded-xl border border-amber-300/20 bg-amber-300/5 px-4 py-2 text-sm text-amber-100">Only the first 50,000 payments of a kind were read, so older cohorts may be incomplete.</p>}
+      {testMode && <p role="note" className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2 text-sm text-zinc-200"><span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-300" />Stripe is in test mode, so these are test payments, not real money.</p>}
+      {capped && <p role="note" className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-sm text-zinc-100">Only the first 50,000 payments of a kind were read, so older cohorts may be incomplete.</p>}
       <section aria-labelledby="cohort-summary-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
         <h2 id="cohort-summary-heading" className="text-base font-medium text-zinc-50">Across every cohort</h2>
         <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">

@@ -65,7 +65,7 @@ export function FounderShell({ email, children }: { email: string; children: Rea
           ))}
           <div>
             <p className="px-2 pb-1 text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-500">Product</p>
-            <Link href="/control" className="flex rounded-md px-2 py-1.5 text-[13px] text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100">Cockpit ↗</Link>
+            <Link href="/control" className="group flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-zinc-400 transition hover:bg-white/[0.04] hover:text-zinc-100"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-transparent group-hover:bg-zinc-600" />Cockpit<span aria-hidden className="text-zinc-600">↗</span></Link>
           </div>
         </nav>
       </aside>

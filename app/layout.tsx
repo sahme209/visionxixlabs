@@ -32,7 +32,7 @@ export const metadata: Metadata = {
     template: "%s | Vision XIX Labs",
   },
   description:
-    "Download V19 for governed cloud operations, including deployment intake, approvals, guided execution, validation evidence, audit history, and reusable runbooks.",
+    "Your tools can show the changes they approved. V19 shows the changes nobody approved, with evidence your auditor can check. Free to start.",
   keywords: [...primaryKeywords, ...secondaryKeywords],
   authors: [{ name: "Vision XIX Labs LLC", url: SITE_URL }],
   creator: "Vision XIX Labs",
@@ -57,13 +57,13 @@ export const metadata: Metadata = {
     siteName: "Vision XIX Labs",
     title: "V19 | Change safety for regulated teams",
     description:
-      "A downloadable application for deployment intake, approvals, guided execution, validation evidence, audit history, and reusable runbooks.",
+      "Your tools can show the changes they approved. V19 shows the changes nobody approved, with evidence your auditor can check. Free to start.",
     images: [{ url: defaultOgImage, width: 512, height: 512, alt: "Vision XIX Labs" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "V19 | Change safety for regulated teams",
-    description: "Download V19 for deployment intake, approvals, guided execution, evidence, audit history, and reusable runbooks.",
+    description: "Your tools can show the changes they approved. V19 shows the changes nobody approved, with evidence your auditor can check. Free to start.",
   },
   alternates: { canonical: SITE_URL },
   category: "technology",
