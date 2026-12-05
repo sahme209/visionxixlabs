@@ -4,13 +4,22 @@ import type { TrendSeries } from "@/lib/founder/trends";
 import { TrendCards } from "./TrendCards";
 
 const PRIORITY: Record<Move["priority"], { label: string; cls: string }> = {
-  1: { label: "Do first", cls: "bg-rose-400/15 text-rose-100" },
-  2: { label: "This week", cls: "bg-amber-300/15 text-amber-100" },
-  3: { label: "When there is time", cls: "bg-white/8 text-zinc-300" },
+  1: { label: "Do first", cls: "border border-rose-300/30 text-rose-100" },
+  2: { label: "This week", cls: "border border-white/15 text-zinc-100" },
+  3: { label: "When there is time", cls: "border border-white/10 text-zinc-400" },
 };
 
-function MoveLink({ m }: { m: Move }) {
-  return m.href ? <Link href={m.href} className="mt-2 inline-block text-xs text-zinc-200 underline underline-offset-4 hover:text-white">{m.hrefLabel ?? "Open"}</Link> : null;
+/** The move's action. The first thing to do is a solid button so it reads as the next step; the rest are quieter outlined buttons. */
+function MoveLink({ m, primary = false }: { m: Move; primary?: boolean }) {
+  if (!m.href) return null;
+  const cls = primary
+    ? "bg-white text-black hover:bg-zinc-200"
+    : "border border-white/15 bg-white/[0.04] text-zinc-100 hover:border-white/30 hover:bg-white/[0.08]";
+  return (
+    <Link href={m.href} className={`mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${cls}`}>
+      {m.hrefLabel ?? "Open"}<span aria-hidden>→</span>
+    </Link>
+  );
 }
 
 /**
@@ -26,7 +35,7 @@ export function NextMovesPanel({ moves, trends }: { moves: Moves | null; trends:
       </div>
       <p className="mt-0.5 text-sm text-zinc-400">Ranked from today&apos;s records. V19 takes the automatic steps on its own; anything that spends money or needs a personal touch waits for you.</p>
       {moves === null ? (
-        <p role="status" className="mt-4 rounded-xl border border-amber-300/20 bg-amber-300/5 p-4 text-sm text-amber-100">The records behind these moves could not be read right now. Nothing is suggested rather than a guess; reload to try again.</p>
+        <p role="status" className="mt-4 rounded-xl border border-white/10 bg-white/[0.04] p-4 text-sm text-zinc-100">The records behind these moves could not be read right now. Nothing is suggested rather than a guess; reload to try again.</p>
       ) : (
         <div className="mt-4 grid gap-5 lg:grid-cols-[1.4fr_1fr]">
           <div>
@@ -41,7 +50,7 @@ export function NextMovesPanel({ moves, trends }: { moves: Moves | null; trends:
                   </div>
                   <p className="mt-1.5 text-sm font-medium text-zinc-50">{m.title}</p>
                   <p className="mt-0.5 text-xs leading-relaxed text-zinc-400">{m.detail}</p>
-                  <MoveLink m={m} />
+                  <MoveLink m={m} primary={i === 0} />
                 </li>
               ))}</ol>
             )}
@@ -50,7 +59,7 @@ export function NextMovesPanel({ moves, trends }: { moves: Moves | null; trends:
             <h3 className="text-xs font-medium uppercase tracking-wide text-zinc-400">V19 is on it</h3>
             {moves.v19.length === 0 ? <p className="mt-2 text-sm text-zinc-400">No automatic follow-ups are running right now.</p> : (
               <ul className="mt-2 space-y-2">{moves.v19.map((m) => (
-                <li key={m.id} className="rounded-xl border border-emerald-300/15 bg-emerald-300/[0.04] p-3.5">
+                <li key={m.id} className="rounded-xl border border-white/8 bg-black/30 p-3.5">
                   <p className="flex items-center gap-2 text-sm font-medium text-zinc-50"><span aria-hidden className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-300" />{m.title}</p>
                   <p className="mt-0.5 text-xs leading-relaxed text-zinc-400">{m.detail}</p>
                   <MoveLink m={m} />

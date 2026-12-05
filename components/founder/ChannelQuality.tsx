@@ -14,7 +14,7 @@ export function ChannelQualityView({ data }: { data: ChannelQuality | null }) {
         <p className="mt-1 max-w-3xl text-sm text-zinc-400">Each sign-up channel, followed through to what those people did next: ran a deployment, and paid. The advice at the top says where to put your time; click a channel to see its accounts.</p>
       </div>
       {data === null ? (
-        <p role="status" className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-5 text-sm text-amber-100">Sign-up sources could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
+        <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-sm text-zinc-100">Sign-up sources could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
       ) : data.signups === 0 ? (
         <p className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5 text-sm text-zinc-400">No sign-up sources recorded in the last {data.days} days. A source is recorded only when the visitor allowed site measurement.</p>
       ) : <Body d={data} />}

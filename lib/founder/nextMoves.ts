@@ -48,6 +48,7 @@ export interface MovesInput {
 export interface Moves { you: Move[]; v19: Move[] }
 
 export const AREA_LABEL: Record<MoveArea, string> = { activation: "Activation", revenue: "Revenue", retention: "Retention", growth: "Growth", product: "Product", reliability: "Reliability" };
+const AREA_RANK: Record<MoveArea, number> = { revenue: 0, retention: 1, reliability: 2, activation: 3, product: 4, growth: 5 };
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const funnelHref = (q: string) => `/founder/funnel?${q}`;
 const MIN_CHANNEL_SIGNUPS = 5;
@@ -128,7 +129,8 @@ export function nextMoves(i: MovesInput): Moves {
   }
   you.push(...aiMoves(i.ai ?? null), ...feedbackMoves(i.feedback ?? null));
   you.push(...channelAdvice(i.channels));
-  const order = (a: Move, b: Move) => a.priority - b.priority;
+  // Same priority: money and keeping customers come before reliability, setup, product polish and growth.
+  const order = (a: Move, b: Move) => a.priority - b.priority || AREA_RANK[a.area] - AREA_RANK[b.area];
   return { you: you.sort(order).slice(0, 8), v19: v19.sort(order).slice(0, 6) };
 }
 
@@ -142,7 +144,7 @@ export function aiMoves(ai: AiEconomics | null): Move[] {
   const worst = ai.losing[0];
   if (worst && loss >= 100) out.push({ id: "ai-losing-workspaces", who: "you", priority: 2, area: "revenue", title: `${plural(ai.losing.length, "workspace")} cost more in AI than ${ai.losing.length === 1 ? "it" : "they"} paid`, detail: `${dollars(loss)} lost in 30 days. The biggest gap is ${dollars(worst.lossCents)} on one workspace over ${plural(worst.calls, "call")}. Check its model choice or move it to a plan that covers its use.`, href: `/founder/workspaces/${encodeURIComponent(worst.org)}`, hrefLabel: "Open the biggest gap" });
   const u = ai.unsettled;
-  if (u.failed >= 5 || u.costCents >= 500) out.push({ id: "ai-unbilled", who: "you", priority: 2, area: "revenue", title: `${plural(u.calls, "AI call")} not billed yet`, detail: `${dollars(u.costCents)} of provider cost is still pending or failed to bill${u.failed > 0 ? `, ${plural(u.failed, "call")} failed` : ""}. Failed billing means V19 paid for usage nobody was charged for.`, href: "/founder/ai", hrefLabel: "AI margins" });
+  if (u.failed >= 5 || u.costCents >= 500) out.push({ id: "ai-unbilled", who: "you", priority: 2, area: "revenue", title: `${plural(u.calls, "AI call")} not billed yet`, detail: `${dollars(u.costCents)} of provider cost has no charge against it yet${u.failed > 0 ? `: ${plural(u.failed, "call")} failed to bill${u.calls > u.failed ? `, ${plural(u.calls - u.failed, "call")} still pending` : ""}` : ", all still pending"}. Failed billing means V19 paid for usage nobody was charged for.`, href: "/founder/ai", hrefLabel: "AI margins" });
   const cost = ai.last30.costCents, prevCost = ai.prev30.costCents, billed = ai.last30.billedCents, prevBilled = ai.prev30.billedCents;
   if (prevCost >= 1_000 && prevBilled > 0 && cost >= prevCost * 1.5 && billed / prevBilled < (cost / prevCost) * 0.8) out.push({ id: "ai-cost-outpacing", who: "you", priority: 2, area: "revenue", title: `AI cost grew ${Math.round((cost / prevCost - 1) * 100)}%, billing only ${Math.round((billed / prevBilled - 1) * 100)}%`, detail: `Provider cost went from ${dollars(prevCost)} to ${dollars(cost)} in 30 days. If this continues, margin shrinks with every new customer.`, href: "/founder/ai", hrefLabel: "Cost by model" });
   return out;

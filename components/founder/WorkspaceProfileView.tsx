@@ -4,7 +4,7 @@ import { workspaceLabel } from "@/lib/founder/business";
 import type { WorkspaceProfile } from "@/lib/founder/workspaceLookup";
 import { accountTimeline, nextBestAction, type NextAction, type TimelineEvent } from "@/lib/founder/accountInsights";
 
-const BAND_TONE: Record<HealthBand, string> = { healthy: "bg-emerald-400/15 text-emerald-200", watch: "bg-amber-300/15 text-amber-100", at_risk: "bg-rose-400/15 text-rose-100", new: "bg-sky-400/15 text-sky-100" };
+const BAND_TONE: Record<HealthBand, string> = { healthy: "bg-emerald-400/15 text-emerald-200", watch: "bg-white/[0.04] text-zinc-100", at_risk: "bg-rose-400/15 text-rose-100", new: "bg-sky-400/15 text-sky-100" };
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) : "Never");
 const ROLE_TEXT: Record<string, string> = { owner: "Owner", admin: "Admin", operator: "Operator", security_reviewer: "Security reviewer", finance_viewer: "Finance viewer", read_only: "Read only" };
@@ -44,7 +44,7 @@ export function WorkspaceProfileView({ p, now = new Date() }: { p: WorkspaceProf
               <div><dt className="text-xs text-zinc-500">Status</dt><dd className="text-zinc-100">{STATUS_TEXT[p.plan.status] ?? p.plan.status}{p.plan.cancelAtPeriodEnd ? " · set to cancel" : ""}</dd></div>
               {p.plan.trialEndsAt && <div><dt className="text-xs text-zinc-500">Trial ends</dt><dd className="text-zinc-100">{date(p.plan.trialEndsAt)}</dd></div>}
               {p.plan.currentPeriodEndsAt && <div><dt className="text-xs text-zinc-500">Current period ends</dt><dd className="text-zinc-100">{date(p.plan.currentPeriodEndsAt)}</dd></div>}
-              <div><dt className="text-xs text-zinc-500">Invoices waiting</dt><dd className={p.owedCents > 0 ? "text-amber-200" : "text-zinc-100"}>{usd(p.owedCents)}</dd></div>
+              <div><dt className="text-xs text-zinc-500">Invoices waiting</dt><dd className={p.owedCents > 0 ? "text-zinc-300" : "text-zinc-100"}>{usd(p.owedCents)}</dd></div>
               <div><dt className="text-xs text-zinc-500">In Stripe</dt><dd>{p.plan.stripeUrl ? <a href={p.plan.stripeUrl} target="_blank" rel="noreferrer" className={link}>Open customer</a> : <span className="text-zinc-400">No Stripe customer</span>}</dd></div>
             </dl>
           ) : <p className="mt-3 text-sm text-zinc-400">Free workspace: no paid plan on record.</p>}
@@ -87,7 +87,7 @@ export function WorkspaceProfileView({ p, now = new Date() }: { p: WorkspaceProf
           )}
           {p.openIncidents.length > 0 && (
             <div className="mt-4"><h3 className="text-xs text-zinc-500">Open incidents</h3>
-              <ul className="mt-1 space-y-1 text-xs">{p.openIncidents.map((x, i) => <li key={i} className="text-amber-100">{x.title} <span className="text-zinc-500">({x.severity}, {date(x.at)})</span></li>)}</ul>
+              <ul className="mt-1 space-y-1 text-xs">{p.openIncidents.map((x, i) => <li key={i} className="text-zinc-100">{x.title} <span className="text-zinc-500">({x.severity}, {date(x.at)})</span></li>)}</ul>
             </div>
           )}
         </Card>
@@ -96,7 +96,7 @@ export function WorkspaceProfileView({ p, now = new Date() }: { p: WorkspaceProf
           <p className="mt-2 text-sm text-zinc-300">Net paid in the last 12 months: <span className="font-medium text-zinc-50">{usd(p.paid12mCents)}</span></p>
           {p.payments.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No payments on record.</p> : (
             <ul className="mt-3 space-y-1 text-xs">{p.payments.map((x, i) => (
-              <li key={i} className="flex justify-between gap-3"><span className="text-zinc-300">{x.what}</span><span className="shrink-0 text-zinc-400">{usd(x.cents)}{x.refundedCents ? <span className="text-amber-100"> · {usd(x.refundedCents)} refunded</span> : null} · {date(x.at)}</span></li>
+              <li key={i} className="flex justify-between gap-3"><span className="text-zinc-300">{x.what}</span><span className="shrink-0 text-zinc-400">{usd(x.cents)}{x.refundedCents ? <span className="text-zinc-100"> · {usd(x.refundedCents)} refunded</span> : null} · {date(x.at)}</span></li>
             ))}</ul>
           )}
           <p className="mt-3 text-[11px] text-zinc-500">AI credit and add-on purchases, and usage billing sent to Stripe. All workspaces by month: <Link href="/founder/money" className={link}>Money by month</Link>.</p>
@@ -107,7 +107,7 @@ export function WorkspaceProfileView({ p, now = new Date() }: { p: WorkspaceProf
             <ul className="mt-3 space-y-1.5 text-xs">{p.support.map((c) => (
               <li key={c.id} className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
                 <span className="min-w-0 truncate"><Link href={`/founder/support/${c.id}`} className={link}>{c.topic ?? "Not classified"}</Link> <span className="text-zinc-500">from {c.email}</span></span>
-                <span className={`shrink-0 ${c.waitingOnYou ? "text-amber-100" : "text-zinc-400"}`}>{c.status} · {date(c.lastAt)}</span>
+                <span className={`shrink-0 ${c.waitingOnYou ? "text-zinc-100" : "text-zinc-400"}`}>{c.status} · {date(c.lastAt)}</span>
               </li>
             ))}</ul>
           )}

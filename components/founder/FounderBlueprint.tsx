@@ -144,7 +144,7 @@ export function FounderBlueprint() {
     e.preventDefault();
   }
 
-  if (loaded === "error") return <p role="alert" className="mt-8 text-sm text-amber-300">The blueprint could not be loaded. Refresh to try again.</p>;
+  if (loaded === "error") return <p role="alert" className="mt-8 text-sm text-zinc-300">The blueprint could not be loaded. Refresh to try again.</p>;
   if (!loaded || !doc || !layout) return <p className="mt-8 text-sm text-zinc-400">Loading the blueprint…</p>;
   const signals: Signals = live.signals ?? loaded.signals;
   const deptName = new Map(doc.departments.map((d) => [d.id, d.name]));
@@ -195,7 +195,7 @@ export function FounderBlueprint() {
         {dirty && <><label className="sr-only" htmlFor="founder-change-summary">What changed</label><input id="founder-change-summary" value={summary} maxLength={200} onChange={(e) => setSummary(e.target.value)} placeholder="What changed?" className="min-h-9 w-48 rounded-lg border border-white/10 bg-black/40 px-2.5 text-sm text-zinc-100" /></>}
         <button type="button" disabled={!dirty || saving || !summary.trim()} onClick={() => void save()} className="inline-flex min-h-9 items-center rounded-full bg-zinc-100 px-4 text-sm font-medium text-zinc-950 disabled:opacity-40">{saving ? "Saving…" : "Save"}</button>
       </div>
-      <p aria-live="polite" className={`min-h-5 pt-1 text-xs ${message?.tone === "warn" ? "text-amber-300" : "text-zinc-400"}`}>{message?.text ?? (loaded.unreadable ? "The saved blueprint could not be read, so the default draft is shown. Saving replaces it." : "")}</p>
+      <p aria-live="polite" className={`min-h-5 pt-1 text-xs ${message?.tone === "warn" ? "text-zinc-300" : "text-zinc-400"}`}>{message?.text ?? (loaded.unreadable ? "The saved blueprint could not be read, so the default draft is shown. Saving replaces it." : "")}</p>
 
       <div className="relative flex min-h-0 flex-1 gap-3">
         {mode === "map" ? (
@@ -226,10 +226,10 @@ export function FounderBlueprint() {
                 const shape = s.kind === "decision" ? "rounded-md border-dashed" : s.kind === "start" || s.kind === "end" ? "rounded-full" : "rounded-xl";
                 const auto = s.automation.mode;
                 return <button key={s.id} type="button" onClick={(e) => open(s.id, e.currentTarget)} aria-pressed={selected === s.id} aria-label={`${s.title}, ${deptName.get(s.departmentId)}, ${STATUS_LABEL[s.status]}${s.kind === "decision" ? ", decision" : ""}${s.signal ? `, ${SIGNAL_TEXT[s.signal]} ${signalValue(s.signal, v)}` : ""}${auto !== "manual" ? `, ${AUTOMATION_LABEL[auto]}` : ""}${hits ? `, ${hits} event${hits === 1 ? "" : "s"} today` : ""}`}
-                  className={`absolute flex flex-col justify-between border bg-[#161616] px-3 py-2 text-left shadow-sm transition hover:border-white/30 ${shape} ${selected === s.id ? "border-white/70 ring-2 ring-white/20" : attention ? "border-amber-300/50" : lv !== "quiet" ? "border-sky-300/50" : "border-white/12"} ${lv === "pulse" ? "founder-pulse" : ""} ${s.status === "archived" ? "opacity-50" : ""} ${tiles ? "opacity-30" : ""}`}
+                  className={`absolute flex flex-col justify-between border bg-[#161616] px-3 py-2 text-left shadow-sm transition hover:border-white/30 ${shape} ${selected === s.id ? "border-white/70 ring-2 ring-white/20" : attention ? "border-white/10" : lv !== "quiet" ? "border-sky-300/50" : "border-white/12"} ${lv === "pulse" ? "founder-pulse" : ""} ${s.status === "archived" ? "opacity-50" : ""} ${tiles ? "opacity-30" : ""}`}
                   style={{ left: b.x, top: b.y, width: b.w, height: b.h }}>
-                  <span className="flex items-start gap-1.5"><span aria-hidden className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${TONE_DOT[STATUS_TONE[s.status]]}`} /><span className="line-clamp-2 flex-1 text-[12px] leading-4 text-zinc-100">{s.kind === "decision" ? "◇ " : ""}{s.title}</span>{auto !== "manual" && <span aria-hidden title={AUTOMATION_LABEL[auto]} className={`shrink-0 rounded px-1 text-[9px] leading-4 ${auto === "autonomous" ? "bg-sky-400/15 text-sky-200" : auto === "approval" ? "bg-amber-300/15 text-amber-100" : "bg-white/10 text-zinc-300"}`}>{AUTOMATION_GLYPH[auto]} {AUTOMATION_SHORT[auto]}</span>}</span>
-                  {s.signal ? <span className={`truncate text-[10px] tabular-nums ${attention ? "text-amber-200" : "text-zinc-400"}`}>{SIGNAL_TEXT[s.signal]}: {signalValue(s.signal, v)}{hits ? <span className="text-sky-300"> · +{hits} today</span> : null}</span> : <span className="truncate text-[10px] text-zinc-500">{s.owner || s.automation.agent || STATUS_LABEL[s.status]}</span>}
+                  <span className="flex items-start gap-1.5"><span aria-hidden className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${TONE_DOT[STATUS_TONE[s.status]]}`} /><span className="line-clamp-2 flex-1 text-[12px] leading-4 text-zinc-100">{s.kind === "decision" ? "◇ " : ""}{s.title}</span>{auto !== "manual" && <span aria-hidden title={AUTOMATION_LABEL[auto]} className={`shrink-0 rounded px-1 text-[9px] leading-4 ${auto === "autonomous" ? "bg-sky-400/15 text-sky-200" : auto === "approval" ? "bg-white/[0.04] text-zinc-100" : "bg-white/10 text-zinc-300"}`}>{AUTOMATION_GLYPH[auto]} {AUTOMATION_SHORT[auto]}</span>}</span>
+                  {s.signal ? <span className={`truncate text-[10px] tabular-nums ${attention ? "text-zinc-300" : "text-zinc-400"}`}>{SIGNAL_TEXT[s.signal]}: {signalValue(s.signal, v)}{hits ? <span className="text-sky-300"> · +{hits} today</span> : null}</span> : <span className="truncate text-[10px] text-zinc-500">{s.owner || s.automation.agent || STATUS_LABEL[s.status]}</span>}
                 </button>;
               })}
               {tiles && layout.regions.map((r) => {
@@ -279,7 +279,7 @@ export function FounderBlueprint() {
             <div className="flex items-center justify-between"><h2 className="text-sm font-medium">Suggestions from V19 records</h2><button type="button" onClick={() => setShowSuggestions(false)} aria-label="Close suggestions" className="rounded-md px-2 py-0.5 text-zinc-400 hover:bg-white/5 hover:text-white">✕</button></div>
             <p className="mt-1 text-xs text-zinc-500">Worked out from this map and live records. Nothing changes until you apply a suggestion and save.</p>
             {suggestions.length === 0 ? <p className="mt-3 text-sm text-zinc-400">Nothing to suggest right now.</p> : (
-              <ul className="mt-3 space-y-2">{suggestions.map((sg) => <li key={sg.id} className={`rounded-lg border p-3 text-xs ${sg.kind === "needs_attention" ? "border-amber-300/40" : "border-white/8"}`}>
+              <ul className="mt-3 space-y-2">{suggestions.map((sg) => <li key={sg.id} className={`rounded-lg border p-3 text-xs ${sg.kind === "needs_attention" ? "border-white/10" : "border-white/8"}`}>
                 <p className="text-zinc-100">{sg.title}</p><p className="mt-0.5 text-zinc-400">{sg.reason}</p>
                 <div className="mt-2 flex gap-3"><button type="button" onClick={() => act(sg)} className="text-zinc-200 underline underline-offset-4">{sg.kind === "mark_live" ? "Apply" : sg.kind === "add_cost" ? "Show department" : "Open step"}</button><button type="button" onClick={() => setDismissed(new Set([...dismissed, sg.id]))} className="text-zinc-500 hover:text-zinc-300">Dismiss</button></div>
               </li>)}</ul>)}
@@ -288,7 +288,7 @@ export function FounderBlueprint() {
         {rail === "history" && history !== null && (
           <aside aria-label="Saved versions" className={railClass}>
             <div className="flex items-center justify-between"><h2 className="text-sm font-medium">Saved versions</h2><button type="button" onClick={() => setHistory(null)} aria-label="Close saved versions" className="rounded-md px-2 py-0.5 text-zinc-400 hover:bg-white/5 hover:text-white">✕</button></div>
-            {history === "error" ? <p role="alert" className="mt-3 text-sm text-amber-300">Saved versions could not be loaded.</p> : (
+            {history === "error" ? <p role="alert" className="mt-3 text-sm text-zinc-300">Saved versions could not be loaded.</p> : (
               <ol className="mt-3 space-y-2">{history.map((r) => <li key={r.version} className="rounded-lg border border-white/8 p-3 text-xs">
                 <p className="text-zinc-100">Version {r.version}{r.version === loaded.version ? " · current" : ""}</p>
                 <p className="mt-0.5 text-zinc-300">{r.summary}</p>
