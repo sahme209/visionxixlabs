@@ -445,3 +445,12 @@ html[data-theme='light'] .read-notice-retry:not(:disabled):hover { background: r
 }
 @keyframes craft-loading-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #studio-workspace-content p.craft-loading::after { animation: none; } }
+
+/* ── Empty line: one quiet pattern ────────────────────────────────────────
+   "No … yet" sentences inside cards and lists share one size, ink and a small hollow mark,
+   so nothing-here reads the same on every page (docs/product/design-tokens.md). */
+#studio-workspace-content p.craft-empty-line { font-size: 13px; line-height: 20px; color: var(--craft-ink-3); }
+#studio-workspace-content p.craft-empty-line::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 8px; border-radius: 50%;
+  border: 1.5px solid currentColor; opacity: .7; vertical-align: 1px;
+}

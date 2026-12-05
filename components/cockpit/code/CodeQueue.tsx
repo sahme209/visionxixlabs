@@ -39,7 +39,7 @@ export function CodeQueuePanel({ data }: { data: WorkspaceQueue }) {
         </ul>
       </header>
       {active.length === 0 ? (
-        <p className="px-4 py-6 text-center text-[13px] text-zinc-400">No open pull requests. Nothing is waiting on anyone.</p>
+        <p className="cockpit-empty-line px-4 py-6">No open pull requests. Nothing is waiting on anyone.</p>
       ) : (
         <div className="grid gap-px bg-white/[0.06] md:grid-cols-2">
           {active.map((bucket) => (

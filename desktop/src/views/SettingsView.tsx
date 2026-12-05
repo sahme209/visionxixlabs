@@ -943,7 +943,7 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
         {error&&<p role="alert" className="mt-3 text-xs text-red-300">{error}</p>}
       </div> : isNoPlan ? (
         <div>
-          <p className="text-sm text-zinc-200">No subscription is attached to this workspace</p>
+          <p className="craft-empty-line">No subscription is attached to this workspace</p>
           <p className="mt-1 max-w-xl text-xs leading-5 text-zinc-500">{access.allowed ? "Identity sign-in is active." : "Check the service sign-in status."} This status alone doesn't confirm a trial, pilot or paid plan.</p>
         </div>
       ) : isNoChargeAccess ? (
@@ -1920,7 +1920,7 @@ export function HostingTargetsPanel({ environmentId }: { environmentId: string }
           })}
         </ul>
       )}
-      {targets && targets.length === 0 && <p className="text-[12px] text-zinc-500">No apps hosted on your own servers in this environment.</p>}
+      {targets && targets.length === 0 && <p className="craft-empty-line">No apps hosted on your own servers in this environment.</p>}
       {error && <SettingsNotice text={error} onRetry={() => setAttempt((a) => a + 1)} />}
       <WebButton href="/control/hosting" label="Manage hosting in the cockpit" />
     </section>
@@ -1977,7 +1977,7 @@ export function ServiceTargetsEditor({ environmentId, repositories, onChanged }:
           ))}
         </ul>
       )}
-      {targets && targets.length === 0 && <p className="text-[12px] text-zinc-500">No service targets. Every repository restarts the default target.</p>}
+      {targets && targets.length === 0 && <p className="craft-empty-line">No service targets. Every repository restarts the default target.</p>}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <label className="block"><span className="mb-1 block text-[12px] text-zinc-500">Repository</span>
           <input list={`service-target-repos-${environmentId}`} value={form.repositoryFullName} onChange={set("repositoryFullName")} placeholder="owner/repo" className={input} />
@@ -2651,7 +2651,7 @@ function ScimPreviewPanel() {
           <div className="rounded-lg border border-white/10 bg-black/25 p-3">
             <p className="mb-2 text-[12px] text-zinc-500">{plan.joinersCount} joiner(s) · {plan.moversCount} mover(s) · {plan.leaversCount} leaver(s)</p>
             {plan.actions.length === 0 ? (
-              <p className="text-[12px] text-zinc-500">No changes staged.</p>
+              <p className="craft-empty-line">No changes staged.</p>
             ) : (
               <ul className="space-y-1">
                 {plan.actions.map((a, i) => (

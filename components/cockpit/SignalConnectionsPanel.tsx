@@ -66,7 +66,7 @@ export function SignalConnectionsPanel(props: { connected: Connected[]; canManag
 
   return (
     <div className="space-y-3">
-      {connectedForms.length === 0 ? <p className="text-sm text-zinc-500">No release signals connected yet.</p> : (
+      {connectedForms.length === 0 ? <p className="cockpit-empty-line">No release signals connected yet.</p> : (
         <ul className="divide-y divide-white/[0.07] border-y border-white/[0.07]">{connectedForms.map((f) => (
           <li key={f.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
             <div className="min-w-0">

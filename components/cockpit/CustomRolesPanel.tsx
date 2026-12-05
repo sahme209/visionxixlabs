@@ -42,7 +42,7 @@ export function CustomRolesPanel({ members }: { members: Member[] }) {
   return (
     <div className="space-y-5">
       <p className="text-xs leading-5 text-zinc-400">A custom role starts from a member&apos;s built-in role and removes capabilities from it. It never adds any. Owners and admins keep their full role. Changes apply to the member&apos;s next request from the desktop app.</p>
-      {data.roles.length === 0 ? <p className="text-sm text-zinc-400">No custom roles yet.</p> : (
+      {data.roles.length === 0 ? <p className="cockpit-empty-line">No custom roles yet.</p> : (
         <ul className="divide-y divide-white/[0.07] rounded-xl border border-white/8">{data.roles.map((r) => (
           <li key={r.id} className="flex flex-wrap items-start gap-3 p-4">
             <div className="min-w-0 flex-1"><p className="text-sm text-zinc-100">{r.name}</p>{r.description && <p className="text-xs text-zinc-400">{r.description}</p>}<p className="mt-1 text-xs text-zinc-400">Removes: {r.removedCapabilities.map((c) => CAPABILITY_CATALOG.find((x) => x.id === c)?.label ?? c).join(", ")}</p></div>
@@ -68,7 +68,7 @@ export function CustomRolesPanel({ members }: { members: Member[] }) {
               <label className="sr-only" htmlFor={`custom-role-${m.userId}`}>Custom role for {m.email}</label>
               <select id={`custom-role-${m.userId}`} disabled={!data.canEdit || busy} value={assignment.get(m.userId) ?? ""} onChange={(e) => void send("POST", "/api/control/roles/assign", { userId: m.userId, customRoleId: e.target.value || null }, `Updated ${m.email}.`)} className="rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-xs text-zinc-100"><option value="">Built-in role only</option>{data.roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
             </li>))}</ul>
-          {members.every((m) => !ASSIGNABLE.has(m.role)) && <p className="text-xs text-zinc-500">No members with a role that custom roles apply to.</p>}
+          {members.every((m) => !ASSIGNABLE.has(m.role)) && <p className="cockpit-empty-line">No members with a role that custom roles apply to.</p>}
         </div>)}
       <p aria-live="polite" className={`text-sm ${message?.tone === "warn" ? "text-amber-300" : "text-zinc-300"}`}>{message?.text ?? ""}</p>
     </div>

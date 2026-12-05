@@ -628,3 +628,15 @@ body:has(.site-navigation) main :is(span, dd, p, figcaption).uppercase:is(.track
   body:has(.site-navigation) main .public-bento > ul > li { flex: 0 0 84%; scroll-snap-align: start; }
   body:has(.site-navigation) main .public-bento > ul > li > a.group { border: 1px solid var(--craft-line); border-radius: var(--craft-radius); }
 }
+
+/* Round 14: one keyboard focus ring everywhere on the public site. Some
+   controls had a dark ring that disappeared on the dark page, and widths
+   varied between 2 and 3px. */
+body:has(.site-navigation) :is(a, button, input, select, textarea, summary, video, [tabindex]):focus-visible { outline: 2px solid #e8e5de !important; outline-offset: 2px !important; }
+body:has(.site-navigation) :is(input, select, textarea):focus-visible { outline-offset: 0 !important; }
+
+/* Footer on phones: links that wrap to two lines keep the same rhythm as
+   single-line links instead of crowding their neighbours. */
+@media (max-width: 639px) {
+  body:has(.site-navigation) .site-footer nav li > a { display: flex; align-items: center; min-height: 44px; padding-block: 6px; line-height: 1.35; }
+}

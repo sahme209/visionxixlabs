@@ -190,7 +190,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
               <div className="flex items-center gap-2"><p className="hosting-eyebrow">{env.environmentName}</p><span className="ml-auto">{working ? <RolloutPill status={latest!.status} /> : latest?.status === "failed" ? <RolloutPill status="failed" /> : env.canary?.canary ? <StatusPill label={`Rolling out · ${env.canary.canary.percent}%`} tone="busy" live /> : env.current ? <StatusPill label="Live" tone="ok" live /> : <StatusPill label="Not deployed" tone="idle" />}</span></div>
               {env.current ? (
                 <p className="mt-3 text-sm text-zinc-100"><span className="hosting-mono">{shortSha(env.current.commitSha)}</span>{env.current.branch ? <span className="text-zinc-400"> · {env.current.branch}</span> : null}</p>
-              ) : <p className="mt-3 text-sm text-zinc-500">Nothing running</p>}
+              ) : <p className="cockpit-empty-line mt-3">Nothing running</p>}
               <p className="mt-1 truncate text-xs text-zinc-400">{env.current ? `${timeAgo(env.current.finishedAt ?? env.current.createdAt)}${env.current.triggeredBy ? ` by ${env.current.triggeredBy}` : ""}` : `on ${env.server?.name ?? "a removed server"}`}</p>
               {env.canary?.canary && (
                 <button type="button" className="mt-2 block w-full text-left text-xs text-zinc-300 hover:text-white" onClick={() => { setSelectedRollout(env.canary!.id); selectTab("deployments"); }}>
@@ -265,7 +265,7 @@ function Deployments({ data, selected, onSelect, onRollback, onCanary, busy }: {
   const shownRollout = data.releases.find((r) => r.id === selected) ?? data.releases[0];
   const shownEnv = data.environments.find((e) => e.environmentId === shownRollout?.environmentId);
   const shown = selected && data.releases.some((r) => r.id === selected) ? selected : data.releases[0]?.id ?? null;
-  if (data.releases.length === 0) return <p className="text-sm text-zinc-400">No deployments yet. Press Deploy to run the first one.</p>;
+  if (data.releases.length === 0) return <p className="cockpit-empty-line">No deployments yet. Press Deploy to run the first one.</p>;
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <ol className="hosting-timeline space-y-1.5" aria-label="Deployments, newest first">
@@ -343,7 +343,7 @@ function LiveLogs({ data }: { data: Detail }) {
   const running = data.environments.filter((e) => e.current);
   const [envId, setEnvId] = useState(running[0]?.environmentId ?? "");
   const env = running.find((e) => e.environmentId === envId) ?? running[0];
-  if (!env?.current) return <p className="text-sm text-zinc-400">Nothing is running yet. Live output appears here once a deploy is live.</p>;
+  if (!env?.current) return <p className="cockpit-empty-line">Nothing is running yet. Live output appears here once a deploy is live.</p>;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
@@ -438,7 +438,7 @@ function Environment({ data, busy, save, extra }: { data: Detail; busy: boolean;
 
 function MetricsTab({ data }: { data: Detail }) {
   const slotEnv = useMemo(() => new Map(data.environments.map((e) => [e.slot, e.environmentName])), [data.environments]);
-  if (data.metrics.every((m) => m.points.length === 0)) return <p className="text-sm text-zinc-400">No samples yet. Servers report load every minute; the last 6 hours show here.</p>;
+  if (data.metrics.every((m) => m.points.length === 0)) return <p className="cockpit-empty-line">No samples yet. Servers report load every minute; the last 6 hours show here.</p>;
   return (
     <div className="space-y-4">
       {data.metrics.map((m) => {

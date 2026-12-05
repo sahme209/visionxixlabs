@@ -152,7 +152,7 @@ export function RolloutPill({ status }: { status: string }) {
 export function Sparkline({ values, max, label }: { values: number[]; max?: number; label: string }) {
   const id = useId().replace(/:/g, "");
   const line = sparklinePath(values, 100, 32, max);
-  if (!line) return <p className="text-xs text-zinc-500">No samples yet</p>;
+  if (!line) return <p className="cockpit-empty-line">No samples yet</p>;
   const area = `${line} L100,32 L0,32 Z`;
   return (
     <svg className="hosting-spark" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" aria-label={label}>

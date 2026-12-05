@@ -227,7 +227,7 @@ export function ObservabilityTab({ ops, range, setRange }: { ops: Ops | null; ra
 }
 
 function AlertHistory({ alerts }: { alerts: AlertRow[] }) {
-  if (!alerts.length) return <p className="text-sm text-zinc-500">No alerts. When one fires, it shows here with where it was sent.</p>;
+  if (!alerts.length) return <p className="cockpit-empty-line">No alerts. When one fires, it shows here with where it was sent.</p>;
   return (
     <ol className="hosting-timeline space-y-1">
       {alerts.slice(0, 15).map((a) => {
@@ -253,7 +253,7 @@ export function Kpi({ label, value, sub, tone }: { label: string; value: string;
 }
 
 function Events({ events }: { events: Ops["events"] }) {
-  if (!events.length) return <p className="text-sm text-zinc-500">Nothing unusual. Crashes, restarts and outages would show here.</p>;
+  if (!events.length) return <p className="cockpit-empty-line">Nothing unusual. Crashes, restarts and outages would show here.</p>;
   return (
     <ol className="hosting-timeline space-y-1">
       {events.map((e) => { const k = EVENT[e.kind] ?? { label: e.kind, tone: "idle" as Tone }; return (
@@ -330,7 +330,7 @@ export function JobsTab({ ops, act, busy }: { ops: Ops | null; act: OpsAction; b
               <button type="button" className="hosting-btn hosting-btn-quiet" onClick={() => setDraft(null)}>Cancel</button>
             </div>
           </form>
-        ) : jobs.length === 0 ? <p className="text-sm text-zinc-500">No jobs yet. Add database cleanups, reports or cache warmers.</p> : (
+        ) : jobs.length === 0 ? <p className="cockpit-empty-line">No jobs yet. Add database cleanups, reports or cache warmers.</p> : (
           <ul className="divide-y divide-white/[0.07]">
             {ops.jobs.map((j) => {
               const last = ops.jobRuns.find((r) => r.name === j.name);
@@ -358,7 +358,7 @@ export function JobsTab({ ops, act, busy }: { ops: Ops | null; act: OpsAction; b
         </div>
       </Panel>
       <Panel title="Recent runs">
-        {ops.jobRuns.length === 0 ? <p className="text-sm text-zinc-500">No runs yet.</p> : (
+        {ops.jobRuns.length === 0 ? <p className="cockpit-empty-line">No runs yet.</p> : (
           <ul className="divide-y divide-white/[0.07]">
             {ops.jobRuns.map((r) => { const s = RUN[r.status] ?? { label: r.status, tone: "idle" as Tone }; const d = durationLabel(r.startedAt, r.finishedAt); return (
               <li key={r.id} className="py-2 text-sm">

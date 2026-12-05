@@ -67,3 +67,15 @@ export const SERVICE_PRICE_LIST = [
   { what: "Production services 11 to 100", price: "$15 per service per month, from your prepaid balance" },
   { what: "Production services above 100", price: "$10 per service per month" },
 ] as const;
+
+/**
+ * Pure: what the free part saved the workspace this month at list price — free services, plus a
+ * charge that was waived (before charging starts, or during an import grace period). Shown on the
+ * Usage page so customers see the value they already get, not only what they pay.
+ */
+export function serviceSavingsCents(charge: Pick<ServiceCharge, "services" | "freeServices" | "listCents" | "chargedCents" | "reason">): number {
+  const freeUsed = Math.min(charge.services, charge.freeServices);
+  const freeRate = freeUsed * SERVICE_PRICING.standardCentsPerService;
+  const waived = charge.reason === "before_charging_starts" || charge.reason === "import_grace" ? Math.max(0, charge.listCents - charge.chargedCents) : 0;
+  return freeRate + waived;
+}

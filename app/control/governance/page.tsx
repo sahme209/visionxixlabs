@@ -175,7 +175,7 @@ export default async function GovernancePage() {
       <section aria-labelledby="organization-roles-heading" className="border-t border-white/8 py-7">
         <h2 id="organization-roles-heading" className="text-base font-medium">Organization roles</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">How many people hold each role in this workspace. <a href="/control/members" className="cockpit-link">Manage members</a></p>
-        {members.length === 0 ? <p className="mt-3 text-sm text-zinc-500">No accepted organization memberships were found.</p> : (
+        {members.length === 0 ? <p className="cockpit-empty-line mt-3">No accepted organization memberships were found.</p> : (
           <dl className="mt-3 flex flex-wrap gap-2">{members.map((entry) => <div key={entry.role} className="flex items-baseline gap-2 rounded-full bg-white/5 px-3 py-1.5"><dt className="text-xs capitalize text-zinc-400">{entry.role.replaceAll("_", " ")}</dt><dd className="text-sm tabular-nums text-zinc-100">{entry._count._all}</dd></div>)}</dl>
         )}
       </section>
