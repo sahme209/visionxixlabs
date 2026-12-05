@@ -1,3 +1,4 @@
+import { ALLOWED_IPS_HELP, ALLOWED_IPS_LABEL, ALLOWED_IPS_PLACEHOLDER, apiKeyErrorText } from "../../../lib/security/apiKeyCopy";
 import { useCallback, useEffect, useState } from "react";
 import { SkeletonRows } from "./SkeletonRows";
 import { API_KEY_SCOPE_LABELS } from "../../../lib/security/apiKeyScopeLabels";
@@ -41,16 +42,6 @@ function CockpitLink({ path, label }: { path: string; label: string }) {
   return <ExternalLink href={`${cockpitOrigin()}${path}`} className="text-xs text-zinc-300 underline">{label}</ExternalLink>;
 }
 
-const API_KEY_ERRORS: Record<string, string> = {
-  owner_or_admin_required: "Only workspace owners and admins can manage API keys.",
-  name_required: "Give the key a name (up to 80 characters).",
-  scopes_required: "Tick at least one permission.",
-  scope_not_allowed: "One of those permissions can't be given to a self-service key.",
-  expiry_invalid: "Keys last between 1 and 90 days.",
-  too_many_keys: "This workspace already has 20 active keys. Revoke one first.",
-  governance_enrolled_credential_increase: "This workspace is enrolled in Governance, so new keys wait until it is unenrolled. Revoking still works.",
-  allowed_ips_invalid: "Allowed IP addresses must be addresses or CIDR ranges, separated by commas.",
-};
 
 type ScopeId = (typeof API_KEY_SCOPE_LABELS)[number]["id"];
 /** The permissions grouped by what the key is for, so a person scans four short lists instead of one long one. */
@@ -109,7 +100,7 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
     setBusy(true); setError(null); setCreated(null); setCopied(false);
     try {
       const r = await desktopClient.createApiKey({ name: name.trim(), scopes, expiresInDays: days, env, ...(allowedIps.trim() ? { allowedIps: allowedIps.trim() } : {}) });
-      if (!r.ok) { setError(API_KEY_ERRORS[r.error] ?? "The key wasn't created. Try again shortly."); return; }
+      if (!r.ok) { setError(apiKeyErrorText(r.error)); return; }
       setCreated({ name: name.trim(), plaintext: r.data.apiKey.plaintext });
       setName(""); setCreating(false);
       reload();
@@ -202,8 +193,9 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
             <label className="block text-xs text-zinc-400">Expires after (days, 1 to 90)<input type="number" min={1} max={90} value={days} onChange={(e) => setDays(Number(e.target.value))} className={field} /></label>
             <label className="block text-xs text-zinc-400">Mode<select value={env} onChange={(e) => setEnv(e.target.value === "test" ? "test" : "live")} className={field}><option value="live">Live</option><option value="test">Test</option></select></label>
           </div>
-          <label className="mt-3 block text-xs text-zinc-400">Only from these IP addresses (optional, comma separated)<input value={allowedIps} onChange={(e) => setAllowedIps(e.target.value)} placeholder="203.0.113.0/24" className={field} /></label>
-          {error && <p role="alert" className="mt-3 text-xs text-amber-300">{error}</p>}
+          <label className="mt-3 block text-xs text-zinc-400">{ALLOWED_IPS_LABEL}<input value={allowedIps} onChange={(e) => setAllowedIps(e.target.value)} maxLength={1200} placeholder={ALLOWED_IPS_PLACEHOLDER} aria-describedby="api-key-ips-help" spellCheck={false} className={`${field} font-mono`} /></label>
+          <p id="api-key-ips-help" className="mt-1 text-xs text-zinc-500">{ALLOWED_IPS_HELP}</p>
+          {error && <p role="alert" className="mt-3 flex items-center gap-2 text-xs text-zinc-200"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[color:var(--status-red)]" />{error}</p>}
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <button type="button" disabled={busy || !name.trim() || scopes.length === 0 || !daysValid} onClick={() => void create()} className={button}>{busy ? "Creating…" : "Create key"}</button>
             <button type="button" disabled={busy} onClick={() => { setCreating(false); setError(null); }} className={button}>Cancel</button>
