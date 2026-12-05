@@ -59,6 +59,7 @@ export const WEBHOOK_EVENT_CATALOG: readonly WebhookEventEntry[] = [
   { kind: "identity.scim_deprovisioned", group: "Workspace", description: "Your identity provider removed or deactivated a person; their sessions and keys were cut off." },
   { kind: "identity.scim_reactivated", group: "Workspace", description: "Your identity provider reactivated a person; an admin still re-admits them." },
   { kind: "security.network_access_blocked", group: "Workspace", description: "Someone or an API key was refused because they connected from outside the workspace network allow list." },
+  { kind: "security.alert_raised", group: "Workspace", description: "A sensitive change was made, such as a new owner or admin, company sign-in removed, break-glass access or a new API key. One event per alert." },
   { kind: "status.incident_updated", group: "V19 status", description: "An incident on V19's own status page opened, got an update or was resolved. Same content as the status email." },
   { kind: "status.maintenance_updated", group: "V19 status", description: "V19 scheduled, started, finished or cancelled a maintenance window, or it starts within the hour." },
   { kind: "billing.threshold_crossed", group: "Billing", description: "AI usage crossed a billing threshold." },
