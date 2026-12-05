@@ -2717,9 +2717,9 @@ export class DesktopClient {
     return this.post("/api/desktop/applications", input);
   }
 
-  // ── Onboarding checklist (paired session; never dashboard cookie auth) ──
-  onboardingChecklist(): Promise<ApiResult<{ generatedAt: string; checklist: { items: Array<{ key: string; title: string; description: string; done: boolean; cta: { label: string; href: string }; blockedByPredecessor: boolean }>; completed: number; total: number; percent: number; allDone: boolean } }>> {
-    return this.get("/api/desktop/onboarding-checklist");
+  /** The setup guide's four steps for this workspace, with the same done states and summaries as the cockpit's /control/setup. */
+  setupProgress(): Promise<ApiResult<{ steps: Array<{ id: "connect" | "environments" | "deploy" | "team"; done: boolean; summary: string | null }>; done: number; total: number }>> {
+    return this.get("/api/desktop/setup");
   }
 
   /** Records once that this person finished the sample first deploy (an audit note; nothing is deployed). */
