@@ -11,7 +11,7 @@ export function FirstReceiptCard({ deploy, headingLevel = 2 }: { deploy: FirstDe
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const when = new Date(deploy.at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   return (
-    <section aria-labelledby="first-receipt-heading" className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+    <section aria-labelledby="first-receipt-heading" className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[11px] uppercase tracking-[0.08em] text-zinc-500">Your first governed deploy</p>

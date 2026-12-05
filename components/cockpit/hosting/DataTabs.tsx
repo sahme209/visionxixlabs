@@ -135,7 +135,7 @@ export function UploadsPanel({ uploads, appSlug, selected, onSelect }: { uploads
     <section className="hosting-card p-4" aria-labelledby="hosting-uploads-heading">
       <h2 id="hosting-uploads-heading" className="text-sm font-medium">From the command line</h2>
       <p className="mt-1 text-xs text-zinc-400">Deploy any folder to its own HTTPS address on the preview server, with the earliest environment&apos;s variables and no secrets. The newest 5 keep running. Production still goes through Git and its gates.</p>
-      <pre className="hosting-mono mt-3 overflow-x-auto rounded-md bg-black/40 p-2 text-[11px] text-zinc-200">vxl host deploy . --app {appSlug}</pre>
+      <pre className="hosting-mono mt-3 overflow-x-auto rounded-md bg-black/40 p-2 text-[12px] text-zinc-200">vxl host deploy . --app {appSlug}</pre>
       {uploads.length > 0 && (
         <ul className="mt-3 space-y-2" aria-label="Folder deployments">
           {uploads.map((u) => (
@@ -244,7 +244,7 @@ function DatabaseCard({ d, apps, canEdit, busy, act, revealed, onReveal }: { d: 
     <li className="hosting-card p-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium text-zinc-50">{d.name}</span>
-        <span className="hosting-pill py-0 text-[11px]">{d.kindLabel}</span>
+        <span className="hosting-pill py-0 text-[12px]">{d.kindLabel}</span>
         <StatusPill label={status.label} tone={status.tone} live={status.tone === "busy"} />
         <span className="text-xs text-zinc-400">{d.serverName}{d.environmentName ? ` · ${d.environmentName} only` : ""}</span>
         {canEdit && (

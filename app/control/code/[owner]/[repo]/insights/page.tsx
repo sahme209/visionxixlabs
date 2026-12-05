@@ -16,7 +16,7 @@ function Stat({ label, value, note }: { label: string; value: ReactNode; note?: 
     <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
       <p className="text-[12px] text-zinc-400">{label}</p>
       <p className="mt-1 text-2xl font-medium tabular-nums tracking-tight text-zinc-100">{value}</p>
-      {note && <p className="mt-1 text-[11px] text-zinc-500">{note}</p>}
+      {note && <p className="mt-1 text-[12px] text-zinc-500">{note}</p>}
     </div>
   );
 }
@@ -76,10 +76,10 @@ export default async function CodeInsightsPage({ params }: { params: Promise<{ o
             <WeekdayChart byWeekday={activity.activity.byWeekday} />
           </div>
           {activity.activity.contributors.length > 0 ? <ContributorList contributors={activity.activity.contributors.slice(0, 25)} weeks={activity.activity.weeks} /> : <p className="rounded-xl border border-white/10 px-4 py-6 text-center text-[13px] text-zinc-500">No commits on {activity.meta.defaultBranch} yet.</p>}
-          <p className="text-[11px] text-zinc-500">From the {activity.activity.commitsRead.toLocaleString("en-US")} most recent commits on {activity.meta.defaultBranch}{activity.complete ? " (all of them)" : activity.activity.since ? `, back to ${activity.activity.since.slice(0, 10)}` : ""}. People are matched by account, or by commit name when a commit has no account.</p>
+          <p className="text-[12px] text-zinc-500">From the {activity.activity.commitsRead.toLocaleString("en-US")} most recent commits on {activity.meta.defaultBranch}{activity.complete ? " (all of them)" : activity.activity.since ? `, back to ${activity.activity.since.slice(0, 10)}` : ""}. People are matched by account, or by commit name when a commit has no account.</p>
         </section>
       )}
-      <p className="text-[11px] text-zinc-500">Read from the {read} most recently updated pull requests on the server (up to 75 closed and 50 open). Sizes use the same S, M, L and XL labels as the pull request list.</p>
+      <p className="text-[12px] text-zinc-500">Read from the {read} most recently updated pull requests on the server (up to 75 closed and 50 open). Sizes use the same S, M, L and XL labels as the pull request list.</p>
     </div>
   );
 }

@@ -31,7 +31,7 @@ export default async function CodeFindPage({ params, searchParams }: { params: P
         <CodeRepoHeader owner={owner} name={repo} repo={meta} active="code" trail={[{ label: "Go to file" }]} />
         <p className="text-[12px] text-zinc-400">Files on <code className="rounded bg-sky-400/10 px-1.5 py-px font-mono text-sky-200">{ref}</code>. Letters only need to appear in order, so <code className="font-mono text-zinc-300">rtsvc</code> finds <code className="font-mono text-zinc-300">routes/service.ts</code>. Use ↑ ↓ and Enter.</p>
         <FileFinder paths={index.paths} blobHrefPrefix={blobHrefPrefix} initialQuery={(query.q ?? "").slice(0, 200)} />
-        {index.truncated && <p className="text-[11px] text-amber-200/80">This branch has more than {MAX_FILE_INDEX.toLocaleString("en-US")} files; only the first {MAX_FILE_INDEX.toLocaleString("en-US")} are searched.</p>}
+        {index.truncated && <p className="text-[12px] text-amber-200/80">This branch has more than {MAX_FILE_INDEX.toLocaleString("en-US")} files; only the first {MAX_FILE_INDEX.toLocaleString("en-US")} are searched.</p>}
       </div>
     );
   } catch (error) {

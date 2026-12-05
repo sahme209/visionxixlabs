@@ -93,7 +93,7 @@ export function BranchDeployRulesPanel() {
       {board.policies.length === 0 && <p className="cockpit-empty">{gaps.length > 0 ? "No branch deploy rules yet. Other environments accept any branch until they have one." : "No branch deploy rules yet. Production deploys are refused until a repository has a rule for that environment; other environments accept any branch."}</p>}
       {gaps.length > 0 && <div role="note" className="rounded-lg border border-white/10 bg-white/4 p-3 text-xs text-amber-200">
         <p><span aria-hidden="true" className="mr-2 inline-block h-2 w-2 rounded-full bg-amber-400" />Production deploys are refused for {gaps.length === 1 ? "this repository" : `these ${gaps.length} repositories`} until a rule is added:</p>
-        <ul className="mt-1 list-disc pl-8 font-mono text-[11px] text-amber-100/90">{gaps.slice(0, 5).map((g) => <li key={g}>{g}</li>)}{gaps.length > 5 && <li className="font-sans">and {gaps.length - 5} more</li>}</ul>
+        <ul className="mt-1 list-disc pl-8 font-mono text-[12px] text-amber-100/90">{gaps.slice(0, 5).map((g) => <li key={g}>{g}</li>)}{gaps.length > 5 && <li className="font-sans">and {gaps.length - 5} more</li>}</ul>
       </div>}
       {board.policies.map((rule) => {
         const target = env(rule.environmentId);
@@ -105,8 +105,8 @@ export function BranchDeployRulesPanel() {
           <div key={rule.id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-white/8 p-3">
             <div className="min-w-0">
               <p className="text-sm"><span className="font-mono text-zinc-300">{repoName(rule.repositoryId)}</span> · <span className="font-mono">{rule.branchPattern}</span> → {target?.name ?? "Unknown environment"}
-                {target?.tier === "prod" && <span className="ml-2 rounded-full bg-red-500/10 px-2 py-0.5 text-[11px] text-red-300">production</span>}
-                {!rule.enabled && <span className="ml-2 rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-zinc-400">off</span>}</p>
+                {target?.tier === "prod" && <span className="ml-2 rounded-full bg-red-500/10 px-2 py-0.5 text-[12px] text-red-300">production</span>}
+                {!rule.enabled && <span className="ml-2 rounded-full bg-white/5 px-2 py-0.5 text-[12px] text-zinc-400">off</span>}</p>
               <p className="mt-1 text-xs text-zinc-400">{needs.length ? `Needs: ${needs.join(" · ")}` : "No extra checks"}</p>
             </div>
             {board.canManage && <button type="button" disabled={busy} onClick={() => void remove(rule)} aria-label={`Remove rule ${rule.branchPattern} to ${target?.name ?? "environment"}`} className="rounded-md border border-white/12 px-2.5 py-1 text-xs text-zinc-200 disabled:opacity-50">Remove</button>}

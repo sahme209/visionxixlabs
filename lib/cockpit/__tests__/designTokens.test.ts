@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
  * The Agent tab files are owned by another thread and join when it adopts the tokens.
  */
 const ROOT = join(__dirname, "..", "..", "..");
-const SCOPES = ["desktop/src"];
+const SCOPES = ["desktop/src", "components/cockpit", "components/auth", "app/control"];
 const SKIPPED = /(?:^|\/)Agent[A-Z]\w*\.(?:tsx|css)$/;
 
 function files(dir: string, out: string[] = []): string[] {
@@ -38,7 +38,7 @@ function seconds(value: string, unit: string): number {
   return unit === "ms" ? Number(value) / 1000 : Number(value);
 }
 
-describe("design tokens in the desktop app", () => {
+describe("design tokens in the desktop app and cockpit", () => {
   const sources = SCOPES.flatMap(scope => files(join(ROOT, scope)));
   const problems: string[] = [];
 

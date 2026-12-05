@@ -23,7 +23,7 @@ The short finding: they use very few values and use them everywhere.
 
 - Desktop: `desktop/src/styles/craft.css` (`--craft-*`, and the Tailwind radius variables
   `--radius-sm` to `--radius-3xl` mapped to 6 and 12 px).
-- Guard: `lib/cockpit/__tests__/designTokens.test.ts` fails when desktop code adds a text size
+- Guard: `lib/cockpit/__tests__/designTokens.test.ts` fails when desktop or cockpit code adds a text size
   under 12 px, a radius other than 6 or 12 px, or a transition time other than .12s, .18s or .24s.
 - The Agent tab files are owned by the agent thread and are outside the guard until they adopt the tokens.
-- Cockpit adopts the same values in its own change; the guard's scope grows with it.
+- Cockpit: `components/cockpit/cockpit.css` sets the same radius variables on `.cockpit-shell`; the guard covers `components/cockpit`, `components/auth` and `app/control` too.

@@ -47,7 +47,7 @@ export function ApproverGroupsPanel(props: { groups: Group[]; people: Person[]; 
       {props.groups.map((g) => (
         <div key={g.slug} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-white/8 p-3">
           <div className="min-w-0">
-            <p className="text-sm">{g.name} <span className="font-mono text-[11px] text-zinc-500">{g.slug}</span></p>
+            <p className="text-sm">{g.name} <span className="font-mono text-[12px] text-zinc-500">{g.slug}</span></p>
             <p className="mt-1 text-xs text-zinc-400">{g.memberUserIds.map(nameOf).join(", ")}</p>
           </div>
           {props.canEdit && (

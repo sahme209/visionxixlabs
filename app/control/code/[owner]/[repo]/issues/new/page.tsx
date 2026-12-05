@@ -45,7 +45,7 @@ export default async function CodeNewIssuePage({ params, searchParams }: { param
                 <div className="min-w-0 flex-1">
                   <p className="text-[14px] font-medium text-zinc-100">{row.name}</p>
                   {row.about && <p className="text-[12px] text-zinc-400">{row.about}</p>}
-                  {row.fields.length > 0 && <p className="mt-0.5 text-[11px] text-zinc-500">Form with {row.fields.filter((field) => field.type !== "markdown").length} questions</p>}
+                  {row.fields.length > 0 && <p className="mt-0.5 text-[12px] text-zinc-500">Form with {row.fields.filter((field) => field.type !== "markdown").length} questions</p>}
                 </div>
                 <Link href={`${newPath}?template=${encodeURIComponent(row.fileName)}`} className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-medium text-emerald-950 hover:bg-emerald-400">Get started</Link>
               </li>
