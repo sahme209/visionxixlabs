@@ -98,7 +98,7 @@ export function EnvironmentDeployStatus({ environmentId, executions, onChanged, 
     </div>);
 }
 
-export function EnvironmentDeployPanel({ environment, environments, identity, executions, onDeployed }: { environment: EnvironmentListItem; environments: EnvironmentListItem[]; identity: VerifiedDesktopIdentity; executions: DeploymentExecution[]; onDeployed: () => void }) {
+export function EnvironmentDeployPanel({ environment, environments, identity, executions, onDeployed, linkReleaseRequestId }: { environment: EnvironmentListItem; environments: EnvironmentListItem[]; identity: VerifiedDesktopIdentity; executions: DeploymentExecution[]; onDeployed: () => void; /** A change request to link, from Deploy in window. Applied once it is among the open requests. */ linkReleaseRequestId?: string }) {
   const deployAuthority = authorityFor(identity);
   const environmentId = environment.id;
   const remembered = deployFormMemory.get(environmentId);
@@ -129,6 +129,9 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
     }, () => { if (live) setOpenReleaseRequests("unavailable"); });
     return () => { live = false; };
   }, []);
+  useEffect(() => {
+    if (linkReleaseRequestId && Array.isArray(openReleaseRequests) && openReleaseRequests.some((q) => q.id === linkReleaseRequestId)) { setReleaseRequestId(linkReleaseRequestId); setReadiness(null); }
+  }, [linkReleaseRequestId, openReleaseRequests]);
   const [rollbackPrepared, setRollbackPrepared] = useState(false);
   const [checkingReadiness, setCheckingReadiness] = useState(false);
   const [readinessError, setReadinessError] = useState<string | null>(null);
