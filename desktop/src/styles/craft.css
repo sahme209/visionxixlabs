@@ -384,41 +384,6 @@ html:not([data-theme="light"]) #studio-workspace-content .workspace-view.studio-
   background: var(--craft-surface); color: var(--craft-ink); font-size: 12.5px;
 }
 
-/* ── Deploy action bar: the main action on Deployments ─────────────────
-   Two clear steps (Check readiness → Deploy) and one solid primary button
-   that reads as the thing to press, not a faint outline. */
-.deploy-action-bar {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-  gap: 12px 20px; margin-top: 16px; padding: 12px 14px;
-  border: 1px solid var(--craft-line); border-radius: 12px; background: var(--craft-surface);
-}
-.deploy-action-steps { display: flex; align-items: center; gap: 14px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; color: rgb(161 161 170); }
-.deploy-action-steps li { display: inline-flex; align-items: center; gap: 7px; }
-.deploy-action-steps li + li::before { content: ""; width: 18px; height: 1px; margin-right: 7px; background: var(--craft-line); }
-.deploy-action-steps span {
-  display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 999px;
-  border: 1px solid var(--craft-line); font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums;
-}
-.deploy-action-steps li[data-state="current"] { color: var(--craft-ink); font-weight: 550; }
-.deploy-action-steps li[data-state="current"] span { border-color: var(--craft-ink); }
-.deploy-action-steps li[data-state="done"] span { border-color: transparent; background: rgb(34 197 94 / .16); color: rgb(74 222 128); }
-.deploy-action-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.deploy-primary-button {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 38px; padding: 9px 18px; border-radius: 9px; border: 1px solid transparent;
-  background: linear-gradient(180deg, #ffffff 0%, #e7e7ea 100%); color: #0a0a0b;
-  font-size: 13.5px; font-weight: 600; letter-spacing: -0.005em;
-  box-shadow: 0 1px 0 rgb(255 255 255 / .6) inset, 0 1px 2px rgb(0 0 0 / .35), 0 6px 18px -6px rgb(0 0 0 / .55);
-  transition: transform 120ms ease, box-shadow 160ms ease, background 160ms ease, opacity 160ms ease;
-}
-.deploy-primary-button:not(:disabled):hover { background: #ffffff; box-shadow: 0 1px 0 rgb(255 255 255 / .7) inset, 0 2px 4px rgb(0 0 0 / .35), 0 10px 24px -8px rgb(0 0 0 / .6); }
-.deploy-primary-button:not(:disabled):active { transform: translateY(1px); }
-.deploy-primary-button:focus-visible { outline: 2px solid var(--craft-ink); outline-offset: 2px; }
-.deploy-primary-button:disabled { cursor: not-allowed; opacity: .42; box-shadow: none; }
-html[data-theme='light'] .deploy-primary-button { background: linear-gradient(180deg, #232326 0%, #0f0f11 100%); color: #fafafa; box-shadow: 0 1px 0 rgb(255 255 255 / .12) inset, 0 1px 2px rgb(0 0 0 / .2), 0 6px 16px -6px rgb(0 0 0 / .35); }
-html[data-theme='light'] .deploy-primary-button:not(:disabled):hover { background: #0f0f11; }
-@media (prefers-reduced-motion: reduce) { .deploy-primary-button { transition: none; } .deploy-primary-button:not(:disabled):active { transform: none; } }
-
 /* ── Read notice: a value we could not check. Calm, never an orange glare. */
 .read-notice {
   display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 14px;

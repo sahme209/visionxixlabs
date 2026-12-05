@@ -41,7 +41,6 @@ it('offers Deploy in window only while the window is open, and says what still n
   expect(within(later).getByRole<HTMLButtonElement>('button', {name: 'Deploy in window: Change later'}).disabled).toBe(true);
   fireEvent.click(within(open).getByRole('button', {name: 'Deploy in window: Change open'}));
   expect(onDeploy).toHaveBeenCalledTimes(1);
-  expect(onDeploy).toHaveBeenCalledWith('production');
 });
 
 it('points to Tickets → Change requests when nothing is scheduled, and never guesses after a failed read', () => {
@@ -54,25 +53,4 @@ it('points to Tickets → Change requests when nothing is scheduled, and never g
   render(createElement(ScheduledChanges, {now: NOW, loading: false, loadError: true, requests: []}));
   expect(screen.getByRole('alert').textContent).toContain("couldn't be loaded");
   expect(screen.queryByRole('status')).toBeNull();
-});
-
-it('opens Deploy on the change\'s environment, matched by id, slug or name, even before Deploy has loaded', async () => {
-  const {openDeployForEnvironment, takePendingDeployEnvironment, matchEnvironment, requestReleaseFilter, takePendingReleaseFilter} = await import('../../../desktop/src/lib/deploymentEvents');
-  const envs = [{id: 'env_1', slug: 'staging', name: 'Staging'}, {id: 'env_2', slug: 'prod', name: 'Production'}];
-  expect(matchEnvironment(envs, 'production')?.id).toBe('env_2');
-  expect(matchEnvironment(envs, 'PROD')?.id).toBe('env_2');
-  expect(matchEnvironment(envs, 'env_1')?.id).toBe('env_1');
-  expect(matchEnvironment(envs, 'qa')).toBeUndefined();
-  expect(matchEnvironment(envs, null)).toBeUndefined();
-  const heard: Array<string | null> = [];
-  const listen = (event: Event) => heard.push((event as CustomEvent<string | null>).detail);
-  window.addEventListener('v19:deploy-environment', listen);
-  openDeployForEnvironment(' production ');
-  window.removeEventListener('v19:deploy-environment', listen);
-  expect(heard).toEqual(['production']);
-  expect(takePendingDeployEnvironment()).toBe('production');
-  expect(takePendingDeployEnvironment()).toBeNull();
-  requestReleaseFilter('submitted');
-  expect(takePendingReleaseFilter()).toBe('submitted');
-  expect(takePendingReleaseFilter()).toBeNull();
 });

@@ -6,7 +6,7 @@
  * enforced by the server.
  */
 import { useEffect, useRef, useState } from "react";
-import { Check, Rocket } from "lucide-react";
+import { Rocket } from "lucide-react";
 import { announceDeploymentStarted } from "../../lib/deploymentEvents";
 import { open } from "@tauri-apps/plugin-shell";
 import { desktopClient, type DeploymentExecution, type VerifiedDesktopIdentity } from "../../lib/desktopClient";
@@ -48,7 +48,7 @@ export function RollbackCard({ target, resolvedCommit, active, onPrepare, onRoll
         ? <span className="ml-2 inline-flex gap-1.5"><button type="button" onClick={() => void rollBackExactly(target.to.id)} className="mt-2 rounded-md border border-white/15 px-2.5 py-1 text-[11px] text-white">Redeploy {target.to.sourceCommitSha!.slice(0, 7)}</button><button type="button" onClick={() => setExact({ kind: "idle" })} className="mt-2 px-2 py-1 text-[11px] text-zinc-400">Cancel</button></span>
         : <button type="button" disabled={exact.kind === "running"} onClick={() => setExact({ kind: "confirm" })} className="btn-secondary btn-sm ml-2 mt-2">{exact.kind === "running" ? "Rolling back…" : "Roll back to this exact commit"}</button>)}
       {(exact.kind === "done" || exact.kind === "error") && <p role="status" className={`mt-2 ${exact.kind === "error" ? "text-amber-300" : "text-zinc-300"}`}>{exact.message}</p>}
-      {active && <p aria-live="polite" className={`mt-2 ${matches === false ? "text-amber-300" : "text-zinc-400"}`}>{matches === null ? "Rollback prepared. Check readiness to confirm the commit before deploying." : matches ? "Readiness resolved the same commit, so Deploy redeploys the last good version." : `Readiness resolved ${resolvedCommit!.slice(0, 12)}, not the last good commit: the branch has moved. Use a tag for that commit instead.`}</p>}
+      {active && <p aria-live="polite" className={`mt-2 ${matches === false ? "text-amber-300" : "text-zinc-400"}`}>{matches === null ? "Rollback prepared. Check readiness to confirm the commit before dispatching." : matches ? "Readiness resolved the same commit, so dispatching redeploys the last good version." : `Readiness resolved ${resolvedCommit!.slice(0, 12)}, not the last good commit: the branch has moved. Use a tag for that commit instead.`}</p>}
     </div>);
 }
 
@@ -325,19 +325,13 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
         <input data-help-id="deployments.deploy.change-ticket" value={changeTicket} onChange={(event) => setChangeTicket(event.target.value)} spellCheck={false} className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-xs text-zinc-200 outline-hidden" />
       </label>}
       {stabilityRequired && <textarea aria-label="Reason to deploy during the stability warning" value={stabilityReason} onChange={(event) => setStabilityReason(event.target.value)} placeholder="Why this production deployment should go out now (at least 10 characters). It is recorded in the audit log." className="min-h-16 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-zinc-200 outline-hidden" />}
-      <div className="deploy-action-bar">
-        <ol className="deploy-action-steps" aria-label="Deploy steps">
-          <li data-state={readiness ? "done" : "current"}><span aria-hidden="true">{readiness ? <Check size={12} /> : "1"}</span>Check readiness</li>
-          <li data-state={readiness ? "current" : "next"}><span aria-hidden="true">2</span>Deploy</li>
-        </ol>
-        <div className="deploy-action-buttons">
-          <button data-help-id="deployments.deploy.readiness" type="button" aria-describedby={deployAuthority.canDeploy ? undefined : `deploy-blocked-${environment.id}`} onClick={() => void checkReadiness()} disabled={!deployAuthority.canDeploy || checkingReadiness || deploying || !deployRepo || !sourceRef.trim() || bypassReasonShort} className="btn-secondary">
-            {checkingReadiness ? "Checking…" : readiness ? "Check again" : "Check readiness"}
-          </button>
-          <button data-help-id="deployments.deploy.dispatch" type="button" aria-describedby={deployAuthority.canDeploy ? undefined : `deploy-blocked-${environment.id}`} onClick={() => void triggerDeploy()} disabled={!deployAuthority.canDeploy || deploying || !deployRepo.includes("/") || !sourceRef.trim() || !readiness || bypassReasonShort} title={readiness ? `Run the policy-checked workflow on ${environment.name}` : "Check readiness first"} className="deploy-primary-button">
-            <Rocket size={14} aria-hidden="true" />{deploying ? "Deploying…" : `Deploy to ${environment.name}`}
-          </button>
-        </div>
+      <div className="flex flex-wrap gap-2">
+        <button data-help-id="deployments.deploy.readiness" type="button" aria-describedby={deployAuthority.canDeploy ? undefined : `deploy-blocked-${environment.id}`} onClick={() => void checkReadiness()} disabled={!deployAuthority.canDeploy || checkingReadiness || deploying || !deployRepo || !sourceRef.trim() || bypassReasonShort} className="btn-secondary">
+          {checkingReadiness ? "Checking…" : "Check readiness"}
+        </button>
+        <button data-help-id="deployments.deploy.dispatch" type="button" aria-describedby={deployAuthority.canDeploy ? undefined : `deploy-blocked-${environment.id}`} onClick={() => void triggerDeploy()} disabled={!deployAuthority.canDeploy || deploying || !deployRepo.includes("/") || !sourceRef.trim() || !readiness || bypassReasonShort} title={readiness ? "Dispatch the policy-checked workflow" : "Check readiness before dispatch"} className="btn-primary">
+          <Rocket aria-hidden="true" className="h-3.5 w-3.5" />{deploying ? "Dispatching…" : "Dispatch workflow"}
+        </button>
       </div>
       {deployAuthority.canDeploy && deployRepo && rollbackTarget && <RollbackCard target={rollbackTarget} resolvedCommit={readiness?.sourceCommitSha ?? null} active={rollbackPrepared} onPrepare={prepareRollback} onRolledBack={onDeployed} />}
       <BlockingChecksNote checks={blockingChecks} commit={readiness?.sourceCommitSha ?? null} bypass={emergencyBypass} />

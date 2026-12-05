@@ -43,7 +43,7 @@ import { readRememberedTab, writeRememberedTab } from "../lib/rememberedTab";
 import { subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigationIntent";
 import { isRunningRun, recentFailedRuns, type NeedsYouCounts } from "../lib/needsYouCounts";
 import { NeedsYouPanel } from "../components/deploy/NeedsYouPanel";
-import { openDeployForEnvironment, openDeploySection, requestReleaseFilter, type ReleaseStatusFilter } from "../lib/deploymentEvents";
+import { openDeploySection } from "../lib/deploymentEvents";
 import { ExternalLink, ViewShell } from "../components/Primitives";
 import { desktopClient, type DeploymentExecution, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
 import { canRollBackTo } from "../lib/rollbackEligibility";
@@ -916,7 +916,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
       </div>
 
       {!showForm && mode === "operate" && <NeedsYouPanel executions={executions} approvals={needsYou?.approvals} approvalTitles={needsYou?.items.filter(item => item.kind === "approval").map(item => item.title)} onOpenRun={openRun} onReviewApprovals={deployArea ? reviewApprovals : undefined} />}
-      {!loading && !loadError && !showForm && mode === "operate" && <LoadedReleaseSummary requests={requests} runs={executions} onOpenRun={openRun} onOpenTab={(tab, section, filter) => { if (filter) requestReleaseFilter(filter); setPageTab(tab); if (section) setRunsSection(section); }} />}
+      {!loading && !loadError && !showForm && mode === "operate" && <LoadedReleaseSummary requests={requests} runs={executions} onOpenRun={openRun} onOpenTab={(tab, section) => { setPageTab(tab); if (section) setRunsSection(section); }} />}
       {mode === "operate" ? <PageTabs idPrefix={pageTabsId} label="Deployment stages" current={pageTab} onChange={setPageTab} tabs={pageTabs} /> : changesNav}
       {deployArea && <PageTabPanel tabsPrefix={pageTabsId} id="deploy" current={shownTab}>
         {!showForm && deployArea && <div ref={deployRegion} tabIndex={-1} className="outline-hidden">{deployArea}</div>}
@@ -987,7 +987,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
       </PageTabPanel>
       <PageTabPanel tabsPrefix={pageTabsId} id="scheduled" current={shownTab}>
         {shownTab === "scheduled" && <ScheduledChanges requests={requests} loading={loading} loadError={Boolean(loadError)}
-          onDeploy={deployArea && !deployBlockedReason ? environment => { setPageTab("deploy"); openDeployForEnvironment(environment); } : undefined} onOpenChanges={showChanges} />}
+          onDeploy={deployArea && !deployBlockedReason ? () => setPageTab("deploy") : undefined} onOpenChanges={showChanges} />}
       </PageTabPanel>
       <PageTabPanel tabsPrefix={mode === "changes" ? CHANGE_REQUEST_TABS_PREFIX : pageTabsId} id={mode === "changes" ? "change-requests" : "releases"} current={mode === "changes" ? "change-requests" : shownTab}>
         {resumeIntake && <p role="status" className="glass-card p-3 text-sm text-zinc-300">Your release plan is still in progress. Finish or leave it before opening another saved release.</p>}
@@ -1463,7 +1463,7 @@ export function formatOutcomeDuration(seconds: number): string {
 const DEPLOYMENT_TAB_KEY = "v19.deployments.tab";
 const RUNS_SECTION_KEY = "v19.deployments.runs-section";
 
-function LoadedReleaseSummary({requests, runs, onOpenRun, onOpenTab}: {requests: DeploymentRequestSummary[]; runs: DeploymentExecution[]; onOpenRun?: (executionId: string) => void; onOpenTab?: (tab: "runs" | "releases", section?: "pipeline" | "environments" | "history", filter?: ReleaseStatusFilter) => void}) {
+function LoadedReleaseSummary({requests, runs, onOpenRun, onOpenTab}: {requests: DeploymentRequestSummary[]; runs: DeploymentExecution[]; onOpenRun?: (executionId: string) => void; onOpenTab?: (tab: "runs" | "releases", section?: "pipeline" | "environments" | "history") => void}) {
   // Recorded workflow outcomes over a stated window; unavailable stays unavailable, never zero.
   const [outcomes, setOutcomes] = useState<DeploymentOutcomeSummaryDto | null | undefined>();
   const [outcomesRead, setOutcomesRead] = useState(0);
@@ -1511,8 +1511,8 @@ function LoadedReleaseSummary({requests, runs, onOpenRun, onOpenTab}: {requests:
     const stateLabel = run.conclusion ?? run.status.replaceAll("_", " ");
     return {key: run.id, label: `${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""}`, tone: look.tone, stateLabel: stateLabel.charAt(0).toUpperCase() + stateLabel.slice(1), ...(onOpenRun ? {onSelect: () => onOpenRun(run.id)} : {})};
   });
-  const open = (label: string, tab: "runs" | "releases", section?: "pipeline" | "environments" | "history", filter?: ReleaseStatusFilter) =>
-    onOpenTab && <button type="button" className="delivery-pulse-open" aria-label={label} onClick={() => onOpenTab(tab, section, filter)}><span aria-hidden="true">→</span></button>;
+  const open = (label: string, tab: "runs" | "releases", section?: "pipeline" | "environments" | "history") =>
+    onOpenTab && <button type="button" className="delivery-pulse-open" aria-label={label} onClick={() => onOpenTab(tab, section)}><span aria-hidden="true">→</span></button>;
   return <div className="delivery-pulse">
     <dl aria-label="Release request and recorded run summary" className="delivery-pulse-cards">
       <div className="delivery-pulse-card" data-tone="blue">
@@ -1538,7 +1538,7 @@ function LoadedReleaseSummary({requests, runs, onOpenRun, onOpenTab}: {requests:
           {submitted.length > 2 && <li className="delivery-pulse-quiet">+{submitted.length - 2} more</li>}
         </ul>
         {oldestSubmitted && <p className="delivery-pulse-foot">Waiting since <b>{new Date(oldestSubmitted).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"})}</b></p>}
-        {open("Open submitted change requests", "releases", undefined, "submitted")}
+        {open("Open submitted change requests", "releases")}
       </div>
       <div className="delivery-pulse-card" data-tone="green" data-metric="rate" title={outcomes ? `${outcomes.succeeded} succeeded, ${outcomes.failed} failed of ${outcomes.recorded} recorded workflow runs${outcomes.truncated ? " (first 5,000)" : ""}` : undefined}>
         <dt>{outcomes?.successRate != null ? <ProgressRing percent={outcomes.successRate} tone="green" size={16}/> : <StatusIconChip tone="green" shape="success" size={12}/>}Run success rate</dt>

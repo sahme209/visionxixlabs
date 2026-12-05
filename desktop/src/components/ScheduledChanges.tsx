@@ -45,8 +45,7 @@ export function ScheduledChanges({ requests, loading, loadError, onDeploy, onOpe
   requests: readonly DeploymentRequestSummary[];
   loading: boolean;
   loadError: boolean;
-  /** Opens Deploy with the change's target environment chosen (null when it has none). */
-  onDeploy?: (environment: string | null) => void;
+  onDeploy?: () => void;
   onOpenChanges?: () => void;
   now?: number;
 }) {
@@ -82,7 +81,7 @@ export function ScheduledChanges({ requests, loading, loadError, onDeploy, onOpe
             </p>
           </div>
           {onDeploy && <button type="button" className={change.open ? "btn-primary" : "btn-secondary"} disabled={!change.open}
-            title={change.open ? `Open Deploy with ${request.releaseContext.scope.targetEnvironment ?? "an environment"} chosen` : "Deploy is offered once the window opens"} onClick={() => onDeploy(request.releaseContext.scope.targetEnvironment ?? null)}
+            title={change.open ? "Open Deploy to start this change" : "Deploy is offered once the window opens"} onClick={onDeploy}
             aria-label={`Deploy in window: ${request.title}`}>
             <Rocket aria-hidden="true" size={14} />Deploy in window
           </button>}
