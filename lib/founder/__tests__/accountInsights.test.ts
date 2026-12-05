@@ -30,6 +30,20 @@ describe("next best action", () => {
     expect(action({ plan: null }).id).toBe("upgrade");
     expect(action({ deployments: [] }).id).toBe("activate");
   });
+  it("writes a short draft from the account's own facts, greeting the owner by first name", () => {
+    const a = action({ lastActiveAt: ago(20), deployments30: 0, members: [{ email: "dana@acme.test", name: "Dana Lee", role: "owner", joinedAt: ago(90), accepted: true }] });
+    expect(a.id).toBe("quiet-paying");
+    expect(a.draft).toMatchObject({ to: "dana@acme.test", subject: "Checking in from V19" });
+    expect(a.draft!.body).toBe("Hi Dana,\n\nI noticed your team has not deployed or used V19's AI since Nov 15. Did something change, or get in the way?\nIf anything is blocking you, reply and I will look at it myself.\n\nThanks,");
+    // The email button opens the same draft, body included.
+    expect(decodeURIComponent(a.href!.split("&body=")[1])).toBe(a.draft!.body);
+  });
+  it("says Hi without a name, and gives no draft when no owner email is known", () => {
+    expect(action({ plan: { ...input().plan!, cancelAtPeriodEnd: true } }).draft!.body.startsWith("Hi,\n")).toBe(true);
+    const noOwner = action({ plan: { ...input().plan!, cancelAtPeriodEnd: true }, members: [] });
+    expect(noOwner.draft).toBeUndefined();
+    expect(noOwner.href).toBeNull();
+  });
   it("asks a healthy paying customer for a reference", () => {
     expect(action()).toMatchObject({ id: "reference", tone: "steady" });
   });
