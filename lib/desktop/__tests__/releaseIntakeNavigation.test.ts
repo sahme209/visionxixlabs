@@ -211,7 +211,7 @@ it('keeps the release draft on Stay and leaves only after explicit discard', asy
   const title = await openIntake();
   const home = screen.getByRole('button', {name: /(?:Axiom|V19) home/i});
   fireEvent.click(home);
-  const docs = screen.getByRole('button', {name: 'Documentation help'});
+  const docs = screen.getByRole('button', {name: 'Documentation'});
   fireEvent.click(docs);
   const dialog = screen.getByRole('alertdialog', {name: 'Leave this release plan?'});
   fireEvent.click(within(dialog).getByRole('button', {name: 'Keep planning'}));
@@ -706,7 +706,7 @@ it('opens the existing browser audit log from Settings and shows a retryable lau
 it('shows the Settings membership failure without sample names', async () => {
   membersAvailable = false;
   render(createElement(App));
-  fireEvent.click(await screen.findByText((_, element) => element?.tagName === 'SUMMARY' && /^Account menu for /.test(element.getAttribute('aria-label') ?? '')));
+  fireEvent.click(await screen.findByText((_, element) => element?.tagName === 'SUMMARY' && /^Workspace access: /.test(element.getAttribute('aria-label') ?? '')));
   fireEvent.click(await screen.findByRole('button', {name: 'Account settings'}));
   const overview = screen.getByRole('region', {name: 'Access & roles'});
   expect(await within(overview).findByText('Workspace members are unavailable.')).toBeTruthy();
