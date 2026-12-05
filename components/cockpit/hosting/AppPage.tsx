@@ -174,7 +174,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         </div>
       </header>
 
-      {message && <p role="status" className={`mt-4 rounded-lg border p-3 text-sm ${message.tone === "ok" ? "border-emerald-400/30 bg-emerald-400/5 text-emerald-100" : "border-amber-400/30 bg-amber-400/5 text-amber-100"}`}>{message.text}</p>}
+      {message && <p role="status" className={`mt-4 rounded-lg border p-3 text-sm ${message.tone === "ok" ? "border-emerald-400/30 bg-emerald-400/5 text-emerald-100" : "border-white/10 bg-white/4 text-amber-100"}`}>{message.text}</p>}
 
       <OpsStrip ops={strip} />
       <FiringAlerts ops={ops} onOpen={() => selectTab("observability")} />

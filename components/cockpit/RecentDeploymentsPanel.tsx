@@ -39,7 +39,7 @@ export function RecentDeploymentsPanel({ deployments, environments }: { deployme
           return <li key={env.id} className="flex items-center gap-2">
             {index > 0 && <span aria-hidden className="text-zinc-500">→</span>}
             {latest
-              ? <button type="button" className={`${box} hover:bg-white/5 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-orange-400`} aria-pressed={selectedId === latest.id} aria-label={`${env.name}: ${latest.repositoryFullName}, ${stateLabel(latest.state)}. Open this run`} onClick={() => setSelectedId(latest.id)}>{body}</button>
+              ? <button type="button" className={`${box} hover:bg-white/5 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-300`} aria-pressed={selectedId === latest.id} aria-label={`${env.name}: ${latest.repositoryFullName}, ${stateLabel(latest.state)}. Open this run`} onClick={() => setSelectedId(latest.id)}>{body}</button>
               : <div className={box}>{body}</div>}
           </li>;
         })}

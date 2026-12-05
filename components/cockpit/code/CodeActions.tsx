@@ -132,7 +132,7 @@ export function JobLogViewer({ sections, durations }: { sections: LogSection[]; 
                 <pre className="overflow-x-auto bg-black/40 py-1.5 font-mono text-[12px] leading-5">
                   {lines.length === 0 && <span className="block px-3 text-zinc-600">No output.</span>}
                   {lines.map((line) => (
-                    <span key={line.number} id={`log-L${line.number}`} className={`flex gap-3 px-3 ${line.kind === "error" ? "bg-rose-400/10 text-rose-100" : line.kind === "warning" ? "bg-amber-400/10 text-amber-100" : line.kind === "group" ? "font-semibold text-zinc-100" : line.kind === "runner" ? "text-zinc-600" : line.kind === "command" ? "text-sky-200" : "text-zinc-300"}`}>
+                    <span key={line.number} id={`log-L${line.number}`} className={`flex gap-3 px-3 ${line.kind === "error" ? "bg-rose-400/10 text-rose-100" : line.kind === "warning" ? "bg-white/4 text-amber-100" : line.kind === "group" ? "font-semibold text-zinc-100" : line.kind === "runner" ? "text-zinc-600" : line.kind === "command" ? "text-sky-200" : "text-zinc-300"}`}>
                       <a href={`#log-L${line.number}`} className="w-10 shrink-0 select-none text-right text-zinc-600 hover:text-zinc-300">{line.number}</a>
                       <span className="whitespace-pre-wrap break-all">{line.text}</span>
                     </span>

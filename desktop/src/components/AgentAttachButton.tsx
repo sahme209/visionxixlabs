@@ -35,7 +35,7 @@ export function AgentAttachButton({ disabled, draft, onAttach, onImages }: { dis
         className="flex h-9 w-9 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/6 hover:text-zinc-100 disabled:opacity-40">
         <Paperclip size={16} aria-hidden="true" />
       </button>
-      {error && <span role="alert" className="absolute bottom-11 right-0 w-64 rounded-md border border-amber-400/25 bg-axiom-bg-elev px-3 py-2 text-[11px] leading-4 text-amber-200">{error}</span>}
+      {error && <span role="alert" className="absolute bottom-11 right-0 w-64 rounded-md border border-white/10 bg-axiom-bg-elev px-3 py-2 text-[11px] leading-4 text-amber-200">{error}</span>}
     </span>
   );
 }

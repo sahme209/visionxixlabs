@@ -29,7 +29,7 @@ export function ReleaseHealthPanel({ defaultRelease, commit, rollback = null }: 
         <label className="text-[11px] text-zinc-500">Release name in your tools
           <input value={release} onChange={(e) => { setRelease(e.target.value); setState({ kind: "idle" }); }} spellCheck={false} className="mt-1 block w-48 rounded-md border border-white/10 bg-black/30 px-2 py-1 font-mono text-[12px] text-zinc-200" />
         </label>
-        <button data-help-id="settings.workspace.release-health" type="button" disabled={!release.trim() || state.kind === "busy"} onClick={() => void check()} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{state.kind === "busy" ? "Checking…" : "Check release health"}</button>
+        <button data-help-id="settings.workspace.release-health" type="button" disabled={!release.trim() || state.kind === "busy"} onClick={() => void check()} className="btn-secondary btn-sm">{state.kind === "busy" ? "Checking…" : "Check release health"}</button>
       </div>
       <div aria-live="polite">
         {state.kind === "error" && <p className="mt-2 text-amber-300">{state.message}</p>}
