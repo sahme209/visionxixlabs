@@ -5,6 +5,7 @@
  * separation of duties, approver groups, two-person lanes, expiry and a recorded reason.
  */
 import { NextResponse, type NextRequest } from "next/server";
+import { settleGatesAfterResponse } from "@/lib/externalGates/externalGateService";
 import { prisma } from "@/lib/db";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { decideGatewayRequest } from "@/lib/agentGateway/gatewayService";
@@ -22,5 +23,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const user = await prisma.user.findUnique({ where: { id: String(session.userId) }, select: { email: true } }).catch(() => null);
   const r = await decideGatewayRequest({ organizationId: String(session.organizationId), userId: String(session.userId), userEmail: user?.email ?? null, id, decision: body.decision, note: body.note });
   if (!r.ok) return NextResponse.json({ ok: false, error: r.error }, { status: r.status });
+  settleGatesAfterResponse(String(session.organizationId), id);
   return NextResponse.json({ ok: true, data: { status: r.request.status, awaitingSecondApprover: r.request.awaitingSecondApprover } }, { headers: { "Cache-Control": "no-store" } });
 }

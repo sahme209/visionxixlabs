@@ -1,0 +1,24 @@
+/**
+ * GET/POST /api/cron/external-gates — every minute, reports V19 decisions to
+ * deployments waiting in other CI/CD systems (Azure DevOps checks), retries
+ * failed reports and gives up on expired job tokens. Bearer CRON_SECRET guard;
+ * 503 when unset.
+ */
+import { NextResponse, type NextRequest } from "next/server";
+import { loadAppEnv } from "@/lib/config/env";
+import { sweepExternalGates } from "@/lib/externalGates/externalGateService";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+export async function GET(req: NextRequest) { return handle(req); }
+export async function POST(req: NextRequest) { return handle(req); }
+
+async function handle(req: NextRequest): Promise<NextResponse> {
+  const env = loadAppEnv();
+  if (!env.cronSecret) return NextResponse.json({ ok: false, reason: "cron_not_configured" }, { status: 503 });
+  if ((req.headers.get("authorization") ?? "") !== `Bearer ${env.cronSecret}`) return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
+  const counts = await sweepExternalGates(new Date(), AbortSignal.timeout(55_000));
+  return NextResponse.json({ ok: true, ...counts });
+}
