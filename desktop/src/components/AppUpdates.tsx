@@ -1,45 +1,64 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { DESKTOP_DISTRIBUTION } from "../lib/distribution";
 import { useManagedPolicy } from "../lib/managedPolicyStore";
-import { checkForUpdate, closeUpdateAnnouncement, dismissOffer, installUpdate, loadUpdateSupport, startBackgroundUpdateChecks, useAppUpdates, type UpdatePhase } from "../lib/appUpdates";
+import { checkForUpdate, closeUpdateAnnouncement, dismissOffer, installUpdate, loadUpdateSupport, startBackgroundUpdateChecks, takeUpdateCheckRequest, upToDateText, useAppUpdates, type UpdatePhase } from "../lib/appUpdates";
 
 function progressText(phase: Extract<UpdatePhase, { kind: "installing" }>): string {
   const mb = (n: number) => (n / 1_048_576).toFixed(1);
   return phase.total ? `Downloading ${mb(phase.downloaded)} of ${mb(phase.total)} MB…` : phase.downloaded ? `Downloading ${mb(phase.downloaded)} MB…` : "Preparing the download…";
 }
 
-function NoticeRow({ children, onClose }: { children: string; onClose: () => void }) {
-  return <div role="status" className="flex shrink-0 flex-wrap items-center gap-3 border-b border-white/10 bg-white/4 px-4 py-2 text-[12px] text-zinc-200">
+function NoticeRow({ children, onClose, floating }: { children: string; onClose: () => void; floating?: boolean }) {
+  return <div role="status" className={floating ? "app-update-floating" : undefined}><div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-white/10 bg-white/4 px-4 py-2 text-[12px] text-zinc-200">
     <span className="min-w-0 flex-1">{children}</span>
     <button type="button" className="text-zinc-400 hover:text-zinc-200" onClick={onClose}>Close</button>
-  </div>;
+  </div></div>;
 }
 
-/** App-wide notice for a ready update or a withdrawn version, and the result of a check started from the app menu. Also starts the background checks. */
-export function AppUpdateBanner() {
+/**
+ * App-wide notice for a ready update or a withdrawn version, and the result of a check started from the app menu.
+ * Also starts the background checks. A check a person starts always ends in a visible answer: up to date, an update,
+ * or the reason it couldn't check. `floating` is the copy shown over the sign-in and other screens outside the workspace.
+ */
+// How many in-workspace notices are mounted; the floating copy steps aside while one is.
+let inlineNotices = 0;
+const inlineListeners = new Set<() => void>();
+function setInline(delta: number) { inlineNotices += delta; inlineListeners.forEach((l) => l()); }
+
+/** The notice for screens outside the workspace (sign-in, loading, access). Hidden while the workspace shows its own. */
+export function FloatingAppUpdateNotice() {
+  const inline = useSyncExternalStore((l) => { inlineListeners.add(l); return () => inlineListeners.delete(l); }, () => inlineNotices, () => inlineNotices);
+  return inline > 0 ? null : <AppUpdateBanner floating />;
+}
+
+export function AppUpdateBanner({ floating = false }: { floating?: boolean } = {}) {
+  useEffect(() => { if (floating) return; setInline(1); return () => setInline(-1); }, [floating]);
   const policy = useManagedPolicy();
+  const policyKnown = policy !== null;
   // The Microsoft Store edition is updated by the Store; organizations that set updateNotices:false decide when to upgrade.
-  const enabled = DESKTOP_DISTRIBUTION === "direct" && policy !== null && policy.kind !== "invalid" && !(policy.kind === "ok" && !policy.policy.updateNotices);
+  const enabled = DESKTOP_DISTRIBUTION === "direct" && policyKnown && policy.kind !== "invalid" && !(policy.kind === "ok" && !policy.policy.updateNotices);
   const { support, phase, dismissed, announce, checkRequest } = useAppUpdates();
   useEffect(() => { void loadUpdateSupport(); }, []);
   useEffect(() => startBackgroundUpdateChecks(enabled && support?.supported === true), [enabled, support?.supported]);
-  useEffect(() => { if (checkRequest > 0 && enabled) void checkForUpdate("update"); }, [checkRequest, enabled]);
+  useEffect(() => { if (enabled && takeUpdateCheckRequest()) void checkForUpdate("update"); }, [checkRequest, enabled]);
+  const notice = (text: string) => <NoticeRow floating={floating} onClose={closeUpdateAnnouncement}>{text}</NoticeRow>;
+  if (announce && DESKTOP_DISTRIBUTION === "direct" && !policyKnown) return notice("Checking for updates…");
   if (announce && !enabled) {
-    return <NoticeRow onClose={closeUpdateAnnouncement}>{DESKTOP_DISTRIBUTION === "microsoft_store" ? UNSUPPORTED.microsoft_store : "Updates for V19 are handled by your organization."}</NoticeRow>;
+    return notice(DESKTOP_DISTRIBUTION === "microsoft_store" ? UNSUPPORTED.microsoft_store : "Updates for V19 are handled by your organization.");
   }
   if (!enabled) return null;
   if (phase.kind === "installing") {
-    return <div role="status" className="shrink-0 border-b border-white/10 bg-white/4 px-4 py-2 text-[12px] text-zinc-200">Updating to V19 {phase.offer.version}. {progressText(phase)} V19 restarts when it's done.</div>;
+    return <div role="status" className={`shrink-0 border-b border-white/10 bg-white/4 px-4 py-2 text-[12px] text-zinc-200${floating ? " app-update-floating" : ""}`}>Updating to V19 {phase.offer.version}. {progressText(phase)} V19 restarts when it's done.</div>;
   }
-  if (announce && support === null) return <NoticeRow onClose={closeUpdateAnnouncement}>Update information is unavailable in this copy of V19.</NoticeRow>;
-  if (announce && support && !support.supported) return <NoticeRow onClose={closeUpdateAnnouncement}>{UNSUPPORTED[support.reason] ?? UNSUPPORTED.development_build}</NoticeRow>;
-  if (announce && (support === undefined || phase.kind === "checking" || phase.kind === "idle")) return <NoticeRow onClose={closeUpdateAnnouncement}>Checking for updates…</NoticeRow>;
-  if (announce && phase.kind === "none" && support) return <NoticeRow onClose={closeUpdateAnnouncement}>{`V19 ${support.installedVersion} is up to date.`}</NoticeRow>;
-  if (announce && phase.kind === "error") return <NoticeRow onClose={closeUpdateAnnouncement}>{phase.message}</NoticeRow>;
+  if (announce && support === null) return notice("Update information is unavailable in this copy of V19.");
+  if (announce && support && !support.supported) return notice(UNSUPPORTED[support.reason] ?? UNSUPPORTED.development_build);
+  if (announce && (support === undefined || phase.kind === "checking" || phase.kind === "idle")) return notice("Checking for updates…");
+  if (announce && phase.kind === "none" && support) return notice(phase.intent === "rollback" ? "There is no earlier release this copy can go back to." : upToDateText(support.installedVersion, phase.checkedAt));
+  if (announce && phase.kind === "error") return notice(phase.message);
   if (phase.kind !== "offer" || dismissed === `${phase.offer.kind}:${phase.offer.version}`) return null;
   const { offer } = phase;
   const rollback = offer.kind === "rollback";
-  return <div role="status" className={`flex shrink-0 flex-wrap items-center gap-3 border-b px-4 py-2 text-[12px] ${rollback ? "border-amber-500/20 bg-amber-500/8 text-amber-200" : "border-white/10 bg-white/4 text-zinc-200"}`}>
+  return <div role="status" className={`flex shrink-0 flex-wrap items-center gap-3 border-b px-4 py-2 text-[12px]${floating ? " app-update-floating" : ""} ${rollback ? "border-amber-500/20 bg-amber-500/8 text-amber-200" : "border-white/10 bg-white/4 text-zinc-200"}`}>
     <span className="min-w-0 flex-1">{rollback
       ? `This version of V19 was withdrawn${offer.reason ? ` (${offer.reason})` : ""}. Go back to ${offer.version}, the last good release.`
       : `V19 ${offer.version} is ready. It installs in under a minute and V19 restarts where you left off.`}</span>
@@ -71,7 +90,7 @@ export function AppUpdateSettings() {
   const busy = phase.kind === "checking" || phase.kind === "installing";
   let status = "V19 checks for updates every six hours. New releases reach everyone in stages over three days, and every update is signature-checked before it installs.";
   if (phase.kind === "checking") status = phase.intent === "rollback" ? "Looking for the previous release…" : "Checking for updates…";
-  if (phase.kind === "none") status = phase.intent === "rollback" ? "There is no earlier release this copy can go back to." : `V19 ${support.installedVersion} is up to date.`;
+  if (phase.kind === "none") status = phase.intent === "rollback" ? "There is no earlier release this copy can go back to." : upToDateText(support.installedVersion, phase.checkedAt);
   if (phase.kind === "error") status = phase.message;
   if (phase.kind === "installing") status = progressText(phase);
 

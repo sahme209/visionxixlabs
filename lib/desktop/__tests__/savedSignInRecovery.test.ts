@@ -6,7 +6,7 @@ const m = vi.hoisted(() => ({ vault: new Map<string, unknown>(), browser: vi.fn(
 vi.mock("../../../desktop/src/lib/secureStorage", () => ({ readSecret: m.read, writeSecret: m.write, clearSecret: m.clear }));
 vi.mock("../../../desktop/src/lib/desktopPairing", () => ({ signInWithBrowser: m.browser }));
 vi.mock("../../../desktop/src/lib/preferences", () => ({ readDesktopPreferences: async () => ({}) }));
-vi.mock("../../../desktop/src/lib/useNativeMenuActions", () => ({ useNativeMenuActions: () => {} }));
+vi.mock("../../../desktop/src/lib/useNativeMenuActions", () => ({ useNativeMenuActions: () => {}, useUpdateMenuCheck: () => {} }));
 vi.mock("../../../desktop/src/components/Sidebar", () => ({ Sidebar: () => null }));
 vi.mock("../../../desktop/src/components/TopBar", () => ({ TopBar: () => null }));
 vi.mock("../../../desktop/src/views/AgentChatView", () => ({ AgentChatView: () => createElement("p", null, "Verified operational workspace") }));

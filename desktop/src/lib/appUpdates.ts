@@ -22,12 +22,16 @@ export type UpdatePhase =
   | { kind: "error"; message: string };
 
 /** `announce` is on after a person picks "Check for Updates…" from the app menu, so the app-wide notice also reports "checking", "up to date" and errors. */
-export interface UpdateState { support: UpdateSupport | null | undefined; phase: UpdatePhase; dismissed: string | null; announce: boolean; checkRequest: number }
+export interface UpdateState { support: UpdateSupport | null | undefined; phase: UpdatePhase; dismissed: string | null; announce: boolean; checkRequest: number; handledRequest: number }
 
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 const FIRST_CHECK_MS = 30_000;
+/** A check a person starts stays on "Checking…" at least this long, so a fast answer still reads as a fresh result. */
+const MIN_VISIBLE_CHECK_MS = 600;
 
-let state: UpdateState = { support: undefined, phase: { kind: "idle" }, dismissed: null, announce: false, checkRequest: 0 };
+const INITIAL: UpdateState = { support: undefined, phase: { kind: "idle" }, dismissed: null, announce: false, checkRequest: 0, handledRequest: 0 };
+let state: UpdateState = INITIAL;
+let reportInFlight = false;
 const listeners = new Set<() => void>();
 function set(next: Partial<UpdateState>) { state = { ...state, ...next }; listeners.forEach((l) => l()); }
 
@@ -53,16 +57,22 @@ export async function loadUpdateSupport(): Promise<UpdateSupport | null> {
 export async function checkForUpdate(intent: "update" | "rollback", quiet = false): Promise<UpdateOffer | null> {
   const support = await loadUpdateSupport();
   if (!support?.supported) return null;
+  if (state.phase.kind === "checking" && !quiet) reportInFlight = true; // a person asked while a background check runs: that check reports its result
   if (state.phase.kind === "installing" || state.phase.kind === "checking") return null;
+  reportInFlight = !quiet;
   const previous = state.phase;
   set({ phase: { kind: "checking", intent } });
+  const started = Date.now();
+  const settle = async () => { if (!quiet) { const wait = MIN_VISIBLE_CHECK_MS - (Date.now() - started); if (wait > 0) await new Promise(r => setTimeout(r, wait)); } };
   try {
     const offer = await invoke<UpdateOffer | null>("update_check", { intent });
+    await settle();
     set({ phase: offer ? { kind: "offer", offer, intent } : { kind: "none", intent, checkedAt: Date.now() } });
     return offer ?? null;
   } catch (e) {
+    await settle();
     // A failed background check keeps whatever was shown before; only a person's check reports it.
-    set({ phase: quiet ? previous : { kind: "error", message: updateMessage(String(e)) } });
+    set({ phase: reportInFlight ? { kind: "error", message: updateMessage(String(e)) } : previous });
     return null;
   }
 }
@@ -90,6 +100,22 @@ export function requestUpdateCheck() {
   set({ announce: true, dismissed: null, checkRequest: state.checkRequest + 1 });
 }
 
+/** The notice that runs a menu-started check marks it taken, so a notice mounted later (for example after sign-in) does not run it again. */
+export function takeUpdateCheckRequest(): boolean {
+  if (state.checkRequest <= state.handledRequest) return false;
+  set({ handledRequest: state.checkRequest });
+  return true;
+}
+
+/** "Checked at 1:08 PM", in the person's own clock format. */
+export function checkedAtText(at: number): string {
+  return `Checked at ${new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`;
+}
+
+export function upToDateText(version: string, at: number): string {
+  return `You're up to date (version ${version}). ${checkedAtText(at)}`;
+}
+
 export function closeUpdateAnnouncement() {
   set({ announce: false });
 }
@@ -109,7 +135,8 @@ export function useAppUpdates(): UpdateState {
 
 /** For tests only. */
 export function resetAppUpdatesForTests() {
-  state = { support: undefined, phase: { kind: "idle" }, dismissed: null, announce: false, checkRequest: 0 };
+  state = INITIAL;
+  reportInFlight = false;
   if (timer) clearInterval(timer);
   timer = null;
 }
