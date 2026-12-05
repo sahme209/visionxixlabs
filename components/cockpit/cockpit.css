@@ -96,3 +96,4 @@
 .cockpit-command-option { transition: background-color .12s ease, color .12s ease; }
 .cockpit-command-group + .cockpit-command-group { margin-top: 4px; border-top: 1px solid rgb(255 255 255 / .06); }
 @media (prefers-reduced-motion: reduce) { .cockpit-command-option { transition: none; } }
+.cockpit-command-dot { width: 6px; height: 6px; flex: none; border-radius: 999px; background: #fbbf24; box-shadow: 0 0 0 3px rgb(251 191 36 / .15); }

@@ -174,7 +174,7 @@ export function CockpitCommandMenu({ onSignOut, openRequest = 0, review = [] }: 
             return <div key={group} role="group" aria-labelledby={`cockpit-command-group-${group.replace(/\s+/g, "-")}`} className="cockpit-command-group">
               <p id={`cockpit-command-group-${group.replace(/\s+/g, "-")}`} role="presentation" className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-500">{group}</p>
               {inGroup.map(command => <button key={command.key} id={`cockpit-command-${command.key}`} type="button" role="option" aria-selected={command === active} tabIndex={-1} onMouseMove={() => setSelected(results.indexOf(command))} onClick={() => choose(command)} className={`cockpit-command-option flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-sm ${command === active ? "bg-white/10 text-white" : "text-zinc-300"}`}>
-                <span className="flex min-w-0 items-center gap-2.5">{group === "Needs you" && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-amber-400" />}<span className="truncate">{command.label}</span></span>
+                <span className="flex min-w-0 items-center gap-2.5">{group === "Needs you" && <span aria-hidden="true" className="cockpit-command-dot" />}<span className="truncate">{command.label}</span></span>
                 <span className="shrink-0 text-xs text-zinc-400">{command.description}</span>
               </button>)}
             </div>;
