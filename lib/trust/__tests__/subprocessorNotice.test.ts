@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import {
+  SUBPROCESSOR_CHANGES,
+  SUBPROCESSOR_NOTICE_DAYS,
+  subprocessorChangeProblems,
+  subprocessorChangeTiming,
+  subprocessorFeed,
+  subprocessorObjectionDeadline,
+  type SubprocessorChange,
+} from "../documentLibrary";
+import { DPA_SECTIONS } from "../dpaTemplate";
+
+const added: SubprocessorChange = { id: "2026-12-10-added", date: "2026-12-10", kind: "added", subprocessors: ["Example Mail"], summary: "Example Mail sends transactional email.", inUseFrom: "2026-12-24" };
+
+describe("subprocessor notice period", () => {
+  it("the published change log keeps the DPA's notice promise", () => {
+    expect(subprocessorChangeProblems()).toEqual([]);
+  });
+
+  it("matches the notice period the DPA states", () => {
+    expect(JSON.stringify(DPA_SECTIONS)).toContain(`at least ${SUBPROCESSOR_NOTICE_DAYS} days before it processes Customer Personal Data`);
+  });
+
+  it("refuses an addition with too little notice or no start date, unless marked urgent", () => {
+    expect(subprocessorChangeProblems([{ ...added, inUseFrom: "2026-12-23" }])[0]).toContain("less than 14 days");
+    expect(subprocessorChangeProblems([{ ...added, inUseFrom: undefined }])[0]).toContain("needs an inUseFrom date");
+    expect(subprocessorChangeProblems([{ ...added, inUseFrom: "2026-12-11", urgent: true }])).toEqual([]);
+    expect(subprocessorChangeProblems([added])).toEqual([]);
+  });
+
+  it("tells the reader when the subprocessor starts and the last day to object", () => {
+    expect(subprocessorObjectionDeadline(added)).toBe("2026-12-23");
+    expect(subprocessorChangeTiming(added)).toBe("In use from 2026-12-24. Object by 2026-12-23 if you have data protection grounds.");
+    expect(subprocessorChangeTiming({ ...added, urgent: true, inUseFrom: "2026-12-11" })).toContain("less than 14 days' notice because the change was urgent");
+    expect(subprocessorChangeTiming(SUBPROCESSOR_CHANGES[SUBPROCESSOR_CHANGES.length - 1])).toBeNull();
+  });
+
+  it("puts the timing in the feed entry too", () => {
+    expect(subprocessorFeed("https://x.test", [added])).toContain("Object by 2026-12-23");
+  });
+});

@@ -25,6 +25,7 @@ import {
 import {
   DOCUMENT_LIBRARY_LAST_REVIEWED,
   SUBPROCESSOR_CHANGES,
+  subprocessorChangeTiming,
   TRUST_DOCUMENTS,
   documentAccessLabel,
   documentRequestHref,
@@ -202,6 +203,7 @@ export function SubprocessorChangeLog() {
           <li key={c.id} id={`subprocessor-change-${c.id}`} className="rounded-2xl border border-white/8 px-4 py-3 text-[12.5px]">
             <span className="font-mono text-[11px] text-zinc-500">{c.date} · {c.kind}</span>
             <span className="block text-zinc-300">{c.summary}</span>
+            {subprocessorChangeTiming(c) ? <span className="mt-1 block text-zinc-400">{subprocessorChangeTiming(c)}</span> : null}
           </li>
         ))}
       </ol></PhoneCollapse>
