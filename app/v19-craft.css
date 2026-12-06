@@ -826,3 +826,6 @@ body:has(.site-navigation) main :is(section, div):is([class~="py-20"], [class~="
 @media (min-width: 1024px) {
   body:has(.site-navigation) main [class*="lg:grid-cols-[1.1fr_1fr]"] > :last-child { align-self: center; }
 }
+/* 10. Round 37: screens in the mosaic follow the neutral public palette; the real colours return on the tile you point at or focus. */
+body:has(.site-navigation) main .public-bento > ul > li > a.group img { filter: saturate(.15); transition: filter 240ms cubic-bezier(.2, 0, 0, 1), scale 500ms; }
+body:has(.site-navigation) main .public-bento > ul > li > a.group:is(:hover, :focus-visible) img { filter: none; }
