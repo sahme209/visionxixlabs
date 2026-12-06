@@ -129,7 +129,7 @@
     {
       "href": "/docs/integration-setup",
       "source": "app/docs/integration-setup/page.tsx",
-      "sourceSha256": "ef9840720a8886852b25d2d52984bcbc44f82bbeb82f36bc30502e2b5c514950",
+      "sourceSha256": "38b973efb7676f740a54cfda6a586aec6210bef89b16e93e03e7f029fd38dfbf",
       "fields": [
         "Operator integration configuration",
         "Use the setup for your provider and installed version. OAuth registration, workspace consent and connection validation are separate steps.",
@@ -635,13 +635,14 @@
     {
       "href": "/docs/batch-providers",
       "source": "app/docs/batch-providers/page.tsx",
-      "sourceSha256": "af61cefb37c2a72d504144711d40ec081bd05acacd3896125dd34eecaf108114",
+      "sourceSha256": "af4153743e359def70b84cdd8ba2fd4fdfb6607661f1e4e84b0eea1216d06040",
       "fields": [
-        "Prefect, Dagster and Argo, read-only.",
-        "Connect a batch orchestrator so the Agent can explain flows, jobs and runs. It cannot start, retry or cancel anything.",
+        "Batch schedulers beside Airflow.",
+        "Connect the schedulers your teams already run. V19 lists their jobs and runs, and, when you allow it, starts, pauses and resumes jobs with a reason that is recorded before the scheduler is called.",
         "Availability",
-        "Connect a provider",
-        "Accepted addresses",
+        "Connect a scheduler",
+        "Accepted addresses and tokens",
+        "Run, pause and resume",
         "What the Agent can read"
       ]
     },

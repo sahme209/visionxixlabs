@@ -12,7 +12,7 @@ vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: io.au
 vi.mock("@/lib/security/credentialVault", () => ({ encryptScopedCredential: (plain: string, ctx: string) => `enc(${ctx})[${plain.length}]` }));
 vi.mock("@/lib/integrations/batch/batchProviders", async (orig) => {
   const real = await orig<typeof import("@/lib/integrations/batch/batchProviders")>();
-  const fake = { label: "Prefect", parse: io.parse, client: () => ({}), probe: io.probe };
+  const fake = { label: "Prefect", prefix: "prefect", parse: io.parse, client: () => ({}), scheduler: () => ({}), probe: io.probe };
   return { ...real, BATCH_DESCRIPTORS: { ...real.BATCH_DESCRIPTORS, prefect: fake } };
 });
 import { DELETE, GET, PUT } from "../route";
@@ -61,8 +61,17 @@ describe("batch connection route", () => {
     const saved = io.create.mock.calls[0][0].data;
     expect(saved.encryptedCredential).toMatch(/^enc\(tenant-integration-credential-v1:org:prefect:/);
     expect(JSON.stringify(saved)).not.toContain("pk_live_secret");
-    expect(saved.scopesJson).toEqual({ baseUrl: "https://api.prefect.cloud/api", inventoryCount: 4 });
+    expect(saved.scopesJson).toEqual({ baseUrl: "https://api.prefect.cloud/api", inventoryCount: 4, actionsEnabled: false });
     expect(JSON.stringify(body)).not.toContain("pk_live_secret");
+    expect(body.data.authority).toBe("observation_only");
+  });
+
+  it("PUT with allowActions records that governed run, pause and resume are allowed", async () => {
+    io.find.mockResolvedValue(null);
+    const res = await PUT(req("PUT", { baseUrl: "https://api.prefect.cloud/api", token: "pk_live_secret", allowActions: true }), ctx());
+    const body = await res.json();
+    expect(io.create.mock.calls[0][0].data.scopesJson).toMatchObject({ actionsEnabled: true });
+    expect(body.data.authority).toBe("governed_actions");
   });
 
   it("PUT refuses a brand-new connection while the workspace is enrolled, before any provider I/O", async () => {

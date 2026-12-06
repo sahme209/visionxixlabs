@@ -346,24 +346,31 @@
   },
   {
    "href": "/docs/batch-providers#connect",
-   "title": "Connect a provider",
-   "text": "In the desktop app open Batches → Connections . Under More batch providers , enter the API URL and a token. Argo Workflows also needs the one namespace to read. Choose Connect read-only . V19 validates the token with one small read, then stores it encrypted for your workspace. The token is never shown again or sent back to the app.",
+   "title": "Connect a scheduler",
+   "text": "In the desktop app open Apps & Skills → Batch schedulers . Enter the API address and a token. Argo Workflows and Kubernetes also need the one namespace to use; Kubernetes can take your cluster’s CA certificate. Choose Connect . Connections are read-only unless someone who can manage connections ticks Allow run now, pause and resume from Batches . V19 checks the token with one small read, then stores it encrypted for your workspace. The token is never shown again or sent back to the app.",
    "source": "app/docs/batch-providers/page.tsx",
-   "sourceSha256": "af61cefb37c2a72d504144711d40ec081bd05acacd3896125dd34eecaf108114"
+   "sourceSha256": "af4153743e359def70b84cdd8ba2fd4fdfb6607661f1e4e84b0eea1216d06040"
   },
   {
    "href": "/docs/batch-providers#urls",
-   "title": "Accepted addresses",
-   "text": "Prefect Prefect Cloud https://api.prefect.cloud/api/accounts/…/workspaces/… , or a self-hosted https://…/api . Dagster Dagster+ https://your-org.dagster.cloud/deployment , or a self-hosted root. Argo Workflows The Argo Server address (HTTPS) and one namespace. In-cluster and private addresses are refused.",
+   "title": "Accepted addresses and tokens",
+   "text": "Control-M The Automation API, https://your-host:8443/automation-api , with an API key (sent as x-api-key ). Use a key whose role can view and order the folders V19 should run. Databricks The workspace address, https://adb-….azuredatabricks.net or https://….cloud.databricks.com , with a token for a service principal that has Can Manage Run on the jobs. Kubernetes CronJobs The API server address, one namespace and a service-account token. The role needs get and list on cronjobs and jobs; to allow actions, also create on jobs and patch on cronjobs. Prefect Prefect Cloud https://api.prefect.cloud/api/accounts/…/workspaces/… , or a self-hosted https://…/api . Dagster Dagster+ https://your-org.dagster.cloud/deployment , or a self-hosted root. Argo Workflows The Argo Server address and one namespace. Every address must be public HTTPS. In-cluster and private addresses are refused, including ones that only resolve to a private address.",
    "source": "app/docs/batch-providers/page.tsx",
-   "sourceSha256": "af61cefb37c2a72d504144711d40ec081bd05acacd3896125dd34eecaf108114"
+   "sourceSha256": "af4153743e359def70b84cdd8ba2fd4fdfb6607661f1e4e84b0eea1216d06040"
+  },
+  {
+   "href": "/docs/batch-providers#run",
+   "title": "Run, pause and resume",
+   "text": "Open Batches → Schedulers and pick a connected scheduler. Each job shows its recent runs. Run now starts one run; pause and resume use the scheduler’s own words (Hold and Free on Control-M, Suspend and Resume on Kubernetes and Argo cron workflows, Stop and Start schedule on Dagster). Each action asks for a reason and needs run permission on your desktop session. V19 writes the request to the audit trail first; if that record can’t be written, nothing is sent. The outcome (done, refused, failed or unknown) is added to the same record under Recent actions . Workspaces enrolled in Governance refuse these actions until execution coverage is available.",
+   "source": "app/docs/batch-providers/page.tsx",
+   "sourceSha256": "af4153743e359def70b84cdd8ba2fd4fdfb6607661f1e4e84b0eea1216d06040"
   },
   {
    "href": "/docs/batch-providers#agent",
    "title": "What the Agent can read",
-   "text": "The Automation Agent and the Batches diagnostics skill can list flows, jobs and templates and read recent runs and task runs, up to 20 entries from the first page. Results are observation only and labelled as incomplete coverage. Logs, parameters, artifacts and secrets are never read.",
+   "text": "For Prefect, Dagster and Argo Workflows, the Automation Agent and the Batches diagnostics skill can list jobs and read recent runs, up to 20 entries from the first page. The Agent never starts, pauses or resumes jobs; only a person does, from Batches. Logs, parameters, artifacts and secrets are never read.",
    "source": "app/docs/batch-providers/page.tsx",
-   "sourceSha256": "af61cefb37c2a72d504144711d40ec081bd05acacd3896125dd34eecaf108114"
+   "sourceSha256": "af4153743e359def70b84cdd8ba2fd4fdfb6607661f1e4e84b0eea1216d06040"
   },
   {
    "href": "/docs/break-glass#default",
@@ -825,63 +832,63 @@
    "title": "Before connecting a provider",
    "text": "Set the production V19 origin as NEXTAUTH_URL ; callback construction fails closed when the origin is not trusted. Register the exact HTTPS callback shown below. Wildcard callback domains are not supported. Store client secrets only in the hosting platform's encrypted secret manager—never in NEXT_PUBLIC_* , the desktop app, logs, or Git. Redeploy the service after adding credentials, then use Apps & skills or Settings → Integrations to start consent. Run the harmless validation step. V19 does not label a connection active from consent alone.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "ef9840720a8886852b25d2d52984bcbc44f82bbeb82f36bc30502e2b5c514950"
+   "sourceSha256": "38b973efb7676f740a54cfda6a586aec6210bef89b16e93e03e7f029fd38dfbf"
   },
   {
    "href": "/docs/integration-setup#github",
    "title": "GitHub App",
    "text": "Use this setup to grant the app access to selected repositories. GitHub account sign-in uses a separate OAuth flow. {`$ /api/integrations/github/install-callback`} Set the App slug, App ID, installation-token signing key, and webhook secret using the deployment secret manager. Grant only the repository permissions required by the enabled V19 workflows. A workspace admin reviews GitHub's installation screen and selects repositories. V19 records the installation, then verifies scoped read access before showing it as validated.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "ef9840720a8886852b25d2d52984bcbc44f82bbeb82f36bc30502e2b5c514950"
+   "sourceSha256": "38b973efb7676f740a54cfda6a586aec6210bef89b16e93e03e7f029fd38dfbf"
   },
   {
    "href": "/docs/integration-setup#gitlab",
    "title": "GitLab repository connection and account sign-in",
    "text": "Read-only GitLab repository setup is available only where the workspace feature is enabled. If you see Manage GitLab in Control → Integrations , open it as a workspace owner or admin and select a tracked GitLab repository. If the option is absent, setup is unavailable in that workspace. Use Register project credential to save the exact project ID, expiry date and approved read-only project credential. Pending registration alone does not enable sync. Use Verify read access with the separate verifier in the setup form. Keep tokens out of chat and support requests. Once the status is Read access validated , the bound repository can sync merge requests, releases and existing pipeline evidence. The connection cannot run GitLab CI or modify a repository. If setup is bound to another repository, select that repository to manage the existing binding. Revoke in V19 removes the stored credential and stops V19 sync for that project. Manage the original token separately in GitLab. GitLab account sign-in and linking are separate from repository consent. If your sign-in page offers GitLab, using it identifies your account. It does not connect repositories, grant GitLab CI access or authorize actions in a workspace.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "ef9840720a8886852b25d2d52984bcbc44f82bbeb82f36bc30502e2b5c514950"
+   "sourceSha256": "38b973efb7676f740a54cfda6a586aec6210bef89b16e93e03e7f029fd38dfbf"
   },
   {
    "href": "/docs/integration-setup#gitlab-status-recovery",
    "title": "GitLab setup status and recovery",
    "text": "If GitLab setup says V19 could not confirm the update , first check the current connection for the same repository. Use Refresh status when the connection panel is visible, or Refresh GitLab status if the setup status is unavailable. After saving, Awaiting validation means you can validate the pending project credential. Read access validated means the current repository binding has a valid read check. Revoked in V19 means V19 stopped using the stored credential. A refresh reads the current status without resending your update. If the status remains unavailable, wait for a fresh result before deciding whether to retry.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "ef9840720a8886852b25d2d52984bcbc44f82bbeb82f36bc30502e2b5c514950"
+   "sourceSha256": "38b973efb7676f740a54cfda6a586aec6210bef89b16e93e03e7f029fd38dfbf"
   },
   {
    "href": "/docs/integration-setup#airflow",
    "title": "Apache Airflow",
-   "text": "In the desktop app, a workspace administrator opens Batches → Connections and uses the secure Airflow connection form. Use the HTTPS base address of your Airflow 3 deployment and choose username and password or an existing bearer token. Enter credentials only in the connection form. Select Validate & connect and wait for V19 to confirm the connection. Choose a DAG to inspect available runs. If validation fails or status is unavailable, check the endpoint and credentials and refresh before relying on the evidence. A validated connection gives no automatic permission to start, retry or schedule a run. For Prefect, Dagster and Argo Workflows, see the read-only batch provider guide .",
+   "text": "In the desktop app, a workspace administrator opens Batches → Connections and uses the secure Airflow connection form. Use the HTTPS base address of your Airflow 3 deployment and choose username and password or an existing bearer token. Enter credentials only in the connection form. Select Validate & connect and wait for V19 to confirm the connection. Choose a DAG to inspect available runs. If validation fails or status is unavailable, check the endpoint and credentials and refresh before relying on the evidence. A validated connection gives no automatic permission to start, retry or schedule a run. For Control-M, Databricks, Kubernetes CronJobs, Prefect, Dagster and Argo Workflows, see the batch schedulers guide .",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "ef9840720a8886852b25d2d52984bcbc44f82bbeb82f36bc30502e2b5c514950"
+   "sourceSha256": "38b973efb7676f740a54cfda6a586aec6210bef89b16e93e03e7f029fd38dfbf"
   },
   {
    "href": "/docs/integration-setup#slack",
    "title": "Slack",
    "text": "Early preview. V19 can post release notifications to a Slack channel; delivery hasn’t been confirmed with a customer workspace yet. The settings below are for whoever runs your V19 server. {`$ /api/integrations/slack/callback`} SLACK_CLIENT_ID= SLACK_CLIENT_SECRET= The current workflow requests channels:read and chat:write . It does not request direct messages, private-channel history, commands, or broad message history.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "ef9840720a8886852b25d2d52984bcbc44f82bbeb82f36bc30502e2b5c514950"
+   "sourceSha256": "38b973efb7676f740a54cfda6a586aec6210bef89b16e93e03e7f029fd38dfbf"
   },
   {
    "href": "/docs/integration-setup#teams",
    "title": "Microsoft tenant / Teams",
    "text": "The current scope verifies tenant identity. Check your installed version and workspace state before starting consent. {`$ /api/integrations/teams/callback`} MICROSOFT_CLIENT_ID= MICROSOFT_CLIENT_SECRET= MICROSOFT_TENANT_ID= The authorization-code flow uses PKCE and currently requests openid , offline_access , and User.Read . This verifies tenant identity; it does not grant Teams messaging authority.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "ef9840720a8886852b25d2d52984bcbc44f82bbeb82f36bc30502e2b5c514950"
+   "sourceSha256": "38b973efb7676f740a54cfda6a586aec6210bef89b16e93e03e7f029fd38dfbf"
   },
   {
    "href": "/docs/integration-setup#linear",
    "title": "Linear",
    "text": "Planned. There is no verified customer activation path. The settings below describe operator configuration. {`$ /api/integrations/linear/callback`} LINEAR_CLIENT_ID= LINEAR_CLIENT_SECRET= Consent requests read and issues:create . Mutating Agent actions remain separately approval-gated and auditable after the connection is active.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "ef9840720a8886852b25d2d52984bcbc44f82bbeb82f36bc30502e2b5c514950"
+   "sourceSha256": "38b973efb7676f740a54cfda6a586aec6210bef89b16e93e03e7f029fd38dfbf"
   },
   {
    "href": "/docs/integration-setup#states",
    "title": "Understand connection states",
    "text": "Setup required: the service is missing an OAuth registration, trusted callback origin, or production secret. A workspace user cannot fix this in the desktop app. Awaiting validation: provider consent returned successfully, but V19 has not yet completed a live server-side check. Active / validated read-only: the scoped provider token or GitHub installation passed live validation. Needs attention / validation overdue: validation failed or is stale. Revalidate before relying on the connection for release evidence. Never paste a client secret into Agent chat or a repository file. If a secret was exposed, revoke it at the provider, rotate it in the secret manager, and review the V19 audit trail before reconnecting.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "ef9840720a8886852b25d2d52984bcbc44f82bbeb82f36bc30502e2b5c514950"
+   "sourceSha256": "38b973efb7676f740a54cfda6a586aec6210bef89b16e93e03e7f029fd38dfbf"
   },
   {
    "href": "/docs/mcp-tools#connectors",

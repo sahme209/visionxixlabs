@@ -37,6 +37,7 @@ export const AUDIT_SUBJECT_KINDS = [
   "integration",
   "automation",
   "airflow_dag_run",
+  "batch_job",
   "agent_conversation",
   "workspace",
   "privileged_access",

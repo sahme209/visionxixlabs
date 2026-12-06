@@ -73,7 +73,7 @@ export default function IntegrationSetupPage() {
         <Step number={3} title="Read the DAG and its run history">
           <p>Choose a DAG to inspect available runs. If validation fails or status is unavailable, check the endpoint and credentials and refresh before relying on the evidence. A validated connection gives no automatic permission to start, retry or schedule a run.</p>
         </Step>
-        <p>For Prefect, Dagster and Argo Workflows, see <Link href="/docs/batch-providers" className="underline underline-offset-4">the read-only batch provider guide</Link>.</p>
+        <p>For Control-M, Databricks, Kubernetes CronJobs, Prefect, Dagster and Argo Workflows, see <Link href="/docs/batch-providers" className="underline underline-offset-4">the batch schedulers guide</Link>.</p>
       </DocSection>
 
       <DocSection id="slack" title="Slack" kicker="Governed release notifications">
