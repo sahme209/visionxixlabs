@@ -101,6 +101,8 @@ export interface MergeCheckOutcome {
   verdict: MergeCheckVerdict;
   /** posted = new status written; unchanged = same verdict already on the commit. */
   result: "posted" | "unchanged";
+  /** The pull request the verdict is for (title, author, target), for follow-up such as asking for approval. */
+  pull?: ForgejoOpenPullRequest;
 }
 
 export interface ForgejoMergeCheckClientOptions {
@@ -412,11 +414,11 @@ export async function runMergeChecks(
     const { verdict, statuses } = await evaluatePull(client, pull, rules, { ...options, botLogin, teamCache });
     const current = statuses.find((status) => status.context === MERGE_CHECK_CONTEXT);
     if (current && current.state === verdict.state && current.description === verdict.description) {
-      outcomes.push({ number: pull.number, headSha: pull.headSha, verdict, result: "unchanged" });
+      outcomes.push({ number: pull.number, headSha: pull.headSha, verdict, result: "unchanged", pull });
       continue;
     }
     await client.postStatus(pull.headSha, verdict, typeof targetUrl === "function" ? targetUrl(pull) : targetUrl);
-    outcomes.push({ number: pull.number, headSha: pull.headSha, verdict, result: "posted" });
+    outcomes.push({ number: pull.number, headSha: pull.headSha, verdict, result: "posted", pull });
   }
   return outcomes;
 }

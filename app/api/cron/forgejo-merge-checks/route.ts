@@ -67,6 +67,8 @@ async function handle(req: NextRequest): Promise<NextResponse> {
         if (repository.ok) posted += repository.outcomes.filter((outcome) => outcome.result === "posted").length;
         else failed += 1;
       }
+      // One line per repository so a status that never appears on GitHub can be traced in the logs (no tokens, no titles).
+      console.info("[merge-check] github", JSON.stringify(repositories.map((r) => r.ok ? { repository: r.repository, pulls: r.outcomes.length, posted: r.outcomes.filter((o) => o.result === "posted").length } : { repository: r.repository, error: r.error })));
     } catch {
       failed += 1;
     }
