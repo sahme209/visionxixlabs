@@ -174,6 +174,12 @@ const MESSAGES: Record<string, string> = {
   reason_required: "Explain why this deployment is needed (at least 10 characters).",
   approval_not_required: "This environment doesn't need approval. Deploy it directly.",
   deploy_approvals_unavailable: "Approvals couldn't be reached. Try again shortly.",
+  preview_unavailable: "The preview window's addresses couldn't be read. Try again shortly.",
+  preview_off: "The preview window is switched off for this workspace.",
+  host_not_registered: "That address is no longer registered for this workspace, so the visit was not recorded.",
+  approval_not_found: "That approval request no longer exists, so the visit was not recorded.",
+  no_page_loaded: "No page finished loading, so no visit was recorded.",
+  preview_history_unavailable: "The visit couldn't be saved. Your look still happened; only the record is missing.",
   governance_enrolled_connection_increase: "Governance is active for this workspace, so new connections wait for a reviewed admission.",
   // Batch schedulers (Control-M, Databricks, Kubernetes CronJobs, Prefect, Dagster, Argo)
   batch_not_connected: "This scheduler isn't connected. Connect it in Apps & Skills → Batch schedulers.",

@@ -10,6 +10,7 @@ import { desktopClient, type DeployApprovalRequestView, type GatewayApprovalRequ
 import { humanError } from "../../lib/errorMessages";
 import { DeployGroup, type EnvironmentListItem } from "./deployShared";
 import { deployApprovalStage, orderActionFirst } from "../../../../lib/ui/actionFirst";
+import { PreviewBeforeApproval, PreviewEvidence, type PreviewData } from "./PreviewBeforeApproval";
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 const progress = (q: Pick<DeployApprovalRequestView, "approvals" | "requiredApprovals">) => `${q.approvals} of ${q.requiredApprovals} approval${q.requiredApprovals === 1 ? "" : "s"}`;
@@ -22,11 +23,17 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
   const [busy, setBusy] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [messages, setMessages] = useState<Record<string, { text: string; error: boolean }>>({});
+  // The preview window's registered addresses and the visits recorded on these approvals.
+  const [preview, setPreview] = useState<PreviewData | null>(null);
+  const loadPreview = useCallback(() => {
+    void Promise.resolve().then(() => desktopClient.getPreview()).then((r) => { if (r.ok) setPreview(r.data); }, () => undefined);
+  }, []);
   const load = useCallback(() => {
+    loadPreview();
     void Promise.resolve().then(() => desktopClient.listDeployApprovalsToDecide()).then((r) => { if (r.ok) setToDecide(r.data.requests); }, () => undefined);
     void Promise.resolve().then(() => desktopClient.listMyDeployApprovals()).then((r) => { if (r.ok) setMine(r.data.requests); }, () => undefined);
     void Promise.resolve().then(() => desktopClient.listGatewayRequestsToDecide()).then((r) => { if (r.ok) setGateway(r.data.requests); }, () => undefined);
-  }, []);
+  }, [loadPreview]);
   useEffect(() => { load(); }, [load, refreshKey]);
   useEffect(() => { const onFocus = () => load(); window.addEventListener("focus", onFocus); return () => window.removeEventListener("focus", onFocus); }, [load]);
   const envName = (id: string) => environments.find((e) => e.id === id)?.name ?? "environment";
@@ -80,6 +87,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
                 <p className="mt-1 text-xs leading-5 text-zinc-500">{q.kind === "bypass" ? "Skips policy, checks, rings, windows and change tickets. " : q.kind === "merge" ? "Approves merging this exact commit, not deploying it. " : ""}{q.reason ? `"${q.reason}" · ` : ""}{progress(q)} · expires {when(q.expiresAt)}</p>
                 {q.yours && <p className="mt-1 text-xs leading-5 text-zinc-400">Your own request. You're the only member of this workspace, so you approve it yourself. It's recorded as self-approved, and it needs a sign-in from the last 12 hours.</p>}
                 {message && <p aria-live="polite" className={`mt-1 text-[12px] ${message.error ? "text-amber-300" : "text-zinc-300"}`}>{message.text}</p>}
+                {preview && q.kind !== "merge" && (done ? <PreviewEvidence visits={preview.visits.filter((visit) => visit.approvalId === q.id)} /> : <PreviewBeforeApproval approval={q} data={preview} onRecorded={loadPreview} />)}
               </div>
               {done
                 ? <span className="text-[12px] text-zinc-400">You approved this</span>
@@ -117,6 +125,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
           <div key={q.id} className="border-b border-white/4.5 px-4 py-3 last:border-b-0">
             <p className="text-sm text-zinc-200">{q.kind === "bypass" ? "Emergency bypass: " : q.kind === "merge" ? "Merge on V19 Code: " : ""}{q.repositoryFullName} @ <span className="font-mono">{q.commitSha.slice(0, 12)}</span> → {envName(q.environmentId)}</p>
             <p className="mt-1 text-xs text-zinc-500"><span className={q.status === "approved" ? "text-emerald-300" : q.status === "rejected" ? "text-amber-300" : "text-zinc-300"}>{q.status === "pending" ? `${progress(q)}` : STATUS[q.status] ?? q.status}</span>{q.status === "pending" ? ` · expires ${when(q.expiresAt)}` : ""}{q.decidedNote ? ` · "${q.decidedNote}"` : ""}</p>
+            {preview && <PreviewEvidence visits={preview.visits.filter((visit) => visit.approvalId === q.id)} />}
           </div>))}
       </DeployGroup>}
     </div>);

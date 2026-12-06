@@ -30,6 +30,8 @@ plist = "1"
 # In-app updates (signed packages from the V19 update feed; see src/updates.rs).
 tauri-plugin-updater = "2"
 uuid = { version = "1", features = ["v4"] }
+# Fingerprint of the page a preview-window visit saw (src/preview.rs).
+sha2 = "0.10"
 # keyring 3 has no default native backend: a bare dependency uses its mock store.
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["apple-native"] }

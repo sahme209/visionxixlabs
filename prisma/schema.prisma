@@ -8321,6 +8321,58 @@ model V19FlagFlip {
   @@index([flagId, environmentId, createdAt])
 }
 
+/// Preview window (lib/preview/previewKernel.ts): whether the desktop app's preview window is on for a
+/// workspace, and extra hosts an owner or admin registered beside the ones V19 already knows (V19 Hosting
+/// apps and pull request previews, V19 Watch checks). No row means on, with no extra hosts.
+model WorkspacePreviewPolicy {
+  organizationId String   @id
+  enabled        Boolean  @default(true)
+  /// Plain host names (no scheme, port or wildcard), at most 25.
+  addedHosts     String[] @default([])
+  updatedBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+/// One look at a registered address in the desktop preview window, by a person or by the Agent for them.
+/// Evidence, never a permission: it records who looked, for how long, at which pages (paths only, no query
+/// strings) and which commit V19 Hosting reported live there. Attached to a deploy approval when the
+/// window was opened from one.
+model PreviewVisit {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  userId             String
+  /// person | agent (the Agent, under App control, for userId)
+  actor              String   @default("person")
+  agentRunId         String?
+  host               String
+  /// The deploy approval this visit was made for (soft reference), with its repository and commit.
+  approvalId         String?
+  environmentId      String?
+  repositoryFullName String?
+  commitSha          String?
+  /// The commit V19 Hosting reported live on the host when the visit was recorded; null when V19 cannot know.
+  liveCommitSha      String?
+  /// same | different | unknown
+  buildMatch         String   @default("unknown")
+  /// The live commit changed between the window opening and the visit being recorded.
+  buildChanged       Boolean  @default(false)
+  startedAt          DateTime
+  endedAt            DateTime
+  seconds            Int
+  /// [{ path, title, at }], at most 40.
+  pages              Json     @default("[]")
+  /// Navigations the window refused: [{ host, reason, at }], at most 20.
+  refused            Json     @default("[]")
+  /// { status, sha256, bytes, ms, textFound } from the desktop's plain request beside the window, or null.
+  probe              Json?
+  createdAt          DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, approvalId])
+  @@index([organizationId, repositoryFullName, commitSha], map: "PreviewVisit_commit_idx")
+}
+
 /// V19 On-call: a rotation of workspace members who take turns being paged.
 /// Shifts are `shiftHours` long, starting at `rotationStartAt`, in participant order.
 model OnCallSchedule {
