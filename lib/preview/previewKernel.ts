@@ -11,6 +11,10 @@
  * Honesty rules: a build is "same" only when V19 Hosting reports that exact commit live on that address;
  * anything else is "different" or "unknown", never assumed. Page paths are kept without their query string,
  * which can carry tokens. The native window enforces the same host rule again (desktop/src-tauri/src/preview.rs).
+ *
+ * Pictures: a workspace can choose to keep a picture of each page looked at (off by default, because a page
+ * can show customer data). The preview window takes the picture of its own page, the desktop app shrinks it
+ * to a JPEG, and the server stores it with the visit and puts its SHA-256 in the audit log.
  */
 
 export const PREVIEW_MAX_ADDED_HOSTS = 25;
@@ -21,6 +25,13 @@ export const PREVIEW_MAX_PATH = 200;
 export const PREVIEW_MAX_TITLE = 120;
 /** A visit longer than this is recorded as this long: an open window is not attention. */
 export const PREVIEW_MAX_VISIT_SECONDS = 4 * 60 * 60;
+/** Pictures kept per visit: the first page of each distinct path, in order. */
+export const PREVIEW_MAX_SCREENSHOTS = 6;
+export const PREVIEW_MAX_SCREENSHOT_BYTES = 400 * 1024;
+/** Pictures are shrunk to at most this many pixels on the long side before they leave the desktop. */
+export const PREVIEW_SCREENSHOT_MAX_SIDE = 1440;
+/** Pictures of a visit can be filed for this long after the visit is recorded. */
+export const PREVIEW_SCREENSHOT_WINDOW_MS = 10 * 60_000;
 
 // ---------- hosts ----------
 
@@ -77,14 +88,21 @@ export function cleanPreviewPath(raw: unknown): string {
 
 // ---------- workspace setting ----------
 
-export interface PreviewPolicy { enabled: boolean; addedHosts: string[] }
-export const DEFAULT_PREVIEW_POLICY: PreviewPolicy = { enabled: true, addedHosts: [] };
-export type PreviewPolicyError = "enabled_invalid" | "hosts_invalid" | "host_invalid" | "too_many_hosts";
+export interface PreviewPolicy {
+  enabled: boolean;
+  addedHosts: string[];
+  /** Keep a picture of each page looked at. Off unless an owner or admin switched it on. */
+  screenshots: boolean;
+}
+export const DEFAULT_PREVIEW_POLICY: PreviewPolicy = { enabled: true, addedHosts: [], screenshots: false };
+export type PreviewPolicyError = "enabled_invalid" | "hosts_invalid" | "host_invalid" | "too_many_hosts" | "screenshots_invalid";
 
 export function validatePreviewPolicy(raw: unknown): { ok: true; value: PreviewPolicy } | { ok: false; error: PreviewPolicyError; host?: string } {
   const body = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
   if (typeof body.enabled !== "boolean") return { ok: false, error: "enabled_invalid" };
   if (!Array.isArray(body.addedHosts)) return { ok: false, error: "hosts_invalid" };
+  // Left out by an older page: stays off. Anything but true or false is refused, never guessed.
+  if (body.screenshots !== undefined && typeof body.screenshots !== "boolean") return { ok: false, error: "screenshots_invalid" };
   if (body.addedHosts.length > PREVIEW_MAX_ADDED_HOSTS * 2) return { ok: false, error: "too_many_hosts" };
   const hosts: string[] = [];
   for (const item of body.addedHosts) {
@@ -93,7 +111,7 @@ export function validatePreviewPolicy(raw: unknown): { ok: true; value: PreviewP
     if (!hosts.includes(host)) hosts.push(host);
   }
   if (hosts.length > PREVIEW_MAX_ADDED_HOSTS) return { ok: false, error: "too_many_hosts" };
-  return { ok: true, value: { enabled: body.enabled, addedHosts: hosts } };
+  return { ok: true, value: { enabled: body.enabled, addedHosts: hosts, screenshots: body.screenshots === true } };
 }
 
 export const PREVIEW_POLICY_ERROR_LABEL: Record<PreviewPolicyError, string> = {
@@ -101,6 +119,7 @@ export const PREVIEW_POLICY_ERROR_LABEL: Record<PreviewPolicyError, string> = {
   hosts_invalid: "The list of hosts could not be read.",
   host_invalid: "One of the hosts is not a plain host name such as staging.example.com.",
   too_many_hosts: `Add at most ${PREVIEW_MAX_ADDED_HOSTS} hosts.`,
+  screenshots_invalid: "Choose whether pictures are kept or not.",
 };
 
 // ---------- targets ----------
@@ -277,6 +296,51 @@ export function durationWords(seconds: number): string {
   return `${hours} hour${hours === 1 ? "" : "s"}${rest ? ` ${rest} min` : ""}`;
 }
 
+// ---------- pictures ----------
+
+/** A picture kept with a visit, without its bytes. */
+export interface PreviewScreenshotView { position: number; path: string; takenAt: string; width: number; height: number; bytes: number; sha256: string }
+
+export interface PreviewScreenshotInput { path: string; takenAt: string; width: number; height: number; data: Uint8Array }
+
+export type PreviewScreenshotError = "screenshot_invalid" | "screenshot_not_jpeg" | "screenshot_too_large" | "screenshot_size_invalid";
+
+/** Whether the bytes are a whole JPEG file: starts with the JPEG marker and ends with the end-of-image marker. */
+export function looksLikeJpeg(data: Uint8Array): boolean {
+  return data.length >= 125 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff && data[data.length - 2] === 0xff && data[data.length - 1] === 0xd9;
+}
+
+const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/** Validates one picture the desktop files for a visit. Untrusted: only a bounded JPEG with a clean path is kept. */
+export function validatePreviewScreenshot(raw: unknown, now: Date = new Date()): { ok: true; value: PreviewScreenshotInput } | { ok: false; error: PreviewScreenshotError } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "screenshot_invalid" };
+  const body = raw as Record<string, unknown>;
+  const takenAt = isoTime(body.takenAt);
+  if (!takenAt || typeof body.path !== "string" || typeof body.dataBase64 !== "string") return { ok: false, error: "screenshot_invalid" };
+  if (Date.parse(takenAt) > now.getTime() + 2 * 60_000 || now.getTime() - Date.parse(takenAt) > 25 * 60 * 60_000) return { ok: false, error: "screenshot_invalid" };
+  const side = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value >= 16 && value <= PREVIEW_SCREENSHOT_MAX_SIDE;
+  if (!side(body.width) || !side(body.height)) return { ok: false, error: "screenshot_size_invalid" };
+  // Four base64 characters carry three bytes; refuse before decoding anything larger than the limit.
+  if (body.dataBase64.length > Math.ceil(PREVIEW_MAX_SCREENSHOT_BYTES / 3) * 4) return { ok: false, error: "screenshot_too_large" };
+  if (body.dataBase64.length % 4 !== 0 || !BASE64_RE.test(body.dataBase64)) return { ok: false, error: "screenshot_invalid" };
+  const data = Uint8Array.from(atob(body.dataBase64), (char) => char.charCodeAt(0));
+  if (data.length > PREVIEW_MAX_SCREENSHOT_BYTES) return { ok: false, error: "screenshot_too_large" };
+  if (!looksLikeJpeg(data)) return { ok: false, error: "screenshot_not_jpeg" };
+  return { ok: true, value: { path: cleanPreviewPath(body.path), takenAt, width: body.width as number, height: body.height as number, data } };
+}
+
+/** The size a picture is shrunk to: never enlarged, long side at most PREVIEW_SCREENSHOT_MAX_SIDE. */
+export function screenshotSize(width: number, height: number): { width: number; height: number } | null {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 16 || height < 16) return null;
+  const scale = Math.min(1, PREVIEW_SCREENSHOT_MAX_SIDE / Math.max(width, height));
+  return { width: Math.max(16, Math.round(width * scale)), height: Math.max(16, Math.round(height * scale)) };
+}
+
+export function picturesWords(count: number): string {
+  return count === 1 ? "1 picture" : `${count} pictures`;
+}
+
 /** What a visit looks like wherever it is listed (desktop approvals, cockpit, audit). */
 export interface PreviewVisitView {
   id: string;
@@ -296,6 +360,8 @@ export interface PreviewVisitView {
   pages: PreviewPage[];
   refusedCount: number;
   probe: PreviewProbe | null;
+  /** Pictures kept with the visit, in order. Empty when the workspace keeps none. */
+  screenshots: PreviewScreenshotView[];
 }
 
 /** One line: "Dana looked at staging.acme.com for 2 minutes, 3 pages, serving this commit." */

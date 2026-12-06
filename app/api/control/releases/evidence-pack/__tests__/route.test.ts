@@ -28,7 +28,7 @@ describe("GET /api/control/releases/evidence-pack", () => {
     expect(r.status).toBe(200);
     expect(r.headers.get("content-disposition")).toBe(`attachment; filename="v19-evidence-acme-web-${SHA.slice(0, 12)}.json"`);
     const body = await r.json();
-    expect(body.format).toBe("v19.release-evidence/v2");
+    expect(body.format).toBe("v19.release-evidence/v3");
     expect(body.auditIntegrity).toMatchObject({ latestSeal: { sequence: 3, signed: true }, eventsCoveredBySeal: 1, eventsNotYetSealed: 0 });
     expect(body.signature).toBeUndefined();
     expect(body.verification[1]).toMatch(/not signed/);

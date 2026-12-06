@@ -16,7 +16,7 @@ The placement list in code is `desktop/src/lib/cockpitParity.ts`. The test `lib/
 | Cockpit page | Where it lives | In the desktop app | Stays in the cockpit |
 |---|---|---|---|
 | `/control` Overview | Both | Home | |
-| `/control/governance` Governance | Both | Deployments → Approvals (decide deploy approvals); Settings → Environments (branch deploy rules); Deployments → Approvals → See it running (preview window) | Approval policy proposals, approver groups, policy as code. Branch deploy rules are editable in both (new in the cockpit, 2026-12-05). Preview window on/off and added hosts (admin setting; the window itself is desktop-only, visits show in both). |
+| `/control/governance` Governance | Both | Deployments → Approvals (decide deploy approvals); Settings → Environments (branch deploy rules); Deployments → Approvals → See it running (preview window) | Approval policy proposals, approver groups, policy as code. Branch deploy rules are editable in both (new in the cockpit, 2026-12-05). Preview window on/off and added hosts (admin setting, including whether pictures of pages are kept; the window itself is desktop-only, visits and their pictures show in both). |
 | `/control/runs` Runs | Both | Deployments → Runs | |
 | `/control/tickets` Tickets | Both | Tickets | |
 | `/control/on-call` On-call | Both | Tickets → On-call (who is on call, your pages, Acknowledge) | Setting up schedules, overrides and escalation policies |

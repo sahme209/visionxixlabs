@@ -21,7 +21,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   try {
     const policy = await readPreviewPolicy(organizationId);
     const [targets, visits] = await Promise.all([policy.enabled ? listPreviewTargets(organizationId, policy) : Promise.resolve([]), listPreviewVisits(organizationId, String(session.userId))]);
-    return NextResponse.json({ ok: true, data: { enabled: policy.enabled, canManage: session.role === "owner" || session.role === "admin", targets, visits } }, { headers: noStore });
+    return NextResponse.json({ ok: true, data: { enabled: policy.enabled, screenshots: policy.enabled && policy.screenshots, canManage: session.role === "owner" || session.role === "admin", targets, visits } }, { headers: noStore });
   } catch {
     return NextResponse.json({ ok: false, error: "preview_unavailable" }, { status: 503, headers: noStore });
   }

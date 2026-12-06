@@ -5,18 +5,19 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ invoke: vi.fn(), getPreview: vi.fn(), record: vi.fn(), handler: null as null | ((event: { payload: Record<string, unknown> }) => void) }));
+const m = vi.hoisted(() => ({ invoke: vi.fn(), getPreview: vi.fn(), record: vi.fn(), shot: vi.fn(), readShot: vi.fn(), shrink: vi.fn(), handler: null as null | ((event: { payload: Record<string, unknown> }) => void) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: m.invoke }));
-vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: { getPreview: m.getPreview, recordPreviewVisit: m.record } }));
+vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: { getPreview: m.getPreview, recordPreviewVisit: m.record, recordPreviewScreenshot: m.shot, getPreviewScreenshot: m.readShot } }));
+vi.mock("../../../desktop/src/lib/previewShot", () => ({ shrinkToJpeg: m.shrink }));
 
-import { applyPreviewEvent, currentPreview, endPreview, openPreview, runAgentPreviewStep, type PreviewSession } from "../../../desktop/src/lib/previewWindow";
+import { PICTURE_SETTLE_MS, applyPreviewEvent, currentPreview, endPreview, openPreview, runAgentPreviewStep, type PreviewSession } from "../../../desktop/src/lib/previewWindow";
 import { runAppPlan } from "../../../desktop/src/lib/appControlRunner";
-import { PreviewBeforeApproval, previewCandidates } from "../../../desktop/src/components/deploy/PreviewBeforeApproval";
+import { PreviewBeforeApproval, VisitPictures, previewCandidates } from "../../../desktop/src/components/deploy/PreviewBeforeApproval";
 import type { PreviewTarget, PreviewVisitView } from "../../preview/previewKernel";
 
 const SHA = "a".repeat(40);
 const target = (over: Partial<PreviewTarget> = {}): PreviewTarget => ({ host: "staging.acme.com", url: "https://staging.acme.com/", label: "Web · Staging", source: "hosting", environmentId: "e1", environmentName: "Staging", repositoryFullName: "acme/web", pullRequestNumber: null, liveCommitSha: SHA, liveSince: null, ...over });
-const blank: PreviewSession = { sessionId: "pv_1", host: "staging.acme.com", label: "Web", actor: "person", approvalId: "apr1", agentRunId: null, seenCommitSha: SHA, startedAt: "2026-12-06T12:00:00.000Z", pages: [], refused: [], loaded: false, probe: null };
+const blank: PreviewSession = { sessionId: "pv_1", host: "staging.acme.com", label: "Web", actor: "person", approvalId: "apr1", agentRunId: null, seenCommitSha: SHA, startedAt: "2026-12-06T12:00:00.000Z", pages: [], refused: [], loaded: false, probe: null, keepPictures: false, pictures: 0 };
 const event = (kind: string, over: Record<string, unknown> = {}) => ({ sessionId: "pv_1", kind, host: "staging.acme.com", path: "/", reason: "", title: "", ...over }) as never;
 // The real @tauri-apps/api/event runs against a fake native bridge, as in releaseIntakeNavigation.test.ts.
 const native = (on: boolean) => {
@@ -34,7 +35,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   m.handler = null;
   m.invoke.mockResolvedValue(undefined);
-  m.record.mockImplementation(async (visit: Record<string, unknown>) => ({ ok: true, data: { visit: { id: "pv1", host: visit.host, actor: visit.actor, byName: "Dana", byYou: true, approvalId: visit.approvalId, repositoryFullName: "acme/web", commitSha: SHA, liveCommitSha: SHA, match: "same", buildChanged: false, startedAt: visit.startedAt, seconds: 5, pages: visit.pages, refusedCount: 0, probe: visit.probe ?? null } } }));
+  m.record.mockImplementation(async (visit: Record<string, unknown>) => ({ ok: true, data: { visit: { id: "pv1", host: visit.host, actor: visit.actor, byName: "Dana", byYou: true, approvalId: visit.approvalId, repositoryFullName: "acme/web", commitSha: SHA, liveCommitSha: SHA, match: "same", buildChanged: false, startedAt: visit.startedAt, seconds: 5, pages: visit.pages, refusedCount: 0, probe: visit.probe ?? null, screenshots: [] } } }));
+  m.shrink.mockResolvedValue({ width: 1280, height: 800, dataBase64: "/9j/AAAA" });
+  m.shot.mockImplementation(async (_visitId: string, picture: { path: string }) => ({ ok: true, data: { screenshot: { position: 1, path: picture.path, takenAt: "2026-12-06T12:00:00.000Z", width: 1280, height: 800, bytes: 6, sha256: "f".repeat(64) } } }));
   native(true);
 });
 afterEach(async () => { await endPreview(); cleanup(); native(false); vi.useRealTimers(); });
@@ -96,6 +99,96 @@ describe("opening the preview window", () => {
   });
 });
 
+describe("pictures of the pages looked at", () => {
+  const captures = () => m.invoke.mock.calls.filter((call) => call[0] === "preview_capture").length;
+  const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(PICTURE_SETTLE_MS + 50); });
+
+  it("takes none unless the workspace keeps pictures", async () => {
+    vi.useFakeTimers();
+    await openPreview({ target: target(), allowedHosts: ["staging.acme.com"] });
+    fire("loaded", { path: "/" });
+    await settle();
+    expect(captures()).toBe(0);
+    const outcome = await endPreview();
+    expect(outcome).toMatchObject({ kind: "recorded", picturesLost: 0 });
+    expect(m.shot).not.toHaveBeenCalled();
+  });
+
+  it("takes one per page once it has settled and files them after the visit is recorded", async () => {
+    vi.useFakeTimers();
+    m.invoke.mockImplementation(async (command: string) => command === "preview_capture" ? new Uint8Array([0x89, 0x50]).buffer : undefined);
+    await openPreview({ target: target(), allowedHosts: ["staging.acme.com"], approvalId: "apr1", keepPictures: true });
+    fire("page", { path: "/" });
+    await settle();
+    expect(captures()).toBe(0); // nothing finished loading yet
+    fire("loaded", { path: "/" });
+    await settle();
+    expect(m.invoke).toHaveBeenCalledWith("preview_capture", { input: { sessionId: currentPreview()!.sessionId } });
+    expect(currentPreview()!.pictures).toBe(1);
+    fire("page", { path: "/orders?token=abc" });
+    await settle();
+    fire("page", { path: "/" });
+    await settle();
+    expect(captures()).toBe(2); // the first page already has its picture
+    const outcome = await endPreview();
+    expect(m.record).toHaveBeenCalledTimes(1);
+    expect(m.shot.mock.calls.map((call) => [call[0], call[1].path, call[1].dataBase64])).toEqual([["pv1", "/", "/9j/AAAA"], ["pv1", "/orders", "/9j/AAAA"]]);
+    expect(outcome).toMatchObject({ kind: "recorded", picturesLost: 0 });
+    expect(outcome.kind === "recorded" && outcome.visit.screenshots.map((picture) => picture.path)).toEqual(["/", "/orders"]);
+  });
+
+  it("drops a picture when the page moved on while it was taken", async () => {
+    vi.useFakeTimers();
+    let moved = false;
+    m.invoke.mockImplementation(async (command: string) => {
+      if (command !== "preview_capture") return undefined;
+      if (!moved) { moved = true; m.handler?.({ payload: { sessionId: currentPreview()?.sessionId, kind: "page", host: "staging.acme.com", path: "/next", reason: "", title: "" } }); }
+      return new Uint8Array([0x89, 0x50]).buffer;
+    });
+    await openPreview({ target: target(), allowedHosts: ["staging.acme.com"], keepPictures: true });
+    fire("loaded", { path: "/" });
+    await settle();
+    expect(currentPreview()!.pictures).toBe(0);
+    await settle();
+    expect(currentPreview()!.pictures).toBe(1);
+    await endPreview();
+    expect(m.shot.mock.calls.map((call) => call[1].path)).toEqual(["/next"]);
+  });
+
+  it("still records the visit when a picture cannot be taken or saved, and says how many were lost", async () => {
+    vi.useFakeTimers();
+    m.invoke.mockImplementation(async (command: string) => { if (command === "preview_capture") throw "preview_capture_failed"; return undefined; });
+    await openPreview({ target: target(), allowedHosts: ["staging.acme.com"], keepPictures: true });
+    fire("loaded", { path: "/" });
+    await settle();
+    expect(currentPreview()!.pictures).toBe(0);
+    m.invoke.mockImplementation(async (command: string) => command === "preview_capture" ? new Uint8Array([0x89, 0x50]).buffer : undefined);
+    fire("page", { path: "/orders" });
+    await settle();
+    m.shot.mockResolvedValue({ ok: false, error: "screenshots_off" });
+    const outcome = await endPreview();
+    expect(outcome).toMatchObject({ kind: "recorded", picturesLost: 1 });
+    expect(outcome.kind === "recorded" && outcome.visit.screenshots).toEqual([]);
+  });
+
+  it("tells the person before they open the window, and shows a visit's pictures only when asked", async () => {
+    render(createElement(PreviewBeforeApproval, { approval: { id: "apr1", repositoryFullName: "acme/web", commitSha: SHA }, data: { enabled: true, screenshots: true, canManage: false, targets: [target()], visits: [] }, onRecorded: vi.fn() }));
+    expect(screen.getByText("Your workspace keeps a picture of each page you open here, with your visit.")).toBeTruthy();
+    cleanup();
+    m.readShot.mockResolvedValue({ ok: true, data: { dataBase64: "/9j/AAAA", sha256: "f".repeat(64), path: "/orders" } });
+    render(createElement(VisitPictures, { visit: { id: "pv1", host: "staging.acme.com", screenshots: [{ position: 1, path: "/orders", takenAt: "2026-12-06T12:00:00.000Z", width: 1280, height: 800, bytes: 6, sha256: "f".repeat(64) }] } }));
+    expect(m.readShot).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Show 1 picture" })); });
+    expect(m.readShot).toHaveBeenCalledWith("pv1", 1);
+    expect((screen.getByAltText("staging.acme.com/orders as it looked during the visit") as HTMLImageElement).src).toBe("data:image/jpeg;base64,/9j/AAAA");
+    m.readShot.mockResolvedValue({ ok: false, error: "screenshot_not_found" });
+    cleanup();
+    render(createElement(VisitPictures, { visit: { id: "pv2", host: "staging.acme.com", screenshots: [{ position: 1, path: "/", takenAt: "", width: 16, height: 16, bytes: 1, sha256: "" }] } }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Show 1 picture" })); });
+    expect(screen.getByText("This picture could not be loaded.")).toBeTruthy();
+  });
+});
+
 describe("the Agent's preview step", () => {
   const step = { action: "preview" as const, host: "staging.acme.com", path: "/health", expect: "ok" };
 
@@ -143,7 +236,7 @@ describe("the Agent's preview step", () => {
 
 describe("See it running on a deploy approval", () => {
   const approval = { id: "apr1", repositoryFullName: "acme/web", commitSha: SHA };
-  const visit = (over: Partial<PreviewVisitView> = {}): PreviewVisitView => ({ id: "v1", host: "staging.acme.com", actor: "person", byName: "Dana", byYou: false, approvalId: "apr1", repositoryFullName: "acme/web", commitSha: SHA, liveCommitSha: SHA, match: "same", buildChanged: false, startedAt: "2026-12-06T12:00:00Z", seconds: 120, pages: [{ path: "/", title: "", at: "" }], refusedCount: 0, probe: null, ...over });
+  const visit = (over: Partial<PreviewVisitView> = {}): PreviewVisitView => ({ id: "v1", host: "staging.acme.com", actor: "person", byName: "Dana", byYou: false, approvalId: "apr1", repositoryFullName: "acme/web", commitSha: SHA, liveCommitSha: SHA, match: "same", buildChanged: false, startedAt: "2026-12-06T12:00:00Z", seconds: 120, pages: [{ path: "/", title: "", at: "" }], refusedCount: 0, probe: null, screenshots: [], ...over });
 
   it("offers this change's addresses, the ones serving this commit first, and leaves out other repositories", () => {
     const list = previewCandidates([target({ host: "old.acme.com", liveCommitSha: "b".repeat(40) }), target({ host: "other.acme.com", repositoryFullName: "acme/api" }), target({ host: "status.acme.com", source: "watch", repositoryFullName: null, liveCommitSha: null }), target()], "acme/web", SHA);
@@ -200,6 +293,22 @@ describe("the native preview window's guards (source contract)", () => {
     expect(rust).toMatch(/\.on_download\(move \|_webview, event\| \{[\s\S]{0,400}?false/);
     expect(rust).toMatch(/\.on_navigation\(move \|target\| \{[\s\S]{0,300}?decide\(/);
     expect(rust).toContain("reqwest::redirect::Policy::none()");
+  });
+
+  it("takes a picture only of the preview window's own page, on a registered address, from the webview itself", () => {
+    const capture = readFileSync(path.join(root, "src/preview_capture.rs"), "utf8");
+    const command = rust.slice(rust.indexOf("pub async fn preview_capture"), rust.indexOf("fn hex("));
+    // The session must be open and the window on a registered address before anything is captured.
+    expect(command.indexOf("session_hosts(&input.session_id)")).toBeGreaterThan(-1);
+    expect(command.indexOf("decide(&current, &hosts)")).toBeLessThan(command.indexOf("with_webview"));
+    expect(command).toContain("app.get_webview_window(WINDOW)");
+    expect(command).toContain("usable_png");
+    expect(main).toContain("preview::preview_capture");
+    // Each platform's webview takes the picture; nothing captures the screen or another window.
+    expect(capture).toContain("SnapshotRegion::Visible");
+    expect(capture).toContain("takeSnapshotWithConfiguration_completionHandler");
+    expect(capture).toContain("CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG");
+    expect(`${capture}${rust}`).not.toMatch(/xcap|screenshots::|CGWindowListCreateImage|BitBlt|scrap::/);
   });
 
   it("registers the commands and closes the preview with the main window", () => {

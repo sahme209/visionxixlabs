@@ -251,9 +251,15 @@ dependencies = [
 name = "axiom-desktop"
 version = "0.1.38"
 dependencies = [
+ "block2",
+ "cairo-rs",
  "chrono",
+ "gio",
  "keyring",
  "libc",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "objc2-web-kit",
  "percent-encoding",
  "plist",
  "reqwest",
@@ -272,6 +278,9 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "webkit2gtk",
+ "webview2-com",
+ "windows 0.62.2",
  "windows-registry",
 ]
 

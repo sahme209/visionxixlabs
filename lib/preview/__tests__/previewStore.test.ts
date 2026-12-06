@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   policy: vi.fn(), upsert: vi.fn(), targets: vi.fn(), servers: vi.fn(), rollouts: vi.fn(), checks: vi.fn(), services: vi.fn(),
   approval: vi.fn(), run: vi.fn(), create: vi.fn(), visits: vi.fn(), audit: vi.fn(),
+  visit: vi.fn(), shots: vi.fn(), shotCount: vi.fn(), shotCreate: vi.fn(), shot: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: {
@@ -12,11 +13,13 @@ vi.mock("@/lib/db", () => ({ prisma: {
   environment: { findMany: async () => [{ id: "env_stg", name: "Staging" }] }, hostingRollout: { findMany: m.rollouts },
   watchCheck: { findMany: m.checks }, watchService: { findMany: m.services },
   deployApprovalRequest: { findFirst: m.approval }, agentActionProposal: { findFirst: m.run },
-  previewVisit: { create: m.create, findMany: m.visits }, user: { findMany: async () => [{ id: "u1", name: "Dana", email: "dana@acme.com" }] },
+  previewVisit: { create: m.create, findMany: m.visits, findFirst: m.visit },
+  previewScreenshot: { findMany: m.shots, count: m.shotCount, create: m.shotCreate, findFirst: m.shot }, user: { findMany: async () => [{ id: "u1", name: "Dana", email: "dana@acme.com" }] },
 } }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 
-import { listPreviewTargets, listPreviewVisits, readPreviewPolicy, recordPreviewVisit, savePreviewPolicy } from "../previewStore";
+import { createHash } from "node:crypto";
+import { listPreviewTargets, listPreviewVisits, listPreviewVisitsForCommit, readPreviewPolicy, readPreviewScreenshot, recordPreviewScreenshot, recordPreviewVisit, savePreviewPolicy } from "../previewStore";
 
 const SHA = "a".repeat(40); const OTHER = "b".repeat(40);
 const recent = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
@@ -34,6 +37,9 @@ beforeEach(() => {
   m.approval.mockResolvedValue({ id: "apr1", environmentId: "env_stg", repositoryFullName: "acme/web", commitSha: SHA });
   m.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => stored(data));
   m.audit.mockResolvedValue(undefined);
+  m.shots.mockResolvedValue([]);
+  m.shotCount.mockResolvedValue(0);
+  m.shotCreate.mockResolvedValue({ id: "ps1" });
 });
 
 describe("registered addresses", () => {
@@ -45,9 +51,9 @@ describe("registered addresses", () => {
   });
 
   it("are on by default with nothing added while the setting was never saved or its table is missing", async () => {
-    expect(await readPreviewPolicy("org1")).toEqual({ enabled: true, addedHosts: [] });
+    expect(await readPreviewPolicy("org1")).toEqual({ enabled: true, addedHosts: [], screenshots: false });
     m.policy.mockRejectedValue(new Error("relation does not exist"));
-    expect(await readPreviewPolicy("org1")).toEqual({ enabled: true, addedHosts: [] });
+    expect(await readPreviewPolicy("org1")).toEqual({ enabled: true, addedHosts: [], screenshots: false });
   });
 });
 
@@ -119,7 +125,7 @@ describe("saving the setting", () => {
   it("audits what changed in plain words", async () => {
     m.policy.mockResolvedValue({ enabled: true, addedHosts: ["old.acme.com"] });
     const result = await savePreviewPolicy({ organizationId: "org1", userId: "u1", body: { enabled: false, addedHosts: ["qa.acme.com"] } });
-    expect(result).toEqual({ ok: true, policy: { enabled: false, addedHosts: ["qa.acme.com"] } });
+    expect(result).toEqual({ ok: true, policy: { enabled: false, addedHosts: ["qa.acme.com"], screenshots: false } });
     expect(m.audit.mock.calls[0]![1]).toMatchObject({ kind: "preview.setting_changed", summary: "Preview window switched off; added qa.acme.com; removed old.acme.com" });
   });
 
@@ -128,5 +134,84 @@ describe("saving the setting", () => {
     expect(m.upsert).not.toHaveBeenCalled();
     await savePreviewPolicy({ organizationId: "org1", userId: "u1", body: { enabled: true, addedHosts: [] } });
     expect(m.audit).not.toHaveBeenCalled();
+  });
+});
+
+describe("pictures of pages", () => {
+  const jpeg = (() => { const bytes = new Uint8Array(300); bytes.set([0xff, 0xd8, 0xff, 0xe0]); bytes.set([0xff, 0xd9], 298); return bytes; })();
+  const picture = (over: Record<string, unknown> = {}) => ({ path: "/orders", takenAt: recent(2), width: 1280, height: 800, dataBase64: Buffer.from(jpeg).toString("base64"), ...over });
+  const file = (over: Record<string, unknown> = {}) => recordPreviewScreenshot({ organizationId: "org1", userId: "u1", visitId: "pv1", body: picture(), ...over });
+  const on = { enabled: true, addedHosts: [], screenshots: true };
+  beforeEach(() => {
+    m.policy.mockResolvedValue(on);
+    m.visit.mockResolvedValue({ id: "pv1", host: "staging.acme.com", approvalId: "apr1", environmentId: "env_stg", createdAt: new Date(Date.now() - 30_000), pages: [{ path: "/", title: "", at: recent(3) }, { path: "/orders", title: "", at: recent(2) }] });
+  });
+
+  it("are not kept unless an owner or admin switched them on", async () => {
+    m.policy.mockResolvedValue({ enabled: true, addedHosts: [], screenshots: false });
+    expect(await file()).toEqual({ ok: false, status: 403, error: "screenshots_off" });
+    m.policy.mockResolvedValue({ enabled: false, addedHosts: [], screenshots: true });
+    expect(await file()).toEqual({ ok: false, status: 403, error: "screenshots_off" });
+    expect(m.shotCreate).not.toHaveBeenCalled();
+  });
+
+  it("are stored with a fingerprint the server computes, and the fingerprint goes in the audit log", async () => {
+    const sha256 = createHash("sha256").update(jpeg).digest("hex");
+    expect(await file()).toEqual({ ok: true, screenshot: { position: 1, path: "/orders", takenAt: expect.any(String), width: 1280, height: 800, bytes: 300, sha256 } });
+    expect(m.visit.mock.calls[0]![0].where).toEqual({ id: "pv1", organizationId: "org1", userId: "u1" });
+    expect(m.shotCreate.mock.calls[0]![0].data).toMatchObject({ organizationId: "org1", visitId: "pv1", position: 1, path: "/orders", bytes: 300, sha256 });
+    expect(m.audit.mock.calls[0]![1]).toMatchObject({ kind: "preview.screenshot_recorded", subjectKind: "environment", subjectId: "env_stg", correlationId: "preview_pv1", detailJson: { visitId: "pv1", approvalId: "apr1", position: 1, path: "/orders", sha256, bytes: 300 } });
+    // The picture itself never goes into the audit entry.
+    expect(JSON.stringify(m.audit.mock.calls[0]![1])).not.toContain(picture().dataBase64.slice(0, 40));
+  });
+
+  it("only for the person's own fresh visit, a page that visit recorded, and up to six", async () => {
+    m.visit.mockResolvedValueOnce(null);
+    expect(await file()).toEqual({ ok: false, status: 404, error: "visit_not_found" });
+    expect(await file({ body: picture({ path: "/admin" }) })).toEqual({ ok: false, status: 400, error: "screenshot_invalid" });
+    // Ten minutes after the visit was recorded, nothing more can be added to it.
+    expect(await file({ now: new Date(Date.now() + 11 * 60_000) })).toEqual({ ok: false, status: 409, error: "visit_closed" });
+    m.shotCount.mockResolvedValue(6);
+    expect(await file()).toEqual({ ok: false, status: 409, error: "too_many_screenshots" });
+    expect(m.shotCreate).not.toHaveBeenCalled();
+  });
+
+  it("refuse anything that is not a JPEG, and answer plainly when the table is missing", async () => {
+    expect(await file({ body: picture({ dataBase64: Buffer.from("<html>".repeat(40)).toString("base64") }) })).toEqual({ ok: false, status: 400, error: "screenshot_not_jpeg" });
+    m.shotCreate.mockRejectedValue(new Error("relation does not exist"));
+    expect(await file()).toEqual({ ok: false, status: 503, error: "preview_history_unavailable" });
+  });
+
+  it("are listed with their visit, and a visit lists none while the table is missing", async () => {
+    const row = { id: "pv1", userId: "u1", actor: "person", host: "staging.acme.com", approvalId: "apr1", repositoryFullName: "acme/web", commitSha: SHA, liveCommitSha: SHA, buildMatch: "same", buildChanged: false, startedAt: new Date(), endedAt: new Date(), seconds: 60, pages: [{ path: "/orders", title: "", at: recent(2) }], refused: [], probe: null };
+    m.visits.mockResolvedValue([row]);
+    m.shots.mockResolvedValue([{ visitId: "pv1", position: 1, path: "/orders", takenAt: new Date("2026-12-06T12:00:00Z"), width: 1280, height: 800, bytes: 300, sha256: "f".repeat(64) }]);
+    expect((await listPreviewVisits("org1", "u1"))[0]!.screenshots).toEqual([{ position: 1, path: "/orders", takenAt: "2026-12-06T12:00:00.000Z", width: 1280, height: 800, bytes: 300, sha256: "f".repeat(64) }]);
+    expect(JSON.stringify(m.shots.mock.calls[0]![0].select)).not.toContain("data");
+    const forCommit = await listPreviewVisitsForCommit("org1", "acme/web", [SHA]);
+    expect(forCommit[0]).toMatchObject({ id: "pv1", byEmail: "dana@acme.com", screenshots: [{ position: 1 }] });
+    m.shots.mockRejectedValue(new Error("relation does not exist"));
+    expect((await listPreviewVisits("org1", "u1"))[0]!.screenshots).toEqual([]);
+  });
+
+  it("are read only inside the workspace they belong to", async () => {
+    m.shot.mockResolvedValue({ data: Buffer.from(jpeg), sha256: "f".repeat(64), path: "/orders" });
+    expect((await readPreviewScreenshot("org1", "pv1", 1))!.data.length).toBe(300);
+    expect(m.shot.mock.calls[0]![0].where).toEqual({ organizationId: "org1", visitId: "pv1", position: 1 });
+    expect(await readPreviewScreenshot("org1", "pv1", 7)).toBeNull();
+    expect(await readPreviewScreenshot("org1", "pv1", 1.5)).toBeNull();
+  });
+
+  it("keep the workspace's choice when an older page saves the setting without it, and audit a change", async () => {
+    await savePreviewPolicy({ organizationId: "org1", userId: "u1", body: { enabled: true, addedHosts: [] } });
+    expect(m.upsert.mock.calls[0]![0].update).toMatchObject({ screenshots: true });
+    expect(m.audit).not.toHaveBeenCalled();
+    await savePreviewPolicy({ organizationId: "org1", userId: "u1", body: { enabled: true, addedHosts: [], screenshots: false } });
+    expect(m.audit.mock.calls[0]![1]).toMatchObject({ kind: "preview.setting_changed", summary: "Preview window pictures of pages switched off" });
+  });
+
+  it("stay off while the setting's pictures column is not there yet, without losing the rest of the setting", async () => {
+    m.policy.mockRejectedValueOnce(new Error("column does not exist")).mockResolvedValueOnce({ enabled: false, addedHosts: ["qa.acme.com"] });
+    expect(await readPreviewPolicy("org1")).toEqual({ enabled: false, addedHosts: ["qa.acme.com"], screenshots: false });
   });
 });
