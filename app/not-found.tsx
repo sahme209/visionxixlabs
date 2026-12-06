@@ -43,9 +43,9 @@ export default function NotFound() {
             </h1>
 
             <p className="text-[16.5px] text-zinc-400 max-w-xl leading-relaxed mb-10">
-              The URL you visited doesn&apos;t exist on the site. It might have moved,
-              the link might be stale, or this could be a typo. None of these is
-              catastrophic &mdash; here are five places that are.
+              There is no page at this address. It might have moved, the link
+              might be old, or it could be a typo. Here are five places to go
+              instead.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 mb-12">
@@ -69,7 +69,7 @@ export default function NotFound() {
             <p className="mono-label mb-4">Five places to start instead</p>
             <ul className="space-y-2.5 text-[14px]">
               {[
-                { href: "/demo",      label: "/demo",      desc: "Scripted walkthrough — no signup" },
+                { href: "/demo",      label: "/demo",      desc: "Scripted walkthrough, no sign-up" },
                 { href: "/plans",     label: "/plans",     desc: "Pricing and prepaid AI credits" },
                 { href: "/manifesto", label: "/manifesto", desc: "What we believe about the product" },
                 { href: "/handbook",  label: "/handbook",  desc: "How we build it" },
@@ -102,27 +102,26 @@ export default function NotFound() {
               </div>
               <div className="flex items-baseline justify-between gap-3 border-b border-white/4 pb-3">
                 <dt className="mono-label text-zinc-500">Reason</dt>
-                <dd className="text-zinc-300 text-right max-w-[60%]">Route not found in app/ directory</dd>
+                <dd className="text-zinc-300 text-right max-w-[60%]">No page lives at this address</dd>
               </div>
               <div className="flex items-baseline justify-between gap-3 border-b border-white/4 pb-3">
                 <dt className="mono-label text-zinc-500">Action</dt>
-                <dd className="text-zinc-300 text-right max-w-[60%]">No retry attempted. Static response served.</dd>
+                <dd className="text-zinc-300 text-right max-w-[60%]">Nothing was retried or changed</dd>
               </div>
               <div className="flex items-baseline justify-between gap-3 border-b border-white/4 pb-3">
                 <dt className="mono-label text-zinc-500">Audit</dt>
-                <dd className="text-zinc-300 text-right">Not logged (404 = no event)</dd>
+                <dd className="text-zinc-300 text-right">Not recorded, nothing happened</dd>
               </div>
               <div className="flex items-baseline justify-between gap-3">
                 <dt className="mono-label text-zinc-500">Approval</dt>
-                <dd className="text-emerald-300/85 text-right">N/A — read-only path</dd>
+                <dd className="text-emerald-300/85 text-right">Not needed to read a page</dd>
               </div>
             </dl>
 
             <div className="hairline-soft mt-7 mb-5" />
 
             <p className="text-[11.5px] text-zinc-500 leading-relaxed">
-              Yes, even our 404 page reads as a typed system state.
-              That&apos;s by design &mdash; see{" "}
+              Even this page says plainly what happened. See{" "}
               <Link href="/principles" className="text-brand-coral hover:underline">/principles &middot; 08 Honesty</Link>.
             </p>
           </aside>
@@ -132,7 +131,7 @@ export default function NotFound() {
         <div className="mt-20 pt-10 border-t border-white/6">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.22em] text-zinc-400 hover:text-brand-coral transition-colors"
+            className="inline-flex items-center gap-2 text-[13px] text-zinc-400 hover:text-brand-coral transition-colors"
           >
             <ArrowLeftIcon className="h-3 w-3" />
             Back to visionxixlabs.com
