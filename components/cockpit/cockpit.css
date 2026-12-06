@@ -290,3 +290,93 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
 .cockpit-content select:not([multiple], [size], [class*="ub-"]):hover { border-color: rgb(255 255 255 / .18); }
 .cockpit-content select:not([multiple], [size], [class*="ub-"]):disabled { opacity: .5; }
 @media (max-width: 639px) { .cockpit-content select:not([multiple], [size], [class*="ub-"]) { height: 40px; line-height: 38px; } }
+
+/* Round 22: Governance drawn as the path a release takes. One gate per environment, left to right, with
+   the approvals it asks for (pips) and what it holds now; Agent decisions sit beside the path. */
+.cockpit-gates { --green: #4ade80; --amber: #fbbf24; --red: #f87171; --blue: #60a5fa; --tone: #71717a; margin-top: 20px; padding: 20px; border: 1px solid rgb(255 255 255 / .08); border-radius: 12px; background: linear-gradient(180deg, rgb(255 255 255 / .035), rgb(255 255 255 / .015)); }
+.cockpit-gates-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+.cockpit-gates-headline { display: inline-flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 550; letter-spacing: -.01em; color: #f4f4f5; }
+.cockpit-gates-headline::before { content: ""; width: 8px; height: 8px; border-radius: 999px; background: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 18%, transparent); }
+.cockpit-gates-headline[data-tone="green"] { --tone: var(--green); }
+.cockpit-gates-headline[data-tone="amber"] { --tone: var(--amber); }
+.cockpit-gates-headline[data-tone="red"] { --tone: var(--red); }
+.cockpit-gates-detail { font-size: 13px; color: #a1a1aa; }
+.cockpit-gates-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 280px); gap: 16px; margin-top: 16px; align-items: stretch; }
+@media (max-width: 900px) { .cockpit-gates-body { grid-template-columns: minmax(0, 1fr); } }
+.cockpit-gates-path { display: flex; gap: 28px; min-width: 0; overflow-x: auto; padding: 2px; scrollbar-width: thin; }
+.cockpit-gate { position: relative; flex: 1 1 0; min-width: 172px; display: flex; }
+/* The track between two gates, with a small arrowhead: releases move left to right. */
+.cockpit-gate + .cockpit-gate::before { content: ""; position: absolute; top: 50%; left: -27px; width: 26px; height: 1px; background: rgb(255 255 255 / .18); }
+.cockpit-gate + .cockpit-gate::after { content: ""; position: absolute; top: calc(50% - 3px); left: -8px; width: 6px; height: 6px; border-top: 1px solid rgb(255 255 255 / .35); border-right: 1px solid rgb(255 255 255 / .35); transform: rotate(45deg); }
+.cockpit-gate > :is(a, span) { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 14px 16px; border: 1px solid rgb(255 255 255 / .1); border-radius: 12px; background: #111; transition: border-color .12s ease, transform .12s ease, box-shadow .18s ease; animation: cockpit-gate-in .4s cubic-bezier(.2,.8,.2,1) both; }
+.cockpit-gate:nth-child(2) > * { animation-delay: 60ms; } .cockpit-gate:nth-child(3) > * { animation-delay: 120ms; } .cockpit-gate:nth-child(n+4) > * { animation-delay: 180ms; }
+.cockpit-gate > a:hover { border-color: rgb(255 255 255 / .22); transform: translateY(-1px); box-shadow: 0 6px 18px rgb(0 0 0 / .25); }
+.cockpit-gate > a:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 2px; }
+.cockpit-gate[data-state="holding"] { --tone: var(--amber); }
+.cockpit-gate[data-state="guarded"] { --tone: var(--green); }
+.cockpit-gate[data-state="exposed"] { --tone: var(--amber); }
+.cockpit-gate[data-state="holding"] > a { border-color: color-mix(in srgb, var(--amber) 38%, transparent); }
+.cockpit-gate[data-state="ghost"] > span { border-style: dashed; background: transparent; animation: none; }
+.cockpit-gate-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 18px; }
+.cockpit-gate-tier { font-size: 12px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: #a1a1aa; }
+.cockpit-gate-held { padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--amber) 16%, transparent); color: var(--amber); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.cockpit-gate-name { font-size: 15px; font-weight: 550; color: #f4f4f5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cockpit-gate-pips { display: flex; gap: 4px; margin-top: 2px; }
+.cockpit-gate-pips > i { width: 18px; height: 5px; border-radius: 999px; border: 1px solid rgb(255 255 255 / .22); }
+.cockpit-gate-pips > i[data-on] { border-color: transparent; background: var(--tone); }
+.cockpit-gate[data-state="exposed"] .cockpit-gate-pips > i { border-color: color-mix(in srgb, var(--amber) 70%, transparent); }
+.cockpit-gate-rule { font-size: 12px; line-height: 1.45; color: #a1a1aa; }
+.cockpit-gate[data-state="exposed"] .cockpit-gate-rule { color: #e4e4e7; }
+.cockpit-gate-progress { display: grid; gap: 5px; margin-top: auto; padding-top: 8px; border-top: 1px solid rgb(255 255 255 / .07); }
+.cockpit-gate-progress-label { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #d4d4d8; }
+.cockpit-gate-progress-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cockpit-gate-progress-label > b { font-weight: 500; font-variant-numeric: tabular-nums; color: #f4f4f5; }
+.cockpit-gates-ghost { display: grid; gap: 12px; align-content: center; min-width: 0; }
+.cockpit-gates-ghost .cockpit-gates-path { opacity: .7; }
+.cockpit-gates-ghost-text { max-width: 44rem; font-size: 13px; line-height: 1.55; color: #a1a1aa; }
+.cockpit-gates-ghost-text .cockpit-link { font-size: 13px; }
+.cockpit-gates-agents { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid rgb(255 255 255 / .1); border-radius: 12px; background: #111; }
+.cockpit-gates-agents[data-tone="red"] { border-color: color-mix(in srgb, var(--red) 38%, transparent); }
+.cockpit-gates-agents-value { font-size: 26px; line-height: 1.1; font-weight: 550; letter-spacing: -.02em; color: #f4f4f5; font-variant-numeric: tabular-nums; }
+.cockpit-gates-agents .cockpit-pulse-foot { margin-top: 0; }
+.cockpit-gates-agents-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: auto; padding-top: 8px; }
+@keyframes cockpit-gate-in { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cockpit-gate > :is(a, span) { animation: none; transition: none; } .cockpit-gate > a:hover { transform: none; } }
+/* Nothing to decide: one calm panel instead of a card and two empty sections. */
+.cockpit-allclear { display: grid; justify-items: center; gap: 6px; padding: 36px 24px; border: 1px dashed rgb(255 255 255 / .12); border-radius: 12px; text-align: center; }
+.cockpit-allclear > svg { width: 36px; height: 36px; margin-bottom: 6px; fill: none; stroke: #4ade80; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.cockpit-allclear > h2 { font-size: 14px; font-weight: 500; color: #f4f4f5; }
+.cockpit-allclear > p { max-width: 34rem; font-size: 13px; line-height: 1.55; color: #a1a1aa; }
+/* A page's one-line brief: what happened (headline with dot) and the few numbers behind it, each opening its list. */
+.cockpit-brief { --green: #4ade80; --amber: #fbbf24; --red: #f87171; --tone: #71717a; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; margin-top: 20px; padding: 18px 20px; border: 1px solid rgb(255 255 255 / .08); border-radius: 12px; background: linear-gradient(180deg, rgb(255 255 255 / .035), rgb(255 255 255 / .015)); }
+.cockpit-brief > .cockpit-gates-head { flex: 1 1 420px; flex-direction: column; align-items: flex-start; gap: 6px; }
+.cockpit-brief-facts { display: flex; flex-wrap: wrap; gap: 8px; }
+.cockpit-brief-facts > div { position: relative; display: grid; gap: 2px; min-width: 132px; padding: 10px 14px; border: 1px solid rgb(255 255 255 / .1); border-radius: 12px; background: #111; transition: border-color .12s ease; }
+.cockpit-brief-facts > div:has(a):hover { border-color: rgb(255 255 255 / .22); }
+.cockpit-brief-facts dt { font-size: 12px; color: #a1a1aa; }
+.cockpit-brief-facts dd { font-size: 20px; line-height: 1.2; font-weight: 550; font-variant-numeric: tabular-nums; color: #f4f4f5; }
+.cockpit-brief-facts > div[data-tone="amber"] dd { color: var(--amber); }
+.cockpit-brief-facts > div[data-tone="red"] dd { color: var(--red); }
+.cockpit-brief-facts a { position: absolute; inset: 0; display: flex; justify-content: flex-end; padding: 8px 12px; border-radius: inherit; font-size: 13px; color: transparent; }
+.cockpit-brief-facts > div:hover a, .cockpit-brief-facts a:focus-visible { color: #a1a1aa; }
+.cockpit-brief-facts a:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 2px; }
+/* The audit trail as marks: one square per loaded record, oldest to newest; the legend filters the list. */
+.cockpit-audit-trail { display: grid; gap: 10px; margin-top: 14px; }
+.cockpit-audit-strip { display: flex; flex-wrap: wrap; gap: 3px; }
+.cockpit-audit-strip > li { width: 10px; height: 18px; border-radius: 3px; background: rgb(255 255 255 / .14); transition: opacity .12s ease; }
+.cockpit-audit-strip > li[data-tone="ok"] { background: color-mix(in srgb, #4ade80 70%, transparent); }
+.cockpit-audit-strip > li[data-tone="bad"] { background: #f87171; }
+.cockpit-audit-strip > li[data-tone="held"] { background: #fbbf24; }
+.cockpit-audit-strip > li[data-dim] { opacity: .22; }
+.cockpit-audit-legend { display: flex; flex-wrap: wrap; gap: 6px; }
+.cockpit-audit-legend > button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid rgb(255 255 255 / .1); border-radius: 999px; font-size: 12px; color: #a1a1aa; transition: border-color .12s ease, background-color .12s ease; }
+.cockpit-audit-legend > button::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: #71717a; }
+.cockpit-audit-legend > button[data-tone="ok"]::before { background: #4ade80; }
+.cockpit-audit-legend > button[data-tone="bad"]::before { background: #f87171; }
+.cockpit-audit-legend > button[data-tone="held"]::before { background: #fbbf24; }
+.cockpit-audit-legend > button b { font-weight: 500; color: #f4f4f5; font-variant-numeric: tabular-nums; }
+.cockpit-audit-legend > button:hover:not(:disabled) { border-color: rgb(255 255 255 / .22); }
+.cockpit-audit-legend > button[aria-pressed="true"] { border-color: rgb(255 255 255 / .3); background: rgb(255 255 255 / .06); color: #f4f4f5; }
+.cockpit-audit-legend > button:disabled { opacity: .45; }
+.cockpit-audit-legend > button:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .cockpit-audit-strip > li { transition: none; } }
