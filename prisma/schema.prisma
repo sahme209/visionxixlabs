@@ -3748,6 +3748,8 @@ model HostingServer {
   ciEnabled           Boolean   @default(false)
   ciCpus              Int       @default(2)
   ciMemoryMb          Int       @default(10240)
+  /// all | newest_main (lib/ci/ciKernel.ts CiScope): which commits this runner tests.
+  ciScope             String    @default("all")
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
