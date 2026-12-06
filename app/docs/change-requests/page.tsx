@@ -3,8 +3,8 @@ import Link from "next/link";
 import { DocFigure, DocFooterNav, DocHeader, DocSection, DocVideo } from "@/components/docs/DocPrimitives";
 
 export const metadata: Metadata = {
- title: "Change requests and scheduled deploys — V19 Documentation",
- description: "Raise a change request with a window, scope, validation and rollback in Tickets → Change requests, then deploy it from Deployments → Calendar while its window is open.",
+ title: "Change tickets, change requests and scheduled deploys — V19 Documentation",
+ description: "Raise a V19 change ticket or a full change request in Tickets → Change requests, see it on the deploy calendar, and deploy it while its window is open. V19 change tickets close themselves from what the deploy did.",
  alternates: { canonical: "/docs/change-requests" },
 };
 
@@ -44,7 +44,18 @@ export default function ChangeRequestsDocsPage() {
    <p>The <strong>Submitted</strong> card in the delivery summary opens Change requests filtered to Submitted, and the summary names the next booked window.</p>
   </DocSection>
 
-  <DocSection id="related" kicker="05" title="Related">
+  <DocSection id="v19-change-tickets" kicker="05" title="V19 change tickets">
+   <p>Not every change needs a five-step release plan. A <strong>V19 change ticket</strong> is the light version: a title, a summary, the environment, a window, a rollback plan and, if you know it, the commit. Raise one with <strong>New change ticket</strong> at the top of <strong>Tickets → Change requests</strong>, or from the cockpit <strong>Tickets</strong> page. Each ticket gets a key such as <strong>V19-12</strong> and is booked on the deploy calendar, so the team sees it beside everyone else&apos;s slots. <strong>Find a free slot</strong> suggests the next open stretches of the length you need, inside the change windows and clear of freezes and other bookings, and marks the hour of day this environment has failed least (from at least five past deploys; hours in UTC).</p>
+   <ul className="list-disc space-y-2 pl-5 text-zinc-300">
+    <li><strong>Risk you can read.</strong> V19 scores each ticket from facts it already has and lists the reasons: production, a freeze, outside the change windows, overlapping another booking, a recent failure rate of 20% or more on that environment, or no rollback plan. Low and medium risk need one approver; high risk needs two.</li>
+    <li><strong>Separation of duties.</strong> The person who raised a ticket can&apos;t approve it, each approver counts once, and someone who approved it can&apos;t be the one who deploys with it.</li>
+    <li><strong>One ticket, one deploy.</strong> Set an environment&apos;s change-ticket rule to <strong>Approved V19 change ticket</strong> in cockpit Governance. Deploys to it then need an approved V19 ticket for that environment whose window is open, and each ticket is used once.</li>
+    <li><strong>It closes itself.</strong> A failed deploy closes the ticket as failed straight away. A good deploy is watched for 24 hours, then closes as successful, or successful with issues if incidents were raised in that time. A window that ends with nothing shipped closes as not implemented. Withdrawing or rejecting a ticket cancels its calendar slot.</li>
+   </ul>
+   <p>Jira and ServiceNow stay fully supported: keep them as the rule for environments where your change process already lives there.</p>
+  </DocSection>
+
+  <DocSection id="related" kicker="06" title="Related">
    <ul className="list-disc space-y-1 pl-5 text-zinc-300">
     <li>Who approves and how: <Link href="/docs/approval-workflow">Approval workflow</Link>.</li>
     <li>Environment rules and deployment checks in desktop Settings: <Link href="/docs/settings#desktop-workspace-admin">Settings guide</Link>.</li>

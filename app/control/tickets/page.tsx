@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { currentContext } from "@/lib/auth/currentContext";
 import { IncidentActions } from "@/components/cockpit/IncidentActions";
 import { TicketReleaseDraft } from "@/components/cockpit/TicketReleaseDraft";
+import { V19ChangeTickets } from "@/components/cockpit/changeTickets/V19ChangeTickets";
 import { Recovery } from "@/components/cockpit/Recovery";
 import { readRecovery } from "@/lib/releaseops/recoveryRead";
 import { canStartReleaseFrom, inTicketFilter, parseTicketFilter, readTicketInbox, TICKET_FILTERS, TICKET_FILTER_LABELS, type TicketInbox, type TicketInboxRow } from "@/lib/cockpit/ticketInbox";
@@ -16,11 +17,14 @@ const label = (value: string) => value.replaceAll("_", " ");
 const when = (at: string) => new Date(at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
 const provider = (row: TicketInboxRow) => row.kind === "incident" ? "Deployment incident" : row.provider === "jira" ? "Jira" : row.provider === "servicenow" ? "ServiceNow" : "Change ticket";
 
-export default async function TicketsPage({ searchParams }: { searchParams?: Promise<{ filter?: string }> }) {
+export default async function TicketsPage({ searchParams }: { searchParams?: Promise<{ filter?: string; new?: string; environmentId?: string; start?: string; ticket?: string }> }) {
   const context = await currentContext();
   if (context.isAuthenticated && !context.organizationId) redirect("/control/workspaces");
   if (!context.isAuthenticated || !context.organizationId) redirect("/auth/signin?callbackUrl=/control/tickets");
-  const filter = parseTicketFilter((await searchParams)?.filter);
+  const params = (await searchParams) ?? {};
+  const filter = parseTicketFilter(params.filter);
+  const prefill = params.new === "1" ? { environmentId: params.environmentId, start: params.start } : null;
+  const focusKey = typeof params.ticket === "string" && /^V19-\d{1,9}$/.test(params.ticket) ? params.ticket : null;
   const inbox: TicketInbox = await readTicketInbox(String(context.organizationId)).catch(() => ({ rows: [], changes: "unavailable", incidents: "unavailable" }));
   const recovery = await readRecovery(String(context.organizationId));
   const visible = inbox.rows.filter((row) => inTicketFilter(row, filter));
@@ -31,12 +35,14 @@ export default async function TicketsPage({ searchParams }: { searchParams?: Pro
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold tracking-[-0.045em]">Tickets</h1>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Recorded deployment incidents and Jira or ServiceNow change tickets, the same list as Tickets in the desktop app. Investigate and resolve incidents, or start a release draft straight from a change ticket; a release owner finishes it before it is submitted.</p>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">V19 change tickets, deployment incidents and Jira or ServiceNow change tickets, the same lists as Tickets in the desktop app. Raise and approve changes here, investigate and resolve incidents, or start a release draft straight from a Jira or ServiceNow ticket.</p>
         </div>
         <TicketReleaseDraft />
       </div>
       {recovery ? <Recovery data={recovery} /> : null}
-      <nav aria-label="Ticket filters" className="mt-6 flex flex-wrap gap-2 text-sm">
+      <V19ChangeTickets prefill={prefill} focusKey={focusKey} />
+      <h2 className="mt-10 text-lg font-semibold text-zinc-100">Incidents, Jira and ServiceNow</h2>
+      <nav aria-label="Ticket filters" className="mt-4 flex flex-wrap gap-2 text-sm">
         {TICKET_FILTERS.map((f) => <Link key={f} href={f === "open" ? "/control/tickets" : `/control/tickets?filter=${f}`} aria-current={f === filter ? "page" : undefined}
           className={`rounded-full border px-3 py-1 ${f === filter ? "border-white/30 bg-white/10 text-zinc-100" : "border-white/10 text-zinc-400 hover:text-zinc-200"}`}>{TICKET_FILTER_LABELS[f]}{count(f) > 0 && <> <span className="text-zinc-500">{count(f)}</span></>}</Link>)}
       </nav>
@@ -45,8 +51,8 @@ export default async function TicketsPage({ searchParams }: { searchParams?: Pro
         ? inbox.rows.length === 0
           ? <div className="cockpit-empty mt-6">
             <EmptyFigure kind="connection" />
-            <p className="cockpit-empty-title">No tickets yet</p>
-            <p className="cockpit-empty-text">Connect Jira or ServiceNow to bring in change tickets. Deployment incidents appear here when someone reports one.</p>
+            <p className="cockpit-empty-title">No incidents or outside tickets yet</p>
+            <p className="cockpit-empty-text">Deployment incidents appear here when someone reports one. If your team already runs changes in Jira or ServiceNow, connect it to bring those tickets in beside V19&apos;s own.</p>
             <Link className="cockpit-empty-action" href="/control/integrations">Connect Jira or ServiceNow</Link>
           </div>
           : <p className="cockpit-empty-line mt-6">No tickets match this filter.</p>
