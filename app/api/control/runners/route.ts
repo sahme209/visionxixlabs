@@ -1,7 +1,8 @@
 /**
  * GET  /api/control/runners   The workspace's servers that can run test jobs, and recent jobs.
  * POST /api/control/runners   (same origin)
- *   set_ci  { serverId, enabled, cpus, memoryMb }   owners and admins: switch a server on for test jobs
+ *   set_ci  { serverId, enabled, cpus, memoryMb, scope? }   owners and admins: switch a server on for test jobs
+ *           (scope "all" or "newest_main"; left out keeps the current one)
  *   cancel  { jobId }                                roles that may apply changes
  */
 import { NextResponse, type NextRequest } from "next/server";
@@ -13,7 +14,7 @@ import type { OrgRole } from "@/lib/axiom/enums";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { cleanFacts, serverHealth } from "@/lib/hosting/hostingKernel";
-import { validRunnerLimits } from "@/lib/ci/ciKernel";
+import { CI_SCOPES, ciScopeOf, validRunnerLimits, type CiScope } from "@/lib/ci/ciKernel";
 import { cancelCiJob } from "@/lib/ci/ciJobs";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +38,7 @@ export async function GET() {
   if (!ctx) return fail("workspace_membership_required", 403);
   try {
     const [servers, jobs] = await Promise.all([
-      prisma.hostingServer.findMany({ where: { organizationId: ctx.organizationId, status: { in: ["active", "pending"] } }, orderBy: { createdAt: "asc" }, take: 40, select: { id: true, name: true, status: true, facts: true, lastSeenAt: true, ciEnabled: true, ciCpus: true, ciMemoryMb: true } }),
+      prisma.hostingServer.findMany({ where: { organizationId: ctx.organizationId, status: { in: ["active", "pending"] } }, orderBy: { createdAt: "asc" }, take: 40, select: { id: true, name: true, status: true, facts: true, lastSeenAt: true, ciEnabled: true, ciCpus: true, ciMemoryMb: true, ciScope: true } }),
       prisma.ciJob.findMany({ where: { organizationId: ctx.organizationId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, owner: true, name: true, commitSha: true, ref: true, prNumber: true, event: true, status: true, serverId: true, createdAt: true, claimedAt: true, finishedAt: true, durationMs: true, reason: true, statusPosted: true, githubDurationMs: true, githubWorkflow: true } }),
     ]);
     const now = new Date();
@@ -46,7 +47,7 @@ export async function GET() {
       data: {
         canManage: ctx.isAdmin,
         canCancel: ctx.canApply,
-        servers: servers.map((s) => ({ id: s.id, name: s.name, health: serverHealth(s.status, s.lastSeenAt, now), facts: cleanFacts(s.facts), ciEnabled: s.ciEnabled, ciCpus: s.ciCpus, ciMemoryMb: s.ciMemoryMb })),
+        servers: servers.map((s) => ({ id: s.id, name: s.name, health: serverHealth(s.status, s.lastSeenAt, now), facts: cleanFacts(s.facts), ciEnabled: s.ciEnabled, ciCpus: s.ciCpus, ciMemoryMb: s.ciMemoryMb, ciScope: ciScopeOf(s.ciScope) })),
         jobs,
       },
     }, { headers: noStore });
@@ -66,9 +67,11 @@ export async function POST(req: NextRequest) {
       const serverId = typeof body.serverId === "string" ? body.serverId : "";
       const limits = validRunnerLimits(body.cpus, body.memoryMb);
       if (!serverId || typeof body.enabled !== "boolean" || !limits) return fail("invalid_payload", 400);
-      const updated = await prisma.hostingServer.updateMany({ where: { id: serverId, organizationId: ctx.organizationId, status: { in: ["active", "pending"] } }, data: { ciEnabled: body.enabled, ciCpus: limits.cpus, ciMemoryMb: limits.memoryMb } });
+      if (body.scope !== undefined && !CI_SCOPES.includes(body.scope as CiScope)) return fail("invalid_payload", 400);
+      const scope = body.scope as CiScope | undefined;
+      const updated = await prisma.hostingServer.updateMany({ where: { id: serverId, organizationId: ctx.organizationId, status: { in: ["active", "pending"] } }, data: { ciEnabled: body.enabled, ciCpus: limits.cpus, ciMemoryMb: limits.memoryMb, ...(scope ? { ciScope: scope } : {}) } });
       if (updated.count !== 1) return fail("server_not_found", 404);
-      await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: ctx.organizationId, kind: "ci.runner_configured", subjectKind: "hosting_server", subjectId: serverId, summary: `${body.enabled ? "Switched on" : "Switched off"} test jobs on a server (${limits.cpus} CPU, ${limits.memoryMb} MB)`, actorUserId: ctx.userId }).catch(() => undefined);
+      await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: ctx.organizationId, kind: "ci.runner_configured", subjectKind: "hosting_server", subjectId: serverId, summary: `${body.enabled ? "Switched on" : "Switched off"} test jobs on a server (${limits.cpus} CPU, ${limits.memoryMb} MB${scope ? `, ${scope === "newest_main" ? "newest commit on the main branch only" : "pull requests and the main branch"}` : ""})`, actorUserId: ctx.userId }).catch(() => undefined);
       return NextResponse.json({ ok: true }, { headers: noStore });
     }
     if (body?.action === "cancel") {

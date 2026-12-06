@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendTail, CI_SUPERSEDED_REASON, ciReasonLabel, ciStatusFor, summarizeRunnerSpeed, supersededJobs, waitAndRun, waitAndRunLabel, ciTarget, cleanStepReports, formatDuration, parsePipeline, speedComparison, validRunnerLimits } from "../ciKernel";
+import { ciScopeOf, runnerTakes, someRunnerTakes, supersededMainJobs, appendTail, CI_SUPERSEDED_REASON, ciReasonLabel, ciStatusFor, summarizeRunnerSpeed, supersededJobs, waitAndRun, waitAndRunLabel, ciTarget, cleanStepReports, formatDuration, parsePipeline, speedComparison, validRunnerLimits } from "../ciKernel";
 
 const repo = { full_name: "acme/web", name: "web", owner: { login: "acme" }, default_branch: "main" };
 const sha = "a".repeat(40);
@@ -145,5 +145,34 @@ describe("summarizeRunnerSpeed", () => {
   it("leaves the comparison out when GitHub's time isn't in, and says slower when it is slower", () => {
     expect(summarizeRunnerSpeed([job(1, 11, null)])!.paired).toBeNull();
     expect(summarizeRunnerSpeed([job(10, 20, 10)])!.paired).toMatchObject({ faster: false, label: "3.0× slower than GitHub (10m)" });
+  });
+});
+
+describe("runner scope", () => {
+  it("reads unknown values as the default", () => {
+    expect(ciScopeOf("newest_main")).toBe("newest_main");
+    for (const v of [undefined, null, "", "push", 1]) expect(ciScopeOf(v)).toBe("all");
+  });
+  it("a main-only runner takes pushes and leaves pull requests", () => {
+    expect(runnerTakes("newest_main", "push")).toBe(true);
+    expect(runnerTakes("newest_main", "pull_request")).toBe(false);
+    expect(runnerTakes("all", "pull_request")).toBe(true);
+    expect(someRunnerTakes([], "push")).toBe(false);
+    expect(someRunnerTakes(["newest_main"], "pull_request")).toBe(false);
+    expect(someRunnerTakes(["newest_main", "all"], "pull_request")).toBe(true);
+  });
+  it("replaces only waiting older pushes to the same branch, and only when every runner is main-only", () => {
+    const target = { event: "push" as const, ref: "main", commitSha: "b".repeat(40) };
+    const open = [
+      { id: "old", event: "push", ref: "main", commitSha: "a".repeat(40), status: "queued" },
+      { id: "running", event: "push", ref: "main", commitSha: "c".repeat(40), status: "running" },
+      { id: "same", event: "push", ref: "main", commitSha: "b".repeat(40), status: "queued" },
+      { id: "other", event: "push", ref: "release", commitSha: "d".repeat(40), status: "queued" },
+      { id: "pr", event: "pull_request", ref: "main", commitSha: "e".repeat(40), status: "queued" },
+    ];
+    expect(supersededMainJobs(target, ["newest_main"], open).map((j) => j.id)).toEqual(["old"]);
+    expect(supersededMainJobs(target, ["newest_main", "all"], open)).toEqual([]);
+    expect(supersededMainJobs(target, [], open)).toEqual([]);
+    expect(supersededMainJobs({ ...target, event: "pull_request" }, ["newest_main"], open)).toEqual([]);
   });
 });
