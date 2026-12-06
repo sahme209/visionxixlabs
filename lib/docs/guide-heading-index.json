@@ -46,7 +46,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "f4ddbb6e1038180f53218a11472dfeb629df823a667d02ae7b60c90a305bd05e",
+      "sourceSha256": "fb1e02a7b61540c81d8813566ace44e3962aa3a89758713c0e75051104f200e8",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -85,7 +85,7 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "782f2feb1d6bb5f9a2fb52f088967ed77c5c06c726652920206f7e64831a5a77",
+      "sourceSha256": "974e1f32150a1f1b379b73216687801241ba201decce96837d53627d8695a5fb",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",

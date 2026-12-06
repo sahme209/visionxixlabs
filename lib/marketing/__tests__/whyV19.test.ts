@@ -32,9 +32,12 @@ describe("Why V19 page data", () => {
   it("is honest about gaps: some answers are partial and some are not yet", () => {
     expect(questions.some((q) => q.standing === "not_yet")).toBe(true);
     expect(questions.some((q) => q.standing === "partly")).toBe(true);
-    // The two questions a startup must answer plainly stay marked as gaps until they are really closed.
+    // Third-party assurance stays a gap until a report really exists; outage handling is partial
+    // because the GitHub App protection-rule path still waits on GitHub's own 30-day limit.
     expect(questions.find((q) => q.id === "why-trust")?.standing).toBe("not_yet");
-    expect(questions.find((q) => q.id === "why-down")?.standing).toBe("not_yet");
+    expect(questions.find((q) => q.id === "why-down")?.standing).toBe("partly");
+    expect(questions.find((q) => q.id === "why-down")?.a).toMatch(/30 days/);
+    expect(questions.find((q) => q.id === "why-go-away")?.a).toMatch(/no escrow agent is signed/);
     expect(questions.find((q) => q.id === "why-trust")?.a).toMatch(/no SOC 2 report and no third-party penetration test/);
   });
 
