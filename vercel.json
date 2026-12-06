@@ -208,6 +208,10 @@
     {
       "path": "/api/cron/external-gates",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/cron/on-call",
+      "schedule": "* * * * *"
     }
   ]
 }

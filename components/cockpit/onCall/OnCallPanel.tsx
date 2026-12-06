@@ -1,0 +1,301 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { SectionTabs } from "@/components/cockpit/SectionTabs";
+import { ON_CALL_ERRORS, SEVERITIES, SHIFT_HOURS_CHOICES, describeShiftLength, describeStepDelay, formatOnCallWindow, pageStatusLabel, severityLabel } from "@/lib/onCall/onCallPresentation";
+
+type Member = { id: string; name: string; email: string };
+type Shift = { userId: string; from: string; until: string };
+type Schedule = {
+  id: string; name: string; timeZone: string; rotationStartAt: string; shiftHours: number; participantUserIds: string[];
+  now: { userId: string | null; source: string; from: string | null; until: string | null }; next: Shift[];
+  overrides: Array<{ id: string; userId: string; startsAt: string; endsAt: string }>;
+};
+type Step = { afterMinutes: number; target: { kind: "schedule" | "user"; id: string } };
+type Policy = { id: string; name: string; severities: string[]; repeatTimes: number; steps: Step[] };
+type Page = {
+  id: string; status: string; stepIndex: number; triggeredAt: string; nextEscalationAt: string | null; currentUserIds: string[];
+  acknowledgedByUserId: string | null; acknowledgedAt: string | null; resolvedAt: string | null; canAcknowledge: boolean;
+  incident: { id: string; title: string; severity: string; status: string; summary: string | null; externalUrl: string | null } | null;
+  cause: { label: string; pullRequestUrl?: string | null; workflowUrl?: string | null } | null;
+  events: Array<{ kind: string; userIds: string[]; channel: string | null; detail: string | null; at: string }>;
+};
+type Data = { canManage: boolean; me: string; pagingEnabled: boolean; now: string; members: Member[]; schedules: Schedule[]; policies: Policy[]; pages: Page[]; myPages: Page[] };
+
+const errorText = (code?: string) => ON_CALL_ERRORS[code ?? ""] ?? "That didn't save. Try again.";
+
+async function post(body: Record<string, unknown>): Promise<string | null> {
+  const res = await fetch("/api/control/on-call", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+  const json = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
+  return res?.ok && json?.ok ? null : errorText(json?.error);
+}
+
+const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+const EVENT_WORDS: Record<string, string> = { triggered: "Page started", notified: "Paged", escalated: "Escalated", nobody_on_call: "Nobody on call", acknowledged: "Acknowledged", resolved: "Closed" };
+
+export function OnCallPanel({ initialPageId }: { initialPageId?: string }) {
+  const [data, setData] = useState<Data | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    const res = await fetch("/api/control/on-call", { cache: "no-store" }).catch(() => null);
+    const json = res ? await res.json().catch(() => null) as { ok?: boolean; data?: Data; error?: string } | null : null;
+    if (json?.ok && json.data) { setData(json.data); setError(null); } else setError(errorText(json?.error) === "That didn't save. Try again." ? "On-call couldn't be loaded. Refresh to try again." : errorText(json?.error));
+  }, []);
+  useEffect(() => { void load(); const t = setInterval(() => void load(), 30_000); return () => clearInterval(t); }, [load]);
+
+  const name = useCallback((id: string | null | undefined) => (id ? data?.members.find((m) => m.id === id)?.name ?? "A former member" : "Nobody"), [data]);
+  const after = async (message: string | null, success: string) => { setNotice(message ?? success); await load(); };
+
+  if (error && !data) return <p className="mt-6 text-sm text-zinc-400">{error}</p>;
+  if (!data) return <p className="mt-6 text-sm text-zinc-500">Loading on-call…</p>;
+
+  const open = data.pages.filter((p) => p.status !== "resolved");
+  const items = [
+    { id: "now", label: "Now", count: open.filter((p) => p.status === "triggered").length, tone: "red" as const, content: <NowSection data={data} name={name} onDone={after} initialPageId={initialPageId} /> },
+    { id: "schedules", label: "Schedules", content: <SchedulesSection data={data} name={name} onDone={after} /> },
+    { id: "escalation", label: "Escalation", content: <EscalationSection data={data} name={name} onDone={after} /> },
+    { id: "history", label: "History", content: <PageList pages={data.pages.filter((p) => p.status === "resolved")} name={name} empty="No closed pages yet." onDone={after} /> },
+  ];
+  return (
+    <div className="mt-6">
+      {!data.pagingEnabled && <p className="mb-4 rounded-md border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-zinc-300">Paging is switched off on this server. Schedules and escalation still save; nobody is paged until it's switched back on.</p>}
+      {notice && <p role="status" className="mb-4 text-sm text-zinc-300">{notice}</p>}
+      <SectionTabs label="On-call sections" items={items} initialId={initialPageId ? "now" : undefined} />
+    </div>
+  );
+}
+
+type Named = { name: (id: string | null | undefined) => string; onDone: (message: string | null, success: string) => Promise<void> };
+
+function NowSection({ data, name, onDone, initialPageId }: Named & { data: Data; initialPageId?: string }) {
+  const open = data.pages.filter((p) => p.status !== "resolved");
+  return (
+    <div className="space-y-8">
+      <section aria-labelledby="oncall-now">
+        <h2 id="oncall-now" className="text-sm font-medium text-zinc-100">On call now</h2>
+        {data.schedules.length === 0 ? (
+          <p className="mt-2 text-sm text-zinc-400">No schedules yet. {data.canManage ? "Add one under Schedules, then an escalation policy that pages it." : "An owner or admin sets them up."}</p>
+        ) : (
+          <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+            {data.schedules.map((s) => (
+              <li key={s.id} className="rounded-lg border border-white/10 px-4 py-3">
+                <p className="text-xs text-zinc-400">{s.name}</p>
+                <p className="mt-1 text-base text-zinc-100">{s.now.userId ? name(s.now.userId) : s.now.source === "not_started" ? "Rotation hasn't started" : "Nobody"}{s.now.userId === data.me && <span className="ml-2 text-xs text-zinc-400">(you)</span>}</p>
+                <p className="mt-1 text-xs text-zinc-500">{s.now.source === "override" ? "Covering an override" : s.now.source === "rotation" ? "On rotation" : ""}{s.now.until ? ` · until ${formatOnCallWindow(s.now.until, s.timeZone)}` : ""}{s.next[0] ? ` · next: ${name(s.next[0].userId)}` : ""}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section aria-labelledby="oncall-open">
+        <h2 id="oncall-open" className="text-sm font-medium text-zinc-100">Open pages</h2>
+        <PageList pages={open} name={name} onDone={onDone} highlight={initialPageId} empty={data.policies.length ? "Nothing is paging right now. When a deployment incident opens in Tickets at a severity a policy covers, the person on call is paged here, in the desktop app and by email." : "No escalation policy yet, so incidents don't page anyone. Add one under Escalation."} />
+      </section>
+    </div>
+  );
+}
+
+function PageList({ pages, name, onDone, empty, highlight }: Named & { pages: Page[]; empty: string; highlight?: string }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!pages.length) return <p className="mt-2 text-sm text-zinc-400">{empty}</p>;
+  return (
+    <ul className="mt-3 space-y-3">
+      {pages.map((p) => (
+        <li key={p.id} id={`page-${p.id}`} className={`rounded-lg border px-4 py-3 ${highlight === p.id ? "border-white/40" : "border-white/10"}`}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm text-zinc-100">{p.incident?.title ?? "Incident removed"}</p>
+              <p className="mt-1 text-xs text-zinc-400">{severityLabel(p.incident?.severity)} · {pageStatusLabel(p.status)}{p.status === "triggered" ? ` · paging ${p.currentUserIds.map(name).join(", ") || "nobody"}` : ""}{p.acknowledgedByUserId ? ` · acknowledged by ${name(p.acknowledgedByUserId)}` : ""}</p>
+              <p className="mt-1 text-xs text-zinc-400">Linked change: {p.cause?.label ?? "not recorded for this incident"}
+                {p.cause?.pullRequestUrl && <> · <a className="underline hover:text-zinc-200" href={p.cause.pullRequestUrl} target="_blank" rel="noreferrer">pull request</a></>}
+                {p.cause?.workflowUrl && <> · <a className="underline hover:text-zinc-200" href={p.cause.workflowUrl} target="_blank" rel="noreferrer">workflow run</a></>}
+              </p>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              {p.canAcknowledge && <button type="button" disabled={busy === p.id} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50" onClick={async () => { setBusy(p.id); await onDone(await post({ action: "acknowledge", pageId: p.id }), "Acknowledged. The page stops escalating."); setBusy(null); }}>Acknowledge</button>}
+              <Link href="/control/tickets" className="cockpit-btn cockpit-btn-sm">Open in Tickets</Link>
+            </div>
+          </div>
+          <details className="mt-2 text-xs text-zinc-400">
+            <summary className="cursor-pointer text-zinc-300">Timeline</summary>
+            <ol className="mt-2 space-y-1 border-l border-white/10 pl-3">
+              {p.events.map((e, i) => <li key={i}><span className="text-zinc-300">{EVENT_WORDS[e.kind] ?? e.kind}</span>{e.userIds.length ? ` · ${e.userIds.map(name).join(", ")}` : ""}{e.detail ? ` · ${e.detail}` : ""} · {formatOnCallWindow(e.at)}</li>)}
+            </ol>
+          </details>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PeoplePicker({ members, value, onChange }: { members: Member[]; value: string[]; onChange: (ids: string[]) => void }) {
+  const add = members.filter((m) => value[value.length - 1] !== m.id);
+  return (
+    <div className="text-xs text-zinc-400">
+      <p>Rotation order</p>
+      <ol className="mt-1 space-y-1">
+        {value.map((id, i) => (
+          <li key={`${id}-${i}`} className="flex items-center gap-2 text-sm text-zinc-200">
+            <span className="w-5 text-right text-xs text-zinc-500">{i + 1}.</span>{members.find((m) => m.id === id)?.name ?? "A former member"}
+            <button type="button" className="text-xs text-zinc-400 hover:text-zinc-100" disabled={i === 0} onClick={() => { const next = [...value]; [next[i - 1], next[i]] = [next[i], next[i - 1]]; onChange(next); }} aria-label="Move up">↑</button>
+            <button type="button" className="text-xs text-zinc-400 hover:text-zinc-100" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label="Remove">Remove</button>
+          </li>
+        ))}
+      </ol>
+      <select className="mt-2 rounded-md border border-white/10 bg-black px-2 py-1 text-sm text-zinc-100" value="" onChange={(e) => { if (e.target.value) onChange([...value, e.target.value]); }} aria-label="Add a person to the rotation">
+        <option value="">Add a person…</option>
+        {add.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.email})</option>)}
+      </select>
+    </div>
+  );
+}
+
+const TIME_ZONES = (() => { try { return (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? ["UTC"]; } catch { return ["UTC"]; } })();
+
+function ScheduleForm({ data, initial, onDone, onCancel }: { data: Data; initial?: Schedule; onDone: Named["onDone"]; onCancel?: () => void }) {
+  const defaultStart = useMemo(() => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); d.setHours(9, 0, 0, 0); return d; }, []);
+  const [nameValue, setName] = useState(initial?.name ?? "");
+  const [timeZone, setTimeZone] = useState(initial?.timeZone ?? (Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"));
+  const [start, setStart] = useState(localInput(initial ? new Date(initial.rotationStartAt) : defaultStart));
+  const [shiftHours, setShiftHours] = useState(initial?.shiftHours ?? 168);
+  const [people, setPeople] = useState<string[]>(initial?.participantUserIds ?? []);
+  const [busy, setBusy] = useState(false);
+  return (
+    <form className="mt-3 space-y-3 rounded-lg border border-white/10 p-4" onSubmit={async (e) => {
+      e.preventDefault(); setBusy(true);
+      await onDone(await post({ action: "save_schedule", id: initial?.id, name: nameValue, timeZone, rotationStartAt: new Date(start).toISOString(), shiftHours, participantUserIds: people }), initial ? "Schedule saved." : "Schedule added.");
+      setBusy(false); onCancel?.();
+    }}>
+      <div className="flex flex-wrap gap-3">
+        <label className="text-xs text-zinc-400">Name<input required maxLength={80} value={nameValue} onChange={(e) => setName(e.target.value)} placeholder="Platform team" className="mt-1 block w-56 rounded-md border border-white/10 bg-black px-2 py-1 text-sm text-zinc-100" /></label>
+        <label className="text-xs text-zinc-400">First shift starts<input type="datetime-local" required value={start} onChange={(e) => setStart(e.target.value)} className="mt-1 block rounded-md border border-white/10 bg-black px-2 py-1 text-sm text-zinc-100" /></label>
+        <label className="text-xs text-zinc-400">Shift length<select value={shiftHours} onChange={(e) => setShiftHours(Number(e.target.value))} className="mt-1 block rounded-md border border-white/10 bg-black px-2 py-1 text-sm text-zinc-100">{SHIFT_HOURS_CHOICES.map((h) => <option key={h} value={h}>{describeShiftLength(h)}</option>)}</select></label>
+        <label className="text-xs text-zinc-400">Time zone<select value={timeZone} onChange={(e) => setTimeZone(e.target.value)} className="mt-1 block max-w-[14rem] rounded-md border border-white/10 bg-black px-2 py-1 text-sm text-zinc-100">{TIME_ZONES.map((z) => <option key={z} value={z}>{z}</option>)}</select></label>
+      </div>
+      <PeoplePicker members={data.members} value={people} onChange={setPeople} />
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy || !people.length} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{initial ? "Save schedule" : "Add schedule"}</button>
+        {onCancel && <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={onCancel}>Cancel</button>}
+      </div>
+    </form>
+  );
+}
+
+function OverrideForm({ data, schedule, onDone }: { data: Data; schedule: Schedule; onDone: Named["onDone"] }) {
+  const [userId, setUserId] = useState("");
+  const [from, setFrom] = useState(localInput(new Date()));
+  const [until, setUntil] = useState(localInput(new Date(Date.now() + 8 * 3_600_000)));
+  const [busy, setBusy] = useState(false);
+  return (
+    <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={async (e) => {
+      e.preventDefault(); setBusy(true);
+      await onDone(await post({ action: "add_override", scheduleId: schedule.id, userId, startsAt: new Date(from).toISOString(), endsAt: new Date(until).toISOString() }), "Override added.");
+      setBusy(false);
+    }}>
+      <label className="text-xs text-zinc-400">Who covers<select required value={userId} onChange={(e) => setUserId(e.target.value)} className="mt-1 block rounded-md border border-white/10 bg-black px-2 py-1 text-sm text-zinc-100"><option value="">Pick a person…</option>{data.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+      <label className="text-xs text-zinc-400">From<input type="datetime-local" required value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1 block rounded-md border border-white/10 bg-black px-2 py-1 text-sm text-zinc-100" /></label>
+      <label className="text-xs text-zinc-400">Until<input type="datetime-local" required value={until} onChange={(e) => setUntil(e.target.value)} className="mt-1 block rounded-md border border-white/10 bg-black px-2 py-1 text-sm text-zinc-100" /></label>
+      <button type="submit" disabled={busy} className="cockpit-btn cockpit-btn-sm disabled:opacity-50">Add override</button>
+    </form>
+  );
+}
+
+function SchedulesSection({ data, name, onDone }: Named & { data: Data }) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  return (
+    <div className="space-y-4">
+      {data.schedules.map((s) => (
+        <section key={s.id} aria-label={s.name} className="rounded-lg border border-white/10 px-4 py-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm text-zinc-100">{s.name}</h3>
+              <p className="mt-1 text-xs text-zinc-400">{describeShiftLength(s.shiftHours)} shifts · {s.participantUserIds.map(name).join(" → ")} · {s.timeZone}</p>
+            </div>
+            {data.canManage && editing !== s.id && <div className="flex gap-2"><button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => setEditing(s.id)}>Edit</button><button type="button" className="cockpit-btn cockpit-btn-sm cockpit-btn-danger" onClick={async () => { if (window.confirm(`Delete the schedule "${s.name}"? Its overrides go too.`)) await onDone(await post({ action: "delete_schedule", id: s.id }), "Schedule deleted."); }}>Delete</button></div>}
+          </div>
+          {editing === s.id && <ScheduleForm data={data} initial={s} onDone={onDone} onCancel={() => setEditing(null)} />}
+          <p className="mt-3 text-xs font-medium text-zinc-300">Coming up</p>
+          <ul className="mt-1 space-y-0.5 text-xs text-zinc-400">
+            <li>Now: {name(s.now.userId)}{s.now.until ? ` until ${formatOnCallWindow(s.now.until, s.timeZone)}` : ""}{s.now.source === "override" ? " (override)" : ""}</li>
+            {s.next.slice(0, 3).map((shift) => <li key={shift.from}>{formatOnCallWindow(shift.from, s.timeZone)}: {name(shift.userId)}</li>)}
+          </ul>
+          <p className="mt-3 text-xs font-medium text-zinc-300">Overrides</p>
+          {s.overrides.length ? (
+            <ul className="mt-1 space-y-1 text-xs text-zinc-400">{s.overrides.map((o) => <li key={o.id} className="flex items-center gap-2">{name(o.userId)} covers {formatOnCallWindow(o.startsAt, s.timeZone)} to {formatOnCallWindow(o.endsAt, s.timeZone)}{data.canManage && <button type="button" className="text-zinc-400 underline hover:text-zinc-100" onClick={async () => onDone(await post({ action: "delete_override", id: o.id }), "Override removed.")}>Remove</button>}</li>)}</ul>
+          ) : <p className="mt-1 text-xs text-zinc-500">None. Add one when someone swaps a shift or goes on leave.</p>}
+          {data.canManage && <OverrideForm data={data} schedule={s} onDone={onDone} />}
+        </section>
+      ))}
+      {data.canManage ? (adding ? <ScheduleForm data={data} onDone={onDone} onCancel={() => setAdding(false)} /> : <button type="button" className="cockpit-btn cockpit-btn-primary cockpit-btn-sm" onClick={() => setAdding(true)}>Add a schedule</button>)
+        : !data.schedules.length && <p className="text-sm text-zinc-400">No schedules yet. An owner or admin sets them up.</p>}
+    </div>
+  );
+}
+
+function PolicyForm({ data, initial, onDone, onCancel }: { data: Data; initial?: Policy; onDone: Named["onDone"]; onCancel?: () => void }) {
+  const firstTarget = data.schedules[0] ? { kind: "schedule" as const, id: data.schedules[0].id } : { kind: "user" as const, id: data.me };
+  const [nameValue, setName] = useState(initial?.name ?? "Production incidents");
+  const [severities, setSeverities] = useState<string[]>(initial?.severities ?? ["high", "critical"]);
+  const [repeatTimes, setRepeat] = useState(initial?.repeatTimes ?? 1);
+  const [steps, setSteps] = useState<Step[]>(initial?.steps ?? [{ afterMinutes: 0, target: firstTarget }]);
+  const [busy, setBusy] = useState(false);
+  const targets = [...data.schedules.map((s) => ({ value: `schedule:${s.id}`, label: `On call in ${s.name}` })), ...data.members.map((m) => ({ value: `user:${m.id}`, label: m.name }))];
+  return (
+    <form className="mt-3 space-y-3 rounded-lg border border-white/10 p-4" onSubmit={async (e) => {
+      e.preventDefault(); setBusy(true);
+      await onDone(await post({ action: "save_policy", id: initial?.id, name: nameValue, severities, repeatTimes, steps }), initial ? "Escalation policy saved." : "Escalation policy added.");
+      setBusy(false); onCancel?.();
+    }}>
+      <div className="flex flex-wrap items-end gap-4">
+        <label className="text-xs text-zinc-400">Name<input required maxLength={80} value={nameValue} onChange={(e) => setName(e.target.value)} className="mt-1 block w-56 rounded-md border border-white/10 bg-black px-2 py-1 text-sm text-zinc-100" /></label>
+        <fieldset className="text-xs text-zinc-400"><legend>Pages for</legend><div className="mt-1 flex gap-3">{SEVERITIES.map((s) => <label key={s} className="flex items-center gap-1 text-sm text-zinc-200"><input type="checkbox" checked={severities.includes(s)} onChange={(e) => setSeverities(e.target.checked ? [...severities, s] : severities.filter((x) => x !== s))} />{severityLabel(s)}</label>)}</div></fieldset>
+        <label className="text-xs text-zinc-400">If nobody acknowledges, repeat<select value={repeatTimes} onChange={(e) => setRepeat(Number(e.target.value))} className="mt-1 block rounded-md border border-white/10 bg-black px-2 py-1 text-sm text-zinc-100">{[0, 1, 2, 3].map((n) => <option key={n} value={n}>{n === 0 ? "Don't repeat" : `${n} more time${n === 1 ? "" : "s"}`}</option>)}</select></label>
+      </div>
+      <ol className="space-y-2">
+        {steps.map((step, i) => (
+          <li key={i} className="flex flex-wrap items-end gap-2 text-sm text-zinc-200">
+            <span className="w-14 text-xs text-zinc-500">Step {i + 1}</span>
+            <label className="text-xs text-zinc-400">Minutes after the page starts<input type="number" min={0} max={1440} disabled={i === 0} value={step.afterMinutes} onChange={(e) => setSteps(steps.map((s, j) => (j === i ? { ...s, afterMinutes: Number(e.target.value) } : s)))} className="mt-1 block w-24 rounded-md border border-white/10 bg-black px-2 py-1 text-sm text-zinc-100 disabled:opacity-60" /></label>
+            <label className="text-xs text-zinc-400">Page<select value={`${step.target.kind}:${step.target.id}`} onChange={(e) => { const [kind, id] = e.target.value.split(":"); setSteps(steps.map((s, j) => (j === i ? { ...s, target: { kind: kind as Step["target"]["kind"], id } } : s))); }} className="mt-1 block rounded-md border border-white/10 bg-black px-2 py-1 text-sm text-zinc-100">{targets.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select></label>
+            {i > 0 && <button type="button" className="text-xs text-zinc-400 hover:text-zinc-100" onClick={() => setSteps(steps.filter((_, j) => j !== i))}>Remove</button>}
+          </li>
+        ))}
+      </ol>
+      {steps.length < 5 && <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => setSteps([...steps, { afterMinutes: (steps[steps.length - 1]?.afterMinutes ?? 0) + 15, target: steps[steps.length - 1]?.target ?? firstTarget }])}>Add a step</button>}
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy || !severities.length} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{initial ? "Save policy" : "Add policy"}</button>
+        {onCancel && <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={onCancel}>Cancel</button>}
+      </div>
+    </form>
+  );
+}
+
+function EscalationSection({ data, name, onDone }: Named & { data: Data }) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const target = (t: Step["target"]) => (t.kind === "schedule" ? `whoever is on call in ${data.schedules.find((s) => s.id === t.id)?.name ?? "a deleted schedule"}` : name(t.id));
+  return (
+    <div className="space-y-4">
+      <p className="max-w-2xl text-xs leading-5 text-zinc-400">When a deployment incident opens in Tickets, the oldest policy that covers its severity pages step 1 right away, then each later step at its time until someone acknowledges. If a step finds nobody on call, owners and admins are paged instead so a page is never missed.</p>
+      {data.policies.map((p) => (
+        <section key={p.id} aria-label={p.name} className="rounded-lg border border-white/10 px-4 py-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm text-zinc-100">{p.name}</h3>
+              <p className="mt-1 text-xs text-zinc-400">Pages for {p.severities.map(severityLabel).join(", ").toLowerCase()} incidents · {p.repeatTimes ? `repeats ${p.repeatTimes} more time${p.repeatTimes === 1 ? "" : "s"}` : "doesn't repeat"}</p>
+            </div>
+            {data.canManage && editing !== p.id && <div className="flex gap-2"><button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => setEditing(p.id)}>Edit</button><button type="button" className="cockpit-btn cockpit-btn-sm cockpit-btn-danger" onClick={async () => { if (window.confirm(`Delete the policy "${p.name}"? Incidents it covers will stop paging.`)) await onDone(await post({ action: "delete_policy", id: p.id }), "Escalation policy deleted."); }}>Delete</button></div>}
+          </div>
+          {editing === p.id ? <PolicyForm data={data} initial={p} onDone={onDone} onCancel={() => setEditing(null)} /> : (
+            <ol className="mt-2 space-y-0.5 text-xs text-zinc-300">{p.steps.map((s, i) => <li key={i}>{i + 1}. {describeStepDelay(s.afterMinutes)}: page {target(s.target)}</li>)}</ol>
+          )}
+        </section>
+      ))}
+      {data.canManage ? (adding ? <PolicyForm data={data} onDone={onDone} onCancel={() => setAdding(false)} /> : <button type="button" className="cockpit-btn cockpit-btn-primary cockpit-btn-sm" onClick={() => setAdding(true)}>Add an escalation policy</button>)
+        : !data.policies.length && <p className="text-sm text-zinc-400">No escalation policy yet. An owner or admin sets one up.</p>}
+    </div>
+  );
+}

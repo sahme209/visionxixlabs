@@ -405,13 +405,14 @@ export const DEMO_SCENARIOS: Readonly<Record<DemoScenarioId, DemoScenario>> = {
   incident_response: {
     id: "incident_response",
     title: "Incident Response Demo",
-    pitch: "Alert → incident → timeline → root cause → postmortem.",
+    pitch: "Alert → incident → page on call → timeline → root cause → postmortem.",
     description: "Full incident lifecycle with AI-assisted root cause and postmortem generation.",
     estimatedMinutes: 8,
     audience: "client",
-    lastReviewed: REVIEWED,
+    lastReviewed: "2026-12-06",
     steps: [
       { id: "1", title: "Alert becomes incident",     description: "Auto-promotion when severity + duration thresholds cross.", route: "/dashboard/incidents", approval: "none", expectedResult: "Incident page opens with metadata." },
+      { id: "1b", title: "Page whoever is on call (V19 On-call)", description: "An owner or admin opens On-call in the cockpit (/control/on-call), adds a schedule (people in rotation order, shift length such as 1 week, first handoff, time zone), any overrides for swaps or leave, and an escalation policy: which severities it pages for (high and critical by default), step 1 right away (for example whoever is on call in Platform), later steps after so many minutes (for example the team lead after 15), and how many times to repeat. When a deployment incident opens in Tickets (a failed deploy opens one on its own), V19 pages step 1 within a minute.", route: "/control/on-call", approval: "none", expectedResult: "The person on call gets a desktop notification (\"You're being paged\"), a red count on Tickets and the item under Needs you, and an email with an Acknowledge link that asks for one click before it records anything. Every page names the change that caused the incident: the deploy's repository, branch, commit, environment and who started it, with its pull request and workflow run. Acknowledge (desktop Tickets → On-call, the cockpit or the email) stops escalation; otherwise the next step is paged at its time, and a step with nobody on call pages owners and admins instead. The page closes when the incident is mitigated or resolved. Each page keeps a timeline (paged, escalated, acknowledged, closed) and every change to schedules and policies is audited (on_call.*). PagerDuty, Opsgenie and Grafana IRM integrations keep working beside it." },
       { id: "2", title: "Timeline built",             description: "Events stitched from alerts, deploys, configs, logs.", approval: "none", relatedAgent: "Incident Engineer", expectedResult: "Sorted timeline with provenance." },
       { id: "3", title: "Root-cause hypothesis",      description: "AI proposes the most likely cause with evidence.", approval: "none", relatedAgent: "Incident Engineer", expectedResult: "Hypothesis + confidence score." },
       { id: "4", title: "Mitigation approval",        description: "If mitigation requires change, approval packet created.", route: "/dashboard/approvals", approval: "two_person", expectedResult: "Reviewers notified; on approval, mitigation runs." },
