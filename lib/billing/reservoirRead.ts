@@ -13,14 +13,21 @@ export async function readReservoirDays(organizationId: string, now = new Date()
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   try {
     const rows = await prisma.usageEvent.findMany({ where: { organizationId, eventKind: "ai_invocation", billedCents: { gt: 0 }, createdAt: { gte: monthStart } }, orderBy: { createdAt: "desc" }, take: ROW_LIMIT + 1, select: { eventKind: true, billedCents: true, createdAt: true, metadata: true } });
-    const byDay = new Map<string, Record<string, number>>();
+    const byDay = new Map<string, RvDay & { calls: number; byHour: Record<string, number> }>();
     for (const row of rows.slice(0, ROW_LIMIT)) {
-      const day = row.createdAt.toISOString().slice(0, 10);
+      const iso = row.createdAt.toISOString();
+      const day = iso.slice(0, 10);
       const task = taskOf(row).replace(/^./, (c) => c.toUpperCase());
-      const bucket = byDay.get(day) ?? {};
-      bucket[task] = (bucket[task] ?? 0) + Math.max(0, row.billedCents);
+      const cents = Math.max(0, row.billedCents);
+      const bucket = byDay.get(day) ?? { day, byTask: {}, calls: 0, byHour: {} };
+      bucket.byTask[task] = (bucket.byTask[task] ?? 0) + cents;
+      // For the close-up of one day: how many calls, the first and last one to the second, and cents per UTC hour.
+      bucket.calls += 1;
+      bucket.byHour[iso.slice(11, 13)] = (bucket.byHour[iso.slice(11, 13)] ?? 0) + cents;
+      if (!bucket.firstAt || iso < bucket.firstAt) bucket.firstAt = iso;
+      if (!bucket.lastAt || iso > bucket.lastAt) bucket.lastAt = iso;
       byDay.set(day, bucket);
     }
-    return { days: [...byDay.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([day, byTask]) => ({ day, byTask })), truncated: rows.length > ROW_LIMIT };
+    return { days: [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)), truncated: rows.length > ROW_LIMIT };
   } catch { return null; }
 }

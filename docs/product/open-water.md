@@ -30,6 +30,10 @@ refusals could not be read, a line says so and they are left out instead of bein
 - **Desktop, Deployments, Scheduled**, above the list of scheduled changes (route
   `GET /api/desktop/open-water`, any workspace member, read-only).
 
+## Close-up
+
+Click a dot, a tick, a booked mark or a stretch to open its close-up: one deploy from start to live with who started it, source, commit and ticket; one refusal with its reason; or one window with everything inside it in order. See [close-up](close-up.md).
+
 ## Code
 
 `lib/releaseops/openWater.ts` (pure layout), `openWaterRender.ts`, `openWater.css` (`.ow-*`),

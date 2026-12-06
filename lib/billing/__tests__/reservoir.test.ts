@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RV_MAX_TASKS, buildReservoir, rvMoney, type RvDay } from "../reservoir";
+import { RV_MAX_TASKS, buildReservoir, rvCloseUp, rvMoney, type RvDay } from "../reservoir";
 
 const NOW = new Date("2026-12-06T12:00:00Z");
 const allowance = { poolCents: 5000, includedRemainingCents: 3140, heldCents: 0 };
@@ -71,5 +71,24 @@ describe("reservoir", () => {
   it("formats money", () => {
     expect(rvMoney(3140)).toBe("$31.40");
     expect(rvMoney(123456)).toBe("$1,234.56");
+  });
+
+  it("opens one day: first, busiest and last moments in UTC, and what it went on", () => {
+    const rich: RvDay[] = [...days.slice(0, 3), { day: "2026-12-06", byTask: { "Agent builds": 285, Reviews: 60, Routines: 35 }, calls: 41, firstAt: "2026-12-06T06:02:11Z", lastAt: "2026-12-06T11:44:03Z", byHour: { "06": 40, "09": 210, "11": 130 } }];
+    const scene = build({ days: rich });
+    const bar = scene.bars.at(-1);
+    expect(bar?.id).toBe("day:2026-12-06");
+    const cu = rvCloseUp(scene, bar?.id as string, NOW);
+    expect(cu?.title).toBe("6 Dec · $3.80 spent");
+    expect(cu?.steps.map((s) => [s.time, s.label])).toEqual([["06:02:11", "First AI call"], ["09:00:00", "Busiest hour starts: $2.10 in 09:00 to 10:00"], ["11:44:03", "Latest AI call so far"]]);
+    expect(cu?.facts.slice(0, 4)).toEqual([{ label: "AI calls", value: "41" }, { label: "Left at the start", value: "$35.20" }, { label: "Left now", value: "$31.40" }, { label: "Agent builds", value: "$2.85" }]);
+  });
+
+  it("a day read without its moments opens with the split only, never a made-up time", () => {
+    const scene = build();
+    const cu = rvCloseUp(scene, "day:2026-12-02", NOW);
+    expect(cu?.steps).toEqual([]);
+    expect(cu?.facts.map((f) => f.label)).toEqual(["Left at the start", "Left at the end", "Agent builds", "Reviews", "Times"]);
+    expect(rvCloseUp(scene, "day:2026-12-03", NOW)).toBeNull();
   });
 });

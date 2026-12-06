@@ -5,7 +5,8 @@
  */
 import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import "../../../lib/releaseops/openWater.css";
-import { buildOpenWater, type OpenWaterData, type OwBooked, type OwDeploy, type OwEnvironment, type OwRefusal } from "../../../lib/releaseops/openWater";
+import "../../../lib/closeUp/closeUp.css";
+import { buildOpenWater, owCloseUp, type OpenWaterData, type OwBooked, type OwDeploy, type OwEnvironment, type OwRefusal } from "../../../lib/releaseops/openWater";
 import { renderOpenWater, type OwH } from "../../../lib/releaseops/openWaterRender";
 import { desktopClient } from "../lib/desktopClient";
 
@@ -17,6 +18,7 @@ export function OpenWater({ environments, deploys, refusals, booked, readAt }: {
   const [width, setWidth] = useState(960);
   // Null until mounted: day boundaries are the viewer's, which the server can't know.
   const [now, setNow] = useState<Date | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   useEffect(() => {
     const node = box.current;
     if (!node || typeof ResizeObserver === "undefined") return;
@@ -34,10 +36,11 @@ export function OpenWater({ environments, deploys, refusals, booked, readAt }: {
     const from = new Date(now); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - DAYS_BACK);
     return buildOpenWater({ environments, deploys: deploys ?? [], refusals: refusals ?? [], booked, now, from, days: DAYS, width: width - 34 });
   }, [environments, deploys, refusals, booked, now, width]);
+  const closeUp = useMemo(() => (scene && now && selectedId ? owCloseUp(scene, selectedId, now) : null), [scene, now, selectedId]);
   if (environments.length === 0) return null;
   return (
     <div ref={box}>
-      {scene ? renderOpenWater(createElement as unknown as OwH, scene) : null}
+      {scene ? renderOpenWater(createElement as unknown as OwH, scene, { selectedId: closeUp ? selectedId : null, onSelect: setSelectedId, closeUp }) : null}
       {scene && (deploys === null || refusals === null) ? <p role="status" className="mt-2 text-xs text-zinc-400">{deploys === null && refusals === null ? "Deploys and refusals" : deploys === null ? "Deploys" : "Refusals"} could not be read, so they are not drawn.</p> : null}
     </div>
   );
