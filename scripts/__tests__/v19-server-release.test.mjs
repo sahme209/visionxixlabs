@@ -72,6 +72,17 @@ test("the deploy refuses an image whose digest differs from the one V19 checked"
   assert.equal(run({ BUILT: DIGEST, DIGEST: "" }).status, 0);
   assert.notEqual(run({ BUILT: DIGEST, DIGEST: `sha256:${"d".repeat(64)}` }).status, 0);
   assert.notEqual(run({ BUILT: "", DIGEST: "" }).status, 0);
+  const SRC = `sha256:${"e".repeat(64)}`;
+  assert.equal(run({ BUILT: DIGEST, SOURCE: SRC, DIGEST: SRC }).status, 0);
+  assert.notEqual(run({ BUILT: DIGEST, SOURCE: SRC, DIGEST: `sha256:${"d".repeat(64)}` }).status, 0);
+  assert.notEqual(run({ BUILT: DIGEST, SOURCE: "", DIGEST: `sha256:${"d".repeat(64)}` }).status, 0);
+});
+
+test("preflight recomputes the commit's source-archive digest the same way CI reports it", () => {
+  const step = wf.jobs.preflight.steps.find((s) => s.name === "Source-archive digest of the commit").run;
+  assert.match(step, /git archive --format=tar "\$COMMIT" \| sha256sum/);
+  assert.equal(wf.jobs.preflight.outputs.source, "${{ steps.source.outputs.digest }}");
+  assert.equal(wf.jobs.deploy.env.SOURCE, "${{ needs.preflight.outputs.source }}");
 });
 
 test("scheduled jobs stay off on the server unless the cutover variable is set, and only for production", () => {

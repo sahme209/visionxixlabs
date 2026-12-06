@@ -9,7 +9,7 @@ const REFRESH_MS = 60_000;
 
 /** Something that needs this person, with a stable id so alerts fire once per item. */
 export interface NeedsYouItem {
-  id: string; kind: "approval" | "failed_run" | "ticket" | "change"; title: string;
+  id: string; kind: "approval" | "failed_run" | "ticket" | "change" | "page"; title: string;
   /** When it started waiting, and one short line of context, for the Gravity picture on Home. */
   since?: string; detail?: string;
   /** Recorded with it, for its close-up: who asked, when it expires by itself, and a few facts. */
@@ -26,6 +26,8 @@ export interface NeedsYouCounts {
   tickets?: number;
   /** Production changes no V19 deploy explains that nobody has reviewed yet. */
   changes?: number;
+  /** V19 On-call pages paging you that nobody has acknowledged yet. */
+  pages?: number;
   /** Every counted item, for alerts. Only items from reads that succeeded. */
   items: NeedsYouItem[];
 }
@@ -61,12 +63,13 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
   const canRead = identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read");
   if (!canRead) return { items };
   const config = desktopClient.config;
-  const [deploy, gateway, runs, tickets, changes] = await Promise.all([
+  const [deploy, gateway, runs, tickets, changes, onCall] = await Promise.all([
     settle(() => desktopClient.listDeployApprovalsToDecide()),
     settle(() => desktopClient.listGatewayRequestsToDecide()),
     settle(() => desktopClient.listDeploymentExecutions()),
     identity.userId ? settle(() => readTicketDirectory(config.apiBase, config.sessionToken, signal)) : Promise.resolve(undefined),
     settle(() => desktopClient.getProductionChanges()),
+    settle(() => desktopClient.getOnCall()),
   ]);
   const result: NeedsYouCounts = { items };
   if (deploy?.ok) {
@@ -96,6 +99,10 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
     result.changes = unreviewed.length;
     unreviewed.forEach(change => items.push({ id: `change:${change.id}`, kind: "change", title: `${change.actor} changed ${change.resource} in ${change.environment}`, since: change.occurredAt, detail: "no V19 deploy explains it", by: change.actor,
       facts: [{ label: "Environment", value: change.environment }, { label: "What changed", value: change.resource }] }));
+  }
+  if (onCall?.ok) {
+    result.pages = onCall.data.myPages.length;
+    onCall.data.myPages.forEach(page => items.push({ id: `page:${page.id}`, kind: "page", title: page.incident?.title ?? "A deployment incident", since: page.triggeredAt, detail: page.cause?.label ?? `${page.incident?.severity ?? "unknown"} severity` }));
   }
   return result;
 }

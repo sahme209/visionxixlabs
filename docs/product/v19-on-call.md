@@ -1,0 +1,57 @@
+# V19 On-call
+
+Last reviewed: 2026-12-06
+
+V19 On-call pages the right person when a deployment incident opens, escalates when nobody answers, and names the change that caused it on every page. It sits beside the PagerDuty, Opsgenie and Grafana IRM integrations: those stay the default and keep working; a team can use V19 On-call on its own or alongside them. It costs nothing extra.
+
+## Why now
+
+- Atlassian stopped selling Opsgenie on 4 June 2025 and ends support on 5 April 2027 ([Atlassian announcement](https://www.atlassian.com/blog/announcements/evolution-of-it-operations)). Opsgenie customers have to move.
+- Grafana OnCall OSS went into maintenance mode on 11 March 2025, with the repository scheduled to be archived on 24 March 2026 ([Grafana blog](https://grafana.com/blog/grafana-oncall-maintenance-mode/)). Grafana Cloud IRM continues.
+
+(Checked 2026-12-06. Re-check before using either fact in public copy.)
+
+## What it does
+
+| Part | What it is |
+| --- | --- |
+| Schedules | Members take turns in fixed shifts (8 h, 12 h, 1 day, 3 days, 1 week, 2 weeks) from a first handoff, in a chosen order, shown in the schedule's time zone. |
+| Overrides | Someone covers a schedule for a window (swaps, leave). The newest override covering a moment wins. Up to 31 days each. |
+| Escalation policies | Which incident severities it pages for (high and critical by default), up to 5 steps (step 1 right away, each later step after more minutes), each paging a schedule's on-call person or one member, repeated up to 3 more times. A repeat starts 15 minutes after the last step. The oldest policy that covers a severity is used. |
+| Pages | One per deployment incident. Paged people see it in the V19 desktop app and get an email. Acknowledge stops escalation. The page closes when the incident is mitigated, resolved or closed in Tickets. |
+| Linked change | Every page names the release, or the deployment run (repository, branch, commit, environment, who started it, pull request, workflow run) that opened the incident. |
+
+If a step finds nobody on call (empty rotation, rotation not started, member removed), V19 pages the workspace's owners and admins instead and records `nobody_on_call` on the page, so a page is never unseen.
+
+## Where it lives
+
+- **Cockpit** `/control/on-call` (Delivery → On-call): Now (who is on call, open pages, Acknowledge), Schedules (rotation, upcoming shifts, overrides), Escalation (policies), History. Owners and admins edit; every member reads.
+- **Desktop app** Tickets → On-call: pages paging you (Acknowledge), who is on call, open and recently closed pages, link to the cockpit to set up. A new page shows a native notification ("You're being paged") even when V19 is in front, a red count on Tickets and the top-bar bell, and an item in Home's Needs you picture. Clicking any of them opens Tickets → On-call.
+- **Email** to the paged person's verified address: severity, title, linked change, an Acknowledge link (signed, one page, one person, expires after a day) and an Open in V19 link. Opening the link shows a confirm button; only pressing it acknowledges, so mail scanners can't.
+
+What leads into it: a deployment incident in Tickets, opened by hand or automatically when a deployment fails (`lib/releaseops/failedDeploymentIncident.ts`). Signals from V19 Watch will open incidents later.
+
+## How it runs
+
+- `/api/cron/on-call` runs every minute (Vercel cron and the self-hosted cron runner, both from `vercel.json`). Each pass closes pages whose incident is closed, opens pages for open incidents from the last 24 hours that match a policy, and escalates pages whose next step is due. Steps are claimed before paging, so two passes never page the same step twice.
+- `V19_ON_CALL=off` stops paging. Setup still saves; the cockpit says paging is off.
+- Acknowledge links use `ON_CALL_TOKEN_SECRET`, falling back to the support token secret or the auth secret. Without any, emails go out without the link.
+
+## Audit
+
+`on_call.schedule_created|updated|deleted`, `on_call.override_added|removed`, `on_call.policy_created|updated|deleted`, `on_call.page_triggered|escalated|acknowledged`. Each page also keeps its own timeline (`OnCallPageEvent`: triggered, notified, escalated, nobody_on_call, acknowledged, resolved).
+
+## Code
+
+- Kernel (pure): `lib/onCall/onCallKernel.ts` (rotation, overrides, validation, escalation, acknowledge tokens, email) and `lib/onCall/onCallPresentation.ts` (words shared with the browser and desktop). Step timing reuses `decideEscalationStep` in `lib/incidents/escalationPolicyEngine.ts`.
+- IO: `lib/onCall/onCallServer.ts` (tick, paging, acknowledge, linked change), `lib/onCall/onCallHttp.ts` (shared cockpit/desktop handlers).
+- Routes: `/api/control/on-call`, `/api/desktop/on-call`, `/api/cron/on-call`, `/api/on-call/ack`, page `/on-call/ack`.
+- UI: `components/cockpit/onCall/OnCallPanel.tsx`, `desktop/src/views/OnCallView.tsx`.
+- Tables (migration `20261206140000_on_call`): `OnCallSchedule`, `OnCallOverride`, `OnCallEscalationPolicy`, `OnCallPage`, `OnCallPageEvent`.
+
+## Not yet
+
+- SMS, phone calls and mobile push (email and the desktop app only).
+- Incidents from outside V19 (PagerDuty/Opsgenie webhooks) don't page through V19 On-call; they keep paging through those tools.
+- Importing schedules from Opsgenie or PagerDuty.
+- Not on the website yet: it is offered beside the existing integrations, not promoted.

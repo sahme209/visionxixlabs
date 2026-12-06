@@ -49,6 +49,7 @@ const mocks = vi.hoisted(() => ({
   hardening: vi.fn(async (): Promise<unknown> => ({ ok: true, data: { branch: "main", classic: null, rules: [], actions: { allowed_actions: "all" }, pushProtection: "disabled" } })),
 }));
 
+vi.mock("@/lib/deployLanes/laneStore", () => ({ enterLaneForV19Deploy: async () => ({ ok: true, claimId: null }), attachLaneExecution: async () => undefined, abandonLaneClaim: async () => undefined }));
 vi.mock("@/lib/releaseops/imageWorkflowVerification", () => ({ verifyImageWorkflowAtCommit: (...a: unknown[]) => mocks.verifyWorkflow(...a), workflowFileAtCommit: (...a: unknown[]) => mocks.workflowFile(...a) }));
 vi.mock("@/lib/hosting/hostingStore", () => ({ hostingTargetFor: (...a: unknown[]) => mocks.hostingTarget(...a), startHostedRollout: (...a: unknown[]) => mocks.startHosted(...a) }));
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({

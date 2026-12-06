@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows, Ticket, Server, Code2, KeyRound, Cpu, HeartPulse, ToggleRight } from "lucide-react";
+import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows, Ticket, Server, Code2, KeyRound, GitPullRequest, Cpu, HeartPulse, ToggleRight, Siren } from "lucide-react";
 
 /**
  * Single source of truth for the V19 cockpit navigation. The sidebar, the
@@ -17,9 +17,10 @@ export type CockpitNavGroup = { label: string; items: CockpitNavItem[] };
 export const COCKPIT_NAV_GROUPS: CockpitNavGroup[] = [
   { label: "Delivery", items: [
     { href: "/control", label: "Overview", icon: Home, goKey: "o", keywords: "home dashboard first deploy setup guide onboarding" },
-    { href: "/control/runs", label: "Runs", icon: Activity, goKey: "r", keywords: "pipeline deployments history run map" },
+    { href: "/control/runs", label: "Runs", icon: Activity, goKey: "r", keywords: "pipeline deployments history run map who is deploying lane queue lock one at a time concurrent timeline" },
     { href: "/control/governance", label: "Governance", icon: ShieldCheck, goKey: "g", keywords: "approvals policy environments freeze" },
     { href: "/control/tickets", label: "Tickets", icon: Ticket, goKey: "t", keywords: "issues jira linear release draft" },
+    { href: "/control/on-call", label: "On-call", icon: Siren, keywords: "pager paging rotation schedule escalation incident opsgenie pagerduty acknowledge override" },
     { href: "/control/changes", label: "Changes", icon: GitCompareArrows, goKey: "c", keywords: "change tickets diff" },
     { href: "/control/flags", label: "Flags", icon: ToggleRight, keywords: "feature flags openfeature ofrep toggles rollout launchdarkly unleash" },
     { href: "/control/checks", label: "Checks", icon: ListChecks, goKey: "k", keywords: "controls gates verification" },

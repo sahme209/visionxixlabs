@@ -22,6 +22,7 @@ import { purgeInstallationTokenCache } from "@/lib/connectors/github/githubAppAu
 import { mergeCheckTarget } from "@/lib/connectors/github/githubMergeCheckWebhook";
 import { ciTarget } from "@/lib/ci/ciKernel";
 import { enqueueCiForDelivery } from "@/lib/ci/ciJobs";
+import { handleLaneProtectionRequest, handleLaneWorkflowRunCompleted } from "@/lib/deployLanes/laneStore";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -72,9 +73,20 @@ export async function POST(req: NextRequest): Promise<Response> {
         if (eventKind === "push") { try { await handleHostingPushDelivery(eventKind, payload); } catch { /* recorded per environment */ } }
         // Pipeline speed: cancel runs a newer run replaced, for repositories that switched it on.
         if (eventKind === "workflow_run") { try { await handleAutoCancelDelivery(eventKind, payload); } catch { /* audited per run */ } }
+        // Deploy lanes: a finished run frees the environment it held, and the next deploy in line goes.
+        if (eventKind === "workflow_run") { try { await handleLaneWorkflowRunCompleted(payload); } catch { /* the every-minute sweep frees it at the hold limit */ } }
       });
     } catch (err) {
       console.error("[GitHub Webhook] Git triggers could not be scheduled:", err instanceof Error ? err.name : "unknown");
+    }
+  }
+  // Deploy lanes: a run held by the V19 protection rule joins its environment's line (first delivery only;
+  // a redelivery of the same run never takes a second place).
+  if (r.body.ok && r.body.data && !r.body.data.idempotent && r.body.data.outcome === "accepted" && eventKind === "deployment_protection_rule") {
+    try {
+      after(async () => { try { await handleLaneProtectionRequest(payload); } catch { /* the run waits on the run map as before */ } });
+    } catch (err) {
+      console.error("[GitHub Webhook] deploy lane could not be scheduled:", err instanceof Error ? err.name : "unknown");
     }
   }
   // Preview environments react to pull requests the same way: after the answer, first delivery only.

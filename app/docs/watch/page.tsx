@@ -1,0 +1,61 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Callout, DocFigure, DocFooterNav, DocHeader, DocSection } from "@/components/docs/DocPrimitives";
+
+export const metadata: Metadata = {
+ title: "V19 Watch — V19 Documentation",
+ description: "HTTPS checks tied to each release, a Healthy, Degraded or Failing verdict, an optional governed rollback and public status pages.",
+ alternates: { canonical: "/docs/watch" },
+};
+
+const M = "/docs/whats-new/2026-12-05";
+
+export default function WatchDocsPage() {
+ return <>
+  <DocHeader kicker="Configure delivery" title="V19 Watch: is the new release healthy?"
+   summary="Watch runs HTTPS checks against your service and ties every result to the release that was live at the time. It compares each release with the one before, says Healthy, Degraded, Failing or Not enough data yet, and can tell you or roll back when a new release fails." />
+  <Callout variant="info" title="An extra option, not a replacement">The monitoring tools you connect in Integrations (Datadog, Grafana, Checkly, New Relic and others) stay the default and keep feeding release health. Watch is for teams with no monitoring tool yet, or who want a release check that V19 runs itself. It does nothing until you add a service.</Callout>
+  <DocFigure src={`${M}/cockpit-watch.webp`} width={1600} height={1208} alt="Cockpit Watch page with two services: Payments API healthy with two passing checks, Customer portal failing with a 503 from its health endpoint, and one failing release Watch acted on" caption="Payments API is healthy on its new release; Customer portal&apos;s new release is failing in Staging, so Watch told subscribers. Sample data." />
+
+  <DocSection id="where" kicker="01" title="Where to find it">
+   <p>Set it up in the cockpit under <strong>Watch</strong> (<code>/control/watch</code>). A V19 Hosting app also has a <strong>Release health (V19 Watch)</strong> card on its Observability tab that opens Watch with the app filled in. In the desktop app, the release health panel in Deployments shows a <strong>V19 Watch</strong> line for the commit, and Watch verdicts count towards the same Healthy, Investigate or Unhealthy verdict as your connected tools. The Agent reads the same result when it checks release health.</p>
+   <p>Owners and admins add and change services, checks and status pages. Everyone in the workspace can read them.</p>
+  </DocSection>
+
+  <DocSection id="service" kicker="02" title="Watch a service">
+   <p>Choose <strong>Watch a service</strong> and give it a name, the environment and the repository that deploys to it. If it runs on <Link href="/docs/hosting" className="underline underline-offset-2">V19 Hosting</Link>, pick the app too: Watch then also counts real requests, server errors and response times from Hosting traffic. You need an environment first (Governance → Environments), because every result is tied to the release live in that environment.</p>
+   <p>Then choose what happens when a new release fails, within a watch window of 10 to 240 minutes after it went live:</p>
+   <ul className="list-disc space-y-1 pl-5">
+    <li><strong>Show the verdict only.</strong> Nothing else happens.</li>
+    <li><strong>Tell us when a release fails.</strong> An audit entry and the <code>deployment.watch_failing</code> webhook, once per release. Subscribe an endpoint in <Link href="/docs/webhooks" className="underline underline-offset-2">Webhooks</Link> to get it in your chat tool or pager.</li>
+    <li><strong>Roll back a failing release.</strong> The same, and V19 starts a rollback to the release before, once per release, acting as the person who chose this setting. Their deploy rights are checked again each time, and approvals, change tickets and freezes still apply, so a rollback can wait for an approval or be refused by a gate. Slower responses alone never roll back.</li>
+   </ul>
+  </DocSection>
+
+  <DocSection id="checks" kicker="03" title="Add checks">
+   <p>Each service takes up to 10 checks. A check is a GET or HEAD request to a public <code>https://</code> address, with the status range you expect (200 to 399 by default), optional text the page must contain, a timeout of 1 to 10 seconds, and a schedule of every 5, 15 or 60 minutes. Redirects are not followed. Addresses on private networks, localhost, ports other than the standard one and addresses with a user name or password are refused, including names that later resolve to a private address.</p>
+   <p>Checks run from V19&apos;s servers in one US region, so a regional network problem can look like an outage. There are no browser checks or certificate-expiry alerts in Watch yet.</p>
+  </DocSection>
+
+  <DocSection id="verdict" kicker="04" title="How the verdict is decided">
+   <p>Watch compares the release that is live now with the one before it:</p>
+   <ul className="list-disc space-y-1 pl-5">
+    <li><strong>Failing</strong>: a check failed its last two runs, half or more of the runs since the release failed, or real traffic has at least 5% server errors (at least 5) and twice the previous release&apos;s rate.</li>
+    <li><strong>Degraded</strong>: any failed run, a higher server error rate, or responses at least 1.5 times plus 100 ms slower than the release before.</li>
+    <li><strong>Not enough data yet</strong>: fewer than two check runs and fewer than 30 requests. This is never treated as healthy.</li>
+    <li><strong>Healthy</strong>: none of the above.</li>
+   </ul>
+   <p><strong>By release</strong> under each service lists the last five releases with their check runs, failures and response time (p95). For Hosting traffic, the p95 shown is worked out from per-minute values, so it is an approximation.</p>
+  </DocSection>
+
+  <DocSection id="status-pages" kicker="05" title="Public status pages">
+   <p>Choose <strong>New status page</strong> to publish a page for your customers at <code>/watch/your-name</code>, with a badge at <code>/watch/your-name/badge.svg</code>. It uses the same engine as V19&apos;s own status page: 90 days of daily bars, measured uptime, and &quot;not checked&quot; for hours without a check. It shows service names and status only; addresses, repositories and reasons stay private. Uptime is measured, never promised. An unpublished page can&apos;t be opened.</p>
+  </DocSection>
+
+  <DocSection id="api" kicker="06" title="Read the verdict from a pipeline">
+   <p><code>GET /api/v1/watch/signal</code> returns one verdict per service, filtered by <code>service</code>, <code>environment</code> or <code>repository</code>. It needs an <Link href="/docs/api-keys" className="underline underline-offset-2">API key</Link> with the <code>release_gate:read</code> scope. The SDKs have it as <code>getWatchSignal</code> (TypeScript and Swift), <code>get_watch_signal</code> (Python) and <code>GetWatchSignal</code> (Go).</p>
+   <p>Check results are kept for 90 days. Changes to services, checks and status pages are recorded in the audit log.</p>
+  </DocSection>
+  <DocFooterNav />
+ </>;
+}

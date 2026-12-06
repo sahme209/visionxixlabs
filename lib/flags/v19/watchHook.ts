@@ -6,9 +6,9 @@ import { revertFlipAutomatically } from "./flagStore";
 /**
  * The hook a release-health signal calls to protect V19 Flags rollouts.
  *
- * V19 Watch (release health, being built separately) will call handleHealthSignal when it sees an
- * environment turn unhealthy. Until it ships, the same signal can come from a customer's own monitoring
- * through POST /api/v1/flags/signals (scope flags:flip). Either way, every flag change in that environment
+ * V19 Watch judges flag changes itself (lib/flags/v19/watchBridge.ts, per flag change, on data since its first
+ * step). This environment-wide hook is for a customer's own monitoring, through POST /api/v1/flags/signals
+ * (scope flags:flip), where V19 has no Watch service to judge with. Every flag change in that environment
  * that is rolling out, or finished its last step within WATCH_MINUTES_AFTER_LAST_STEP, and has automatic
  * revert on, is returned to what it served before. Only "unhealthy" acts; "degraded" is recorded by the caller.
  */
