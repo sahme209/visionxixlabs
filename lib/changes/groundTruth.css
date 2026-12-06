@@ -77,3 +77,9 @@ html[data-theme="light"] .gt {
 .gt-key[data-kind="tied"] { background: var(--gt-ok); }
 .gt-key[data-kind="loose"] { background: var(--gt-bad); }
 .gt-key[data-kind="halted"], .gt-key[data-kind="silent"] { background: var(--gt-wait); }
+/* Neutral palette for public pages: wrap the picture in an element with data-palette="neutral". Status
+   then reads by shape alone: an explained change is a hollow dot on a tether, an unexplained one a solid
+   dot on a loose dashed stub. */
+[data-palette="neutral"] .gt { --gt-ok: var(--gt-ink2); --gt-bad: var(--gt-ink); --gt-wait: var(--gt-ink2); --gt-glow: transparent; }
+[data-palette="neutral"] .gt .gt-pick[data-kind="loose"] .gt-dot { fill: var(--gt-ink); }
+[data-palette="neutral"] .gt .gt-pick[data-kind="loose"] .gt-stub { stroke-opacity: .7; }

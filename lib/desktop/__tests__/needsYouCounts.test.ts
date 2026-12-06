@@ -47,7 +47,7 @@ it("counts unexplained production changes nobody has reviewed, for this workspac
   m.changes.mockResolvedValue({ok: true, data: {canAcknowledge: true, workspaceId: "ws", counts: {}, changes: [], observed: [observed("c1"), observed("c2", {explained: true}), observed("c3", {acknowledgedAt: "2030-01-02T11:00:00Z"})]}});
   const counts = await readNeedsYou(identity, new AbortController().signal, NOW);
   expect(counts.changes).toBe(1);
-  expect(counts.items.find(item => item.kind === "change")).toEqual({id: "change:c1", kind: "change", title: "ana changed sg-1 in prod"});
+  expect(counts.items.find(item => item.kind === "change")).toEqual({id: "change:c1", kind: "change", title: "ana changed sg-1 in prod", since: "2030-01-02T10:00:00Z", detail: "no V19 deploy explains it"});
   expect(needsYouBadges("changes", counts)).toEqual([expect.objectContaining({count: 1, tone: "red", intent: {view: "changes", filter: "review"}})]);
   m.changes.mockResolvedValue({ok: true, data: {canAcknowledge: true, workspaceId: "other", counts: {}, changes: [], observed: [observed("c1")]}});
   expect((await readNeedsYou(identity, new AbortController().signal, NOW)).changes).toBeUndefined();

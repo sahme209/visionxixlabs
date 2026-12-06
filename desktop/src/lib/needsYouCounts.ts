@@ -8,7 +8,11 @@ export const FAILED_RUN_WINDOW_MS = 24 * 60 * 60 * 1000;
 const REFRESH_MS = 60_000;
 
 /** Something that needs this person, with a stable id so alerts fire once per item. */
-export interface NeedsYouItem { id: string; kind: "approval" | "failed_run" | "ticket" | "change"; title: string }
+export interface NeedsYouItem {
+  id: string; kind: "approval" | "failed_run" | "ticket" | "change"; title: string;
+  /** When it started waiting, and one short line of context, for the Gravity picture on Home. */
+  since?: string; detail?: string;
+}
 
 /**
  * Sidebar "needs you" counts. Each count is undefined when it could not be read,
@@ -67,25 +71,25 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
     const pending = deploy.data.requests.filter(request => request.status === "pending");
     const gatewayPending = gateway?.ok ? gateway.data.requests : [];
     result.approvals = pending.length + gatewayPending.length;
-    pending.forEach(request => items.push({ id: `approval:${request.id}`, kind: "approval", title: `Approve a deploy of ${request.repositoryFullName}` }));
-    gatewayPending.forEach(request => items.push({ id: `gateway:${request.id}`, kind: "approval", title: `${request.agentName} asks to ${request.summary}` }));
+    pending.forEach(request => items.push({ id: `approval:${request.id}`, kind: "approval", title: `Approve a deploy of ${request.repositoryFullName}`, since: request.createdAt, detail: request.requestedBy ? `asked by ${request.requestedBy}` : undefined }));
+    gatewayPending.forEach(request => items.push({ id: `gateway:${request.id}`, kind: "approval", title: `${request.agentName} asks to ${request.summary}`, since: request.createdAt, detail: request.environment }));
   }
   if (runs?.ok) {
     const failed = recentFailedRuns(runs.data.executions, now);
     result.failedRuns = failed.length;
-    failed.forEach(run => items.push({ id: `run:${run.id}`, kind: "failed_run", title: `Deploy of ${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""} failed` }));
+    failed.forEach(run => items.push({ id: `run:${run.id}`, kind: "failed_run", title: `Deploy of ${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""} failed`, since: run.createdAt }));
   }
   if (tickets && tickets.workspaceId === identity.organizationId && tickets.actorId === identity.userId
     && tickets.assignmentAvailable && tickets.sources.incidents.state === "available") {
     const mine = tickets.records.filter(record => record.kind === "incident" && record.owner?.state === "assigned"
       && record.owner.userId === identity.userId && (record.status === "open" || record.status === "mitigated"));
     result.tickets = mine.length;
-    mine.forEach(record => items.push({ id: `ticket:${record.id}`, kind: "ticket", title: record.title }));
+    mine.forEach(record => items.push({ id: `ticket:${record.id}`, kind: "ticket", title: record.title, since: record.kind === "incident" ? record.reportedAt : undefined, detail: record.status === "mitigated" ? "mitigated, not closed" : "open" }));
   }
   if (changes?.ok && (!changes.data.workspaceId || changes.data.workspaceId === identity.organizationId)) {
     const unreviewed = changes.data.observed.filter(needsReview);
     result.changes = unreviewed.length;
-    unreviewed.forEach(change => items.push({ id: `change:${change.id}`, kind: "change", title: `${change.actor} changed ${change.resource} in ${change.environment}` }));
+    unreviewed.forEach(change => items.push({ id: `change:${change.id}`, kind: "change", title: `${change.actor} changed ${change.resource} in ${change.environment}`, since: change.occurredAt, detail: "no V19 deploy explains it" }));
   }
   return result;
 }

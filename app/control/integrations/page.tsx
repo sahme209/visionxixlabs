@@ -2,7 +2,10 @@ import {isCollaborationOAuthConfigured} from "@/lib/integrations/collaborationOA
 import Link from "next/link";
 import { GitBranch, Mail, Ticket } from "lucide-react";
 import { redirect } from "next/navigation";
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
+import "@/lib/integrations/switchboard.css";
+import { buildSwitchboard, type SbConnection } from "@/lib/integrations/switchboard";
+import { renderSwitchboard, type SbH } from "@/lib/integrations/switchboardRender";
 import { ProviderLogo } from "@/components/cockpit/ProviderLogo";
 import { StatusDot } from "@/components/cockpit/StatusDot";
 import { stateLabel, toneFor, TONE_DOT, type StatusTone } from "@/lib/cockpit/statusTone";
@@ -137,6 +140,17 @@ export default async function ControlIntegrationsPage() {
         : new Date().getTime() - github.lastSeenAt.getTime() <= GITHUB_VALIDATION_FRESH_FOR_MS ? "validated_read_only" : "validation_overdue";
 
   const tracked = [githubStatus, forgejoStatus, ...collaboration.map((c) => c.visibleStatus), airflow?.status ?? "not_connected", ...CLOUD_PROVIDERS.map((p) => cloud.find((c) => c.provider === p)?.status ?? "not_connected")].map((v) => connectionState(v).tone);
+  // The same rows as the lists below, as plugs on the path a change takes. Not-connected tools are only counted.
+  const plugged: SbConnection[] = [
+    ["github", githubStatus] as const, ["forgejo", forgejoStatus] as const,
+    ...collaboration.map((c) => [c.provider, c.visibleStatus] as const),
+    ["airflow", airflow?.status ?? "not_connected"] as const,
+    ...CLOUD_PROVIDERS.map((p) => [p, cloud.find((c) => c.provider === p)?.status ?? "not_connected"] as const),
+    ...signals.map((c) => [c.provider, c.status] as const),
+  ].flatMap(([provider, status]) => {
+    const state = connectionState(status);
+    return state.tone === "idle" ? [] : [{ provider, state: state.label, tone: state.tone === "success" ? "ok" as const : state.tone === "failed" ? "bad" as const : "attention" as const }];
+  });
   const tally = { success: tracked.filter((t) => t === "success").length, attention: tracked.filter((t) => t === "attention" || t === "running").length, failed: tracked.filter((t) => t === "failed").length, idle: tracked.filter((t) => t === "idle").length };
 
   return (
@@ -154,6 +168,7 @@ export default async function ControlIntegrationsPage() {
           ))}
         </dl>
       )}
+      {!unavailable && <div className="mt-6">{renderSwitchboard(createElement as unknown as SbH, buildSwitchboard({ connections: plugged }))}</div>}
       {unavailable && <div role="alert" className="mt-8 border-y border-white/8 py-4 text-sm text-zinc-400">Connection records are temporarily unavailable. No cached state is being shown.</div>}
 
       <section className="mt-6" aria-labelledby="source-control-heading">
