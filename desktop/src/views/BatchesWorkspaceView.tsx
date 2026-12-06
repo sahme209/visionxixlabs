@@ -1,3 +1,4 @@
+import { CraftEmpty } from "../components/CraftEmpty";
 import {batchHistoryExclusionLimit, type BatchHistoryCursor} from "../../../lib/desktop/batchHistoryContract";
 import { SkeletonRows } from "../components/SkeletonRows";
 import {useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent} from "react";
@@ -155,6 +156,7 @@ export function BatchesWorkspaceView({onInspect, ...dependencyProps}: Dependency
   }, [dependencyProps.requestedRelease]);
   const showDependencies = view === "release";
   return <div className="studio-batches-workspace" data-dependencies={showDependencies}>
+    {(view === "v19" || view === "schedulers") && <header className="studio-batches-heading studio-batches-title"><h1>Batches</h1></header>}
     <div role="group" aria-label="Batches views" className="studio-batches-switcher">
       <button type="button" aria-pressed={view === "airflow"} onClick={() => setView("airflow")}>Airflow automation</button>
       <button type="button" aria-pressed={view === "v19"} onClick={() => setView("v19")} data-help-id="batches.view.v19">Run on V19</button>
@@ -500,9 +502,9 @@ function ReleaseDependencies({active = true, canRead, canCheckReadiness, ownerCo
         {current === undefined && <SkeletonRows rows={3} label="Loading release dependencies…" />}
         {current === null && <p ref={directoryError} tabIndex={-1} role="alert" className="craft-state" data-tone="amber">Release requests could not be verified. Refresh to try again.</p>}
         {checkingSelection && <p role="status" className="craft-loading">Checking the selected release version…</p>}
-        {current && !visible.length && !checkingSelection && !selectionUnavailable && !selectionHidden && <p role="status">{linked.length
-          ? "No loaded dependencies match."
-          : "No declared Airflow runs were returned in the loaded requests."}</p>}
+        {current && !visible.length && !checkingSelection && !selectionUnavailable && !selectionHidden && (linked.length
+          ? <p role="status" className="craft-empty-line">No loaded dependencies match.</p>
+          : <CraftEmpty figure="changes" title="No batches on a release yet">No declared Airflow runs were returned in the loaded requests. Add Airflow runs to a release request and they appear here.</CraftEmpty>)}
         {selectionUnavailable && <p ref={unavailable} role="status" tabIndex={-1}>{selectionLookupFailed
           ? "The selected release version could not be verified. Refresh to retry, or select a current dependency."
           : "The selected release version is unavailable. Select a current dependency to continue."}</p>}

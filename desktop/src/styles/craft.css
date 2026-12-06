@@ -548,3 +548,25 @@ html[data-theme="light"] #studio-workspace-content .btn-secondary.btn-quiet { bo
   color: var(--craft-ink-2); font-size: 13px; cursor: pointer;
 }
 #studio-workspace-content .release-focus-toolbar select:hover { color: var(--craft-ink); }
+
+/* Round 19: every Batches view opens the same way: the "Batches" title, then the view switch under
+   it at one height. Run on V19 and Other schedulers get the shared title; Batches by release keeps
+   its own and the switch moves under it. */
+#studio-workspace-content .studio-batches-title { padding: 20px var(--craft-inline) 0; background: var(--craft-canvas); }
+#studio-workspace-content .studio-batches-title + .studio-batches-switcher { margin-block-start: 18px; }
+#studio-workspace-content .studio-batches-title ~ .studio-batches-v19 { padding-block-start: 24px; }
+@media (min-width: 1101px) {
+  #studio-workspace-content .studio-batches-workspace[data-dependencies="true"] > .studio-batches-switcher {
+    position: absolute; inset-block-start: 66px; inset-inline: var(--craft-inline) auto; margin: 0; z-index: 11;
+  }
+  #studio-workspace-content .studio-batches-dependencies > .studio-batches-heading { align-items: flex-start; min-height: 28px; margin-block-end: 70px; }
+  #studio-workspace-content .studio-batches-dependencies > .studio-batches-heading .btn-secondary { margin-block-start: -2px; }
+}
+/* Batches by release with nothing declared: one centred empty state, not an empty two-pane frame. */
+#studio-workspace-content .studio-batches-detail-layout:has(> .studio-batches-dependency-list > .craft-empty) { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+#studio-workspace-content .studio-batches-dependency-list:has(> .craft-empty) { border: 0; }
+#studio-workspace-content .studio-batches-dependency-list:has(> .craft-empty) .studio-batches-dependency-search { display: none; }
+#studio-workspace-content .studio-batches-dependency-list:has(> .craft-empty) .studio-batches-dependency-controls { justify-content: flex-end; }
+#studio-workspace-content .studio-batches-detail-layout:has(> .studio-batches-dependency-list > .craft-empty) { border: 0; background: none; box-shadow: none; }
+#studio-workspace-content .studio-batches-dependency-list:has(> .craft-empty) { padding: 0; background: none; position: relative; }
+#studio-workspace-content .studio-batches-dependency-list:has(> .craft-empty) .studio-batches-dependency-controls { position: absolute; inset-block-start: 12px; inset-inline-end: 12px; z-index: 1; margin: 0; }
