@@ -6,7 +6,7 @@ import { SectionTabs } from '@/components/cockpit/SectionTabs';
 import { V19BatchCockpit } from '@/components/cockpit/V19BatchCockpit';
 export const metadata: Metadata = { title: 'Batches · V19' };
 export const dynamic='force-dynamic';
-export default async function AirflowPage({searchParams}:{searchParams?:Promise<{tab?:string}>}={}){
+export default async function AirflowPage({searchParams}:{searchParams?:Promise<{tab?:string}>}){
  const {tab}=(await searchParams)??{};
  const context=await currentContext();
   if (context.isAuthenticated && !context.organizationId) redirect("/control/workspaces");
