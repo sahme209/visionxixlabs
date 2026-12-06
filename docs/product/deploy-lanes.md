@@ -19,6 +19,17 @@ Each V19 environment has a **lane**. An owner or admin switches it to **One at a
 - **GitHub Actions runs** wait in the same line when the V19 App is the environment's [custom deployment protection rule](https://docs.github.com/en/actions/deployment/protecting-deployments/configuring-custom-deployment-protection-rules). The GitHub environment name must match a V19 environment's slug or name.
   - If the environment has no approval rule, V19 approves the run on GitHub when its turn comes.
   - If it does have one, approvers decide on the run map, and only the run whose turn it is can be approved.
+- **Azure DevOps, GitLab, Harness and Octopus Deploy runs** wait in the same line when they deploy through a [V19 gate](native-deploy-gating.md) that names a V19 environment (its slug or name). V19 first decides the deploy as usual. An approved run then joins the line, and V19 reports the gate as passed only on the run's turn, so the tool starts deploying only when the environment is free. Approvals still happen in V19 first: a run never holds the lane while it waits for a person.
+  - **GitLab** says when a deployment ends (its Deployment webhook), so the hold ends by itself.
+  - **Azure DevOps, Harness and Octopus** don't tell V19 when the deploy ends. Add one last step to the pipeline, set to run whether the deploy passed or failed, that posts to `/api/v1/gates/finished` with the same V19 key. Without that step the hold lasts until the environment's hold limit, which raises a conflict alert.
+
+    | Tool | Body |
+    |---|---|
+    | Azure DevOps | `{"provider": "azure_devops", "planId": "$(System.PlanId)", "result": "succeeded"}` |
+    | Harness | `{"provider": "harness", "executionId": "<+pipeline.executionId>", "orgIdentifier": "<+org.identifier>", "projectIdentifier": "<+project.identifier>"}` |
+    | Octopus Deploy | `{"provider": "octopus", "taskId": "#{Octopus.Task.Id}", "spaceId": "#{Octopus.Space.Id}"}` |
+
+    `result` is optional (`succeeded` or `failed`). It shows in the timeline and the audit log. Either way, the lane is freed.
 - **Hold limit:** a hold that runs past its limit is ended and the next person goes. An admin can also release a hold by hand. Anyone can leave the line.
 - **Conflict alerts:** an alert is raised as audit `deploy_lane.conflict` and webhook `deploy_lane.conflict` in three cases:
   - two V19 deploys run on one environment at once
@@ -38,14 +49,16 @@ Lanes are off by default, and an environment behaves exactly as before until som
 | GitHub Actions concurrency groups | One repository | 1 running + 1 pending by default; a newer pending run cancels the older one. `queue: max` allows up to 100 queued runs ([changelog, May 2026](https://github.blog/changelog/2026-05-07-github-actions-concurrency-groups-now-allow-larger-queues)) | No holder/waiter view documented ([docs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)) |
 | Harness resource constraints | Service + infrastructure, on by default | Conflicting stages queue | Count of queued executions on hover ([docs](https://developer.harness.io/docs/continuous-delivery/manage-deployments/deployment-resource-constraints)) |
 | Octopus Deploy | Project + environment (+ tenant) | Deployments of the same project to the same environment queue ([superseded tasks](https://octopus.com/docs/tasks/superseded-tasks)) | Task list |
-| **V19 deploy lanes** | V19 environment, across repositories, for V19 deploys and GitHub runs | Ordered line, rollbacks first, hold limit | Names, places in line, time held, alerts, timeline |
+| **V19 deploy lanes** | V19 environment, across repositories and tools: V19 deploys, GitHub runs, Azure DevOps, GitLab, Harness and Octopus runs | Ordered line, rollbacks first, hold limit | Names, places in line, time held, alerts, timeline |
 
 ## Honest limits
 
 - GitHub runs are only held when the V19 App is added as the environment's custom deployment protection rule, and when the environment names match. Runs that skip that rule are not held.
 - Overlap detection covers V19 deploys, meaning runs V19 dispatched. It does not see deploys made entirely outside V19.
 - Not yet tested against a live GitHub repository with the protection rule. The logic is covered by unit tests and the full related test suite.
-- Pipelines on Azure DevOps, GitLab, Harness and Octopus are not in the lane yet.
+- Outside runs (Azure DevOps, GitLab, Harness, Octopus) join the lane only through a V19 gate that names a V19 environment. A gate that names only a class such as `production` is not held. Like the gates themselves (see [native deploy gating](native-deploy-gating.md)), this is unit-tested but has not been run against those live tools yet.
+- For Azure DevOps, Harness and Octopus, V19 only knows the deploy ended if the pipeline calls `/api/v1/gates/finished`. Without it, the hold limit decides.
+- While a run waits its turn, its tool keeps waiting on its gate. An Azure DevOps job token lasts 47 hours, and Harness and Octopus gates last 72 hours. A run still in line after that gives its place back and stays held in the tool until someone acts there.
 
 ## Where it lives
 
@@ -55,4 +68,5 @@ Lanes are off by default, and an environment behaves exactly as before until som
 - Shared words: `lib/deployLanes/lanePresentation.ts`.
 - Routes: `/api/control/deploy-lanes` and `/api/desktop/deploy-lanes`, each with `/timeline`, `/settings` and `/release`.
 - Sweep: runs inside the every-minute `/api/cron/external-gates` cron.
-- Migration: `20261206130000_deploy_lanes`.
+- Outside runs: `lib/externalGates/externalGateService.ts` asks the lane before reporting an approval (`externalGateLaneTurn`). `POST /api/v1/gates/finished` ends a hold.
+- Migrations: `20261206130000_deploy_lanes`, `20261206160000_deploy_lane_external_gates`.

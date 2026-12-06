@@ -6683,7 +6683,7 @@ model ExternalDeployGate {
   organizationId   String
   apiKeyId         String
   gatewayRequestId String
-  /// azure_devops | gitlab
+  /// azure_devops | gitlab | harness | octopus
   provider         String
   /// Provider-side identity of this check, unique per provider (Azure: planId:taskInstanceId; GitLab: origin:projectId:deploymentId).
   externalKey      String
@@ -7969,7 +7969,7 @@ model DeployLaneClaim {
   organizationId     String
   environmentId      String
   /// v19_deploy (desktop/cockpit/agent deploy through V19) | github_run (a GitHub Actions run held by
-  /// the V19 App's deployment protection rule)
+  /// the V19 App's deployment protection rule) | external_gate (an outside tool's run gated by V19)
   source             String
   /// waiting | turn | active | finished | expired | released | cancelled
   state              String    @default("waiting")
@@ -7982,6 +7982,11 @@ model DeployLaneClaim {
   githubEnvironment  String?
   /// DeploymentExecution this claim became (v19_deploy).
   executionId        String?
+  /// ExternalDeployGate this claim belongs to (external_gate): an Azure DevOps, GitLab, Harness or
+  /// Octopus Deploy run already approved in V19, waiting for the environment to be free.
+  externalGateId     String?
+  /// external_gate only: azure_devops | gitlab | harness | octopus
+  provider           String?
   actorUserId        String?
   /// Who, as people read it: a V19 member's name or email, or a GitHub login as @login.
   actorLabel         String
@@ -7998,6 +8003,7 @@ model DeployLaneClaim {
   @@index([organizationId, environmentId, state])
   @@index([organizationId, runId])
   @@index([organizationId, requestedAt])
+  @@index([externalGateId])
 }
 
 /// Append-only "who did what, when" log for deploy lanes, per environment.

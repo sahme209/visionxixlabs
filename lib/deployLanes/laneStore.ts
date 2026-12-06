@@ -13,7 +13,7 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import {
-  admitV19Deploy, boardEnvironment, buildTimeline, busyMessage, holderOf, isLaneMode, laneStep, matchEnvironment, parseLaneSettings,
+  admitExternalGate, admitV19Deploy, boardEnvironment, externalProviderLabel, buildTimeline, busyMessage, holderOf, isLaneMode, laneStep, matchEnvironment, parseLaneSettings,
   parseProtectionRuleRequest, parseWorkflowRunCompleted, type LaneClaim, type LaneConflictKind,
   type LaneEndReason, type LaneEventKind, type LaneSettings, type LaneSource, type TimelineEntry, type LaneEventRow, type DeployLaneBoard,
 } from "./laneKernel";
@@ -26,7 +26,7 @@ async function lockLane(tx: Tx, organizationId: string, environmentId: string): 
   await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`deploy_lane:${organizationId}:${environmentId}`}))`;
 }
 
-function toClaim(r: { id: string; source: string; state: string; repositoryFullName: string; ref: string | null; runId: string | null; executionId: string | null; actorUserId: string | null; actorLabel: string; isRollback: boolean; requestedAt: Date; turnAt: Date | null; startedAt: Date | null }): LaneClaim {
+function toClaim(r: { id: string; source: string; state: string; repositoryFullName: string; ref: string | null; runId: string | null; executionId: string | null; actorUserId: string | null; actorLabel: string; isRollback: boolean; requestedAt: Date; turnAt: Date | null; startedAt: Date | null; provider?: string | null; externalGateId?: string | null }): LaneClaim {
   return { ...r, source: r.source as LaneSource, state: r.state as LaneClaim["state"] };
 }
 
@@ -64,11 +64,11 @@ async function raiseConflict(organizationId: string, environmentId: string, envi
 /* ── Advancing a lane ──────────────────────────────────────────────── */
 
 type ClearJob = { organizationId: string; environmentId: string; environmentName: string; claimId: string; repositoryFullName: string; runId: string; githubEnvironment: string; actorLabel: string; ref: string | null };
-type PostCommit = { clears: ClearJob[]; conflicts: Array<{ kind: LaneConflictKind; summary: string; data: Record<string, unknown> }>; turns: Array<{ claimId: string; actorLabel: string; repositoryFullName: string; source: LaneSource }> };
+type PostCommit = { clears: ClearJob[]; externalClears: Array<{ claimId: string; gateId: string }>; conflicts: Array<{ kind: LaneConflictKind; summary: string; data: Record<string, unknown> }>; turns: Array<{ claimId: string; actorLabel: string; repositoryFullName: string; source: LaneSource }> };
 
 /** Apply laneStep inside the caller's transaction (lock already held). */
 async function stepLocked(tx: Tx, organizationId: string, environmentId: string, now: Date): Promise<PostCommit & { environmentName: string }> {
-  const post: PostCommit = { clears: [], conflicts: [], turns: [] };
+  const post: PostCommit = { clears: [], externalClears: [], conflicts: [], turns: [] };
   const settings = await environmentSettings(tx, organizationId, environmentId);
   if (!settings) return { ...post, environmentName: "" };
   const rows = await tx.deployLaneClaim.findMany({ where: { organizationId, environmentId, state: { in: OPEN } }, orderBy: { requestedAt: "asc" }, take: 200 });
@@ -84,14 +84,15 @@ async function stepLocked(tx: Tx, organizationId: string, environmentId: string,
         await logEvent(tx, { ...base, kind: "conflict", detail: summary });
         post.conflicts.push({ kind: "hold_expired", summary, data: { claimId: row.id, repositoryFullName: row.repositoryFullName, runId: row.runId, actor: row.actorLabel } });
       } else {
-        await logEvent(tx, { ...base, kind: "expired", detail: row.source === "v19_deploy" ? `Did not start within the turn; the next deploy went ahead` : `Was not approved in time; the next deploy went ahead` });
+        await logEvent(tx, { ...base, kind: "expired", detail: row.source === "v19_deploy" ? `Did not start within the turn; the next deploy went ahead` : row.source === "external_gate" ? `V19 could not reach ${externalProviderLabel(row.provider)} in time; the next deploy went ahead` : `Was not approved in time; the next deploy went ahead` });
       }
     } else if (action.kind === "turn") {
       await tx.deployLaneClaim.update({ where: { id: row.id }, data: { state: "turn", turnAt: now } });
-      await logEvent(tx, { ...base, kind: "turn", detail: row.source === "v19_deploy" ? `Got the turn to deploy ${row.repositoryFullName}` : settings.needsApproval ? `Run ${row.runId}'s turn; waiting for an approver` : `Run ${row.runId}'s turn` });
+      await logEvent(tx, { ...base, kind: "turn", detail: row.source === "v19_deploy" ? `Got the turn to deploy ${row.repositoryFullName}` : row.source === "external_gate" ? `${externalProviderLabel(row.provider)} run ${row.repositoryFullName}'s turn` : settings.needsApproval ? `Run ${row.runId}'s turn; waiting for an approver` : `Run ${row.runId}'s turn` });
       post.turns.push({ claimId: row.id, actorLabel: row.actorLabel, repositoryFullName: row.repositoryFullName, source: row.source as LaneSource });
     } else if (action.kind === "clear") {
-      if (row.runId && row.githubEnvironment) post.clears.push({ organizationId, environmentId, environmentName: settings.name, claimId: row.id, repositoryFullName: row.repositoryFullName, runId: row.runId, githubEnvironment: row.githubEnvironment, actorLabel: row.actorLabel, ref: row.ref });
+      if (row.source === "external_gate") { if (row.externalGateId) post.externalClears.push({ claimId: row.id, gateId: row.externalGateId }); }
+      else if (row.runId && row.githubEnvironment) post.clears.push({ organizationId, environmentId, environmentName: settings.name, claimId: row.id, repositoryFullName: row.repositoryFullName, runId: row.runId, githubEnvironment: row.githubEnvironment, actorLabel: row.actorLabel, ref: row.ref });
     } else if (action.kind === "cancel") {
       await tx.deployLaneClaim.update({ where: { id: row.id }, data: { state: "cancelled", endedAt: now, endReason: action.reason } });
       await logEvent(tx, { ...base, kind: "cancelled", detail: `Left the line: one-at-a-time was switched off` });
@@ -131,6 +132,11 @@ async function runPostCommit(post: PostCommit & { environmentName: string }, org
     try { await dispatchWebhookEvent({ organizationId, eventKind: "deploy_lane.turn", data: { environmentId, environment: post.environmentName, claimId: t.claimId, actor: t.actorLabel, repositoryFullName: t.repositoryFullName, source: t.source } }); } catch { /* best-effort */ }
   }
   for (const job of post.clears) await clearGithubRun(job, now).catch(() => false);
+  if (post.externalClears.length) {
+    // Loaded on demand: the gate service reports to the outside tool and comes back here to start the hold.
+    const { settleGateById } = await import("@/lib/externalGates/externalGateService");
+    for (const c of post.externalClears) await settleGateById(c.gateId, now).catch(() => "skipped");
+  }
 }
 
 /** Move a lane on: expire stale holders, give the next one its turn, clear GitHub runs. */
@@ -214,10 +220,82 @@ async function finishClaims(where: { organizationId: string; ids: string[] }, re
     const state = holding ? "finished" : "cancelled";
     const moved = await prisma.deployLaneClaim.updateMany({ where: { id: r.id, state: r.state }, data: { state, endedAt: now, endReason: reason } });
     if (!moved.count) continue;
-    await logEvent(prisma, { organizationId: r.organizationId, environmentId: r.environmentId, claimId: r.id, kind: holding ? "finished" : "cancelled", actorLabel: r.actorLabel, repositoryFullName: r.repositoryFullName, ref: r.ref, runId: r.runId, detail: holding ? detail(r) : `Left the line: run ${r.runId ?? ""} ended before its turn`.trim() });
+    await logEvent(prisma, { organizationId: r.organizationId, environmentId: r.environmentId, claimId: r.id, kind: holding ? "finished" : "cancelled", actorLabel: r.actorLabel, repositoryFullName: r.repositoryFullName, ref: r.ref, runId: r.runId, detail: holding ? detail(r) : `Left the line: run ${r.runId ?? r.repositoryFullName} ended before its turn` });
     lanes.add(r.environmentId);
   }
   for (const environmentId of lanes) await advanceLane(where.organizationId, environmentId, now).catch(() => undefined);
+}
+
+/* ── Outside pipelines (Azure DevOps, GitLab, Harness, Octopus Deploy) ── */
+
+export type ExternalLaneTurn = { kind: "go"; claimId: string | null } | { kind: "wait" };
+
+/**
+ * An outside run's V19 gate was approved. With the environment's lane off (or no named V19 environment)
+ * the gate may report at once. With it on, the run takes its place in line and the gate reports only on
+ * its turn; the lane sweep reports it the moment its turn comes. Unreadable lanes mean wait: a minute
+ * later the gate sweep asks again, so nothing goes out while V19 can't tell who else is deploying.
+ */
+export async function externalGateLaneTurn(gate: { id: string; organizationId: string; gatewayRequestId: string; provider: string; label: string }, now = new Date()): Promise<ExternalLaneTurn> {
+  try {
+    const request = await prisma.agentGatewayRequest.findFirst({ where: { id: gate.gatewayRequestId, organizationId: gate.organizationId }, select: { environmentId: true } });
+    const environmentId = request?.environmentId;
+    if (!environmentId) return { kind: "go", claimId: null };
+    const providerLabel = externalProviderLabel(gate.provider);
+    let posts: Array<PostCommit & { environmentName: string }> = [];
+    const turn = await prisma.$transaction(async (tx): Promise<ExternalLaneTurn> => {
+      await lockLane(tx, gate.organizationId, environmentId);
+      posts = [await stepLocked(tx, gate.organizationId, environmentId, now)];
+      const settings = await environmentSettings(tx, gate.organizationId, environmentId);
+      if (!settings || settings.mode === "off") return { kind: "go", claimId: null };
+      const read = async () => admitExternalGate((await tx.deployLaneClaim.findMany({ where: { organizationId: gate.organizationId, environmentId, state: { in: OPEN } }, take: 200 })).map(toClaim), settings, gate.id);
+      let admission = await read();
+      if (admission.kind === "join") {
+        const claim = await tx.deployLaneClaim.create({ data: { organizationId: gate.organizationId, environmentId, source: "external_gate", state: "waiting", repositoryFullName: gate.label, actorLabel: providerLabel, externalGateId: gate.id, provider: gate.provider } });
+        await logEvent(tx, { organizationId: gate.organizationId, environmentId, claimId: claim.id, kind: "queued", actorLabel: providerLabel, repositoryFullName: gate.label, detail: `${providerLabel} run ${gate.label} was approved in V19 and joined the line` });
+        posts.push(await stepLocked(tx, gate.organizationId, environmentId, now));
+        admission = await read();
+      }
+      return admission.kind === "go" ? { kind: "go", claimId: admission.claimId } : { kind: "wait" };
+    });
+    // This gate reports by itself right after; only other lanes' work runs here.
+    for (const post of posts) await runPostCommit({ ...post, externalClears: post.externalClears.filter((c) => c.gateId !== gate.id) }, gate.organizationId, environmentId, now).catch(() => undefined);
+    return turn;
+  } catch {
+    return { kind: "wait" };
+  }
+}
+
+/** The outside tool heard "go": the run now holds the lane until it reports finished or the hold runs out. */
+export async function markExternalGateStarted(organizationId: string, claimId: string | null, now = new Date()): Promise<void> {
+  if (!claimId) return;
+  await prisma.$transaction(async (tx) => {
+    const row = await tx.deployLaneClaim.findFirst({ where: { id: claimId, organizationId, state: "turn" } });
+    if (!row) return;
+    await tx.deployLaneClaim.update({ where: { id: row.id }, data: { state: "active", startedAt: now } });
+    await logEvent(tx, { organizationId, environmentId: row.environmentId, claimId: row.id, kind: "cleared", actorLabel: "V19", repositoryFullName: row.repositoryFullName, detail: `Told ${externalProviderLabel(row.provider)} that ${row.repositoryFullName} may deploy: the environment was free` });
+  }).catch(() => undefined);
+}
+
+/** The run will never deploy (V19 gave up reporting, or it was cancelled in the tool): give its place back. */
+export async function abandonExternalGateClaims(organizationId: string, gateId: string, why: string, now = new Date()): Promise<void> {
+  try {
+    const rows = await prisma.deployLaneClaim.findMany({ where: { organizationId, externalGateId: gateId, state: { in: OPEN } } });
+    for (const r of rows) {
+      const moved = await prisma.deployLaneClaim.updateMany({ where: { id: r.id, state: r.state }, data: { state: "cancelled", endedAt: now, endReason: "dispatch_failed" satisfies LaneEndReason } });
+      if (!moved.count) continue;
+      await logEvent(prisma, { organizationId, environmentId: r.environmentId, claimId: r.id, kind: "cancelled", actorLabel: r.actorLabel, repositoryFullName: r.repositoryFullName, detail: `Left the line: ${why}` });
+      await advanceLane(organizationId, r.environmentId, now).catch(() => undefined);
+    }
+  } catch { /* the sweep frees it at the hold limit */ }
+}
+
+/** The outside run finished (GitLab's own webhook, or the pipeline's "finished" call): free its lane. */
+export async function finishExternalGateClaims(organizationId: string, gateIds: string[], outcome: string, now = new Date()): Promise<number> {
+  if (!gateIds.length) return 0;
+  const rows = await prisma.deployLaneClaim.findMany({ where: { organizationId, externalGateId: { in: gateIds }, state: { in: OPEN } }, select: { id: true } });
+  await finishClaims({ organizationId, ids: rows.map((r) => r.id) }, "run_completed", (c) => `${c.actorLabel} run ${c.repositoryFullName} ${outcome}; the lane is free`, now);
+  return rows.length;
 }
 
 /* ── GitHub webhooks ───────────────────────────────────────────────── */

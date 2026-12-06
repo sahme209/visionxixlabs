@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  admitV19Deploy, boardEnvironment, buildTimeline, busyMessage, durationWords, holdDeadline, laneOrder, laneStep,
+  admitExternalGate, admitV19Deploy, boardEnvironment, externalProviderLabel, holderSentence, buildTimeline, busyMessage, durationWords, holdDeadline, laneOrder, laneStep,
   matchEnvironment, ordinal, parseLaneSettings, parseProtectionRuleRequest, parseWorkflowRunCompleted,
   type LaneClaim, type LaneSettings,
 } from "../laneKernel";
@@ -216,5 +216,47 @@ describe("GitHub payloads", () => {
     expect(matchEnvironment(envs, "staging")).toBe(envs[1]);
     expect(matchEnvironment(envs, "Production")).toBe(envs[0]);
     expect(matchEnvironment(envs, "qa")).toBeNull();
+  });
+});
+
+describe("outside pipelines (external_gate)", () => {
+  const ext = (p: Partial<LaneClaim>) => claim({ source: "external_gate", provider: "azure_devops", repositoryFullName: "contoso · web · run 4821", ref: null, actorUserId: null, actorLabel: "Azure DevOps", ...p });
+
+  it("is cleared on its turn even when the environment needs an approver: V19 already approved it", () => {
+    const e = ext({ id: "e" });
+    expect(laneStep([e], { ...ON, needsApproval: true }, at(1))).toEqual([{ kind: "turn", claimId: "e" }, { kind: "clear", claimId: "e" }]);
+    const g = claim({ id: "g", source: "github_run", runId: "9" });
+    expect(laneStep([g], { ...ON, needsApproval: true }, at(1))).toEqual([{ kind: "turn", claimId: "g" }]);
+  });
+
+  it("is cleared again while its turn stands (the tool was unreachable)", () => {
+    const e = ext({ id: "e", state: "turn", turnAt: at(0) });
+    expect(laneStep([e], ON, at(5))).toEqual([{ kind: "clear", claimId: "e" }]);
+  });
+
+  it("waits behind a V19 deploy that holds the lane, in request order", () => {
+    const holder = claim({ id: "h", state: "active", startedAt: at(0) });
+    const first = claim({ id: "w1", requestedAt: at(1) });
+    const e = ext({ id: "e", externalGateId: "gate1", requestedAt: at(2) });
+    expect(admitExternalGate([holder, first, e], ON, "gate1")).toMatchObject({ kind: "wait", claimId: "e", position: 2, holder: { id: "h" } });
+  });
+
+  it("goes when its own claim holds the lane, joins when it has none, and always goes with the lane off", () => {
+    const e = ext({ id: "e", externalGateId: "gate1", state: "turn", turnAt: at(0) });
+    expect(admitExternalGate([e], ON, "gate1")).toEqual({ kind: "go", claimId: "e" });
+    expect(admitExternalGate([e], ON, "gate2")).toEqual({ kind: "join" });
+    expect(admitExternalGate([e], { mode: "off" }, "gate2")).toEqual({ kind: "go", claimId: null });
+  });
+
+  it("says which tool V19 is telling, and labels unknown tools plainly", () => {
+    expect(holderSentence(ext({ state: "turn", turnAt: at(0) }), at(1))).toBe("It is Azure DevOps's turn to deploy contoso · web · run 4821; V19 is telling Azure DevOps it may go");
+    expect(externalProviderLabel("octopus")).toBe("Octopus Deploy");
+    expect(externalProviderLabel("jenkins")).toBe("Outside pipeline");
+  });
+
+  it("carries the tool on the board entry", () => {
+    const env = boardEnvironment({ environmentId: "env", name: "Prod", slug: "prod", tier: "prod", settings: ON, claims: [ext({ id: "e", state: "active", startedAt: at(0), provider: "gitlab", actorLabel: "GitLab" })], running: [], viewerUserId: null, now: at(3) });
+    expect(env.holder).toMatchObject({ source: "external_gate", provider: "gitlab" });
+    expect(env.sentence).toBe("GitLab is deploying contoso · web · run 4821 (3 min).");
   });
 });
