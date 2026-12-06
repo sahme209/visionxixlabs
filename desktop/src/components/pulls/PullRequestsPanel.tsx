@@ -116,7 +116,7 @@ function PullDetail({ repository, number, onBack }: { repository: string; number
           </section>
           <section aria-label="Checks" className="rounded-lg border border-white/10 p-3">
             <h3 className="text-sm font-medium">Checks</h3>
-            {checks.length === 0 ? <p className="mt-2 text-xs text-zinc-400">No checks on the latest commit yet.</p> : <ul className="mt-2 space-y-1">{checks.map((check) => <li key={check.name} className="flex gap-2 text-xs"><StateIcon state={checkState(check.state)} />{check.name}</li>)}</ul>}
+            {checks.length === 0 ? <p className="craft-empty-line mt-2">No checks on the latest commit yet.</p> : <ul className="mt-2 space-y-1">{checks.map((check) => <li key={check.name} className="flex gap-2 text-xs"><StateIcon state={checkState(check.state)} />{check.name}</li>)}</ul>}
           </section>
           <section aria-label="Commits" className="rounded-lg border border-white/10 p-3">
             <h3 className="text-sm font-medium">Commits ({pull.commits.length})</h3>
@@ -150,12 +150,12 @@ export function PullRequestsPanel({ active }: { active: boolean }) {
       </div>
       {error && <p className="text-sm text-zinc-300">Pull requests couldn&apos;t be read. Try again.</p>}
       {!error && !repositories && <p role="status" className="text-sm text-zinc-400">Loading pull requests…</p>}
-      {repositories?.length === 0 && <p className="text-sm text-zinc-400">No GitHub repository is registered yet.</p>}
+      {repositories?.length === 0 && <p className="craft-empty-line">No GitHub repository is registered yet.</p>}
       {repositories?.map((repo) => (
         <section key={repo.repository} aria-label={repo.repository} className="rounded-lg border border-white/10">
           <h3 className="border-b border-white/8 px-3 py-2 font-mono text-xs text-zinc-300">{repo.repository}</h3>
           {!repo.ok && <p className="px-3 py-2 text-xs text-zinc-400">{repo.error === "github_not_connected" ? "The V19 GitHub App isn't installed on this repository." : "GitHub couldn't be read for this repository."}</p>}
-          {repo.ok && repo.pulls.length === 0 && <p className="px-3 py-2 text-xs text-zinc-500">No open pull requests.</p>}
+          {repo.ok && repo.pulls.length === 0 && <p className="craft-empty-line px-3 py-2">No open pull requests.</p>}
           <ul>{repo.pulls.map((pull) => (
             <li key={pull.number} className="border-t border-white/5 first:border-t-0">
               <button type="button" onClick={() => setOpen({ repository: repo.repository, number: pull.number })} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-white/[0.03]">

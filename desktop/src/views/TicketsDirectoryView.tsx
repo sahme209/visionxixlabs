@@ -30,6 +30,7 @@ import {useRememberedTab} from "../lib/rememberedTab";
 import {subscribeNavigationIntent, takeNavigationIntent} from "../lib/navigationIntent";
 import {orderActionFirst, ticketStage} from "../../../lib/ui/actionFirst";
 import "./TicketsDirectoryView.css";
+import { runStateLabel } from "../lib/releaseLabels";
 
 const key = (record: TicketRecord) => `${record.kind}:${record.id}`;
 const changeDraftKey = (source: {provider: string; id: string; reference: string}) => JSON.stringify([source.provider, source.id, source.reference]);
@@ -1102,7 +1103,7 @@ function IncidentSourceLinks({sources}: {sources: IncidentRelease["sources"]}) {
           href={incidentWorkflowUrl(sources.repository,run.runId)}>
           <FileText size={16} aria-hidden="true"/>
           <span>View workflow logs on GitHub
-            <small>{run.name} · {stateLabel(run.conclusion ?? run.status)} · synced <time dateTime={run.observedAt}>{timeLabel(run.observedAt)}</time></small>
+            <small>{run.name} · {runStateLabel(run.status, run.conclusion)} · synced <time dateTime={run.observedAt}>{timeLabel(run.observedAt)}</time></small>
           </span>
           <ArrowRight size={14} aria-hidden="true"/>
         </ExternalLink>,

@@ -8,6 +8,7 @@ import { OrganizationSessionsPanel } from "./OrganizationSessionsPanel";
 import { AuditEvidencePanel } from "@/components/cockpit/AuditEvidencePanel";
 import { AuditStreamsPanel } from "@/components/cockpit/AuditStreamsPanel";
 import { AuditRetentionPanel } from "@/components/cockpit/AuditRetentionPanel";
+import { SealedArchivePanel } from "@/components/cockpit/SealedArchivePanel";
 import { AuditorEvidenceSections } from "@/components/cockpit/AuditorEvidenceSections";
 
 export const dynamic = "force-dynamic";
@@ -81,6 +82,8 @@ export default async function AuditSecurityPage() {
       {(context.roles.includes("owner") || context.roles.includes("admin")) && <AuditStreamsPanel />}
 
       <AuditRetentionPanel isOwner={context.roles.includes("owner")} canPlaceHold={context.roles.includes("owner") || context.roles.includes("admin")} />
+
+      <SealedArchivePanel />
 
         </> },
         ...(canManage ? [{ id: "sessions", label: "Desktop sessions", content: <OrganizationSessionsPanel /> }] : []),

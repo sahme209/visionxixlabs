@@ -79,13 +79,16 @@ export function createAuditRetentionService(db: Db, deps: RetentionDeps) {
 
   async function plan(organizationId: string, at: Date): Promise<{ plan: RetentionPlan; policy: RetentionPolicyState & Record<string, any>; seals: any[]; enabledStreams: number }> {
     const policy = await policyRow(organizationId);
-    const [seals, holds, cov, org] = await Promise.all([
+    const [seals, holds, cov, org, archivedRows] = await Promise.all([
       db.auditSeal.findMany({ where: { organizationId }, orderBy: { sequence: "asc" }, take: 10_000, select: { id: true, sequence: true, fromCreatedAt: true, toCreatedAt: true, purgedAt: true } }),
       activeHolds(organizationId),
       coverage(organizationId, policy),
       db.organization.findUnique({ where: { id: organizationId }, select: { createdAt: true } }).catch(() => null),
+      // Windows in the sealed archive are a copy outside V19 too (lib/audit/sealedArchive.ts).
+      (db.sealedArchiveObject?.findMany({ where: { organizationId }, select: { sequence: true }, take: 10_000 }) ?? Promise.resolve([])).catch(() => []),
     ]);
-    const p = planRetention({ policy, seals, holds, streamCoverage: cov.coverage, historyStart: org?.createdAt ?? undefined, now: at });
+    const archived = new Set<number>((archivedRows as Array<{ sequence: number }>).map((r) => r.sequence));
+    const p = planRetention({ policy, seals, holds, streamCoverage: cov.coverage, archived, historyStart: org?.createdAt ?? undefined, now: at });
     return { plan: p, policy, seals, enabledStreams: cov.enabled };
   }
 

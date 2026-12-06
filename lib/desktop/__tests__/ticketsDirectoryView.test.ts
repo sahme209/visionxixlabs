@@ -731,7 +731,7 @@ it("opens only the recorded repository run and release commit comparison", async
   fireEvent.click(review);
   const run = await screen.findByRole("link",{name:/View workflow logs on GitHub/});
   expect(run.getAttribute("href")).toBe("https://github.com/fixture-owner/inventory/actions/runs/17");
-  expect(run.textContent).toContain("Validate staging · failure");
+  expect(run.textContent).toContain("Validate staging · Failed");
   expect(screen.getByRole("link",{name:/Compare release commits on GitHub/}).getAttribute("href"))
     .toBe(`https://github.com/fixture-owner/inventory/compare/${baseline}..${commit}`);
   expect(screen.getByText("Service recovery validation is unavailable.")).toBeTruthy();

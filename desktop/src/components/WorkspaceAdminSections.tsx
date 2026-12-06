@@ -5,6 +5,7 @@ import { API_KEY_SCOPE_LABELS } from "../../../lib/security/apiKeyScopeLabels";
 import { cockpitOrigin } from "../lib/cockpitOrigin";
 import { desktopClient, type WorkspaceApiKey, type WorkspaceDeploymentCheck, type WorkspaceRollout, type WorkspaceRunbook, type WorkspaceTenant } from "../lib/desktopClient";
 import { ExternalLink } from "./Primitives";
+import { runStateLabel } from "../lib/releaseLabels";
 
 /**
  * Desktop screens for API keys, deployment checks, workspace runbooks, tenants and live rollouts: the same records the web
@@ -264,7 +265,7 @@ export function WorkspaceRunbooksSection() {
                     <p className="mt-1 text-zinc-500">{r.steps.length} {r.steps.length === 1 ? "step" : "steps"}{r.approvals && r.approvals.gated > 0 ? `, ${r.approvals.gated} needing approval (${r.approvals.strongest === "two_admins" ? "two different admins" : "one admin"})` : ", no approvals"}{r.execution ? ` · runs ${r.execution.workflowFile} in ${r.execution.repository} for ${r.execution.environments.join(", ")}` : ""}</p>
                     <ol className="mt-2 list-decimal pl-5 text-zinc-400">{r.steps.map((s, i) => <li key={i}>{s.title}{s.approval !== "none" && <span className="text-zinc-500"> ({s.approval === "two_admins" ? "two admins approve" : "an admin approves"})</span>}</li>)}</ol>
                   </>}
-                  {r.recentRuns && r.recentRuns.length > 0 && <p className="mt-2 text-zinc-500">Recent runs: {r.recentRuns.map((run) => `${run.status.replace(/_/g, " ")} (${when(run.createdAt)})`).join("; ")}</p>}
+                  {r.recentRuns && r.recentRuns.length > 0 && <p className="mt-2 text-zinc-500">Recent runs: {r.recentRuns.map((run) => `${runStateLabel(run.status)} (${when(run.createdAt)})`).join("; ")}</p>}
                 </li>
               ))}</ul>)}
         </div>

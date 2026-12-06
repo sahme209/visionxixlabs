@@ -121,9 +121,10 @@ export function windowStreamed(w: { fromCreatedAt: Date; toCreatedAt: Date }, co
 /**
  * Plans which sealed windows to remove now, oldest first. `streamCoverage` is what each enabled audit
  * stream has delivered; undefined when the policy doesn't require streaming. `historyStart` (when the
- * workspace was created) stands in for the first window's open start.
+ * workspace was created) stands in for the first window's open start. `archived` lists the windows
+ * already in the sealed archive, which count as delivered.
  */
-export function planRetention(input: { policy: RetentionPolicyState; seals: readonly PlannableSeal[]; holds: readonly HoldRange[]; streamCoverage?: readonly StreamCoverage[]; historyStart?: Date; now: Date; maxWindows?: number }): RetentionPlan {
+export function planRetention(input: { policy: RetentionPolicyState; seals: readonly PlannableSeal[]; holds: readonly HoldRange[]; streamCoverage?: readonly StreamCoverage[]; archived?: ReadonlySet<number>; historyStart?: Date; now: Date; maxWindows?: number }): RetentionPlan {
   const policy = effectiveRetention(input.policy, input.now);
   if (policy.retentionDays === null) return { cutoff: null, purge: [], held: [], stoppedBy: "retention_off" };
   const cutoff = new Date(input.now.getTime() - policy.retentionDays * DAY_MS);
@@ -133,7 +134,8 @@ export function planRetention(input: { policy: RetentionPolicyState; seals: read
     if (s.purgedAt) continue;
     if (s.toCreatedAt.getTime() > cutoff.getTime()) return { cutoff, purge, held, stoppedBy: "not_old_enough" };
     if (input.holds.some((h) => holdCoversWindow(h, s))) { held.push(s.sequence); continue; }
-    if (input.streamCoverage && !windowStreamed(s, input.streamCoverage, input.historyStart)) return { cutoff, purge, held, stoppedBy: "not_streamed" };
+    // A window in V19's sealed archive (write-once, locked seven years) is also a copy outside V19.
+    if (input.streamCoverage && !input.archived?.has(s.sequence) && !windowStreamed(s, input.streamCoverage, input.historyStart)) return { cutoff, purge, held, stoppedBy: "not_streamed" };
     if (purge.length >= max) return { cutoff, purge, held, stoppedBy: "batch_limit" };
     purge.push(s.sequence);
   }
