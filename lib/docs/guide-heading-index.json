@@ -475,10 +475,10 @@
     {
       "href": "/docs/plugins",
       "source": "app/docs/plugins/page.tsx",
-      "sourceSha256": "d002234e267e35d97b7ac67a1f8ce87854612dafa0b99872d3da5ccaf6589b69",
+      "sourceSha256": "e11f098fabfc65ccd92ab4541487f3a4a9062256643c1e31175cca4359e2ec5e",
       "fields": [
         "Find a workflow. Add guidance deliberately.",
-        "Control → Apps & skills separates built-in Apps, optional Skills and Developer tools (MCP). A catalog entry does not mean provider access is ready.",
+        "Control → Apps & skills separates built-in Apps, optional Skills and Connectors. A catalog entry does not mean provider access is ready.",
         "Browse the Apps and skills catalog",
         "Install, disable or remove a skill",
         "Guidance is not permission",
@@ -489,7 +489,7 @@
     {
       "href": "/docs/mcp-tools",
       "source": "app/docs/mcp-tools/page.tsx",
-      "sourceSha256": "4623c8ad910b756451799fd6fca4b739e13896eb83fbf4b2ddbea35aaded625b",
+      "sourceSha256": "85a5e35372b563b0926c654b20f3ac074fe5b54c18d7bd11653ecdbf8adf8b24",
       "fields": [
         "Connect your team's services, on your terms.",
         "Connectors let the V19 Agent use services such as Jira, Linear, Notion, Sentry or Stripe. Admins connect each one once and decide what the Agent may do with it; every call is recorded.",
