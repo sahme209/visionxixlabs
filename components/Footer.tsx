@@ -81,8 +81,8 @@ export function Footer({showCta = true}: {showCta?: boolean} = {}) {
         <div className="mx-auto max-w-[1200px]">
           <div className="site-footer-grid">
           <div className="site-footer-brand">
-            <Link href="/" prefetch={false} aria-label="Vision XIX Labs home" className="inline-flex min-h-11 shrink-0 items-center rounded-sm">
-              <Image src="/brand/vxix-wordmark.svg" alt="" width={103} height={26} />
+            <Link href="/" prefetch={false} aria-label="V19 home" className="inline-flex min-h-11 shrink-0 items-center rounded-sm">
+              <Image src="/brand/v19-mark.svg" alt="" width={40} height={32} />
             </Link>
             <p className="mt-3 max-w-[30ch] text-sm leading-relaxed text-zinc-400">Change safety for regulated teams. Every production change reviewed, approved and on record.</p>
             <div className="mt-5 flex flex-wrap gap-2">
