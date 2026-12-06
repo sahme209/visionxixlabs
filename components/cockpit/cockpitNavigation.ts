@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows, Ticket, Server, Code2, KeyRound, GitPullRequest, Cpu, ToggleRight } from "lucide-react";
+import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows, Ticket, Server, Code2, KeyRound, GitPullRequest, Cpu, HeartPulse, ToggleRight } from "lucide-react";
 
 /**
  * Single source of truth for the V19 cockpit navigation. The sidebar, the
@@ -33,6 +33,7 @@ export const COCKPIT_NAV_GROUPS: CockpitNavGroup[] = [
     { href: "/control/code", label: "Code", icon: Code2, keywords: "repositories pull requests review merge diff forgejo v19 code git" },
     { href: "/control/runners", label: "Runners", icon: Cpu, keywords: "ci tests runner actions build own server v19/tests speed" },
     { href: "/control/hosting", label: "Hosting", icon: Server, keywords: "servers self host oracle docker domains tls" },
+    { href: "/control/watch", label: "Watch", icon: HeartPulse, keywords: "v19 watch release health uptime http checks status page rollback monitoring latency errors" },
     { href: "/control/ai-agents", label: "AI & Agents", icon: Bot, goKey: "a", keywords: "models agents ai" },
     { href: "/control/agent-gateway", label: "Agent gateway", icon: Bot, keywords: "agent requests approvals mcp" },
   ] },

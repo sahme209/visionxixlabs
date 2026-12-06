@@ -20,6 +20,10 @@ html[data-theme="light"] .cu {
 .cu-title { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--cu-ink); }
 .cu-span { margin: 4px 0 0; font-size: 12px; color: var(--cu-ink2); }
 .cu-close { flex: none; height: 28px; padding: 0 12px; border: 1px solid var(--cu-line); border-radius: 6px; background: transparent; color: var(--cu-ink2); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; transition: color .12s cubic-bezier(.2, 0, 0, 1), border-color .12s cubic-bezier(.2, 0, 0, 1); }
+.cu-actions { display: flex; flex: none; gap: 8px; }
+.cu-act { height: 28px; padding: 0 12px; border: 1px solid var(--cu-ink); border-radius: 6px; background: var(--cu-ink); color: #0a0a0b; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+html[data-theme="light"] .cu-act { color: #fff; }
+.cu-act:focus-visible { outline: 2px solid var(--cu-ink); outline-offset: 2px; }
 .cu-close:hover { color: var(--cu-ink); border-color: var(--cu-ink3); }
 .cu-close:focus-visible { outline: 2px solid var(--cu-ink); outline-offset: 2px; }
 .cu-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px 32px; margin-top: 12px; }

@@ -176,6 +176,16 @@ public struct VisionXIXLabs {
         try await get("/api/v1/slo")
     }
 
+    /// GET /api/v1/watch/signal — V19 Watch's release-health verdict per watched service (worst first) and `overall`.
+    /// Verdicts: healthy, degraded, failing, unknown ("unknown" means too little data, never healthy). Scope: `release_gate:read`.
+    public func getWatchSignal(service: String? = nil, environment: String? = nil, repository: String? = nil) async throws -> WatchSignalResponse {
+        var query: [String: String] = [:]
+        if let service { query["service"] = service }
+        if let environment { query["environment"] = environment }
+        if let repository { query["repository"] = repository }
+        return try await get("/api/v1/watch/signal", query: query)
+    }
+
     /// POST /api/v1/environments/{slug}/slo/reset — a fresh budget for a service ("*" for all) after its cause is fixed.
     /// The reason is 10 to 500 characters; once a day per service; audited. Scope: `slo:manage` with an owner or admin key.
     public func resetErrorBudget(environment: String, service: String, reason: String) async throws -> ErrorBudgetResetResponse {
@@ -1005,6 +1015,16 @@ public struct SloReportResponse: Decodable {
 public struct ErrorBudgetResponse: Decodable {
     public struct Service: Decodable { public let service: String; public let availability: Double; public let remainingBudget: Double; public let lastHourBurnRate: Double?; public let verdict: String }
     public struct Data: Decodable { public let environment: String; public let target: Double; public let windowDays: Int; public let gate: Bool; public let verdict: String; public let deploysBlocked: Bool; public let exhausted: [String]; public let fastBurning: [String]; public let services: [Service] }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct WatchSignalResponse: Decodable {
+    public struct Release: Decodable { public let executionId: String; public let commitSha: String?; public let liveSince: String }
+    public struct Probes: Decodable { public let runs: Int; public let failed: Int; public let p95Ms: Int? }
+    public struct Traffic: Decodable { public let requests: Int; public let errors: Int; public let p95Ms: Int? }
+    public struct Service: Decodable { public let serviceId: String; public let service: String; public let environmentId: String; public let repositoryFullName: String; public let verdict: String; public let reasons: [String]; public let release: Release?; public let probes: Probes; public let traffic: Traffic?; public let checkedAt: String }
+    public struct Data: Decodable { public let overall: String; public let services: [Service] }
     public let ok: Bool
     public let data: Data
 }

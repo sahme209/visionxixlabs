@@ -29,6 +29,7 @@ The placement list in code is `desktop/src/lib/cockpitParity.ts`. The test `lib/
 | `/control/runners` Runners | Cockpit, linked | Each pull request's test result, steps and log are on the desktop pull request page (daily review) | Admin setup: which servers run test jobs, the job list with GitHub speed comparison and logs |
 | `/control/flags` Flags | Cockpit, linked (desktop screen next) | Flag changes in production appear in Changes with their approvals and revert | Create flags, turn them on or off per environment with a gradual rollout, see recent flag changes |
 | `/control/hosting` Hosting | Cockpit, linked | | Early version; apps on your own servers. V19-run servers (paid add-on, switched off) are offered here |
+| `/control/watch` Watch | Both | Deployments → environment → Release health (V19 Watch line) | Setup of checks, rollback mode and public status pages stays in the cockpit |
 | `/control/checks` Checks | Both | Settings → Checks | |
 | `/control/runbooks` Runbooks | Both | Runbooks | |
 | `/control/tenants` Tenants | Both | Settings → Tenants | |

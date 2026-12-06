@@ -659,6 +659,65 @@ func (c *Client) GetErrorBudget(ctx context.Context, environment string) (*Error
 	return &out.Data, nil
 }
 
+// WatchSignal is one watched service's V19 Watch verdict for the release live now.
+// Verdict is "healthy", "degraded", "failing" or "unknown" (too little data, never healthy).
+type WatchSignal struct {
+	ServiceID          string   `json:"serviceId"`
+	Service            string   `json:"service"`
+	EnvironmentID      string   `json:"environmentId"`
+	RepositoryFullName string   `json:"repositoryFullName"`
+	Verdict            string   `json:"verdict"`
+	Reasons            []string `json:"reasons"`
+	Release            *struct {
+		ExecutionID string  `json:"executionId"`
+		CommitSha   *string `json:"commitSha"`
+		LiveSince   string  `json:"liveSince"`
+	} `json:"release"`
+	Probes struct {
+		Runs   int  `json:"runs"`
+		Failed int  `json:"failed"`
+		P95Ms  *int `json:"p95Ms"`
+	} `json:"probes"`
+	Traffic *struct {
+		Requests int  `json:"requests"`
+		Errors   int  `json:"errors"`
+		P95Ms    *int `json:"p95Ms"`
+	} `json:"traffic"`
+	CheckedAt string `json:"checkedAt"`
+}
+
+// WatchSignals is the result of GetWatchSignal: every matching service (worst first) and the worst verdict.
+type WatchSignals struct {
+	Overall  string        `json:"overall"`
+	Services []WatchSignal `json:"services"`
+}
+
+// GetWatchSignal reads V19 Watch's release-health verdict. Each filter is optional ("" leaves it out):
+// service id, environment slug, repository (owner/name). Required scope: release_gate:read.
+func (c *Client) GetWatchSignal(ctx context.Context, service, environment, repository string) (*WatchSignals, error) {
+	q := url.Values{}
+	if service != "" {
+		q.Set("service", service)
+	}
+	if environment != "" {
+		q.Set("environment", environment)
+	}
+	if repository != "" {
+		q.Set("repository", repository)
+	}
+	path := "/api/v1/watch/signal"
+	if len(q) > 0 {
+		path += "?" + q.Encode()
+	}
+	var out struct {
+		Data WatchSignals `json:"data"`
+	}
+	if err := c.do(ctx, "GET", path, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 // SloEnvironmentHealth is one environment's error budget health, from ListErrorBudgets.
 type SloEnvironmentHealth struct {
 	Environment    string  `json:"environment"`
