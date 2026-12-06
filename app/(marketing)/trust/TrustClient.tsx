@@ -11,6 +11,7 @@ import { SECURITY_QUESTIONNAIRE, QUESTIONNAIRE_LAST_REVIEWED } from "@/lib/trust
 import { SOC2_SELF_ASSESSMENT, SOC2_SELF_ASSESSMENT_LAST_REVIEWED, soc2StatusLabel } from "@/lib/trust/soc2SelfAssessment";
 import { ACCESSIBILITY_REPORT, ACCESSIBILITY_REPORT_LAST_REVIEWED, ACCESSIBILITY_REPORT_METHOD, ACCESSIBILITY_REPORT_SCOPE, accessibilityReportCounts, accessibilityResultLabel } from "@/lib/trust/accessibilityReport";
 import { VENDOR_PROFILE, VENDOR_PROFILE_LAST_REVIEWED, vendorStatusText } from "@/lib/trust/vendorProfile";
+import { REGULATION_PAGES } from "@/lib/marketing/regulationPages";
 import { TRUST_LAST_REVIEWED } from "@/lib/trust/trustProfile";
 import { CSA_STAR, CUSTOMER_CONNECTED_SERVICES, DISCLOSURE, SECURITY_POLICIES, SECURITY_POLICY_ADOPTED, SECURITY_POLICY_VERSION, SUBPROCESSORS, csaStarStatusText } from "@/lib/trust/trustCenter";
 import { DPA_LAST_REVIEWED, DPA_VERSION } from "@/lib/trust/dpaTemplate";
@@ -79,6 +80,7 @@ const AT_A_GLANCE: ReadonlyArray<{ title: string; status: string; body: string; 
   { title: "Data processing agreement", status: "Template", body: "Processor terms, security measures, breach notice and transfer clauses, ready for your counsel.", href: "#dpa" },
   { title: "Subprocessors", status: `${SUBPROCESSORS.length} listed`, body: "Every vendor that handles customer data for the hosted service, with what it receives and where.", href: "#subprocessors" },
   { title: "Shared responsibility", status: `${SHARED_RESPONSIBILITY.length} areas`, body: "What V19 does, what your team does and what changes if you self-host, with the real status of each control behind it.", href: "/trust/responsibility" },
+  { title: "Evidence for your audit", status: `${REGULATION_PAGES.length} frameworks`, body: "How V19's change records map to SOX, PCI DSS, HIPAA, DORA, SOC 2, ISO 27001, HITRUST and NIST SP 800-53, with the limits of each mapping. We hold none of these certifications.", href: "/change-safety/crosswalk" },
   { title: "If you leave V19", status: "Full export", body: "Every record as a ZIP with no row limit, 30 days to export after closing, refunds, and source-code escrow on request.", href: "/trust/leaving" },
   { title: "Vulnerability disclosure", status: "Open", body: "Scope, rules and good-faith safe harbor for security researchers, with a machine-readable security.txt.", href: "#report-vulnerability" },
 ];
