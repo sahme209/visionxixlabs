@@ -70,6 +70,10 @@
       "schedule": "40 0 * * *"
     },
     {
+      "path": "/api/cron/marketing-autopilot",
+      "schedule": "7 * * * *"
+    },
+    {
       "path": "/api/cron/linkedin-daily-drafts",
       "schedule": "0 9 * * 1-5"
     },

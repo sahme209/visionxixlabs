@@ -3,12 +3,12 @@
  * plain sentences for the founder. Only known record types are described; customer text, emails and
  * user ids are never shown, and workspaces appear by the end of their id.
  */
-export type AutomationArea = "billing" | "support" | "status" | "onboarding";
+export type AutomationArea = "billing" | "support" | "status" | "onboarding" | "marketing";
 export interface AuditRow { action: string; createdAt: string; metadata: unknown }
 export interface AutomationEntry { at: string; area: AutomationArea; text: string; failed: boolean }
 export interface AutomationSummary { entries: AutomationEntry[]; byArea: Record<AutomationArea, { last7: number; last30: number; failed7: number }>; other30: number }
 
-export const AREA_LABEL: Record<AutomationArea, string> = { billing: "Billing emails", support: "Customer support", status: "Status page", onboarding: "Onboarding" };
+export const AREA_LABEL: Record<AutomationArea, string> = { billing: "Billing emails", support: "Customer support", status: "Status page", onboarding: "Onboarding", marketing: "Marketing posts" };
 
 const meta = (m: unknown): Record<string, unknown> => (m && typeof m === "object" && !Array.isArray(m) ? (m as Record<string, unknown>) : {});
 const str = (v: unknown) => (typeof v === "string" && v.length <= 120 ? v : null);
@@ -19,6 +19,8 @@ const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency
 const words = (v: unknown) => (str(v) ?? "").replace(/[_-]+/g, " ").trim();
 
 const BILLING_KIND: Record<string, string> = { trial_ending: "the trial ending", payment_failed: "a failed card payment", cancellation_scheduled: "the scheduled cancellation", payment_recovered: "their failed payment going through" };
+
+const CHANNEL_NAME: Record<string, string> = { linkedin: "LinkedIn", x: "X", instagram: "Instagram", devto: "DEV" };
 
 type Describer = { area: AutomationArea; describe: (m: Record<string, unknown>) => string; failed?: (m: Record<string, unknown>) => boolean };
 export const AUTOMATION_ACTIONS: Record<string, Describer> = {
@@ -36,6 +38,10 @@ export const AUTOMATION_ACTIONS: Record<string, Describer> = {
   support_data_export_sent: { area: "support", describe: () => "Emailed a customer a copy of their personal data, to their own account address." },
   support_bug_reported: { area: "support", describe: () => "Logged a bug a customer reported." },
   support_inbound_skipped: { area: "support", describe: (m) => (m.reason === "automated_sender" ? "Skipped an automated email sent to support." : "Skipped a support email it could not read the sender of.") },
+  "marketing.post_published": { area: "marketing", describe: (m) => `Posted on ${CHANNEL_NAME[str(m.channel) ?? ""] ?? "a channel"}${m.writer === "v19-ai" ? ", written by V19 AI" : ""}.` },
+  "marketing.post_failed": { area: "marketing", describe: (m) => `A post on ${CHANNEL_NAME[str(m.channel) ?? ""] ?? "a channel"} was refused by the channel.`, failed: () => true },
+  "marketing.post_unknown": { area: "marketing", describe: (m) => `A post on ${CHANNEL_NAME[str(m.channel) ?? ""] ?? "a channel"} may not have gone out; it was not retried.`, failed: () => true },
+  "marketing.v19ai_rewrite_used": { area: "marketing", describe: (m) => `V19 AI rewrote the next ${CHANNEL_NAME[str(m.channel) ?? ""] ?? ""} post.` },
   support_job_failed: { area: "support", describe: (m) => (m.retry === true ? "A support reply failed and will be retried." : "A support reply failed after its retries."), failed: () => true },
 };
 
