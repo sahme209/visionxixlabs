@@ -155,6 +155,15 @@ export interface SloEnvironmentHealth {
   services: Array<{ service: string; availability: number; remainingBudget: number; remainingBudgetPercent: number | null; burnRate: number | null; lastHourBurnRate: number | null; verdict: string; totalRequests: number; lastResetAt: string | null }>;
   resets: Array<{ service: string; resetAt: string; reason: string }>;
 }
+/** One service's V19 Watch verdict for the release live now ("unknown" = too little data, never healthy). */
+export interface WatchSignal {
+  serviceId: string; service: string; environmentId: string; repositoryFullName: string;
+  verdict: "healthy" | "degraded" | "failing" | "unknown"; reasons: string[];
+  release: { executionId: string; commitSha: string | null; liveSince: string } | null;
+  probes: { runs: number; failed: number; p95Ms: number | null };
+  traffic: { requests: number; errors: number; p95Ms: number | null } | null;
+  checkedAt: string;
+}
 export interface ErrorBudgetReset { environment: string; service: string; resetAt: string; wasExhausted: boolean; verdict: ErrorBudget["verdict"] | null; deploysBlocked: boolean | null }
 export interface ErrorBudget { environment: string; target: number; windowDays: number; gate: boolean; verdict: "healthy" | "burning_fast" | "exhausted" | "no_data"; deploysBlocked: boolean; exhausted: string[]; fastBurning: string[]; services: SloServiceBudget[] }
 
@@ -551,6 +560,16 @@ export class VisionXIXLabs {
    */
   resetErrorBudget(environment: string, service: string, reason: string): Promise<{ ok: true; data: ErrorBudgetReset }> {
     return this.post(`/api/v1/environments/${encodeURIComponent(environment)}/slo/reset`, { service, reason });
+  }
+
+  /**
+   * GET /api/v1/watch/signal — V19 Watch's release-health verdict per watched service (worst first) and `overall`, the
+   * worst of them. Filter by service id, environment slug and/or repository. Scope: release_gate:read.
+   */
+  getWatchSignal(filter: { service?: string; environment?: string; repository?: string } = {}): Promise<{ ok: true; data: { overall: WatchSignal["verdict"]; services: WatchSignal[] } }> {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(filter)) if (v) q.set(k, v);
+    return this.get(`/api/v1/watch/signal${q.size ? `?${q.toString()}` : ""}`);
   }
 
   /** GET /api/v1/deployments/{id} — current status; terminal when status is "completed". Required scope: deploy:request. */

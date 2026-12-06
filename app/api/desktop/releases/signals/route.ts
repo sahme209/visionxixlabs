@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { loadSignalConnection } from "@/lib/integrations/signals/signalConnection";
 import { readReleaseSignals } from "@/lib/integrations/signals/releaseSignals";
+import { watchSignalsForCommit } from "@/lib/watch/watchStore";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -31,6 +32,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         return [...latest.entries()].map(([key, status]) => ({ key, status }));
       })().catch(() => null)
     : null;
-  const signals = await readReleaseSignals((provider) => loadSignalConnection(organizationId, provider), { release, verifyChecks, now: new Date() });
+  const watch = commit ? await watchSignalsForCommit(organizationId, commit).catch(() => null) : null;
+  const signals = await readReleaseSignals((provider) => loadSignalConnection(organizationId, provider), { release, verifyChecks, now: new Date(), watch });
   return NextResponse.json({ ok: true, data: signals }, noStore);
 }

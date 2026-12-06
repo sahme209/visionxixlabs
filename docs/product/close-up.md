@@ -21,13 +21,18 @@ step by step, to the second.
 - It adds no second outline: it opens inside the picture's own card as a quiet panel, and closes with
   Close, Escape on the mark, or a second click.
 
-## Where it is (round 4)
+## Where it is
 
 | Picture | Marks that open | Steps |
 | --- | --- | --- |
 | Borrowed time | each loan | asked, approved, given back or taken back, review |
 | Open water | each deploy, refusal, booked change and each open, closed or frozen stretch | deploy started and finished; refusal with reason; everything inside a window, in order (the last 12 when there are more) |
 | Reservoir | each day | first AI call, busiest hour, last AI call (UTC) |
+| Ground truth | each change seen in the cloud and each deployment or governed change on the rail | asked in V19, applied or refused, seen in the cloud and by which identity, reviewed or review still owed; a loose change keeps its Review this change button |
+| Custody thread | each step of the thread | every check result one by one; a gate key by key (asked, each key turned, approval used); each deploy attempt from start to end; the seal with its full hash and signing key |
+
+On Ground truth the change shown by default keeps its one-line summary; the close-up opens for a mark
+you click. Flight path already opens a stage into its jobs, steps and log, so it is unchanged.
 
 Every single AI call is in the AI call log; the day close-up is the way in, not a second log.
 
@@ -42,4 +47,5 @@ announced as pressed, and the close-up is a labelled region with an ordered list
 `createElement`; `closeUpPick` makes a mark a button), `closeUp.css` (`.cu-*`, dark and light). Each
 picture's kernel builds its own close-ups from the records it already reads: `btCloseUp`
 (`lib/iam/borrowedTime.ts`), `owCloseUp` (`lib/releaseops/openWater.ts`), `rvCloseUp`
-(`lib/billing/reservoir.ts`). Tests: `lib/closeUp/__tests__/closeUp.test.ts` and each picture's own test.
+(`lib/billing/reservoir.ts`), `gtCloseUp` (`lib/changes/groundTruth.ts`), `ctCloseUp`
+(`lib/releaseops/custodyThread.ts`). Tests: `lib/closeUp/__tests__/closeUp.test.ts` and each picture's own test.

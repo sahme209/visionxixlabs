@@ -47,7 +47,7 @@ What leads into it: a deployment incident in Tickets, opened by hand or automati
 - IO: `lib/onCall/onCallServer.ts` (tick, paging, acknowledge, linked change), `lib/onCall/onCallHttp.ts` (shared cockpit/desktop handlers).
 - Routes: `/api/control/on-call`, `/api/desktop/on-call`, `/api/cron/on-call`, `/api/on-call/ack`, page `/on-call/ack`.
 - UI: `components/cockpit/onCall/OnCallPanel.tsx`, `desktop/src/views/OnCallView.tsx`.
-- Tables (migration `20261206130000_on_call`): `OnCallSchedule`, `OnCallOverride`, `OnCallEscalationPolicy`, `OnCallPage`, `OnCallPageEvent`.
+- Tables (migration `20261206140000_on_call`): `OnCallSchedule`, `OnCallOverride`, `OnCallEscalationPolicy`, `OnCallPage`, `OnCallPageEvent`.
 
 ## Not yet
 
