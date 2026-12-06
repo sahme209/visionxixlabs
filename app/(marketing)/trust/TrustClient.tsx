@@ -18,7 +18,7 @@ import { controlCounts, CONTROL_LIBRARY_LAST_REVIEWED } from "@/lib/trust/contro
 import "@/lib/trust/openSeal.css";
 import { buildOpenSeal } from "@/lib/trust/openSeal";
 import { renderOpenSeal, type OsH } from "@/lib/trust/openSealRender";
-import { PhoneCollapse } from "./PhoneCollapse";
+import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import { ControlBoard, DocumentLibrary, SecurityUpdatesLog, SubprocessorChangeLog, TrustLiveStatus, TrustSearch } from "./TrustOverview";
 
 const SEAL_REVIEWED = new Date(`${CONTROL_LIBRARY_LAST_REVIEWED}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });

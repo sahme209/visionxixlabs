@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import { PrintSummaryButton } from "@/app/(marketing)/trust/summary/PrintSummaryButton";
 import { REGULATION_PAGES, REGULATION_PAGES_LAST_REVIEWED, regulationControlRows, regulationPage } from "@/lib/marketing/regulationPages";
 
@@ -73,7 +74,8 @@ export default async function RegulationBriefPage({ params }: Params) {
 
       <section aria-labelledby="brief-controls" className="mt-8">
         <h2 id="brief-controls" className="text-[15px] font-semibold text-white">The seven change controls</h2>
-        <table className="mt-2 w-full border-collapse text-left text-[12.5px] leading-5">
+        <PhoneCollapse total={rows.length} noun="controls" limit={3}>
+        <table className="phone-stack mt-2 w-full border-collapse text-left text-[12.5px] leading-5">
           <caption className="sr-only">V19 change controls mapped to {p.short}</caption>
           <thead>
             <tr className="border-b border-white/15 text-[11px] text-zinc-500">
@@ -87,13 +89,14 @@ export default async function RegulationBriefPage({ params }: Params) {
             {rows.map((r) => (
               <tr key={r.key} className="border-b border-white/8 align-top">
                 <th scope="row" className="py-2 pr-3 font-medium text-zinc-200">{r.name}</th>
-                <td className="py-2 pr-3 font-mono text-[11.5px]">{r.reference}</td>
-                <td className="py-2 pr-3">{r.v19}</td>
-                <td className="py-2 text-zinc-400">{r.evidence}</td>
+                <td data-label={`${p.short} reference`} className="py-2 pr-3 font-mono text-[11.5px]">{r.reference}</td>
+                <td data-label="What V19 does" className="py-2 pr-3">{r.v19}</td>
+                <td data-label="Evidence in the pack" className="py-2 text-zinc-400">{r.evidence}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        </PhoneCollapse>
         <p className="mt-2 text-[11.5px] text-zinc-500">{p.referenceNote}</p>
       </section>
 

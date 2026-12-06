@@ -119,7 +119,10 @@ it('opens the Changes tab and finds cockpit-only admin pages such as the Auditor
  fireEvent.click(changes);
  expect(navigate).toHaveBeenCalledWith('changes');
  fireEvent.change(search,{target:{value:'auditor room'}});
- const insights=screen.getByRole('option',{name:'Insights in the web cockpit'});
- fireEvent.click(insights);
- expect(vi.mocked(shell.open)).toHaveBeenCalledWith(expect.stringMatching(/\/control\/insights$/));
+ expect(screen.queryByRole('option',{name:'Insights in the web cockpit'})).toBeNull();
+ const audit=screen.getByRole('option',{name:'Audit & Security in the web cockpit'});
+ fireEvent.click(audit);
+ expect(vi.mocked(shell.open)).toHaveBeenCalledWith(expect.stringMatching(/\/control\/audit-security$/));
+ fireEvent.change(search,{target:{value:'runner'}});
+ expect(screen.getByRole('option',{name:'Runners in the web cockpit'})).toBeTruthy();
 });

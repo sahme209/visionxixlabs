@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ReadinessCheck } from "./ReadinessCheck";
+import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import { SAMPLE_ORGANIZATION, describeException, samplePack } from "@/lib/marketing/samplePack";
 import {
   READINESS_QUESTIONS,
@@ -71,7 +72,8 @@ export default async function RegulationPage({ params }: Params) {
             These are the seven controls in V19&apos;s regulator evidence pack, with the {p.short} reference each is mapped to.
           </p>
           <div className="mt-6 overflow-x-auto">
-            <table className="w-full min-w-[720px] border-collapse text-left text-sm leading-6">
+            <PhoneCollapse total={rows.length} noun="controls" limit={3}>
+            <table className="phone-stack w-full min-w-[720px] border-collapse text-left text-sm leading-6">
               <caption className="sr-only">V19 change controls mapped to {p.short}</caption>
               <thead>
                 <tr className="border-b border-white/10 text-xs text-zinc-500">
@@ -85,13 +87,14 @@ export default async function RegulationPage({ params }: Params) {
                 {rows.map((r) => (
                   <tr key={r.key} className="border-b border-white/5 align-top">
                     <th scope="row" className="py-3 pr-4 font-medium text-zinc-200">{r.name}</th>
-                    <td className="whitespace-nowrap py-3 pr-4 font-mono text-xs text-zinc-300">{r.reference}</td>
-                    <td className="py-3 pr-4 text-zinc-300">{r.v19}</td>
-                    <td className="py-3 text-zinc-400">{r.evidence}</td>
+                    <td data-label={`${p.short} reference`} className="whitespace-nowrap py-3 pr-4 font-mono text-xs text-zinc-300">{r.reference}</td>
+                    <td data-label="What V19 does" className="py-3 pr-4 text-zinc-300">{r.v19}</td>
+                    <td data-label="Evidence in the pack" className="py-3 text-zinc-400">{r.evidence}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </PhoneCollapse>
           </div>
           <p className="mt-4 max-w-3xl text-xs leading-5 text-zinc-500">{p.referenceNote}</p>
         </div>
@@ -110,7 +113,8 @@ export default async function RegulationPage({ params }: Params) {
           <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">
             Built by V19&apos;s own pack builder from one fictional month at {SAMPLE_ORGANIZATION}: {sample.population.productionDeployments} production deployments, {sample.population.productionGovernedChanges} governed changes, an AI agent action and {sample.population.unexplainedChanges} changes seen only in cloud audit logs. Exceptions are named, never hidden.
           </p>
-          <ul className="mt-6 space-y-4" aria-label={`Sample ${p.short} control coverage`}>
+          <PhoneCollapse total={sample.controls.length} noun="controls" limit={3}>
+          <ul className="phone-collapse-items mt-6 space-y-4" aria-label={`Sample ${p.short} control coverage`}>
             {sample.controls.map((c) => {
               const name = rows.find((r) => r.key === c.key)?.name ?? c.key;
               return (
@@ -124,6 +128,7 @@ export default async function RegulationPage({ params }: Params) {
               );
             })}
           </ul>
+          </PhoneCollapse>
           <p className="mt-6 break-all font-mono text-xs text-zinc-500">SHA-256 {sample.digest}</p>
           <div className="mt-6 flex flex-wrap gap-3">
             <a href={`/change-safety/${p.slug}/sample-pack.csv`} className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">Download the sample CSV</a>

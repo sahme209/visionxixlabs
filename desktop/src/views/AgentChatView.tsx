@@ -14,6 +14,7 @@ import { AgentModeMenu } from "../components/AgentModeMenu";
 import { AgentPlanCard, isPlanAction, latestAgentPlan } from "../components/AgentPlanCard";
 import { AgentBuildWorkspace, BuildWriteCard, buildWriteEvents, interleaveWrites, isBuildWorkspaceAction } from "../components/AgentBuildWorkspace";
 import { applyMention, mentionAt, rankMentionFiles, type MentionQuery } from "../lib/fileMentions";
+import { MODE_COMMANDS, matchModel, parseSlashCommand, slashSuggestions, type SlashSuggestion } from "../lib/slashCommands";
 import {useDismissibleDetails} from "../lib/useDismissibleDetails";
 import { Disclosure } from "../components/Disclosure";
 import {AgentMessageContent} from "../components/AgentMessageContent";
@@ -486,6 +487,10 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   const [mention, setMention] = useState<MentionQuery | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
   const mentionListId = useId();
+  const [slashIndex, setSlashIndex] = useState(0);
+  const [slashDismissed, setSlashDismissed] = useState<string | null>(null);
+  const slashListId = useId();
+  const slashPendingSend = useRef<{ mode: string; text: string } | null>(null);
   const [fileCatalogLoading, setFileCatalogLoading] = useState(false);
   const [fileCatalogTruncated, setFileCatalogTruncated] = useState(false);
   const [fileCatalogError, setFileCatalogError] = useState<string | null>(null);
@@ -1104,6 +1109,84 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     const found = field.selectionStart === field.selectionEnd ? mentionAt(field.value, field.selectionStart) : null;
     setMention(found); setMentionIndex(0);
   }
+  function chooseModel(key: string) {
+    if (!modelOptions.some(option => option.key === key && !option.unavailableReason)) return;
+    selectedChoice.current = key;
+    setSelectedModel(key);
+    setModelNotice(null);
+    try { if (preferenceKey) window.localStorage.setItem(preferenceKey, key); }
+    catch { setModelNotice("This model choice applies to the current session. Local preferences could not be saved."); }
+  }
+  const slashMatches = useMemo(() => mention || slashDismissed === input ? [] : slashSuggestions(input, modelOptions.map(option => ({ key: option.key, label: option.label, unavailable: Boolean(option.unavailableReason) }))), [input, mention, slashDismissed, modelOptions]);
+  const slashOpen = slashMatches.length > 0;
+  // "/plan <request>" switches the mode and sends the request once the new mode is in place.
+  useEffect(() => {
+    const pending = slashPendingSend.current;
+    if (!pending || operationMode !== pending.mode || input !== pending.text) return;
+    slashPendingSend.current = null;
+    void send();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [operationMode, input]);
+  /** Runs a slash command typed in the box. False when the text is not a command, so it is sent as a normal message. */
+  function runSlashCommand(text: string): boolean {
+    const parsed = parseSlashCommand(text);
+    if (!parsed) return false;
+    const { command, text: rest } = parsed;
+    const focusBox = () => requestAnimationFrame(() => composerRef.current?.focus());
+    setSlashIndex(0);
+    if (MODE_COMMANDS.has(command.name)) {
+      const mode = OPERATION_MODES.find(option => option.id === command.name);
+      if (!mode) return false;
+      setOperationMode(mode.id);
+      if (rest && !sending && !pendingProposal) { slashPendingSend.current = { mode: mode.id, text: rest }; setInput(rest); }
+      else setInput(rest);
+      focusBox();
+      return true;
+    }
+    switch (command.name) {
+      case "new":
+        if (sending) return true;
+        setInput("");
+        void newConversation();
+        return true;
+      case "model": {
+        const options = modelOptions.map(option => ({ ...option, unavailable: Boolean(option.unavailableReason) }));
+        const found = matchModel(options, rest);
+        if (!found) { setModelNotice(rest ? `No available model matches “${rest}”. Pick one from the list.` : "Type a model name after /model, or pick one from the list."); if (!rest) setInput("/model "); return true; }
+        if (sending) { setModelNotice("Switch the model after this answer finishes."); return true; }
+        chooseModel(found.key);
+        setInput("");
+        focusBox();
+        return true;
+      }
+      case "history":
+        setHistoryOpen(true);
+        setInput("");
+        return true;
+      case "details":
+        toggleDetails(!detailsOpen);
+        setInput("");
+        focusBox();
+        return true;
+      case "routines":
+        toggleDetails(true);
+        setInput("");
+        requestAnimationFrame(() => document.getElementById("agent-details-routines")?.scrollIntoView?.({ block: "start" }));
+        return true;
+      case "help":
+        setSlashDismissed(null);
+        setInput("/");
+        focusBox();
+        return true;
+    }
+    return false;
+  }
+  function chooseSlash(suggestion: SlashSuggestion) {
+    setSlashIndex(0);
+    if (suggestion.runsNow) { runSlashCommand(suggestion.insert); return; }
+    setInput(suggestion.insert);
+    requestAnimationFrame(() => { const field = composerRef.current; if (field) { field.focus(); field.setSelectionRange(suggestion.insert.length, suggestion.insert.length); } });
+  }
   const latestPlan = useMemo(() => latestAgentPlan(planActions), [planActions]);
   const chatTimeline = useMemo(() => interleaveWrites(turns, buildWriteEvents(buildActions)), [turns, buildActions]);
   const showBuildWorkspace = operationMode === "build" && !compact && !buildWorkspaceHidden && (buildFileCount > 0 || (sending && buildActions.length > 0));
@@ -1187,6 +1270,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
 
   function submitDraft() {
     if (transportContext !== desktopClient.config) return;
+    if (!pendingImages.length && runSlashCommand(input)) return;
     if (submissionDisabled) return;
     if (sending || currentQueue.length) queueDraft();
     else void send();
@@ -1722,6 +1806,13 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             </li>)}
           </ul>}
           {draggingImage && <p className="agent-composer-drop-hint" aria-hidden="true">Drop images to attach</p>}
+          {slashOpen && <ul id={slashListId} role="listbox" aria-label="Commands" className="agent-mention-list agent-slash-list">
+            {slashMatches.map((suggestion, index) => <li key={suggestion.insert} id={`${slashListId}-${index}`} role="option" aria-selected={index === Math.min(slashIndex, slashMatches.length - 1)}
+              onMouseDown={event => { event.preventDefault(); chooseSlash(suggestion); }} onMouseEnter={() => setSlashIndex(index)}>
+              <span className="agent-mention-name">{suggestion.label}</span>
+              <span className="agent-slash-hint">{suggestion.hint}</span>
+            </li>)}
+          </ul>}
           {mentionOpen && <ul id={mentionListId} role="listbox" aria-label="Repository files" className="agent-mention-list">
             {mentionMatches.map((path, index) => <li key={path} id={`${mentionListId}-${index}`} role="option" aria-selected={index === mentionIndex}
               onMouseDown={event => { event.preventDefault(); chooseMention(path); }} onMouseEnter={() => setMentionIndex(index)}>
@@ -1738,9 +1829,9 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             spellCheck={composerMode !== "code"}
             value={input}
             aria-autocomplete="list"
-            aria-controls={mentionOpen ? mentionListId : undefined}
-            aria-activedescendant={mentionOpen ? `${mentionListId}-${mentionIndex}` : undefined}
-            onChange={(event) => { setInput(event.target.value); trackMention(event.target); }}
+            aria-controls={mentionOpen ? mentionListId : slashOpen ? slashListId : undefined}
+            aria-activedescendant={mentionOpen ? `${mentionListId}-${mentionIndex}` : slashOpen ? `${slashListId}-${Math.min(slashIndex, slashMatches.length - 1)}` : undefined}
+            onChange={(event) => { setInput(event.target.value); setSlashIndex(0); trackMention(event.target); }}
             onPaste={event => {
               const files = Array.from(event.clipboardData.files).filter(file => file.type.startsWith("image/"));
               if (!files.length) return;
@@ -1764,6 +1855,11 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
                 if (event.key === "Enter" || event.key === "Tab") { event.preventDefault(); chooseMention(mentionMatches[Math.min(mentionIndex, mentionMatches.length - 1)]); return; }
                 if (event.key === "Escape") { event.preventDefault(); setMention(null); return; }
               }
+              if (slashOpen && !event.nativeEvent.isComposing) {
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setSlashIndex(index => (index + (event.key === "ArrowDown" ? 1 : slashMatches.length - 1)) % slashMatches.length); return; }
+                if (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey)) { event.preventDefault(); chooseSlash(slashMatches[Math.min(slashIndex, slashMatches.length - 1)]); return; }
+                if (event.key === "Escape") { event.preventDefault(); setSlashDismissed(input); return; }
+              }
               if (event.key === "Escape" && !event.nativeEvent.isComposing) setDictationStop(count => (count ?? 0) + 1);
               // Arrow Up in an empty box brings back the last request, to edit and send again.
               if (event.key === "ArrowUp" && !input && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && !event.nativeEvent.isComposing) {
@@ -1783,14 +1879,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             <AgentAttachButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} draft={input} onAttach={block => setInput(current => current ? `${current}\n\n${block}` : block)} onImages={files => void addImageFiles(files)} />
             <AgentModeMenu modes={OPERATION_MODES} value={operationMode} onChange={id => { const mode = OPERATION_MODES.find(option => option.id === id); if (mode) setOperationMode(mode.id); }} />
             <div className="agent-composer-bar-end">
-            <AgentModelSelector compact loading={modelState === "loading"} options={modelOptions} value={selectedModel} disabled={sending || modelState !== "ready"} onChange={key => {
-              if (!modelOptions.some(option => option.key === key && !option.unavailableReason)) return;
-              selectedChoice.current = key;
-              setSelectedModel(key);
-              setModelNotice(null);
-              try { if (preferenceKey) window.localStorage.setItem(preferenceKey, key); }
-              catch { setModelNotice("This model choice applies to the current session. Local preferences could not be saved."); }
-            }} />
+            <AgentModelSelector compact loading={modelState === "loading"} options={modelOptions} value={selectedModel} disabled={sending || modelState !== "ready"} onChange={chooseModel} />
             <DictationButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} draft={input} onDraft={text => setInput(text)} stopKey={dictationStop} onUseSystemDictation={() => composerRef.current?.focus()} transcribe={(audio, mediaType, context) => desktopClient.transcribeDictation(audio, mediaType, context)} />
             <button data-help-id="agent.workspace.send"
               type="button"
@@ -1886,7 +1975,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           <AgentWebSources key={`web-${conversationId}`} actions={evidenceActions} />
           {evidenceUsed.length > 0 && <EvidencePanel actions={evidenceUsed} />}
           {latestUsage && <UsageReceipt usage={latestUsage} />}
-          <AgentRoutinesSection revision={turns.length} onOpenConversation={id => void openConversation(id)} />
+          <div id="agent-details-routines"><AgentRoutinesSection revision={turns.length} onOpenConversation={id => void openConversation(id)} /></div>
           {operationMode === "build" && <AgentApprovalRules askFirst={askFirst} onChange={setAskFirstRule} disabled={sending} />}
           {appControl && <AgentPlaybooksSection recorder={recorder} revision={playbookRevision} onChanged={() => setPlaybookRevision(value => value + 1)} onRun={playbook => {
             if (!conversationId) return;
