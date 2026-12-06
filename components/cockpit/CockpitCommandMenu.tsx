@@ -33,6 +33,7 @@ type Command =
 
 /** Where each waiting item is decided, so ⌘K lands on the exact section, not just the page. */
 const REVIEW_TARGET: Record<CockpitReviewItem["key"], string> = {
+  unexplainedChanges: "/control/changes#review",
   deployApprovals: "/control/governance#deploy-approvals-heading",
   agentActions: "/control/governance#pending-approvals-heading",
   gatewayRequests: "/control/agent-gateway",
@@ -121,7 +122,7 @@ export function cockpitCommands(review: CockpitReviewItem[] = [], recent: string
 
 function cockpitBaseCommands(review: CockpitReviewItem[]): Command[] {
   return [
-    ...review.map(item => ({ kind: "open" as const, group: "Needs you" as const, key: `review-${item.key}`, label: item.label, description: "Review now", href: REVIEW_TARGET[item.key], keywords: "approve review waiting pending" })),
+    ...review.map(item => ({ kind: "open" as const, group: "Needs you" as const, key: `review-${item.key}`, label: item.label, description: "Review now", href: REVIEW_TARGET[item.key], keywords: item.key === "unexplainedChanges" ? "review unapproved production change cloud console drift audit log outside v19" : "approve review waiting pending" })),
     ...QUICK_ACTIONS.map(action => ({ kind: "open" as const, group: "Do" as const, ...action })),
     ...COCKPIT_NAV_ITEMS.map(item => ({ kind: "navigate" as const, group: "Go to" as const, key: item.href, label: `Go to ${item.label}`, description: item.goKey ? `Shortcut: g then ${item.goKey}` : item.href, item })),
     ...COCKPIT_SECTIONS.map(section => ({ kind: "open" as const, group: "Sections" as const, key: `section-${section.id}`, label: section.label, description: `${section.pageLabel} → ${section.label}`, href: sectionHref(section), keywords: `${section.pageLabel} ${section.keywords ?? ""}` })),
