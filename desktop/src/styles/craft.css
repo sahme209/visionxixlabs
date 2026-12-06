@@ -778,3 +778,7 @@ html[data-theme="light"] #studio-workspace-content :is(:is(input, select, textar
 #studio-workspace-content .studio-settings-facts > .studio-settings-owner-fact { display: block; grid-column: auto; }
 #studio-workspace-content .studio-settings-facts > .studio-settings-owner-fact dt { margin-bottom: 8px; }
 #studio-workspace-content .studio-settings-facts > .studio-settings-owner-fact dd { padding: 4px 10px; border: 1px solid rgb(var(--axiom-border)); background: rgb(var(--neutral-white) / .045); }
+
+/* Round 39: Runbooks — the empty prompt and the library link use the column they sit in. */
+#studio-workspace-content .bot-task-empty p { max-width: none; }
+#studio-workspace-content [data-help-id="bot.workspace.runbook-library"] { text-align: start; }

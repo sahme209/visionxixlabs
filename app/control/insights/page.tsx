@@ -104,7 +104,7 @@ export default async function InsightsPage() {
 
       <div className="mt-6">
       <SectionTabs label="Insights sections" keepMounted items={[
-        { id: "delivery", label: "Delivery", content: <>
+        { id: "delivery", label: "Delivery", content: <div className="cockpit-insight-flow">
       <section aria-labelledby="insights-delivery" className="mt-8">
         <h2 id="insights-delivery" className="text-base font-medium">Delivery · last {OUTCOME_WINDOW_DAYS} days</h2>
         {!outcome ? <p role="status" className="mt-3 text-sm text-zinc-400">Workflow run records could not be read. Nothing is shown rather than an estimate.</p>
@@ -195,8 +195,8 @@ export default async function InsightsPage() {
         <p className="mt-2 max-w-2xl text-sm text-zinc-400">These charts show how delivery is going. The files an auditor asks for (release evidence, the change-management report, regulator packs, scheduled delivery, the auditor room and the user access review) are together in Audit &amp; security.</p>
         <Link href="/control/audit-security#evidence-release" className="cockpit-btn mt-4 inline-flex">Open evidence for auditors</Link>
       </section>
-        </> },
-        { id: "reliability", label: "Reliability", content: <>
+        </div> },
+        { id: "reliability", label: "Reliability", content: <div className="cockpit-insight-flow">
       <section aria-labelledby="insights-slo" className="mt-8">
         <h2 id="insights-slo" className="text-base font-medium">Error budgets</h2>
         {slo === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Environments could not be read. Nothing is shown rather than an estimate.</p>
@@ -254,8 +254,8 @@ export default async function InsightsPage() {
           <button type="submit" className="cockpit-btn">Download estimate</button>
         </form>
       </section>
-        </> },
-        { id: "ai", label: "AI and agents", content: <>
+        </div> },
+        { id: "ai", label: "AI and agents", content: <div className="cockpit-insight-flow">
       <section aria-labelledby="insights-agents" className="mt-8">
         <h2 id="insights-agents" className="text-base font-medium">AI agent requests · last {OUTCOME_WINDOW_DAYS} days</h2>
         {agents === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Agent requests could not be read. Nothing is shown rather than an estimate.</p>
@@ -282,7 +282,7 @@ export default async function InsightsPage() {
               </li>; })}</ul>
             <p className="mt-3 text-xs text-zinc-500">Blue is settled cost; amber is awaiting settlement. Cost is what V19 billed for each recorded call.</p></>}
       </section>
-        </> },
+        </div> },
       ]} />
       </div>
 
