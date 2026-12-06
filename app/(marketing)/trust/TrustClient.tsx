@@ -19,6 +19,7 @@ import "@/lib/trust/openSeal.css";
 import { buildOpenSeal } from "@/lib/trust/openSeal";
 import { renderOpenSeal, type OsH } from "@/lib/trust/openSealRender";
 import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
+import { SHARED_RESPONSIBILITY } from "@/lib/trust/sharedResponsibility";
 import { ControlBoard, DocumentLibrary, SecurityUpdatesLog, SubprocessorChangeLog, TrustLiveStatus, TrustSearch } from "./TrustOverview";
 
 const SEAL_REVIEWED = new Date(`${CONTROL_LIBRARY_LAST_REVIEWED}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -77,6 +78,7 @@ const AT_A_GLANCE: ReadonlyArray<{ title: string; status: string; body: string; 
   { title: "Security policies", status: `Version ${SECURITY_POLICY_VERSION}`, body: `Seven written policies adopted on ${SECURITY_POLICY_ADOPTED}, free to download.`, href: "#policies" },
   { title: "Data processing agreement", status: "Template", body: "Processor terms, security measures, breach notice and transfer clauses, ready for your counsel.", href: "#dpa" },
   { title: "Subprocessors", status: `${SUBPROCESSORS.length} listed`, body: "Every vendor that handles customer data for the hosted service, with what it receives and where.", href: "#subprocessors" },
+  { title: "Shared responsibility", status: `${SHARED_RESPONSIBILITY.length} areas`, body: "What V19 does, what your team does and what changes if you self-host, with the real status of each control behind it.", href: "/trust/responsibility" },
   { title: "If you leave V19", status: "Full export", body: "Every record as a ZIP with no row limit, 30 days to export after closing, refunds, and source-code escrow on request.", href: "/trust/leaving" },
   { title: "Vulnerability disclosure", status: "Open", body: "Scope, rules and good-faith safe harbor for security researchers, with a machine-readable security.txt.", href: "#report-vulnerability" },
 ];
