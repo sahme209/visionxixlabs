@@ -9,6 +9,7 @@
  *
  * No I/O and no React; custodyThreadRender.ts draws the result for the cockpit and the desktop app.
  */
+import { buildCloseUp, type CloseUp, type CloseUpFact, type CloseUpStepInput, type CloseUpTone } from "../closeUp/closeUp";
 
 // The fields read here, declared structurally so the desktop bundle does not pull in the pack builder
 // (which needs Node). A ReleaseEvidencePack satisfies CustodyRecord; a test keeps the two in step.
@@ -39,6 +40,9 @@ export interface CtPerson { id: string; label: string; role: string; initials: s
 export interface CtStep { id: string; x: number; kind: "asked" | "checked" | "signed" | "gate" | "deployed" | "sealed"; title: string; when: string; lines: string[]; tone: CtTone }
 export interface CtKey { personId: string; stepId: string; x: number; y: number; initials: string; kind: "asked" | "approved" | "self_approved" | "locked"; title: string }
 export interface CtSeal { sequence: number; hashTail: string; signed: boolean; keyId: string | null; covered: number; notYetSealed: number }
+/** What one step of the thread opens: every recorded moment behind it. Turned into a close-up by ctCloseUp. */
+export interface CtDetail { title: string; kicker: string; tone: CloseUpTone; steps: CloseUpStepInput[]; facts: Array<CloseUpFact | false> }
+export const CT_MAX_MOMENTS = 12;
 export interface CtScene {
   width: number; height: number; x0: number; x1: number; threadY: number; chainY: number; labelWidth: number;
   people: CtPerson[]; steps: CtStep[]; keys: CtKey[]; seal: CtSeal | null;
@@ -50,6 +54,7 @@ export interface CtScene {
   verdict: { people: number; selfApproved: boolean; lockedSlots: number; sealed: boolean };
   hiddenPeople: number;
   gaps: string[];
+  details: Record<string, CtDetail>;
 }
 
 const MAX_PEOPLE = 6;
@@ -129,6 +134,19 @@ export function buildCustodyThread(input: { pack: CustodyRecord; width: number; 
     ? { id: "signed", kind: "signed", title: "Signed and scanned", when: when(lastAt(pack.supplyChain)), lines: [...(pack.supplyChain.length ? [`${plural(pack.supplyChain.length - failedSupply, "check")} passed`] : []), ...(failedSupply ? [`${failedSupply} did not pass`] : []), ...(pack.artifacts.length ? [plural(pack.artifacts.length, "artifact digest")] : [])], tone: failedSupply ? "bad" : "ok" }
     : { id: "signed", kind: "signed", title: "Signed and scanned", when: "", lines: ["no signing or scan check recorded"], tone: "none" });
 
+  const details: Record<string, CtDetail> = {};
+  const nameOf = (id: string) => personLabel(id, people.get(id)?.email);
+  const passed = (c: PackCheck) => c.status === "passed" || c.status === "success";
+  const checkSteps = (rows: PackCheck[]): CloseUpStepInput[] => [...rows].sort((a, b) => a.reportedAt.localeCompare(b.reportedAt)).slice(-CT_MAX_MOMENTS).map((c) => ({ at: c.reportedAt, label: `${c.checkKey}: ${c.status.replaceAll("_", " ")}`, tone: passed(c) ? "ok" : "bad" }));
+  const shownOf = (n: number) => n > CT_MAX_MOMENTS && { label: "Shown", value: `The last ${CT_MAX_MOMENTS} of ${n}` };
+  details.asked = { kicker: "One step · asked", title: `Change asked for: commit ${pack.subject.commitSha.slice(0, 7)}`, tone: "ok",
+    steps: [{ at: askedAt, label: "Asked for the change", by: requesterId ? nameOf(requesterId) : undefined }],
+    facts: [{ label: "Repository", value: pack.subject.repositoryFullName }, { label: "Commit", value: pack.subject.commitSha, mono: true }, !!firstDeployment?.pullRequestUrl && { label: "Pull request", value: `#${(firstDeployment.pullRequestUrl as string).split("/").pop()}` }] };
+  details.checked = { kicker: "One step · checked", title: plainChecks.length ? `${plural(plainChecks.length, "check result")} recorded` : "No check results recorded", tone: failedPlain ? "bad" : plainChecks.length ? "ok" : "none",
+    steps: checkSteps(plainChecks), facts: [{ label: "Passed", value: String(plainChecks.length - failedPlain) }, { label: "Did not pass", value: String(failedPlain) }, shownOf(plainChecks.length)] };
+  details.signed = { kicker: "One step · signed and scanned", title: pack.supplyChain.length ? `${plural(pack.supplyChain.length, "signing or scan check")} recorded` : "No signing or scan check recorded", tone: failedSupply ? "bad" : pack.supplyChain.length ? "ok" : "none",
+    steps: checkSteps(pack.supplyChain), facts: [{ label: "Passed", value: String(pack.supplyChain.length - failedSupply) }, { label: "Did not pass", value: String(failedSupply) }, { label: "Artifact digests", value: String(pack.artifacts.length) }, shownOf(pack.supplyChain.length)] };
+
   // The ask, the checks and the signing happen in whatever order the team works; draw them as recorded.
   const opening = raw.splice(0, 3).map((s, i) => ({ s, i, t: s.id === "asked" ? time(askedAt) : time(lastAt(s.id === "checked" ? plainChecks : pack.supplyChain)) }));
   opening.sort((a, b) => (Number.isFinite(a.t) && Number.isFinite(b.t) && a.t !== b.t ? a.t - b.t : a.i - b.i));
@@ -145,9 +163,27 @@ export function buildCustodyThread(input: { pack: CustodyRecord; width: number; 
       raw.push({ id: `gate:${env}`, kind: "gate", title: `${env} gate`, when: when(approval.approvals.map((k) => k.at).sort().pop() ?? approval.createdAt),
         lines: [`${have} of ${plural(approval.requiredApprovals, "key")}`, ...(approval.approvers ? [approval.approvers] : []), ...(approval.status === "rejected" ? ["rejected"] : approval.status === "expired" ? ["expired"] : [])],
         tone: approval.status === "rejected" ? "bad" : met ? "ok" : "wait" });
+      const missing = approval.status === "rejected" || approval.status === "expired" ? 0 : Math.max(0, approval.requiredApprovals - have);
+      details[`gate:${env}`] = { kicker: "One gate", title: `${env} gate · ${have} of ${plural(approval.requiredApprovals, "key")}`, tone: approval.status === "rejected" ? "bad" : met ? "ok" : "wait",
+        steps: [
+          { at: approval.createdAt, label: "Approval asked for", by: nameOf(approval.requestedBy) },
+          ...[...approval.approvals].sort((a, b) => a.at.localeCompare(b.at)).map((k): CloseUpStepInput => (k.userId === approval.requestedBy
+            ? { at: k.at, label: "Approved their own request", by: personLabel(k.userId, k.email), tone: "bad" }
+            : { at: k.at, label: "Turned a key: approved", by: personLabel(k.userId, k.email), tone: "ok" })),
+          ...(missing > 0 ? [{ label: `Waiting for ${plural(missing, "more key")}`, tone: "wait" as const, planned: true }] : []),
+          ...(approval.usedAt ? [{ at: approval.usedAt, label: "Approval used to deploy" }] : []),
+        ],
+        facts: [{ label: "Keys needed", value: String(approval.requiredApprovals) }, !!approval.approvers && { label: "Who may approve", value: approval.approvers as string }, { label: "State", value: approval.status.replaceAll("_", " ") },
+          approvals.length > 1 && { label: "Requests", value: `${approvals.length} for this gate; this is the one ${approval.usedAt ? "that was used" : "made last"}` }] };
     }
     const deploys = pack.deployments.filter((d) => d.environment === env).sort((a, b) => time(a.createdAt) - time(b.createdAt));
     const d = deploys.find((x) => x.conclusion === "success") ?? deploys[deploys.length - 1];
+    if (d) details[`deployed:${env}`] = { kicker: "One deploy", title: `In ${env}: ${deployWord(d)}`, tone: deployTone(d),
+      steps: deploys.slice(-CT_MAX_MOMENTS / 2).flatMap((x, i, all): CloseUpStepInput[] => [
+        { at: x.createdAt, label: deploys.length > 1 ? `Attempt ${deploys.length - all.length + i + 1} started` : "Deploy started", by: nameOf(x.triggeredByUserId) },
+        ...(x.completedAt ? [{ at: x.completedAt, label: `Ended: ${deployWord(x)}`, tone: deployTone(x) }] : [{ label: "No end recorded yet", planned: true }]),
+      ]),
+      facts: [!!d.changeTicket && { label: "Ticket", value: d.changeTicket as string }, !!d.pullRequestUrl && { label: "Pull request", value: `#${(d.pullRequestUrl as string).split("/").pop()}` }, { label: "Attempts", value: String(deploys.length) }] };
     if (d) raw.push({ id: `deployed:${env}`, kind: "deployed", title: `In ${env}`, when: when(d.completedAt ?? d.createdAt), lines: [deployWord(d), ...(d.changeTicket ? [`ticket ${d.changeTicket}`] : []), ...(deploys.length > 1 ? [plural(deploys.length, "attempt")] : [])], tone: deployTone(d) });
   }
   const latest = pack.auditIntegrity?.latestSeal ?? null;
@@ -155,6 +191,11 @@ export function buildCustodyThread(input: { pack: CustodyRecord; width: number; 
   raw.push(seal
     ? { id: "sealed", kind: "sealed", title: "Sealed", when: when(latest!.sealedThrough), lines: [`window ${seal.sequence}`, seal.signed ? "signed" : "not signed"], tone: "ok" }
     : { id: "sealed", kind: "sealed", title: "Not sealed yet", when: "", lines: ["the next seal covers it"], tone: "none" });
+
+  details.sealed = seal
+    ? { kicker: "The audit seal", title: `Sealed in audit window ${seal.sequence}`, tone: "ok", steps: [{ at: latest!.sealedThrough, label: `Window ${seal.sequence} sealed through this moment`, note: seal.signed ? "Signed, so a later edit to any record in it would show." : "Hashed but not signed.", tone: "ok" }],
+        facts: [{ label: "Seal hash", value: latest!.sealHash, mono: true }, { label: "Signed", value: seal.signed ? "Yes" : "No" }, !!seal.keyId && { label: "Signing key", value: seal.keyId as string, mono: true }, { label: "Records covered", value: String(seal.covered) }, { label: "Not yet sealed", value: String(seal.notYetSealed) }] }
+    : { kicker: "The audit seal", title: "Not sealed yet", tone: "none", steps: [{ label: "The next seal covers this release", planned: true }], facts: [] };
 
   const span = Math.max(MIN_STEP * (raw.length - 1), width - x0 - 120);
   const sceneWidth = Math.max(width, x0 + span + 120);
@@ -199,5 +240,12 @@ export function buildCustodyThread(input: { pack: CustodyRecord; width: number; 
     verdict: { people: everyone.length, selfApproved, lockedSlots, sealed: Boolean(seal) },
     hiddenPeople: everyone.length - shownPeople.length,
     gaps: pack.gaps,
+    details,
   };
+}
+
+/** The close-up of one step of the thread, every time to the second; null when the id is not on the scene. */
+export function ctCloseUp(scene: CtScene, id: string, now: Date, timeZone?: string): CloseUp | null {
+  const d = scene.details[id];
+  return d ? buildCloseUp({ id, title: d.title, kicker: d.kicker, tone: d.tone, steps: d.steps, facts: d.facts, now, timeZone }) : null;
 }

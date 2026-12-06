@@ -48,6 +48,8 @@ export default defineConfig({
       "app/**/__tests__/**/*.test.ts",
       "components/**/__tests__/**/*.test.ts",
     ],
+    // The generated docs index files are not committed; write them from the docs source before any test imports them.
+    globalSetup: ["./scripts/ensure-docs-index.mjs"],
     globals: false,
   },
 });

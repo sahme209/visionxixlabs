@@ -78,12 +78,13 @@ export default function ChangeSafetyPage() {
 
       <section aria-labelledby="cs-incidents" className="mx-auto max-w-[1080px] px-5 pb-16 sm:px-8">
         <h2 id="cs-incidents" className="text-xl font-medium tracking-tight text-zinc-100">What one change has cost</h2>
-        <ul className="mt-6 divide-y divide-white/8 border-y border-white/8">
+        <p className="mt-2 text-[13px] text-zinc-500 md:hidden">Swipe for all {INCIDENTS.length}.</p>
+        <ul tabIndex={0} aria-label="What one change has cost" className="phone-swipe mt-4 gap-3 md:mt-6 md:block md:divide-y md:divide-white/8 md:border-y md:border-white/8">
           {INCIDENTS.map((i) => (
-            <li key={i.who} className="grid gap-2 py-5 sm:grid-cols-[1fr_1.6fr_auto] sm:items-baseline sm:gap-6">
+            <li key={i.who} className="grid content-start gap-2 rounded-2xl border border-white/8 bg-[#111111] p-5 md:rounded-none md:border-0 md:bg-transparent md:px-0 md:py-5 md:grid-cols-[1fr_1.6fr_auto] md:items-baseline md:gap-6">
               <span className="text-sm font-medium text-zinc-200">{i.who}</span>
               <span className="text-sm leading-6 text-zinc-400">{i.what}</span>
-              <span className="sm:text-right">
+              <span className="order-first md:order-none md:text-right">
                 <span className="block whitespace-nowrap text-2xl font-medium tabular-nums text-zinc-100">{i.cost}</span>
                 <span className="block text-xs text-zinc-500">{i.note}</span>
               </span>
