@@ -364,7 +364,7 @@ p.craft-state::before {
 #studio-workspace-content .studio-batches-airflow [role="alert"].text-amber-200::before {
   content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--status-amber);
 }
-#studio-workspace-content .studio-batches-airflow div[role="alert"] {
+#studio-workspace-content .studio-batches-airflow div[role="alert"]:not(.read-notice) {
   border-color: var(--craft-line); border-radius: var(--craft-radius); background: var(--craft-surface); box-shadow: var(--craft-card-shadow); padding: 20px;
 }
 #studio-workspace-content .studio-batches-dependencies { padding-inline: var(--craft-inline); }
@@ -397,7 +397,8 @@ html:not([data-theme="light"]) #studio-workspace-content .bot-workspace :is(.stu
   border: 1px solid var(--craft-line); border-radius: 12px; background: var(--craft-surface);
   color: var(--craft-ink); font-size: 12.5px; line-height: 1.45;
 }
-.read-notice p { flex: 1; min-width: 0; margin: 0; }
+.read-notice { flex-wrap: wrap; }
+.read-notice p, #studio-workspace-content .read-notice p { flex: 1 1 160px; min-width: 0; max-width: none; margin: 0; }
 .read-notice-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--status-amber); }
 .read-notice[data-tone="danger"] .read-notice-dot { background: var(--status-red); }
 .read-notice-retry {
@@ -453,6 +454,14 @@ html[data-theme='light'] .read-notice-retry:not(:disabled):hover { background: r
 #studio-workspace-content p.craft-empty-line::before {
   content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 8px; border-radius: 50%;
   border: 1.5px solid currentColor; opacity: .7; vertical-align: 1px;
+}
+
+/* ── Bare status sentences ────────────────────────────────────────────────
+   A status or alert sentence written without any class still reads as one system:
+   13px quiet ink, and an alert carries a small red dot as its colour key. */
+#studio-workspace-content p:is([role="status"], [role="alert"]):not([class]) { font-size: 13px; line-height: 20px; color: var(--craft-ink-2); }
+#studio-workspace-content p[role="alert"]:not([class]):not(:empty)::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 8px; border-radius: 50%; background: var(--status-red); vertical-align: 1px;
 }
 
 /* ── Page-sized empty state ───────────────────────────────────────────────
