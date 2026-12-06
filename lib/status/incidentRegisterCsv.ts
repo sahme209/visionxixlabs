@@ -30,6 +30,11 @@ function cell(value: string | number): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
+/** Who opened an incident, as /status and the register say it: an automatic check or the V19 team. */
+export function incidentOpenedBy(createdByUserId: string): "Automatic check" | "V19 team" {
+  return createdByUserId === INCIDENT_AUTOPILOT_ACTOR ? "Automatic check" : "V19 team";
+}
+
 const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
 
 /** The earliest start time the register includes. */
@@ -53,7 +58,7 @@ export function incidentRegisterCsv(incidents: readonly IncidentRegisterInput[],
         i.title,
         incidentImpactText(i.impact),
         comps || "Not specified",
-        i.createdByUserId === INCIDENT_AUTOPILOT_ACTOR ? "Automatic check" : "V19 team",
+        incidentOpenedBy(i.createdByUserId),
         iso(i.startedAt),
         resolved ? iso(resolved) : "Still open",
         resolved ? Math.round((resolved.getTime() - i.startedAt.getTime()) / 60000) : "",

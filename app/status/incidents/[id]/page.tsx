@@ -10,6 +10,7 @@ import { Footer } from "@/components/Footer";
 import { prisma } from "@/lib/db";
 import { componentLabel, incidentImpactText, incidentStatusText } from "@/lib/status/statusComponents";
 import { incidentDuration } from "@/lib/status/statusHistory";
+import { incidentOpenedBy } from "@/lib/status/incidentRegisterCsv";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ const utc = (d: Date) => `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`
 async function loadIncident(id: string) {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null;
   try {
-    return await prisma.statusIncident.findUnique({ where: { id }, select: { id: true, title: true, impact: true, status: true, components: true, startedAt: true, resolvedAt: true, updates: { orderBy: { createdAt: "desc" }, select: { id: true, status: true, body: true, createdAt: true } } } });
+    return await prisma.statusIncident.findUnique({ where: { id }, select: { id: true, title: true, impact: true, status: true, components: true, startedAt: true, resolvedAt: true, createdByUserId: true, updates: { orderBy: { createdAt: "desc" }, select: { id: true, status: true, body: true, createdAt: true } } } });
   } catch {
     return null;
   }
@@ -48,7 +49,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
           <div><dt className="text-xs text-zinc-400">{i.resolvedAt ? "Resolved" : "Status"}</dt><dd className="text-white">{i.resolvedAt ? utc(i.resolvedAt) : status}</dd></div>
           <div><dt className="text-xs text-zinc-400">{i.resolvedAt ? "Lasted" : "Ongoing for"}</dt><dd className="text-white">{incidentDuration(i.startedAt, i.resolvedAt, now)}</dd></div>
         </dl>
-        {affected.length ? <p className="mt-4 text-sm text-zinc-400">Affected: {affected.join(", ")}</p> : null}
+        <p className="mt-4 text-sm text-zinc-400">Opened by {incidentOpenedBy(i.createdByUserId) === "Automatic check" ? "an automatic check" : "the V19 team"}{affected.length ? ` · Affected: ${affected.join(", ")}` : ""}</p>
         <h2 className="mt-12 text-xl font-medium text-white">Updates</h2>
         <ol className="mt-4 space-y-6 border-l border-white/10 pl-6">
           {i.updates.map((u) => (
