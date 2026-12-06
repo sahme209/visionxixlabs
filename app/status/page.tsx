@@ -20,6 +20,7 @@ import { loadStatusHistory } from "@/lib/status/statusHistory.server";
 import { componentLabel, incidentImpactText, incidentStatusText, STATUS_COMPONENT_IDS } from "@/lib/status/statusComponents";
 import { STATUSPAGE_PATHS, STATUSPAGE_SUMMARY_PATH } from "@/lib/status/statuspageFormat";
 import { MAINTENANCE_CALENDAR_PATH } from "@/lib/status/maintenanceCalendar";
+import { firstPublicUpdateText } from "@/lib/status/incidentRegisterCsv";
 import {
   CheckCircleIcon,
   ExclamationTriangleIcon,
@@ -95,6 +96,8 @@ function MaintenanceCard({ m, labels }: { m: MaintenanceView; labels: ReadonlyMa
   );
 }
 
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
 function IncidentCard({ i, labels, now }: { i: IncidentView; labels: ReadonlyMap<string, string>; now: Date }) {
   const affected = Array.isArray(i.components) ? i.components.filter((c): c is string => typeof c === "string").map((c) => labels.get(c) ?? c) : [];
   return (
@@ -107,6 +110,7 @@ function IncidentCard({ i, labels, now }: { i: IncidentView; labels: ReadonlyMap
       <p className="mt-1 text-xs text-zinc-400">
         Started {utc(i.startedAt)}{i.resolvedAt ? ` · resolved ${utc(i.resolvedAt)}` : ""} · {i.resolvedAt ? "lasted" : "ongoing for"} {incidentDuration(i.startedAt, i.resolvedAt, now)}
         {affected.length ? ` · affected ${affected.join(", ")}` : ""}
+        {` · ${lowerFirst(firstPublicUpdateText(i.startedAt, i.updates))}`}
       </p>
       <ol className="mt-3 space-y-2">
         {i.updates.map((u) => <li key={u.id} className="text-sm leading-6 text-zinc-300"><span className="text-zinc-400">{utc(u.createdAt)} · {incidentStatusText(u.status)}:</span> {u.body}</li>)}
