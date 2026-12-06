@@ -49,7 +49,7 @@ type ScopeId = (typeof API_KEY_SCOPE_LABELS)[number]["id"];
 const GROUPED_SCOPES: ReadonlyArray<{ title: string; scopes: readonly ScopeId[] }> = [
   { title: "AI agents and approvals", scopes: ["governance:request", "governance:read", "runbook:request", "policy:propose"] },
   { title: "CI and deployments", scopes: ["deploy:request", "deploy:outputs", "deploy:annotate", "checks:report", "pipeline:read", "release_gate:read", "config:read", "secrets:read", "badge:manage"] },
-  { title: "Changes, incidents and reliability", scopes: ["change:submit", "change:record", "change:observe", "change:contracts", "freeze:start", "slo:report", "slo:manage", "cert:read", "cert:manage"] },
+  { title: "Changes, incidents and reliability", scopes: ["change:submit", "change:record", "change:observe", "change:contracts", "flags:flip", "flags:read", "freeze:start", "slo:report", "slo:manage", "cert:read", "cert:manage"] },
   { title: "Audit, identity, cost and webhooks", scopes: ["audit:read", "audit:streams", "scim:provision", "usage:read", "webhook:read"] },
 ];
 /** Any permission added later without a group still shows, under "Other", rather than silently disappearing. */

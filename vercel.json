@@ -206,6 +206,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/v19-flags",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/external-gates",
       "schedule": "* * * * *"
     }
