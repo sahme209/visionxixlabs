@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { GroundTruthSample } from "@/components/marketing/GroundTruthSample";
 import { WHY_CLAIM, WHY_GROUPS, WHY_LEAD, WHY_STANDING_LABEL } from "@/lib/marketing/whyV19";
 
 export const metadata: Metadata = {
@@ -23,6 +24,15 @@ export default function WhyPage() {
         <p className="mt-8 max-w-2xl text-sm leading-6 text-zinc-400">
           Below are the questions buyers ask next, in the order they ask them. Each answer says whether V19 does it today, partly, or not yet.
         </p>
+      </section>
+
+      <section aria-labelledby="why-ground-truth" className="mx-auto max-w-[1080px] px-5 pb-14 sm:px-8">
+        <h2 id="why-ground-truth" className="text-xl font-medium tracking-tight text-zinc-100">What happened, against what was approved</h2>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">
+          The lines on top are what the cloud&apos;s own audit logs saw. The track below is what went through V19. A change tied through the gate was approved; a change on a loose stub is one nobody approved. Select a point to see who changed what.
+        </p>
+        <div className="mt-6"><GroundTruthSample /></div>
+        <p className="mt-3 text-xs leading-5 text-zinc-400">Sample data. In your workspace this picture is drawn from your own audit sources.</p>
       </section>
 
       {WHY_GROUPS.map((g) => (
