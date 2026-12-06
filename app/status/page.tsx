@@ -18,6 +18,7 @@ import { componentDailyBars, DAY_STATE_LABEL, dayElapsedHours, incidentDuration,
 import { loadStatusHistory } from "@/lib/status/statusHistory.server";
 import { incidentImpactText, incidentStatusText } from "@/lib/status/statusComponents";
 import { STATUSPAGE_PATHS, STATUSPAGE_SUMMARY_PATH } from "@/lib/status/statuspageFormat";
+import { MAINTENANCE_CALENDAR_PATH } from "@/lib/status/maintenanceCalendar";
 import {
   CheckCircleIcon,
   ExclamationTriangleIcon,
@@ -208,7 +209,7 @@ export default async function StatusPage() {
           <section aria-labelledby="status-maintenance" className="mt-12">
             <h2 id="status-maintenance" className="text-xl font-medium mb-4">Scheduled maintenance</h2>
             <div className="space-y-3">{maintenance.map((m) => <MaintenanceCard key={m.id} m={m} labels={labels} />)}</div>
-            <p className="mt-3 text-xs text-zinc-400">Windows start and finish on their own at the times shown. Checks keep running during maintenance, so anything they measure still shows above.</p>
+            <p className="mt-3 text-xs text-zinc-400">Windows start and finish on their own at the times shown. Checks keep running during maintenance, so anything they measure still shows above. <a href={MAINTENANCE_CALENDAR_PATH} className="underline underline-offset-4 hover:text-white">Add these to your calendar</a>.</p>
           </section>
         )}
 
@@ -241,7 +242,7 @@ export default async function StatusPage() {
 
         <section aria-labelledby="status-subscribe" className="mb-12">
           <h2 id="status-subscribe" className="scroll-mt-24 text-xl font-medium mb-4">Subscribe and embed</h2>
-          <p className="-mt-2 mb-3 text-[13px] text-zinc-500 md:hidden">Swipe for the feed, JSON, Statuspage format and badge.</p>
+          <p className="-mt-2 mb-3 text-[13px] text-zinc-500 md:hidden">Swipe for the feed, calendar, JSON, Statuspage format and badge.</p>
           <div tabIndex={0} aria-label="Ways to follow V19 status" className="phone-swipe grid gap-3 md:grid-cols-2">
             <div className="min-w-0 rounded-2xl border border-white/8 p-5">
               <h3 className="text-[15px] font-medium text-white">Incident emails</h3>
@@ -252,6 +253,11 @@ export default async function StatusPage() {
               <h3 className="text-[15px] font-medium text-white">Incident feed</h3>
               <p className="mt-1 text-sm leading-6 text-zinc-400">Every incident and update, newest first, for a feed reader or a Slack or Teams feed app.</p>
               <a href="/status/feed.xml" className="mt-3 inline-block text-sm text-zinc-200 underline underline-offset-4 hover:text-white">/status/feed.xml</a>
+            </div>
+            <div className="min-w-0 rounded-2xl border border-white/8 p-5">
+              <h3 className="text-[15px] font-medium text-white">Maintenance calendar</h3>
+              <p className="mt-1 text-sm leading-6 text-zinc-400">Every scheduled maintenance window in your own calendar, next to your changes. Subscribe once by URL in Google Calendar, Outlook or Apple Calendar; cancelled windows drop off on the next refresh.</p>
+              <a href={MAINTENANCE_CALENDAR_PATH} className="mt-3 inline-block text-sm text-zinc-200 underline underline-offset-4 hover:text-white">{MAINTENANCE_CALENDAR_PATH}</a>
             </div>
             <div className="min-w-0 rounded-2xl border border-white/8 p-5">
               <h3 className="text-[15px] font-medium text-white">JSON for your monitoring</h3>
