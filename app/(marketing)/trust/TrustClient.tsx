@@ -199,6 +199,7 @@ export function TrustClient() {
         </div><p className="mt-2 text-[12px] text-zinc-500 md:hidden">Swipe for all {SUBPROCESSORS.length}.</p></div>
         <h3 id="subprocessor-changes" className="mt-8 text-[15px] font-semibold text-white">Change log</h3>
         <div className="mt-3"><SubprocessorChangeLog /></div>
+        <p className="mt-2 text-[12.5px] text-zinc-400">Checking only subprocessors since your last review? <Link href="/trust/changes?type=subprocessor" className="underline underline-offset-2 hover:text-white">Filter the change list to subprocessor changes</Link>.</p>
         <h3 className="mt-8 text-[15px] font-semibold text-white">Services you connect or sign in with</h3>
         <p className="mt-1 max-w-3xl text-zinc-400 text-[13px]">These receive data only because you choose them, under your own agreement with that service, so they are not V19 subprocessors.</p>
         <div className="mt-4"><PhoneCollapse total={CUSTOMER_CONNECTED_SERVICES.length} noun="services" limit={3}><ul className="phone-collapse-items grid grid-cols-1 gap-2 md:grid-cols-2">
