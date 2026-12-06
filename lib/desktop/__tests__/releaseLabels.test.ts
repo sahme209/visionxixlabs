@@ -17,3 +17,20 @@ describe("release labels", () => {
     expect(sentenceCase("changes_requested")).toBe("Changes requested");
   });
 });
+
+describe("run, signal and record labels", () => {
+  it("reads GitHub run states as words", async () => {
+    const m = await import("../../../desktop/src/lib/releaseLabels");
+    expect(m.runStateLabel("in_progress")).toBe("In progress");
+    expect(m.runStateLabel("completed", "timed_out")).toBe("Timed out");
+    expect(m.runStateLabel("completed", "success")).toBe("Succeeded");
+    expect(m.runStateLabel("completed")).toBe("Completed");
+    expect(m.signalLabel("not_reported")).toBe("not reported");
+    expect(m.checkKindLabel("migration_dry_run")).toBe("Migration dry run");
+    expect(m.changeKindLabel("feature_flag")).toBe("Feature flag");
+    expect(m.billingStatusLabel("past_due")).toBe("Payment past due");
+    expect(m.accessApplyResultLabel("role_changed_to_it_approver")).toBe("role changed to IT approver");
+    expect(m.accessApplyResultLabel("already_gone")).toBe("already removed");
+    for (const v of [m.runStateLabel("startup_failure"), m.signalLabel("brand_new"), m.checkKindLabel("new_kind"), m.billingStatusLabel("on_hold")]) expect(v).not.toContain("_");
+  });
+});

@@ -1,5 +1,6 @@
 "use client";
 
+import { createElement } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { PageHero } from "@/components/marketing/PageHero";
@@ -13,9 +14,14 @@ import { VENDOR_PROFILE, VENDOR_PROFILE_LAST_REVIEWED, vendorStatusText } from "
 import { TRUST_LAST_REVIEWED } from "@/lib/trust/trustProfile";
 import { CSA_STAR, CUSTOMER_CONNECTED_SERVICES, DISCLOSURE, SECURITY_POLICIES, SECURITY_POLICY_ADOPTED, SECURITY_POLICY_VERSION, SUBPROCESSORS, csaStarStatusText } from "@/lib/trust/trustCenter";
 import { DPA_LAST_REVIEWED, DPA_VERSION } from "@/lib/trust/dpaTemplate";
-import { controlCounts } from "@/lib/trust/controlLibrary";
+import { controlCounts, CONTROL_LIBRARY_LAST_REVIEWED } from "@/lib/trust/controlLibrary";
+import "@/lib/trust/openSeal.css";
+import { buildOpenSeal } from "@/lib/trust/openSeal";
+import { renderOpenSeal, type OsH } from "@/lib/trust/openSealRender";
 import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import { ControlBoard, DocumentLibrary, SecurityUpdatesLog, SubprocessorChangeLog, TrustLiveStatus, TrustSearch } from "./TrustOverview";
+
+const SEAL_REVIEWED = new Date(`${CONTROL_LIBRARY_LAST_REVIEWED}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 const CONTROL_COUNTS = controlCounts();
 
@@ -117,6 +123,10 @@ export function TrustClient() {
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="controls">
         <h2 id="controls" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Security controls</h2>
         <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">The controls V19 is run with, each with what exists today, where to check it and how it maps to SOC 2 and ISO 27001. Filter by area or status, or search for a criterion. <strong className="text-zinc-200">This is our own assessment, not an audit.</strong></p>
+        <div className="craft-seal mt-6" data-palette="neutral">
+          <div className="craft-seal-wide">{renderOpenSeal(createElement as unknown as OsH, buildOpenSeal(), { reviewed: SEAL_REVIEWED })}</div>
+          <div className="craft-seal-compact">{renderOpenSeal(createElement as unknown as OsH, buildOpenSeal({ size: 280 }), { reviewed: SEAL_REVIEWED, maxGaps: 4 })}</div>
+        </div>
         <div className="mt-6"><ControlBoard /></div>
       </section>
 

@@ -12,6 +12,7 @@ import { BREAK_GLASS_MAX_MINUTES, ELEVATABLE_ROLES, MIN_MINUTES, privilegedAcces
 import { BUILT_IN_ROLES, accessReviewErrorText } from "../../../lib/iam/accessReviewShared";
 import { lastRunText, reviewScheduleSummary, type ReviewScheduleView } from "../../../lib/iam/accessReviewSchedule";
 import { openCockpitPage } from "../lib/cockpitLinks";
+import { accessApplyResultLabel, playbookRoleLabel } from "../lib/releaseLabels";
 
 const ROLE_LABEL: Record<string, string> = { admin: "Admin", operator: "Operator", security_reviewer: "Security reviewer", finance_viewer: "Finance viewer" };
 const field = "mt-1 block w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-xs text-zinc-100";
@@ -192,14 +193,14 @@ function AccessReviewsDesktop() {
             const e = edits[i.id] ?? { newRole: "", note: "" };
             return (
               <li key={i.id} className="text-xs">
-                <p className="text-zinc-100">{i.userLabel} <span className="text-zinc-400">· {i.role.replaceAll("_", " ")} · suggests {i.recommendation} · {i.decision}{i.newRole ? ` → ${i.newRole.replaceAll("_", " ")}` : ""}{i.applyResult ? ` · ${i.applyResult.replaceAll("_", " ")}` : ""}</span></p>
+                <p className="text-zinc-100">{i.userLabel} <span className="text-zinc-400">· {playbookRoleLabel(i.role)} · suggests {i.recommendation} · {i.decision}{i.newRole ? ` → ${playbookRoleLabel(i.newRole)}` : ""}{i.applyResult ? ` · ${accessApplyResultLabel(i.applyResult)}` : ""}</span></p>
                 <p className="text-zinc-500">{i.reason}</p>
                 {detail.campaign.status === "open" && (
                   <div className="mt-1 flex flex-wrap gap-2">
                     <input aria-label={`Note for ${i.userLabel}`} className="min-w-[8rem] flex-1 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-xs text-zinc-100" placeholder="Note" value={e.note} onChange={(ev) => setEdits({ ...edits, [i.id]: { ...e, note: ev.target.value } })} />
                     <button type="button" className="btn-secondary" disabled={busy} onClick={() => void act({ action: "decide", campaignId: detail.campaign.id, itemId: i.id, decision: "keep", note: e.note || undefined }, "Kept.")}>Keep</button>
                     <button type="button" className="btn-secondary" disabled={busy} onClick={() => void act({ action: "decide", campaignId: detail.campaign.id, itemId: i.id, decision: "revoke", note: e.note }, "Marked for removal.")}>Remove</button>
-                    <select aria-label={`New role for ${i.userLabel}`} className="rounded-md border border-white/10 bg-black/30 px-2 py-1 text-xs text-zinc-100" value={e.newRole} onChange={(ev) => setEdits({ ...edits, [i.id]: { ...e, newRole: ev.target.value } })}><option value="">New role…</option>{BUILT_IN_ROLES.filter((r) => r !== i.role).map((r) => <option key={r} value={r}>{r.replaceAll("_", " ")}</option>)}</select>
+                    <select aria-label={`New role for ${i.userLabel}`} className="rounded-md border border-white/10 bg-black/30 px-2 py-1 text-xs text-zinc-100" value={e.newRole} onChange={(ev) => setEdits({ ...edits, [i.id]: { ...e, newRole: ev.target.value } })}><option value="">New role…</option>{BUILT_IN_ROLES.filter((r) => r !== i.role).map((r) => <option key={r} value={r}>{playbookRoleLabel(r)}</option>)}</select>
                     <button type="button" className="btn-secondary" disabled={busy || !e.newRole} onClick={() => void act({ action: "decide", campaignId: detail.campaign.id, itemId: i.id, decision: "change", newRole: e.newRole, note: e.note }, "Marked for change.")}>Change</button>
                   </div>
                 )}

@@ -7,6 +7,7 @@ import { evaluateChangeWindow, formatInRuleZone, parseChangeWindowRule } from ".
 import { BYPASS_REASON_MIN_LENGTH } from "../../../../lib/releaseops/bypassReason";
 import type { DatabaseChangeEvidence, SbomChange, VerifiedDesktopIdentity } from "../../lib/desktopClient";
 import { humanError } from "../../lib/errorMessages";
+import { checkKindLabel } from "../../lib/releaseLabels";
 
 export { BYPASS_REASON_MIN_LENGTH };
 
@@ -96,7 +97,7 @@ export function BlockingChecksNote({ checks, commit, bypass }: { checks: Array<{
   return (
     <div className="mt-3 rounded-lg border border-white/10 bg-white/[0.02] p-3 text-[12px] text-zinc-300" aria-label="Blocking deployment checks">
       <p>{bypass ? "The emergency bypass skips these blocking checks; the bypass is audited." : <>Before dispatch, these blocking checks must have passed {commit ? <>for <span className="font-mono">{commit.slice(0, 12)}</span></> : "for the source commit"} within the last 72 hours:</>}</p>
-      <ul className="mt-2 space-y-1">{checks.map((c) => <li key={c.key}><span className="text-zinc-100">{c.name}</span> <span className="text-zinc-500">· {stageName(c.stage)} · {c.kind.replaceAll("_", " ")}{c.enforced ? "" : " · not enforced yet"}</span></li>)}</ul>
+      <ul className="mt-2 space-y-1">{checks.map((c) => <li key={c.key}><span className="text-zinc-100">{c.name}</span> <span className="text-zinc-500">· {stageName(c.stage)} · {checkKindLabel(c.kind)}{c.enforced ? "" : " · not enforced yet"}</span></li>)}</ul>
     </div>);
 }
 
