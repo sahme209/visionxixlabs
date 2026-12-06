@@ -432,6 +432,8 @@ export const CLOSED_UNIONS: ReadonlyArray<ClosedUnionSpec> = [
       { value: "change:contracts",  meaning: "Set config contracts: the format, size, entry and field counts and growth a change target's content must keep (owner or admin key)." },
       { value: "audit:streams",     meaning: "Stream the audit log to Splunk HEC, Datadog Logs, an HTTPS endpoint, S3, Azure Blob or GCS (owner or admin key)." },
       { value: "cert:read",         meaning: "Read the certificate library: every tracked certificate and when it expires." },
+      { value: "flags:read",        meaning: "Evaluate V19 Flags from an app through OpenFeature (POST /ofrep/v1/evaluate/flags). Read-only." },
+      { value: "flags:flip",        meaning: "Request a V19 Flags change (it passes the environment's freezes, approvals and staged rollout) and report release health signals that can return a flag automatically." },
       { value: "usage:read",        meaning: "Export AI usage: one record per call (provider, model, tokens, settled cost) or monthly totals by day and model. No prompts, people or provider costs." },
       { value: "badge:manage",      meaning: "List deployment status badges; create, rotate or revoke them (writes need an owner or admin key). A badge shows only the version and result." },
       { value: "cert:manage",       meaning: "Add, refresh or archive certificates in the library (owner or admin key). Private keys are refused." },

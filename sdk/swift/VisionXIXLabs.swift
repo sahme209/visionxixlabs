@@ -607,6 +607,30 @@ public struct VisionXIXLabs {
         return try await post("/api/v1/hosting/apps/\(app)/canary", body: ["environment": environment, "action": action])
     }
 
+    /// GET /api/v1/flags — every V19 flag with what each environment serves and any change in flight. To read flag values in an app, use the OpenFeature OFREP provider. Scope: `flags:read`.
+    public func listFlags() async throws -> V19FlagsResponse {
+        try await get("/api/v1/flags")
+    }
+
+    /// POST /api/v1/flags/flips — ask to change what a V19 flag serves in one environment, as the key's owner. Each step (e.g. steps [10, 50, 100]) passes the environment's freezes, change window, approvals and staged rollout; one approval covers every step. Scope: `flags:flip`.
+    public func requestFlagChange(flagKey: String, environment: String, enabled: Bool, reason: String, onVariant: String? = nil, steps: [Int]? = nil, stepMinutes: Int? = nil, autoRevert: Bool? = nil, scheduledFor: String? = nil) async throws -> V19FlagChangeResponse {
+        var body: [String: Any] = ["flagKey": flagKey, "environment": environment, "enabled": enabled, "reason": reason]
+        if let onVariant { body["onVariant"] = onVariant }
+        if let steps { body["steps"] = steps }
+        if let stepMinutes { body["stepMinutes"] = stepMinutes }
+        if let autoRevert { body["autoRevert"] = autoRevert }
+        if let scheduledFor { body["scheduledFor"] = scheduledFor }
+        return try await post("/api/v1/flags/flips", body: body)
+    }
+
+    /// POST /api/v1/flags/signals — report release health ("healthy", "degraded" or "unhealthy"). "unhealthy" returns V19 flag changes rolling out there (or finished within the hour) with automatic revert on to what they served before. Scope: `flags:flip`.
+    public func reportFlagHealth(environment: String, verdict: String, reasons: [String] = [], flagKeys: [String] = []) async throws -> V19FlagHealthResponse {
+        var body: [String: Any] = ["environment": environment, "verdict": verdict]
+        if !reasons.isEmpty { body["reasons"] = reasons }
+        if !flagKeys.isEmpty { body["flagKeys"] = flagKeys }
+        return try await post("/api/v1/flags/signals", body: body)
+    }
+
     // MARK: - Internal HTTP
 
     private func get<T: Decodable>(_ path: String) async throws -> T {
@@ -1273,3 +1297,59 @@ public struct AgentRequest: Decodable {
 public struct AgentCredentials: Decodable { public let token: String; public let expiresAt: String; public let subject: String; public let audience: String; public let issuer: String; public let environment: String }
 public struct AgentCredentialsResponse: Decodable { public let ok: Bool; public let data: AgentCredentials?; public let error: String? }
 public struct AgentRequestResponse: Decodable { public let ok: Bool; public let request: AgentRequest?; public let error: String? }
+
+// MARK: - V19 Flags
+
+public struct V19FlagServedState: Decodable {
+    public let enabled: Bool
+    public let onVariant: String
+    public let offVariant: String
+    public let rolloutPercent: Int
+}
+
+/// One flag change. status: scheduled | awaiting_approval | rolling_out | applied | blocked | reverted | canceled.
+public struct V19FlagChange: Decodable {
+    public let id: String
+    public let environment: String
+    public let enabled: Bool
+    public let plan: String
+    public let status: String
+    public let currentPercent: Int?
+    public let holdReason: String?
+    public let blockedReason: String?
+    public let createdAt: String
+}
+
+public struct V19FlagEnvironment: Decodable {
+    public let environment: String
+    public let slug: String
+    public let tier: String
+    public let state: V19FlagServedState
+    public let summary: String
+    public let openFlip: V19FlagChange?
+}
+
+public struct V19Flag: Decodable {
+    public let id: String
+    public let key: String
+    public let name: String
+    public let type: String
+    public let environments: [V19FlagEnvironment]
+}
+
+public struct V19FlagsResponse: Decodable {
+    public struct Payload: Decodable { public let flags: [V19Flag] }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct V19FlagChangeResponse: Decodable {
+    public let ok: Bool
+    public let data: V19FlagChange
+}
+
+public struct V19FlagHealthResponse: Decodable {
+    public struct Payload: Decodable { public let reverted: [String] }
+    public let ok: Bool
+    public let data: Payload
+}
