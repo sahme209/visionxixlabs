@@ -14,6 +14,7 @@ import { LEAVING_LAST_REVIEWED, SOURCE_ESCROW } from "./leaving";
 import { EXPORT_EXCLUDED, FULL_EXPORT_SCHEMA, EXPORT_TABLES } from "@/lib/compliance/workspaceExportTables";
 import { STATUSPAGE_PATHS } from "@/lib/status/statuspageFormat";
 import { UPTIME_HISTORY_CSV_PATH } from "@/lib/status/uptimeHistoryCsv";
+import { MAINTENANCE_CALENDAR_PATH } from "@/lib/status/maintenanceCalendar";
 
 /** Bumped only when a field is removed or changes meaning; new fields keep the version. */
 export const TRUST_PROFILE_SCHEMA = "v19-trust-profile/1";
@@ -78,6 +79,7 @@ export function trustProfile(origin = "https://visionxixlabs.com") {
       historyDays: 90,
       statusJson: `${origin}/api/status`,
       incidentFeed: `${origin}/status/feed.xml`,
+      maintenanceCalendar: `${origin}${MAINTENANCE_CALENDAR_PATH}`,
       statuspageApi: STATUSPAGE_PATHS.map((p) => `${origin}${p}`),
       badge: `${origin}/status/badge.svg`,
     },

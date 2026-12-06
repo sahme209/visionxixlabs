@@ -41,7 +41,7 @@ describe("trust profile", () => {
     expect(a.statement).toMatch(/No contractual uptime or support SLA/);
     expect(a.statement).toMatch(/never as up/);
     expect(a.statuspageApi).toHaveLength(8);
-    const urls = [a.statusPage, a.uptimeHistoryCsv, a.statusJson, a.incidentFeed, a.badge, ...a.statuspageApi];
+    const urls = [a.statusPage, a.uptimeHistoryCsv, a.statusJson, a.incidentFeed, a.maintenanceCalendar, a.badge, ...a.statuspageApi];
     for (const u of urls) {
       expect(u.startsWith(ORIGIN), u).toBe(true);
       expect(routeExists(u), u).toBe(true);
