@@ -45,7 +45,7 @@ shasum -a 256 -c MANIFEST.sha256`}</code></pre>
    <p>It is built from the same data as the page, so it can&apos;t say more than the page does: <code>certifications</code> is an empty list, <code>thirdPartyPenetrationTest</code> is <code>false</code>, self-assessments carry <code>audited: false</code>, and the gaps and &quot;No&quot; answers are included.</p>
    <p>An <code>availability</code> section says plainly that V19 offers no uptime SLA and that status figures are measured, not promised, and links to the <Link href="/status">status page</Link>, the 90-day <Link href="/status/history.csv">history CSV</Link>, the 12-month <Link href="/status/incidents.csv">incident list</Link>, <Link href="/api/status">/api/status</Link>, the incident feed, the badge and all eight Statuspage v2 endpoints. The SLA questionnaire answer and the one-page summary point to the same history CSV.</p>
    <p>An <code>incidentResponse</code> section gives the notice commitment (within 72 hours of confirming a security incident affecting your data), links the response plan and says whether it has been tested in a tabletop exercise (not yet), and links the 12-month <Link href="/status/incidents.csv">incident list</Link> and the incident feed.</p>
-   <p>For a printable overview, open the <Link href="/trust/summary">one-page trust summary</Link> and print it to PDF.</p>
+   <p>For a printable overview, open the <Link href="/trust/summary">one-page trust summary</Link> and print it to PDF. It includes an incident response section: the 72-hour customer notice, whether the response plan has been tested in a tabletop exercise yet (it has not), and the incident list.</p>
   </DocSection>
 
   <DocSection id="tamper-test" kicker="05" title="Try to tamper with the audit trail">
