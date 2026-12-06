@@ -108,6 +108,23 @@ describe("lists and rows", () => {
     expect(proposalLines("hosting_jobs", p, {})).toEqual([{ field: "jobs", label: "Jobs", shown: "1 to add", items: ["nightly-cleanup · 0 8 * * * · npm run cleanup"] }]);
   });
 
+  it("test steps: keeps runnable steps and Debian packages, drops secrets and invalid limits", () => {
+    const p = acceptSetupProposal("ci_pipeline", { values: {
+      image: "node:22-bookworm",
+      packages: ["jq", "Not A Package"],
+      steps: [
+        { name: "Type check", run: "npx tsc --noEmit" },
+        { name: "Lint", run: "npm run lint", timeoutMinutes: 10 },
+        { name: "Slow", run: "npm run e2e", timeoutMinutes: 600 },
+        { name: "Deploy", run: "curl -H 'Authorization: ghp_abcdefghijklmnopqrstuvwxyz123456' x" },
+      ],
+    } }, {});
+    expect(p.values.image).toBe("node:22-bookworm");
+    expect(p.values.packages).toEqual(["jq"]);
+    expect(p.values.steps).toEqual([{ name: "Type check", run: "npx tsc --noEmit" }, { name: "Lint", run: "npm run lint", timeoutMinutes: 10 }]);
+    expect(acceptSetupProposal("ci_pipeline", { values: { image: "node:24-alpine" } }, {}).values.image).toBeUndefined();
+  });
+
   it("checks dynamic row columns against the choices the form loaded", () => {
     const options = sanitizeOptions("hosting_variables", { "variables.scope": [{ value: "*", label: "All environments" }, { value: "env_prod", label: "Production" }], "variables.key": [{ value: "x", label: "y" }] });
     expect(Object.keys(options)).toEqual(["variables.scope"]);

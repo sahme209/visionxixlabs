@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { currentContext } from "@/lib/auth/currentContext";
 import { RunnersPanel } from "@/components/cockpit/runners/RunnersPanel";
+import { PipelineEditor } from "@/components/cockpit/runners/PipelineEditor";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ export default async function RunnersPage() {
       <h1 className="text-3xl font-semibold tracking-[-0.045em]">Runners</h1>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Run your tests on your own server instead of GitHub Actions. Add <span className="font-mono text-zinc-300">.v19/ci.json</span> to a repository and every pull request from the same repository, and every push to its default branch, runs here. V19 posts the result on GitHub as <span className="font-mono text-zinc-300">v19/tests</span>, and the V19 merge check counts it like any other test. Pull requests from forks never run on your server.</p>
       <RunnersPanel />
+      <PipelineEditor />
     </div>
   );
 }

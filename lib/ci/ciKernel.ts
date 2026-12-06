@@ -204,6 +204,38 @@ export function ciReasonLabel(reason: string | null | undefined): string | null 
   return reason.replaceAll("_", " ");
 }
 
+export interface RunnerSpeedSummary {
+  /** Passing jobs measured. */
+  jobs: number;
+  /** Medians in milliseconds, from push to result, and its two parts. */
+  toResultMs: number; waitMs: number; runMs: number;
+  /** Set only from jobs that also have GitHub's time for the same commit (both medians over those same jobs). */
+  paired: { jobs: number; v19Ms: number; githubMs: number; label: string; faster: boolean } | null;
+}
+
+/**
+ * A repository's tests on V19 runners over a window, for the Pipeline speed card. Passing jobs only (a failed
+ * or cancelled job's time says nothing about speed). null when no passing job was claimed and finished.
+ */
+export function summarizeRunnerSpeed(jobs: ReadonlyArray<{ status: string; createdAt: Date | string; claimedAt: Date | string | null; finishedAt: Date | string | null; durationMs: number | null; githubDurationMs: number | null }>): RunnerSpeedSummary | null {
+  const median = (xs: number[]) => { const sorted = [...xs].sort((a, b) => a - b); return sorted[Math.floor(sorted.length / 2)]!; };
+  const measured = jobs.flatMap((job) => {
+    if (job.status !== "succeeded" || !job.durationMs || job.durationMs <= 0 || !job.finishedAt) return [];
+    const split = waitAndRun(job.createdAt, job.claimedAt, job.finishedAt);
+    return split.waitMs === null || split.runMs === null ? [] : [{ totalMs: job.durationMs, waitMs: split.waitMs, runMs: split.runMs, githubMs: job.githubDurationMs }];
+  });
+  if (!measured.length) return null;
+  const both = measured.filter((j) => j.githubMs && j.githubMs > 0);
+  const v19Ms = both.length ? median(both.map((j) => j.totalMs)) : 0;
+  const githubMs = both.length ? median(both.map((j) => j.githubMs!)) : 0;
+  const compared = both.length ? speedComparison(v19Ms, githubMs) : null;
+  return {
+    jobs: measured.length,
+    toResultMs: median(measured.map((j) => j.totalMs)), waitMs: median(measured.map((j) => j.waitMs)), runMs: median(measured.map((j) => j.runMs)),
+    paired: compared ? { jobs: both.length, v19Ms, githubMs, label: compared.label, faster: compared.faster } : null,
+  };
+}
+
 /** Keep the end of a growing log: failures are at the bottom. */
 export function appendTail(current: string | null, chunk: string, max = CI_LOG_TAIL_CHARS): string {
   const next = (current ?? "") + chunk;

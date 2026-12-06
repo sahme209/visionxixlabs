@@ -3157,6 +3157,8 @@ export interface PipelineSpeedReport {
   cancelledByV19: number;
   /** Measured fixes for the workflow files (older servers omit it). */
   advice?: PipelineAdvice[];
+  /** The repository's tests on the workspace's own V19 runners, in milliseconds (older servers omit it). */
+  v19Runner?: { jobs: number; toResultMs: number; waitMs: number; runMs: number; paired: { jobs: number; v19Ms: number; githubMs: number; label: string; faster: boolean } | null } | null;
   summary: {
     windowDays: number; runsSeen: number; runsMeasured: number;
     toResult: PipelineSpeedStat | null; waitingToStart: PipelineSpeedStat | null; running: PipelineSpeedStat | null; waitingShare: number | null;
