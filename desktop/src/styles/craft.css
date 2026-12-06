@@ -529,3 +529,11 @@ html[data-theme="light"] #studio-workspace-content .btn-secondary.btn-quiet { bo
 #studio-workspace-content .studio-batches-v19 { flex: 1; background: var(--craft-canvas); padding: 20px var(--craft-inline) 28px; margin: 0; }
 #studio-workspace-content .studio-batches-airflow .studio-page-tabs.flex-1 + button { align-self: center; margin-block-end: 6px; }
 #studio-workspace-content .studio-incident-updates > .read-notice { margin: 0; }
+
+/* Round 17: on Batches the title comes first and the view switch sits under it, the same order as
+   Tickets. The switch is lifted out of the flow and the heading keeps room for it. */
+#studio-workspace-content .studio-batches-workspace:has(> .studio-batches-airflow:not(.hidden)) { position: relative; }
+#studio-workspace-content .studio-batches-workspace:has(> .studio-batches-airflow:not(.hidden)) > .studio-batches-switcher {
+  position: absolute; inset-block-start: 66px; inset-inline-start: var(--craft-inline); margin: 0; z-index: 11; /* above .workspace-content (z-10) so the switch stays clickable */
+}
+#studio-workspace-content .studio-batches-airflow .desktop-view-heading { padding-block-end: 66px; }

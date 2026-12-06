@@ -4,6 +4,7 @@ import { desktopClient, type BatchConnectionState, type BatchEvidenceEntry, type
 import { BATCH_SCHEDULERS, batchSchedulerInfo } from "../lib/batchSchedulers";
 import { humanError } from "../lib/errorMessages";
 import { DesktopDialog } from "./DesktopDialog";
+import { Notice } from "./Notice";
 
 /**
  * Batches → Other schedulers: jobs and runs on every connected scheduler beside
@@ -78,7 +79,7 @@ export function BatchSchedulersPanel({ active = true }: { active?: boolean }) {
   const connected = connections.state === "ready" ? connections.data : [];
   return <div className="mt-6 space-y-6">
     {connections.state === "loading" && <p role="status" className="craft-loading">Checking scheduler connections…</p>}
-    {connections.state === "unavailable" && <div role="alert" className="rounded-xl border border-white/10 p-4 text-xs text-zinc-400">Scheduler connections couldn’t be checked. <button type="button" className="btn-secondary btn-quiet ml-2" onClick={() => void loadConnections()}>Retry</button></div>}
+    {connections.state === "unavailable" && <Notice tone="warning" retryLabel="Retry" onRetry={() => void loadConnections()}>Scheduler connections couldn’t be checked.</Notice>}
     {connections.state === "ready" && connected.length === 0 && <div className="rounded-2xl border border-white/10 bg-white/4 p-6">
       <h2 className="text-sm font-medium">Connect a batch scheduler</h2>
       <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-500">Besides Airflow, V19 works with {BATCH_SCHEDULERS.map((s) => s.label).join(", ")}. An owner or admin connects them in Apps &amp; Skills → Batch schedulers; their jobs and runs then appear here, and you can run, pause and resume them with a recorded reason.</p>
@@ -133,7 +134,7 @@ export function BatchSchedulersPanel({ active = true }: { active?: boolean }) {
       <h2 id="sched-evidence" className="text-sm font-medium">Recent actions</h2>
       <p className="mt-1 text-xs text-zinc-500">Every run now, pause and resume across Airflow and your schedulers: who, why and what happened. The record is written before the scheduler is called.</p>
       {evidence.state === "loading" && <p role="status" className="craft-loading mt-3">Loading recent actions…</p>}
-      {evidence.state === "unavailable" && <p role="alert" className="mt-3 text-xs text-zinc-400">Recent actions couldn’t be read. Try again shortly.</p>}
+      {evidence.state === "unavailable" && <Notice tone="warning" className="mt-3" onRetry={() => void loadEvidence()}>Recent actions couldn’t be read.</Notice>}
       {evidence.state === "ready" && evidence.data.length === 0 && <p className="craft-empty-line mt-3">No batch actions yet.</p>}
       {evidence.state === "ready" && evidence.data.length > 0 && <ul className="mt-3 divide-y divide-white/[0.06]">
         {evidence.data.map((e) => <li key={e.id} className="grid gap-1 py-2 text-xs sm:grid-cols-[8rem_minmax(0,1fr)_7rem]">

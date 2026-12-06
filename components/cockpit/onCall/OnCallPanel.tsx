@@ -230,7 +230,7 @@ function SchedulesSection({ data, name, onDone }: Named & { data: Data }) {
         </section>
       ))}
       {data.canManage ? (adding ? <ScheduleForm data={data} onDone={onDone} onCancel={() => setAdding(false)} /> : <button type="button" className="cockpit-btn cockpit-btn-primary cockpit-btn-sm" onClick={() => setAdding(true)}>Add a schedule</button>)
-        : !data.schedules.length && <p className="text-sm text-zinc-400">No schedules yet. An owner or admin sets them up.</p>}
+        : !data.schedules.length && <p className="cockpit-empty-line">No schedules yet. An owner or admin sets them up.</p>}
     </div>
   );
 }
@@ -295,7 +295,7 @@ function EscalationSection({ data, name, onDone }: Named & { data: Data }) {
         </section>
       ))}
       {data.canManage ? (adding ? <PolicyForm data={data} onDone={onDone} onCancel={() => setAdding(false)} /> : <button type="button" className="cockpit-btn cockpit-btn-primary cockpit-btn-sm" onClick={() => setAdding(true)}>Add an escalation policy</button>)
-        : !data.policies.length && <p className="text-sm text-zinc-400">No escalation policy yet. An owner or admin sets one up.</p>}
+        : !data.policies.length && <p className="cockpit-empty-line">No escalation policy yet. An owner or admin sets one up.</p>}
     </div>
   );
 }
