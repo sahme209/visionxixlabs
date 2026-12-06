@@ -46,7 +46,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "d31aa06c82fb4b78ea37129d0e1af666b911633f028d0d697db4294e8e4d02b6",
+      "sourceSha256": "d6a378ce8b91a75615678cfaf2391fad5d9e78a43e1bd14630149f18ddf385da",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -85,11 +85,12 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "5c2a59365c601f7741c85000cea7e823356a93bb8bc8773cebd9dcb77cd8be9e",
+      "sourceSha256": "974e1f32150a1f1b379b73216687801241ba201decce96837d53627d8695a5fb",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
         "About the pictures",
+        "Counts that lead to the change, connectors in the cockpit and Agent commands",
         "What shipped in release 3",
         "Evidence for auditors in one place, and menus in the order you use them",
         "Pictures for changes nobody approved, release records and staged rollouts",
@@ -217,7 +218,7 @@
     {
       "href": "/docs/pull-requests",
       "source": "app/docs/pull-requests/page.tsx",
-      "sourceSha256": "296fa94da984e5690aab8c624a87063d4497c97f4212a28c6844ad5b7e2743f7",
+      "sourceSha256": "e95c15750e2e7cfda30fdccb5625f468279f96a9195d48aae65c894cfcb49474",
       "fields": [
         "Pull requests and the V19 merge check.",
         "For repositories on GitHub, the whole review loop runs in V19: see the change, ask the right people to approve it, and merge it. GitHub keeps storing the code and the pull request. V19 decides whether the pull request may merge with the same rules that gate your deploys, and tells GitHub through the v19/merge-check status.",
@@ -232,7 +233,7 @@
     {
       "href": "/docs/changes",
       "source": "app/docs/changes/page.tsx",
-      "sourceSha256": "7dfdc19537489b2fd63f8c9f7b7ea4d3bf162033689d3a99a5cc111092c29991",
+      "sourceSha256": "bc6b09fabf83bbd963f8485c05ef60f3ad0ed5bc1d1e1626ad9e98482ff2fcd5",
       "fields": [
         "Changes: what happened in production, next to what was approved.",
         "Changes lines up every production change your cloud and cluster audit logs report with the deployments and governed changes that went through V19. A change nothing explains is a change nobody approved. It stays flagged until an owner or admin reviews it.",

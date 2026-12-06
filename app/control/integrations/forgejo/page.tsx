@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ForgejoConnectionPanel } from "@/components/cockpit/ForgejoConnectionPanel";
 import { ForgejoMergeChecks } from "@/components/cockpit/ForgejoMergeChecks";
+import { ForgejoMoveRepository } from "@/components/cockpit/ForgejoMoveRepository";
 import { currentContext } from "@/lib/auth/currentContext";
 
 export const dynamic = "force-dynamic";
@@ -28,13 +29,14 @@ export default async function ForgejoIntegrationPage() {
         keep working if GitHub is down or an account is locked. GitHub stays connected as before.
       </p>
       <div className="mt-6">
-        {canManage ? <><ForgejoConnectionPanel /><ForgejoMergeChecks /></> : (
+        {canManage ? <><ForgejoConnectionPanel /><ForgejoMergeChecks /><ForgejoMoveRepository /></> : (
           <p role="note" className="text-sm text-zinc-300">Only workspace owners and admins can connect a server or see its standby copies.</p>
         )}
       </div>
       <p className="mt-2 text-xs leading-5 text-zinc-500">
-        Opening this page runs a fresh read-only check against the server. V19 never pushes code: standby copies only pull from
-        GitHub, and the merge check only writes its own commit status. V19 merges or comments only when a person does it in Code,
+        Opening this page runs a fresh read-only check against the server. Standby copies only pull from GitHub, and the merge check only
+        writes its own commit status. Code reaches GitHub from V19 Code only after a person moves a repository here, through the push
+        mirror that move sets up. V19 merges or comments only when a person does it in Code,
         and records their name.
       </p>
     </section>
