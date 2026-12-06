@@ -732,6 +732,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
                 </dd></div>
               </>}
             </dl>
+            {record.kind === "incident" && <IncidentLifecycle reportedAt={record.reportedAt} mitigatedAt={record.mitigatedAt} resolvedAt={record.resolvedAt} closedWithoutFix={record.status === "wont_fix"}/>}
             {changeDraftAction}
             {record.kind === "incident" && <div className="studio-ticket-overview">
               <div>
@@ -1204,5 +1205,30 @@ function ChangeTicketReleaseLinks({ticketId, identity, revision, active}: {
       </ul>
       {links.incomplete && <p role="status">Some recorded links are unavailable in this view.</p>}
     </>}
+  </div>;
+}
+
+
+const lifecycleSpan = (fromIso: string, toIso: string) => {
+  const minutes = Math.max(0, Math.round((Date.parse(toIso) - Date.parse(fromIso)) / 60_000));
+  return minutes < 60 ? `${minutes}m` : minutes < 2880 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${Math.round(minutes / 1440)}d`;
+};
+/**
+ * The incident drawn as its life so far: reported, mitigated, resolved, with the time each step took.
+ * A picture of the recorded timestamps only; labels are painted from data attributes so the words stay
+ * single in the page text (the Recorded timeline list below is the readable record).
+ */
+function IncidentLifecycle({ reportedAt, mitigatedAt, resolvedAt, closedWithoutFix }: { reportedAt: string; mitigatedAt?: string | null; resolvedAt?: string | null; closedWithoutFix: boolean }) {
+  const end = closedWithoutFix ? "Closed without a fix" : "Resolved";
+  const steps = [
+    { label: "Reported", done: true, took: null as string | null },
+    { label: "Mitigated", done: Boolean(mitigatedAt), took: mitigatedAt ? lifecycleSpan(reportedAt, mitigatedAt) : null },
+    { label: end, done: Boolean(resolvedAt), took: resolvedAt ? lifecycleSpan(mitigatedAt ?? reportedAt, resolvedAt) : null },
+  ];
+  const current = steps.findIndex(step => !step.done);
+  const summary = steps.map(step => `${step.label}: ${step.done ? (step.took ? `after ${step.took}` : "done") : "not yet"}`).join(", ");
+  return <div className="incident-lifecycle" role="img" aria-label={`Incident lifecycle. ${summary}`}>
+    {steps.map((step, index) => <span key={step.label} className="incident-lifecycle-step" data-label={step.label}
+      data-state={step.done ? "done" : index === current ? "current" : "todo"} data-took={step.took ?? (index === current ? "next" : undefined)}/>)}
   </div>;
 }
