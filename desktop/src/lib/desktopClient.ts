@@ -74,7 +74,7 @@ export type { ReviewScheduleView };
 
 const DEFAULT_API_BASE = "https://visionxixlabs.com";
 
-export interface WorkspaceApiKey { id: string; name: string; prefix: string; env: string; scopes: string[]; createdBy: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; createdAt: string; allowedCidrs: string[] }
+export interface WorkspaceApiKey { id: string; name: string; prefix: string; env: string; scopes: string[]; createdBy: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; rotatedAt?: string | null; createdAt: string; allowedCidrs: string[] }
 export interface WorkspaceDeploymentCheck { key: string; name: string; kind: string; stage: string; mode: string; enabled: boolean; version: number; updatedAt: string; latest?: { status: string; reportedAt: string; commit: string | null; runUrl: string | null } | null }
 export interface WorkspaceRunbook { key: string; title: string; trigger: string; enabled: boolean; version: number; updatedAt: string; invalid: boolean; steps: Array<{ title: string; approval: string }>; approvals: { gated: number; strongest: string } | null; execution: { repository: string; workflowFile: string; environments: string[] } | null; recentRuns?: Array<{ id: string; status: string; reason: string; createdAt: string }> }
 export interface WorkspaceTenant { slug: string; name: string; ring: number | null; archived: boolean; environments: Array<{ slug: string; name: string; tier: string; ring: number | null; releases: Array<{ repository: string; commit: string | null; ref: string | null; at: string }> }> }
@@ -1704,6 +1704,11 @@ export class DesktopClient {
 
   revokeApiKey(id: string): Promise<ApiResult<{ revoked: boolean }>> {
     return this.delete(`/api/desktop/api-keys/${encodeURIComponent(id)}`);
+  }
+
+  /** Replace a key with a same-shaped one; the old key works for the chosen overlap. The new secret is returned this once only. */
+  rotateApiKey(id: string, overlapHours: number): Promise<ApiResult<{ apiKey: { id: string; prefix: string; env: string; scopes: string[]; expiresAt: string | null; plaintext: string; allowedCidrs: string[] }; oldKeyEndsAt: string }>> {
+    return this.post(`/api/desktop/api-keys/${encodeURIComponent(id)}/rotate`, { overlapHours });
   }
 
   getGithubWorkflowInputs(repositoryFullName: string, ref: string, path: string): Promise<ApiResult<{

@@ -29,7 +29,7 @@ export async function GET() {
   const who = await admin();
   if (who instanceof NextResponse) return who;
   const rows = await prisma.apiKey.findMany({ where: { organizationId: who.organizationId }, orderBy: { createdAt: "desc" }, take: 100,
-    select: { id: true, name: true, prefix: true, env: true, scopes: true, createdBy: true, lastUsedAt: true, useCount: true, expiresAt: true, revokedAt: true, createdAt: true, allowedCidrs: true } });
+    select: { id: true, name: true, prefix: true, env: true, scopes: true, createdBy: true, lastUsedAt: true, useCount: true, expiresAt: true, revokedAt: true, rotatedAt: true, createdAt: true, allowedCidrs: true } });
   return NextResponse.json({ ok: true, apiKeys: rows }, noStore);
 }
 
