@@ -265,6 +265,7 @@ export default async function InsightsPage() {
             <select name="format" defaultValue="zip" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200"><option value="zip">Zip for auditors</option><option value="json">JSON only</option></select>
           </label>
           <button type="submit" className="cockpit-btn cockpit-btn-primary">Download evidence pack</button>
+          <button type="submit" formAction="/control/releases/record" className="cockpit-btn">See the record</button>
         </form>
       </section>
 

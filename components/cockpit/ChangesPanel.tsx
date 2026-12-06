@@ -1,9 +1,11 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { BlastField } from "@/components/cockpit/BlastField";
+import { GroundTruth } from "@/components/cockpit/GroundTruth";
 import { CHANGE_PROVIDER_LABEL, GOVERNED_CHANGE_STATUS_LABEL, changesErrorText } from "@/lib/changes/changesShared";
 
-interface Governed { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; riskReasons: unknown; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string }
-interface Observed { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
+interface Governed { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; riskReasons: unknown; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string; appliedAt?: string | null; rollout?: string | null; stagePolicy?: { staged: boolean; firstStageMaxPercent: number; bakeMinutes: number } | null }
+interface Observed { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; explainedById?: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
 interface Watch { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
 interface Data { canAcknowledge: boolean; workspaceId?: string; counts: { unexplained30d: number; observed30d: number; halted30d: number; blocked30d: number; watchedEnvironments: number }; watches?: Watch[]; changes: Governed[]; observed: Observed[] }
 
@@ -40,6 +42,10 @@ export function ChangesPanel() {
           <div key={String(label)} className="rounded-xl border border-white/10 p-4"><dt className="text-xs text-zinc-500">{label}</dt><dd className="mt-2 text-2xl font-semibold">{value}</dd></div>
         ))}
       </dl>
+      {(data.observed.length > 0 || data.changes.length > 0 || (data.watches?.length ?? 0) > 0) && (
+        <GroundTruth observed={data.observed} changes={data.changes} watches={data.watches} observed30d={c.observed30d}
+          onReview={(id) => { const row = document.getElementById(`observed-${id}`); row?.scrollIntoView({ behavior: "smooth", block: "center" }); row?.querySelector("input")?.focus({ preventScroll: true }); }} />
+      )}
       {c.watchedEnvironments === 0 && <p className="text-sm text-zinc-400">No environment watches a cloud account yet. Tag an environment with the account it owns (for example <code>cloud:aws-123456789012</code>) and its deployment role (<code>deployer:v19-deploy</code>), then send its audit log to V19. On AWS, deploy the <a href="/aws/v19-change-watch.yaml" className="underline underline-offset-4 hover:text-zinc-200">change watch CloudFormation template</a>; on Azure, the <a href="/azure/v19-change-watch.json" className="underline underline-offset-4 hover:text-zinc-200">change watch ARM template</a>; on Google Cloud, run the <a href="/gcp/v19-change-watch.sh" className="underline underline-offset-4 hover:text-zinc-200">change watch script</a> in Cloud Shell with your project ID and this workspace ID{data.workspaceId ? <> (<code className="break-all">{data.workspaceId}</code>)</> : null}; for Kubernetes, see <a href="/docs/audit-logs#changes-outside-v19" className="underline underline-offset-4 hover:text-zinc-200">Find production changes made outside V19</a>.</p>}
 
       {(data.watches?.length ?? 0) > 0 && (
@@ -66,7 +72,7 @@ export function ChangesPanel() {
         {data.observed.length === 0 ? <p className="cockpit-empty-line mt-2">Nothing yet.</p> : (
           <ul className="mt-3 space-y-2">
             {data.observed.map((o) => (
-              <li key={o.id} className={`rounded-xl border p-4 text-sm ${o.explained ? "border-white/10" : o.acknowledgedAt ? "border-white/20" : "border-white/10"}`}>
+              <li key={o.id} id={`observed-${o.id}`} className={`rounded-xl border p-4 text-sm ${o.explained ? "border-white/10" : o.acknowledgedAt ? "border-white/20" : "border-white/10"}`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="font-medium">{o.explained ? "Explained" : o.acknowledgedAt ? "Unexplained, reviewed" : "Unexplained"} · {o.environment}</span>
                   <span className="text-xs text-zinc-500">{PROVIDER[o.provider] ?? o.provider} · {new Date(o.occurredAt).toLocaleString()}</span>
@@ -88,6 +94,7 @@ export function ChangesPanel() {
 
       <div>
         <h2 className="text-lg font-semibold">Governed changes</h2>
+        {data.changes.length > 0 && <div className="mt-3"><BlastField changes={data.changes} /></div>}
         {data.changes.length === 0 ? <p className="mt-2 text-sm text-zinc-500">No changes submitted yet. Your automation submits them with <code>POST /api/v1/changes</code> before applying them.</p> : (
           <ul className="mt-3 space-y-2">
             {data.changes.map((g) => (

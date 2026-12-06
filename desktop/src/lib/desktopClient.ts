@@ -296,7 +296,7 @@ export interface FanOutStatusDto {
 }
 
 /** An audit stream as the API lists it; tokens are never returned. */
-export interface GovernedChangeView { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string; appliedAt: string | null }
+export interface GovernedChangeView { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string; appliedAt: string | null; rollout?: string | null; stagePolicy?: { staged: boolean; firstStageMaxPercent: number; bakeMinutes: number } | null }
 export interface ObservedChangeView { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
 export interface ChangeWatchView { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
 export interface ProductionChangesData {
@@ -2146,6 +2146,11 @@ export class DesktopClient {
   /** The signed release evidence pack for one commit, as a zip (base64) the app saves for an auditor. */
   releaseEvidencePack(repository: string, commit: string): Promise<ApiResult<{ filename: string; contentType: string; base64: string; digest: string; signed: boolean; gaps: string[] }>> {
     return this.get(`/api/desktop/releases/evidence-pack?repository=${encodeURIComponent(repository)}&commit=${encodeURIComponent(commit)}`);
+  }
+
+  /** What the release record picture reads for one commit (approvals, deployments, checks, the audit seal). */
+  releaseRecord(repository: string, commit: string): Promise<ApiResult<{ record: import("../../../lib/releaseops/custodyThread").CustodyRecord; digest: string; signed: boolean }>> {
+    return this.get(`/api/desktop/releases/record?repository=${encodeURIComponent(repository)}&commit=${encodeURIComponent(commit)}`);
   }
 
   /** The workspace audit log as CSV or NDJSON (owners and admins), the same export as the cockpit. */
