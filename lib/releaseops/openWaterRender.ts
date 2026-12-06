@@ -33,7 +33,13 @@ export function renderOpenWater(h: OwH, scene: OwScene) {
     svg.push(h("g", { key: `g${k}`, clipPath: `url(#${clip})` }, ...inner));
     svg.push(h("rect", { key: `b${k}`, className: "ow-band", "data-unreadable": band.unreadable ? "true" : undefined, x: n(scene.x0), y: n(band.y), width: n(scene.x1 - scene.x0), height: band.h, rx: 6 }));
     for (const [i, seg] of band.segments.entries()) {
-      if (seg.state === "frozen" && seg.reason && seg.x1 - seg.x0 > 8) svg.push(h("text", { key: `fl${k}${i}`, className: "ow-frozen-label", x: n(Math.min(Math.max((seg.x0 + seg.x1) / 2, scene.x0 + 40), scene.x1 - 40)), y: n(band.y - 6), textAnchor: "middle" }, `Frozen · ${seg.reason.length > 28 ? `${seg.reason.slice(0, 27)}…` : seg.reason}`));
+      if (seg.state === "frozen" && seg.reason && seg.x1 - seg.x0 > 8) {
+        // The label steps aside when the now line runs through its freeze, so the line never crosses the words.
+        const mid = (seg.x0 + seg.x1) / 2;
+        const crossed = Math.abs(scene.nowX - mid) < 110;
+        const right = scene.nowX < scene.x1 - 220;
+        svg.push(h("text", { key: `fl${k}${i}`, className: "ow-frozen-label", x: n(crossed ? scene.nowX + (right ? 8 : -8) : Math.min(Math.max(mid, scene.x0 + 40), scene.x1 - 40)), y: n(band.y - 6), textAnchor: crossed ? (right ? "start" : "end") : "middle" }, `Frozen · ${seg.reason.length > 28 ? `${seg.reason.slice(0, 27)}…` : seg.reason}`));
+      }
     }
     for (const [i, mark] of band.marks.entries()) {
       const title = h("title", null, mark.title);

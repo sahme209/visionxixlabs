@@ -2154,6 +2154,11 @@ export class DesktopClient {
     return this.get(`/api/desktop/releases/record?repository=${encodeURIComponent(repository)}&commit=${encodeURIComponent(commit)}`);
   }
 
+  /** This month's recorded AI spend per day, by task, for the Reservoir picture. */
+  reservoir(): Promise<ApiResult<{ days: import("../../../lib/billing/reservoir").RvDay[]; truncated: boolean; readAt: string }>> {
+    return this.get("/api/desktop/reservoir");
+  }
+
   /** What the Open water picture draws: environments with their change windows, and recent deploys and refusals. */
   openWater(): Promise<ApiResult<import("../../../lib/releaseops/openWater").OpenWaterData>> {
     return this.get("/api/desktop/open-water");

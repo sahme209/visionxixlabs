@@ -76,6 +76,7 @@ import { AuditLogExport } from "../components/AuditLogExport";
 import { AuditStreamsPanel } from "../components/AuditStreamsPanel";
 import { EvidenceSchedulesPanel } from "../components/EvidenceSchedulesPanel";
 import { PrivilegedAccessPanel } from "../components/PrivilegedAccessPanel";
+import { ReservoirPanel } from "../components/Reservoir";
 import { EvidencePackForm } from "../components/EvidencePackDownload";
 import { branchPolicyBlockers, deployTargetProblems, identityProviderProblems, planSummary } from "../lib/settingsForms";
 import { normalizeAiProviderStatus, toggleApprovedModel, setApprovedGatewayDefault, removeUnavailableGatewayApprovals, isModelApproved, isConcreteGatewayModelId, type ModelPolicy, type ProviderModels } from "../lib/aiProviderStatus";
@@ -987,6 +988,7 @@ function UsageSummaryCard({usage,error}:{usage:DesktopUsageSummary|null;error:st
         <SummaryCard label="AI allowance remaining" value={allowance.available?money(allowance.includedRemainingCents):"Unavailable"} detail={allowance.available?`${money(allowance.poolCents)} current account allowance · ${money(allowance.heldCents)} held for unresolved requests`:"No zero balance is inferred when the credit service is unavailable"}/>
         <SummaryCard label="Applied paid top-ups" value={allowance.available?money(allowance.addOnCents):"Unavailable"} detail="Only verified paid records increase available credits"/>
       </div>}
+      {allowance?.available && <ReservoirPanel allowance={{ poolCents: allowance.poolCents, includedRemainingCents: allowance.includedRemainingCents, heldCents: allowance.heldCents }} />}
       {budget && <div className="mb-4">
         <SummaryCard
           label="Monthly workspace AI budget"
