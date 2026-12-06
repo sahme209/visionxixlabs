@@ -105,7 +105,7 @@
     {
       "href": "/docs/desktop-install",
       "source": "app/docs/desktop-install/page.tsx",
-      "sourceSha256": "58f3007e37e0b365f67402c1f5e6cf6ad19423ce34ce42631ea2cb11f203edf1",
+      "sourceSha256": "a688ce0a2644adc28cef0f5b2cbe193d3a893fc237c393f159e0c8a5274e9d21",
       "fields": [
         "Install the desktop app.",
         "The website explains and distributes V19 Agent. Deployment intake, approvals, guided operations, validation, and evidence workflows live in the installed application.",
