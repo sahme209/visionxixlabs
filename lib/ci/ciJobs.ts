@@ -5,8 +5,8 @@ import { loadAppEnv } from "@/lib/config/env";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import {
-  appendTail, CI_CONTEXT, CI_FINAL, CI_LEASE_MS, CI_PIPELINE_PATH, CI_QUEUE_EXPIRY_MS, ciStatusFor, ciTarget, cleanStepReports,
-  parsePipeline, type CiJobStatus, type CiPipeline,
+  appendTail, CI_CONTEXT, CI_FINAL, CI_LEASE_MS, CI_PIPELINE_PATH, CI_QUEUE_EXPIRY_MS, CI_SUPERSEDED_REASON, ciStatusFor, ciTarget, cleanStepReports,
+  parsePipeline, supersededJobs, type CiJobStatus, type CiPipeline, type CiTarget,
 } from "./ciKernel";
 
 /**
@@ -64,6 +64,25 @@ async function afterFinal(job: { id: string; organizationId: string; owner: stri
 }
 
 /**
+ * A pull request got a new head: stop testing its older ones. A queued job is cancelled at once; a running one is
+ * told to stop at the runner's next report (about 3 seconds). Best-effort, and never touches default-branch jobs.
+ */
+async function supersedeOlderJobs(organizationId: string, repositoryId: string, target: CiTarget, now: Date): Promise<number> {
+  if (target.event !== "pull_request" || target.prNumber === null) return 0;
+  const open = await prisma.ciJob.findMany({ where: { organizationId, repositoryId, prNumber: target.prNumber, event: "pull_request", status: { in: ["queued", "running"] } }, take: 20 });
+  let stopped = 0;
+  for (const job of supersededJobs(target, open)) {
+    if (job.status === "queued") {
+      const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: "queued" }, data: { status: "cancelled", reason: CI_SUPERSEDED_REASON, cancelRequested: true, finishedAt: now } });
+      if (done.count === 1) { stopped++; await afterFinal(job, "cancelled", null, "a newer commit was pushed to this pull request"); continue; }
+    }
+    const asked = await prisma.ciJob.updateMany({ where: { id: job.id, status: "running", cancelRequested: false }, data: { cancelRequested: true, reason: CI_SUPERSEDED_REASON } });
+    stopped += asked.count;
+  }
+  return stopped;
+}
+
+/**
  * GitHub webhook: queue a test job for this commit in every workspace that registered the repository and has a
  * runner switched on. Best-effort; a repository without `.v19/ci.json` at the commit is left alone.
  */
@@ -89,6 +108,7 @@ export async function enqueueCiForDelivery(eventKind: string, payload: unknown, 
     }).catch(() => null);
     if (!job) continue; // a parallel delivery queued it first
     queued++;
+    await supersedeOlderJobs(repository.organizationId, repository.id, target, new Date()).catch(() => undefined);
     if (!parsed.ok) { await afterFinal(job, "failed", null, `${CI_PIPELINE_PATH} is invalid (${parsed.error})`); continue; }
     const posted = await postCiStatus(job, "queued", null, null, fetchImpl).catch(() => "not_posted" as const);
     await prisma.ciJob.update({ where: { id: job.id }, data: { statusPosted: posted } }).catch(() => undefined);
@@ -96,11 +116,14 @@ export async function enqueueCiForDelivery(eventKind: string, payload: unknown, 
   return queued;
 }
 
-/** A runner asks for work. Oldest queued job of its workspace, claimed atomically. */
+/**
+ * A runner asks for work, claimed atomically. Default-branch pushes go first (a release waits on them and there are
+ * few), then pull requests, oldest first. "push" sorts after "pull_request", so `event: "desc"` puts pushes first.
+ */
 export async function claimCiJob(server: Server, now = new Date()): Promise<{ jobId: string; commitSha: string; repository: string; pipeline: CiPipeline } | null> {
   if (server.status !== "active" || !server.ciEnabled) return null;
   for (let attempt = 0; attempt < 3; attempt++) {
-    const job = await prisma.ciJob.findFirst({ where: { organizationId: server.organizationId, status: "queued", cancelRequested: false }, orderBy: { createdAt: "asc" }, select: { id: true, owner: true, name: true, commitSha: true, pipeline: true } });
+    const job = await prisma.ciJob.findFirst({ where: { organizationId: server.organizationId, status: "queued", cancelRequested: false }, orderBy: [{ event: "desc" }, { createdAt: "asc" }], select: { id: true, owner: true, name: true, commitSha: true, pipeline: true } });
     if (!job) return null;
     const won = await prisma.ciJob.updateMany({ where: { id: job.id, status: "queued" }, data: { status: "running", serverId: server.id, claimedAt: now, leaseExpiresAt: new Date(now.getTime() + CI_LEASE_MS) } });
     if (won.count !== 1) continue;
@@ -162,8 +185,11 @@ async function finishCiJob(server: Server, jobId: string, outcome: { status: CiJ
   const job = await prisma.ciJob.findFirst({ where: { id: jobId, organizationId: server.organizationId } });
   if (!job || CI_FINAL.includes(job.status as CiJobStatus)) return;
   const durationMs = now.getTime() - job.createdAt.getTime();
-  const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: job.status }, data: { status: outcome.status, exitCode: outcome.exitCode, reason: outcome.reason, finishedAt: now, durationMs, leaseExpiresAt: null } });
-  if (done.count === 1) await afterFinal(job, outcome.status, durationMs, outcome.reason);
+  // A job V19 stopped because a newer commit arrived keeps that reason, whatever the runner calls the stop.
+  const superseded = outcome.status === "cancelled" && job.reason === CI_SUPERSEDED_REASON;
+  const reason = superseded ? CI_SUPERSEDED_REASON : outcome.reason;
+  const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: job.status }, data: { status: outcome.status, exitCode: outcome.exitCode, reason, finishedAt: now, durationMs, leaseExpiresAt: null } });
+  if (done.count === 1) await afterFinal(job, outcome.status, durationMs, superseded ? "a newer commit was pushed to this pull request" : outcome.reason);
 }
 
 /** 5-minute cron: a runner that went silent loses its job; jobs no runner takes in 6 hours are cancelled. */

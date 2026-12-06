@@ -3,6 +3,7 @@
  * and admins. The file is saved through a Blob download link: the app's only native save command is
  * specific to the tickets export, so this uses the web view's own download.
  */
+import { Notice } from "./Notice";
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { desktopClient } from "../lib/desktopClient";
@@ -51,6 +52,6 @@ export function AuditLogExport({ canExport }: { canExport: boolean }) {
     </label>
     <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => void run("csv")}><Download size={14} aria-hidden="true" />{busy === "csv" ? "Exporting…" : "Export CSV"}</button>
     <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => void run("ndjson")}><Download size={14} aria-hidden="true" />{busy === "ndjson" ? "Exporting…" : "Export NDJSON"}</button>
-    {note && <span role={note.tone === "error" ? "alert" : "status"} className={`text-xs ${note.tone === "error" ? "text-rose-300" : "text-zinc-400"}`}>{note.text}</span>}
+    {note && (note.tone === "error" ? <Notice className="basis-full">{note.text}</Notice> : <span role="status" className="text-xs text-zinc-400">{note.text}</span>)}
   </div>;
 }

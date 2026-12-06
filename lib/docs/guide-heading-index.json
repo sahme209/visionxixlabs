@@ -46,7 +46,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "b23036f3455053c8e4652a85b717f5ee9d422ba303dac2b24a6a102fa2a5ee36",
+      "sourceSha256": "6006e422a4c49bf9a86a010c61959a970aea5b3b750d4b0f4f4fcc2d7c16cfd1",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -291,7 +291,7 @@
     {
       "href": "/docs/runners",
       "source": "app/docs/runners/page.tsx",
-      "sourceSha256": "c7021ffaa638ee2bab11901f910afddd30eddb8dbe4ed3cc88b7430e6af78a6e",
+      "sourceSha256": "e4b5b2a2e9a966c95808bce89a3b9e79b9a09f2f7280009ac4b4a08cfda0adea",
       "fields": [
         "Run tests on your own server.",
         "V19 Runner runs a repository's tests on a server you rent instead of GitHub Actions. GitHub keeps storing the code. V19 picks the commits to test, the runner tests them in a locked-down container, and V19 posts the result on GitHub as the commit status v19/tests. Nothing runs until an owner or admin switches a server on.",

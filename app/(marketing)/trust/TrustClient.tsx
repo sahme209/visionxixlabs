@@ -14,7 +14,7 @@ import { TRUST_LAST_REVIEWED } from "@/lib/trust/trustProfile";
 import { CSA_STAR, CUSTOMER_CONNECTED_SERVICES, DISCLOSURE, SECURITY_POLICIES, SECURITY_POLICY_ADOPTED, SECURITY_POLICY_VERSION, SUBPROCESSORS, csaStarStatusText } from "@/lib/trust/trustCenter";
 import { DPA_LAST_REVIEWED, DPA_VERSION } from "@/lib/trust/dpaTemplate";
 import { controlCounts } from "@/lib/trust/controlLibrary";
-import { PhoneCollapse } from "./PhoneCollapse";
+import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import { ControlBoard, DocumentLibrary, SecurityUpdatesLog, SubprocessorChangeLog, TrustLiveStatus, TrustSearch } from "./TrustOverview";
 
 const CONTROL_COUNTS = controlCounts();
