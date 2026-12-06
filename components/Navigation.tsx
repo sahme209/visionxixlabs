@@ -14,7 +14,7 @@ import { ScrollReveal } from "@/components/marketing/ScrollReveal";
  */
 const primaryLinks = [
   { href: "/product", label: "Product" },
-  { href: "/why", label: "Why V19" },
+  { href: "/why", label: "Why" },
   { href: "/integrations", label: "Integrations" },
   { href: "/security", label: "Security" },
   { href: "/plans", label: "Pricing" },
@@ -197,8 +197,8 @@ export function Navigation() {
         >
           Skip to content
         </button>
-        <Link ref={homeLinkRef} href="/" prefetch={false} onClick={closeMenu} className="flex items-center gap-2.5 text-sm font-semibold tracking-[-0.02em] text-zinc-100" aria-label="vxix home">
-          <Image src="/brand/vxix-wordmark.svg" alt="vxix" width={119} height={30} className="object-contain" priority />
+        <Link ref={homeLinkRef} href="/" prefetch={false} onClick={closeMenu} className="flex items-center gap-2.5 text-sm font-semibold tracking-[-0.02em] text-zinc-100" aria-label="V19 home">
+          <Image src="/brand/v19-mark.svg" alt="V19" width={45} height={36} className="site-brand-mark object-contain" priority />
         </Link>
 
         <div className="hidden items-center gap-7 xl:flex">

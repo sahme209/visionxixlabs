@@ -12,7 +12,7 @@ import { Footer } from '../Footer';
 const width=window.innerWidth;
 beforeEach(()=>{route.pathname='/';Object.defineProperty(window,'innerWidth',{configurable:true,value:1400});vi.stubGlobal('requestAnimationFrame',(fn:FrameRequestCallback)=>{fn(0);return 0;});});
 afterEach(()=>{cleanup();vi.unstubAllGlobals();Object.defineProperty(window,'innerWidth',{configurable:true,value:width});});
-const primary=[['Product','/product'],['Why V19','/why'],['Integrations','/integrations'],['Security','/security'],['Pricing','/plans'],['Docs','/docs']];
+const primary=[['Product','/product'],['Why','/why'],['Integrations','/integrations'],['Security','/security'],['Pricing','/plans'],['Docs','/docs']];
 const secondary=[['Demo','/demo'],['Support (account required)','/account/help'],['Status','/status'],['Contact','/contact']];
 it('keeps the primary destinations in buyer order and quiet account/download links visible',()=>{
  render(createElement(Navigation));
