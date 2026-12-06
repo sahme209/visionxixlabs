@@ -14,7 +14,7 @@ import { AgentModeMenu } from "../components/AgentModeMenu";
 import { AgentPlanCard, isPlanAction, latestAgentPlan } from "../components/AgentPlanCard";
 import { AgentBuildWorkspace, BuildWriteCard, buildWriteEvents, interleaveWrites, isBuildWorkspaceAction, rewindTargetAfter } from "../components/AgentBuildWorkspace";
 import { applyMention, mentionAt, rankMentionFiles, type MentionQuery } from "../lib/fileMentions";
-import { MODE_COMMANDS, matchModel, parseSlashCommand, slashSuggestions, type SlashSuggestion } from "../lib/slashCommands";
+import { MODE_COMMANDS, matchModel, parsePlainCommand, parseSlashCommand, slashSuggestions, type SlashSuggestion } from "../lib/slashCommands";
 import {useDismissibleDetails} from "../lib/useDismissibleDetails";
 import { Disclosure } from "../components/Disclosure";
 import {AgentMessageContent} from "../components/AgentMessageContent";
@@ -562,8 +562,8 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   }, [active]);
   const preferenceKey = identity && desktopClient.config ? modelPreferenceKey(desktopClient.config.apiBase, identity.organizationId) : null;
   const [modelNotice, setModelNotice] = useState<string | null>(null);
-  const [exportNotice, setExportNotice] = useState<string | null>(null);
-  useEffect(() => { if (!exportNotice) return; const timer = window.setTimeout(() => setExportNotice(null), 6000); return () => window.clearTimeout(timer); }, [exportNotice]);
+  const [commandNotice, setCommandNotice] = useState<string | null>(null);
+  useEffect(() => { if (!commandNotice) return; const timer = window.setTimeout(() => setCommandNotice(null), 6000); return () => window.clearTimeout(timer); }, [commandNotice]);
   const [modelError, setModelError] = useState<string | null>(null);
   const [loadingConversation, setLoadingConversation] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -1148,9 +1148,13 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [operationMode, input]);
   /** Runs a slash command typed in the box. False when the text is not a command, so it is sent as a normal message. */
+  /** Runs an app action typed as a slash shortcut ("/plan") or asked for in plain English ("switch to plan mode"). */
   function runSlashCommand(text: string): boolean {
-    const parsed = parseSlashCommand(text);
+    const modelChoices = modelOptions.map(option => ({ key: option.key, label: option.label, unavailable: Boolean(option.unavailableReason) }));
+    const slash = parseSlashCommand(text);
+    const parsed = slash ?? parsePlainCommand(text, modelChoices);
     if (!parsed) return false;
+    const plain = !slash;
     const { command, text: rest } = parsed;
     const focusBox = () => requestAnimationFrame(() => composerRef.current?.focus());
     setSlashIndex(0);
@@ -1160,12 +1164,13 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
       setOperationMode(mode.id);
       if (rest && !sending && !pendingProposal) { slashPendingSend.current = { mode: mode.id, text: rest }; setInput(rest); }
       else setInput(rest);
+      if (plain && !rest) setCommandNotice(`Switched to ${mode.label} mode. Tell the Agent what you’d like.`);
       focusBox();
       return true;
     }
     switch (command.name) {
       case "new":
-        if (sending) return true;
+        if (sending) { if (plain) setCommandNotice("Start a new chat after this answer finishes."); return true; }
         setInput("");
         void newConversation();
         return true;
@@ -1176,6 +1181,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         if (sending) { setModelNotice("Switch the model after this answer finishes."); return true; }
         chooseModel(found.key);
         setInput("");
+        if (plain) setCommandNotice(`Switched the model to ${found.label}.`);
         focusBox();
         return true;
       }
@@ -1184,7 +1190,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         setInput("");
         return true;
       case "details":
-        toggleDetails(!detailsOpen);
+        toggleDetails(rest === "open" ? true : rest === "close" ? false : !detailsOpen);
         setInput("");
         focusBox();
         return true;
@@ -1201,12 +1207,12 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
       case "export": {
         setInput("");
         const saved = turns;
-        if (!saved.length) { setExportNotice("There is nothing in this chat to copy yet."); return true; }
+        if (!saved.length) { setCommandNotice("There is nothing in this chat to copy yet."); return true; }
         const title = conversations.find(conversation => conversation.id === conversationId)?.title ?? null;
         const markdown = conversationMarkdown(title, saved, new Set([AUTO_CONTINUE_INSTRUCTION, APP_RUN_CONTINUE_INSTRUCTION]));
         void navigator.clipboard.writeText(markdown).then(
-          () => setExportNotice(`Copied this chat as Markdown (${saved.length} ${saved.length === 1 ? "message" : "messages"}).`),
-          () => setExportNotice("Couldn’t copy to the clipboard. Try again, or copy messages one at a time."));
+          () => setCommandNotice(`Copied this chat as Markdown (${saved.length} ${saved.length === 1 ? "message" : "messages"}).`),
+          () => setCommandNotice("Couldn’t copy to the clipboard. Try again, or copy messages one at a time."));
         focusBox();
         return true;
       }
@@ -1978,7 +1984,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           </Disclosure>
           {selectedModelUnavailable && <p role="status" className="mb-2 text-[11px] text-amber-300">{selectedModelUnavailable}</p>}
           {modelNotice && <p role="status" className="mb-2 text-[11px] text-amber-300">{modelNotice}</p>}
-          {exportNotice && <p role="status" className="mb-2 text-xs text-zinc-400">{exportNotice}</p>}
+          {commandNotice && <p role="status" className="mb-2 text-xs text-zinc-400">{commandNotice}</p>}
           {modelState !== "ready" && modelState !== "loading" && <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/2.5 px-3 py-2 text-[11px] text-zinc-400">
             <p>{modelState === "disabled" ? (identity?.role === "owner" || identity?.role === "admin" ? "AI is turned off for this workspace. Turn on a model in Settings → Models." : "AI is turned off for this workspace. An owner or admin can turn on a model in Settings → Models.") : modelState === "empty" ? "No AI model is available on this service yet." : modelError} New requests wait for a verified enabled model; saved approvals and receipts remain available.</p>
             <div className="flex shrink-0 gap-3">
