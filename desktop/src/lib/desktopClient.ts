@@ -1899,6 +1899,11 @@ export class DesktopClient {
     return this.delete(`/api/desktop/agent/playbooks/${encodeURIComponent(id)}`);
   }
 
+  /** Put the Agent's v19/ branch back to its last commit before `before`, as a new commit (history kept). */
+  rewindAgentBranch(input: { repositoryFullName: string; branch: string; before: string }): Promise<ApiResult<{ fromSha: string; toSha: string; newSha: string; files: string[] }>> {
+    return this.post("/api/desktop/agent/rewind", input);
+  }
+
   /** The person's scheduled Agent tasks and watches (owners and admins see all). */
   listAgentRoutines(): Promise<ApiResult<{ routines: AgentRoutineSummary[] }>> {
     return this.get("/api/desktop/agent/routines");
