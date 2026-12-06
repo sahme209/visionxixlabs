@@ -8227,6 +8227,8 @@ model V19FlagFlip {
   /// The state before the first step, for one-click and automatic revert.
   previousState   Json
   revertedReason  String?
+  /// When the first step applied: V19 Watch judges the flag on check runs and traffic from here on.
+  startedAt       DateTime?
   completedAt     DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
