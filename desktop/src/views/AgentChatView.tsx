@@ -127,6 +127,8 @@ interface ConversationSummary {
   turnCount: number;
   createdAt: string;
   updatedAt: string;
+  /** Where a history search found the words, when they were in a message rather than the title. */
+  match?: { role: "user" | "assistant"; excerpt: string };
 }
 
 interface GitHubRepositoryOption {
@@ -327,6 +329,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   const [searchResults, setSearchResults] = useState<ConversationSummary[] | null>(null);
   const [searchCursor, setSearchCursor] = useState<string | null>(null);
   const [searchedQuery, setSearchedQuery] = useState("");
+  const [searchedMessages, setSearchedMessages] = useState(false);
   const [historyBusy, setHistoryBusy] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const historyRequest = useRef(0);
@@ -347,13 +350,13 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
       const result = await desktopClient.listAgentConversations({ ...(query ? { query } : {}), ...(cursor ? { cursor } : {}) });
       if (request !== historyRequest.current || context !== desktopClient.config) return;
       if (!result.ok) { setHistoryError("Saved chats could not be loaded. Try again."); return; }
-      if (query && result.data.historyQueryVersion !== 1) { setHistoryError("This service needs an update to search all saved titles. Loaded-title filtering is still available."); return; }
+      if (query && result.data.historyQueryVersion !== 1) { setHistoryError("This service needs an update to search all saved chats. Loaded-title filtering is still available."); return; }
       // Search results do not replace the active chat or its draft. A selected
       // result joins the same scoped dropdown before it is explicitly opened.
       const merge = (current: ConversationSummary[], rows: ConversationSummary[]) => Array.from(new Map([...current, ...rows].map(row => [row.id, row])).values()).slice(0, 1000);
       if (search || searchResults !== null) {
         setSearchResults(current => search ? result.data.conversations : merge(current ?? [], result.data.conversations));
-        setSearchedQuery(query); setSearchCursor(result.data.nextCursor ?? null);
+        setSearchedQuery(query); setSearchCursor(result.data.nextCursor ?? null); setSearchedMessages(result.data.searchesMessages === true);
       } else {
         setConversations(current => merge(current, result.data.conversations)); setHistoryCursor(result.data.nextCursor ?? null);
       }
@@ -1592,17 +1595,17 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
       </div>
       {historyOpen && <section id="agent-conversation-history" aria-label="Conversation history" className="shrink-0 border-b border-white/6 px-8 py-3">
         <div className="flex items-center gap-2">
-          <input data-help-id="agent.workspace.history-search" autoFocus type="search" maxLength={200} aria-label="Search conversations" value={historySearch} onChange={event => editHistorySearch(event.target.value)} onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return; if (event.key === "Escape") setHistoryOpen(false); if (event.key === "Enter" && !historyBusy && historySearch.trim()) void loadHistory(true); }} placeholder="Search chat titles" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25" />
-          <button data-help-id="agent.workspace.history-search-submit" type="button" disabled={historyBusy || !historySearch.trim()} onClick={() => void loadHistory(true)} className="shrink-0 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6 disabled:opacity-40">Search all saved titles</button>
+          <input data-help-id="agent.workspace.history-search" autoFocus type="search" maxLength={200} aria-label="Search conversations" value={historySearch} onChange={event => editHistorySearch(event.target.value)} onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return; if (event.key === "Escape") setHistoryOpen(false); if (event.key === "Enter" && !historyBusy && historySearch.trim()) void loadHistory(true); }} placeholder="Search chats" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25" />
+          <button data-help-id="agent.workspace.history-search-submit" type="button" disabled={historyBusy || !historySearch.trim()} onClick={() => void loadHistory(true)} className="shrink-0 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6 disabled:opacity-40">Search all chats</button>
         </div>
-        <p className="mt-2 text-[10px] text-zinc-500">{searchResults === null ? "Filters loaded titles. Search all saved titles to find older chats in your workspace." : `Saved title matches for “${searchedQuery}”.`}</p>
+        <p className="mt-2 text-xs text-zinc-500">{searchResults === null ? "Filters loaded titles. Press Enter or Search all chats to look through every saved chat, including what was said in it." : searchedMessages ? `Chats that mention “${searchedQuery}” in the title or a message.` : `Saved title matches for “${searchedQuery}”.`}</p>
         {historyError && <p role="status" className="mt-2 text-xs text-amber-200">{historyError}</p>}
         <div className="mt-2 max-h-48 overflow-y-auto" aria-busy={historyBusy}>
-          {visibleHistory.map(conversation => <button data-help-id="agent.workspace.history-row" key={conversation.id} type="button" aria-current={conversation.id === conversationId ? "true" : undefined} disabled={renamingBusy || sending || loadingConversation} onClick={() => { setConversations(current => current.some(row => row.id === conversation.id) ? current : [...current, conversation]); void openConversation(conversation.id); setHistoryOpen(false); editHistorySearch(""); }} className="block w-full truncate rounded-md px-3 py-2 text-left text-xs text-zinc-300 hover:bg-white/6 aria-current:bg-white/6 disabled:opacity-50">{conversation.title || "New conversation"}</button>)}
+          {visibleHistory.map(conversation => <button data-help-id="agent.workspace.history-row" key={conversation.id} type="button" aria-current={conversation.id === conversationId ? "true" : undefined} disabled={renamingBusy || sending || loadingConversation} onClick={() => { setConversations(current => current.some(row => row.id === conversation.id) ? current : [...current, conversation]); void openConversation(conversation.id); setHistoryOpen(false); editHistorySearch(""); }} className="block w-full rounded-md px-3 py-2 text-left text-xs text-zinc-300 hover:bg-white/6 aria-current:bg-white/6 disabled:opacity-50"><span className="block truncate">{conversation.title || "New conversation"}</span>{searchResults !== null && conversation.match && <span className="mt-0.5 block truncate text-xs text-zinc-500">{conversation.match.role === "user" ? "You: " : "V19: "}{conversation.match.excerpt}</span>}</button>)}
           {visibleHistory.length === 0 && !historyBusy && <p role="status" className="px-3 py-3 text-xs text-zinc-500">No matching conversations.</p>}
         </div>
         {nextHistoryCursor && <button data-help-id="agent.workspace.history-older" type="button" disabled={historyBusy || (searchResults ?? conversations).length >= 1000} onClick={() => void loadHistory(false)} className="mt-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6 disabled:opacity-40">{historyBusy ? "Loading chats…" : "Load older chats"}</button>}
-        {(searchResults ?? conversations).length >= 1000 && <p className="mt-2 text-[10px] text-zinc-500">Narrow the title search to find more chats.</p>}
+        {(searchResults ?? conversations).length >= 1000 && <p className="mt-2 text-xs text-zinc-500">Narrow the search to find more chats.</p>}
       </section>}
       <Disclosure className="max-h-[30vh] shrink-0 overflow-y-auto border-b border-white/6 bg-white/1.5 px-5 py-3" buttonClassName="max-w-5xl text-xs text-zinc-300" label={<>
           Workspace context <span className="ml-2 text-zinc-400">{repositoryFullName ? `${repositoryFullName} · ${branch || "No branch"}` : "Remote repository optional"}{environmentId ? ` · ${environmentOptions.find(environment => environment.id === environmentId)?.name ?? "Environment unavailable"}` : ""}</span>
