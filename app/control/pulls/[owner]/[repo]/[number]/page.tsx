@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { CheckCircle2, CircleDashed, ExternalLink, FileDiff, GitCommitHorizontal, GitMerge, GitPullRequest, ShieldCheck, Users, XCircle } from "lucide-react";
+import { CheckCircle2, CircleDashed, ExternalLink, FileDiff, GitCommitHorizontal, GitMerge, GitPullRequest, MonitorPlay, ShieldCheck, Users, XCircle } from "lucide-react";
 import { currentContext } from "@/lib/auth/currentContext";
 import { hasPermission } from "@/lib/axiom/agent/rbacEngine";
 import type { OrgRole } from "@/lib/axiom/enums";
@@ -11,6 +11,8 @@ import type { Requirement } from "@/lib/integrations/forgejo/mergeRequirements";
 import { DiffFileCard } from "@/components/cockpit/code/CodeViews";
 import { GithubPullActions } from "@/components/cockpit/pulls/GithubPullActions";
 import { commitTestJobId } from "@/lib/ci/ciJobHttp";
+import { listPreviewVisitsForPull } from "@/lib/preview/previewStore";
+import { visitSentence } from "@/lib/preview/previewKernel";
 
 export const dynamic = "force-dynamic";
 const SEGMENT = /^[A-Za-z0-9_.-]{1,100}$/;
@@ -62,6 +64,8 @@ export default async function GithubPullPage({ params }: { params: Promise<{ own
   const pull = result.data;
   // The V19 Runner job behind v19/tests, so that check opens its steps and log.
   const testJobId = await commitTestJobId(String(context.organizationId), `${owner}/${repo}`, pull.headSha);
+  // Who opened this change in the desktop preview window before merging. None is normal and is not shown.
+  const looks = await listPreviewVisitsForPull(String(context.organizationId), `${owner}/${repo}`, number, pull.headSha, String(context.userId)).catch(() => []);
   const canMerge = context.roles.some((role) => hasPermission(role as OrgRole, "actions:apply"));
   const base = `/api/control/pulls/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${number}`;
   const covered = pull.verdict.environments.length > 0;
@@ -107,6 +111,12 @@ export default async function GithubPullPage({ params }: { params: Promise<{ own
           {pull.approvals.length > 0 && (
             <Card title="Approvals in V19" icon={<Users className="h-4 w-4" aria-hidden />}>
               <ul className="space-y-1 text-sm">{pull.approvals.map((approval) => <li key={approval.id} className="text-zinc-300">{approval.environment}: {approval.status} ({approval.approvals}/{approval.required}) <Link href="/control/governance#deploy-approvals-heading" className="text-xs text-zinc-500 underline">Decide</Link></li>)}</ul>
+            </Card>
+          )}
+          {looks.length > 0 && (
+            <Card title="Seen running" icon={<MonitorPlay className="h-4 w-4" aria-hidden />}>
+              <ul className="space-y-1.5 text-sm">{looks.map((visit) => <li key={visit.id} className="text-zinc-300">{visitSentence(visit)}{visit.commitSha && visit.commitSha !== pull.headSha.toLowerCase() ? <span className="text-xs text-zinc-500"> (earlier commit)</span> : null}</li>)}</ul>
+              <p className="mt-3 text-xs text-zinc-500">Recorded from the desktop app&apos;s preview window. <Link href="/control/governance?tab=preview" className="underline">Preview window</Link></p>
             </Card>
           )}
           <Card title="Checks" icon={<CheckCircle2 className="h-4 w-4" aria-hidden />}>

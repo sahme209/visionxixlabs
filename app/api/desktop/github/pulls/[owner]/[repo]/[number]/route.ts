@@ -2,6 +2,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { readGithubPullForV19 } from "@/lib/connectors/github/githubPullActions";
+import { listPreviewVisitsForPull } from "@/lib/preview/previewStore";
 import { ERROR_STATUS, target } from "@/app/api/control/pulls/shared";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +17,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   try {
     const result = await readGithubPullForV19({ organizationId: String(session.organizationId), owner: t.owner, name: t.name, number: t.number, actorUserId: String(session.userId) });
     if (!result.ok) return NextResponse.json({ ok: false, error: result.error }, { status: ERROR_STATUS[result.error] ?? 502 });
-    return NextResponse.json({ ok: true, data: result.data });
+    // The looks people took at this pull request in the preview window, as evidence beside the review.
+    const previewVisits = await listPreviewVisitsForPull(String(session.organizationId), result.data.repository, result.data.number, result.data.headSha, String(session.userId)).catch(() => []);
+    return NextResponse.json({ ok: true, data: { ...result.data, previewVisits } });
   } catch {
     return NextResponse.json({ ok: false, error: "pull_requests_unavailable" }, { status: 503 });
   }

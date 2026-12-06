@@ -5,19 +5,20 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ invoke: vi.fn(), getPreview: vi.fn(), record: vi.fn(), shot: vi.fn(), readShot: vi.fn(), shrink: vi.fn(), handler: null as null | ((event: { payload: Record<string, unknown> }) => void) }));
+const m = vi.hoisted(() => ({ invoke: vi.fn(), getPreview: vi.fn(), record: vi.fn(), shot: vi.fn(), readShot: vi.fn(), shrink: vi.fn(), pulls: vi.fn(), pull: vi.fn(), handler: null as null | ((event: { payload: Record<string, unknown> }) => void) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: m.invoke }));
-vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: { getPreview: m.getPreview, recordPreviewVisit: m.record, recordPreviewScreenshot: m.shot, getPreviewScreenshot: m.readShot } }));
+vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: { getPreview: m.getPreview, recordPreviewVisit: m.record, recordPreviewScreenshot: m.shot, getPreviewScreenshot: m.readShot, listGithubPulls: m.pulls, readGithubPull: m.pull, readRunnerTestJob: async () => ({ ok: true, data: null }) } }));
 vi.mock("../../../desktop/src/lib/previewShot", () => ({ shrinkToJpeg: m.shrink }));
 
 import { PICTURE_SETTLE_MS, applyPreviewEvent, currentPreview, endPreview, openPreview, runAgentPreviewStep, type PreviewSession } from "../../../desktop/src/lib/previewWindow";
 import { runAppPlan } from "../../../desktop/src/lib/appControlRunner";
-import { PreviewBeforeApproval, VisitPictures, previewCandidates } from "../../../desktop/src/components/deploy/PreviewBeforeApproval";
+import { PreviewBeforeApproval, PreviewLook, VisitPictures, previewCandidates, subjectCandidates } from "../../../desktop/src/components/deploy/PreviewBeforeApproval";
+import { PullRequestsPanel } from "../../../desktop/src/components/pulls/PullRequestsPanel";
 import type { PreviewTarget, PreviewVisitView } from "../../preview/previewKernel";
 
 const SHA = "a".repeat(40);
 const target = (over: Partial<PreviewTarget> = {}): PreviewTarget => ({ host: "staging.acme.com", url: "https://staging.acme.com/", label: "Web · Staging", source: "hosting", environmentId: "e1", environmentName: "Staging", repositoryFullName: "acme/web", pullRequestNumber: null, liveCommitSha: SHA, liveSince: null, ...over });
-const blank: PreviewSession = { sessionId: "pv_1", host: "staging.acme.com", label: "Web", actor: "person", approvalId: "apr1", agentRunId: null, seenCommitSha: SHA, startedAt: "2026-12-06T12:00:00.000Z", pages: [], refused: [], loaded: false, probe: null, keepPictures: false, pictures: 0 };
+const blank: PreviewSession = { sessionId: "pv_1", host: "staging.acme.com", label: "Web", actor: "person", approvalId: "apr1", pullRequest: null, gatewayRequestId: null, agentRunId: null, seenCommitSha: SHA, startedAt: "2026-12-06T12:00:00.000Z", pages: [], refused: [], loaded: false, probe: null, keepPictures: false, pictures: 0 };
 const event = (kind: string, over: Record<string, unknown> = {}) => ({ sessionId: "pv_1", kind, host: "staging.acme.com", path: "/", reason: "", title: "", ...over }) as never;
 // The real @tauri-apps/api/event runs against a fake native bridge, as in releaseIntakeNavigation.test.ts.
 const native = (on: boolean) => {
@@ -236,7 +237,7 @@ describe("the Agent's preview step", () => {
 
 describe("See it running on a deploy approval", () => {
   const approval = { id: "apr1", repositoryFullName: "acme/web", commitSha: SHA };
-  const visit = (over: Partial<PreviewVisitView> = {}): PreviewVisitView => ({ id: "v1", host: "staging.acme.com", actor: "person", byName: "Dana", byYou: false, approvalId: "apr1", repositoryFullName: "acme/web", commitSha: SHA, liveCommitSha: SHA, match: "same", buildChanged: false, startedAt: "2026-12-06T12:00:00Z", seconds: 120, pages: [{ path: "/", title: "", at: "" }], refusedCount: 0, probe: null, screenshots: [], ...over });
+  const visit = (over: Partial<PreviewVisitView> = {}): PreviewVisitView => ({ id: "v1", host: "staging.acme.com", actor: "person", byName: "Dana", byYou: false, approvalId: "apr1", pullRequestNumber: null, gatewayRequestId: null, repositoryFullName: "acme/web", commitSha: SHA, liveCommitSha: SHA, match: "same", buildChanged: false, startedAt: "2026-12-06T12:00:00Z", seconds: 120, pages: [{ path: "/", title: "", at: "" }], refusedCount: 0, probe: null, screenshots: [], ...over });
 
   it("offers this change's addresses, the ones serving this commit first, and leaves out other repositories", () => {
     const list = previewCandidates([target({ host: "old.acme.com", liveCommitSha: "b".repeat(40) }), target({ host: "other.acme.com", repositoryFullName: "acme/api" }), target({ host: "status.acme.com", source: "watch", repositoryFullName: null, liveCommitSha: null }), target()], "acme/web", SHA);
@@ -273,6 +274,79 @@ describe("See it running on a deploy approval", () => {
   it("offers nothing when the workspace has no address for this change", () => {
     const { container } = render(createElement(PreviewBeforeApproval, { approval, data: { enabled: true, canManage: false, targets: [target({ repositoryFullName: "acme/api" })], visits: [] }, onRecorded: vi.fn() }));
     expect(container.querySelector("button")).toBeNull();
+  });
+});
+
+describe("See it running on a pull request and on an agent's request", () => {
+  const visit = (over: Partial<PreviewVisitView> = {}): PreviewVisitView => ({ id: "v1", host: "pr-42.acme.com", actor: "person", byName: "Dana", byYou: false, approvalId: null, pullRequestNumber: 42, gatewayRequestId: null, repositoryFullName: "acme/web", commitSha: SHA, liveCommitSha: SHA, match: "same", buildChanged: false, startedAt: "2026-12-06T12:00:00Z", seconds: 120, pages: [{ path: "/", title: "", at: "" }], refusedCount: 0, probe: null, screenshots: [], ...over });
+  const prPreview = target({ host: "pr-42.acme.com", url: "https://pr-42.acme.com/", label: "Web · pull request #42", source: "hosting_preview", environmentId: null, environmentName: null, pullRequestNumber: 42 });
+  const pull = (over: Record<string, unknown> = {}) => ({ repository: "acme/web", number: 42, title: "Faster checkout", body: "", author: "sam", htmlUrl: "", open: true, merged: false, draft: false, fork: false, headRef: "checkout", headSha: SHA, targetBranch: "main", verdict: { state: "success", description: "", reasons: [], environments: [] }, requirements: [], statusPosted: "posted", checks: [], reviews: [], commits: [], files: [], filesComplete: true, approvals: [], previewVisits: [], ...over });
+  const openPull = async () => {
+    m.pulls.mockResolvedValue({ ok: true, data: { repositories: [{ repository: "acme/web", ok: true, pulls: [{ number: 42, title: "Faster checkout", author: "sam", targetBranch: "main", draft: false, mergeCheck: "success", tests: null }] }] } });
+    render(createElement(PullRequestsPanel, { active: true }));
+    const row = await screen.findByText("Faster checkout");
+    await act(async () => { fireEvent.click(row); });
+  };
+
+  it("offers a pull request its own preview first, then the repository's addresses, never another repository's", () => {
+    const list = subjectCandidates([target(), target({ host: "other.acme.com", repositoryFullName: "acme/api" }), target({ host: "status.acme.com", source: "watch", repositoryFullName: null, liveCommitSha: null }), prPreview], { kind: "pull_request", repository: "Acme/Web", number: 42, headSha: SHA });
+    expect(list.map((t) => t.host)).toEqual(["pr-42.acme.com", "staging.acme.com"]);
+  });
+
+  it("offers an agent's request only the addresses of the environment it names", () => {
+    const list = subjectCandidates([target(), target({ host: "prod.acme.com", environmentId: "e2" }), prPreview], { kind: "agent_request", id: "gw1", environmentId: "e1" });
+    expect(list.map((t) => t.host)).toEqual(["staging.acme.com"]);
+  });
+
+  it("offers a merge approval the repository's addresses whatever prefix the approval carries", () => {
+    expect(previewCandidates([target()], "github:acme/web", SHA).map((t) => t.host)).toEqual(["staging.acme.com"]);
+    expect(previewCandidates([target()], "forgejo:Acme/Web", SHA).map((t) => t.host)).toEqual(["staging.acme.com"]);
+  });
+
+  it("records a look on the pull request it was opened from", async () => {
+    const onRecorded = vi.fn();
+    render(createElement(PreviewLook, { subject: { kind: "pull_request", repository: "acme/web", number: 42, headSha: SHA }, data: { enabled: true, canManage: false, targets: [prPreview], visits: [] }, visits: [], onRecorded }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "See it running" })); });
+    fire("loaded", { host: "pr-42.acme.com", path: "/" });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Done looking" })); });
+    expect(m.record.mock.calls[0]![0]).toMatchObject({ host: "pr-42.acme.com", approvalId: null, pullRequest: { repository: "acme/web", number: 42 }, gatewayRequestId: null });
+    expect(onRecorded).toHaveBeenCalled();
+  });
+
+  it("records a look on the agent's request it was opened from, with no build claim", async () => {
+    render(createElement(PreviewLook, { subject: { kind: "agent_request", id: "gw1", environmentId: "e1" }, data: { enabled: true, canManage: false, targets: [target(), target({ host: "staging-admin.acme.com" })], visits: [] }, visits: [], onRecorded: vi.fn() }));
+    fireEvent.click(screen.getByRole("button", { name: "See it running" }));
+    expect(screen.queryByText("Serving this commit.")).toBeNull();
+    await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: "Open" })[0]!); });
+    fire("loaded", { path: "/" });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Done looking" })); });
+    expect(m.record.mock.calls[0]![0]).toMatchObject({ approvalId: null, pullRequest: null, gatewayRequestId: "gw1" });
+  });
+
+  it("shows on the pull request page, with who already looked", async () => {
+    m.getPreview.mockResolvedValue({ ok: true, data: { enabled: true, canManage: false, targets: [prPreview], visits: [] } });
+    m.pull.mockResolvedValue({ ok: true, data: pull({ previewVisits: [visit()] }) });
+    await openPull();
+    const section = await screen.findByRole("region", { name: "See it running" });
+    expect(section.textContent).toContain("Dana looked at pr-42.acme.com for 2 minutes, 1 page, serving this commit.");
+    expect(screen.getByRole("button", { name: "See it running" })).toBeTruthy();
+  });
+
+  it("stays off the pull request page when there is no address for it and nobody looked", async () => {
+    m.getPreview.mockResolvedValue({ ok: true, data: { enabled: true, canManage: false, targets: [target({ repositoryFullName: "acme/api" })], visits: [] } });
+    m.pull.mockResolvedValue({ ok: true, data: pull() });
+    await openPull();
+    await screen.findByRole("region", { name: "V19 merge check" });
+    expect(screen.queryByRole("region", { name: "See it running" })).toBeNull();
+  });
+
+  it("keeps the looks on a merged pull request but offers nothing to open", async () => {
+    m.getPreview.mockResolvedValue({ ok: true, data: { enabled: true, canManage: false, targets: [prPreview], visits: [] } });
+    m.pull.mockResolvedValue({ ok: true, data: pull({ open: false, merged: true, previewVisits: [visit()] }) });
+    await openPull();
+    const section = await screen.findByRole("region", { name: "See it running" });
+    expect(section.textContent).toContain("Looks recorded on this pull request.");
+    expect(screen.queryByRole("button", { name: "See it running" })).toBeNull();
   });
 });
 

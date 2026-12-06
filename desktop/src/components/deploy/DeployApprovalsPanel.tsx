@@ -6,20 +6,31 @@
  * release waiting for approval shows up in the app, not only on the web Agent gateway page.
  */
 import { useCallback, useEffect, useState } from "react";
-import { desktopClient, type DeployApprovalRequestView, type GatewayApprovalRequestView } from "../../lib/desktopClient";
+import { desktopClient, type DeployApprovalRequestView, type GatewayApprovalRequestView, type GatewayLookView, type GatewayRequestToCheckView } from "../../lib/desktopClient";
 import { humanError } from "../../lib/errorMessages";
 import { DeployGroup, type EnvironmentListItem } from "./deployShared";
 import { deployApprovalStage, orderActionFirst } from "../../../../lib/ui/actionFirst";
-import { PreviewBeforeApproval, PreviewEvidence, type PreviewData } from "./PreviewBeforeApproval";
+import { PreviewBeforeApproval, PreviewEvidence, PreviewLook, subjectCandidates, type PreviewData } from "./PreviewBeforeApproval";
+import { GATEWAY_LOOK_PHASE_LABEL } from "../../../../lib/preview/previewKernel";
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 const progress = (q: Pick<DeployApprovalRequestView, "approvals" | "requiredApprovals">) => `${q.approvals} of ${q.requiredApprovals} approval${q.requiredApprovals === 1 ? "" : "s"}`;
 const STATUS: Record<string, string> = { pending: "Waiting", approved: "Approved: you can deploy this commit", rejected: "Rejected", used: "Used by a deployment", voided: "Closed: approvers changed", expired: "Expired" };
 
+const ago = (iso: string) => { const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000)); return minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : `${Math.round(minutes / 60)} h ago`; };
+/** When each look at an agent's request happened: before the decision, or after the agent said it was done. */
+function lookTiming(visits: readonly GatewayLookView[]): string | null {
+  if (visits.length === 0) return null;
+  const counts = new Map<string, number>();
+  for (const visit of visits) counts.set(GATEWAY_LOOK_PHASE_LABEL[visit.phase], (counts.get(GATEWAY_LOOK_PHASE_LABEL[visit.phase]) ?? 0) + 1);
+  return `Looked at ${[...counts].map(([phase, count]) => `${count === 1 ? "once" : `${count} times`} ${phase}`).join(", ")}.`;
+}
+
 export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environments: EnvironmentListItem[]; refreshKey?: number }) {
   const [toDecide, setToDecide] = useState<DeployApprovalRequestView[]>([]);
   const [mine, setMine] = useState<DeployApprovalRequestView[]>([]);
   const [gateway, setGateway] = useState<GatewayApprovalRequestView[]>([]);
+  const [toCheck, setToCheck] = useState<GatewayRequestToCheckView[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [messages, setMessages] = useState<Record<string, { text: string; error: boolean }>>({});
@@ -32,7 +43,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
     loadPreview();
     void Promise.resolve().then(() => desktopClient.listDeployApprovalsToDecide()).then((r) => { if (r.ok) setToDecide(r.data.requests); }, () => undefined);
     void Promise.resolve().then(() => desktopClient.listMyDeployApprovals()).then((r) => { if (r.ok) setMine(r.data.requests); }, () => undefined);
-    void Promise.resolve().then(() => desktopClient.listGatewayRequestsToDecide()).then((r) => { if (r.ok) setGateway(r.data.requests); }, () => undefined);
+    void Promise.resolve().then(() => desktopClient.listGatewayRequestsToDecide()).then((r) => { if (r.ok) { setGateway(r.data.requests); setToCheck(r.data.toCheck ?? []); } }, () => undefined);
   }, [loadPreview]);
   useEffect(() => { load(); }, [load, refreshKey]);
   useEffect(() => { const onFocus = () => load(); window.addEventListener("focus", onFocus); return () => window.removeEventListener("focus", onFocus); }, [load]);
@@ -69,6 +80,8 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
     } finally { setBusy(null); }
   }
 
+  // An approved agent request is worth a row only when its environment has an address to look at, or a look is already on it.
+  const checkable = preview ? toCheck.filter((q) => q.visits.length > 0 || (preview.enabled && subjectCandidates(preview.targets, { kind: "agent_request", id: q.id, environmentId: q.environmentId }).length > 0)) : [];
   const waiting = toDecide.filter((q) => !q.youApproved || messages[q.id]);
   const voted = toDecide.filter((q) => q.youApproved && !messages[q.id]);
   // Approved requests you can deploy now come first, then ones still waiting, then decided or lapsed ones.
@@ -87,7 +100,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
                 <p className="mt-1 text-xs leading-5 text-zinc-500">{q.kind === "bypass" ? "Skips policy, checks, rings, windows and change tickets. " : q.kind === "merge" ? "Approves merging this exact commit, not deploying it. " : ""}{q.reason ? `"${q.reason}" · ` : ""}{progress(q)} · expires {when(q.expiresAt)}</p>
                 {q.yours && <p className="mt-1 text-xs leading-5 text-zinc-400">Your own request. You're the only member of this workspace, so you approve it yourself. It's recorded as self-approved, and it needs a sign-in from the last 12 hours.</p>}
                 {message && <p aria-live="polite" className={`mt-1 text-[12px] ${message.error ? "text-amber-300" : "text-zinc-300"}`}>{message.text}</p>}
-                {preview && q.kind !== "merge" && (done ? <PreviewEvidence visits={preview.visits.filter((visit) => visit.approvalId === q.id)} /> : <PreviewBeforeApproval approval={q} data={preview} onRecorded={loadPreview} />)}
+                {preview && (done ? <PreviewEvidence visits={preview.visits.filter((visit) => visit.approvalId === q.id)} /> : <PreviewBeforeApproval approval={q} data={preview} onRecorded={loadPreview} />)}
               </div>
               {done
                 ? <span className="text-[12px] text-zinc-400">You approved this</span>
@@ -111,6 +124,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
                 <p className="mt-1 text-xs leading-5 text-zinc-500">{q.summary}</p>
                 <p className="mt-1 text-xs text-zinc-500">{q.awaitingSecondApprover ? "Approved once, needs a second owner or admin · " : ""}expires {when(q.expiresAt)}</p>
                 {message && <p aria-live="polite" className={`mt-1 text-[12px] ${message.error ? "text-amber-300" : "text-zinc-300"}`}>{message.text}</p>}
+                {preview && q.environmentId && <PreviewLook subject={{ kind: "agent_request", id: q.id, environmentId: q.environmentId }} data={preview} visits={q.visits ?? []} onRecorded={load} />}
               </div>
               <span className="flex flex-wrap gap-2">
                 <input aria-label="Reason for your decision" value={notes[key] ?? ""} onChange={(e) => setNotes({ ...notes, [key]: e.target.value })} placeholder="Why" className="w-36 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[12px] text-zinc-100" />
@@ -119,6 +133,17 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
               </span>
             </div>);
         })}
+      </DeployGroup>}
+      {checkable.length > 0 && <DeployGroup label="Agent changes to check">
+        {checkable.map((q) => (
+          <div key={q.id} className="border-b border-white/4.5 px-4 py-3 last:border-b-0">
+            <p className="text-sm text-zinc-200">{q.agentName}: {q.target} → {q.environment}</p>
+            <p className="mt-1 text-xs leading-5 text-zinc-500">
+              {q.outcome === "succeeded" ? `The agent reported it succeeded ${ago(q.outcomeAt ?? q.decidedAt)}. That is its own report.` : q.outcome ? `The agent reported it ${q.outcome} ${ago(q.outcomeAt ?? q.decidedAt)}.` : `Approved ${ago(q.decidedAt)}. The agent has not reported a result yet.`}
+              {lookTiming(q.visits) ? ` ${lookTiming(q.visits)}` : " Nobody has looked yet."}
+            </p>
+            {preview && <PreviewLook subject={{ kind: "agent_request", id: q.id, environmentId: q.environmentId }} data={preview} visits={q.visits} onRecorded={load} />}
+          </div>))}
       </DeployGroup>}
       {recentMine.length > 0 && <DeployGroup label="Your approval requests">
         {recentMine.map((q) => (

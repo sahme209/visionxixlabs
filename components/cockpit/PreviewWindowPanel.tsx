@@ -115,7 +115,7 @@ export function PreviewWindowPanel({ organizationId }: { organizationId: string 
                 <span aria-hidden="true" className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${visit.buildChanged ? DOT.different : DOT[visit.match]}`} />
                 <div className="min-w-0">
                   <p className="text-sm leading-5">{visitSentence(visit)}</p>
-                  <p className="mt-0.5 text-xs text-zinc-400">{when(visit.startedAt)}{visit.repositoryFullName && visit.commitSha ? <> · for {visit.repositoryFullName} <span className="font-mono">@{visit.commitSha.slice(0, 12)}</span></> : ""}{visit.refusedCount ? ` · ${visit.refusedCount} refused` : ""} · {[...new Set(visit.pages.map((page) => page.path))].slice(0, 5).join(", ")}{visit.screenshots.length ? ` · ${picturesWords(visit.screenshots.length)}` : ""}</p>
+                  <p className="mt-0.5 text-xs text-zinc-400">{when(visit.startedAt)}{visit.pullRequestNumber ? ` · on pull request #${visit.pullRequestNumber}` : visit.gatewayRequestId ? " · on an Agent gateway request" : visit.approvalId ? " · on a deploy approval" : ""}{visit.repositoryFullName && visit.commitSha ? <> · for {visit.repositoryFullName} <span className="font-mono">@{visit.commitSha.slice(0, 12)}</span></> : ""}{visit.refusedCount ? ` · ${visit.refusedCount} refused` : ""} · {[...new Set(visit.pages.map((page) => page.path))].slice(0, 5).join(", ")}{visit.screenshots.length ? ` · ${picturesWords(visit.screenshots.length)}` : ""}</p>
                   {visit.screenshots.length > 0 && (
                     <ul aria-label={`Pictures from this visit to ${visit.host}`} className="mt-2 flex flex-wrap gap-2">
                       {visit.screenshots.map((shot) => {

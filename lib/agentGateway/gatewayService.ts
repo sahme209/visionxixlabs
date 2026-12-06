@@ -269,7 +269,7 @@ export async function decideGatewayRequest(input: { organizationId: string; user
 export async function listGatewayRequests(organizationId: string, status?: string) {
   const rows = await prisma.agentGatewayRequest.findMany({ where: { organizationId, ...(status && ["pending", "approved", "rejected", "completed", "failed"].includes(status) ? { status } : {}) }, orderBy: { createdAt: "desc" }, take: 100 });
   const now = new Date();
-  return rows.map((r) => ({ ...publicRequest(r, now), decidedByUserId: r.decidedByUserId }));
+  return rows.map((r) => ({ ...publicRequest(r, now), decidedByUserId: r.decidedByUserId, environmentId: r.environmentId, outcomeAt: r.outcomeAt }));
 }
 
 /** Per-agent scorecards over the last 90 days (A14). Read-only evidence; never changes policy. */

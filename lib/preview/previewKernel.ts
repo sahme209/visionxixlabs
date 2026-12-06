@@ -210,6 +210,10 @@ export interface PreviewVisitInput {
   host: string;
   actor: PreviewActor;
   approvalId: string | null;
+  /** The pull request the look was made for. At most one of approval, pull request and gateway request. */
+  pullRequest: { repository: string; number: number } | null;
+  /** The Agent gateway request the look was made for. */
+  gatewayRequestId: string | null;
   agentRunId: string | null;
   startedAt: string;
   endedAt: string;
@@ -220,7 +224,7 @@ export interface PreviewVisitInput {
   probe: PreviewProbe | null;
 }
 
-export type PreviewVisitError = "visit_invalid" | "host_invalid" | "actor_invalid" | "times_invalid" | "pages_invalid" | "no_page_loaded" | "probe_invalid";
+export type PreviewVisitError = "visit_invalid" | "subject_invalid" | "host_invalid" | "actor_invalid" | "times_invalid" | "pages_invalid" | "no_page_loaded" | "probe_invalid";
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const SHA_RE = /^[0-9a-f]{7,64}$/i;
@@ -231,6 +235,38 @@ const isoTime = (value: unknown): string | null => {
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
 };
+
+const REPOSITORY_RE = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,99})\/[A-Za-z0-9._-]{1,100}$/;
+
+/**
+ * A repository as the registered addresses name it: `owner/name`. Merge approvals carry a `github:` or
+ * `forgejo:` prefix on the same name, so it is dropped before comparing.
+ */
+export function cleanPreviewRepository(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const name = value.trim().replace(/^(?:github|forgejo):/i, "");
+  return REPOSITORY_RE.test(name) && !name.includes("..") ? name : null;
+}
+
+/** Two repository names mean the same repository (case and merge-approval prefix aside). */
+export function sameRepository(a: string | null | undefined, b: string | null | undefined): boolean {
+  const left = cleanPreviewRepository(a); const right = cleanPreviewRepository(b);
+  return Boolean(left && right && left.toLowerCase() === right.toLowerCase());
+}
+
+/** When a look at an Agent gateway request happened, relative to the request itself. */
+export type GatewayLookPhase = "before_decision" | "after_decision" | "after_outcome";
+export const GATEWAY_LOOK_PHASE_LABEL: Record<GatewayLookPhase, string> = {
+  before_decision: "before the decision",
+  after_decision: "after it was approved",
+  after_outcome: "after the agent reported its result",
+};
+export function gatewayLookPhase(lookedAt: string | Date, request: { decidedAt: string | Date | null; outcomeAt: string | Date | null }): GatewayLookPhase {
+  const at = new Date(lookedAt).getTime();
+  if (request.outcomeAt && at >= new Date(request.outcomeAt).getTime()) return "after_outcome";
+  if (request.decidedAt && at >= new Date(request.decidedAt).getTime()) return "after_decision";
+  return "before_decision";
+}
 
 /** Validates what the desktop reports about one visit. Untrusted: bounded, cleaned, never instructions. */
 export function validatePreviewVisit(raw: unknown, now: Date = new Date()): { ok: true; value: PreviewVisitInput } | { ok: false; error: PreviewVisitError } {
@@ -272,10 +308,20 @@ export function validatePreviewVisit(raw: unknown, now: Date = new Date()): { ok
     probe = { status: p.status as number, sha256: (p.sha256 as string | null | undefined) ?? null, bytes: p.bytes as number, ms: p.ms as number, textFound: (p.textFound as boolean | null | undefined) ?? null };
   }
   const id = (value: unknown) => typeof value === "string" && ID_RE.test(value) ? value : null;
+  let pullRequest: PreviewVisitInput["pullRequest"] = null;
+  if (body.pullRequest !== undefined && body.pullRequest !== null) {
+    const pr = body.pullRequest as Record<string, unknown>;
+    const repository = typeof pr === "object" ? cleanPreviewRepository(pr.repository) : null;
+    if (!repository || typeof pr.number !== "number" || !Number.isInteger(pr.number) || pr.number < 1 || pr.number > 2_000_000_000) return { ok: false, error: "subject_invalid" };
+    pullRequest = { repository, number: pr.number };
+  }
+  const approvalId = id(body.approvalId); const gatewayRequestId = id(body.gatewayRequestId);
+  // One look is for one thing: a visit naming two subjects is refused, never guessed at.
+  if ([approvalId, pullRequest, gatewayRequestId].filter(Boolean).length > 1) return { ok: false, error: "subject_invalid" };
   return {
     ok: true,
     value: {
-      host, actor: body.actor, approvalId: id(body.approvalId), agentRunId: id(body.agentRunId), startedAt, endedAt,
+      host, actor: body.actor, approvalId, pullRequest, gatewayRequestId, agentRunId: id(body.agentRunId), startedAt, endedAt,
       seenCommitSha: typeof body.seenCommitSha === "string" && SHA_RE.test(body.seenCommitSha) ? body.seenCommitSha.toLowerCase() : null,
       pages, refused, probe,
     },
@@ -349,6 +395,8 @@ export interface PreviewVisitView {
   byName: string;
   byYou: boolean;
   approvalId: string | null;
+  pullRequestNumber: number | null;
+  gatewayRequestId: string | null;
   repositoryFullName: string | null;
   commitSha: string | null;
   liveCommitSha: string | null;

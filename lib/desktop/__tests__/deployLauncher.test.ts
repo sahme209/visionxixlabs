@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 
 const m = vi.hoisted(() => ({
   toDecide: vi.fn(), mine: vi.fn(), decide: vi.fn(), fanOut: vi.fn(), preflight: vi.fn(), deploy: vi.fn(), observe: vi.fn(),
-  envs: vi.fn(), execs: vi.fn(), repos: vi.fn(), checks: vi.fn(), changeRequests: vi.fn(),
+  envs: vi.fn(), execs: vi.fn(), repos: vi.fn(), checks: vi.fn(), changeRequests: vi.fn(), preview: vi.fn(), gateway: vi.fn(),
 }));
 vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -14,7 +14,7 @@ vi.mock("../../../desktop/src/lib/desktopClient", async (orig) => {
   return { ...actual, desktopClient: Object.assign(Object.create(Object.getPrototypeOf(actual.desktopClient)), actual.desktopClient, {
     listDeployApprovalsToDecide: m.toDecide, listMyDeployApprovals: m.mine, decideDeployApproval: m.decide, fanOutStatus: m.fanOut,
     preflightAwsDeploy: m.preflight, triggerAwsDeploy: m.deploy, observeDeploymentExecution: m.observe, listEnvironments: m.envs,
-    listDeploymentExecutions: m.execs, listRepositories: m.repos, listBlockingDeploymentChecks: m.checks, deploymentRequests: m.changeRequests,
+    listDeploymentExecutions: m.execs, listRepositories: m.repos, listBlockingDeploymentChecks: m.checks, deploymentRequests: m.changeRequests, getPreview: m.preview, listGatewayRequestsToDecide: m.gateway,
   }) };
 });
 import { DeployApprovalsPanel } from "../../../desktop/src/components/deploy/DeployApprovalsPanel";
@@ -25,7 +25,7 @@ import { StartDeploymentsHint } from "../../../desktop/src/views/SettingsView";
 import { openDeployForChange } from "../../../desktop/src/lib/deploymentEvents";
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
-beforeEach(() => { m.changeRequests.mockResolvedValue({ ok: true, data: [] }); });
+beforeEach(() => { m.changeRequests.mockResolvedValue({ ok: true, data: [] }); m.preview.mockResolvedValue({ ok: false, error: "preview_unavailable" }); m.gateway.mockResolvedValue({ ok: true, data: { requests: [] } }); });
 const C = "a".repeat(40);
 const env = (id: string, name: string, tier: string, over: Record<string, unknown> = {}) => ({ id, slug: id, name, tier, displayOrder: 1, hasApprovalPolicy: false, tags: [] as string[], ...over });
 const environments = [env("stage", "Staging", "stage"), env("prod", "Production", "prod")];
@@ -62,6 +62,52 @@ describe("Deployments → Approvals", () => {
     const mine = await screen.findByRole("region", { name: "Your approval requests" });
     await waitFor(() => expect(within(mine).getByText("1 of 2 approvals")).toBeTruthy());
     expect(within(mine).getByText(/Wait for the freeze/)).toBeTruthy();
+  });
+});
+
+describe("See it running in the approvals list", () => {
+  const address = { host: "staging.acme.com", url: "https://staging.acme.com/", label: "Web · Staging", source: "hosting", environmentId: "stage", environmentName: "Staging", repositoryFullName: "acme/web", pullRequestNumber: null, liveCommitSha: C, liveSince: null };
+  const look = { id: "v1", host: "staging.acme.com", actor: "person", byName: "Dana", byYou: false, approvalId: null, pullRequestNumber: null, gatewayRequestId: "g2", repositoryFullName: "acme/web", commitSha: null, liveCommitSha: C, match: "unknown", buildChanged: false, startedAt: new Date().toISOString(), seconds: 60, pages: [{ path: "/", title: "", at: "" }], refusedCount: 0, probe: null, screenshots: [], phase: "after_outcome" };
+  beforeEach(() => {
+    m.toDecide.mockResolvedValue({ ok: true, data: { requests: [] } });
+    m.mine.mockResolvedValue({ ok: true, data: { requests: [] } });
+    m.preview.mockResolvedValue({ ok: true, data: { enabled: true, canManage: false, targets: [address], visits: [] } });
+  });
+
+  it("is offered on a merge approval, which approves a change nobody has to merge unseen", async () => {
+    m.toDecide.mockResolvedValue({ ok: true, data: { requests: [request({ kind: "merge", repositoryFullName: "github:acme/web" })] } });
+    render(createElement(DeployApprovalsPanel, { environments }));
+    expect(await screen.findByText(/Approves merging this exact commit/)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "See it running" })).toBeTruthy();
+  });
+
+  it("is offered on an agent's request that names an environment, and not on one that names none", async () => {
+    const gw = (over: Record<string, unknown>) => ({ id: "g1", agentName: "release-bot", actionKind: "deploy", environment: "staging", target: "acme/web", summary: "Deploy 1.4", riskLevel: "medium", awaitingSecondApprover: false, createdAt: new Date().toISOString(), expiresAt: "2099-01-01T00:00:00Z", visits: [], ...over });
+    m.gateway.mockResolvedValue({ ok: true, data: { requests: [gw({ environmentId: "stage" }), gw({ id: "g3", agentName: "docs-bot", environmentId: null })], toCheck: [] } });
+    render(createElement(DeployApprovalsPanel, { environments }));
+    await screen.findByText("docs-bot: acme/web → staging");
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "See it running" })).toHaveLength(1));
+  });
+
+  it("lists agent changes to check, saying the result is the agent's own report and when people looked", async () => {
+    const hourAgo = new Date(Date.now() - 60 * 60_000).toISOString();
+    const done = { id: "g2", agentName: "release-bot", environment: "staging", environmentId: "stage", target: "acme/web", summary: "Deploy 1.4", decidedAt: hourAgo, outcome: "succeeded", outcomeAt: hourAgo, visits: [look] };
+    m.gateway.mockResolvedValue({ ok: true, data: { requests: [], toCheck: [done, { ...done, id: "g4", agentName: "infra-bot", environmentId: "prod", visits: [] }] } });
+    render(createElement(DeployApprovalsPanel, { environments }));
+    const group = await screen.findByRole("region", { name: "Agent changes to check" });
+    expect(within(group).getByText(/That is its own report\. Looked at once after the agent reported its result\./)).toBeTruthy();
+    expect(within(group).getByText(/Dana looked at staging\.acme\.com/)).toBeTruthy();
+    expect(within(group).getByRole("button", { name: "See it running" })).toBeTruthy();
+    // No registered address for production and nobody looked: nothing to show, so it is not listed.
+    expect(within(group).queryByText(/infra-bot/)).toBeNull();
+  });
+
+  it("shows no such group when the workspace has no address for what the agent changed", async () => {
+    m.preview.mockResolvedValue({ ok: true, data: { enabled: true, canManage: false, targets: [], visits: [] } });
+    m.gateway.mockResolvedValue({ ok: true, data: { requests: [], toCheck: [{ id: "g2", agentName: "release-bot", environment: "staging", environmentId: "stage", target: "acme/web", summary: "", decidedAt: new Date().toISOString(), outcome: null, outcomeAt: null, visits: [] }] } });
+    render(createElement(DeployApprovalsPanel, { environments }));
+    await screen.findByText("Nothing is waiting for your decision.");
+    expect(screen.queryByRole("region", { name: "Agent changes to check" })).toBeNull();
   });
 });
 

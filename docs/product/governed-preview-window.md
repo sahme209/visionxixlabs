@@ -14,19 +14,28 @@ The preview window answers it inside the approval:
 4. The looks on a commit, and their pictures, go into that commit's **release evidence pack**, so an auditor can check them offline.
 5. The V19 Agent can use the same window to **check a deploy it started**, under the admin's App control setting, and its visits are marked as the Agent's.
 
+The same gap exists in two more places, and the window closes it there too (December 6, round 3):
+
+6. **Pull requests.** A reviewer merges a change they have only read. On a pull request in the desktop app, and on a merge approval, **See it running** opens that pull request's own preview (or the repository's other registered addresses) and records the look on the pull request, against the commit GitHub reports as its head.
+7. **Agent gateway requests.** An AI agent asks to change an environment, and afterwards reports "succeeded". That report is the agent's own word. Before deciding, an approver can open the environment the agent wants to change; after the agent reports, anyone can open it again, and V19 records **when** each look happened: before the decision, after it was approved, or after the agent reported its result.
+
 It is not a browser. It has no address bar, opens nothing but the workspace's registered addresses, and keeps nothing between visits. Chrome can show a page; it cannot say which build the page is, and it leaves no evidence on the change.
 
 ## Where it lives
 
 | Who | Where | What |
 |---|---|---|
-| Approver, requester | Desktop app → Deployments → Approvals | **See it running** on each waiting deploy approval; the visits already recorded on it (by anyone) are listed under the request. Requesters see the same list on "Your approval requests". |
+| Approver, requester | Desktop app → Deployments → Approvals | **See it running** on each waiting deploy approval and merge approval; the visits already recorded on it (by anyone) are listed under the request. Requesters see the same list on "Your approval requests". |
+| Reviewer | Desktop app → Repositories → Pull requests → a pull request | A **See it running** box beside the merge check, shown only when the workspace has a registered address for that repository or someone already looked. After a merge it lists the looks and offers nothing to open. |
+| Approver of an agent's request | Desktop app → Deployments → Approvals → "Releases and agent requests waiting for you" | **See it running** on a request that names one of the workspace's environments, offering only that environment's addresses. |
+| Anyone checking an agent's work | Desktop app → Deployments → Approvals → **Agent changes to check** | Requests approved in the last 24 hours that name an environment, with what the agent reported and who looked when. Listed only when there is an address to open or a look to show. |
+| Reviewer in the cockpit | Cockpit → Code → a GitHub pull request; Cockpit → Agent gateway | "Seen running" lists the looks recorded on that pull request or request. The window itself is desktop-only. |
 | Owner, admin | Cockpit → Governance → **Preview window** | Switch the window on or off for the workspace, choose whether pictures of pages are kept, add or remove hosts V19 does not deploy, see every registered address with where it comes from, and recent visits with their pictures. |
 | Auditor | Cockpit → Audit & security → Evidence for auditors → Export release evidence (desktop: Settings → Audit → Release evidence pack) | The looks recorded on the commit and their pictures, inside the signed pack. |
 | Approver in the cockpit | Cockpit → Governance → waiting deploy approvals | The recorded visits appear under each waiting approval. |
 | Agent | Desktop app → Agent (App control on) | A `preview` step in an app run. |
 
-What leads into it: a deploy approval. What it leads to: the approve or reject decision, with the visit already attached, and later the release evidence pack for that commit.
+What leads into it: a deploy approval, a pull request waiting to merge, or an agent's request. What it leads to: the approve, merge or reject decision, with the visit already attached, and later the release evidence pack for that commit.
 
 ## What it will open
 
@@ -48,6 +57,12 @@ Rules, applied in the app and again by the native window on every navigation:
 
 For one approval, the list offers the addresses of that change's repository, the ones serving the commit first, then addresses with no repository (Watch checks and added hosts). Another repository's addresses are left out.
 
+For a pull request, the list offers that pull request's own preview first, then the same repository's other addresses. Addresses V19 knows no repository for are left out, and the server refuses a visit that names a pull request but an address of another repository.
+
+For an agent's request, the list offers only the addresses of the environment the request names. A request that names no workspace environment gets no button, and the server refuses a visit at an address of any other environment.
+
+One look is for one thing. A visit that names two of an approval, a pull request and an agent's request is refused.
+
 ## What is recorded
 
 One visit per look, stored as `PreviewVisit` and written to the audit log (`preview.visit_recorded`, or `preview.agent_visit_recorded` for the Agent):
@@ -59,6 +74,10 @@ One visit per look, stored as `PreviewVisit` and written to the audit log (`prev
 - whether the build changed between opening the window and recording the visit
 - each navigation the window refused (host and reason)
 - for the Agent: the status the address answered to a plain request, how long it took, and a SHA-256 fingerprint of the page
+
+- what the look was for: the approval, the pull request (repository and number), or the agent's request
+- for a pull request, the commit under review is the pull request's head **as GitHub reports it when the visit is recorded**, read by the server with the workspace's own GitHub connection. The desktop app's own claim is not used. If GitHub cannot be asked, the commit is recorded as not known
+- for an agent's request, when the look happened relative to the request (before the decision, after it was approved, after the agent reported its result), worked out from the request's own timestamps
 
 A visit with no finished page load is not recorded, because nothing was seen.
 
@@ -84,6 +103,8 @@ Switching pictures off stops new ones. Pictures already kept stay with their vis
 
 The release evidence pack for a commit (format `v19.release-evidence/v3`) now lists every look recorded on that commit's approvals: who, when, how long, the address, the pages, whether the address was serving that commit, refused navigations, and for each picture its file name and SHA-256. The zip carries the pictures themselves under `previews/` (up to 60) and a `previews.csv`. The pack's digest covers the picture fingerprints, so `verify-evidence.mjs` checks every picture in the folder against the signed pack and says so.
 
+Looks opened from a pull request are stored against that pull request's head commit, so they are in the pack for that commit. If the pull request was squashed or rebased on merge, the merged commit is a different commit and those looks stay on the pull request, not in the merged commit's pack. Looks at an agent's request are not tied to a commit: they are on the request and in the audit log, not in a release pack.
+
 A commit nobody looked at is **not** listed as a gap: looking is optional. A look that saw a **different commit** than the one under review, or whose build changed during the look, is listed as a gap, because that evidence is weaker than it seems.
 
 ## The Agent
@@ -102,11 +123,15 @@ An Agent visit is accepted only for an app run that the same person started.
 - **Build match needs V19 Hosting.** For Watch checks and added hosts V19 says "Build not known to V19" instead of guessing.
 - **Single-page apps**: route changes are followed by reading the window's address once a second, so a page opened and left within a second may be missed.
 - The page trail is reported by the desktop app. It is bounded and cleaned by the server, and the host and build are checked by the server, but the list of paths is the app's own account.
+- **A look at an agent's request shows the environment, not the agent's change.** V19 records that a person opened that environment's address and when; it does not prove the page they saw was produced by that request. For addresses V19 Hosting deploys, the visit still records the live commit.
+- **Pull request looks work for GitHub repositories today.** The head commit is read from GitHub. A merge approval from V19 Code gets the window through the approval itself (the approval carries the exact commit), but the V19 Code pull request page is in the cockpit, where there is no window.
+- **"Agent changes to check" covers the last 24 hours** and at most ten requests. Older requests keep their looks on the cockpit Agent gateway page.
 - Desktop app only. The cockpit shows the setting and the evidence.
 
 ## For engineers
 
 - Pure rules: `lib/preview/previewKernel.ts`. Storage and audit: `lib/preview/previewStore.ts`.
+- Subjects (round 3): `PreviewVisitInput.pullRequest` / `gatewayRequestId`, `cleanPreviewRepository`, `sameRepository`, `gatewayLookPhase` in the kernel; `lib/preview/previewPullHead.ts` reads the pull request head; `listPreviewVisitsForPull` and `listPreviewVisitsForGatewayRequests` in the store. `GET /api/desktop/gateway-requests` returns `requests[].visits` and `toCheck`; the desktop and cockpit pull request routes return `previewVisits`. Desktop: `PreviewLook` and `subjectCandidates` in `PreviewBeforeApproval.tsx`, used by `DeployApprovalsPanel.tsx` and `pulls/PullRequestsPanel.tsx`. Migration `20261206180000_preview_subjects` (`PreviewVisit.pullRequestNumber`, `gatewayRequestId`); until it is applied earlier visits still list and a pull request or agent-request look answers "not saved yet".
 - Routes: `GET /api/desktop/preview`, `POST /api/desktop/preview/visits`, `POST /api/desktop/preview/visits/{id}/screenshots`, `GET /api/desktop/preview/visits/{id}/screenshots/{position}`, `GET|PUT /api/control/preview`, `GET /api/control/preview/screenshot`.
 - Native window: `desktop/src-tauri/src/preview.rs` (commands `preview_open`, `preview_navigate`, `preview_close`, `preview_probe`, `preview_capture`). The window label `preview` is in no capability file. Per-system capture: `desktop/src-tauri/src/preview_capture.rs`; shrinking to JPEG: `desktop/src/lib/previewShot.ts`.
 - Desktop: `desktop/src/lib/previewWindow.ts`, `desktop/src/components/deploy/PreviewBeforeApproval.tsx`.

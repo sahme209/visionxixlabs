@@ -26,6 +26,9 @@ export interface PreviewSession {
   label: string;
   actor: PreviewActor;
   approvalId: string | null;
+  /** The pull request or Agent gateway request the look is for, when it is not a deploy approval. */
+  pullRequest: { repository: string; number: number } | null;
+  gatewayRequestId: string | null;
   agentRunId: string | null;
   seenCommitSha: string | null;
   startedAt: string;
@@ -138,7 +141,7 @@ async function settlePictures(sessionId: string): Promise<void> {
 async function record(ended: PreviewSession, pictures: PendingPicture[]): Promise<PreviewOutcome> {
   if (!ended.loaded || ended.pages.length === 0) return { kind: "nothing_seen" };
   const result = await desktopClient.recordPreviewVisit({
-    host: ended.host, actor: ended.actor, approvalId: ended.approvalId, agentRunId: ended.agentRunId, startedAt: ended.startedAt, endedAt: nowIso(),
+    host: ended.host, actor: ended.actor, approvalId: ended.approvalId, pullRequest: ended.pullRequest, gatewayRequestId: ended.gatewayRequestId, agentRunId: ended.agentRunId, startedAt: ended.startedAt, endedAt: nowIso(),
     seenCommitSha: ended.seenCommitSha, pages: ended.pages, refused: ended.refused, probe: ended.probe,
   }).catch(() => ({ ok: false as const, error: "preview_history_unavailable" }));
   if (!result.ok) return { kind: "not_recorded", error: result.error };
@@ -173,6 +176,8 @@ export interface OpenPreviewInput {
   path?: string;
   actor?: PreviewActor;
   approvalId?: string | null;
+  pullRequest?: { repository: string; number: number } | null;
+  gatewayRequestId?: string | null;
   agentRunId?: string | null;
   /** The workspace keeps a picture of each page looked at (from the server's answer, never a local choice). */
   keepPictures?: boolean;
@@ -187,7 +192,7 @@ export async function openPreview(input: OpenPreviewInput): Promise<{ ok: true; 
   if (finishing) await finishing;
   const sessionId = `pv_${crypto.randomUUID()}`;
   const next: PreviewSession = {
-    sessionId, host: decision.host, label: input.target.label, actor: input.actor ?? "person", approvalId: input.approvalId ?? null, agentRunId: input.agentRunId ?? null,
+    sessionId, host: decision.host, label: input.target.label, actor: input.actor ?? "person", approvalId: input.approvalId ?? null, pullRequest: input.pullRequest ?? null, gatewayRequestId: input.gatewayRequestId ?? null, agentRunId: input.agentRunId ?? null,
     seenCommitSha: input.target.liveCommitSha, startedAt: nowIso(), pages: [], refused: [], loaded: false, probe: null,
     keepPictures: input.keepPictures === true, pictures: 0,
   };
