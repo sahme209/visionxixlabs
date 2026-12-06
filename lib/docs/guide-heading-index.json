@@ -1,7 +1,7 @@
 {
   "format": "axiom.public-guide-headings/1",
   "scope": "Literal summaries and headings only; no body, private knowledge or answers",
-  "navigationSha256": "45d8ecbdf65be4dfa90d3e1cf0503505f433fe6921b43c0fd4f1531729e1ebd4",
+  "navigationSha256": "a866cd183c224335a0d1b14edee88f4fdc8ace880fc933b0bc36e16a71dd2b22",
   "guides": [
     {
       "href": "/docs",
@@ -12,37 +12,6 @@
         "Set up, follow a task, check a control or investigate an outcome. Pick the guide for the work in front of you.",
         "Version and scope",
         "When an outcome is unknown"
-      ]
-    },
-    {
-      "href": "/docs/whats-new",
-      "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "bad20347d0c2956641cb5e8932b80a209d5c0ab55691b252ceb9cb311d4badba",
-      "fields": [
-        "What's new, explained.",
-        "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
-        "About the pictures",
-        "Pictures for changes nobody approved, release records and staged rollouts",
-        "Connectors for the Agent, security alerts and tests on your own server",
-        "Pull requests inside V19, Plan mode, routines and a network allow list",
-        "Several agents at once, deploy gating in other CI/CD tools and an honest way out",
-        "Run the plan, recurring access reviews and honest pipeline numbers",
-        "Plans that run, change requests in Tickets, App control and cleaner screens",
-        "Settings, repositories, the Agent and pipelines",
-        "Daily work in the desktop app",
-        "Access, audit and evidence",
-        "Trust Center and status page",
-        "Delivery, APIs and AI"
-      ]
-    },
-    {
-      "href": "/docs/quickstart-checklist",
-      "source": "app/docs/quickstart-checklist/page.tsx",
-      "sourceSha256": "8f65320e59f3790b2c91ac8648ccb23e4c2a4390d195d0f9c1a9b0dafaf3364d",
-      "fields": [
-        "Install, configure, and verify your first workflow.",
-        "Seven concrete steps for the downloadable application. Timing depends on your operating system, identity provider, connector permissions, and deployment scope.",
-        "Use a non-production environment first"
       ]
     },
     {
@@ -65,18 +34,13 @@
       ]
     },
     {
-      "href": "/docs/source-modes",
-      "source": "app/docs/source-modes/page.tsx",
-      "sourceSha256": "5f56562583447e2d28b46f2efdbf39d1485b9208b8af6ac8fb0275677ef95299",
+      "href": "/docs/quickstart-checklist",
+      "source": "app/docs/quickstart-checklist/page.tsx",
+      "sourceSha256": "8f65320e59f3790b2c91ac8648ccb23e4c2a4390d195d0f9c1a9b0dafaf3364d",
       "fields": [
-        "Know which source you are using.",
-        "A file on your computer, a connected GitHub repository and a recorded result are different sources. Check the source and target before asking for an explanation or preparing a change.",
-        "Version and scope",
-        "Local files on your computer",
-        "Connected GitHub repository",
-        "Preparing context is not sending it",
-        "Preview, live and recorded evidence",
-        "When an outcome is uncertain"
+        "Install, configure, and verify your first workflow.",
+        "Seven concrete steps for the downloadable application. Timing depends on your operating system, identity provider, connector permissions, and deployment scope.",
+        "Use a non-production environment first"
       ]
     },
     {
@@ -101,6 +65,183 @@
         "Watch a V19 desktop recording or scripted tour",
         "Know who acts next",
         "Keep uncertain work in its original history"
+      ]
+    },
+    {
+      "href": "/docs/source-modes",
+      "source": "app/docs/source-modes/page.tsx",
+      "sourceSha256": "5f56562583447e2d28b46f2efdbf39d1485b9208b8af6ac8fb0275677ef95299",
+      "fields": [
+        "Know which source you are using.",
+        "A file on your computer, a connected GitHub repository and a recorded result are different sources. Check the source and target before asking for an explanation or preparing a change.",
+        "Version and scope",
+        "Local files on your computer",
+        "Connected GitHub repository",
+        "Preparing context is not sending it",
+        "Preview, live and recorded evidence",
+        "When an outcome is uncertain"
+      ]
+    },
+    {
+      "href": "/docs/whats-new",
+      "source": "app/docs/whats-new/page.tsx",
+      "sourceSha256": "4edaea0ca5e09d7bfa2a44f16237e0453d291576fb4045068112523d720a8820",
+      "fields": [
+        "What's new, explained.",
+        "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
+        "About the pictures",
+        "Pictures for changes nobody approved, release records and staged rollouts",
+        "Connectors for the Agent, security alerts and tests on your own server",
+        "Pull requests inside V19, Plan mode, routines and a network allow list",
+        "Several agents at once, deploy gating in other CI/CD tools and an honest way out",
+        "Run the plan, recurring access reviews and honest pipeline numbers",
+        "Plans that run, change requests in Tickets, App control and cleaner screens",
+        "Settings, repositories, the Agent and pipelines",
+        "Daily work in the desktop app",
+        "Access, audit and evidence",
+        "Trust Center and status page",
+        "Delivery, APIs and AI"
+      ]
+    },
+    {
+      "href": "/docs/desktop-install",
+      "source": "app/docs/desktop-install/page.tsx",
+      "sourceSha256": "58f3007e37e0b365f67402c1f5e6cf6ad19423ce34ce42631ea2cb11f203edf1",
+      "fields": [
+        "Install the desktop app.",
+        "The website explains and distributes V19 Agent. Deployment intake, approvals, guided operations, validation, and evidence workflows live in the installed application.",
+        "Use the live release manifest",
+        "Installer availability and download pauses",
+        "What the current desktop build delivers",
+        "System requirements",
+        "Install — macOS (Apple Silicon + Intel)",
+        "Install — Windows x64",
+        "Install — Linux x64",
+        "Desktop updates, going back, and website deployments",
+        "Deploy V19 across your organization",
+        "Working offline and crash reports",
+        "Trust questions"
+      ]
+    },
+    {
+      "href": "/docs/integration-setup",
+      "source": "app/docs/integration-setup/page.tsx",
+      "sourceSha256": "ef9840720a8886852b25d2d52984bcbc44f82bbeb82f36bc30502e2b5c514950",
+      "fields": [
+        "Operator integration configuration",
+        "Use the setup for your provider and installed version. OAuth registration, workspace consent and connection validation are separate steps.",
+        "Two separate responsibilities",
+        "Before connecting a provider",
+        "GitHub App",
+        "GitLab repository connection and account sign-in",
+        "GitLab setup status and recovery",
+        "Apache Airflow",
+        "Slack",
+        "Microsoft tenant / Teams",
+        "Linear",
+        "Understand connection states"
+      ]
+    },
+    {
+      "href": "/docs/enterprise-deployment",
+      "source": "app/docs/enterprise-deployment/page.tsx",
+      "sourceSha256": "67c2ccb6b1e9d122463477739ab9a20112f8bc4f128f98de3d1d8b152b433a2a",
+      "fields": [
+        "Deploy V19 across your organization.",
+        "For IT and security teams: which V19 package to approve, how to push it silently with Intune, Configuration Manager, Jamf, Kandji or your Linux tooling, how to lock it to your company, and how to check every file before it enters your catalog.",
+        "Short version",
+        "Which package to approve",
+        "Windows: Intune, Configuration Manager, winget",
+        "macOS: Intune, Jamf, Kandji",
+        "Linux",
+        "Check every file before it enters your catalog",
+        "Organization settings",
+        "Network, proxies and certificates",
+        "Security review and vendor onboarding"
+      ]
+    },
+    {
+      "href": "/docs/approval-workflow",
+      "source": "app/docs/approval-workflow/page.tsx",
+      "sourceSha256": "2a91af923140803bbd65635f2ce27629432d4519cdbfbc73009061a170cdee89",
+      "fields": [
+        "A write starts as a proposal.",
+        "For registered Agent tools, low-risk context can be inspected inline; medium- and high-risk changes become proposals that require explicit human approval.",
+        "Preview workflow reference",
+        "Proposal approval boundary",
+        "Risk classification",
+        "Approve or reject",
+        "Execution requirements and View release review in desktop Deployments",
+        "Approve from Slack",
+        "Approve from Microsoft Teams",
+        "Execution and recovery",
+        "Audit evidence",
+        "Trust questions"
+      ]
+    },
+    {
+      "href": "/docs/governance-approvals",
+      "source": "app/docs/governance-approvals/page.tsx",
+      "sourceSha256": "921ceacbae4d8d3ce1ad9dbb9fac3c5517dce6371cab48d66ad6b7213c495880",
+      "fields": [
+        "Decide pending Agent actions.",
+        "Control → Governance lists Agent actions waiting for a decision, your workspace's roles and each environment's approval policy.",
+        "Who can decide",
+        "Review an action",
+        "Approval is not execution",
+        "Approval rules",
+        "What this page shows",
+        "Workspace and platform approvals are different",
+        "Read the result before trying again",
+        "Different evidence answers different questions",
+        "Keep policy rules in Git",
+        "Promotion lifecycles"
+      ]
+    },
+    {
+      "href": "/docs/execution-plans",
+      "source": "app/docs/execution-plans/page.tsx",
+      "sourceSha256": "3fda71c2729281fd0087f68278d3eb28e58a689ac510b1b3eb936e957010f5cf",
+      "fields": [
+        "Understand a saved plan.",
+        "A plan records intended work. Review, current access, execution and outcome evidence are separate steps.",
+        "Guide scope",
+        "Read the proposed change",
+        "Keep four different states separate",
+        "When the plan or access changes",
+        "When the outcome is unknown",
+        "Inspect before another action"
+      ]
+    },
+    {
+      "href": "/docs/rollback",
+      "source": "app/docs/rollback/page.tsx",
+      "sourceSha256": "387cb49ddeb1852c95a7b12ecb9a0758a705165cedc336e57334d2b873970f20",
+      "fields": [
+        "Rollback is specific to the execution path.",
+        "The released automatic rollback applies to the AWS ECS workflow. V19 does not claim a universal rollback engine for every provider or resource type.",
+        "Verified ECS behavior",
+        "The recovery sequence",
+        "Limits",
+        "Roll back to the last good version",
+        "Redeploy an earlier deployment exactly",
+        "Trust questions"
+      ]
+    },
+    {
+      "href": "/docs/break-glass",
+      "source": "app/docs/break-glass/page.tsx",
+      "sourceSha256": "bc3e72ebeddec8d2d5272cf18514569534d4149c3e1c3e3bb75eec221c5299a3",
+      "fields": [
+        "Ship safely when V19 is down.",
+        "What protected releases do when V19 can't answer, the owner-set fallback rule, the one-page break-glass steps, and how every release made that way stays on the record.",
+        "By default, nothing ships without V19",
+        "Optional: the owner-set fallback rule",
+        "What counts as V19 being down",
+        "Break-glass steps",
+        "Removing V19's protection is flagged",
+        "What the regulator pack shows",
+        "What this is not"
       ]
     },
     {
@@ -161,58 +302,9 @@
       ]
     },
     {
-      "href": "/docs/approval-workflow",
-      "source": "app/docs/approval-workflow/page.tsx",
-      "sourceSha256": "2a91af923140803bbd65635f2ce27629432d4519cdbfbc73009061a170cdee89",
-      "fields": [
-        "A write starts as a proposal.",
-        "For registered Agent tools, low-risk context can be inspected inline; medium- and high-risk changes become proposals that require explicit human approval.",
-        "Preview workflow reference",
-        "Proposal approval boundary",
-        "Risk classification",
-        "Approve or reject",
-        "Execution requirements and View release review in desktop Deployments",
-        "Approve from Slack",
-        "Approve from Microsoft Teams",
-        "Execution and recovery",
-        "Audit evidence",
-        "Trust questions"
-      ]
-    },
-    {
-      "href": "/docs/execution-plans",
-      "source": "app/docs/execution-plans/page.tsx",
-      "sourceSha256": "3fda71c2729281fd0087f68278d3eb28e58a689ac510b1b3eb936e957010f5cf",
-      "fields": [
-        "Understand a saved plan.",
-        "A plan records intended work. Review, current access, execution and outcome evidence are separate steps.",
-        "Guide scope",
-        "Read the proposed change",
-        "Keep four different states separate",
-        "When the plan or access changes",
-        "When the outcome is unknown",
-        "Inspect before another action"
-      ]
-    },
-    {
-      "href": "/docs/rollback",
-      "source": "app/docs/rollback/page.tsx",
-      "sourceSha256": "387cb49ddeb1852c95a7b12ecb9a0758a705165cedc336e57334d2b873970f20",
-      "fields": [
-        "Rollback is specific to the execution path.",
-        "The released automatic rollback applies to the AWS ECS workflow. V19 does not claim a universal rollback engine for every provider or resource type.",
-        "Verified ECS behavior",
-        "The recovery sequence",
-        "Limits",
-        "Roll back to the last good version",
-        "Redeploy an earlier deployment exactly",
-        "Trust questions"
-      ]
-    },
-    {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "fb0fc907068af1203f2415c921606560ebc2241347ec0c18b73fa6c9094036b4",
+      "sourceSha256": "f043e30bc088363e92d767fa88ca7c0ca45b3ae041598ea84ad26427314fd4f3",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -269,114 +361,29 @@
       ]
     },
     {
-      "href": "/docs/desktop-install",
-      "source": "app/docs/desktop-install/page.tsx",
-      "sourceSha256": "58f3007e37e0b365f67402c1f5e6cf6ad19423ce34ce42631ea2cb11f203edf1",
+      "href": "/docs/audit-logs",
+      "source": "app/docs/audit-logs/page.tsx",
+      "sourceSha256": "b73529e64876d2791ec31117ce65a624bcfc71c6025d60c9beb447e4ebd45e50",
       "fields": [
-        "Install the desktop app.",
-        "The website explains and distributes V19 Agent. Deployment intake, approvals, guided operations, validation, and evidence workflows live in the installed application.",
-        "Use the live release manifest",
-        "Installer availability and download pauses",
-        "What the current desktop build delivers",
-        "System requirements",
-        "Install — macOS (Apple Silicon + Intel)",
-        "Install — Windows x64",
-        "Install — Linux x64",
-        "Desktop updates, going back, and website deployments",
-        "Deploy V19 across your organization",
-        "Working offline and crash reports",
-        "Trust questions"
-      ]
-    },
-    {
-      "href": "/docs/enterprise-deployment",
-      "source": "app/docs/enterprise-deployment/page.tsx",
-      "sourceSha256": "67c2ccb6b1e9d122463477739ab9a20112f8bc4f128f98de3d1d8b152b433a2a",
-      "fields": [
-        "Deploy V19 across your organization.",
-        "For IT and security teams: which V19 package to approve, how to push it silently with Intune, Configuration Manager, Jamf, Kandji or your Linux tooling, how to lock it to your company, and how to check every file before it enters your catalog.",
-        "Short version",
-        "Which package to approve",
-        "Windows: Intune, Configuration Manager, winget",
-        "macOS: Intune, Jamf, Kandji",
-        "Linux",
-        "Check every file before it enters your catalog",
-        "Organization settings",
-        "Network, proxies and certificates",
-        "Security review and vendor onboarding"
-      ]
-    },
-    {
-      "href": "/docs/integration-setup",
-      "source": "app/docs/integration-setup/page.tsx",
-      "sourceSha256": "ef9840720a8886852b25d2d52984bcbc44f82bbeb82f36bc30502e2b5c514950",
-      "fields": [
-        "Operator integration configuration",
-        "Use the setup for your provider and installed version. OAuth registration, workspace consent and connection validation are separate steps.",
-        "Two separate responsibilities",
-        "Before connecting a provider",
-        "GitHub App",
-        "GitLab repository connection and account sign-in",
-        "GitLab setup status and recovery",
-        "Apache Airflow",
-        "Slack",
-        "Microsoft tenant / Teams",
-        "Linear",
-        "Understand connection states"
-      ]
-    },
-    {
-      "href": "/docs/security-model",
-      "source": "app/docs/security-model/page.tsx",
-      "sourceSha256": "d7642bea8c2f0e20fb06d9953b2762d9a42645c3726cf2d567b160672957fb77",
-      "fields": [
-        "The current V19 security model.",
-        "How sign-in, connectors, secrets, workspace isolation and the audit log work today, and what has not been independently tested yet.",
-        "Current release boundary",
-        "Sign-in and sessions",
-        "Connector permissions",
-        "Secret handling",
-        "Tenant boundaries",
-        "Audit and evidence",
-        "Retention, deletion, and recovery",
-        "Compliance posture",
-        "Run V19 on your own servers (preview)"
-      ]
-    },
-    {
-      "href": "/docs/permissions-model",
-      "source": "app/docs/permissions-model/page.tsx",
-      "sourceSha256": "fd47f350a29ec9e132b230698c669c6d978f1d23a720c8208432d116fc8f73e1",
-      "fields": [
-        "Each capability has its own authority boundary.",
-        "Signing in, reading a repository, proposing a write, approving it, and deploying are separate permissions. V19 does not treat one successful connection as authority for everything else.",
-        "Preview workflow reference",
-        "Fail closed",
-        "Workspace roles",
-        "Role templates",
-        "GitHub repository scope",
-        "Agent authority",
-        "Build mode: build freely in dev, ship governed",
-        "AWS ECS authority",
-        "Custom roles",
-        "Just-in-time privileged access",
-        "Access reviews",
-        "Trust questions"
-      ]
-    },
-    {
-      "href": "/docs/oauth-setup",
-      "source": "app/docs/oauth-setup/page.tsx",
-      "sourceSha256": "e3f34a5760590478130c614acd3c88662ba7b962f626b65ad0547692d124153c",
-      "fields": [
-        "Enable Google + GitHub sign-in",
-        "V19 uses NextAuth. Google and GitHub sign-in options appear when the browser confirms that the host registered those providers.",
-        "Overview",
-        "1. Base NextAuth env",
-        "2. Google sign-in",
-        "3. GitHub sign-in",
-        "4. Verify it works",
-        "Troubleshooting"
+        "Read the evidence, not just the status.",
+        "A saved decision, an attempted action and an observed external result answer different questions.",
+        "Version and coverage",
+        "View the audit log from desktop Settings",
+        "Review the original record",
+        "Separate decisions from effects",
+        "Handle an uncertain result",
+        "Preserve the original attempt",
+        "Share evidence safely",
+        "Send the audit log to your SIEM",
+        "Give auditors a change-management report",
+        "Run a user access review",
+        "Download all workspace data",
+        "Approvals recorded like signatures",
+        "Find production changes made outside V19",
+        "Map changes to a regulation",
+        "Retention and legal holds",
+        "What retention removes",
+        "Deliver evidence packs on a schedule"
       ]
     },
     {
@@ -392,6 +399,19 @@
         "Download the whole review in one file",
         "Import the trust profile into your vendor-risk tool",
         "Try to tamper with the audit trail"
+      ]
+    },
+    {
+      "href": "/docs/trust-tools",
+      "source": "app/docs/trust-tools/page.tsx",
+      "sourceSha256": "73ea7a517de1718933482772ecd09e31d963b4cda551080a6ddafd315f74f8a1",
+      "fields": [
+        "Prove, replay, preview.",
+        "Three read-only tools on Control → Trust tools. Each states its limits.",
+        "Seal and verify the audit log",
+        "Evidence, not prevention",
+        "Replay a draft rule",
+        "Preview a change"
       ]
     },
     {
@@ -434,61 +454,6 @@
         "Choose an accepted local model",
         "Private transport and data boundaries",
         "Inspect outcomes before recovery"
-      ]
-    },
-    {
-      "href": "/docs/trust-tools",
-      "source": "app/docs/trust-tools/page.tsx",
-      "sourceSha256": "73ea7a517de1718933482772ecd09e31d963b4cda551080a6ddafd315f74f8a1",
-      "fields": [
-        "Prove, replay, preview.",
-        "Three read-only tools on Control → Trust tools. Each states its limits.",
-        "Seal and verify the audit log",
-        "Evidence, not prevention",
-        "Replay a draft rule",
-        "Preview a change"
-      ]
-    },
-    {
-      "href": "/docs/api-keys",
-      "source": "app/docs/api-keys/page.tsx",
-      "sourceSha256": "4d21ec111ccbd5b292fa4386872690f3fe81e2696172e3a4c759d64b2786592f",
-      "fields": [
-        "Create a scoped, expiring key.",
-        "Owners and admins manage keys on Control → API keys, or in the desktop app under Settings → API keys. Keys get only the permissions you tick, from reading status to requesting governed deployments.",
-        "Create a key",
-        "Copy it once",
-        "Separation of duties",
-        "Revoke a key",
-        "Use a key in CI"
-      ]
-    },
-    {
-      "href": "/docs/webhooks",
-      "source": "app/docs/webhooks/page.tsx",
-      "sourceSha256": "b85635dde0e0a2aca0e65428b484dffc04619c77e661fa300dcab2af859a1915",
-      "fields": [
-        "Receive signed events.",
-        "Owners and admins add endpoints on Control → Webhooks. V19 posts a JSON event for each subscribed kind, signs it with the endpoint's secret, and retries failures.",
-        "Events",
-        "Verify every delivery",
-        "The secret is shown once",
-        "Retries",
-        "Which addresses are accepted",
-        "Send events to Discord, Google Chat or Slack"
-      ]
-    },
-    {
-      "href": "/docs/batch-providers",
-      "source": "app/docs/batch-providers/page.tsx",
-      "sourceSha256": "af61cefb37c2a72d504144711d40ec081bd05acacd3896125dd34eecaf108114",
-      "fields": [
-        "Prefect, Dagster and Argo, read-only.",
-        "Connect a batch orchestrator so the Agent can explain flows, jobs and runs. It cannot start, retry or cancel anything.",
-        "Availability",
-        "Connect a provider",
-        "Accepted addresses",
-        "What the Agent can read"
       ]
     },
     {
@@ -553,9 +518,51 @@
       ]
     },
     {
+      "href": "/docs/api-keys",
+      "source": "app/docs/api-keys/page.tsx",
+      "sourceSha256": "4d21ec111ccbd5b292fa4386872690f3fe81e2696172e3a4c759d64b2786592f",
+      "fields": [
+        "Create a scoped, expiring key.",
+        "Owners and admins manage keys on Control → API keys, or in the desktop app under Settings → API keys. Keys get only the permissions you tick, from reading status to requesting governed deployments.",
+        "Create a key",
+        "Copy it once",
+        "Separation of duties",
+        "Revoke a key",
+        "Use a key in CI"
+      ]
+    },
+    {
+      "href": "/docs/webhooks",
+      "source": "app/docs/webhooks/page.tsx",
+      "sourceSha256": "b85635dde0e0a2aca0e65428b484dffc04619c77e661fa300dcab2af859a1915",
+      "fields": [
+        "Receive signed events.",
+        "Owners and admins add endpoints on Control → Webhooks. V19 posts a JSON event for each subscribed kind, signs it with the endpoint's secret, and retries failures.",
+        "Events",
+        "Verify every delivery",
+        "The secret is shown once",
+        "Retries",
+        "Which addresses are accepted",
+        "Send events to Discord, Google Chat or Slack"
+      ]
+    },
+    {
+      "href": "/docs/batch-providers",
+      "source": "app/docs/batch-providers/page.tsx",
+      "sourceSha256": "af61cefb37c2a72d504144711d40ec081bd05acacd3896125dd34eecaf108114",
+      "fields": [
+        "Prefect, Dagster and Argo, read-only.",
+        "Connect a batch orchestrator so the Agent can explain flows, jobs and runs. It cannot start, retry or cancel anything.",
+        "Availability",
+        "Connect a provider",
+        "Accepted addresses",
+        "What the Agent can read"
+      ]
+    },
+    {
       "href": "/docs/workspaces",
       "source": "app/docs/workspaces/page.tsx",
-      "sourceSha256": "a84f96f7988e404e32a492bb8ec0fd1b9877aff963db20c934c3ea9470d52a01",
+      "sourceSha256": "a32d28666358f62fdc4fd28c5eaee53c63202803dbf9dbe39897b3b62193609a",
       "fields": [
         "Choose the workspace before you act.",
         "The sidebar identifies the active workspace and your roles. Choosing a workspace selects existing access; it never creates membership or grants permissions.",
@@ -608,25 +615,6 @@
       ]
     },
     {
-      "href": "/docs/governance-approvals",
-      "source": "app/docs/governance-approvals/page.tsx",
-      "sourceSha256": "921ceacbae4d8d3ce1ad9dbb9fac3c5517dce6371cab48d66ad6b7213c495880",
-      "fields": [
-        "Decide pending Agent actions.",
-        "Control → Governance lists Agent actions waiting for a decision, your workspace's roles and each environment's approval policy.",
-        "Who can decide",
-        "Review an action",
-        "Approval is not execution",
-        "Approval rules",
-        "What this page shows",
-        "Workspace and platform approvals are different",
-        "Read the result before trying again",
-        "Different evidence answers different questions",
-        "Keep policy rules in Git",
-        "Promotion lifecycles"
-      ]
-    },
-    {
       "href": "/docs/usage-billing",
       "source": "app/docs/usage-billing/page.tsx",
       "sourceSha256": "002db2d7a40f389da3aeb6c13d535c806bf0fdc952e3572930e2682a574a34ed",
@@ -657,6 +645,60 @@
       ]
     },
     {
+      "href": "/docs/security-model",
+      "source": "app/docs/security-model/page.tsx",
+      "sourceSha256": "d7642bea8c2f0e20fb06d9953b2762d9a42645c3726cf2d567b160672957fb77",
+      "fields": [
+        "The current V19 security model.",
+        "How sign-in, connectors, secrets, workspace isolation and the audit log work today, and what has not been independently tested yet.",
+        "Current release boundary",
+        "Sign-in and sessions",
+        "Connector permissions",
+        "Secret handling",
+        "Tenant boundaries",
+        "Audit and evidence",
+        "Retention, deletion, and recovery",
+        "Compliance posture",
+        "Run V19 on your own servers (preview)"
+      ]
+    },
+    {
+      "href": "/docs/permissions-model",
+      "source": "app/docs/permissions-model/page.tsx",
+      "sourceSha256": "fd47f350a29ec9e132b230698c669c6d978f1d23a720c8208432d116fc8f73e1",
+      "fields": [
+        "Each capability has its own authority boundary.",
+        "Signing in, reading a repository, proposing a write, approving it, and deploying are separate permissions. V19 does not treat one successful connection as authority for everything else.",
+        "Preview workflow reference",
+        "Fail closed",
+        "Workspace roles",
+        "Role templates",
+        "GitHub repository scope",
+        "Agent authority",
+        "Build mode: build freely in dev, ship governed",
+        "AWS ECS authority",
+        "Custom roles",
+        "Just-in-time privileged access",
+        "Access reviews",
+        "Trust questions"
+      ]
+    },
+    {
+      "href": "/docs/oauth-setup",
+      "source": "app/docs/oauth-setup/page.tsx",
+      "sourceSha256": "e3f34a5760590478130c614acd3c88662ba7b962f626b65ad0547692d124153c",
+      "fields": [
+        "Enable Google + GitHub sign-in",
+        "V19 uses NextAuth. Google and GitHub sign-in options appear when the browser confirms that the host registered those providers.",
+        "Overview",
+        "1. Base NextAuth env",
+        "2. Google sign-in",
+        "3. GitHub sign-in",
+        "4. Verify it works",
+        "Troubleshooting"
+      ]
+    },
+    {
       "href": "/docs/troubleshooting",
       "source": "app/docs/troubleshooting/page.tsx",
       "sourceSha256": "a17cc12acf8966a41821244682a8f07e4517f0c3162680a643df2845929ccb0c",
@@ -669,48 +711,6 @@
         "A review is stale, expired, or unavailable",
         "The original operation is uncertain or consumed",
         "Get help safely"
-      ]
-    },
-    {
-      "href": "/docs/audit-logs",
-      "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "f75b274563680325ceef5e940bf22d8e24777df16e918e95b8ee1e1ef3706820",
-      "fields": [
-        "Read the evidence, not just the status.",
-        "A saved decision, an attempted action and an observed external result answer different questions.",
-        "Version and coverage",
-        "View the audit log from desktop Settings",
-        "Review the original record",
-        "Separate decisions from effects",
-        "Handle an uncertain result",
-        "Preserve the original attempt",
-        "Share evidence safely",
-        "Send the audit log to your SIEM",
-        "Give auditors a change-management report",
-        "Run a user access review",
-        "Download all workspace data",
-        "Approvals recorded like signatures",
-        "Find production changes made outside V19",
-        "Map changes to a regulation",
-        "Retention and legal holds",
-        "What retention removes",
-        "Deliver evidence packs on a schedule"
-      ]
-    },
-    {
-      "href": "/docs/break-glass",
-      "source": "app/docs/break-glass/page.tsx",
-      "sourceSha256": "bc3e72ebeddec8d2d5272cf18514569534d4149c3e1c3e3bb75eec221c5299a3",
-      "fields": [
-        "Ship safely when V19 is down.",
-        "What protected releases do when V19 can't answer, the owner-set fallback rule, the one-page break-glass steps, and how every release made that way stays on the record.",
-        "By default, nothing ships without V19",
-        "Optional: the owner-set fallback rule",
-        "What counts as V19 being down",
-        "Break-glass steps",
-        "Removing V19's protection is flagged",
-        "What the regulator pack shows",
-        "What this is not"
       ]
     },
     {
