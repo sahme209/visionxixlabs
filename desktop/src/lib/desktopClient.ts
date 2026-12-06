@@ -667,6 +667,9 @@ export interface EnterpriseAiUsageView {
   lines: Array<{ organizationId: string; person: string; billedCents: number; inputTokens: number; outputTokens: number; calls: number }>;
 }
 
+/** One memory as GET /api/desktop/agent/memory returns it (lib/axiom/agentRuntime/agentMemoryStore.ts memoryView). */
+export interface AgentMemorySummary { id: string; text: string; savedAt: string }
+
 /** One routine as GET /api/desktop/agent/routines returns it (lib/axiom/agentRuntime/routineStore.ts routineView). */
 export interface AgentRoutineSummary {
   id: string;
@@ -1960,6 +1963,19 @@ export class DesktopClient {
 
   manageAgentRoutine(id: string, action: "pause" | "resume" | "delete"): Promise<ApiResult<unknown>> {
     return this.patch(`/api/desktop/agent/routines/${encodeURIComponent(id)}`, { action });
+  }
+
+  /** What the person asked the Agent to remember across chats (their own only). */
+  listAgentMemories(): Promise<ApiResult<{ memories: AgentMemorySummary[] }>> {
+    return this.get("/api/desktop/agent/memory");
+  }
+
+  addAgentMemory(text: string): Promise<ApiResult<unknown>> {
+    return this.post("/api/desktop/agent/memory", { text });
+  }
+
+  forgetAgentMemory(id: string): Promise<ApiResult<unknown>> {
+    return this.delete(`/api/desktop/agent/memory/${encodeURIComponent(id)}`);
   }
 
   /** Records what happened when the Agent operated the app. Grants nothing. */
