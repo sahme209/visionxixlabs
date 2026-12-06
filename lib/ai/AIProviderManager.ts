@@ -344,13 +344,13 @@ export class AIProviderManager {
     audio: Uint8Array,
     mediaType: string,
     model: string,
-    options: AIRequestOptions & { only?: AIProviderName; abortSignal?: AbortSignal },
+    options: AIRequestOptions & { only?: AIProviderName; abortSignal?: AbortSignal; transcriptionPrompt?: string },
     admission: GovernedExtractAdmission,
   ): Promise<string> {
     const gateway = this.admittedGateway(options);
     const gatewayOptions = this.optionsForProvider(gateway, options);
     const authority = consumeGovernedExtractAdmission(admission, { ...options, model }, { text: `audio:${mediaType}:${audio.byteLength}`, schemaHint: "transcription" });
-    const { text, response } = await gateway.transcribeOnce(audio, model, { ...gatewayOptions, abortSignal: options.abortSignal });
+    const { text, response } = await gateway.transcribeOnce(audio, model, { ...gatewayOptions, abortSignal: options.abortSignal, ...(options.transcriptionPrompt ? { prompt: options.transcriptionPrompt } : {}) });
     await authority.record(response);
     return text;
   }

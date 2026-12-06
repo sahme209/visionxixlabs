@@ -28,6 +28,8 @@ export interface SetupField {
   decimal?: true;
   /** Lists and rows: most items kept. */
   maxItems?: number;
+  /** The value must appear word for word in the person's own request (addresses such as emails are never invented). */
+  fromRequest?: true;
   /** Rows: the columns of each row (text, url, number, boolean or select; a dynamic column takes its choices from options["<field>.<column>"]). */
   columns?: readonly SetupField[];
 }
@@ -62,6 +64,8 @@ export const SETUP_TASK_IDS = [
   "webhook_endpoint",
   "evidence_schedule",
   "runbook",
+  "member_invite",
+  "environment_variable",
 ] as const;
 export type SetupTaskId = (typeof SETUP_TASK_IDS)[number];
 
@@ -76,6 +80,7 @@ const ROUTE_PATH = /^\/[\w./~%*-]{0,300}$/;
 const HEADER_NAME = /^[A-Za-z0-9-]{1,80}$/;
 const REPO = /^[\w.-]{1,100}\/[\w.-]{1,100}$/;
 const KEY = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[A-Za-z]{2,24}$/;
 
 export const SETUP_TASKS: Readonly<Record<SetupTaskId, SetupTask>> = {
   hosting_new_app: {
@@ -311,6 +316,30 @@ export const SETUP_TASKS: Readonly<Record<SetupTaskId, SetupTask>> = {
       { name: "workflowFile", label: "Workflow file", kind: "text", pattern: /^[\w.-]{1,100}\.ya?ml$/ },
       { name: "ref", label: "Branch", kind: "text", pattern: BRANCH },
       { name: "environments", label: "Environments", kind: "list", maxItems: 20, pattern: KEY },
+    ],
+  },
+  member_invite: {
+    id: "member_invite",
+    title: "Invite a member",
+    surface: "cockpit",
+    purpose: "Invite one person to this workspace by email with a role. Use only an email address the user wrote in their request; never guess or complete one. Pick the role only from the choices (owner is never offered): an approver or reviewer is security_reviewer, an auditor or read-only person is read_only, finance is finance_viewer, day-to-day work is operator, someone who manages settings and members is admin. If the user names several people, fill the first and say in steps to invite the others the same way.",
+    example: "Invite priya@acme.com as an approver",
+    fields: [
+      { name: "email", label: "Email", kind: "text", pattern: EMAIL, maxLength: 200, fromRequest: true, required: true },
+      { name: "role", label: "Role", kind: "select", dynamic: true },
+    ],
+  },
+  environment_variable: {
+    id: "environment_variable",
+    title: "Environment configuration value",
+    surface: "both",
+    purpose: "Set one configuration value for this environment that the deploy workflow reads. Keys are UPPER_SNAKE_CASE. Never put a password, token or key in the value: for those, use a secret reference such as secret://v19/<name> (saved in Services → Secrets) or a reference to the user's own manager such as secret://aws-sm/prod/db#password, and say in steps where to save the secret. If the user asks for several values, fill the first and list the rest in steps.",
+    example: "Point API_URL at https://api.acme.com",
+    fields: [
+      { name: "key", label: "Key", kind: "text", pattern: ENV_KEY, required: true },
+      { name: "value", label: "Value", kind: "text", maxLength: 2000, required: true },
+      { name: "scope", label: "Applies to", kind: "select", dynamic: true, hint: "workspace default, one environment, or a variable set; only on forms that offer it" },
+      { name: "description", label: "Description", kind: "text", maxLength: 200 },
     ],
   },
 };

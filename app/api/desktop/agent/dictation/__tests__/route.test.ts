@@ -40,8 +40,15 @@ describe("POST /api/desktop/agent/dictation", () => {
     expect(mocks.governed).toHaveBeenCalledWith("org-1", undefined, "user-1");
     const [audio, mediaType, model, correlation] = mocks.transcribe.mock.calls[0];
     expect(audio).toBeInstanceOf(Uint8Array);
-    expect([mediaType, model]).toEqual(["audio/webm", "openai/gpt-4o-mini-transcribe"]);
+    expect([mediaType, model]).toEqual(["audio/webm", "openai/gpt-4o-transcribe"]);
     expect(correlation).toMatch(/^dictation:/);
+  });
+
+  it("passes the end of the draft so a live segment continues it", async () => {
+    await post({ audio: clip(), mediaType: "audio/webm", context: "Plan: add a login page." });
+    expect(mocks.transcribe.mock.calls[0][4]).toBe("Plan: add a login page.");
+    await post({ audio: clip(), mediaType: "audio/webm" });
+    expect(mocks.transcribe.mock.calls[1]).toHaveLength(4);
   });
 
   it("explains when AI is off, credits ran out, or only a local model is available", async () => {

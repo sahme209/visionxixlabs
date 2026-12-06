@@ -4,6 +4,7 @@
  * (one metered AI use, price shown first), "Fill the form" puts them in, and the form's own button
  * still saves. Secrets are never filled. Rules and prompt: lib/setupAssist/.
  */
+import { AgentFigure } from "./AgentFigure";
 import { useEffect, useId, useState } from "react";
 import { pairedDesktopGet, pairedDesktopPost } from "../lib/desktopPairedApi";
 import { openCockpitPage } from "../lib/cockpitLinks";
@@ -65,7 +66,7 @@ export function SetupAssist({ task, options, onApply, className = "" }: { task: 
     return (
       <p className={`flex flex-wrap items-center gap-1.5 text-xs text-zinc-400 ${className}`}>
         <button type="button" data-help-id="setup-assist.open" className="inline-flex items-center gap-1.5 text-[13px] text-zinc-200 hover:text-white hover:underline underline-offset-2" onClick={() => setState({ kind: "asking", text: "", busy: false })}>
-          <span aria-hidden="true" className="h-3.5 w-3.5 rounded border border-white/25 bg-gradient-to-br from-white/15 to-white/0" />Let the Agent set this up
+          <AgentFigure state="idle" size={16} />Let the Agent set this up
         </button>
         <span className="text-zinc-500">· {price} per use</span>
       </p>

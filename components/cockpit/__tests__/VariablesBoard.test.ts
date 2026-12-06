@@ -12,11 +12,12 @@ const board = (canEdit: boolean) => ({ ok: true, data: {
   gaps: [{ key: "REPLICAS", missingIn: ["dev"] }],
 } });
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+const withAssist = (f: (...a: unknown[]) => unknown) => (url: unknown, init?: unknown) => String(url).includes("/setup-assist") ? Promise.resolve(json({ ok: true, data: { available: false, reason: "ai_off", example: "" } })) : f(url, init);
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("VariablesBoard", () => {
   it("shows overrides, inherited defaults and gaps, read-only for members", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json(board(false))));
+    vi.stubGlobal("fetch", withAssist(vi.fn(async () => json(board(false)))));
     render(createElement(VariablesBoard));
     await waitFor(() => expect(screen.getByText("Set only in some environments")).toBeTruthy());
     expect(screen.getByText("warn")).toBeTruthy();
@@ -33,7 +34,7 @@ describe("VariablesBoard", () => {
     const f = vi.fn().mockResolvedValueOnce(json(board(true)))
       .mockResolvedValueOnce(json({ ok: false, error: "variable_changed" }, 409))
       .mockResolvedValueOnce(json(board(true)));
-    vi.stubGlobal("fetch", f);
+    vi.stubGlobal("fetch", withAssist(f));
     render(createElement(VariablesBoard));
     fireEvent.click(await screen.findByRole("button", { name: "Edit LOG_LEVEL in Production" }));
     fireEvent.change(screen.getByLabelText("Value"), { target: { value: "error" } });
@@ -43,7 +44,7 @@ describe("VariablesBoard", () => {
     expect(f).toHaveBeenCalledTimes(3);
   });
   it("shows plain-language validation messages", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(json(board(true))).mockResolvedValueOnce(json({ ok: false, error: "variable_invalid", issues: ["looks_like_secret_key"] }, 422)));
+    vi.stubGlobal("fetch", withAssist(vi.fn().mockResolvedValueOnce(json(board(true))).mockResolvedValueOnce(json({ ok: false, error: "variable_invalid", issues: ["looks_like_secret_key"] }, 422))));
     render(createElement(VariablesBoard));
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "github_token" } });
     fireEvent.click(screen.getByRole("button", { name: "Add variable" }));
@@ -55,7 +56,7 @@ describe("VariablesBoard feature switches", () => {
   it("reads FEATURE_* variables as on/off per environment", async () => {
     const b = board(false);
     b.data.resolved = [{ environmentId: "dev", digest: "a".repeat(64), variables: [{ key: "FEATURE_NEW_CHECKOUT", value: "on" }] }, { environmentId: "prod", digest: "b".repeat(64), variables: [{ key: "FEATURE_NEW_CHECKOUT", value: "off" }] }] as never;
-    vi.stubGlobal("fetch", vi.fn(async () => json(b)));
+    vi.stubGlobal("fetch", withAssist(vi.fn(async () => json(b))));
     render(createElement(VariablesBoard));
     await waitFor(() => expect(screen.getByText("Feature switches")).toBeTruthy());
     const row = screen.getByRole("rowheader", { name: "FEATURE_NEW_CHECKOUT" }).closest("tr")!;
@@ -70,7 +71,7 @@ describe("VariablesBoard variable sets", () => {
     b.data.resolved = [{ environmentId: "dev", digest: "a".repeat(64), variables: [], appliedSets: [] }, { environmentId: "prod", digest: "b".repeat(64), variables: [{ key: "CDN", value: "eu.cdn", source: "set", set: "eu" }], appliedSets: ["acme", "eu"], conflicts: [{ key: "CDN", sets: ["acme", "eu"] }] }];
     return b; };
   it("lists sets with the environments they reach, set columns and conflicts", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json(withSets())));
+    vi.stubGlobal("fetch", withAssist(vi.fn(async () => json(withSets()))));
     render(createElement(VariablesBoard));
     await waitFor(() => expect(screen.getByText("Variable sets")).toBeTruthy());
     expect(screen.getByRole("columnheader", { name: "Set: EU region" })).toBeTruthy();
@@ -80,7 +81,7 @@ describe("VariablesBoard variable sets", () => {
   });
   it("creates, edits with the version read, and writes variables into a set", async () => {
     const f = vi.fn().mockResolvedValueOnce(json(withSets())).mockResolvedValueOnce(json({ ok: true, data: {} })).mockResolvedValueOnce(json(withSets())).mockResolvedValueOnce(json({ ok: true, data: {} })).mockResolvedValueOnce(json(withSets()));
-    vi.stubGlobal("fetch", f);
+    vi.stubGlobal("fetch", withAssist(f));
     render(createElement(VariablesBoard));
     fireEvent.click(await screen.findByRole("button", { name: "Edit set EU region" }));
     fireEvent.change(screen.getByLabelText("Environment tags"), { target: { value: "region:eu tier:prod" } });
@@ -100,7 +101,7 @@ describe("VariablesBoard secret references", () => {
   it("labels a secret reference and never shows it as a plain value only", async () => {
     const b = board(false);
     b.data.variables = [...b.data.variables, { key: "DB_URL", value: "secret://aws-sm/prod/db#url", scopeKey: "workspace", description: null, version: 1 }];
-    vi.stubGlobal("fetch", vi.fn(async () => json(b)));
+    vi.stubGlobal("fetch", withAssist(vi.fn(async () => json(b))));
     render(createElement(VariablesBoard));
     await waitFor(() => expect(screen.getByText(/Secret reference · AWS Secrets Manager · resolved in your CI, never by V19/)).toBeTruthy());
   });
