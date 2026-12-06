@@ -4,6 +4,7 @@ import { useState } from "react";
 import { workspaceLabel } from "@/lib/founder/business";
 import type { OutreachItem, OutreachQueue } from "@/lib/founder/outreachQueue";
 import type { OutreachLog } from "@/lib/founder/outreachLog";
+import { OUTCOME_TEXT, WORKED, type OutreachOutcomes } from "@/lib/founder/outreachOutcomes";
 import { ACTION_TONE, ActionButton, DraftEmail } from "./DraftEmail";
 import { BTN_SECONDARY } from "./buttons";
 
@@ -16,7 +17,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: 
  * After sending, "Mark as contacted" moves the account to "Contacted this week" for seven days.
  * `version` is the saved log's version, or -1 when the log could not be read (marking is then off).
  */
-export function OutreachQueueView({ queue: initial, version: initialVersion = 0 }: { queue: OutreachQueue | null; version?: number }) {
+export function OutreachQueueView({ queue: initial, version: initialVersion = 0, outcomes = null }: { queue: OutreachQueue | null; version?: number; outcomes?: OutreachOutcomes | null }) {
   const [all, setAll] = useState<OutreachItem[]>(initial ? [...initial.items, ...initial.contacted] : []);
   const [version, setVersion] = useState(initialVersion);
   const [busy, setBusy] = useState<string | null>(null);
@@ -105,6 +106,7 @@ export function OutreachQueueView({ queue: initial, version: initialVersion = 0 
           ))}</ul>
         </section>
       )}
+      {outcomes && outcomes.notes > 0 && <NoteOutcomes o={outcomes} />}
       {initial && initial.more > 0 && (
         <p className="flex flex-wrap items-center gap-3 text-sm text-zinc-400">
           {n(initial.more, "more account shows", "more accounts show")} warning signs beyond these.
@@ -112,5 +114,27 @@ export function OutreachQueueView({ queue: initial, version: initialVersion = 0 
         </p>
       )}
     </div>
+  );
+}
+
+const OUTCOME_DOT: Record<string, string> = { worked: "bg-emerald-400", waiting: "bg-zinc-500", lost: "bg-rose-400" };
+
+/** Whether the notes of the last 30 days changed anything, judged only from what the records show now. */
+function NoteOutcomes({ o }: { o: OutreachOutcomes }) {
+  return (
+    <section aria-labelledby="outcomes-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
+      <h2 id="outcomes-heading" className="text-base font-medium text-zinc-50">Did your notes work?</h2>
+      <p className="mt-1 text-sm text-zinc-300">{o.worked} of {n(o.notes, "note")} in the last 30 days {o.worked === 1 ? "was" : "were"} followed by the change you wanted.</p>
+      <p className="mt-1 text-xs text-zinc-500">Judged only from the records: activity after the note, a fixed payment, a new paid plan or a cancellation withdrawn. It shows what followed, not proof the note caused it.</p>
+      <ul className="mt-3 divide-y divide-white/[0.06] text-sm">{o.rows.map((r) => {
+        const tone = WORKED.has(r.kind) ? "worked" : r.kind === "lost" ? "lost" : "waiting";
+        return (
+          <li key={r.organizationId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <Link href={`/founder/workspaces/${r.organizationId}`} className="text-zinc-100 underline decoration-white/20 underline-offset-4 hover:decoration-white/60">{workspaceLabel(r.organizationId)}</Link>
+            <span className="flex items-center gap-1.5 text-xs text-zinc-300"><span aria-hidden className={`h-1.5 w-1.5 rounded-full ${OUTCOME_DOT[tone]}`} />{OUTCOME_TEXT[r.kind]}<span className="text-zinc-500">· note {day(r.contactedAt)}</span></span>
+          </li>
+        );
+      })}</ul>
+    </section>
   );
 }
