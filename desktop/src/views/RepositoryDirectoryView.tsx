@@ -9,6 +9,7 @@ import { desktopClient } from "../lib/desktopClient";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
 import { subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigationIntent";
 import "./RepositoryDirectoryView.css";
+import { runStateLabel } from "../lib/releaseLabels";
 
 const providers = {github: "GitHub", gitlab: "GitLab", azuredevops: "Azure DevOps", other: "Other"};
 /** Where a fact came from. Servers before live reads don't send it; treat that as recorded. */
@@ -99,7 +100,7 @@ function RecordedWorkflow({workflow, directory = false, signal}: {workflow: Repo
   const indicator = passed ? <CircleCheck size={13} aria-hidden="true"/>
     : failed ? <TriangleAlert size={13} aria-hidden="true"/>
     : running || queued ? <Clock size={13} aria-hidden="true"/> : null;
-  const recorded = `${workflow.state.replaceAll("_", " ") || "State unavailable"} · ${workflow.conclusion?.replaceAll("_", " ") || "No conclusion recorded"}`;
+  const recorded = workflow.conclusion ? runStateLabel("completed", workflow.conclusion) : `${workflow.state ? runStateLabel(workflow.state) : "State unavailable"} · No conclusion recorded`;
   const name = workflow.name || "Name unavailable";
   if (directory) {
     const outcome = passed ? "Passed" : failed ? "Failed" : running ? "In progress" : queued ? "Queued" : recorded;

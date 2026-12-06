@@ -10,7 +10,7 @@ it("labels gateway models by their maker, never the raw provider code", () => {
   expect(modelProviderLabel("vercel_gateway", "anthropic/claude-sonnet-4.5")).toBe("Anthropic · via V19 model gateway");
   expect(modelProviderLabel("vercel_gateway", "service-default")).toBe("V19 model gateway");
   expect(modelProviderLabel("openai", "gpt-5")).toBe("OpenAI GPT");
-  expect(modelProviderLabel("some_new_provider", "x")).toBe("some new provider");
+  expect(modelProviderLabel("some_new_provider", "x")).toBe("Some new provider");
 });
 
 it("shows one workspace label everywhere and marks a fallback label as not yet named", () => {
