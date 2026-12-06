@@ -489,7 +489,7 @@
     {
       "href": "/docs/mcp-tools",
       "source": "app/docs/mcp-tools/page.tsx",
-      "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b",
+      "sourceSha256": "4623c8ad910b756451799fd6fca4b739e13896eb83fbf4b2ddbea35aaded625b",
       "fields": [
         "Connect your team's services, on your terms.",
         "Connectors let the V19 Agent use services such as Jira, Linear, Notion, Sentry or Stripe. Admins connect each one once and decide what the Agent may do with it; every call is recorded.",

@@ -746,58 +746,58 @@
   {
    "href": "/docs/mcp-tools#connectors",
    "title": "Connect a service from Apps & Skills",
-   "text": "Open the desktop app and choose Apps & Skills → Connectors . The list holds more than 120 services, grouped by what they do: work and docs, email and chat, code and CI, cloud and hosting, databases, monitoring, payments and CRM, design, research, and open-source servers. Search by name or by what you need, such as tickets or send email . Every connector carries one label. Tested means V19 tested the connection against a real account. Official · preview means the vendor runs the server and lists it in the official MCP registry, but V19 has not yet tested it with a real account. Community means an open-source server that runs on your own computer; review its source first. The cloud Agent can't use community servers yet. An owner or admin chooses Connect . If the service offers sign-in, V19 opens its sign-in page in your browser; when you finish, the connector shows Connected on its own. If it asks for an API token instead, choose Use an API token instead and paste one from the service. V19 checks the connection, lists the service's tools and turns the connector on. Tokens and sign-ins are stored encrypted for your workspace, sent only to that service's own address, and can't be read back by anyone. Disconnect deletes them. Some services, such as Gmail, Google Drive, HubSpot or Salesforce, have no official server of their own yet. They are marked as working through another connector : connect Zapier, then turn on that service's actions in Zapier. Members who can't connect servic",
+   "text": "Open the desktop app and choose Apps & Skills → Connectors . The list holds more than 120 services, grouped by what they do: work and docs, email and chat, code and CI, cloud and hosting, databases, monitoring, payments and CRM, design, research, and open-source servers. Search by name or by what you need, such as tickets or send email . Every connector carries one label. Tested means V19 tested it live: a real connection and a real read call through the same code the Agent uses, with a real account where the service needs one. Documentation and research servers such as Microsoft Learn, AWS Knowledge, Cloudflare Docs, Context7, DeepWiki, Astro Docs and Exa are tested and need no account, so they connect with one click. Official · preview means the vendor runs the server and lists it in the official MCP registry, but V19 has not yet tested it with a real account. Community means an open-source server that runs on your own computer; review its source first. The cloud Agent can't use community servers yet. An owner or admin chooses Connect . If the service offers sign-in, V19 opens its sign-in page in your browser; when you finish, the connector shows Connected on its own. If it asks for an API token instead, choose Use an API token instead and paste one from the service. V19 checks the connection, lists the service's tools and turns the connector on. Tokens and sign-ins are stored encrypted for your workspace, sent only to that service's own address, and can't be read back by a",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b"
+   "sourceSha256": "4623c8ad910b756451799fd6fca4b739e13896eb83fbf4b2ddbea35aaded625b"
   },
   {
    "href": "/docs/mcp-tools#rules",
    "title": "Decide what the Agent may do with each connector",
    "text": "Each connector has one rule, set by an owner or admin in its details. Reads only is the default: the Agent can look things up, and anything that changes something in that service waits for a person's approval. Ask every time sends every call for approval. Allowed lets the Agent use the connector's tools directly. Blocked switches the connector off, hides it from the Agent and stops anyone connecting it. V19 tells reads from changes using the hints each service publishes for its tools; when a service publishes none, only tools whose names start with words like get , list or search count as reads. When a change needs approval, the Agent proposes the exact call in the chat. Someone with approval rights approves it, and the person who asked runs it; V19 checks the connector's rule again just before the call. If you ask the Agent about something it can't reach, such as a Jira ticket, it looks up the right connector and tells you where to connect it. It never claims a connector is connected when it isn't.",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b"
+   "sourceSha256": "4623c8ad910b756451799fd6fca4b739e13896eb83fbf4b2ddbea35aaded625b"
   },
   {
    "href": "/docs/mcp-tools#audit",
    "title": "Connector history",
    "text": "Connecting, disconnecting, changing a rule and asking for a connector are written to the audit trail. Every Agent call to a connector is recorded before it is made, with the connector, the tool and whether a person approved it; if V19 can't record it, the call doesn't happen. The arguments themselves are not stored. Calls send at most 4 KB, refuse anything that looks like a secret, wait at most 20 seconds and return only text, marked as untrusted output from that service.",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b"
+   "sourceSha256": "4623c8ad910b756451799fd6fca4b739e13896eb83fbf4b2ddbea35aaded625b"
   },
   {
    "href": "/docs/mcp-tools#enable",
    "title": "Prepare Microsoft Learn documentation search",
    "text": "An owner or admin opens Apps & skills → Developer tools (MCP) in the cockpit (in the desktop app, Apps & Skills → Connectors), chooses Microsoft Learn and confirms Install or Enable . Open MCP tools . Current membership and workspace access are required for requests; the saved installation must be enabled for search. Choose Check connection to see whether the fixed public server responds and offers documentation search. This checks availability only: it does not install the tool, grant cloud access or authorize Agent tools.",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b"
+   "sourceSha256": "4623c8ad910b756451799fd6fca4b739e13896eb83fbf4b2ddbea35aaded625b"
   },
   {
    "href": "/docs/mcp-tools#search",
    "title": "Search with a public technical topic",
    "text": "Enter a short topic, such as Azure App Service managed identity , then choose Search docs . Your topic is sent to Microsoft's public documentation server. Use public terms only; do not paste credentials, private code, personal information or internal incident details. Queries are limited to 300 characters; unsupported or secret-like input is refused. Results show titles, excerpts and links on learn.microsoft.com. They are external reference material, not evidence that your own deployment is configured correctly. V19 bounds request duration and response size, refuses redirects and rate-limits requests. This page lets V19 read a reviewed external documentation tool. To let an external agent request V19 governance decisions, use the separate Agent gateway guide . Neither connection grants the other's permissions.",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b"
+   "sourceSha256": "4623c8ad910b756451799fd6fca4b739e13896eb83fbf4b2ddbea35aaded625b"
   },
   {
    "href": "/docs/mcp-tools#recover",
    "title": "If a request is unavailable",
    "text": "Check the workspace's installation state first. Unknown storage state is not an enabled connection. A rate-limit message means wait before trying again. A failed or unconfirmed request is not proof that documentation was read; V19 requires an audit record before confirming it. Do not repeatedly resend sensitive or unsupported input.",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b"
+   "sourceSha256": "4623c8ad910b756451799fd6fca4b739e13896eb83fbf4b2ddbea35aaded625b"
   },
   {
    "href": "/docs/mcp-tools#registry",
    "title": "Browse the public MCP server registry",
    "text": "Under MCP server registry on the MCP tools page, any workspace member can search the public registry at registry.modelcontextprotocol.io, which lists thousands of third-party MCP servers, or pick a topic such as kubernetes, aws or postgres. Each listing shows the publisher's name, version and description, whether the server is hosted at an https address or runs locally from a package, and a link to the publisher's page. Listings come from their publishers and are not reviewed by V19. Browsing does not connect to any server, send it workspace data or give an agent any tool. To make a hosted listing available to agents, add it to your workspace as described below, or add it by its address in Apps & Skills → Connectors.",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b"
+   "sourceSha256": "4623c8ad910b756451799fd6fca4b739e13896eb83fbf4b2ddbea35aaded625b"
   },
   {
    "href": "/docs/mcp-tools#workspace-servers",
    "title": "Add servers from the registry in the cockpit",
    "text": "Owners and admins can choose Add to workspace on any registry listing that is hosted at an https address. V19 stores that address and the server starts disabled. Servers added here keep the rule Allowed for the tools you approve; you can change it in Apps & Skills → Connectors. Up to 50 servers can be added per workspace. Check connection starts an MCP session with the server and asks for its list of tools. The check sends no cookies, keys or workspace data, calls no tool, refuses addresses that resolve to private or local networks, follows no redirects, and stops after 8 seconds or 1 MB. It records the outcome (connected, needs credentials, unreachable, refused or not an MCP server) and the tool names. A server can be enabled only after a check that lists its tools, and a later check that fails disables it again. After enabling a server, owners and admins approve the individual tools agents may call; nothing else on the server is available to agents. Agents see approved tools through list_workspace_mcp_tools and call them through call_workspace_mcp_tool . Each call goes only to the stored https address after its name resolves to public addresses, sends only that server's own saved sign-in if it has one, accepts at most 4 KB of input and refuses anything that looks like a secret, waits at most 20 seconds, and returns only text (up to 8,000 characters) marked as untrusted third-party output. Adding, enabling, disabling, removing and approving tools are recorded in the audit lo",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b"
+   "sourceSha256": "4623c8ad910b756451799fd6fca4b739e13896eb83fbf4b2ddbea35aaded625b"
   },
   {
    "href": "/docs/members#roles",
