@@ -50,7 +50,7 @@ export function SecretsPanel({ active = true }: { active?: boolean }) {
     {data && <>
       <dl className="studio-secrets-counts grid grid-cols-2 gap-2 sm:grid-cols-4">
         {([["Rotation overdue", data.counts.overdue], ["Due within 7 days", data.counts.dueSoon], ["Workloads on an old version", data.counts.staleConsumers], ["Waiting for approval", data.counts.awaitingApproval]] as const).map(([label, n]) => (
-          <div key={label} className="rounded-[12px] border border-white/10 px-3 py-2"><dt className="text-[11px] text-zinc-500">{label}</dt><dd className="mt-0.5 text-[18px] tabular-nums text-zinc-100">{n}</dd></div>
+          <div key={label} className="rounded-[12px] border border-white/10 px-3 py-2"><dt className="text-[12px] text-zinc-500">{label}</dt><dd className="mt-0.5 text-[18px] tabular-nums text-zinc-100">{n}</dd></div>
         ))}
       </dl>
       {data.secrets.length === 0 ? <CraftEmpty figure="changes" title="No V19 secrets yet">{data.canManage ? "Save one in the cockpit, then point a variable at it as secret://v19/<name>." : "An owner or admin saves them in the cockpit."} Secrets kept in Vault or a cloud secret manager keep working through their own secret:// references.</CraftEmpty>
@@ -62,9 +62,9 @@ export function SecretsPanel({ active = true }: { active?: boolean }) {
               <button type="button" aria-expanded={expanded} className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-left hover:bg-white/[0.03]" onClick={() => setOpen(expanded ? null : s.id)}>
                 <span className="min-w-0">
                   <span className="block truncate font-mono text-[12px] text-zinc-100">{s.name}</span>
-                  <span className="block text-[11px] text-zinc-500">{s.scope}{s.tier === "prod" ? " · production" : ""} · v{s.version}{s.fingerprint ? ` · ${s.fingerprint}` : ""}</span>
+                  <span className="block text-[12px] text-zinc-500">{s.scope}{s.tier === "prod" ? " · production" : ""} · v{s.version}{s.fingerprint ? ` · ${s.fingerprint}` : ""}</span>
                 </span>
-                <span className={`text-[11px] ${state.tone === "red" ? "text-red-300" : state.tone === "attention" ? "text-zinc-100" : "text-zinc-400"}`}><i aria-hidden="true" className={`mr-1.5 inline-block size-1.5 rounded-full align-middle ${state.tone === "red" ? "bg-red-400" : state.tone === "attention" ? "bg-sky-300" : "bg-emerald-400"}`} />{state.text}</span>
+                <span className={`text-[12px] ${state.tone === "red" ? "text-red-300" : state.tone === "attention" ? "text-zinc-100" : "text-zinc-400"}`}><i aria-hidden="true" className={`mr-1.5 inline-block size-1.5 rounded-full align-middle ${state.tone === "red" ? "bg-red-400" : state.tone === "attention" ? "bg-sky-300" : "bg-emerald-400"}`} />{state.text}</span>
               </button>
               {expanded && <div className="space-y-2 px-4 pb-3 text-[12px] text-zinc-400">
                 {s.description && <p>{s.description}</p>}
