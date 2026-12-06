@@ -20,7 +20,7 @@ Jira and ServiceNow stay the default integrations. Teams whose change process li
 - API: `/api/control/change-tickets`, `/api/desktop/change-tickets` (`?slots=1&environmentId=&minutes=&days=` for free slots), cron `/api/cron/v19-change-tickets` hourly.
 - Code: pure kernels `lib/changeTickets/v19/ticketKernel.ts`, `calendarKernel.ts` (booking facts, free slots); server `ticketHttp.ts`; browser-safe `ticketPresentation.ts`; gate `lib/releaseops/changeTicketStore.ts` (`v19TicketGate`).
 - Audit: `change_ticket.raised`, `.approved`, `.rejected`, `.cancelled`, `.closed`.
-- Migration `20261206200000_v19_change_tickets` (table `V19ChangeTicket`, with `deploySlotId`) must be applied to production at the next release, after `20261206193000_deploy_calendar`. Until then the routes answer `migration_pending`.
+- Migration `20261206201000_v19_change_tickets` (table `V19ChangeTicket`, with `deploySlotId`) must be applied to production at the next release, after `20261206193000_deploy_calendar`. Until then the routes answer `migration_pending`.
 
 ## Honest limits
 
