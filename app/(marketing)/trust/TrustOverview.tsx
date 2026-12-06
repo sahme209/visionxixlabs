@@ -222,9 +222,9 @@ export function TrustSearch() {
       <label htmlFor="trust-search" className="text-[14px] font-semibold text-white">Ask the Trust Center</label>
       <p className="mt-1 text-[12.5px] text-zinc-400">Searches the published questionnaire answers, controls, documents, subprocessors and policies. It only finds what this page already says.</p>
       <input id="trust-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="e.g. Do you support SSO? Where is data hosted?" autoComplete="off" className="mt-3 min-h-11 w-full rounded-full border border-white/10 bg-transparent px-4 text-[13.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-white/30 focus:outline-none" />
-      <div role="group" aria-label="Common questions" className="mt-3 flex flex-wrap gap-2">
+      <div role="group" aria-label="Common questions" className="mt-3 flex gap-2 max-md:overflow-x-auto max-md:pb-1 max-md:[scrollbar-width:none] md:flex-wrap">
         {TRUST_SEARCH_SUGGESTIONS.map((s) => (
-          <button key={s} type="button" onClick={() => setQuery(s)} className="min-h-9 rounded-full border border-white/10 px-3 text-[12px] text-zinc-300 hover:bg-white/5">{s}</button>
+          <button key={s} type="button" onClick={() => setQuery(s)} className="min-h-9 shrink-0 whitespace-nowrap rounded-full border border-white/10 px-3 text-[12px] text-zinc-300 hover:bg-white/5">{s}</button>
         ))}
       </div>
       <div aria-live="polite">
