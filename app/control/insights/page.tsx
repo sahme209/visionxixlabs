@@ -235,7 +235,7 @@ export default async function InsightsPage() {
       <section aria-labelledby="insights-downtime-avoided" className="mt-8">
         <h2 id="insights-downtime-avoided" className="text-base font-medium">Downtime avoided</h2>
         <p className="mt-2 max-w-2xl text-sm text-zinc-400">What the gates saved in a period, in your own numbers. Changes a gate stopped and that never shipped are valued at your change failure rate; a regression halted at a small stage is valued by the share of the fleet it never reached. Both use your recovery time and your cost of an hour of downtime. Recovery time and failure rate come from your own history unless you enter them. Refused deployments are counted, not valued, because they usually ship once the gate clears. An estimate, not a guarantee; the arithmetic is in the file.</p>
-        <form method="get" action="/api/control/insights/downtime-avoided" className="mt-4 flex max-w-2xl flex-wrap items-end gap-3">
+        <form method="get" action="/api/control/insights/downtime-avoided" className="cockpit-form-row mt-4 flex flex-wrap items-end gap-3">
           <label className="text-xs text-zinc-400">Cost of an hour of downtime ($)
             <input type="number" name="costPerHour" min="1" step="1" required placeholder="300000" className="mt-1 block w-36 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
           </label>

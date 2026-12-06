@@ -521,3 +521,14 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
     border-radius: 12px;
   }
 }
+
+/* Round 41: short forms run as one balanced row across the page instead of wrapping
+   in the left half. */
+.cockpit-form-row > label { flex: 1 1 150px; min-width: 0; }
+.cockpit-form-row > label > :is(input, select) { width: 100%; }
+@media (min-width: 1100px) {
+  .cockpit-email-form { max-width: none; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; align-items: end; column-gap: 24px; }
+  .cockpit-email-form > fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; min-height: 32px; }
+  .cockpit-email-form > fieldset > legend { margin-bottom: 4px; }
+  .cockpit-email-form > fieldset > label { margin-top: 0; }
+}
