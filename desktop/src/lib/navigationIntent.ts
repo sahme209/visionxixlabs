@@ -4,7 +4,7 @@
  * the hint changes; nothing is persisted.
  */
 export type NavigationIntent =
-  | { view: "tickets"; filter: "assigned_to_me" }
+  | { view: "tickets"; filter: "assigned_to_me" | "on_call" }
   | { view: "changes"; filter: "review" }
   | { view: "deployment-requests"; filter: "approvals_waiting" | "failed_runs" | "runs" | "releases" | "scheduled" | "deploy" }
   | { view: "deployment-requests"; filter: "run"; runId: string }
@@ -26,6 +26,11 @@ export function takeNavigationIntent<V extends NavigationIntent["view"]>(view: V
   const intent = pending as Extract<NavigationIntent, { view: V }>;
   pending = null;
   return intent;
+}
+
+/** The pending hint without taking it, so a parent can show the child view that will take it. */
+export function peekNavigationIntent(): NavigationIntent | null {
+  return pending;
 }
 
 export function subscribeNavigationIntent(listener: Listener) {

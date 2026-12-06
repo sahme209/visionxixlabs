@@ -19,6 +19,7 @@ The placement list in code is `desktop/src/lib/cockpitParity.ts`. The test `lib/
 | `/control/governance` Governance | Both | Deployments → Approvals (decide deploy approvals); Settings → Environments (branch deploy rules); Deployments → Approvals → See it running (preview window) | Approval policy proposals, approver groups, policy as code. Branch deploy rules are editable in both (new in the cockpit, 2026-12-05). Preview window on/off and added hosts (admin setting; the window itself is desktop-only, visits show in both). |
 | `/control/runs` Runs | Both | Deployments → Runs | |
 | `/control/tickets` Tickets | Both | Tickets | |
+| `/control/on-call` On-call | Both | Tickets → On-call (who is on call, your pages, Acknowledge) | Setting up schedules, overrides and escalation policies |
 | `/control/changes` Changes | Both (new in desktop, 2026-12-05) | Changes tab (beside Tickets, ⌘3): review unexplained changes, governed changes, watch health | Setting up cloud change watches (AWS, Azure, Google Cloud, Kubernetes) |
 | `/control/insights` Insights | Cockpit, linked | | Delivery metrics. Evidence files for auditors, including the paid Auditor Room under the regulator pack, are in Audit & security → Evidence for auditors (desktop: Settings → Audit); evidence for one release is also downloadable from Deployments |
 | `/control/services` Services | Cockpit, linked | | Built-in secrets, automatic promotion, per-service settings |

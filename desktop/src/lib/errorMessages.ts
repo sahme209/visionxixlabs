@@ -174,6 +174,18 @@ const MESSAGES: Record<string, string> = {
   no_page_loaded: "No page finished loading, so no visit was recorded.",
   preview_history_unavailable: "The visit couldn't be saved. Your look still happened; only the record is missing.",
   governance_enrolled_connection_increase: "Governance is active for this workspace, so new connections wait for a reviewed admission.",
+  // Batch schedulers (Control-M, Databricks, Kubernetes CronJobs, Prefect, Dagster, Argo)
+  batch_not_connected: "This scheduler isn't connected. Connect it in Apps & Skills → Batch schedulers.",
+  batch_actions_not_allowed: "This scheduler is connected read-only. An owner or admin can allow run now, pause and resume in Apps & Skills → Batch schedulers.",
+  batch_action_authority_unavailable: "Your permission to run batch jobs couldn't be confirmed. Nothing was started.",
+  batch_connection_changed: "The scheduler connection changed while this was being checked. Nothing was started; refresh and try again.",
+  batch_evidence_unavailable: "The evidence record couldn't be written, so nothing was started. Try again shortly.",
+  batch_action_invalid: "Choose a job and write a short reason (at least 3 characters).",
+  governance_execution_coverage_unavailable: "Governance enforcement is active for this workspace, so this action waits for a reviewed path. Nothing was started.",
+  scheduler_private_host_blocked: "That address points to a private network. V19 only connects to publicly reachable HTTPS endpoints.",
+  scheduler_unreachable: "V19 couldn't reach the scheduler. Check the URL and that it accepts connections from the internet.",
+  scheduler_timeout: "The scheduler didn't answer in time. If you started an action, check the scheduler before trying again.",
+  kubernetes_ca_invalid: "Paste the cluster CA as a PEM certificate (-----BEGIN CERTIFICATE----- …).",
 };
 
 /** Transport failures from fetch (Chromium, WebKit, Firefox) and the native HTTP client. */

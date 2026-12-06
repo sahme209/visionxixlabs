@@ -96,7 +96,7 @@ export default function PrivacyPolicyPage() {
               <p className="text-zinc-300 leading-relaxed mb-3">When you use V19, we may process:</p>
               <ul className="list-disc list-inside space-y-2 text-zinc-300 ml-4">
                 <li>Account and workspace data: name, email, workspace membership and role, and sign-in and desktop-session records</li>
-                <li>Connection metadata for the providers you connect (for example GitHub, AWS, Airflow, Prefect, Dagster or Argo Workflows). Provider credentials are stored encrypted and bound to your workspace; they are never shown back to the browser or desktop</li>
+                <li>Connection metadata for the providers you connect (for example GitHub, AWS, Airflow, Control-M, Databricks, Kubernetes, Prefect, Dagster or Argo Workflows). Provider credentials are stored encrypted and bound to your workspace; they are never shown back to the browser or desktop</li>
                 <li>Operational records you create: proposals, approvals, deployment and run status, agent gateway requests and outcomes, and audit events</li>
                 <li>AI requests you explicitly make in a workspace that has AI turned on: the context you send, the model used, token counts and cost. Context is sent to the selected AI provider only for that request</li>
                 <li>Prepaid AI credit balances, holds and debits, and payment confirmations from our payment processor (we do not store card numbers)</li>

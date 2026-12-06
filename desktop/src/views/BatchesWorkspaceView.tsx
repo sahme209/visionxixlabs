@@ -10,6 +10,7 @@ import {ReleaseBatchReadiness} from "../components/ReleaseBatchReadiness";
 import {useSearchShortcut} from "../lib/useSearchShortcut";
 import {desktopClient} from "../lib/desktopClient";
 import {AirflowAutomationView} from "./AirflowAutomationView";
+import {BatchSchedulersPanel} from "../components/BatchSchedulersPanel";
 import type {SavedReleaseLink} from "./WelcomeView";
 import {V19BatchPanel, type V19BatchApi} from "../../../components/shared/V19BatchPanel";
 import {openCockpitPage} from "../lib/cockpitLinks";
@@ -143,7 +144,7 @@ interface DependencyProps {
   onOpenRelease: (release: SavedReleaseLink, section?: "review" | "logs") => void;
 }
 
-type BatchesView = "airflow" | "v19" | "release";
+type BatchesView = "airflow" | "v19" | "schedulers" | "release";
 
 export function BatchesWorkspaceView({onInspect, ...dependencyProps}: DependencyProps & {
   onInspect: (dagId: string, runId?: string) => void;
@@ -157,12 +158,14 @@ export function BatchesWorkspaceView({onInspect, ...dependencyProps}: Dependency
     <div role="group" aria-label="Batches views" className="studio-batches-switcher">
       <button type="button" aria-pressed={view === "airflow"} onClick={() => setView("airflow")}>Airflow automation</button>
       <button type="button" aria-pressed={view === "v19"} onClick={() => setView("v19")} data-help-id="batches.view.v19">Run on V19</button>
+      <button type="button" aria-pressed={view === "schedulers"} onClick={() => setView("schedulers")}>Other schedulers</button>
       <button type="button" aria-pressed={showDependencies} onClick={() => setView("release")}>Batches by release</button>
     </div>
     <div hidden={view !== "airflow"} className={view !== "airflow" ? "hidden" : "studio-batches-airflow"}>
       <AirflowAutomationView onInspect={onInspect} active={(dependencyProps.active ?? true) && view === "airflow"} />
     </div>
     {view === "v19" && <div className="studio-batches-v19"><V19BatchPanel api={v19BatchApi} /></div>}
+    {view === "schedulers" && <div className="studio-batches-v19"><BatchSchedulersPanel active={dependencyProps.active ?? true} /></div>}
     <ReleaseDependencies {...dependencyProps} showing={showDependencies && (dependencyProps.active ?? true)} />
   </div>;
 }

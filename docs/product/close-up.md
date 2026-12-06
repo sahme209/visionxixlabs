@@ -28,6 +28,7 @@ step by step, to the second.
 | Borrowed time | each loan | asked, approved, given back or taken back, review |
 | Open water | each deploy, refusal, booked change and each open, closed or frozen stretch | deploy started and finished; refusal with reason; everything inside a window, in order (the last 12 when there are more) |
 | Reservoir | each day | first AI call, busiest hour, last AI call (UTC) |
+| Runway | each test run | asked, taken by a runner, finished; each step with its reported time |
 | Ground truth | each change seen in the cloud and each deployment or governed change on the rail | asked in V19, applied or refused, seen in the cloud and by which identity, reviewed or review still owed; a loose change keeps its Review this change button |
 | Gravity | each waiting thing (dot) | started waiting, with who asked when that is recorded; when it expires by itself; the wait so far and its place in line; Open it goes to the thing |
 | Switchboard | each plugged-in tool | connected, last checked or last read, suspended or revoked, each only when that time is stored |
@@ -50,6 +51,6 @@ announced as pressed, and the close-up is a labelled region with an ordered list
 `createElement`; `closeUpPick` makes a mark a button), `closeUp.css` (`.cu-*`, dark and light). Each
 picture's kernel builds its own close-ups from the records it already reads: `btCloseUp`
 (`lib/iam/borrowedTime.ts`), `owCloseUp` (`lib/releaseops/openWater.ts`), `rvCloseUp`
-(`lib/billing/reservoir.ts`), `gtCloseUp` (`lib/changes/groundTruth.ts`), `ctCloseUp`
+(`lib/billing/reservoir.ts`), `rwCloseUp` (`lib/ci/runway.ts`), `gtCloseUp` (`lib/changes/groundTruth.ts`), `ctCloseUp`
 (`lib/releaseops/custodyThread.ts`), `gvCloseUp` (`lib/needsYou/gravity.ts`), `sbCloseUp`
 (`lib/integrations/switchboard.ts`), `bfCloseUp` (`lib/changes/blastField.ts`). Tests: `lib/closeUp/__tests__/closeUp.test.ts` and each picture's own test.

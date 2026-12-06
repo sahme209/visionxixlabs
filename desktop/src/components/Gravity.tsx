@@ -15,7 +15,7 @@ import type { NavigationIntent } from "../lib/navigationIntent";
 const SECTORS: readonly GvSector[] = [
   { id: "approval", label: "Approvals", tone: "wait" },
   { id: "failed_run", label: "Failed deploys", tone: "bad" },
-  { id: "ticket", label: "Your tickets", tone: "run" },
+  { id: "ticket", label: "Your tickets and pages", tone: "run" },
   { id: "change", label: "Unapproved changes", tone: "bad" },
 ];
 
@@ -24,6 +24,7 @@ export function needsYouIntent(item: Pick<NeedsYouItem, "id" | "kind">): Navigat
   if (item.kind === "failed_run") return { view: "deployment-requests", filter: "run", runId: item.id.replace(/^run:/, "") };
   if (item.kind === "approval") return { view: "deployment-requests", filter: "approvals_waiting" };
   if (item.kind === "ticket") return { view: "tickets", filter: "assigned_to_me" };
+  if (item.kind === "page") return { view: "tickets", filter: "on_call" };
   return { view: "changes", filter: "review" };
 }
 
@@ -34,13 +35,13 @@ export function Gravity({ counts, onOpen }: { counts: NeedsYouCounts; onOpen: (i
     const timer = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(timer);
   }, []);
-  const known = counts.approvals !== undefined || counts.failedRuns !== undefined || counts.tickets !== undefined || counts.changes !== undefined;
+  const known = counts.approvals !== undefined || counts.failedRuns !== undefined || counts.tickets !== undefined || counts.changes !== undefined || counts.pages !== undefined;
   const unread = useMemo(() => [
     ...(counts.approvals === undefined ? ["approval"] : []), ...(counts.failedRuns === undefined ? ["failed_run"] : []),
     ...(counts.tickets === undefined ? ["ticket"] : []), ...(counts.changes === undefined ? ["change"] : []),
   ], [counts.approvals, counts.failedRuns, counts.tickets, counts.changes]);
   if (!known || counts.items.length === 0) return null;
-  const scene = buildGravity({ sectors: SECTORS, unread, now, items: counts.items.map(item => ({ id: item.id, sector: item.kind, title: item.title, detail: item.detail, since: item.since, by: item.by, expiresAt: item.expiresAt, facts: item.facts })) });
+  const scene = buildGravity({ sectors: SECTORS, unread, now, items: counts.items.map(item => ({ id: item.id, sector: item.kind === "page" ? "ticket" : item.kind, title: item.title, detail: item.detail, since: item.since, by: item.by, expiresAt: item.expiresAt, facts: item.facts })) });
   const closeUp = picked ? gvCloseUp(scene, picked, new Date()) : null;
   return renderGravity(createElement as unknown as GvH, scene, {
     centreLabel: "need you", selectedId: closeUp ? picked : null, onSelect: setPicked, closeUp,

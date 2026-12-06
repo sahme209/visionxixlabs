@@ -159,15 +159,15 @@ export default async function StatusPage() {
 
         <section aria-labelledby="status-components">
         <h2 id="status-components" className="text-xl font-medium mb-6">Components</h2>
-        <div className="public-status-components">
+        <div className="public-status-components max-md:!gap-2.5">
           {report.components.map((c) => {
             const CIcon = ICON[c.verdict];
             return (
               <article
                 key={c.id}
-                className="public-status-component"
+                className="public-status-component max-md:!gap-3 max-md:!px-4 max-md:!py-4"
               >
-                <div className={`shrink-0 w-8 h-8 rounded-lg border flex items-center justify-center ${TONE[c.verdict]}`}>
+                <div className={`shrink-0 w-7 h-7 md:w-8 md:h-8 rounded-lg border flex items-center justify-center ${TONE[c.verdict]}`}>
                   <CIcon className="h-4 w-4" />
                 </div>
                 <div className="flex-1 min-w-0">
@@ -178,7 +178,7 @@ export default async function StatusPage() {
                     </span>
                     {inMaintenance.has(c.id) && <span className="text-xs border border-white/15 rounded-full px-2.5 py-0.5 text-zinc-300">In maintenance</span>}
                   </div>
-                  <p className="text-sm text-zinc-400 leading-7">{c.detail}</p>
+                  <p className="text-sm leading-6 text-zinc-400 md:leading-7">{c.detail}</p>
                   {c.informational && <p className="text-xs text-zinc-400">Shown for information. It doesn&apos;t count toward the overall status.</p>}
                   {history && !c.informational ? (() => {
                     const cb = componentDailyBars(history.samples, history.incidents, c.id, now);

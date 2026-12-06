@@ -12,10 +12,13 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * Read-only Batches connection (Prefect, Dagster, Argo Workflows).
+ * Batches scheduler connection (Prefect, Dagster, Argo Workflows, Control-M,
+ * Databricks Jobs, Kubernetes CronJobs).
  * GET: workspace readers see safe connection state (never the credential).
  * PUT: connection managers validate with one bounded read, then save an encrypted credential.
- * DELETE: connection managers revoke. Connecting grants observation only; nothing here can run a job.
+ *      `allowActions: true` lets the governed actions route run, pause or resume jobs;
+ *      without it the connection stays read-only.
+ * DELETE: connection managers revoke.
  */
 type Ctx = { params: Promise<{ provider: string }> };
 const mutationSelect = { id: true, organizationId: true, provider: true, status: true, updatedAt: true, encryptedCredential: true, revokedAt: true } as const;
@@ -49,7 +52,7 @@ export async function GET(request: NextRequest, ctx: Ctx): Promise<Response> {
     provider, label: BATCH_DESCRIPTORS[provider].label, connectionId: row.id, connectionUpdatedAt: row.updatedAt.toISOString(),
     connected: row.status === "active" && !row.revokedAt, status: row.revokedAt ? "revoked" : row.status,
     baseUrl: m?.baseUrl ?? null, namespace: m?.namespace ?? null, inventoryCount: m?.inventoryCount ?? null, lastValidatedAt: row.lastValidatedAt,
-    authority: "observation_only",
+    customCa: m?.customCa === true, authority: m?.actionsEnabled === true ? "governed_actions" : "observation_only",
   } : { provider, label: BATCH_DESCRIPTORS[provider].label, connected: false, status: "not_connected", authority: "observation_only" } }, noStore);
 }
 
@@ -69,11 +72,12 @@ export async function PUT(request: NextRequest, ctx: Ctx): Promise<Response> {
     const expected = existing ? observedWhere(existing) : null;
     // Governance M03: a brand-new connection waits while enrolled; reconnecting or disconnecting an existing one still works.
     if (!existing && !await workspaceUnenrolled(organizationId)) return NextResponse.json({ ok: false, error: "governance_enrolled_connection_increase" }, { status: 409 });
-    const inventoryCount = await descriptor.probe(descriptor.client(input.baseUrl, input.token, input.namespace));
+    const actionsEnabled = (body as Record<string, unknown>).allowActions === true;
+    const inventoryCount = await descriptor.probe(input);
     await assertSameManager(request, "PUT", provider, session);
     const connectionId = existing?.id ?? randomUUID();
-    const encryptedCredential = encryptScopedCredential(JSON.stringify({ token: input.token }), connectionCredentialContext({ organizationId, provider, connectionId }));
-    const metadata: BatchMetadata = { baseUrl: input.baseUrl, ...(input.namespace ? { namespace: input.namespace } : {}), inventoryCount };
+    const encryptedCredential = encryptScopedCredential(JSON.stringify({ token: input.token, ...(input.ca ? { ca: input.ca } : {}) }), connectionCredentialContext({ organizationId, provider, connectionId }));
+    const metadata: BatchMetadata = { baseUrl: input.baseUrl, ...(input.namespace ? { namespace: input.namespace } : {}), inventoryCount, actionsEnabled, ...(input.ca ? { customCa: true } : {}) };
     const validatedAt = new Date();
     await prisma.$transaction(async (tx) => {
       await assertSameManager(request, "PUT", provider, session);
@@ -86,8 +90,8 @@ export async function PUT(request: NextRequest, ctx: Ctx): Promise<Response> {
         await tx.tenantIntegrationConnection.create({ data: { id: connectionId, organizationId, provider, ...data } });
       }
     });
-    try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: `${provider}.connection.validated`, subjectKind: "integration", subjectId: connectionId, summary: `Validated read-only ${descriptor.label} connection`, actorUserId: String(session.userId) }); } catch { /* best-effort */ }
-    return NextResponse.json({ ok: true, data: { provider, connectionId, status: "active", lastValidatedAt: validatedAt, ...metadata, authority: "observation_only" } }, noStore);
+    try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: `${provider}.connection.validated`, subjectKind: "integration", subjectId: connectionId, summary: `Validated ${descriptor.label} connection (${actionsEnabled ? "governed run, pause and resume allowed" : "read-only"})`, actorUserId: String(session.userId), detailJson: { actionsEnabled } }); } catch { /* best-effort */ }
+    return NextResponse.json({ ok: true, data: { provider, connectionId, status: "active", connected: true, lastValidatedAt: validatedAt, ...metadata, authority: actionsEnabled ? "governed_actions" : "observation_only" } }, noStore);
   } catch (error) {
     if (error instanceof ConnectionChanged) return NextResponse.json({ ok: false, error: `${provider}_connection_changed` }, { status: 409 });
     return NextResponse.json({ ok: false, error: publicBatchError(provider, error) }, { status: 400 });
@@ -109,7 +113,7 @@ export async function DELETE(request: NextRequest, ctx: Ctx): Promise<Response> 
         const saved = await tx.tenantIntegrationConnection.updateMany({ where: expected, data: { status: "revoked", revokedAt: new Date() } });
         if (saved.count !== 1) throw new ConnectionChanged();
       });
-      try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: `${provider}.connection.revoked`, subjectKind: "integration", subjectId: row.id, summary: `Revoked read-only ${BATCH_DESCRIPTORS[provider].label} access`, actorUserId: String(session.userId) }); } catch { /* best-effort */ }
+      try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: `${provider}.connection.revoked`, subjectKind: "integration", subjectId: row.id, summary: `Revoked ${BATCH_DESCRIPTORS[provider].label} access`, actorUserId: String(session.userId) }); } catch { /* best-effort */ }
     }
     return NextResponse.json({ ok: true, data: { provider, disconnected: true } }, noStore);
   } catch (error) {

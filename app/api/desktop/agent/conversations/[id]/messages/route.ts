@@ -34,6 +34,8 @@ import { executeReadOnlyTool, isProdEnvironmentTarget, type ToolExecutionRepo, t
 import { id as idFactory } from "@/lib/domain/ids";
 import { loadWorkspaceMemory, rememberToolContext, workspaceMemoryPrompt, type WorkspaceMemoryRepo } from "@/lib/axiom/agentRuntime/workspaceMemory";
 import { loadProjectInstructions, projectInstructionsPrompt } from "@/lib/axiom/agentRuntime/projectInstructions";
+import { MEMORY_TOOLS, MEMORY_WRITE_TOOLS, memoryPrompt } from "@/lib/axiom/agentRuntime/agentMemory";
+import { executeMemoryTool, listMemories, type MemoryRepo } from "@/lib/axiom/agentRuntime/agentMemoryStore";
 import { prepareProposalArgsForReview } from "@/lib/axiom/agentRuntime/proposalReview";
 import { parseSkillInvocation, resolveInstalledSkillContext, type AgentSkillRepo } from "@/lib/axiom/agentRuntime/skillCatalog";
 import { parseRepositoryFullName } from "@/lib/connectors/github/resolveTenantScopedToken";
@@ -73,6 +75,7 @@ const AI_ERROR_MESSAGES: Record<string, string> = {
   workspace_ai_credit_pool_exhausted: "I couldn't reserve enough available AI credits for this request. No model request was sent for this step. Review Plan & usage; the required request hold may exceed the remaining balance.",
   workspace_ai_credit_budget_exceeded: "This request would exceed the workspace's monthly AI budget. No model request was sent for this step.",
   workspace_ai_invoice_overdue: "AI work is paused because a V19 invoice for this workspace is past due. Deployments are not affected. A workspace owner can pay it from Usage & billing.",
+  workspace_ai_byok_key_failed: "Anthropic didn't accept this workspace's own key (it was rejected or hit its rate limit). Nothing ran on V19's keys. Check the key under V19 Control → AI agents → Bring your own key, or try again shortly.",
   workspace_ai_images_unsupported: "The selected model can't read images. Remove the images, or choose a hosted model with credits or your own key. No model request was sent.",
   workspace_agent_disabled: "The workspace Agent is turned off. An owner or admin can turn it on in V19 Control → AI agents → Set up for building.",
   workspace_agent_policy_unavailable: "I couldn't verify this workspace's Agent permissions, so no AI or tool action was attempted.",
@@ -317,7 +320,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     streaming?.abortSignal.throwIfAborted();
 
     const memoryRepo = prisma as unknown as WorkspaceMemoryRepo;
-    const workspaceContext = workspaceMemoryPrompt(await loadWorkspaceMemory(memoryRepo, organizationId));
+    // What this person asked the Agent to remember in earlier chats; a read failure never blocks the request.
+    const personMemory = memoryPrompt(await listMemories(prisma as unknown as MemoryRepo, { organizationId, userId: String(actor.userId) }).catch(() => []));
+    const workspaceContext = [workspaceMemoryPrompt(await loadWorkspaceMemory(memoryRepo, organizationId)), personMemory].filter(Boolean).join("\n\n");
     const reviewDeploymentHistory = invokedSkillId === "deployment-history-review";
     const observedEnvironmentIds = new Set<string>();
     const observeAwsEc2 = invokedSkillId === "aws-ec2-observation";
@@ -336,7 +341,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const runHelpers = async (args: Record<string, unknown>) => {
       const parsed = parseHelperTasks(args);
       if (!parsed.ok) return { ok: false as const, error: parsed.error };
-      const tools = helperToolNames(TOOL_REGISTRY, ROUTINE_TOOLS);
+      const tools = helperToolNames(TOOL_REGISTRY, new Set([...ROUTINE_TOOLS, ...MEMORY_WRITE_TOOLS]));
       const result = await runHelperAgents(parsed.tasks, async (task, index) => {
         const run = await runDecisionLoop({
           organizationId, userId: String(actor.userId), correlationId: `${correlationId}:helper:${index + 1}`,
@@ -385,6 +390,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           : awsScopeMismatch ? "observed_aws_account_required" : undefined;
         const result = scopeError
           ? {ok: false as const, error: scopeError}
+          : MEMORY_TOOLS.has(toolName)
+          ? await executeMemoryTool(prisma as unknown as MemoryRepo, { organizationId, userId: String(actor.userId) }, toolName, args, event => appendAuditEvent(prisma as unknown as AuditEventRepo, {
+            organizationId, actorUserId: String(actor.userId), correlationId: String(correlationId), subjectKind: "agent_memory", ...event,
+          }).then(() => undefined))
           : toolName === HELPER_AGENT_TOOL
           ? await runHelpers(args)
           : ROUTINE_TOOLS.has(toolName)

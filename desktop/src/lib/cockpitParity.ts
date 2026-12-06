@@ -16,6 +16,7 @@ export const COCKPIT_PAGE_PLACEMENT = {
   "/control/governance": { placement: "both", desktop: "Deployments → Approvals", cockpitOnly: "Approval policy proposals, approver groups, and the preview window setting (on/off, added hosts)" },
   "/control/runs": { placement: "both", desktop: "Deployments → Runs" },
   "/control/tickets": { placement: "both", desktop: "Tickets" },
+  "/control/on-call": { placement: "both", desktop: "Tickets → On-call", title: "On-call", cockpitOnly: "Setting up schedules, overrides and escalation policies" },
   "/control/changes": { placement: "both", title: "Changes", desktop: "Changes", cockpitOnly: "Setting up cloud change watches" },
   "/control/insights": { placement: "cockpit", title: "Insights", detail: "Delivery metrics: outcomes, recovery, change failure rate, error budgets and AI cost." },
   "/control/services": { placement: "cockpit", title: "Services", detail: "Built-in secrets, automatic promotion and per-service settings." },

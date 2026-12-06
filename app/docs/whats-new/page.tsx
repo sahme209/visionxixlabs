@@ -26,6 +26,49 @@ export default function WhatsNewDocsPage() {
    summary="Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide." />
   <Callout variant="info" title="About the pictures">Screens show V19&apos;s own sample company, Northwind Bank, and its sample people (Alex Rivera, Priya Shah, Sam Okafor, Jordan Lee). Clips have no sound and start when you press play. Trust Center and status pages show V19&apos;s real published data.</Callout>
 
+  <DocSection id="2026-12-06-afternoon" kicker="December 6, 2026 · afternoon" title="Release health from V19, batch jobs on your own server, close-ups and allowed email domains">
+   <p className="text-sm leading-relaxed text-zinc-300">These changes are merged and arrive with the next update of the website, cockpit and desktop app.</p>
+   <Item title="V19 Watch: is the new release healthy?" where="Cockpit → Watch · Hosting app → Observability · Desktop → Deployments → release health">
+    <p>Watch runs HTTPS checks against your service, ties every result to the release live at the time and compares it with the release before: Healthy, Degraded, Failing or Not enough data yet. For a failing release you choose to see the verdict only, be told through the <code>deployment.watch_failing</code> webhook, or have V19 start a governed rollback that still goes through approvals and freezes. Public status pages and a signal API for pipelines come with it. Monitoring tools you connect stay the default. <Link href="/docs/watch" className="underline underline-offset-2">V19 Watch guide</Link>.</p>
+    <DocFigure src={`${M}/cockpit-watch.webp`} width={1600} height={1208} alt="Cockpit Watch page with Payments API healthy and Customer portal failing with a 503" caption="Customer portal&apos;s new release is failing in Staging, so Watch told subscribers. Sample data." />
+   </Item>
+   <Item title="Run on V19: batch flows governed from the inside" where="Desktop → Batches → Run on V19 · Cockpit → Batches → Run on V19">
+    <p>Batches can now run your own flows (tasks with dependencies, on a schedule) on a V19 Hosting server in your workspace. A flow only runs the exact definition someone else approved; a freeze holds approvals and backfills; runs retry, backfill up to 100 dates, alert on failures and late runs, and each finished run is sealed with the approved version, approver and every task attempt. Connected schedulers like Airflow keep working as before. <Link href="/docs/v19-batch" className="underline underline-offset-2">V19 Batch guide</Link>.</p>
+    <DocFigure src={`${M}/cockpit-batch-v19.webp`} width={1600} height={1000} alt="Run on V19 tab with two flows and a change waiting for approval" caption="Two flows and one change from Priya Shah waiting for someone else to approve. Sample data." />
+    <DocFigure src={`${M}/cockpit-batch-v19-run.webp`} width={1600} height={1032} alt="Flow detail with a failed run, the reconcile task&apos;s exit code 2 and log, and the sealed record digest" caption="A failed run of Nightly ledger reconciliation: the reconcile task exited with code 2. Sample data." />
+   </Item>
+   <Item title="Close-ups: open any mark on a picture down to the single action" where="Open water, Borrowed time, Ground truth and Custody thread">
+    <p>Click a mark on one of the pictures and it opens step by step: the exact time to the second, the gap since the step before, who did it and what was recorded with it (ticket, commit, record id). Open water opens a deploy, a refusal, a booked change or a whole open, closed or frozen stretch; Borrowed time opens a loan from request to review; Ground truth opens a cloud change from request to review; Custody thread opens checks, gate keys, deploy attempts and the seal. Nothing is estimated, and a time or name that wasn&apos;t recorded is left out.</p>
+    <DocFigure src={`${M}/desktop-open-water-close-up.webp`} width={1600} height={690} alt="Open water with a close-up of a card-portal v3.2.0 deploy the gate turned away, step by step" caption="The close-up of a card-portal v3.2.0 deploy the gate turned away outside the change window. Sample data." />
+   </Item>
+   <Item title="Allowed email domains for invitations" where="Cockpit → Members · owners">
+    <p>An owner can list up to 20 company domains; V19 then refuses invitations and resends to other addresses in the cockpit and the desktop app, and an older link to an excluded address can&apos;t be used to join. Existing members aren&apos;t removed, each change is in the audit log and raises a security alert. <Link href="/docs/members#email-domains" className="underline underline-offset-2">Members guide</Link>.</p>
+    <DocFigure src={`${M}/cockpit-members-email-domains.webp`} width={1600} height={325} alt="Allowed email domains with northwind.example and northwind-bank.example" caption="Northwind Bank allows its two company domains only. Sample data." />
+   </Item>
+   <Item title="When each member last used the workspace" where="Cockpit → Members · owners and admins">
+    <p>Members now shows each person&apos;s last visit in the web app or desktop app, and marks anyone unused for 90 days or more as inactive, with a note at the top of the page. Nothing is removed automatically. Access reviews also count browser visits now, so people who only read in the browser are no longer recommended for removal. <Link href="/docs/members#inactive-members" className="underline underline-offset-2">Members guide</Link>.</p>
+    <DocFigure src={`${M}/cockpit-members-last-active.webp`} width={1600} height={764} alt="Members with last active times and Jordan Lee marked inactive after 118 days" caption="Jordan Lee hasn&apos;t used the workspace for 118 days. Sample data." />
+   </Item>
+   <Item title="Rewind the Agent's code to before a message" where="Desktop → Agent · Build mode">
+    <p>Hover one of your earlier messages and choose <strong>Rewind code</strong>: the Agent&apos;s <code>v19/</code> branch goes back to how it was before that message, as a new commit, so later work stays in history. It never touches <code>main</code> or other branches, refuses CI/CD files, a branch someone pushed to meanwhile and changes of more than 300 files, and every rewind or refusal is in the audit log. <Link href="/docs/surfaces" className="underline underline-offset-2">Desktop surfaces</Link>.</p>
+   </Item>
+   <Item title="The Agent edits large files with exact-text changes" where="Desktop → Agent">
+    <p>Instead of rewriting a whole file, the Agent can now replace exact pieces of text in it, so it can change files too large to write out in one step. The edit is turned into the full file before any Build mode rule or protected-path check runs, so the same rules apply.</p>
+   </Item>
+   <Item title="Runs opens on the right repository" where="Desktop → Deployments → Runs · Cockpit → Runs">
+    <p>V19 now picks the repository for you: the only one connected, one with a run in progress, the one you picked last, or the one with the newest activity, with a short note saying why. Each run in Run history also jumps straight to its own Live pipeline view.</p>
+   </Item>
+   <Item title="Test results on every pull request row" where="Pull requests in the cockpit and desktop app">
+    <p>Each row in the pull request list shows V19 Runner&apos;s test result for the newest commit beside the merge check, so failing tests show before you open a pull request. <Link href="/docs/pull-requests" className="underline underline-offset-2">Pull requests guide</Link>.</p>
+   </Item>
+   <Item title="Calmer empty and error states in the desktop app" where="Desktop → Repositories, Tickets, Changes, Batches, Runbooks, Apps &amp; Skills, Deployments">
+    <p>Pages with nothing yet show one simple empty state with a single action, instead of rows of zeros and empty tables. Failures on Batches, Runbooks and Apps &amp; Skills use one calm notice with Retry on the right, and the Recent runs card on Deployments lines up with its neighbours.</p>
+   </Item>
+   <Item title="Shorter Status and Change safety pages on phones" where="Website · /status and /change-safety">
+    <p>On phones, card groups scroll sideways one card at a time, the estimate calculator shows one group of figures at a time, and past incidents are swipe cards. Desktop layouts are unchanged.</p>
+   </Item>
+  </DocSection>
+
   <DocSection id="2026-12-06-noon" kicker="December 6, 2026 · midday" title="Three new pictures, helper agents, test results in pull requests and moving a repository to V19 Code">
    <p className="text-sm leading-relaxed text-zinc-300">These changes are merged and arrive with the next update of the website, cockpit and desktop app.</p>
    <Item title="Open water: when each environment is open this week" where="Desktop → Deployments → Scheduled · Cockpit → Insights, above the gate refusals">
