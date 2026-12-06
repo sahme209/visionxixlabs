@@ -46,6 +46,8 @@ export default function ChangesDocsPage() {
 
   <DocSection id="review" kicker="04" title="Review a change nobody approved">
    <p>The summary above the lists gives the 30-day counts: unexplained, seen in audit logs, refused at a gate and halted by a health check. For each unexplained change, write what you found (for example &quot;approved hotfix, ticket CHG-1182&quot;) and choose <strong>Mark reviewed</strong>. The review is recorded in the audit log with your name. The change still counts as unexplained, because a review is not a deploy.</p>
+   <p>In the cockpit, the summary cards are links to the list behind each number, and the list has three tabs: <strong>Seen in audit logs</strong>, <strong>Governed changes</strong> and <strong>Watched accounts</strong>. Changes nobody approved and nobody reviewed come first. The bell, the tab count and <strong>Needs you</strong> in ⌘K open this page on the first change still waiting, with its note box ready, and the counts drop as soon as you mark it reviewed.</p>
+   <DocFigure src={`${M}/cockpit-changes-review.webp`} width={1600} height={1000} alt="Cockpit Changes page with two unreviewed changes, each with a note box and Mark reviewed, and one reviewed change" caption="Two changes waiting for a review, and Sam Okafor&apos;s firewall change already reviewed with its reason. Sample data." />
    <DocVideo src={`${M}/desktop-production-changes.mp4`} poster={`${M}/desktop-production-changes-poster.webp`} label="Recording a review of an unexplained production database change in the desktop app" caption="Recording a review for a database change made outside V19, then checking the watched accounts." />
   </DocSection>
 
