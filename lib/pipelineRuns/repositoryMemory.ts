@@ -3,7 +3,8 @@
  * remembered; the server still prefers a repository with a run in flight, so a live run is never
  * hidden behind an old choice. Client-safe: no server imports.
  */
-import type { RepositoryChoiceReason } from "./contextRepository";
+/** Why the Runs views opened on a repository (chosen by contextRepository.ts on the server). */
+export type RepositoryChoiceReason = "requested" | "only" | "running" | "preferred" | "recent" | "newest";
 
 const KEY = "v19.runs.repository";
 

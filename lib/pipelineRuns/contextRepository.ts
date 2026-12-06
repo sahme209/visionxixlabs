@@ -5,7 +5,8 @@
  */
 import type { RunListItem } from "./runGraph";
 
-export type RepositoryChoiceReason = "requested" | "only" | "running" | "preferred" | "recent" | "newest";
+import type { RepositoryChoiceReason } from "./repositoryMemory";
+export type { RepositoryChoiceReason };
 export interface RepositoryCandidate { fullName: string; runs: readonly Pick<RunListItem, "status" | "createdAt">[] | null }
 
 const LIVE = new Set(["pending", "queued", "running", "waiting"]);

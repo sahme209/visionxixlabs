@@ -7,7 +7,7 @@ import { RunsPulse } from "./RunsPulse";
 import { PipelineFlight } from "./PipelineFlight";
 import { layersAvailable } from "@/lib/pipelineRuns/layersScene";
 import { rememberRepository, rememberedRepository, repositoryChoiceNote } from "@/lib/pipelineRuns/repositoryMemory";
-import type { RepositoryChoiceReason } from "@/lib/pipelineRuns/contextRepository";
+import type { RepositoryChoiceReason } from "@/lib/pipelineRuns/repositoryMemory";
 import type { StatusTone } from "@/lib/cockpit/statusTone";
 import type { EvidenceKind, RunAction, RunAnnotation, RunEvidence, RunGate, RunGraph, RunJob, RunListItem, RunNode, RunNodeStatus, RunStep } from "@/lib/pipelineRuns/runGraph";
 import type { JobLog } from "@/lib/pipelineRuns/logTail";

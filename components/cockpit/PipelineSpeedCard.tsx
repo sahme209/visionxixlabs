@@ -4,7 +4,7 @@ import { formatDuration } from "@/lib/ci/ciKernel";
 import type { PipelineSpeedReport } from "@/lib/pipelineRuns/pipelineSpeedReader";
 import type { SpeedStat } from "@/lib/pipelineRuns/pipelineSpeed";
 import { rememberRepository, rememberedRepository, repositoryChoiceNote } from "@/lib/pipelineRuns/repositoryMemory";
-import type { RepositoryChoiceReason } from "@/lib/pipelineRuns/contextRepository";
+import type { RepositoryChoiceReason } from "@/lib/pipelineRuns/repositoryMemory";
 import { CONCURRENCY_SNIPPET, formatGiveBack, formatRunnerMinutes as runnerMinutes, formatSpanNote, formatSpeedMinutes } from "@/lib/pipelineRuns/pipelineSpeedWording";
 
 /**
