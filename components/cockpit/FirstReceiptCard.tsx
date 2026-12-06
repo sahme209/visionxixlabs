@@ -1,4 +1,4 @@
-import { EVIDENCE_PACK_CONTENTS, evidencePackHref, type FirstDeploy } from "@/lib/onboarding/firstReceipt";
+import { EVIDENCE_PACK_CONTENTS, evidencePackHref, releaseRecordHref, type FirstDeploy } from "@/lib/onboarding/firstReceipt";
 
 /**
  * The first real deploy and its receipt (the release evidence pack for that commit). Download only;
@@ -7,7 +7,8 @@ import { EVIDENCE_PACK_CONTENTS, evidencePackHref, type FirstDeploy } from "@/li
 export function FirstReceiptCard({ deploy, headingLevel = 2 }: { deploy: FirstDeploy; headingLevel?: 2 | 3 }) {
   const zip = evidencePackHref(deploy);
   const json = evidencePackHref(deploy, "json");
-  if (!zip || !json) return null;
+  const record = releaseRecordHref(deploy);
+  if (!zip || !json || !record) return null;
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const when = new Date(deploy.at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   return (
@@ -22,6 +23,7 @@ export function FirstReceiptCard({ deploy, headingLevel = 2 }: { deploy: FirstDe
         </div>
         <div className="flex flex-wrap gap-2">
           <a href={zip} className="cockpit-btn cockpit-btn-primary">Download its receipt</a>
+          <a href={record} className="cockpit-btn">See its record</a>
           <a href={json} className="cockpit-btn">JSON</a>
         </div>
       </div>

@@ -1,0 +1,26 @@
+"use client";
+/**
+ * Cockpit wrapper for the Custody thread picture on a release record. The layout
+ * (lib/releaseops/custodyThread.ts) and drawing (custodyThreadRender.ts) are shared with the desktop
+ * app; this owns width and selection.
+ */
+import { createElement, useEffect, useMemo, useRef, useState } from "react";
+import "@/lib/releaseops/custodyThread.css";
+import { buildCustodyThread, type CustodyRecord } from "@/lib/releaseops/custodyThread";
+import { renderCustodyThread, type CtH } from "@/lib/releaseops/custodyThreadRender";
+
+export function CustodyThread({ record }: { record: CustodyRecord }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(1200);
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => {
+    const node = box.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => setWidth((w) => (Math.abs(entry.contentRect.width - w) > 1 ? entry.contentRect.width : w)));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const scene = useMemo(() => buildCustodyThread({ pack: record, width }), [record, width]);
+  const selectedId = picked && scene.steps.some((s) => s.id === picked) ? picked : null;
+  return <div ref={box}>{renderCustodyThread(createElement as unknown as CtH, scene, { selectedId, onSelect: (id) => setPicked((p) => (p === id ? null : id)) })}</div>;
+}

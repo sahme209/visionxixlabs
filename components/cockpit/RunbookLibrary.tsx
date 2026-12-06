@@ -5,6 +5,23 @@ import { APPROVAL_LABEL, RUNBOOK_TEMPLATES, RUNBOOK_TRIGGERS, STEP_APPROVALS, TR
 interface Stored extends RunbookSpec { version: number; updatedAt: string }
 interface Run { id: string; runbookKey: string; runbookTitle: string; environment: string; reason: string; requestedBy: string; requiredApprovals: number; approvals: number; approverIds?: string[]; status: string; conclusion: string | null; workflowUrl: string | null; createdAt: string }
 import { RUN_ERRORS } from "@/lib/releaseops/runbookRunMessages";
+import { SetupAssist } from "./SetupAssist";
+import type { SetupRow, SetupValues } from "@/lib/setupAssist/setupAssist";
+
+/** Put the Agent's proposal into the runbook draft; empty fields keep what the draft had. */
+function applyRunbook(d: Draft, v: SetupValues): Draft {
+  const text = (x: unknown) => (typeof x === "string" ? x : "");
+  const steps = Array.isArray(v.steps) ? (v.steps as SetupRow[]).map((s) => ({ title: text(s.title), detail: text(s.detail), approval: (STEP_APPROVALS as readonly unknown[]).includes(s.approval) ? s.approval as StepApproval : "none" as StepApproval })) : null;
+  const repository = text(v.repository);
+  return {
+    ...d,
+    ...(text(v.title) ? { title: text(v.title) } : {}),
+    ...(text(v.key) && !d.expectedVersion ? { key: text(v.key) } : {}),
+    ...((RUNBOOK_TRIGGERS as readonly unknown[]).includes(v.trigger) ? { trigger: v.trigger as RunbookTrigger } : {}),
+    ...(steps?.length ? { steps } : {}),
+    ...(repository ? { execution: { ref: "main", workflowFile: "", environments: [], ...d.execution, repository, ...(text(v.workflowFile) ? { workflowFile: text(v.workflowFile) } : {}), ...(text(v.ref) ? { ref: text(v.ref) } : {}), ...(Array.isArray(v.environments) ? { environments: v.environments.filter((x): x is string => typeof x === "string") } : {}) } } : {}),
+  };
+}
 type Draft = RunbookSpec & { expectedVersion?: number };
 const EMPTY: Draft = { key: "", title: "", trigger: "manual", enabled: true, steps: [{ title: "", detail: "", approval: "none" }] };
 const ERRORS: Record<string, string> = {
@@ -96,6 +113,10 @@ export function RunbookLibrary() {
 
       {draft && (
         <form onSubmit={(e) => { e.preventDefault(); void save(); }} aria-label={draft.expectedVersion ? `Edit ${draft.key}` : "New runbook"} className="mt-4 space-y-4 rounded-xl border border-white/10 p-4">
+          <SetupAssist task="runbook" onApply={(v) => setDraft((d) => d && applyRunbook(d, v))} options={{
+            trigger: RUNBOOK_TRIGGERS.map((t) => ({ value: t, label: TRIGGER_LABEL[t] })),
+            "steps.approval": STEP_APPROVALS.map((a) => ({ value: a, label: APPROVAL_LABEL[a] })),
+          }} />
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="text-xs text-zinc-400">Title<input required maxLength={120} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100" /></label>
             <label className="text-xs text-zinc-400">Key<input required disabled={Boolean(draft.expectedVersion)} pattern="[a-z0-9][a-z0-9-]{0,62}" value={draft.key} onChange={(e) => setDraft({ ...draft, key: e.target.value })} className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-100 disabled:opacity-60" /></label>

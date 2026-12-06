@@ -19,6 +19,8 @@ import { handleHostingPushDelivery } from "@/lib/hosting/hostingOpsStore";
 import { handleAutoCancelDelivery } from "@/lib/pipelineRuns/pipelineSpeedReader";
 import { handleGithubMergeCheckDelivery } from "@/lib/connectors/github/githubMergeCheckRun";
 import { mergeCheckTarget } from "@/lib/connectors/github/githubMergeCheckWebhook";
+import { ciTarget } from "@/lib/ci/ciKernel";
+import { enqueueCiForDelivery } from "@/lib/ci/ciJobs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -93,6 +95,15 @@ export async function POST(req: NextRequest): Promise<Response> {
       after(async () => { try { await handleGithubMergeCheckDelivery(eventKind, payload); } catch { /* the 5-minute run catches up */ } });
     } catch (err) {
       console.error("[GitHub Webhook] merge check could not be scheduled:", err instanceof Error ? err.name : "unknown");
+    }
+  }
+  // V19 Runner: a new pull request head (same repository only) or a push to the default branch queues a test job
+  // in workspaces that switched a runner on and whose repository has .v19/ci.json at that commit.
+  if (r.status < 500 && ciTarget(eventKind, payload)) {
+    try {
+      after(async () => { try { await enqueueCiForDelivery(eventKind, payload); } catch { /* best-effort */ } });
+    } catch (err) {
+      console.error("[GitHub Webhook] test job could not be scheduled:", err instanceof Error ? err.name : "unknown");
     }
   }
   return NextResponse.json(r.body, { status: r.status });

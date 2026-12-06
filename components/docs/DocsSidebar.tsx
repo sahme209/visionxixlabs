@@ -100,8 +100,8 @@ export const DOC_SECTIONS: DocSection[] = [
     title: "Extend V19",
     items: [
       { href: "/docs/plugins", label: "Apps and skills", icon: PuzzlePieceIcon },
+      { href: "/docs/mcp-tools", label: "Connectors and MCP tools", icon: BookOpenIcon },
       { href: "/docs/plugin-manifest", label: "Plugin manifest", icon: BookOpenIcon },
-      { href: "/docs/mcp-tools", label: "MCP documentation tools", icon: BookOpenIcon },
       { href: "/docs/api-keys", label: "API keys", icon: BookOpenIcon },
       { href: "/docs/webhooks", label: "Webhooks", icon: BookOpenIcon },
       { href: "/docs/batch-providers", label: "Batch providers", icon: BookOpenIcon },

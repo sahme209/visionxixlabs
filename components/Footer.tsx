@@ -32,7 +32,7 @@ const columns = [
     links: [
       ["Apps & Skills guide", "/docs/plugins"],
       ["API keys", "/docs/api-keys"],
-      ["MCP tools", "/docs/mcp-tools"],
+      ["Connectors", "/docs/mcp-tools"],
       ["GitLab setup guide", "/docs/integration-setup#gitlab"],
     ],
   },
@@ -46,7 +46,7 @@ const columns = [
   },
   {
     title: "Company",
-    links: [["Founding Supporters", "/support"]],
+    links: [["Founding Supporters", "/supporters"]],
   },
   {
     title: "Trust",

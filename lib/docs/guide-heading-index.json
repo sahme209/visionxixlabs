@@ -1,7 +1,7 @@
 {
   "format": "axiom.public-guide-headings/1",
   "scope": "Literal summaries and headings only; no body, private knowledge or answers",
-  "navigationSha256": "08a91efd3ab54ad5160fdeae727742128909c5f9b9b347569a3b9ec93e0cbf49",
+  "navigationSha256": "b601797ab662bae8b8e1fede06190f8ce5ae15bc6a855399e280633d096f8471",
   "guides": [
     {
       "href": "/docs",
@@ -46,7 +46,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "3d308424c1b41b21adfa5b843382dae154526bfaf28adef02092fe12d721c0e4",
+      "sourceSha256": "b23036f3455053c8e4652a85b717f5ee9d422ba303dac2b24a6a102fa2a5ee36",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -85,11 +85,12 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "4339109d43e45dd96f8994ce3f8aab8d1858a53d3b635bb8897c454a23be74ca",
+      "sourceSha256": "25df6297a157079a29cd9f09e8e00de142b23955a7c073385baf54a5b5c19556",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
         "About the pictures",
+        "Pull requests inside V19, Plan mode, routines and a network allow list",
         "Several agents at once, deploy gating in other CI/CD tools and an honest way out",
         "Run the plan, recurring access reviews and honest pipeline numbers",
         "Plans that run, change requests in Tickets, App control and cleaner screens",
@@ -179,7 +180,7 @@
     {
       "href": "/docs/governance-approvals",
       "source": "app/docs/governance-approvals/page.tsx",
-      "sourceSha256": "35ee7fc40b7763ca364b3bf5b3a4c0a267ee0c995299581240652a6733269899",
+      "sourceSha256": "921ceacbae4d8d3ce1ad9dbb9fac3c5517dce6371cab48d66ad6b7213c495880",
       "fields": [
         "Decide pending Agent actions.",
         "Control → Governance lists Agent actions waiting for a decision, your workspace's roles and each environment's approval policy.",
@@ -287,7 +288,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "503bd21cd60af01842204a053da3b4bb08dbf3b73e64b926e421b8d37b1abbd7",
+      "sourceSha256": "31f506beeaeb7756eb6a87e74b0b1348744a83178852cf923d6d66665ad3cd49",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -346,7 +347,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "d40e73cedb46db7abb8db901d63dd3642f821591548644e47bd678e4880f1360",
+      "sourceSha256": "34cffb6e69b36a11ddbad82362813e2ce0712a24c12bbfe26a095925926cc599",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -469,6 +470,25 @@
       ]
     },
     {
+      "href": "/docs/mcp-tools",
+      "source": "app/docs/mcp-tools/page.tsx",
+      "sourceSha256": "79df8a13822bdc56e527519910f1d24b83c8e40fd5b45993ed0266d2f6d658b0",
+      "fields": [
+        "Connect your team's services, on your terms.",
+        "Connectors let the V19 Agent use services such as Jira, Linear, Notion, Sentry or Stripe. Admins connect each one once and decide what the Agent may do with it; every call is recorded.",
+        "Connect a service from Apps & Skills",
+        "Decide what the Agent may do with each connector",
+        "The Agent suggests connectors when it needs one",
+        "Connector history",
+        "Prepare Microsoft Learn documentation search",
+        "Search with a public technical topic",
+        "Two different MCP directions",
+        "If a request is unavailable",
+        "Browse the public MCP server registry",
+        "Add servers from the registry in the cockpit"
+      ]
+    },
+    {
       "href": "/docs/plugin-manifest",
       "source": "app/docs/plugin-manifest/page.tsx",
       "sourceSha256": "18aaa822b038a00d9088eae8c4edf8030fc9b9c16516e74195e75a8eae8b36d1",
@@ -479,21 +499,6 @@
         "Check a manifest",
         "Example",
         "How plugins are trusted"
-      ]
-    },
-    {
-      "href": "/docs/mcp-tools",
-      "source": "app/docs/mcp-tools/page.tsx",
-      "sourceSha256": "91b03d9b9a934609cff9c73adc3da03860b14560cbfd3b18203122a4e9689404",
-      "fields": [
-        "Search official documentation, within a fixed boundary.",
-        "Control → MCP tools offers Microsoft Learn documentation search. It does not inspect your Azure account or connect arbitrary MCP servers.",
-        "Prepare Microsoft Learn documentation search",
-        "Search with a public technical topic",
-        "Two different MCP directions",
-        "If a request is unavailable",
-        "Browse the public MCP server registry",
-        "Add hosted servers to your workspace"
       ]
     },
     {
@@ -560,7 +565,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "0e1b99c59ba584acc21cb039b99696ec024748848eef2b73b44e529ad8d1edfd",
+      "sourceSha256": "a96efd909e5a47abbb3968f42216ded3855b5e3a80e04ec4f0d346888f76ed03",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",
@@ -680,7 +685,7 @@
     {
       "href": "/docs/troubleshooting",
       "source": "app/docs/troubleshooting/page.tsx",
-      "sourceSha256": "dc4f0ab98412b1bf46f581a9a5f902b8000fcc0ea7ce2f90ee69af0e105cf9d2",
+      "sourceSha256": "a17cc12acf8966a41821244682a8f07e4517f0c3162680a643df2845929ccb0c",
       "fields": [
         "Troubleshooting",
         "Start with the visible problem. Installation, connection readiness, approval, and execution are separate checks.",

@@ -57,6 +57,8 @@ export const EXPORT_TABLES: ReadonlyArray<ExportTable> = [
   { name: "session-policy", model: "workspaceSessionPolicy", key: "organizationId", what: "Sign-in and session rules" },
   { name: "network-policy", model: "workspaceNetworkPolicy", key: "organizationId", what: "Network allow list" },
   { name: "network-observations", model: "networkPolicyObservation", key: "id", what: "Requests from outside the network allow list" },
+  { name: "security-alerts", model: "securityAlert", key: "id", what: "Security alerts for sensitive changes" },
+  { name: "security-alert-settings", model: "securityAlertSetting", key: "organizationId", what: "Security alert email setting" },
   { name: "audit-records", model: "secureAuditRecord", key: "id", what: "The audit log, every record" },
   { name: "workflow-events", model: "auditEvent", key: "id", what: "Workflow and activity events" },
 ];

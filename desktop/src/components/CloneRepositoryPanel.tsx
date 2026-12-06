@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { Notice } from "./Notice";
 import { useEffect, useState } from "react";
 import { desktopClient } from "../lib/desktopClient";
 
@@ -47,6 +48,6 @@ export function CloneRepositoryPanel({ initialRepository = "" }: { initialReposi
       </button>
       {status === "done" && clonedPath && <span role="status" className="text-[12px] text-emerald-300">Cloned to {clonedPath}</span>}
     </div>
-    {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
+    {error && <Notice>{error}</Notice>}
   </div>;
 }

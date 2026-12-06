@@ -51,7 +51,7 @@ export default function WhyPage() {
 
       <section className="mx-auto max-w-[1080px] px-5 pb-24 sm:px-8">
         <p className="max-w-2xl text-xs leading-5 text-zinc-500">
-          Statements about other products come from their public documentation. Something here wrong or out of date? Tell us through <Link href="/support" className="underline">support</Link> and we will correct it.
+          Statements about other products come from their public documentation. Something here wrong or out of date? Tell us through <Link href="/contact" className="underline">the contact form</Link> and we will correct it.
         </p>
       </section>
     </main>

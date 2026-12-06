@@ -7,13 +7,14 @@
  *
  * Same flow in the desktop app (desktop/src/components/SetupAssist.tsx). Rules: lib/setupAssist/.
  */
+import { AgentFigure } from "../../desktop/src/components/AgentFigure";
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { setupPriceLabel as priceText, type SetupOptions, type SetupPrice, type SetupProposal, type SetupValues } from "@/lib/setupAssist/setupAssist";
 import type { SetupTaskId } from "@/lib/setupAssist/setupAssistTasks";
 
 type Info = { example: string } & ({ available: true; price: SetupPrice } | { available: false; reason: "ai_off" | "no_credits" | "unavailable" });
-type Line = { field: string; label: string; shown: string };
+type Line = { field: string; label: string; shown: string; items?: string[] };
 type State =
   | { kind: "closed" }
   | { kind: "asking"; text: string; busy: boolean; error?: string }
@@ -89,7 +90,7 @@ export function SetupAssist({ task, options, onApply, className = "" }: { task: 
     return (
       <p className={`setup-assist-line ${className}`}>
         <button type="button" className="setup-assist-trigger" onClick={() => setState({ kind: "asking", text: "", busy: false })}>
-          <span aria-hidden="true" className="setup-assist-mark" />Let the Agent set this up
+          <AgentFigure state="idle" size={16} />Let the Agent set this up
         </button>
         <span className="text-zinc-500">· {priceText(info.price)} per use</span>
       </p>
@@ -113,7 +114,7 @@ export function SetupAssist({ task, options, onApply, className = "" }: { task: 
         {proposal.question ? <p className="text-[13px] text-zinc-200">{proposal.question}</p> : <p className="text-[13px] text-zinc-200">{proposal.summary}</p>}
         {lines.length > 0 && (
           <dl className="setup-assist-values">
-            {lines.map((l) => <div key={l.field}><dt>{l.label}</dt><dd>{l.shown}</dd></div>)}
+            {lines.map((l) => <div key={l.field}><dt>{l.label}</dt><dd>{l.items ? <ul className="setup-assist-items">{l.items.map((item, i) => <li key={i}>{item}</li>)}</ul> : l.shown}</dd></div>)}
           </dl>
         )}
         {proposal.skipped.length > 0 && <p className="mt-2 text-xs text-zinc-400">Left for you: {proposal.skipped.join(", ")}.</p>}

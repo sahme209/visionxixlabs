@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import Link from "next/link";
 import { StatusDot } from "./StatusDot";
 import { RunsPulse } from "./RunsPulse";
+import { PipelineFlight } from "./PipelineFlight";
+import { layersAvailable } from "@/lib/pipelineRuns/layersScene";
 import type { StatusTone } from "@/lib/cockpit/statusTone";
 import type { EvidenceKind, RunAction, RunAnnotation, RunEvidence, RunGate, RunGraph, RunJob, RunListItem, RunNode, RunNodeStatus, RunStep } from "@/lib/pipelineRuns/runGraph";
 import type { JobLog } from "@/lib/pipelineRuns/logTail";
@@ -258,7 +260,8 @@ function EmptyRuns({ title, action, children }: { title: string; action?: React.
 
 function RunView({ graph, repository, canDecide, selected, onSelect, onDecided, onRunChanged }: { graph: RunGraph; repository: string; canDecide: boolean; selected: string | null; onSelect: (id: string | null) => void; onDecided: () => void; onRunChanged: () => void }) {
   const run = graph.run;
-  const [mode, setMode] = useState<"map" | "timeline">("map");
+  const [mode, setMode] = useState<RunViewMode>("flight");
+  const modes = RUN_VIEW_MODES.filter((m) => m !== "layers" || layersAvailable(graph));
   const [focusJob, setFocusJob] = useState<number | null>(null);
   const selectNode = (id: string | null) => { setFocusJob(null); onSelect(id); };
   const selectJob = (nodeId: string, jobId: number) => { setFocusJob(jobId); onSelect(nodeId); };
@@ -298,14 +301,14 @@ function RunView({ graph, repository, canDecide, selected, onSelect, onDecided, 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-white/8 px-4 py-2.5 text-[12px] text-zinc-500">
             <span className="font-mono text-zinc-200">{run.workflowPath?.split("/").pop() ?? run.workflowName}</span>
             {run.event && <span>on: {run.event}</span>}
-            {graph.insights.criticalPath.length > 1 && <span><span aria-hidden className="mr-1.5 inline-block h-0.5 w-4 translate-y-[-2px] bg-sky-400" />Critical path</span>}
+            {mode === "map" && graph.insights.criticalPath.length > 1 && <span><span aria-hidden className="mr-1.5 inline-block h-0.5 w-4 translate-y-[-2px] bg-sky-400" />Critical path</span>}
             {!graph.layoutFromWorkflow && <span>Workflow file unavailable; stages shown in start order.</span>}
             {LIVE.has(run.status) && <span className="text-sky-300">Live · updates every 5s</span>}
             <span role="group" aria-label="View" className="ml-auto inline-flex overflow-hidden rounded-md border border-white/10">
-              {(["map", "timeline"] as const).map((m) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={`px-2.5 py-1 text-[12px] ${mode === m ? "bg-white/10 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>{m === "map" ? "Stage map" : "Timeline"}</button>)}
+              {modes.map((m) => <button key={m} type="button" aria-pressed={mode === m} title={RUN_VIEW_HINT[m]} onClick={() => setMode(m)} className={`px-2.5 py-1 text-[12px] ${mode === m ? "bg-white/10 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>{RUN_VIEW_LABEL[m]}</button>)}
             </span>
           </div>
-          {mode === "map" ? <Canvas graph={graph} selected={selected} onSelect={selectNode} onSelectJob={selectJob} /> : <div className="overflow-x-auto"><Timeline graph={graph} selected={selected} onSelect={selectNode} /></div>}
+          {mode === "flight" || (mode === "layers" && modes.includes("layers")) ? <PipelineFlight graph={graph} view={mode} selected={selected} onSelect={selectNode} /> : mode === "timeline" ? <div className="overflow-x-auto"><Timeline graph={graph} selected={selected} onSelect={selectNode} /></div> : <Canvas graph={graph} selected={selected} onSelect={selectNode} onSelectJob={selectJob} />}
         </div>
       </div>
 
@@ -323,6 +326,11 @@ function RunView({ graph, repository, canDecide, selected, onSelect, onDecided, 
     </section>
   );
 }
+
+type RunViewMode = "flight" | "layers" | "map" | "timeline";
+const RUN_VIEW_MODES: RunViewMode[] = ["flight", "layers", "map", "timeline"];
+const RUN_VIEW_LABEL: Record<RunViewMode, string> = { flight: "Flight path", layers: "Layers", map: "Stage map", timeline: "Timeline" };
+const RUN_VIEW_HINT: Record<RunViewMode, string> = { flight: "The run as one track at true time scale", layers: "The run as one floor per environment", map: "Every stage as a card, with its jobs", timeline: "When each stage ran" };
 
 function Stat({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
   return <div className="min-w-0 bg-[#0e0e0e] px-4 py-3"><p className="text-[12px] text-zinc-500">{label}</p><p className="mt-1 truncate text-[15px] font-medium text-zinc-100">{value}</p>{sub ? <p className="mt-0.5 truncate text-[12px] text-zinc-500">{sub}</p> : null}</div>;

@@ -50,7 +50,7 @@ export const COCKPIT_SECTIONS: readonly CockpitSection[] = [
   { id: "variable-sets-heading", label: "Variable sets", page: "/control/variables", pageLabel: "Variables", keywords: "env vars configuration" },
   { id: "variables-compare-heading", label: "Compare before promoting", page: "/control/variables", pageLabel: "Variables", keywords: "diff staging production" },
   { id: "feature-switches-heading", label: "Feature switches", page: "/control/variables", pageLabel: "Variables", keywords: "feature flags toggle" },
-  { id: "evidence-schedules-heading", label: "Scheduled evidence delivery", page: "/control/insights", pageLabel: "Insights", keywords: "auditor report email weekly" },
+  { id: "evidence-schedules-heading", label: "Scheduled evidence delivery", page: "/control/audit-security", pageLabel: "Audit & security", keywords: "auditor report email weekly" },
   { id: "allowance-heading", label: "Allowances", page: "/control/usage-billing", pageLabel: "Usage & billing", keywords: "credits remaining limit" },
 ];
 
