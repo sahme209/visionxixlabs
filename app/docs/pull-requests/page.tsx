@@ -18,7 +18,7 @@ export default function PullRequestsDocsPage() {
   <DocSection id="where" kicker="01" title="Where to find it">
    <ul className="list-disc space-y-1 pl-5 text-zinc-300">
     <li>Desktop app: <strong>Repositories → Pull requests</strong>.</li>
-    <li>Cockpit: <Link href="/control/pulls">Pull requests</Link>.</li>
+    <li>Cockpit: <Link href="/control/code?source=github">Code</Link> (pull requests on GitHub).</li>
    </ul>
    <p>The list shows the open pull requests of every GitHub repository registered in V19, with the author, the checks and the V19 merge check of each. A repository needs at least one enabled deploy rule (Cockpit → Governance → Branch deploy rules) for the merge check to apply.</p>
    <DocFigure src={`${M}/desktop-pull-requests.webp`} width={1600} height={678} alt="Repositories, Pull requests tab listing four open pull requests with check and merge-check states" caption="Open pull requests across payments-api and ledger-sync, with checks and the V19 merge check for each. Sample data." />
@@ -31,6 +31,7 @@ export default function PullRequestsDocsPage() {
     <li><strong>Ask for approval</strong> files one merge approval request for each environment the rule covers (subject <code>github:owner/repo</code>). It is valid for 7 days. Approvers decide it under Governance → Approvals, and V19 checks the pull request again straight after.</li>
     <li><strong>Merge</strong> is for owners and admins, and members with the apply permission. V19 checks again first and refuses a pull request that is closed, a draft, has new commits since you looked, or doesn&apos;t pass the merge check. The merge is pinned to the exact commit you reviewed, so a push in between makes GitHub refuse it.</li>
    </ul>
+   <p>When a <Link href="/docs/runners">V19 Runner</Link> tested the latest commit, the desktop app shows <strong>Tests on V19 Runner</strong> above the changed files: passed, failed, timed out or cancelled, how long it took and how that compares with GitHub, each step with its time, and the end of the log (opened straight away when the tests failed). Choosing <code>v19/tests</code> in the checks list jumps there; in the cockpit it opens the job under Runners. While the tests wait or run, the result follows them live, and members who may apply changes can choose <strong>Stop tests</strong> (audited as <code>ci.job_cancel_requested</code>).</p>
    <p>Approval requests are audited as <code>github.merge_approval_requested</code> and merges as <code>github.pull_merged</code>.</p>
   </DocSection>
 

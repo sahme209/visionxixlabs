@@ -306,7 +306,7 @@ export interface ProductionChangesData {
 }
 export interface PrivilegedAccessGrantView {
   id: string; userId: string; userLabel: string; role: string; reason: string; ticket: string | null; minutes: number; status: string; breakGlass: boolean;
-  requestedAt: string; decidedByUserId: string | null; decisionNote: string | null; expiresAt: string | null; minutesLeft: number; endReason: string | null;
+  requestedAt: string; decidedByUserId: string | null; decisionNote: string | null; activatedAt?: string | null; expiresAt: string | null; endedAt?: string | null; minutesLeft: number; endReason: string | null;
   reviewedAt: string | null; reviewNote: string | null; needsReview: boolean;
 }
 export interface PrivilegedAccessData {
@@ -393,6 +393,31 @@ export interface GithubPullDetail {
   files: Array<{ path: string; status: string; additions: number; deletions: number; patch: string | null; previousPath: string | null }>;
   filesComplete: boolean;
   approvals: Array<{ id: string; environment: string; status: string; approvals: number; required: number }>;
+}
+
+/** A V19 Runner test job (lib/ci/ciJobHttp.ts). */
+export interface RunnerTestJob {
+  id: string;
+  owner: string;
+  name: string;
+  commitSha: string;
+  ref: string;
+  prNumber: number | null;
+  event: string;
+  status: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "timed_out";
+  pipelineSteps: string[];
+  steps: Array<{ name: string; status: string; durationMs: number | null }> | null;
+  logTail: string | null;
+  createdAt: string;
+  claimedAt: string | null;
+  finishedAt: string | null;
+  durationMs: number | null;
+  exitCode: number | null;
+  reason: string | null;
+  statusPosted: string | null;
+  githubDurationMs: number | null;
+  githubWorkflow: string | null;
+  cancelRequested: boolean;
 }
 
 export function legacyApiError(body: LegacyApiErrorBody, status: number): string {
@@ -1568,6 +1593,15 @@ export class DesktopClient {
     return this.get(`/api/desktop/github/pulls/${encodeURIComponent(owner ?? "")}/${encodeURIComponent(repo ?? "")}/${number}`);
   }
 
+  /** The V19 Runner test job for one commit, or null when V19 Runner hasn't tested it. */
+  readRunnerTestJob(repository: string, commitSha: string): Promise<ApiResult<RunnerTestJob | null>> {
+    return this.get(`/api/desktop/runner-jobs?repository=${encodeURIComponent(repository)}&commit=${encodeURIComponent(commitSha)}`);
+  }
+
+  cancelRunnerTestJob(jobId: string): Promise<ApiResult<Record<string, never>>> {
+    return this.post(`/api/desktop/runner-jobs/${encodeURIComponent(jobId)}/cancel`, {});
+  }
+
   requestGithubMergeApproval(repository: string, number: number): Promise<ApiResult<{ requests: Array<{ id: string; environment: string; status: string; created: boolean }> }>> {
     const [owner, repo] = repository.split("/");
     return this.post(`/api/desktop/github/pulls/${encodeURIComponent(owner ?? "")}/${encodeURIComponent(repo ?? "")}/${number}/approval`, {});
@@ -2157,6 +2191,16 @@ export class DesktopClient {
   /** What the release record picture reads for one commit (approvals, deployments, checks, the audit seal). */
   releaseRecord(repository: string, commit: string): Promise<ApiResult<{ record: import("../../../lib/releaseops/custodyThread").CustodyRecord; digest: string; signed: boolean }>> {
     return this.get(`/api/desktop/releases/record?repository=${encodeURIComponent(repository)}&commit=${encodeURIComponent(commit)}`);
+  }
+
+  /** This month's recorded AI spend per day, by task, for the Reservoir picture. */
+  reservoir(): Promise<ApiResult<{ days: import("../../../lib/billing/reservoir").RvDay[]; truncated: boolean; readAt: string }>> {
+    return this.get("/api/desktop/reservoir");
+  }
+
+  /** What the Open water picture draws: environments with their change windows, and recent deploys and refusals. */
+  openWater(): Promise<ApiResult<import("../../../lib/releaseops/openWater").OpenWaterData>> {
+    return this.get("/api/desktop/open-water");
   }
 
   /** The workspace audit log as CSV or NDJSON (owners and admins), the same export as the cockpit. */
@@ -3161,6 +3205,8 @@ export interface PipelineAdvice {
   workflowName: string; workflowPath: string | null; title: string; measured: string; fix: string; snippet: string | null; minutes: number;
   /** flaky_job: tests the failed attempts' logs named (older servers omit it). */
   flakyTests?: Array<{ name: string; failures: number }>;
+  /** Cockpit page where the fix is made, when it is not a workflow file. */
+  link?: { label: string; href: string };
 }
 export interface PipelineSpeedData { repositories: string[]; repository: string | null; report: PipelineSpeedReport | null; autoCancel?: boolean }
 

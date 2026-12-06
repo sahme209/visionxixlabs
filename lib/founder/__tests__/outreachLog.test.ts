@@ -26,3 +26,16 @@ describe("outreach log", () => {
     expect(recentContact(setContacted({ contacted: {} }, "org_a", "trial", true, "f", ago(8)), "org_a", "trial", now)).toBeNull();
   });
 });
+
+describe("contactedBetween", () => {
+  it("counts accounts marked contacted inside the window only", async () => {
+    const { contactedBetween } = await import("../outreachLog");
+    const log = { contacted: {
+      a: { at: "2026-12-05T10:00:00.000Z", by: "f", action: "payment" },
+      b: { at: "2026-11-28T10:00:00.000Z", by: "f", action: "trial" },
+      c: { at: "2026-12-06T10:00:00.000Z", by: "f", action: "quiet" },
+    } };
+    expect(contactedBetween(log, new Date("2026-11-29T12:00:00Z"), new Date("2026-12-06T12:00:00Z"))).toBe(2);
+    expect(contactedBetween(log, new Date("2026-11-22T12:00:00Z"), new Date("2026-11-29T12:00:00Z"))).toBe(1);
+  });
+});

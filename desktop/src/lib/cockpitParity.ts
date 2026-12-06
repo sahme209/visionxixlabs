@@ -21,7 +21,7 @@ export const COCKPIT_PAGE_PLACEMENT = {
   "/control/services": { placement: "cockpit", title: "Services", detail: "Built-in secrets, automatic promotion and per-service settings." },
   "/control/import": { placement: "cockpit", title: "Import", detail: "Bring pipelines over from Harness, Octopus, GitHub Actions, GitLab or Jenkins." },
   "/control/variables": { placement: "both", title: "Variables", desktop: "Settings → Environments → Configuration", cockpitOnly: "Workspace defaults and variable sets" },
-  "/control/code": { placement: "both", title: "Code", desktop: "Repositories → Pull requests", cockpitOnly: "Repositories on your own V19 Code server: code browser, issues, CI runs and change records" },
+  "/control/code": { placement: "both", title: "Code", desktop: "Repositories → Pull requests (with V19 Runner test results)", cockpitOnly: "Repositories on your own V19 Code server: code browser, issues, CI runs and change records" },
   "/control/runners": { placement: "cockpit", title: "Runners", detail: "Run tests on your own server instead of GitHub Actions and post v19/tests; an admin sets it up once." },
   "/control/hosting": { placement: "cockpit", title: "Hosting", detail: "Run apps on your own rented cloud servers through your environments (early version)." },
   "/control/checks": { placement: "both", desktop: "Settings → Checks" },

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { BookMarked, GitPullRequest, KanbanSquare, Lock, RefreshCw, Search, Star } from "lucide-react";
 import { CockpitPageHeader } from "@/components/cockpit/CockpitPageHeader";
 import { CodeUnavailable, Pill } from "@/components/cockpit/code/CodeChrome";
-import { GithubPullRequests } from "@/components/cockpit/code/GithubPullRequests";
+import { GithubPullRequests, pullCheckFilter } from "@/components/cockpit/code/GithubPullRequests";
 import { CodeQueuePanel } from "@/components/cockpit/code/CodeQueue";
 import { CodeShortcut } from "@/components/cockpit/code/CodeFinder";
 import { relativeTime } from "@/components/cockpit/code/codeFormat";
@@ -19,9 +19,10 @@ export const dynamic = "force-dynamic";
  * listed here for every workspace; repositories on the workspace's own Forgejo / Gitea server
  * (V19 Code) appear beside them once that server is connected.
  */
-export default async function CodeHomePage({ searchParams }: { searchParams?: Promise<{ source?: string | string[] }> }) {
+export default async function CodeHomePage({ searchParams }: { searchParams?: Promise<{ source?: string | string[]; check?: string | string[] }> }) {
   const { organizationId, canManage } = await codePageContext("/control/code");
-  const requested = (await searchParams)?.source;
+  const params = await searchParams;
+  const requested = params?.source;
   const workspace = await loadCodeWorkspace(organizationId).catch(() => null);
   const header = (
     <CockpitPageHeader
@@ -46,7 +47,7 @@ export default async function CodeHomePage({ searchParams }: { searchParams?: Pr
       <div className="space-y-6">
         {header}
         {switcher}
-        <GithubPullRequests organizationId={organizationId} />
+        <GithubPullRequests organizationId={organizationId} filter={pullCheckFilter(params?.check)} />
         {!workspace && canManage && <p className="text-xs text-zinc-500">Keeping code on your own Git server? <Link href="/control/integrations/forgejo" className="underline underline-offset-4 hover:text-white">Connect V19 Code</Link> and its repositories appear here too.</p>}
       </div>
     );

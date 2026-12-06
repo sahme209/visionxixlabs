@@ -801,4 +801,24 @@ describe("app control in Agent messages", () => {
     await POST(request({ message: "hi", appScreen: { snapshot: { view: "nowhere", controls: [] } } }), params);
     expect(mocks.runDecisionLoop.mock.calls[0][0].appScreen).toBeUndefined();
   });
+
+  it("runs helper agents as read-only Inspect loops without routines or nested helpers", async () => {
+    mocks.runDecisionLoop.mockImplementationOnce(async (input: any) => {
+      const result = await input.executeReadOnlyTool("run_helper_agents", { tasks: [{ instruction: "Check the README" }, { instruction: "List open PRs" }] });
+      return { kind: "final", message: JSON.stringify(result) };
+    });
+    mocks.runDecisionLoop.mockResolvedValue({ kind: "final", message: "helper answer" });
+    const { POST } = await import("../route");
+    const res = await POST(request({ message: "look around" }), params);
+    expect(res.status).toBe(200);
+    expect(mocks.runDecisionLoop).toHaveBeenCalledTimes(3);
+    for (const call of mocks.runDecisionLoop.mock.calls.slice(1)) {
+      const helper = call[0];
+      expect(helper.helperRun).toBe(true);
+      expect(helper.operationMode).toBe("inspect");
+      expect(helper.maxDecisionSteps).toBe(4);
+      expect(helper.inspectionToolNames).not.toContain("run_helper_agents");
+      expect(helper.inspectionToolNames).not.toContain("create_agent_routine");
+    }
+  });
 });
