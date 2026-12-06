@@ -11,6 +11,8 @@ import {useSearchShortcut} from "../lib/useSearchShortcut";
 import {desktopClient} from "../lib/desktopClient";
 import {AirflowAutomationView} from "./AirflowAutomationView";
 import type {SavedReleaseLink} from "./WelcomeView";
+import {V19BatchPanel, type V19BatchApi} from "../../../components/shared/V19BatchPanel";
+import {openCockpitPage} from "../lib/cockpitLinks";
 import "./BatchesWorkspaceView.css";
 
 const rollbackLabels = {yes: "Available in release plan", no: "Unavailable", not_applicable: "Not applicable"} as const;
@@ -141,24 +143,37 @@ interface DependencyProps {
   onOpenRelease: (release: SavedReleaseLink, section?: "review" | "logs") => void;
 }
 
+type BatchesView = "airflow" | "v19" | "release";
+
 export function BatchesWorkspaceView({onInspect, ...dependencyProps}: DependencyProps & {
   onInspect: (dagId: string, runId?: string) => void;
 }) {
-  const [showDependencies, setShowDependencies] = useState(Boolean(dependencyProps.requestedRelease));
+  const [view, setView] = useState<BatchesView>(dependencyProps.requestedRelease ? "release" : "airflow");
   useLayoutEffect(() => {
-    if (dependencyProps.requestedRelease) setShowDependencies(true);
+    if (dependencyProps.requestedRelease) setView("release");
   }, [dependencyProps.requestedRelease]);
+  const showDependencies = view === "release";
   return <div className="studio-batches-workspace" data-dependencies={showDependencies}>
     <div role="group" aria-label="Batches views" className="studio-batches-switcher">
-      <button type="button" aria-pressed={!showDependencies} onClick={() => setShowDependencies(false)}>Airflow automation</button>
-      <button type="button" aria-pressed={showDependencies} onClick={() => setShowDependencies(true)}>Batches by release</button>
+      <button type="button" aria-pressed={view === "airflow"} onClick={() => setView("airflow")}>Airflow automation</button>
+      <button type="button" aria-pressed={view === "v19"} onClick={() => setView("v19")} data-help-id="batches.view.v19">Run on V19</button>
+      <button type="button" aria-pressed={showDependencies} onClick={() => setView("release")}>Batches by release</button>
     </div>
-    <div hidden={showDependencies} className={showDependencies ? "hidden" : "studio-batches-airflow"}>
-      <AirflowAutomationView onInspect={onInspect} active={(dependencyProps.active ?? true) && !showDependencies} />
+    <div hidden={view !== "airflow"} className={view !== "airflow" ? "hidden" : "studio-batches-airflow"}>
+      <AirflowAutomationView onInspect={onInspect} active={(dependencyProps.active ?? true) && view === "airflow"} />
     </div>
+    {view === "v19" && <div className="studio-batches-v19"><V19BatchPanel api={v19BatchApi} /></div>}
     <ReleaseDependencies {...dependencyProps} showing={showDependencies && (dependencyProps.active ?? true)} />
   </div>;
 }
+
+/** Run on V19 (docs/product/v19-batch.md) through the desktop session. */
+const v19BatchApi: V19BatchApi = {
+  surface: "desktop",
+  read: (query) => desktopClient.v19BatchRead(query),
+  act: (body) => desktopClient.v19BatchAction(body),
+  openHosting: () => { void openCockpitPage("/control/hosting"); },
+};
 
 function ReleaseDependencies({active = true, canRead, canCheckReadiness, ownerConfig, revision, requestedRelease, onOpenRelease, showing}: DependencyProps & {showing: boolean}) {
   const [data, setData] = useState<ReleaseRows | null>();
