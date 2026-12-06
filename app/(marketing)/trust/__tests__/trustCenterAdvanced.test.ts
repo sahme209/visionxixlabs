@@ -10,7 +10,7 @@ import { GET as getCrosswalkCsv } from "../../change-safety/crosswalk.csv/route"
 import CrosswalkPage from "../../change-safety/crosswalk/page";
 import ContactPage from "../../contact/page";
 import { CONTROL_CATEGORIES, TRUST_CONTROLS, controlCounts, controlLibraryCsv, filterControls } from "@/lib/trust/controlLibrary";
-import { SUBPROCESSOR_CHANGES, TRUST_DOCUMENTS, documentRequestHref, subprocessorFeed, trustDocument } from "@/lib/trust/documentLibrary";
+import { SUBPROCESSOR_CHANGES, SUBPROCESSOR_NOTICE_DAYS, TRUST_DOCUMENTS, documentRequestHref, subprocessorFeed, trustDocument } from "@/lib/trust/documentLibrary";
 import { SOC2_SELF_ASSESSMENT } from "@/lib/trust/soc2SelfAssessment";
 import { SUBPROCESSORS } from "@/lib/trust/trustCenter";
 import { CROSSWALK_FRAMEWORKS, crosswalkCsv, crosswalkRows } from "@/lib/marketing/regulationCrosswalk";
@@ -235,6 +235,13 @@ describe("one-page trust summary", () => {
     expect(section).toContain("last 12 months");
     const eng07 = TRUST_CONTROLS.find((c) => c.id === "ENG-07");
     expect(section).toContain(eng07?.status === "in_place" ? "has been tested" : "has not been tested in a tabletop exercise yet");
+  });
+
+  it("states the subprocessor notice period from the same constant the DPA test checks", () => {
+    render(createElement(TrustSummaryPage));
+    const section = screen.getByRole("heading", { name: "Subprocessors" }).parentElement?.textContent ?? "";
+    expect(section).toContain(`at least ${SUBPROCESSOR_NOTICE_DAYS} days before it handles customer data`);
+    expect(section).toContain("https://visionxixlabs.com/trust/subprocessors.xml");
   });
 
   it("summarises the same source with the gaps and no certification claims", () => {
