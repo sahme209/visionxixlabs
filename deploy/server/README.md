@@ -47,11 +47,12 @@ and starts `.github/workflows/v19-server-release.yml`.
 | `server-image` | Builds the commit's image (Arm + x86) on GitHub's free runners and publishes it. Deploys nothing. |
 | `server-staging` | Builds the image if it isn't published yet, then runs it as staging on the server. |
 | `server-production` | Runs the image staging already runs. Never rebuilds; refuses an image whose digest differs from the one V19 sent. Until the DNS cutover this is the hidden copy at `next.visionxixlabs.com`. |
+| `server-preview` | Same production slot and the same rules as `server-production`, without its second approver, for the hidden copy only. Refuses once the slot could be live: `V19_SERVER_CRON_ENABLED` is `true`, or `visionxixlabs.com` (variable `V19_SERVER_LIVE_DOMAIN`) resolves to the server or can't be resolved. After the cutover only `server-production` deploys there. |
 
-All three point at the workflow target `v19-server-release.yml`. Give `server-production` V19's
+All four point at the workflow target `v19-server-release.yml`. Give `server-production` V19's
 pre-deploy approval. The workflow reaches the server over SSH with the repository secrets
 `V19_SERVER_HOST`, `V19_SERVER_SSH_KEY` (the `deploy` user's key) and `V19_SERVER_KNOWN_HOSTS`;
-until they exist the two deploy environments refuse and `server-image` still works.
+until they exist the deploy environments refuse and `server-image` still works.
 
 **Build machines.** Builds run on GitHub's free runners while the repository is public ($0). The
 repository variables `V19_RUNNER_ARM64` and `V19_RUNNER_AMD64` switch each architecture to a

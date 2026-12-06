@@ -10,6 +10,11 @@
 #                      rebuilt: production refuses a commit staging is not running, and an image whose
 #                      digest differs from the one V19 sent. Until the DNS cutover this is the hidden copy
 #                      (next.visionxixlabs.com); visitors still reach Vercel.
+#   server-preview     the same production slot and the same rules (never builds, only what staging runs,
+#                      digest checked), for the hidden copy before anyone can be the second approver
+#                      server-production asks for. It refuses as soon as the slot could be live: when
+#                      V19_SERVER_CRON_ENABLED is true, or when visionxixlabs.com resolves to the server
+#                      (or can't be resolved). After the cutover only server-production deploys there.
 #
 # Build machines: GitHub's free runners today. The repository variables V19_RUNNER_ARM64 and
 # V19_RUNNER_AMD64 move the builds to our own self-hosted runners with no workflow change.
@@ -24,7 +29,7 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: V19 environment (server-image, server-staging or server-production; sent by V19)
+        description: V19 environment (server-image, server-staging, server-preview or server-production; sent by V19)
         required: true
         type: string
       commit:
@@ -74,6 +79,9 @@ jobs:
         env:
           EXECUTION: ${{ inputs.v19_execution }}
           HAS_SERVER: ${{ secrets.V19_SERVER_HOST != '' && secrets.V19_SERVER_SSH_KEY != '' && secrets.V19_SERVER_KNOWN_HOSTS != '' }}
+          HOST: ${{ secrets.V19_SERVER_HOST }}
+          LIVE_DOMAIN: ${{ vars.V19_SERVER_LIVE_DOMAIN || 'visionxixlabs.com' }}
+          CUTOVER: ${{ vars.V19_SERVER_CRON_ENABLED == 'true' }}
         run: |
           set -euo pipefail
           [[ "$REGISTRY" =~ ^[a-z0-9.-]+(:[0-9]+)?$ && "$IMAGE" =~ ^[a-z0-9.:-]+/[a-z0-9._/-]+$ && "$REGISTRY_USER" =~ ^[A-Za-z0-9._-]+(\[bot\])?$ ]] \
@@ -81,9 +89,19 @@ jobs:
           case "$STAGE" in
             server-image) slot="" ;;
             server-staging) slot=staging ;;
-            server-production) slot=production ;;
-            *) echo "::error::environment must be server-image, server-staging or server-production (got '$STAGE')"; exit 1 ;;
+            server-production|server-preview) slot=production ;;
+            *) echo "::error::environment must be server-image, server-staging, server-preview or server-production (got '$STAGE')"; exit 1 ;;
           esac
+          if [ "$STAGE" = server-preview ]; then
+            # The hidden copy has no visitors, so it doesn't need server-production's second approver.
+            # Once the slot can be live, it does: refuse and send the release to server-production.
+            [ "${CUTOVER:-}" != true ] || { echo "::error::Scheduled jobs are on for the production slot (cutover). Release to server-production instead."; exit 1; }
+            addrs=$(getent ahosts "${LIVE_DOMAIN:-visionxixlabs.com}" | awk '{print $1}' | sort -u) || addrs=""
+            [ -n "$addrs" ] || { echo "::error::Could not resolve ${LIVE_DOMAIN:-visionxixlabs.com}, so V19 can't tell whether the production slot is live. Release to server-production instead."; exit 1; }
+            if [ -n "${HOST:-}" ] && grep -qxF "$HOST" <<<"$addrs"; then
+              echo "::error::${LIVE_DOMAIN:-visionxixlabs.com} points at the server, so the production slot is live. Release to server-production instead."; exit 1
+            fi
+          fi
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full SHA"; exit 1; }
           [ -z "$DIGEST" ] || [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::digest must be sha256:<64 hex>"; exit 1; }
           [ -z "$EXECUTION" ] || [[ "$EXECUTION" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "::error::v19_execution is not a V19 deployment record"; exit 1; }
@@ -134,7 +152,7 @@ jobs:
             echo "$IMAGE:$COMMIT is published ($digest)."
           else
             echo "published=false" >> "$GITHUB_OUTPUT"
-            [ "$STAGE" != server-production ] || { echo "::error::$COMMIT has no published image. Release it to server-staging first; production never builds."; exit 1; }
+            case "$STAGE" in server-production|server-preview) echo "::error::$COMMIT has no published image. Release it to server-staging first; production never builds."; exit 1 ;; esac
             echo "$IMAGE:$COMMIT is not published yet; building it."
           fi
 
