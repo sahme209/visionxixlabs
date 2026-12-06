@@ -2350,6 +2350,11 @@ export class DesktopClient {
     return this.get("/api/desktop/recovery");
   }
 
+  /** What the Cover picture draws: every repository, environment and branch deploy rule between them. */
+  ruleCover(): Promise<ApiResult<import("../../../lib/releaseops/ruleCover").CoverData & { readAt: string }>> {
+    return this.get("/api/desktop/rule-cover");
+  }
+
   /** The workspace audit log as CSV or NDJSON (owners and admins), the same export as the cockpit. */
   exportAuditLog(format: "csv" | "ndjson", days: 1 | 7 | 30 | 90 = 30): Promise<ApiResult<{ filename: string; contentType: string; truncated: boolean; body: string }>> {
     return this.get(`/api/desktop/audit/export?days=${days}&format=${format}`);

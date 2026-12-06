@@ -79,6 +79,7 @@ import { PrivilegedAccessPanel } from "../components/PrivilegedAccessPanel";
 import { ReservoirPanel } from "../components/Reservoir";
 import { PlanStatement } from "../components/PlanStatement";
 import { EvidencePackForm } from "../components/EvidencePackDownload";
+import { BRANCH_RULES_CHANGED, RuleCover } from "../components/RuleCover";
 import { branchPolicyBlockers, deployTargetProblems, identityProviderProblems, planSummary } from "../lib/settingsForms";
 import { normalizeAiProviderStatus, toggleApprovedModel, setApprovedGatewayDefault, removeUnavailableGatewayApprovals, isModelApproved, isConcreteGatewayModelId, type ModelPolicy, type ProviderModels } from "../lib/aiProviderStatus";
 import { readNeedsYouAlertsEnabled, writeNeedsYouAlertsEnabled } from "../lib/needsYouAlerts";
@@ -1682,6 +1683,7 @@ function EnvironmentsSection({ identity, onOpenDeployments }: { identity: Verifi
       <Notice title="A safe path by default" detail="Code moves through branch → pull request → verified development deploy → test → production. Selecting an environment never changes another environment's target." />
       <StartDeploymentsHint onOpenDeployments={onOpenDeployments} />
       <div className="mb-4" />
+      <RuleCover revision={environments} onOpenEnvironment={(id) => { setExpandedId(id); requestAnimationFrame(() => document.getElementById(`settings-environment-${id}`)?.scrollIntoView({ block: "start" })); }} />
       <Group label="Workspace environments">
         {environments === null && loadError === null && <ActionRow title="Loading…" detail="Checking your workspace's configured environments." action={null} />}
         {loadError !== null && <div role="alert"><ActionRow
@@ -1713,7 +1715,7 @@ function EnvironmentsSection({ identity, onOpenDeployments }: { identity: Verifi
         )}
         {createError && <div role="alert"><ActionRow title="Couldn't create the environments" detail={createError} action={<button type="button" className="btn-secondary" disabled={creating || !authority.canAdminister} onClick={() => void createStandardSet()}>Try again</button>} /></div>}
         {(environments ?? []).map((env) => (
-          <div key={env.id} className="border-b border-white/4.5 last:border-b-0">
+          <div key={env.id} id={`settings-environment-${env.id}`} className="scroll-mt-4 border-b border-white/4.5 last:border-b-0">
             <ActionRow
               title={`${env.name} (${env.tier})${activeFreezeLabel(env.changeWindowRule ?? null, new Date()) ? ` · ${activeFreezeLabel(env.changeWindowRule ?? null, new Date())}` : ""}`}
               detail={`slug: ${env.slug}${env.archivedTenant ? ` · archived tenant ${env.archivedTenant}: no new deployments` : ""}${env.hasApprovalPolicy ? " · approval policy attached" : ""}${env.tags?.length ? ` · ${env.tags.join(" ")}` : ""}`}
@@ -2884,6 +2886,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
       if (!result.ok) { setError(humanError(result.error, "The branch policy couldn't be saved.")); return; }
       setBranchPattern("");
       load();
+      window.dispatchEvent(new Event(BRANCH_RULES_CHANGED));
     } finally {
       setBusy(false);
     }
@@ -2895,6 +2898,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
       const result = await desktopClient.removeBranchPolicy(id);
       if (!result.ok) { setError(humanError(result.error, "The branch policy couldn't be removed.")); return; }
       load();
+      window.dispatchEvent(new Event(BRANCH_RULES_CHANGED));
     } finally {
       setBusy(false);
     }
