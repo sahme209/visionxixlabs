@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BookMarked, GitPullRequest, KanbanSquare, Lock, RefreshCw, Search, Star } from "lucide-react";
 import { CockpitPageHeader } from "@/components/cockpit/CockpitPageHeader";
 import { CodeUnavailable, Pill } from "@/components/cockpit/code/CodeChrome";
+import { GithubPullRequests } from "@/components/cockpit/code/GithubPullRequests";
 import { CodeQueuePanel } from "@/components/cockpit/code/CodeQueue";
 import { CodeShortcut } from "@/components/cockpit/code/CodeFinder";
 import { relativeTime } from "@/components/cockpit/code/codeFormat";
@@ -14,27 +15,43 @@ import { codePageContext } from "./codeAccess";
 export const dynamic = "force-dynamic";
 
 /**
- * V19 Code home: the repositories this workspace registered on its own
- * Forgejo / Gitea server, each opening the code browser and pull requests.
+ * Code: the workspace's repositories and pull requests in one place. Pull requests on GitHub are
+ * listed here for every workspace; repositories on the workspace's own Forgejo / Gitea server
+ * (V19 Code) appear beside them once that server is connected.
  */
-export default async function CodeHomePage() {
+export default async function CodeHomePage({ searchParams }: { searchParams?: Promise<{ source?: string | string[] }> }) {
   const { organizationId, canManage } = await codePageContext("/control/code");
+  const requested = (await searchParams)?.source;
   const workspace = await loadCodeWorkspace(organizationId).catch(() => null);
   const header = (
     <CockpitPageHeader
       title="Code"
-      description="Search code, pull requests and issues across all your repositories, see every open pull request sorted by what it needs next, browse, find, edit, rename and blame files, open pull requests, review them line by line or across a range of lines with V19's risk check and AI summary, suggest and apply changes, approve in V19 and merge, download an audit-ready change record for any pull request, watch CI runs and read each job's log step by step, run workflows by hand, see how fast changes land in each repository's insights, and track issues with templates, assignees, milestones and boards per repository or across all of them, all on your own V19 Code server."
+      description="Your repositories and pull requests. Review each change against V19's deploy rules, merge it, and keep a record an auditor can read."
       howItWorks={<>
-        <p>V19 Code is your own Git server (Forgejo). V19 reads it with the token you connected; nothing here needs a GitHub account.</p>
-        <p>Every pull request shows V19&apos;s merge check live: the same deploy rules that gate your environments decide whether it can merge. Merging from V19 runs that check again on the exact commit you reviewed, and the server&apos;s own branch protection still applies.</p>
-        <p>Needs attention reads the open pull requests of every registered repository and sorts each into one group: ready to merge, checks failing, waiting for a V19 approval, blocked by a rule, going stale, waiting for checks, or draft.</p>
-        <p>GitHub stays connected as before. Repositories you keep on GitHub keep working the way they do today.</p>
+        <p>Pull requests on GitHub are listed here. Each one shows V19&apos;s merge check, which uses the same deploy rules that gate your environments; V19 also posts it on GitHub as v19/merge-check.</p>
+        <p>V19 Code is your own Git server (Forgejo or Gitea). Once connected, its repositories appear here too: browse and search code, review line by line, run CI, track issues and download a signed change record for any pull request.</p>
+        <p>Merging from V19 runs the merge check again on the exact commit you reviewed, and the server&apos;s own branch protection still applies.</p>
       </>}
     />
   );
-  if (!workspace) {
-    return <div className="space-y-6">{header}<CodeUnavailable title="Connect your V19 Code server" message="Connect a Forgejo or Gitea server to browse its repositories and review pull requests here. GitHub stays connected as before." action={canManage ? { href: "/control/integrations/forgejo", label: "Connect a server" } : undefined} /></div>;
+  const source = workspace && requested !== "github" ? "v19" : "github";
+  const switcher = workspace ? (
+    <nav aria-label="Where the code lives" className="inline-flex rounded-full border border-white/10 p-0.5 text-[13px]">
+      <Link href="/control/code?source=github" aria-current={source === "github" ? "page" : undefined} className={`rounded-full px-3 py-1 ${source === "github" ? "bg-white/10 text-white" : "text-zinc-400 hover:text-white"}`}>GitHub</Link>
+      <Link href="/control/code" aria-current={source === "v19" ? "page" : undefined} className={`rounded-full px-3 py-1 ${source === "v19" ? "bg-white/10 text-white" : "text-zinc-400 hover:text-white"}`}>V19 Code</Link>
+    </nav>
+  ) : null;
+  if (source === "github") {
+    return (
+      <div className="space-y-6">
+        {header}
+        {switcher}
+        <GithubPullRequests organizationId={organizationId} />
+        {!workspace && canManage && <p className="text-xs text-zinc-500">Keeping code on your own Git server? <Link href="/control/integrations/forgejo" className="underline underline-offset-4 hover:text-white">Connect V19 Code</Link> and its repositories appear here too.</p>}
+      </div>
+    );
   }
+  if (!workspace) return null;
   const [repos, queue] = await Promise.all([
     Promise.all(workspace.repositories.slice(0, 60).map(async (repository) => {
       const client = createForgejoCodeClient(workspace.credential, { owner: repository.owner, name: repository.name });
@@ -46,6 +63,7 @@ export default async function CodeHomePage() {
   return (
     <div className="space-y-6">
       {header}
+      {switcher}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-zinc-500">Server: <span className="font-mono text-zinc-300">{workspace.credential.baseUrl}</span> · {repos.length} repositor{repos.length === 1 ? "y" : "ies"} registered</p>
         <span className="flex flex-wrap gap-2">

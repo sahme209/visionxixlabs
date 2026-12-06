@@ -6,7 +6,7 @@ V19 can now run the whole review loop for repositories that live on GitHub, so n
 
 ## Where it is
 
-- Cockpit: **Pull requests** (`/control/pulls`) lists the open pull requests of every registered GitHub repository. Open one to see its files and diff, commits, checks, reviews, the V19 merge check and the approvals it still needs.
+- Cockpit: **Code** (`/control/code`; the old `/control/pulls` link redirects there) lists the open pull requests of every registered GitHub repository. Open one to see its files and diff, commits, checks, reviews, the V19 merge check and the approvals it still needs.
 - Desktop: **Repositories → Pull requests** shows the same list and detail, with the same actions.
 
 ## The V19 merge check

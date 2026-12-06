@@ -24,8 +24,7 @@ The placement list in code is `desktop/src/lib/cockpitParity.ts`. The test `lib/
 | `/control/services` Services | Cockpit, linked | | Built-in secrets, automatic promotion, per-service settings |
 | `/control/import` Import | Cockpit, linked | | One-time pipeline migration |
 | `/control/variables` Variables | Both | Settings → Environments → Configuration (per-environment values) | Workspace defaults and variable sets |
-| `/control/pulls` Pull requests | Both (new, 2026-12-05) | Repositories → Pull requests: diff, checks, V19 merge check, ask for approval, merge | Same as desktop |
-| `/control/code` Code | Cockpit, linked | Repositories covers GitHub; V19 Code review moves to desktop when customers move to V19 Code | V19 Code browsing, pull request review and merge |
+| `/control/code` Code | Both (pull requests on GitHub, 2026-12-06) | Repositories → Pull requests: diff, checks, V19 merge check, ask for approval, merge | Pull requests on GitHub (opened from Code, `?source=github`); repositories on your own V19 Code server: code browser, issues, CI runs, change records |
 | `/control/runners` Runners | Cockpit, linked | | Admin setup: which servers run test jobs, the job list with GitHub speed comparison and logs |
 | `/control/hosting` Hosting | Cockpit, linked | | Early version; apps on your own servers. V19-run servers (paid add-on, switched off) are offered here |
 | `/control/checks` Checks | Both | Settings → Checks | |

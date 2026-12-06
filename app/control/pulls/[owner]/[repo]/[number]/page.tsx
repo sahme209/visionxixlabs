@@ -56,7 +56,7 @@ export default async function GithubPullPage({ params }: { params: Promise<{ own
   if (!context.isAuthenticated || !context.organizationId || !context.userId) redirect(`/auth/signin?callbackUrl=/control/pulls/${owner}/${repo}/${number}`);
   const result = await readGithubPullForV19({ organizationId: String(context.organizationId), owner, name: repo, number, actorUserId: String(context.userId) }).catch(() => null);
   if (result && !result.ok && result.error === "pull_request_not_found") notFound();
-  const back = <Link href="/control/pulls" className="text-xs text-zinc-400 hover:text-white">← Pull requests</Link>;
+  const back = <Link href="/control/code?source=github" className="text-xs text-zinc-400 hover:text-white">← Code</Link>;
   if (!result || !result.ok) return <div>{back}<p className="mt-6 text-sm text-zinc-300">{ERROR_TEXT[result?.error ?? ""] ?? ERROR_TEXT.github_api_failed}</p></div>;
   const pull = result.data;
   const canMerge = context.roles.some((role) => hasPermission(role as OrgRole, "actions:apply"));
