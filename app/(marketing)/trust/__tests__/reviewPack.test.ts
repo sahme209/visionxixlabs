@@ -4,6 +4,7 @@ import { GET as getReviewPack } from "../review-pack.zip/route";
 import { GET as getPolicy } from "../policies/[slug]/route";
 import { REVIEW_PACK_FILENAME, reviewPackFiles, subprocessorsCsv } from "@/lib/trust/reviewPack";
 import { controlLibraryCsv } from "@/lib/trust/controlLibrary";
+import { sharedResponsibilityCsv } from "@/lib/trust/sharedResponsibility";
 import { questionnaireCsv } from "@/lib/trust/securityQuestionnaire";
 import { dpaMarkdown } from "@/lib/trust/dpaTemplate";
 import { SECURITY_POLICIES, SUBPROCESSORS } from "@/lib/trust/trustCenter";
@@ -16,6 +17,7 @@ describe("security review pack", () => {
 
   it("holds the same documents as the individual downloads", async () => {
     expect(files["security-controls.csv"]).toBe(controlLibraryCsv());
+    expect(files["shared-responsibility.csv"]).toBe(sharedResponsibilityCsv());
     expect(files["security-questionnaire.csv"]).toBe(questionnaireCsv());
     expect(files["dpa-template.md"]).toBe(dpaMarkdown());
     for (const p of SECURITY_POLICIES) {

@@ -9,7 +9,7 @@
  */
 import { SUBPROCESSORS } from "./trustCenter";
 
-export const DOCUMENT_LIBRARY_LAST_REVIEWED = "2026-12-05";
+export const DOCUMENT_LIBRARY_LAST_REVIEWED = "2026-12-06";
 
 export type DocumentAccess = "download" | "on_request" | "not_available";
 
@@ -29,6 +29,7 @@ export const TRUST_DOCUMENTS: ReadonlyArray<TrustDocument> = [
   { id: "summary", title: "One-page trust summary", kind: "Page (print to PDF)", access: "download", detail: "Company details, assurance status, control counts, known gaps, subprocessors and documents on one printable page.", href: "/trust/summary", updated: "2026-12-05" },
   { id: "profile", title: "Trust profile (machine-readable)", kind: "JSON", access: "download", detail: "Company details, assurance status, every control and questionnaire answer, subprocessors, policies and documents in one JSON file for vendor-risk tools.", href: "/trust/profile.json", updated: "2026-12-05" },
   { id: "controls", title: "Security control library", kind: "CSV", access: "download", detail: "Every V19 control with status, evidence and our mapping to SOC 2 and ISO/IEC 27001:2022.", href: "/trust/controls.csv", updated: "2026-12-05" },
+  { id: "responsibility", title: "Shared responsibility matrix", kind: "CSV", access: "download", detail: "Twelve security areas: what V19 does, what your team does and what changes if you self-host, with the status of the controls behind each.", href: "/trust/responsibility.csv", updated: "2026-12-06" },
   { id: "crosswalk", title: "Change-management framework crosswalk", kind: "CSV", access: "download", detail: "The seven change controls V19 measures, mapped to DORA, SOX, SOC 2, PCI DSS, ISO 27001, HIPAA and HITRUST.", href: "/change-safety/crosswalk.csv", updated: "2026-12-05" },
   { id: "questionnaire", title: "Security questionnaire (SIG Lite / CAIQ style)", kind: "CSV", access: "download", detail: "Answers to the questions a vendor review asks, including the No and Partial ones.", href: "/trust/security-questionnaire.csv", updated: "2026-12-03" },
   { id: "soc2", title: "SOC 2 self-assessment", kind: "CSV", access: "download", detail: "Our own assessment against the Trust Services Criteria. Not a SOC 2 report.", href: "/trust/soc2-self-assessment.csv", updated: "2026-12-01" },

@@ -11,6 +11,7 @@ import { PassThrough } from "node:stream";
 import { ZipArchive } from "archiver";
 import { accessibilityReportCsv } from "./accessibilityReport";
 import { controlCounts, controlLibraryCsv } from "./controlLibrary";
+import { sharedResponsibilityCsv } from "./sharedResponsibility";
 import { DOCUMENT_LIBRARY_LAST_REVIEWED, TRUST_DOCUMENTS } from "./documentLibrary";
 import { dpaMarkdown } from "./dpaTemplate";
 import { questionnaireCsv } from "./securityQuestionnaire";
@@ -72,6 +73,7 @@ function readme(files: ReadonlyArray<string>): string {
 export function reviewPackFiles(): Record<string, string> {
   const docs: Record<string, string> = {
     "security-controls.csv": controlLibraryCsv(),
+    "shared-responsibility.csv": sharedResponsibilityCsv(),
     "security-questionnaire.csv": questionnaireCsv(),
     "soc2-self-assessment.csv": soc2SelfAssessmentCsv(),
     "change-control-crosswalk.csv": crosswalkCsv(),
