@@ -2603,3 +2603,8 @@ html[data-theme="light"] .delivery-pulse-meter { background: rgb(0 0 0 / .07); }
 html[data-theme="light"] .home-plan-run { background: #171717; color: #fafafa; }
 html[data-theme="light"] .home-plan-run:hover:not(:disabled) { background: #000; }
 @media (prefers-reduced-motion: reduce) { .home-plan-run { transition: none; } }
+.agent-reply-choices { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 4px; }
+.agent-reply-choices button { border-radius:12px; border:1px solid rgb(var(--neutral-white) / 0.14); padding:6px 12px; font-size:13px; line-height:18px; color:rgb(var(--neutral-zinc-100)); background:rgb(var(--neutral-white) / 0.04); text-align:left; }
+.agent-reply-choices button:hover:not(:disabled) { background:rgb(var(--neutral-white) / 0.09); border-color:rgb(var(--neutral-white) / 0.24); }
+.agent-reply-choices button:focus-visible { outline:2px solid rgb(var(--neutral-white) / 0.6); outline-offset:2px; }
+.agent-reply-choices button:disabled { opacity:0.5; cursor:default; }
