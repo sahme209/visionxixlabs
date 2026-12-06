@@ -93,3 +93,35 @@ Idle reclaim: Oracle can reclaim an Always Free VM that stays under about 20% CP
 - Linux only. The first runner is Arm64 (aarch64), so native modules must ship Arm64 builds or compile.
 - One job at a time per runner. More runners in the same workspace share the queue.
 - Logs keep the last 200 KB. Job containers don't get a TTY, cron or services such as Postgres yet.
+
+## A runner that is only on while tests wait (December 6, 2026)
+
+A machine rented by the hour should not test every pull request: a busy repository would use a month's hours in
+a day. Under Runners each server now has a **Tests** choice:
+
+- **Pull requests and the main branch** (the default): every pull request head and every push to main.
+- **Newest commit on the main branch only**: pull requests are left to GitHub (V19 does not queue them, so no
+  `v19/tests` status appears on them), and when several pushes to main wait, the newest replaces the older
+  waiting ones (their status says a newer commit is tested instead). A job that already runs finishes.
+
+If one server is set to the first choice and another to the second, pull requests are still queued and nothing on
+main is replaced.
+
+A scheduler can ask V19 whether work waits before it starts a machine:
+`GET /api/hosting/agent/ci/waiting` with the server's credential returns `{ waiting }`. It reads only.
+
+### Our own setup on AWS
+
+`deploy/aws/create-ci-runner.sh` (run once in AWS CloudShell) creates the stack `deploy/aws/ci-runner.yaml`:
+
+- one spot machine with 4 CPUs and 16 GB (Arm, not a burstable type), started only when `waiting` is above 0;
+- a scheduler (`deploy/aws/ci-runner-starter.py`, a Lambda function, once a minute) that counts the machine's
+  hours itself, because AWS billing data arrives up to a day late. At 22 hours in a calendar month nothing starts
+  and a running machine is terminated. Hours are spread over the month (an even share per day plus 2 hours);
+- the machine turns itself off after 6 idle minutes and is terminated after 75 minutes whatever happens;
+- the runner's V19 credential lives encrypted in Parameter Store, so each new machine is the same V19 server.
+  Test containers cannot read the machine's AWS role (metadata hop limit 1 and the `v19ci0` firewall rule).
+
+Worst-case cost: (maximum spot price $0.068 + public address $0.005 + disk $0.0033) x 22 hours = $1.68 a month.
+Not covered yet: a spot interruption during a job ends that job as "the runner stopped reporting" and it is not
+retried; each machine starts cold (no dependency cache), so a run includes a full install.

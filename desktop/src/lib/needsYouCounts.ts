@@ -12,6 +12,8 @@ export interface NeedsYouItem {
   id: string; kind: "approval" | "failed_run" | "ticket" | "change" | "page"; title: string;
   /** When it started waiting, and one short line of context, for the Gravity picture on Home. */
   since?: string; detail?: string;
+  /** Recorded with it, for its close-up: who asked, when it expires by itself, and a few facts. */
+  by?: string; expiresAt?: string; facts?: Array<{ label: string; value: string; mono?: boolean }>;
 }
 
 /**
@@ -74,13 +76,16 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
     const pending = deploy.data.requests.filter(request => request.status === "pending");
     const gatewayPending = gateway?.ok ? gateway.data.requests : [];
     result.approvals = pending.length + gatewayPending.length;
-    pending.forEach(request => items.push({ id: `approval:${request.id}`, kind: "approval", title: `Approve a deploy of ${request.repositoryFullName}`, since: request.createdAt, detail: request.requestedBy ? `asked by ${request.requestedBy}` : undefined }));
-    gatewayPending.forEach(request => items.push({ id: `gateway:${request.id}`, kind: "approval", title: `${request.agentName} asks to ${request.summary}`, since: request.createdAt, detail: request.environment }));
+    pending.forEach(request => items.push({ id: `approval:${request.id}`, kind: "approval", title: `Approve a deploy of ${request.repositoryFullName}`, since: request.createdAt, detail: request.requestedBy ? `asked by ${request.requestedBy}` : undefined, by: request.requestedBy, expiresAt: request.expiresAt,
+      facts: [...(request.commitSha ? [{ label: "Commit", value: request.commitSha.slice(0, 12), mono: true }] : []), ...(typeof request.requiredApprovals === "number" ? [{ label: "Approvals", value: `${request.approvals ?? 0} of ${request.requiredApprovals}` }] : [])] }));
+    gatewayPending.forEach(request => items.push({ id: `gateway:${request.id}`, kind: "approval", title: `${request.agentName} asks to ${request.summary}`, since: request.createdAt, detail: request.environment, by: request.agentName, expiresAt: request.expiresAt,
+      facts: [{ label: "Environment", value: request.environment }, ...(request.target ? [{ label: "Target", value: request.target.slice(0, 120) }] : []), ...(request.riskLevel ? [{ label: "Risk", value: request.riskLevel.replaceAll("_", " ") }] : [])] }));
   }
   if (runs?.ok) {
     const failed = recentFailedRuns(runs.data.executions, now);
     result.failedRuns = failed.length;
-    failed.forEach(run => items.push({ id: `run:${run.id}`, kind: "failed_run", title: `Deploy of ${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""} failed`, since: run.createdAt }));
+    failed.forEach(run => items.push({ id: `run:${run.id}`, kind: "failed_run", title: `Deploy of ${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""} failed`, since: run.createdAt,
+      facts: [{ label: "Repository", value: run.repositoryFullName }, ...(run.sourceRef ? [{ label: "Source", value: run.sourceRef, mono: true }] : [])] }));
   }
   if (tickets && tickets.workspaceId === identity.organizationId && tickets.actorId === identity.userId
     && tickets.assignmentAvailable && tickets.sources.incidents.state === "available") {
@@ -92,7 +97,8 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
   if (changes?.ok && (!changes.data.workspaceId || changes.data.workspaceId === identity.organizationId)) {
     const unreviewed = changes.data.observed.filter(needsReview);
     result.changes = unreviewed.length;
-    unreviewed.forEach(change => items.push({ id: `change:${change.id}`, kind: "change", title: `${change.actor} changed ${change.resource} in ${change.environment}`, since: change.occurredAt, detail: "no V19 deploy explains it" }));
+    unreviewed.forEach(change => items.push({ id: `change:${change.id}`, kind: "change", title: `${change.actor} changed ${change.resource} in ${change.environment}`, since: change.occurredAt, detail: "no V19 deploy explains it", by: change.actor,
+      facts: [{ label: "Environment", value: change.environment }, { label: "What changed", value: change.resource }] }));
   }
   if (onCall?.ok) {
     result.pages = onCall.data.myPages.length;

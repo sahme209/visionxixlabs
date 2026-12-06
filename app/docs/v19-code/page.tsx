@@ -66,7 +66,17 @@ export default function V19CodeDocsPage() {
    <p>The <strong>Actions</strong> tab lists runs newest first, with filters by result, workflow and branch. A run page opens its first failed job, with the log split into steps, errors and warnings listed at the top with links to their lines, search and <strong>Raw log</strong>. Owners and admins can <strong>Run workflow</strong> on a workflow that allows it, on an existing branch with inputs; each start is in the audit log. Jobs and logs need Gitea 1.25 or Forgejo 16 or later. Re-run and cancel stay on the server for now.</p>
   </DocSection>
 
-  <DocSection id="search-insights" kicker="09" title="Search and insights">
+  <DocSection id="move-a-repository" kicker="09" title="Move a repository from GitHub">
+   <p>Owners and admins can copy a GitHub repository that V19 knows into V19 Code from <Link href="/control/integrations">Cockpit → Integrations → V19 Code</Link>. Pick the repository, then:</p>
+   <ul className="list-disc space-y-2 pl-5 text-zinc-300">
+    <li><strong>Check readiness</strong> shows whether your server is connected, whether the name is free, the repository&apos;s size, what will be copied, which CI jobs need GitHub&apos;s macOS or Windows machines (those keep running on GitHub), its deploy rules and its secrets.</li>
+    <li><strong>Rehearse</strong> copies history, every branch and tag, issues, pull requests, labels, milestones, releases and the wiki under a name ending in <code>-rehearsal-</code> and the date. V19 then checks that every GitHub branch and tag is on the copy at the same commit. Nothing on GitHub changes.</li>
+    <li><strong>Move</strong> does the same under the repository&apos;s own name, and only if the copy matches. It protects the default branch (no direct pushes, <code>v19/merge-check</code> required), gives the copy the same deploy rules, and adds a push mirror so GitHub stays as a backup.</li>
+   </ul>
+   <p>Each step is in the audit log. In workspaces enrolled in Governance, V19 refuses both rehearsals and moves; readiness checks still work. Run a rehearsal first and check the copy before you move anything.</p>
+  </DocSection>
+
+  <DocSection id="search-insights" kicker="10" title="Search and insights">
    <p><Link href="/control/code/search">Code search</Link> covers every registered repository&apos;s default branch, plus pull requests and issues. Use words, <code>&quot;exact phrase&quot;</code>, <code>/regex/</code>, <code>repo:</code>, <code>path:</code>, <code>lang:</code> and <code>case:yes</code>. Very large repositories are searched up to their first 20,000 files, and any repository that couldn&apos;t be read fully is named on the page.</p>
    <p><strong>Insights</strong> per repository shows merges per week, the median and 90th-percentile time to merge, time to first review by someone other than the author, the share of merged pull requests that had a review, change sizes, open pull requests by age and top authors.</p>
   </DocSection>

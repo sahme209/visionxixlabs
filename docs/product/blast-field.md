@@ -23,6 +23,14 @@ With several staged changes, tabs above the picture switch between the four most
 The picture is hidden when no staged change got past the gate. It decides nothing: the gate
 (`decideStage`) still does.
 
+## Close-up
+
+Click a stage in the list, or its ring, and the picture opens that stage ([close-up](close-up.md)): when
+it was asked for, when it was applied and the gap between them, and the second its bake ends while it
+is still baking. A refused request shows its reason. No time is stored for a halt, a rollback or a
+failure, so that step says no time was recorded. The change id is beside the steps so the same record
+can be found in Governed changes.
+
 ## Payload
 
 `readChanges` (`lib/changes/changesHttp.ts`) now adds to each governed change `rollout` (the first 16

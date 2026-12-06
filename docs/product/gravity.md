@@ -22,6 +22,14 @@ Nothing new is fetched for the desktop picture.
 
 Colour is status only: amber waits for a person, red has failed or is unexplained, blue is in progress.
 
+## Close-up
+
+Click a dot and the picture opens that one wait ([close-up](close-up.md)): the exact second it started
+waiting, who asked when that is recorded, when the request expires by itself if it has an expiry, the
+wait so far to the second and its place in line, plus the facts stored with it (commit and approvals for
+a deploy approval; environment, target and risk for a gateway request). Open it goes to the thing
+itself. A thing with no recorded start says so. Rows still open the thing directly.
+
 ## Where it lives
 
 - **Desktop, Home**, above the release counts. Parts: Approvals, Failed deploys, Your tickets,

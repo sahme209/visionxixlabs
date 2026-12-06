@@ -121,7 +121,7 @@ export default async function RegulationPage({ params }: Params) {
               return (
                 <li key={c.key} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] sm:gap-6">
                   <div>
-                    <span className="flex items-baseline gap-2 text-sm"><span className="text-zinc-200">{name}</span>{c.reference && <span className="font-mono text-xs text-zinc-500">{c.reference}</span>}<span className="ml-auto tabular-nums text-zinc-300">{c.population ? `${c.covered} of ${c.population}` : "No changes in scope"}</span></span>
+                    <span className="flex items-baseline gap-2 text-sm"><span className="min-w-0 text-zinc-200">{name}{c.reference && <span className="ml-2 whitespace-nowrap font-mono text-xs text-zinc-500">{c.reference}</span>}</span><span className="ml-auto shrink-0 whitespace-nowrap tabular-nums text-zinc-300">{c.population ? `${c.covered} of ${c.population}` : "No changes in scope"}</span></span>
                     <span aria-hidden="true" className="mt-2 block h-1.5 overflow-hidden rounded-full bg-white/8"><span className="block h-full rounded-full bg-zinc-300" style={{ width: `${c.percent ?? 0}%` }} /></span>
                   </div>
                   <p className="text-sm leading-6 text-zinc-400">{c.exceptions.length === 0 ? "No exceptions." : `Exceptions: ${c.exceptions.map(describeException).join("; ")}.`}</p>
