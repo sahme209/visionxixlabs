@@ -29,8 +29,8 @@ type State = { kind: "loading" } | { kind: "error"; error: string } | { kind: "r
 const m = formatSpeedMinutes;
 const p90 = (s: SpeedStat | null) => (s ? `p90 ${m(s.p90)}` : "No finished runs yet");
 
-function Stat({ label, value, note }: { label: string; value: string; note: string }) {
-  return <div className="rounded-lg border border-white/8 bg-[#111] p-3"><dt className="text-xs text-zinc-400">{label}</dt><dd className="mt-1 text-xl tabular-nums text-zinc-100">{value}</dd><dd className="mt-0.5 text-[12px] text-zinc-400">{note}</dd></div>;
+function Stat({ label, value, note, part }: { label: string; value: string; note: string; part: "total" | "wait" | "run" | "approval" }) {
+  return <div data-part={part}><dt>{label}</dt><dd>{value}</dd><dd>{note}</dd></div>;
 }
 
 export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
@@ -89,7 +89,7 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
   const report = data?.report ?? null;
   const s = report?.summary;
   return (
-    <section aria-label="Pipeline speed" className="mb-6 mt-4 rounded-xl border border-white/8 bg-[#0d0d0d] p-4">
+    <section aria-label="Pipeline speed" className="cockpit-card mb-6 mt-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-sm font-medium text-zinc-100">Pipeline speed · last 7 days</h2>
@@ -104,15 +104,16 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
       </div>
       {data && data.repositories.length > 1 && repositoryChoiceNote(data.chosenBecause) && <p className="mt-2 text-xs text-zinc-500">{repositoryChoiceNote(data.chosenBecause)}</p>}
       {state.kind === "loading" && <p role="status" className="cockpit-loading mt-3">Reading the last 7 days of runs from GitHub…</p>}
-      {state.kind === "error" && <p role="alert" className="mt-3 text-xs text-zinc-300">{ERRORS[state.error] ?? "Pipeline speed could not be read."}</p>}
+      {state.kind === "error" && <div role="alert" className="cockpit-notice mt-3"><p>{ERRORS[state.error] ?? "Pipeline speed could not be read."}</p><button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => void load()}>Try again</button></div>}
       {data && !data.repositories.length && <p className="mt-3 text-xs text-zinc-400">Connect a GitHub repository to see its pipeline speed.</p>}
       {report && s && (
         <div className="mt-4 grid gap-4">
-          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label="Push to result" value={m(s.toResult?.median)} note={p90(s.toResult)} />
-            <Stat label="Waiting to start" value={s.waitingShare !== null ? `${Math.round(s.waitingShare * 100)}% of run time` : "–"} note={s.waitingToStart ? `median ${m(s.waitingToStart.median)} · p90 ${m(s.waitingToStart.p90)}` : "No finished runs yet"} />
-            <Stat label="Running" value={m(s.running?.median)} note={p90(s.running)} />
-            <Stat label="Waiting on V19 approvals" value={m(report.approvalWait?.median)} note={report.approvalWait ? `${report.approvalWait.count} decided` : "No decided approvals"} />
+          <dl className="cockpit-speed">
+            {s.waitingToStart && s.running && <div className="cockpit-speed-bar" aria-hidden="true"><i data-part="wait" style={{ flexGrow: Math.max(s.waitingToStart.median, 0.01) }} /><i data-part="run" style={{ flexGrow: Math.max(s.running.median, 0.01) }} /></div>}
+            <Stat part="total" label="Push to result" value={m(s.toResult?.median)} note={p90(s.toResult)} />
+            <Stat part="wait" label="Waiting to start" value={s.waitingShare !== null ? `${Math.round(s.waitingShare * 100)}% of run time` : "–"} note={s.waitingToStart ? `median ${m(s.waitingToStart.median)} · p90 ${m(s.waitingToStart.p90)}` : "No finished runs yet"} />
+            <Stat part="run" label="Running" value={m(s.running?.median)} note={p90(s.running)} />
+            <Stat part="approval" label="Waiting on V19 approvals" value={m(report.approvalWait?.median)} note={report.approvalWait ? `${report.approvalWait.count} decided` : "No decided approvals"} />
           </dl>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 p-3">
             <div className="min-w-0 flex-1">
