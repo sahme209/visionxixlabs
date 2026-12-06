@@ -666,7 +666,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "a2f41be6d07d5e136abbd6e2f36d61399d1ed22758c322ab02f30b353a7f22e3",
+      "sourceSha256": "ef99f57a528f9f50c90e75b7db4312c7127d0413296575c6299dd9ecba8f9c75",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",
