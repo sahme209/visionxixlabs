@@ -822,3 +822,7 @@ body:has(.site-navigation) main :is(section, div):is([class~="py-20"], [class~="
   body:has(.site-navigation) main .public-feature-section { padding-block: 44px 36px; }
   body:has(.site-navigation) main > section:last-child > .rounded-xl { padding-block: 40px; }
 }
+/* 9. Round 36: the not-found page's diagnostic card sits level with the middle of the taller text column. */
+@media (min-width: 1024px) {
+  body:has(.site-navigation) main [class*="lg:grid-cols-[1.1fr_1fr]"] > :last-child { align-self: center; }
+}
