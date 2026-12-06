@@ -506,3 +506,18 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
   .cockpit-fleet-lanes > li { grid-template-columns: minmax(0, 1fr) 96px; align-content: start; padding: 10px 12px; }
   .cockpit-fleet-slots { grid-column: 1 / -1; }
 }
+
+/* Round 39: Insights sections that have nothing to show yet pack side by side as
+   quiet cards instead of stacking six headings down the page. A lone one fills the row. */
+.cockpit-insight-flow { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+.cockpit-insight-flow > * { flex: 1 1 100%; min-width: 0; }
+.cockpit-insight-flow > section { margin-top: 12px; }
+@media (min-width: 900px) {
+  .cockpit-insight-flow > section:not(:has(> :not(h2, p))) {
+    flex: 1 1 calc(50% - 6px);
+    margin-top: 0;
+    padding: 14px 16px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+  }
+}
