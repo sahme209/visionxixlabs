@@ -85,11 +85,12 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "6ea4d28e4e06d750b7c6cec55809be027daff28eda822966b965e97ac71ad25e",
+      "sourceSha256": "1708914f8056bad1099879d89d174ba0edbe9518c46afbbeefd99629cee15ad4",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
         "About the pictures",
+        "Counts that lead to the change, connectors in the cockpit and Agent commands",
         "What shipped in release 3",
         "Evidence for auditors in one place, and menus in the order you use them",
         "Pictures for changes nobody approved, release records and staged rollouts",
@@ -490,7 +491,7 @@
     {
       "href": "/docs/mcp-tools",
       "source": "app/docs/mcp-tools/page.tsx",
-      "sourceSha256": "4623c8ad910b756451799fd6fca4b739e13896eb83fbf4b2ddbea35aaded625b",
+      "sourceSha256": "6ddb132368fc3d884298d13ea8e7654c35939f000ab8c506c711ba39bf9f373e",
       "fields": [
         "Connect your team's services, on your terms.",
         "Connectors let the V19 Agent use services such as Jira, Linear, Notion, Sentry or Stripe. Admins connect each one once and decide what the Agent may do with it; every call is recorded.",
