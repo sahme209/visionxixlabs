@@ -77,6 +77,7 @@ import { AuditStreamsPanel } from "../components/AuditStreamsPanel";
 import { EvidenceSchedulesPanel } from "../components/EvidenceSchedulesPanel";
 import { PrivilegedAccessPanel } from "../components/PrivilegedAccessPanel";
 import { ReservoirPanel } from "../components/Reservoir";
+import { PlanStatement } from "../components/PlanStatement";
 import { EvidencePackForm } from "../components/EvidencePackDownload";
 import { branchPolicyBlockers, deployTargetProblems, identityProviderProblems, planSummary } from "../lib/settingsForms";
 import { normalizeAiProviderStatus, toggleApprovedModel, setApprovedGatewayDefault, removeUnavailableGatewayApprovals, isModelApproved, isConcreteGatewayModelId, type ModelPolicy, type ProviderModels } from "../lib/aiProviderStatus";
@@ -963,7 +964,7 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
       )}
     </div>
     {usage&&!snapshot&&<p role="status" className="mt-4 text-xs leading-5 text-amber-200">This service version does not report the current plan or allowance. Review them in the cockpit; the access label above is not a current subscription receipt.</p>}
-    <UsageSummaryCard usage={usage} error={usageError}/>
+    <UsageSummaryCard usage={usage} error={usageError} canManage={identity.role==="owner"||identity.role==="admin"} refresh={refresh} refreshing={Boolean(refreshing ?? loading)}/>
   </div>;
 }
 
@@ -976,21 +977,24 @@ function serviceDetail(s: Extract<NonNullable<DesktopUsageSummary["productionSer
   return `${free} ${money(s.chargedCents)} from your prepaid balance.`;
 }
 
-function UsageSummaryCard({usage,error}:{usage:DesktopUsageSummary|null;error:string|null}) {
+function UsageSummaryCard({usage,error,canManage,refresh,refreshing}:{usage:DesktopUsageSummary|null;error:string|null;canManage:boolean;refresh:()=>void;refreshing:boolean}) {
   const allowance=usage?.billingSnapshot?.allowance;
+  const statement=usage?.statement;
   const budget = usage?.billingSnapshot?.budget;
   const limit = budget?.available ? budget.limit : null;
   const money=(cents:number)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(cents/100);
   return (
     <div className="mt-6">
-      <p className="mb-2 text-xs text-zinc-500">AI usage this month{usage ? ` (${usage.periodMonth})` : ""}</p>
+      {!statement&&<p className="mb-2 text-xs text-zinc-500">AI usage this month{usage ? ` (${usage.periodMonth})` : ""}</p>}
       {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
       {!usage && !error && <p role="status" className="craft-loading">Loading…</p>}
-      {allowance&&<div className="mb-4 grid gap-4 sm:grid-cols-2">
+      {/* Servers that send the statement get the live statement; older ones keep the cards below. */}
+      {usage&&allowance&&statement&&<PlanStatement usage={usage} statement={statement} allowance={allowance} canManage={canManage&&Boolean(usage.billingSnapshot?.canManageBilling)} refresh={refresh} refreshing={refreshing}/>}
+      {allowance&&!statement&&<div className="mb-4 grid gap-4 sm:grid-cols-2">
         <SummaryCard label="AI allowance remaining" value={allowance.available?money(allowance.includedRemainingCents):"Unavailable"} detail={allowance.available?`${money(allowance.poolCents)} current account allowance · ${money(allowance.heldCents)} held for unresolved requests`:"No zero balance is inferred when the credit service is unavailable"}/>
         <SummaryCard label="Applied paid top-ups" value={allowance.available?money(allowance.addOnCents):"Unavailable"} detail="Only verified paid records increase available credits"/>
       </div>}
-      {allowance?.available && <ReservoirPanel allowance={{ poolCents: allowance.poolCents, includedRemainingCents: allowance.includedRemainingCents, heldCents: allowance.heldCents }} />}
+      {allowance?.available && !statement && <ReservoirPanel allowance={{ poolCents: allowance.poolCents, includedRemainingCents: allowance.includedRemainingCents, heldCents: allowance.heldCents }} />}
       {budget && <div className="mb-4">
         <SummaryCard
           label="Monthly workspace AI budget"
@@ -1000,13 +1004,13 @@ function UsageSummaryCard({usage,error}:{usage:DesktopUsageSummary|null;error:st
         />
         {limit?.warningReached && <p className="studio-billing-warning mt-2 text-xs">Budget warning threshold reached.</p>}
       </div>}
-      {usage && (usage.productionServices || usage.members !== undefined) && (
+      {usage && !statement && (usage.productionServices || usage.members !== undefined) && (
         <div className="mb-4 grid gap-4 sm:grid-cols-2">
           {usage.productionServices && <SummaryCard label="Production services this month" value={usage.productionServices.available ? String(usage.productionServices.services) : "Unavailable"} detail={!usage.productionServices.available ? "No count is inferred when the deployment records can't be read" : serviceDetail(usage.productionServices, money)} />}
           {usage.members !== undefined && <SummaryCard label="Members" value={usage.members === null ? "Unavailable" : String(usage.members)} detail="No per-member charge. Every role is free." />}
         </div>
       )}
-      {usage && (
+      {usage && !statement && (
         <div className="grid gap-4 sm:grid-cols-3">
           <SummaryCard label="AI invocations" value={usage.aiInvocationCount.toLocaleString()} detail="Agent + automation calls this billing period" />
           <SummaryCard label="Tokens" value={`${(usage.aiInputTokens + usage.aiOutputTokens).toLocaleString()}`} detail={`${usage.aiInputTokens.toLocaleString()} in / ${usage.aiOutputTokens.toLocaleString()} out`} />

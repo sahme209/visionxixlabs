@@ -976,6 +976,11 @@ export class DesktopClient {
     return this.post("/api/desktop/billing/portal", {});
   }
 
+  /** Starts a one-time AI credit Checkout; the returned Stripe page opens in the browser. */
+  creditCheckout(sku: string, idempotencyKey: string): Promise<ApiResult<{ url: string }>> {
+    return this.post("/api/desktop/billing/checkout", { sku }, { "Idempotency-Key": idempotencyKey });
+  }
+
   usageSummary(): Promise<ApiResult<DesktopUsageSummary>> {
     return this.get("/api/desktop/usage-summary");
   }
