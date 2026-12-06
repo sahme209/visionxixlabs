@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { RoiCalculator } from "./RoiCalculator";
 import "@/components/marketing/phone-collapse.css";
+import { BlastFieldSample } from "@/components/marketing/BlastFieldSample";
 import { HeroFigure } from "@/components/marketing/HeroFigure";
 
 export const metadata: Metadata = {
@@ -110,6 +111,15 @@ export default function ChangeSafetyPage() {
               </li>
             ))}
           </ul>
+          <div className="mt-10">
+            <h3 className="text-base font-medium text-zinc-100">A change reaches a small part of the fleet first</h3>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">
+              Each dot is a share of the fleet. The first stage must be small, each stage is watched before the next,
+              and a request that is too wide is refused at the gate.
+            </p>
+            <div className="mt-5"><BlastFieldSample /></div>
+            <p className="mt-3 text-xs leading-5 text-zinc-500">Sample data. In your workspace this picture follows your own staged changes.</p>
+          </div>
           <p className="mt-6 max-w-3xl text-xs leading-5 text-zinc-500">
             V19 governs the changes it is told about and the audit events it receives. It does not run your config or flag
             system for you, and it sees changes made elsewhere only when those audit logs are delivered to it.
