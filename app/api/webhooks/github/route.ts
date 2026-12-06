@@ -18,6 +18,7 @@ import { handleHostingPreviewDelivery } from "@/lib/hosting/hostingApps";
 import { handleHostingPushDelivery } from "@/lib/hosting/hostingOpsStore";
 import { handleAutoCancelDelivery } from "@/lib/pipelineRuns/pipelineSpeedReader";
 import { handleGithubMergeCheckDelivery } from "@/lib/connectors/github/githubMergeCheckRun";
+import { purgeInstallationTokenCache } from "@/lib/connectors/github/githubAppAuth";
 import { mergeCheckTarget } from "@/lib/connectors/github/githubMergeCheckWebhook";
 import { ciTarget } from "@/lib/ci/ciKernel";
 import { enqueueCiForDelivery } from "@/lib/ci/ciJobs";
@@ -119,6 +120,8 @@ async function recordInstallationLifecycle(payload: unknown): Promise<void> {
   const id = p.installation?.id;
   const installationId = typeof id === "number" && Number.isSafeInteger(id) && id > 0 ? String(id) : null;
   if (!installationId) return;
+  // A permission the owner just accepted (for example Commit statuses) isn't in tokens minted before it.
+  if (p.action === "new_permissions_accepted") { purgeInstallationTokenCache(Number(installationId)); return; }
   const now = new Date();
   const data =
     p.action === "deleted" ? { status: "revoked", revokedAt: now }
