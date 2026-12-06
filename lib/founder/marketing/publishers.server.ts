@@ -56,7 +56,10 @@ async function sendX(item: QueueItem, keys: NonNullable<ChannelKeys["x"]>): Prom
   const url = "https://api.x.com/2/tweets";
   const r = await call(url, {
     method: "POST",
-    headers: { Authorization: oauthHeader("POST", url, keys, randomBytes(16).toString("hex"), Math.floor(Date.now() / 1000)), "Content-Type": "application/json" },
+    headers: {
+      Authorization: keys.kind === "bearer" ? `Bearer ${keys.accessToken}` : oauthHeader("POST", url, keys.keys, randomBytes(16).toString("hex"), Math.floor(Date.now() / 1000)),
+      "Content-Type": "application/json",
+    },
     body: JSON.stringify({ text: item.text }),
   });
   if ("error" in r || r.status >= 300) return fail(r, "X");

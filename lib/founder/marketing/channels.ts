@@ -27,11 +27,11 @@ export interface ChannelInfo {
 export const CHANNELS: Record<ChannelId, ChannelInfo> = {
   linkedin: {
     id: "linkedin", label: "LinkedIn page", maxChars: 2_800, maxHashtags: 4, needsImage: false, allowsLink: true, kind: "post", costCentsPerPost: 0,
-    connectHint: "Needs a LinkedIn developer app with the Community Management API (free; LinkedIn reviews the request), then a page access token and the page's organization URN.",
+    connectHint: "Needs the LinkedIn developer app that has the Community Management API (free). Add https://visionxixlabs.com/api/founder/marketing/oauth/linkedin/callback as a redirect URL, save its client ID, secret and the page's organization URN here, then press Connect. Tokens last 60 days; press Reconnect when the page says so.",
   },
   x: {
     id: "x", label: "X", maxChars: 270, maxHashtags: 2, needsImage: false, allowsLink: false, kind: "post", costCentsPerPost: 1.5,
-    connectHint: "Needs an X developer app with prepaid credits (about 1.5 cents per text post) and the four OAuth 1.0a keys for @v19changesafety.",
+    connectHint: "Needs an X developer app (console.x.com) set to Read and write, type Web app, with callback https://visionxixlabs.com/api/founder/marketing/oauth/x/callback and prepaid credits (about 1.5 cents per text post). Save its OAuth 2.0 client ID and secret here, then press Connect while signed in as @v19changesafety. The sign-in renews itself.",
   },
   instagram: {
     id: "instagram", label: "Instagram", maxChars: 2_000, maxHashtags: 4, needsImage: true, allowsLink: false, kind: "post", costCentsPerPost: 0,

@@ -37,7 +37,7 @@ async function save(version: number, summary: string, next: (s: MarketingState) 
 export interface RunReport { drafted: number; sent: number; failed: number; lapsed: number; rewritten: number; skipped?: "changed" }
 
 export async function runMarketingAutopilot(now = new Date()): Promise<RunReport> {
-  const { keys } = await readChannelKeys();
+  const { keys } = await readChannelKeys({ refresh: true, now });
   const connected = connectedChannels(keys);
   const doc = await readFounderDoc(MARKETING_DOC);
   const state = readMarketingState(doc.document);

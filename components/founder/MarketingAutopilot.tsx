@@ -11,6 +11,11 @@ export interface ChannelView extends ChannelInfo {
   connected: boolean;
   source: "env" | "console" | null;
   fields: Array<{ key: string; label: string; secret: boolean; env: string }>;
+  /** X and LinkedIn: the app is saved here, then the founder signs in with Connect. */
+  oauth?: boolean;
+  state?: "connected" | "needs_connect" | "none";
+  tokenExpiresAt?: string | null;
+  renews?: boolean;
 }
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -31,12 +36,13 @@ const card = "rounded-2xl border border-white/8 bg-[#0f0f0f] p-5";
 export function MarketingAutopilot(props: {
   state: MarketingState; version: number; channels: ChannelView[]; preview: { slot: string; posts: QueueItem[] } | null;
   xPostsThisMonth: number; encryption: boolean; jobs: Record<WorkOwner, RecurringJob[]>; nowIso: string;
+  oauthResult?: { tone: "ok" | "error"; text: string } | null;
 }) {
   const [state, setState] = useState(props.state);
   const [version, setVersion] = useState(props.version);
   const [channels, setChannels] = useState(props.channels);
   const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(props.oauthResult ?? null);
   const canEdit = version >= 0;
 
   async function put(body: object, key: string): Promise<Record<string, unknown> | null> {
@@ -108,7 +114,7 @@ export function MarketingAutopilot(props: {
           <li key={c.id} className="py-3">
             <ChannelRow c={c} on={s.channels[c.id]} busy={busy} canEdit={canEdit} encryption={props.encryption}
               onToggle={() => act({ kind: "settings", settings: { channels: { [c.id]: !s.channels[c.id] } } }, `toggle-${c.id}`)}
-              onSave={async (values) => { const d = await put({ kind: "keys", channel: c.id, values }, `keys-${c.id}`); if (d) { setChannels((cur) => cur.map((x) => (x.id === c.id ? { ...x, connected: values !== null, source: values ? "console" : null } : x))); setMsg({ tone: "ok", text: values ? `${c.label} connected.` : `${c.label} disconnected.` }); } }} />
+              onSave={async (values) => { const d = await put({ kind: "keys", channel: c.id, values }, `keys-${c.id}`); if (d) { setChannels((cur) => cur.map((x) => (x.id === c.id ? { ...x, connected: values !== null && !x.oauth, state: values ? (x.oauth ? "needs_connect" : "connected") : "none", tokenExpiresAt: null, source: values ? "console" : null } : x))); setMsg({ tone: "ok", text: values ? (c.oauth ? `${c.label} app saved. Press Connect ${c.label} to sign in.` : `${c.label} connected.`) : `${c.label} disconnected.` }); } }} />
           </li>
         ))}</ul>
       </section>
@@ -199,16 +205,28 @@ function PostCard({ item, preview, busy, canEdit, onAct }: { item: QueueItem; pr
   );
 }
 
+/** "Connected", "Connected until Feb 4" (tokens that don't renew), "App saved, press Connect" or "Not connected". */
+export function channelStatusText(c: Pick<ChannelView, "connected" | "source" | "oauth" | "state" | "tokenExpiresAt" | "renews">): string {
+  if (c.source === "env" && c.connected) return "Connected (environment)";
+  if (c.oauth && c.state === "needs_connect") return c.tokenExpiresAt ? "Sign-in expired, press Reconnect" : "App saved, press Connect";
+  if (!c.connected) return "Not connected";
+  if (c.oauth && c.tokenExpiresAt && !c.renews) return `Connected until ${new Date(c.tokenExpiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" })}, then press Reconnect`;
+  return "Connected";
+}
+
 function ChannelRow({ c, on, busy, canEdit, encryption, onToggle, onSave }: { c: ChannelView; on: boolean; busy: string | null; canEdit: boolean; encryption: boolean; onToggle: () => void; onSave: (values: Record<string, string> | null) => void }) {
   const [values, setValues] = useState<Record<string, string>>({});
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-zinc-100">{c.label} <span className="text-xs text-zinc-500">· {c.connected ? `Connected${c.source === "env" ? " (environment)" : ""}` : "Not connected"}{c.costCentsPerPost ? ` · about ${c.costCentsPerPost} cents a post` : " · free"}</span></p>
+        <p className="text-sm text-zinc-100">{c.label} <span className="text-xs text-zinc-500">· {channelStatusText(c)}{c.costCentsPerPost ? ` · about ${c.costCentsPerPost} cents a post` : " · free"}</span></p>
         {canEdit && <label className="flex items-center gap-2 text-xs text-zinc-300"><input type="checkbox" checked={on} disabled={busy !== null} onChange={onToggle} /> Post here</label>}
       </div>
+      {c.oauth && c.source !== "env" && c.state !== "none" && canEdit && (
+        <a href={`/api/founder/marketing/oauth/${c.id}/start`} className={`${c.state === "needs_connect" ? BTN_PRIMARY : BTN_SECONDARY} mt-2 inline-flex`}>{c.state === "needs_connect" ? `Connect ${c.label}` : `Reconnect ${c.label}`}</a>
+      )}
       <details className="mt-1">
-        <summary className="cursor-pointer text-xs text-zinc-400 hover:text-zinc-200">{c.connected ? "Replace or remove keys" : "How to connect"}</summary>
+        <summary className="cursor-pointer text-xs text-zinc-400 hover:text-zinc-200">{c.connected || c.state === "needs_connect" ? (c.oauth ? "Replace or remove the app" : "Replace or remove keys") : "How to connect"}</summary>
         <p className="mt-2 text-xs text-zinc-400">{c.connectHint}</p>
         {!encryption ? <p className="mt-2 text-xs text-zinc-400">Keys can be stored here once FIELD_ENCRYPTION_KEY is set; until then use the environment variables {c.fields.map((f) => f.env).join(", ")}.</p> : (
           <form className="mt-2 grid gap-2 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); onSave(values); setValues({}); }}>
@@ -219,7 +237,7 @@ function ChannelRow({ c, on, busy, canEdit, encryption, onToggle, onSave }: { c:
             ))}
             <div className="flex gap-2 sm:col-span-2">
               <button type="submit" className={BTN_PRIMARY} disabled={busy !== null || !canEdit}>{busy === `keys-${c.id}` ? "Saving…" : "Save keys"}</button>
-              {c.connected && c.source === "console" && <button type="button" className={BTN_SECONDARY} disabled={busy !== null} onClick={() => onSave(null)}>Remove keys</button>}
+              {(c.connected || c.state === "needs_connect") && c.source === "console" && <button type="button" className={BTN_SECONDARY} disabled={busy !== null} onClick={() => onSave(null)}>{c.oauth ? "Remove app" : "Remove keys"}</button>}
             </div>
           </form>
         )}

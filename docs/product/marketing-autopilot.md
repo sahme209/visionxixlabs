@@ -27,7 +27,7 @@ at no extra cost, so it keeps working without a Claude membership. Claude stays 
 - **Modes:** "auto" (clean posts go out on their own) or "review" (every post waits for Approve).
   The founder can edit, approve or skip any post, pause everything, or run now.
 - **Sending:** official APIs only. LinkedIn `rest/posts` (+ image upload) as the company page;
-  X `2/tweets` text only, signed with OAuth 1.0a; Instagram API with Instagram Login (container,
+  X `2/tweets` text only, with an OAuth 2.0 user token that renews itself (OAuth 1.0a keys from the environment still work for older apps); Instagram API with Instagram Login (container,
   then `media_publish`; JPEG cards); DEV `api/articles`. A post is saved as "sending" before it is
   sent; a timeout or 5xx is recorded as "outcome unknown" and never retried. Missed slots older than
   6 hours are skipped, not posted late.
@@ -44,8 +44,13 @@ at no extra cost, so it keeps working without a Claude membership. Claude stays 
 |---|---|
 | DEV | dev.to → Settings → Extensions → generate an API key. |
 | Instagram | Meta developer app with "Instagram API with Instagram Login", add @v19changesafety as tester, generate a long-lived token; user id from the token tool. |
-| LinkedIn | LinkedIn developer app for the Vision XIX Labs page, request the Community Management API (free, reviewed by LinkedIn), then a page token with `w_organization_social` and the organization URN `urn:li:organization:111610834`. |
-| X | developer.x.com app for @v19changesafety with read and write, buy the smallest credit pack, then the API key/secret and access token/secret. |
+| LinkedIn | The "Page Publisher" developer app already has the Community Management API. Add the redirect URL `https://visionxixlabs.com/api/founder/marketing/oauth/linkedin/callback`, save its client ID, secret and `urn:li:organization:111610834` on the page, then press **Connect LinkedIn**. Tokens last 60 days; the page shows the date and a Reconnect button. |
+| X | console.x.com app for @v19changesafety: Read and write, Web app, callback `https://visionxixlabs.com/api/founder/marketing/oauth/x/callback`, credits within the $2/month cap. Save its OAuth 2.0 client ID and secret, then press **Connect X**. Apps made from December 1, 2026 have no OAuth 1.0a keys. |
 
 When a channel is connected here, remove it from Claude's "V19 marketing posts" scheduled task so it
 is not posted twice.
+
+
+## Connect buttons (OAuth)
+
+X and LinkedIn sign in with OAuth 2.0: `/api/founder/marketing/oauth/[channel]/start` (founder only, one-time state + PKCE verifier in a 10-minute httpOnly cookie) and `/callback` (checks state, swaps the code, stores the token encrypted in `marketing-credentials`). The hourly run renews tokens within 10 minutes of expiry and saves the new ones before use, because X rotates its refresh token. Audits: `marketing.channel_signed_in`, `marketing.channel_connect_failed` (reason only, never a token).
