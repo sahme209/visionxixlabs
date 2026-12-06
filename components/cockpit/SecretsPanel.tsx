@@ -59,7 +59,7 @@ export function SecretsPanel() {
       {error && <p role="alert" className="mb-4 text-sm text-red-300">{error}</p>}
       {notice && <p role="status" className="mb-4 text-sm text-zinc-300">{notice}</p>}
 
-      <dl className="mb-5 grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
+      <dl className="mb-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
         {[["Secrets", data.counts.secrets], ["Rotation overdue", data.counts.overdue], ["Due within 7 days", data.counts.dueSoon], ["Workloads on an old version", data.counts.staleConsumers], ["Waiting for approval", data.counts.awaitingApproval]].map(([label, n]) => (
           <div key={label as string} className="rounded-xl border border-white/10 px-3 py-2"><dt className="text-xs text-zinc-500">{label}</dt><dd className="mt-0.5 text-lg tabular-nums text-zinc-100">{n}</dd></div>
         ))}
@@ -69,7 +69,7 @@ export function SecretsPanel() {
       {data.canManage && data.enabled && !draft && <button type="button" className="cockpit-btn cockpit-btn-primary mb-4" onClick={() => setDraft({ mode: "set", name: "", environmentId: data.environments.find((e) => e.tier === "prod")?.id ?? "", value: "", rollbackToVersion: null, reason: "" })}>New secret</button>}
 
       {draft && (
-        <form autoComplete="off" className="cockpit-card mb-5 grid gap-3 sm:grid-cols-2" onSubmit={(e) => {
+        <form autoComplete="off" className="cockpit-card mb-4 grid gap-3 sm:grid-cols-2" onSubmit={(e) => {
           e.preventDefault();
           void run({ action: "request", change: draft.mode, name: draft.name, environmentId: draft.environmentId, ...(draft.mode === "set" ? { value: draft.value } : {}), ...(draft.mode === "rollback" ? { rollbackToVersion: draft.rollbackToVersion } : {}), reason: draft.reason }, () => setDraft(null));
         }}>
@@ -146,7 +146,7 @@ export function SecretsPanel() {
       )}
 
       {data.requests.some((r) => r.status !== "awaiting_approval") && (
-        <details className="mt-5 text-xs text-zinc-400">
+        <details className="mt-4 text-xs text-zinc-400">
           <summary className="cursor-pointer">Recent secret changes</summary>
           <ul className="mt-2 space-y-1">
             {data.requests.filter((r) => r.status !== "awaiting_approval").map((r) => (

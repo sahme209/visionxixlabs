@@ -38,7 +38,7 @@ const duration = (a: string | null, b: string | null) => { if (!a || !b) return 
 const say = (r: { error: string; message?: string | null }) => r.message || BATCH_ERROR_TEXT[r.error] || `Something went wrong (${r.error}).`;
 
 function Status({ value }: { value: string }) {
-  return <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] font-medium ${TONE[value] ?? "text-zinc-400"}`}><span aria-hidden="true" className="h-1.5 w-1.5 flex-none rounded-full bg-current" />{WORD[value] ?? value}</span>;
+  return <span className={`inline-flex items-baseline gap-1.5 whitespace-nowrap text-[12px] font-medium ${TONE[value] ?? "text-zinc-400"}`}><span aria-hidden="true" className="h-1.5 w-1.5 flex-none rounded-full bg-current" />{WORD[value] ?? value}</span>;
 }
 
 /** Run squares, newest last, so a row reads left to right like time. */
@@ -98,7 +98,7 @@ export function V19BatchPanel({ api }: { api: V19BatchApi }) {
 
     {data.pendingChanges.length > 0 && <section aria-labelledby="v19-batch-pending" className={`${card} p-4`}>
       <h3 id="v19-batch-pending" className="text-[13px] font-medium text-zinc-100">Waiting for approval <span className="text-zinc-500">· {data.pendingChanges.length}</span></h3>
-      <ul className="mt-3 space-y-3">{data.pendingChanges.map((c) => <PendingChange key={c.id} change={c} busy={busy} api={api}
+      <ul className="mt-3 space-y-3">{data.pendingChanges.map((c, i) => <PendingChange key={c.id} change={c} busy={busy} api={api} prominent={i === 0 && !editing}
         onDecide={(decision, note) => void act({ action: "decide", changeId: c.id, decision, note }, decision === "approve" ? `Approved. ${c.flowName} now runs this version.` : "Rejected. Nothing changed.")} />)}</ul>
     </section>}
 
@@ -122,7 +122,7 @@ export function V19BatchPanel({ api }: { api: V19BatchApi }) {
   </div>;
 }
 
-function PendingChange({ change, busy, api, onDecide }: { change: ChangeRow; busy: boolean; api: V19BatchApi; onDecide: (decision: "approve" | "reject", note: string) => void }) {
+function PendingChange({ change, busy, api, prominent, onDecide }: { change: ChangeRow; busy: boolean; api: V19BatchApi; prominent: boolean; onDecide: (decision: "approve" | "reject", note: string) => void }) {
   const [note, setNote] = useState("");
   return <li className="rounded-md border border-white/8 p-3">
     <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -133,7 +133,7 @@ function PendingChange({ change, busy, api, onDecide }: { change: ChangeRow; bus
     <p className="mt-2 text-[12px] text-zinc-400">Why: {change.reason}</p>
     <div className="mt-3 flex flex-wrap items-center gap-2">
       <input aria-label={`Note for ${change.flowName}`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" className={`${field} mt-0 max-w-xs`} />
-      <button type="button" className={primary} disabled={busy} onClick={() => onDecide("approve", note)}>{change.mine ? "Approve my change" : "Approve"}</button>
+      <button type="button" className={prominent ? primary : secondary} disabled={busy} onClick={() => onDecide("approve", note)}>{change.mine ? "Approve my change" : "Approve"}</button>
       <button type="button" className={secondary} disabled={busy} onClick={() => onDecide("reject", note)}>Reject</button>
     </div>
     {change.mine && <p className="mt-2 text-[12px] text-zinc-500">{api.surface === "desktop" ? "Only the owner of a one-person workspace can approve their own change, after a sign-in in the last 12 hours. Otherwise ask another approver." : "Someone else approves this. In a one-person workspace, approve it from the V19 desktop app."}</p>}
@@ -160,7 +160,7 @@ function FlowPanel({ flow, data, api, busy, act, onEdit }: { flow: FlowRow; data
         <p className="mt-0.5 text-[12px] text-zinc-500">{def?.schedule ? `${def.schedule} UTC · next ${when(flow.nextRunAt)}` : "Runs by hand"}{def ? ` · ${def.image}` : ""}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {data.canOperate && flow.status === "active" && <button type="button" className={primary} disabled={busy} onClick={() => void act<{ runId: string }>({ action: "run", flowId: flow.id }, "Run started. Your server picks it up within about 10 seconds.").then((r) => r && setRunId(r.runId))}>Run now</button>}
+        {data.canOperate && flow.status === "active" && <button type="button" className={data.pendingChanges.length > 0 ? secondary : primary} disabled={busy} onClick={() => void act<{ runId: string }>({ action: "run", flowId: flow.id }, "Run started. Your server picks it up within about 10 seconds.").then((r) => r && setRunId(r.runId))}>Run now</button>}
         {data.canAdminister && flow.status === "active" && def?.schedule && <button type="button" className={secondary} onClick={() => setBackfill((v) => !v)} aria-expanded={backfill}>Backfill</button>}
         {data.canOperate && editable && !flow.pendingChangeId && <button type="button" className={secondary} onClick={() => onEdit(editable)}>{def ? "Propose a change" : "Propose again"}</button>}
         {data.canAdminister && flow.status !== "draft" && <button type="button" className={secondary} disabled={busy} onClick={() => void act({ action: flow.status === "paused" ? "resume" : "pause", flowId: flow.id }, flow.status === "paused" ? "Resumed." : "Paused. Scheduled runs stop until you resume.")}>{flow.status === "paused" ? "Resume" : "Pause"}</button>}
