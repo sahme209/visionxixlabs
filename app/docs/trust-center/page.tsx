@@ -18,7 +18,7 @@ export default function TrustCenterDocsPage() {
 
   <DocSection id="changes" kicker="01" title="See what changed since your last review">
    <p>Open <Link href="/trust/changes">Trust Center → What changed</Link> and enter the date of your last review. V19 lists every security update, subprocessor change and document revision published since then, including on that day, newest first, each with a link to check it. The counts at the top say how many of each kind there are, and when no subprocessor changed the page says so plainly.</p>
-   <p>Leave the date empty to see every change. To share a view with a colleague, add the date to the address, for example <code>/trust/changes?since=2026-06-30</code>. <strong>Download changes (CSV)</strong> saves the list for your review file. The date stays in your browser tab and is not sent to V19.</p>
+   <p>Leave the date empty to see every change. To share a view with a colleague, add the date to the address, for example <code>/trust/changes?since=2026-06-30</code>. To see only one type of change, pick <strong>Security updates</strong>, <strong>Subprocessor changes</strong> or <strong>Documents</strong> under the counts; the choice is added to the address too, such as <code>&amp;type=subprocessor</code>. <strong>Download changes (CSV)</strong> saves the list you are looking at for your review file. The date and type stay in your browser tab and are not sent to V19.</p>
    <DocVideo src={`${M}/trust-changes.mp4`} poster={`${M}/trust-changes-poster.webp`} label="Entering a last review date on the Trust Center changes page" caption="Entering 12/03/2026 narrows the list to the 26 changes published since then. Recorded on a local build with V19's real published data." />
   </DocSection>
 

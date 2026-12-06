@@ -84,6 +84,18 @@ export function trustChangesSince(since: string | null | undefined, changes: Rea
   return isReviewDate(since) ? changes.filter((c) => c.date >= since) : [...changes];
 }
 
+export const TRUST_CHANGE_SOURCES: ReadonlyArray<TrustChangeSource> = ["update", "subprocessor", "document"];
+
+/** A change type from a URL such as ?type=subprocessor; anything else means every type. */
+export function isTrustChangeSource(value: string | null | undefined): value is TrustChangeSource {
+  return value === "update" || value === "subprocessor" || value === "document";
+}
+
+/** Only one type of change, or every change when no valid type is given. */
+export function trustChangesOfType(type: string | null | undefined, changes: ReadonlyArray<TrustChange>): TrustChange[] {
+  return isTrustChangeSource(type) ? changes.filter((c) => c.source === type) : [...changes];
+}
+
 export function trustChangeCounts(changes: ReadonlyArray<TrustChange>): Record<TrustChangeSource, number> {
   const counts: Record<TrustChangeSource, number> = { update: 0, subprocessor: 0, document: 0 };
   for (const c of changes) counts[c.source] += 1;
