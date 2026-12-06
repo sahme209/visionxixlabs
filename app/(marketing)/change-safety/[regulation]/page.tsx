@@ -54,7 +54,8 @@ export default async function RegulationPage({ params }: Params) {
       <section aria-labelledby="reg-asks" className="mx-auto max-w-[1080px] px-5 pb-14 sm:px-8">
         <h2 id="reg-asks" className="text-xl font-medium tracking-tight text-zinc-100">What {p.short} asks of change management</h2>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400"><strong className="font-medium text-zinc-200">Applies to:</strong> {p.appliesTo}</p>
-        <ul className="mt-6 divide-y divide-white/8 border-y border-white/8">
+        <PhoneCollapse total={p.asks.length} noun="requirements" limit={3}>
+        <ul className="phone-collapse-items mt-6 divide-y divide-white/8 border-y border-white/8">
           {p.asks.map((a) => (
             <li key={a.cite} className="grid gap-2 py-4 sm:grid-cols-[180px_1fr] sm:gap-6">
               <span className="text-sm font-medium text-zinc-200">{a.cite}</span>
@@ -62,6 +63,7 @@ export default async function RegulationPage({ params }: Params) {
             </li>
           ))}
         </ul>
+        </PhoneCollapse>
         <p className="mt-3 text-xs leading-5 text-zinc-500">Paraphrased. Read the official text linked under Sources.</p>
       </section>
 
@@ -139,7 +141,8 @@ export default async function RegulationPage({ params }: Params) {
 
       <section aria-labelledby="reg-pack" className="mx-auto max-w-[1080px] px-5 py-16 sm:px-8">
         <h2 id="reg-pack" className="text-xl font-medium tracking-tight text-zinc-100">Getting the pack for your auditor</h2>
-        <ol className="mt-6 grid gap-4 text-sm leading-6 text-zinc-400 md:grid-cols-3">
+        <p className="mt-2 text-[13px] text-zinc-500 md:hidden">Swipe for all three steps.</p>
+        <ol tabIndex={0} aria-label="Three steps to get the pack" className="phone-swipe mt-4 grid gap-4 text-sm leading-6 text-zinc-400 md:mt-6 md:grid-cols-3">
           <li className="rounded-2xl border border-white/8 p-5"><span className="block text-zinc-200">1. Govern your changes</span>Deploy through V19 and send non-code changes to its API. Optionally send your cloud audit logs so changes made around V19 are caught.</li>
           <li className="rounded-2xl border border-white/8 p-5"><span className="block text-zinc-200">2. Download the pack</span>In the web cockpit open Audit &amp; security → Evidence for auditors, choose {p.short}, a date range of up to 366 days, and JSON or CSV. GRC tools can pull it with an <code className="text-zinc-300">audit:read</code> API key.</li>
           <li className="rounded-2xl border border-white/8 p-5"><span className="block text-zinc-200">3. Hand it over</span>Each control shows its coverage and the exact changes that are exceptions. The file carries a SHA-256 digest so the auditor can confirm it was not edited.</li>
