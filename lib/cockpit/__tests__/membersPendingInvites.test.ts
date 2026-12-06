@@ -31,7 +31,8 @@ it("shows how long ago each invite went out and when its link runs out, flagging
   expect(list.getByText(/Sent 2 hours ago/)).toBeTruthy();
   expect(list.getByText("link expires in 7 days")).toBeTruthy();
   const soon = list.getByText("link expires in 5 hours");
-  expect(soon.className).toContain("amber");
+  expect(soon.className).toContain("font-medium");
+  expect(soon.className).not.toContain("amber");
   expect(list.queryByText(/2026-\d\d-\d\d ·/)).toBeNull();
 });
 

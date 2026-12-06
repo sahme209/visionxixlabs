@@ -2739,6 +2739,15 @@ model WorkspaceNetworkPolicy {
   updatedAt      DateTime @updatedAt
 }
 
+/// Email domains a workspace may invite from. Empty list = any address (the default). Owners change it.
+model WorkspaceEmailDomainPolicy {
+  organizationId String   @id
+  domains        String[] @default([])
+  updatedBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
 /// A request from outside the workspace allow list (monitored or blocked), one row per person/key, address and surface.
 model NetworkPolicyObservation {
   id             String   @id @default(cuid())
