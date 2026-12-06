@@ -42,6 +42,11 @@ function abs(origin: string, href: string): string {
 /** The newest review date across every part of the Trust Center: what the page and profile both show. */
 export const TRUST_LAST_REVIEWED = latest(TRUST_CENTER_LAST_REVIEWED, CONTROL_LIBRARY_LAST_REVIEWED, DOCUMENT_LIBRARY_LAST_REVIEWED, QUESTIONNAIRE_LAST_REVIEWED);
 
+/** The incident response plan's control: its status says whether the plan has been tested. */
+const INCIDENT_PLAN_CONTROL = TRUST_CONTROLS.find((c) => c.id === "ENG-07");
+/** Hours to notify a customer after confirming a security incident (DPA section 7, POL-04). */
+export const CUSTOMER_NOTICE_HOURS = 72;
+
 export function trustProfile(origin = "https://visionxixlabs.com") {
   const counts = controlCounts();
   const vendor = (label: string) => VENDOR_PROFILE.find((v) => v.label === label)?.detail ?? null;
@@ -89,6 +94,17 @@ export function trustProfile(origin = "https://visionxixlabs.com") {
       maintenanceCalendar: `${origin}${MAINTENANCE_CALENDAR_PATH}`,
       statuspageApi: STATUSPAGE_PATHS.map((p) => `${origin}${p}`),
       badge: `${origin}/status/badge.svg`,
+    },
+    incidentResponse: {
+      plan: `${origin}/trust/policies/pol-04`,
+      planControl: "ENG-07",
+      planControlStatus: INCIDENT_PLAN_CONTROL?.status ?? null,
+      tabletopTested: INCIDENT_PLAN_CONTROL?.status === "in_place",
+      customerNoticeHours: CUSTOMER_NOTICE_HOURS,
+      noticeCommitment: `${origin}/trust/dpa#incidents`,
+      incidentList: `${origin}${INCIDENT_REGISTER_CSV_PATH}`,
+      incidentListDays: INCIDENT_REGISTER_DAYS,
+      incidentFeed: `${origin}/status/feed.xml`,
     },
     portability: {
       page: `${origin}/trust/leaving`,
