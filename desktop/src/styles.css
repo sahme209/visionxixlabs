@@ -2456,10 +2456,10 @@ html[data-theme="light"] .delivery-pulse-meter { background: rgb(0 0 0 / .07); }
 .agent-slash-hint { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; color:rgb(var(--neutral-zinc-400)); }
 .agent-rewind-confirm { margin-top:8px; border-top:1px solid rgb(var(--neutral-white) / 0.1); padding-top:8px; font-size:12px; line-height:18px; color:rgb(var(--neutral-zinc-300)); }
 .agent-rewind-confirm > div { display:flex; justify-content:flex-end; gap:8px; margin-top:8px; }
-.agent-rewind-confirm button { border-radius:8px; border:1px solid rgb(var(--neutral-white) / 0.12); padding:4px 10px; font-size:12px; color:rgb(var(--neutral-zinc-200)); }
+.agent-rewind-confirm button { border-radius:6px; border:1px solid rgb(var(--neutral-white) / 0.12); padding:4px 10px; font-size:12px; color:rgb(var(--neutral-zinc-200)); }
 .agent-rewind-confirm .agent-rewind-confirm-go { background:rgb(var(--neutral-zinc-100)); color:rgb(var(--neutral-zinc-900, 24 24 27)); border-color:transparent; font-weight:500; }
 .agent-rewind-confirm button:disabled { opacity:.5; }
-.agent-rewind-notice { display:flex; align-items:flex-start; gap:8px; margin:0 0 8px; border-radius:10px; border:1px solid rgb(var(--neutral-white) / 0.1); padding:8px 10px; font-size:12px; line-height:18px; color:rgb(var(--neutral-zinc-200)); }
+.agent-rewind-notice { display:flex; align-items:flex-start; gap:8px; margin:0 0 8px; border-radius:12px; border:1px solid rgb(var(--neutral-white) / 0.1); padding:8px 10px; font-size:12px; line-height:18px; color:rgb(var(--neutral-zinc-200)); }
 .agent-rewind-notice button { margin-left:auto; flex:none; color:rgb(var(--neutral-zinc-400)); }
 .agent-rewind-notice-refused { color:rgb(var(--neutral-zinc-300)); }
 /* The Agent's to-do list, like Claude Code's and Codex's plan. */
