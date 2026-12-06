@@ -51,6 +51,11 @@ export const SECURITY_QUESTIONNAIRE: ReadonlyArray<QuestionnaireItem> = [
   { id: "LOG-01", domain: "Logging and monitoring", question: "Do you keep an audit log of user and administrator actions?", answer: "Yes", detail: "Actor, action, reason, time and outcome for supported workflows, kept for the life of the workspace.", reference: "/docs/audit-logs" },
   { id: "LOG-02", domain: "Logging and monitoring", question: "Can audit logs be sent to our SIEM?", answer: "Yes", detail: "A read-only API for Splunk, Microsoft Sentinel, Datadog and others, with exactly-once paging and NDJSON.", reference: "/docs/audit-logs#siem" },
 
+  // Incident response
+  { id: "IR-01", domain: "Incident response", question: "Do you have a documented incident response plan, and has it been tested?", answer: "Partial", detail: "A written plan (POL-04) sets severity levels, response steps and customer notice. It has not yet been tested in a tabletop exercise.", reference: "/trust/policies/pol-04" },
+  { id: "IR-02", domain: "Incident response", question: "Will you notify us of a security incident affecting our data, and how quickly?", answer: "Yes", detail: "Without undue delay and in any case within 72 hours of confirming a security incident affecting your personal data, as committed in the DPA template and POL-04.", reference: "/trust/dpa" },
+  { id: "IR-03", domain: "Incident response", question: "Can you provide a list of service incidents from the last 12 months?", answer: "Yes", detail: "Every public incident that started in the last 12 months is downloadable as a CSV, with impact, components, start and resolve times and duration. Each incident also has its own page with its update timeline.", reference: "/status/incidents.csv" },
+
   // Resilience
   { id: "BCP-01", domain: "Business continuity", question: "Is customer data backed up?", answer: "Yes", detail: "The managed database keeps point-in-time restore history and snapshots. Restores have not been independently tested.", reference: "/trust#security-review" },
   { id: "BCP-02", domain: "Business continuity", question: "Do you offer an uptime or support SLA?", answer: "No", detail: "No contractual uptime or response-time SLA. Live service health and 90 days of measured history are on the public status page, with the history as a CSV.", reference: "/status" },
