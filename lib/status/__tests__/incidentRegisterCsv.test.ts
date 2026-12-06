@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { INCIDENT_AUTOPILOT_ACTOR } from "../incidentAutopilot";
-import { INCIDENT_REGISTER_CSV_PATH, incidentOpenedBy, incidentRegisterCsv, type IncidentRegisterInput } from "../incidentRegisterCsv";
+import { INCIDENT_REGISTER_CSV_PATH, firstUpdateMinutes, incidentOpenedBy, incidentRegisterCsv, type IncidentRegisterInput } from "../incidentRegisterCsv";
 import { trustProfile } from "@/lib/trust/trustProfile";
 
 const now = new Date("2026-12-06T12:00:00Z");
@@ -49,6 +49,16 @@ describe("incident register CSV", () => {
   it("quotes away spreadsheet formulas in titles", () => {
     const csv = incidentRegisterCsv([{ ...base, title: "=HYPERLINK(\"x\")" }], "https://x.test", now);
     expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
+  });
+
+  it("records how soon the first public update went out, and never invents one", () => {
+    const told = incidentRegisterCsv([{ ...base, firstUpdateAt: new Date("2026-12-01T10:12:00Z") }], "https://x.test", now);
+    expect(rows(told)[0]).toContain('"Updates published","First update (minutes after start)","Link"');
+    expect(rows(told)[1]).toContain('"3","12","https://x.test/status/incidents/inc_1"');
+    const silent = incidentRegisterCsv([{ ...base, updateCount: 0, firstUpdateAt: null }], "https://x.test", now);
+    expect(rows(silent)[1]).toContain('"0","No update yet"');
+    expect(firstUpdateMinutes(base.startedAt, new Date("2026-12-01T09:00:00Z"))).toBe(0);
+    expect(firstUpdateMinutes(base.startedAt, null)).toBeNull();
   });
 
   it("is linked from the trust profile", () => {
