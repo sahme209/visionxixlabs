@@ -64,6 +64,7 @@ const AI_ERROR_MESSAGES: Record<string, string> = {
   workspace_ai_credit_pool_exhausted: "I couldn't reserve enough available AI credits for this request. No model request was sent for this step. Review Plan & usage; the required request hold may exceed the remaining balance.",
   workspace_ai_credit_budget_exceeded: "This request would exceed the workspace's monthly AI budget. No model request was sent for this step.",
   workspace_ai_invoice_overdue: "AI work is paused because a V19 invoice for this workspace is past due. Deployments are not affected. A workspace owner can pay it from Usage & billing.",
+  workspace_ai_byok_key_failed: "Anthropic didn't accept this workspace's own key (it was rejected or hit its rate limit). Nothing ran on V19's keys. Check the key under V19 Control → AI agents → Bring your own key, or try again shortly.",
   workspace_ai_images_unsupported: "The selected model can't read images. Remove the images, or choose a hosted model with credits or your own key. No model request was sent.",
   workspace_agent_disabled: "The workspace Agent is turned off. An owner or admin can turn it on in V19 Control → AI agents → Set up for building.",
   workspace_agent_policy_unavailable: "I couldn't verify this workspace's Agent permissions, so no AI or tool action was attempted.",
