@@ -19,6 +19,7 @@ import { PublicFeatureSection } from "@/components/marketing/PublicFeatureSectio
 import { PublicFeaturePanel } from "@/components/marketing/PublicFeaturePanel";
 import { WorksWithStrip } from "@/components/marketing/WorksWithStrip";
 import { ScrollStory } from "@/components/marketing/ScrollStory";
+import { GroundTruthSample } from "@/components/marketing/GroundTruthSample";
 import { LaunchFilmSection } from "@/components/marketing/V19Films";
 
 const phases = ["Window", "Scope", "Execution", "Validation", "Recovery"];
@@ -51,6 +52,8 @@ export default function Home() {
         <section className="px-5 py-24 sm:px-8 lg:px-10" aria-labelledby="public-benefits-title">
           <div className="mx-auto max-w-[1080px]">
             <div className="public-section-intro"><p>Why V19</p><h2 id="public-benefits-title">Your tools show what they approved.<br/><span>V19 shows what nobody did.</span></h2></div>
+            <div className="mt-10"><GroundTruthSample /></div>
+            <p className="mt-3 text-[13px] leading-6 text-zinc-500">Sample data. Top: what your cloud&apos;s audit log says happened. Bottom: what was approved in V19. A change with no line down to an approval is the one nobody approved.</p>
             <div className="mt-10 grid gap-4 md:grid-cols-3">
               {reasons.map((r) => <EvidenceCard key={r.title} icon={<r.icon className="h-5 w-5" />} title={r.title} detail={r.copy} />)}
             </div>
