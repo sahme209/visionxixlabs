@@ -24,7 +24,7 @@ it("puts Changes beside Tickets in the tab row, as in the cockpit, with ⌘3", (
   expect(DESKTOP_VIEW_SHORTCUTS.changes).toBe("3");
   // Tab order and ⌘ numbers agree for every tab.
   ids.filter(id => id !== "settings").forEach((id, index) => expect((DESKTOP_VIEW_SHORTCUTS as Record<string, string>)[id]).toBe(String(index + 1)));
-  expect(ticketsSectionTabs().map(tab => tab.label)).toEqual(["Tickets", "On-call", "Change requests"]);
+  expect(ticketsSectionTabs().map(tab => tab.label)).toEqual(["Tickets", "On-call", "Recovery", "Change requests"]);
 });
 
 it("shows the Changes page with its heading and opens To review from a Needs you hint", async () => {

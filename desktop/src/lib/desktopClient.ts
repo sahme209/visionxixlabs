@@ -2337,6 +2337,11 @@ export class DesktopClient {
     return this.get("/api/desktop/open-water");
   }
 
+  /** What the Recovery picture draws: deployment incidents that are open or were reported in the last 30 days. */
+  recovery(): Promise<ApiResult<import("../../../lib/releaseops/recovery").RecoveryData>> {
+    return this.get("/api/desktop/recovery");
+  }
+
   /** The workspace audit log as CSV or NDJSON (owners and admins), the same export as the cockpit. */
   exportAuditLog(format: "csv" | "ndjson", days: 1 | 7 | 30 | 90 = 30): Promise<ApiResult<{ filename: string; contentType: string; truncated: boolean; body: string }>> {
     return this.get(`/api/desktop/audit/export?days=${days}&format=${format}`);
