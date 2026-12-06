@@ -812,3 +812,7 @@ body:has(.site-navigation) .v19-tamper-controls { grid-template-columns: repeat(
 }
 /* The last tracked mono caps labels on public pages follow the one eyebrow voice: sentence case, Inter. */
 body:has(.site-navigation) main .mono-label { font-family: inherit; font-size: 12px; letter-spacing: 0; text-transform: none; }
+/* 7. Round 34: tighter section rhythm. Two full section paddings used to leave about a quarter of the screen empty between sections. */
+body:has(.site-navigation) main > section:is(.py-16, .py-20, .py-24) { padding-block: clamp(48px, 5.5vw, 80px); }
+body:has(.site-navigation) main .public-feature-section { padding-block: clamp(64px, 7vw, 96px) clamp(48px, 5vw, 72px); }
+body:has(.site-navigation) main > section:last-child > .rounded-xl { padding-block: 64px; }
