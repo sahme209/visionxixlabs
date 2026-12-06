@@ -46,7 +46,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "3354a0b49f041cd1ce4dce27fc80f23c9c6f45ca0a5d53e1cea4c80f2c5c49f8",
+      "sourceSha256": "d31aa06c82fb4b78ea37129d0e1af666b911633f028d0d697db4294e8e4d02b6",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -559,10 +559,10 @@
     {
       "href": "/docs/plugins",
       "source": "app/docs/plugins/page.tsx",
-      "sourceSha256": "d002234e267e35d97b7ac67a1f8ce87854612dafa0b99872d3da5ccaf6589b69",
+      "sourceSha256": "e11f098fabfc65ccd92ab4541487f3a4a9062256643c1e31175cca4359e2ec5e",
       "fields": [
         "Find a workflow. Add guidance deliberately.",
-        "Control → Apps & skills separates built-in Apps, optional Skills and Developer tools (MCP). A catalog entry does not mean provider access is ready.",
+        "Control → Apps & skills separates built-in Apps, optional Skills and Connectors. A catalog entry does not mean provider access is ready.",
         "Browse the Apps and skills catalog",
         "Install, disable or remove a skill",
         "Guidance is not permission",
@@ -573,7 +573,7 @@
     {
       "href": "/docs/mcp-tools",
       "source": "app/docs/mcp-tools/page.tsx",
-      "sourceSha256": "4623c8ad910b756451799fd6fca4b739e13896eb83fbf4b2ddbea35aaded625b",
+      "sourceSha256": "85a5e35372b563b0926c654b20f3ac074fe5b54c18d7bd11653ecdbf8adf8b24",
       "fields": [
         "Connect your team's services, on your terms.",
         "Connectors let the V19 Agent use services such as Jira, Linear, Notion, Sentry or Stripe. Admins connect each one once and decide what the Agent may do with it; every call is recorded.",
@@ -666,7 +666,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "601e957c7f46de692adfc1fa87742e14301d92770bc7268cc99449fbc1fde487",
+      "sourceSha256": "1582154bb03674865e88079f49fef4fd0da044c4156a5bfb4ef372bd86ed852b",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",

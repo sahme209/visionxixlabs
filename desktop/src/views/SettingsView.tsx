@@ -76,6 +76,7 @@ import { AuditLogExport } from "../components/AuditLogExport";
 import { AuditStreamsPanel } from "../components/AuditStreamsPanel";
 import { EvidenceSchedulesPanel } from "../components/EvidenceSchedulesPanel";
 import { PrivilegedAccessPanel } from "../components/PrivilegedAccessPanel";
+import { ReservoirPanel } from "../components/Reservoir";
 import { EvidencePackForm } from "../components/EvidencePackDownload";
 import { branchPolicyBlockers, deployTargetProblems, identityProviderProblems, planSummary } from "../lib/settingsForms";
 import { normalizeAiProviderStatus, toggleApprovedModel, setApprovedGatewayDefault, removeUnavailableGatewayApprovals, isModelApproved, isConcreteGatewayModelId, type ModelPolicy, type ProviderModels } from "../lib/aiProviderStatus";
@@ -989,6 +990,7 @@ function UsageSummaryCard({usage,error}:{usage:DesktopUsageSummary|null;error:st
         <SummaryCard label="AI allowance remaining" value={allowance.available?money(allowance.includedRemainingCents):"Unavailable"} detail={allowance.available?`${money(allowance.poolCents)} current account allowance · ${money(allowance.heldCents)} held for unresolved requests`:"No zero balance is inferred when the credit service is unavailable"}/>
         <SummaryCard label="Applied paid top-ups" value={allowance.available?money(allowance.addOnCents):"Unavailable"} detail="Only verified paid records increase available credits"/>
       </div>}
+      {allowance?.available && <ReservoirPanel allowance={{ poolCents: allowance.poolCents, includedRemainingCents: allowance.includedRemainingCents, heldCents: allowance.heldCents }} />}
       {budget && <div className="mb-4">
         <SummaryCard
           label="Monthly workspace AI budget"
@@ -1199,6 +1201,33 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       if (activeScope.current === scope) { setSaving(null); setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: "The member could not be removed. Refresh before trying again." })); }
     }
   }
+  // Sign out everywhere: a member (lost laptop, stolen session) or, for owners, everyone else.
+  const iAmOwner = members?.find((m) => m.userId === currentUserId)?.role === "owner";
+  const [pendingSignOut, setPendingSignOut] = useState<string | null>(null);
+  async function signOutMember(target: string) {
+    setPendingSignOut(null); setPendingRemoval(null); setPendingRole(null); setMemberNote(null); setRoleSaved(null);
+    if (!canManage || savingUserId || target === currentUserId || desktopClient.config !== context || desktopClient.getContextRevision() !== revision) return;
+    const who = target === "*" ? null : members?.find((m) => m.userId === target);
+    const name = who?.displayName || who?.email || "the member";
+    setSaving({ scope, userId: `signout:${target}` });
+    try {
+      const result = await desktopClient.signOutWorkspaceMember(target === "*" ? { everyone: true } : { userId: target });
+      if (activeScope.current !== scope || desktopClient.config !== context || desktopClient.getContextRevision() !== revision) return;
+      setSaving(null);
+      if (!result.ok) {
+        // The service records the sign-out before the audit entry, so an unconfirmed audit still means it happened.
+        if (result.error === "audit_unconfirmed") { setMemberNote(`${target === "*" ? "Everyone else was signed out" : `${name} was signed out`}, but the audit entry couldn't be confirmed. Check the audit log.`); return; }
+        setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "The sign-out couldn't be made. Try again shortly.") })); return;
+      }
+      const ended = result.data.desktopSessionsEnded;
+      const desktop = `${ended} desktop session${ended === 1 ? "" : "s"} ended`;
+      setMemberNote(target === "*"
+        ? `Signed everyone else out of this workspace (${desktop}). They stay members and can sign in again.`
+        : `Signed ${name} out of this workspace everywhere (${desktop}). They stay a member and can sign in again.`);
+    } catch {
+      if (activeScope.current === scope) { setSaving(null); setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: "The sign-out couldn't be made. Try again shortly." })); }
+    }
+  }
   async function cancelInvite(email: string) {
     setPendingCancel(null); setInviteNote(null);
     if (!canManage || savingUserId) return;
@@ -1298,7 +1327,8 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
                   {customRoles.map((r) => <option key={r.id} value={`custom:${r.id}`} disabled={!CUSTOM_ROLE_BASES.has(member.role)}>{r.name}</option>)}
                 </optgroup>}
               </select>}
-            {canManage && member.role !== "owner" && !isCurrentUser && <button data-help-id="settings.workspace.member-remove" type="button" aria-label={`Remove ${member.email} from workspace`} disabled={Boolean(savingUserId)} onClick={() => { setPendingRole(null); setMemberNote(null); setPendingRemoval(member.userId); }} className="btn-secondary btn-sm btn-danger">Remove from workspace</button>}
+            {canManage && !isCurrentUser && (member.role !== "owner" || iAmOwner) && <button data-help-id="settings.workspace.member-sign-out" type="button" aria-label={`Sign ${member.email} out everywhere`} disabled={Boolean(savingUserId)} onClick={() => { setPendingRole(null); setPendingRemoval(null); setMemberNote(null); setPendingSignOut(member.userId); }} className="btn-secondary btn-sm">{savingUserId === `signout:${member.userId}` ? "Signing out…" : "Sign out everywhere"}</button>}
+            {canManage && member.role !== "owner" && !isCurrentUser && <button data-help-id="settings.workspace.member-remove" type="button" aria-label={`Remove ${member.email} from workspace`} disabled={Boolean(savingUserId)} onClick={() => { setPendingRole(null); setPendingSignOut(null); setMemberNote(null); setPendingRemoval(member.userId); }} className="btn-secondary btn-sm btn-danger">Remove from workspace</button>}
           </div>}
         />;
       })}
@@ -1309,6 +1339,17 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
           <span>Change {who.displayName || who.email} from {who.customRoleId ? `${customRoleName(who.customRoleId)} (custom)` : roleName(who.role).toLowerCase()} to {pendingRole.customRoleId ? `${customRoleName(pendingRole.customRoleId)} (custom role narrowing ${roleName(pendingRole.role).toLowerCase()})` : roleName(pendingRole.role).toLowerCase()}? This takes effect on their next action.</span>
           <button type="button" onClick={() => void changeRole(pendingRole.userId, pendingRole.role, pendingRole.customRoleId)} disabled={Boolean(savingUserId)} className="btn-secondary btn-sm">Change role</button>
           <button type="button" onClick={() => setPendingRole(null)} className="px-2.5 py-1 text-[12px] text-zinc-400">Cancel</button>
+        </div>;
+      })()}
+      {pendingSignOut && (() => {
+        const who = pendingSignOut === "*" ? null : members?.find((m) => m.userId === pendingSignOut);
+        if (pendingSignOut !== "*" && !who) return null;
+        return <div role="alertdialog" aria-label="Confirm sign-out" className="flex flex-wrap items-center gap-2 px-4 py-3 text-[12px] text-zinc-200">
+          <span>{who
+            ? `Sign ${who.displayName || who.email} out of this workspace everywhere? Every browser where they're signed in stops at their next click, and their paired desktop apps are disconnected now. They stay a member and can sign in again. Owners and admins get a security alert.`
+            : "Sign everyone except you out of this workspace? Every browser stops at the next click and every paired desktop app except yours is disconnected now. Everyone stays a member and can sign in again. Use this for a suspected breach."}</span>
+          <button type="button" onClick={() => void signOutMember(pendingSignOut)} disabled={Boolean(savingUserId)} className="btn-secondary btn-sm btn-danger">{who ? "Sign out everywhere" : "Sign everyone else out"}</button>
+          <button type="button" onClick={() => setPendingSignOut(null)} className="px-2.5 py-1 text-[12px] text-zinc-400">Cancel</button>
         </div>;
       })()}
       {pendingRemoval && (() => {
@@ -1323,6 +1364,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       {roleSaved && <p role="status" className="px-4 py-2 text-[12px] text-zinc-300">{roleSaved}</p>}
       {memberNote && <p role="status" className="px-4 py-2 text-[12px] text-zinc-300">{memberNote}</p>}
       {canManage && <p className="px-4 py-2 text-[12px] text-zinc-500">Owners can't be removed or changed here, and you can't remove yourself, so a workspace always keeps its owner.</p>}
+      {canManage && iAmOwner && (members?.length ?? 0) > 1 && <ActionRow title="Sign everyone else out" detail="For a suspected breach: ends every session in this workspace except yours. Nobody loses their membership." action={<button data-help-id="settings.workspace.sign-out-everyone" type="button" disabled={Boolean(savingUserId)} onClick={() => { setPendingRole(null); setPendingRemoval(null); setMemberNote(null); setPendingSignOut("*"); }} className="btn-secondary btn-sm btn-danger">{savingUserId === "signout:*" ? "Signing out…" : "Sign everyone else out"}</button>} />}
     </Group>
     {canManage && <Group label="Pending invitations">
       {pendingInvites === null && <ActionRow title="Invitations couldn't be read" detail="Refresh members to try again." action={null} />}

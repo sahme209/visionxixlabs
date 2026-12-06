@@ -7,6 +7,7 @@
  */
 import Link from "next/link";
 import { useState } from "react";
+import "./readiness-check.css";
 
 export type ReadinessAnswer = "yes" | "partly" | "no";
 
@@ -33,13 +34,29 @@ export function readinessSummary(controls: ReadonlyArray<ReadinessControl>, answ
 
 export function ReadinessCheck({ short, controls }: { short: string; controls: ReadonlyArray<ReadinessControl> }) {
   const [answers, setAnswers] = useState<Record<string, ReadinessAnswer | undefined>>({});
+  // Phones show one question at a time (CSS below 768px); desktop shows the whole list.
+  const [step, setStep] = useState(0);
   const s = readinessSummary(controls, answers);
   const done = s.answered === s.total;
+  const answer = (i: number, key: string, value: ReadinessAnswer) => {
+    const next = { ...answers, [key]: value };
+    setAnswers(next);
+    const after = controls.findIndex((c, j) => j > i && !next[c.key]);
+    const before = controls.findIndex((c) => !next[c.key]);
+    setStep(after >= 0 ? after : before >= 0 ? before : i);
+  };
   return (
     <div>
-      <ol className="space-y-3">
+      <div className="mb-3 flex items-center justify-between gap-3 md:hidden">
+        <p className="text-[13px] tabular-nums text-zinc-400" aria-live="polite">Question {step + 1} of {controls.length}</p>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setStep((n) => Math.max(0, n - 1))} disabled={step === 0} className="inline-flex min-h-10 items-center rounded-full border border-white/12 px-4 text-[13px] text-zinc-200 disabled:opacity-40">Back</button>
+          <button type="button" onClick={() => setStep((n) => Math.min(controls.length - 1, n + 1))} disabled={step === controls.length - 1} className="inline-flex min-h-10 items-center rounded-full border border-white/12 px-4 text-[13px] text-zinc-200 disabled:opacity-40">Next</button>
+        </div>
+      </div>
+      <ol className="readiness-steps space-y-3">
         {controls.map((c, i) => (
-          <li key={c.key} className="rounded-2xl border border-white/8 p-4">
+          <li key={c.key} data-current={i === step ? "true" : "false"} className="rounded-2xl border border-white/8 p-4">
             <fieldset>
               <legend className="text-sm text-zinc-200">
                 <span className="mr-2 font-mono text-xs text-zinc-500">{i + 1}.</span>{c.question}
@@ -51,7 +68,7 @@ export function ReadinessCheck({ short, controls }: { short: string; controls: R
                   const checked = answers[c.key] === o.value;
                   return (
                     <label key={o.value} htmlFor={id} className={`inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border px-4 text-[13px] transition ${checked ? "border-white/40 bg-white/10 text-white" : "border-white/10 text-zinc-300 hover:bg-white/5"}`}>
-                      <input id={id} type="radio" name={`ready-${c.key}`} value={o.value} checked={checked} onChange={() => setAnswers((a) => ({ ...a, [c.key]: o.value }))} className="sr-only" />
+                      <input id={id} type="radio" name={`ready-${c.key}`} value={o.value} checked={checked} onChange={() => answer(i, c.key, o.value)} className="sr-only" />
                       {o.label}
                     </label>
                   );
@@ -86,7 +103,7 @@ export function ReadinessCheck({ short, controls }: { short: string; controls: R
             )}
             <div className="mt-5 flex flex-wrap gap-3">
               <Link href="/auth/signin?callbackUrl=%2Fcontrol%2Finsights" className="inline-flex min-h-10 items-center rounded-full bg-zinc-100 px-4 text-sm font-semibold text-zinc-950 hover:bg-white">Start free</Link>
-              <button type="button" onClick={() => setAnswers({})} className="inline-flex min-h-10 items-center rounded-full border border-white/15 px-4 text-sm text-zinc-200 hover:bg-white/5">Start over</button>
+              <button type="button" onClick={() => { setAnswers({}); setStep(0); }} className="inline-flex min-h-10 items-center rounded-full border border-white/15 px-4 text-sm text-zinc-200 hover:bg-white/5">Start over</button>
             </div>
           </>
         )}

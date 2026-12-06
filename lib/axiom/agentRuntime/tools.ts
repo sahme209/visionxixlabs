@@ -303,6 +303,11 @@ export const TOOL_REGISTRY: readonly ToolDefinition[] = [
     argsSchemaHint: '{ "memoryId": "from list_agent_memory" }',
     riskLevel: "low",
   },
+  {    name: "run_helper_agents",
+    description: "Hand up to three independent side questions to helper agents that work at the same time and report back, like subagents (for example: one reads the deploy workflow, one checks recent failed runs, one researches the library's changelog). Helpers only read and research: they never change anything, propose changes, or start helpers of their own, and each runs a few steps. Use it when separate lookups would otherwise take many turns; skip it for one simple lookup. Write each instruction so it makes sense on its own. Each helper uses AI credits.",
+    argsSchemaHint: '{ "tasks": [{ "title": "short label", "instruction": "what this helper should find out and report" }] }',
+    riskLevel: "low",
+  },
   {
     name: "list_agent_routines",
     description: "List the person's scheduled Agent tasks and watches in this workspace: name, what it does, when it runs next, whether it is paused, and its last result. Read only.",

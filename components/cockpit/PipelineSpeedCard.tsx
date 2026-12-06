@@ -161,6 +161,7 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
                         <pre className="mt-2 overflow-x-auto rounded-md bg-black/40 p-3 font-mono text-[12px] text-zinc-200"><code>{f.snippet}</code></pre>
                       </details>
                     )}
+                    {f.link && <a className="mt-2 inline-block text-xs text-zinc-300 underline underline-offset-2 hover:text-white" href={f.link.href}>{f.link.label}</a>}
                     {f.workflowPath && data?.repository && <a className="mt-2 inline-block text-xs text-zinc-300 underline underline-offset-2 hover:text-white" href={`https://github.com/${data.repository}/blob/HEAD/${f.workflowPath}`} target="_blank" rel="noreferrer">Open {f.workflowPath} on GitHub</a>}
                   </li>
                 ))}

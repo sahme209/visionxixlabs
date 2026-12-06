@@ -108,6 +108,30 @@ describe("adviseFromRuns", () => {
     expect(adviseFromRuns({ samples, windowDays: 7, defaultBranch: "main", workflowFiles: {} })).toEqual([]);
   });
 
+  it("names the V19 runner on slow Linux labels only from its own measured wait, and never for macOS", () => {
+    const linux = [1, 2, 3].map((id) => sample(id, { created: id * 100, branch: `b${id}`, jobs: [{ queued: id * 100, s: id * 100 + 8, e: id * 100 + 20 }] }));
+    const advise = (v19Runner?: { jobs: number; waitMs: number } | null, samples = linux) => adviseFromRuns({ samples, windowDays: 7, defaultBranch: "main", workflowFiles: {}, v19Runner }).find((x) => x.kind === "slow_runner_start")!;
+
+    const none = advise(null);
+    expect(none.fix).toContain("A V19 runner on a machine of your own does not use GitHub's job slots");
+    expect(none.link).toEqual({ label: "Add a V19 runner", href: "/control/runners" });
+
+    const faster = advise({ jobs: 12, waitMs: 30_000 });
+    expect(faster.fix).toContain("Your V19 runner picked up this repository's tests after 0.5 min (median of 12 runs)");
+    expect(faster.link).toEqual({ label: "Open your V19 runner", href: "/control/runners" });
+
+    // A runner that waited as long as GitHub, or has too few runs to say, is not recommended.
+    for (const runner of [{ jobs: 12, waitMs: 9 * 60_000 }, { jobs: 2, waitMs: 30_000 }]) {
+      const f = advise(runner);
+      expect(f.fix).not.toContain("V19 runner");
+      expect(f.link).toBeUndefined();
+    }
+
+    const mac = [1, 2, 3].map((id) => sample(id, { created: id * 100, branch: `b${id}`, jobs: [{ queued: id * 100, s: id * 100 + 12, e: id * 100 + 20, label: "macos-latest" }] }));
+    expect(advise(null, mac).fix).not.toContain("V19 runner");
+    expect(advise({ jobs: 12, waitMs: 30_000 }, mac).link).toBeUndefined();
+  });
+
   it("blames the repository's own job count only when its own jobs filled the runners during the waits", () => {
     // Run 1 keeps 12 Linux jobs (another Linux label, same limit) busy from minute 0 to 30; runs 2-4 each
     // queue one ubuntu-latest job that waits 8 min inside that window.

@@ -1,0 +1,59 @@
+/* Borrowed time: privileged access as loans that burn down at true length (lib/iam/borrowedTime.ts). Own
+   stylesheet, shared by the cockpit and the desktop app. Colour is status only; sizes, radii and motion
+   follow docs/product/design-tokens.md. */
+.bt {
+  --bt-ink: #ededee; --bt-ink2: #a4a4a8; --bt-ink3: #6c6c72;
+  --bt-line: rgb(255 255 255 / .14); --bt-faint: rgb(255 255 255 / .06); --bt-surface: #131314; --bt-pill-ink: #0a0a0b;
+  --bt-ok: #3ecf8e; --bt-bad: #f0616d; --bt-wait: #e3b655;
+  border: 1px solid var(--bt-line); border-radius: 12px; padding: 16px; color: var(--bt-ink); background: var(--bt-surface);
+}
+html[data-theme="light"] .bt {
+  --bt-ink: #1f1d19; --bt-ink2: #5d5a52; --bt-ink3: #8b877d;
+  --bt-line: rgb(31 29 25 / .2); --bt-faint: rgb(31 29 25 / .08); --bt-surface: #fffefa; --bt-pill-ink: #fffefa;
+  --bt-ok: #128a57; --bt-bad: #cf3341; --bt-wait: #a87708;
+}
+.bt-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 24px; margin-bottom: 12px; }
+.bt-titles { min-width: 0; }
+.bt-eyebrow { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--bt-ink3); }
+.bt-headline { margin: 4px 0 0; font-size: 15px; font-weight: 600; color: var(--bt-ink); }
+.bt-sub, .bt-more { margin: 4px 0 0; font-size: 12px; color: var(--bt-ink2); }
+.bt-keys { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--bt-ink2); }
+.bt-key { display: inline-flex; align-items: center; gap: 8px; }
+.bt-key i { display: block; width: 24px; height: 0; border-top: 1.5px solid var(--bt-ink3); }
+.bt-key i.bt-key-left { border-top: 3px solid var(--bt-ink); border-radius: 2px; }
+.bt-key i.bt-key-given { border-top-style: dotted; }
+.bt-scroll { overflow-x: auto; }
+.bt-svg { display: block; }
+.bt-svg text { font-family: inherit; }
+.bt-grid { stroke: var(--bt-faint); }
+.bt-tick { font-size: 11px; fill: var(--bt-ink3); }
+.bt-who { font-size: 13px; font-weight: 500; fill: var(--bt-ink); }
+.bt-role { font-size: 12px; fill: var(--bt-ink2); }
+.bt-role[data-tone="bad"] { fill: var(--bt-bad); }
+.bt-start { fill: var(--bt-surface); stroke: var(--bt-ink2); stroke-width: 1.5; }
+.bt-start[data-tone="wait"] { stroke: var(--bt-wait); }
+.bt-start[data-tone="bad"] { stroke: var(--bt-bad); }
+.bt-used { fill: none; stroke: var(--bt-ink3); stroke-width: 1.5; }
+.bt-used[data-tone="bad"] { stroke: var(--bt-bad); }
+.bt-left { fill: none; stroke: var(--bt-ink); stroke-width: 3; stroke-linecap: round; }
+.bt-left[data-tone="bad"] { stroke: var(--bt-bad); }
+.bt-tip { fill: var(--bt-ok); animation: bt-breathe 2.4s cubic-bezier(.2, 0, 0, 1) infinite; }
+.bt-tip[data-tone="bad"] { fill: var(--bt-bad); }
+@keyframes bt-breathe { 50% { opacity: .4; } }
+.bt-pending { fill: none; stroke: var(--bt-wait); stroke-width: 1.5; stroke-dasharray: 2 6; stroke-linecap: round; }
+.bt-given { fill: none; stroke: var(--bt-ink3); stroke-width: 1.5; stroke-dasharray: 2 5; stroke-linecap: round; opacity: .7; }
+.bt-stop { fill: none; stroke: var(--bt-ink3); stroke-width: 2; stroke-linecap: round; }
+.bt-stop[data-open="true"] { stroke: var(--bt-ink); }
+.bt-stop[data-tone="bad"] { stroke: var(--bt-bad); }
+.bt-note { font-size: 12px; fill: var(--bt-ink3); }
+.bt-note[data-open="true"] { fill: var(--bt-ink); }
+.bt-note[data-tone="wait"] { fill: var(--bt-wait); }
+.bt-note[data-tone="bad"] { fill: var(--bt-bad); }
+.bt-divider { stroke: var(--bt-faint); }
+.bt-none { fill: none; stroke: var(--bt-line); stroke-width: 1.5; stroke-dasharray: 1 7; stroke-linecap: round; }
+.bt-standing { fill: none; stroke: var(--bt-ink2); stroke-width: 1.5; }
+.bt-now { stroke: var(--bt-ink); stroke-width: 1; opacity: .55; }
+.bt-now-pill { fill: var(--bt-ink); }
+.bt-now-label { font-size: 11px; font-weight: 600; fill: var(--bt-pill-ink); }
+.bt-loan { transition: opacity .12s cubic-bezier(.2, 0, 0, 1); }
+@media (prefers-reduced-motion: reduce) { .bt-tip { animation: none; } .bt-loan { transition: none; } }

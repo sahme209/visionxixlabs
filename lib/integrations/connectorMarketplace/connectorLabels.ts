@@ -14,8 +14,8 @@ export const CONNECTOR_CATEGORIES: ReadonlyArray<{ id: string; label: string }> 
 ];
 export const CONNECTOR_STATUS_LABEL: Record<ConnectorStatusId, string> = { tested: "Tested", official: "Official · preview", community: "Community" };
 export const CONNECTOR_STATUS_HELP: Record<ConnectorStatusId, string> = {
-  tested: "V19 tested this connection against a real account.",
-  official: "Run by the vendor and listed in the official MCP registry. V19 hasn't tested it with a real account yet.",
+  tested: "V19 tested it live: a real connection and a real call, with a real account where the service needs one.",
+  official: "Run by the vendor and listed in the official MCP registry. V19 hasn't tested it live yet.",
   community: "Open-source server that runs on your own computer. Review its source before using it.",
 };
 /** In the order an admin reads them: the safe default first. */

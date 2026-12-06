@@ -141,7 +141,14 @@ export async function readPipelineSpeed(organizationId: string, repository: stri
   const summary = summarizePipelineSpeed({ samples, windowDays: SPEED_WINDOW_DAYS, defaultBranch });
   const paths = workflowPathsToRead(samples);
   const texts = await Promise.all(paths.map((path) => getWorkflowText(token.path, path, token.token)));
-  const rawAdvice = adviseFromRuns({ samples, windowDays: SPEED_WINDOW_DAYS, defaultBranch, workflowFiles: Object.fromEntries(paths.map((p, i) => [p, texts[i]])) });
+  const [owner, name] = repository.split("/");
+  const runnerJobs = await Promise.resolve().then(() => prisma.ciJob.findMany({
+    where: { organizationId, owner: { equals: owner, mode: "insensitive" }, name: { equals: name, mode: "insensitive" }, status: "succeeded", finishedAt: { gte: since } },
+    orderBy: { finishedAt: "desc" }, take: 500,
+    select: { status: true, createdAt: true, claimedAt: true, finishedAt: true, durationMs: true, githubDurationMs: true },
+  })).catch(() => []);
+  const v19Runner = summarizeRunnerSpeed(runnerJobs);
+  const rawAdvice = adviseFromRuns({ samples, windowDays: SPEED_WINDOW_DAYS, defaultBranch, workflowFiles: Object.fromEntries(paths.map((p, i) => [p, texts[i]])), v19Runner });
   // For flaky jobs, read the failed attempts' logs (at most 9 in all) for the test names they report.
   let logBudget = 9;
   const advice = await Promise.all(rawAdvice.map(async (f) => {
@@ -151,8 +158,7 @@ export async function readPipelineSpeed(organizationId: string, repository: stri
     return withFlakyTests(f, tests);
   }));
 
-  const [owner, name] = repository.split("/");
-  const [approvals, cancelled, runnerJobs] = await Promise.all([
+  const [approvals, cancelled] = await Promise.all([
     prisma.agentGatewayRequest.findMany({
       where: { organizationId, target: { startsWith: `${repository}@`, mode: "insensitive" }, createdAt: { gte: since }, decidedAt: { not: null } },
       take: 2000,
@@ -161,11 +167,6 @@ export async function readPipelineSpeed(organizationId: string, repository: stri
     prisma.auditEvent.count({
       where: { organizationId, kind: "pipeline_run.cancel", subjectId: { startsWith: `${repository}#`, mode: "insensitive" }, summary: { contains: "a newer run replaced it" }, createdAt: { gte: since } },
     }).catch(() => 0),
-    Promise.resolve().then(() => prisma.ciJob.findMany({
-      where: { organizationId, owner: { equals: owner, mode: "insensitive" }, name: { equals: name, mode: "insensitive" }, status: "succeeded", finishedAt: { gte: since } },
-      orderBy: { finishedAt: "desc" }, take: 500,
-      select: { status: true, createdAt: true, claimedAt: true, finishedAt: true, durationMs: true, githubDurationMs: true },
-    })).catch(() => []),
   ]);
 
   const report: PipelineSpeedReport = {
@@ -176,7 +177,7 @@ export async function readPipelineSpeed(organizationId: string, repository: stri
     approvalWait: approvalWait(approvals),
     cancelledByV19: cancelled,
     advice,
-    v19Runner: summarizeRunnerSpeed(runnerJobs),
+    v19Runner,
   };
   if (cache.size > 200) cache.delete(cache.keys().next().value as string);
   cache.set(key, { at: now.getTime(), report });

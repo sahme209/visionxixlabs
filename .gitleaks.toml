@@ -28,6 +28,8 @@ regexTarget = "secret"
 regexes = [
   # HashiCorp's published release-signing key fingerprint (public).
   '''^C874011F0AB405110D02105534365D9472D7468F$''',
+  # X (Twitter) documentation's published OAuth 1.0a signature example keys (docs "Creating a signature"), used as a test vector.
+  '''^(xvz1evFS4wEEPTGEFPHBog|kAcSOqF21Fu85e7zjz7ZN2U4ZRhfV3WpwPAoE3Z7kBw|370773112-GmHxMAgYyLbNEtIKZeRNFsMKPR9EyMZeS9weJAEb|LswwdoUaIvS8ltyTt5jkRh4J50vUPVVHtR2YPi5kE)$''',
   # Plain identifiers and on/off switches, e.g. key: "v19_ai_budget", FLAG_APPROVED=true.
   '''^[a-z0-9]+(_[a-z0-9]+)+$''',
   '''^[A-Z0-9_]+=(true|false|on|off)$''',
