@@ -264,3 +264,16 @@ export function validRunnerLimits(cpus: unknown, memoryMb: unknown): { cpus: num
   if (typeof memoryMb !== "number" || !Number.isInteger(memoryMb) || memoryMb < 2048 || memoryMb > 262_144) return null;
   return { cpus, memoryMb };
 }
+
+/** A pull request list's short word for V19 Runner's tests on its head commit, with a colour tone. null when it wasn't tested. */
+export function runnerTestsBadge(status: string | null | undefined): { label: string; tone: "neutral" | "blue" | "green" | "red" } | null {
+  switch (status) {
+    case "queued": return { label: "Tests waiting", tone: "neutral" };
+    case "running": return { label: "Tests running", tone: "blue" };
+    case "succeeded": return { label: "Tests passed", tone: "green" };
+    case "failed": return { label: "Tests failed", tone: "red" };
+    case "timed_out": return { label: "Tests timed out", tone: "red" };
+    case "cancelled": return { label: "Tests cancelled", tone: "neutral" };
+    default: return null;
+  }
+}
