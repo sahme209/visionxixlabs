@@ -43,6 +43,7 @@ export const AUDIT_SUBJECT_KINDS = [
   "access_review",
   "audit_retention",
   "evidence_schedule",
+  "batch_flow",
 ] as const;
 export type AuditSubjectKind = (typeof AUDIT_SUBJECT_KINDS)[number];
 
