@@ -126,7 +126,7 @@ function ServiceCard({ s, data, onChanged }: { s: Service; data: Data; onChanged
       </div>
 
       <h4 className="mt-4 text-xs font-medium uppercase tracking-wide text-zinc-500">Checks</h4>
-      {s.checks.length === 0 ? <p className="mt-1 text-xs text-zinc-400">No checks yet. Add one so Watch has something to run.</p> : (
+      {s.checks.length === 0 ? <p className="cockpit-empty-line mt-1">No checks yet. Add one so Watch has something to run.</p> : (
         <ul className="mt-1 divide-y divide-white/5 text-xs">
           {s.checks.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
@@ -171,7 +171,7 @@ function StatusPages({ data, onChanged }: { data: Data; onChanged: (message?: st
     if (e) setError(e); else { setForm(null); setError(null); onChanged("Status page saved."); }
   }
   return (
-    <section className="mt-10">
+    <section className="mt-8">
       <h2 className="text-lg font-medium">Status pages</h2>
       <p className="mt-1 max-w-2xl text-[13px] leading-5 text-zinc-400">A public page for your customers, built with the same engine as V19&apos;s own status page: 90 days of daily bars, measured uptime and an honest &quot;not checked&quot; for hours without a check. It shows service names and status only; addresses, repositories and reasons stay private.</p>
       {data.statusPages.length > 0 && (
@@ -236,7 +236,7 @@ export function WatchPanel({ prefillAppId }: { prefillAppId: string | null }) {
       </section>
 
       {data.triggers.length > 0 && (
-        <section className="mt-10">
+        <section className="mt-8">
           <h2 className="text-lg font-medium">Failing releases Watch acted on</h2>
           <ul className="mt-3 space-y-2 text-sm">
             {data.triggers.map((t) => (
@@ -250,7 +250,7 @@ export function WatchPanel({ prefillAppId }: { prefillAppId: string | null }) {
       )}
 
       <StatusPages data={data} onChanged={changed} />
-      <p className="mt-10 text-xs leading-5 text-zinc-500">Failure kinds: {(Object.keys(FAILURE_LABEL) as CheckFailure[]).map((k) => FAILURE_LABEL[k]).join(", ")}. Checks come from V19&apos;s servers in the US. Read the verdict from pipelines with <span className="font-mono">GET /api/v1/watch/signal</span> (API key scope release_gate:read).</p>
+      <p className="mt-8 text-xs leading-5 text-zinc-500">Failure kinds: {(Object.keys(FAILURE_LABEL) as CheckFailure[]).map((k) => FAILURE_LABEL[k]).join(", ")}. Checks come from V19&apos;s servers in the US. Read the verdict from pipelines with <span className="font-mono">GET /api/v1/watch/signal</span> (API key scope release_gate:read).</p>
     </div>
   );
 }
