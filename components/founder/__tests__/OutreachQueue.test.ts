@@ -30,3 +30,17 @@ describe("Reach out today page", () => {
     expect(html(null)).toContain("could not be read right now");
   });
 });
+
+describe("Reach out today: did your notes work", () => {
+  it("shows how many notes were followed by a change, with each account", () => {
+    const out = renderToStaticMarkup(createElement(OutreachQueueView, { queue: outreachQueue([], now), outcomes: { notes: 2, worked: 1, rows: [
+      { organizationId: "org_back12", action: "quiet-paying", contactedAt: ago(3), kind: "back" },
+      { organizationId: "org_wait34", action: "payment", contactedAt: ago(5), kind: "waiting" },
+    ] } }));
+    expect(out).toContain("Did your notes work?");
+    expect(out).toContain("1 of 2 notes in the last 30 days was followed by the change you wanted.");
+    expect(out).toContain("Active again after your note");
+    expect(out).toContain('href="/founder/workspaces/org_wait34"');
+    expect(out).toContain("not proof the note caused it");
+  });
+});

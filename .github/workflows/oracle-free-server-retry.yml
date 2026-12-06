@@ -102,6 +102,9 @@ jobs:
             round=$((round + 1))
             echo "Round $round at $(date -u +%H:%M:%S) UTC"
             missing=0
+            turn=0
+            # How many machines still need creating (from the previous round; all of them at first).
+            needed=${still_missing:-$(grep -c . <<< "$MACHINES")}
             # The machine list is read from descriptor 3 so the oci calls inside cannot swallow it.
             while read -r NAME OCPUS MEM DISK INIT <&3; do
               [ -n "$NAME" ] || continue
@@ -116,6 +119,13 @@ jobs:
                 continue
               fi
               missing=$((missing + 1))
+              # Oracle allows about three launch calls every few minutes per tenancy (the 4th and 5th
+              # come back "Too many requests"). So each round asks for one machine only, taking turns,
+              # unless it is the only one still missing.
+              turn=$((turn + 1))
+              if [ "$needed" -gt 1 ] && [ $(( (round + turn) % needed )) != 0 ]; then
+                continue
+              fi
               if [ -z "${IMG:-}" ]; then
                 IMG=$(oci compute image list -c "$T" --operating-system "Canonical Ubuntu" --operating-system-version "24.04" \
                   --shape VM.Standard.A1.Flex --sort-by TIMECREATED --query 'data[0].id' --raw-output)
@@ -150,6 +160,7 @@ jobs:
                 case "$msg" in *"Too many requests"*) sleep 30 ;; *) sleep 5 ;; esac
               done
             done 3<<< "$MACHINES"
+            still_missing=$missing
             [ "$missing" = 0 ] && break
             [ "$(date +%s)" -ge "$DEADLINE" ] && break
             sleep 120
