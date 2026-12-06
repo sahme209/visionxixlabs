@@ -1,3 +1,4 @@
+import { CONNECTOR_CATALOG } from "../../../lib/integrations/connectorMarketplace/catalog";
 // Northwind Bank sample data for documentation captures. People and systems are the product's own examples.
 const ago = (min: number) => new Date(Date.UTC(2026, 11, 5, 14, 0) - min * 60_000).toISOString();
 const grant = (o: Record<string, unknown>) => ({ decidedByUserId: null, decisionNote: null, expiresAt: null, minutesLeft: 0, endReason: null, reviewedAt: null, reviewNote: null, needsReview: false, breakGlass: false, ticket: null, ...o });
@@ -19,6 +20,18 @@ const request = (id: string, title: string, status: string, target: string, win:
     recovery: { rollbackAvailability: "previous_version", backupRequired: false, evidenceCount: 3 }, observation: { status: "not_connected", recordedMonitoringPlan: true } },
   latestPlaybook: null });
 export const DATA: Record<string, unknown> = {
+  listConnectors: {
+    canManage: true,
+    custom: [],
+    connectors: CONNECTOR_CATALOG.map((c) => {
+      const live: Record<string, [string, string, number, number]> = { linear: ["connected", "allowed", 18, 11], notion: ["connected", "reads", 14, 9], "sentry-mcp": ["connected", "reads", 12, 10], "pagerduty-mcp": ["needs_reconnect", "ask", 9, 5] };
+      const s = live[c.id];
+      return { id: c.id, name: c.name, publisher: c.publisher, category: c.category, status: c.status, auth: c.auth, summary: c.summary, connection: c.connection,
+        state: s ? s[0] : "not_connected", mode: s ? s[1] : (c.id === "stripe" ? "blocked" : "reads"), serverId: s ? `srv_${c.id}` : null, toolCount: s ? s[2] : 0, readOnlyToolCount: s ? s[3] : 0,
+        lastCheck: s ? { at: ago(35), outcome: s[0] === "connected" ? "ok" : "auth_expired", detail: null } : null,
+        request: c.id === "grafana" ? { at: ago(90), note: "For the error-rate watch on payments-api", byYou: false } : null };
+    }),
+  },
   listGithubPulls: { repositories: [
     { repository: "northwind-bank/payments-api", ok: true, pulls: [
       { number: 412, title: "Add token bucket rate limiting", author: "v19-agent", targetBranch: "main", headSha: "4f1c2b9e8d7a6c5b4a3f2e1d0c9b8a7f6e5d4c3b", draft: false, mergeCheck: "pending" },

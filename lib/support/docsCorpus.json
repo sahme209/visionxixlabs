@@ -748,105 +748,105 @@
    "title": "Connect a service from Apps & Skills",
    "text": "Open the desktop app and choose Apps & Skills → Connectors . The list holds more than 120 services, grouped by what they do: work and docs, email and chat, code and CI, cloud and hosting, databases, monitoring, payments and CRM, design, research, and open-source servers. Search by name or by what you need, such as tickets or send email . Every connector carries one label. Tested means V19 tested the connection against a real account. Official · preview means the vendor runs the server and lists it in the official MCP registry, but V19 has not yet tested it with a real account. Community means an open-source server that runs on your own computer; review its source first. The cloud Agent can't use community servers yet. An owner or admin chooses Connect . If the service offers sign-in, V19 opens its sign-in page in your browser; when you finish, the connector shows Connected on its own. If it asks for an API token instead, choose Use an API token instead and paste one from the service. V19 checks the connection, lists the service's tools and turns the connector on. Tokens and sign-ins are stored encrypted for your workspace, sent only to that service's own address, and can't be read back by anyone. Disconnect deletes them. Some services, such as Gmail, Google Drive, HubSpot or Salesforce, have no official server of their own yet. They are marked as working through another connector : connect Zapier, then turn on that service's actions in Zapier. Members who can't connect servic",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "79df8a13822bdc56e527519910f1d24b83c8e40fd5b45993ed0266d2f6d658b0"
+   "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b"
   },
   {
    "href": "/docs/mcp-tools#rules",
    "title": "Decide what the Agent may do with each connector",
    "text": "Each connector has one rule, set by an owner or admin in its details. Reads only is the default: the Agent can look things up, and anything that changes something in that service waits for a person's approval. Ask every time sends every call for approval. Allowed lets the Agent use the connector's tools directly. Blocked switches the connector off, hides it from the Agent and stops anyone connecting it. V19 tells reads from changes using the hints each service publishes for its tools; when a service publishes none, only tools whose names start with words like get , list or search count as reads. When a change needs approval, the Agent proposes the exact call in the chat. Someone with approval rights approves it, and the person who asked runs it; V19 checks the connector's rule again just before the call. If you ask the Agent about something it can't reach, such as a Jira ticket, it looks up the right connector and tells you where to connect it. It never claims a connector is connected when it isn't.",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "79df8a13822bdc56e527519910f1d24b83c8e40fd5b45993ed0266d2f6d658b0"
+   "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b"
   },
   {
    "href": "/docs/mcp-tools#audit",
    "title": "Connector history",
    "text": "Connecting, disconnecting, changing a rule and asking for a connector are written to the audit trail. Every Agent call to a connector is recorded before it is made, with the connector, the tool and whether a person approved it; if V19 can't record it, the call doesn't happen. The arguments themselves are not stored. Calls send at most 4 KB, refuse anything that looks like a secret, wait at most 20 seconds and return only text, marked as untrusted output from that service.",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "79df8a13822bdc56e527519910f1d24b83c8e40fd5b45993ed0266d2f6d658b0"
+   "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b"
   },
   {
    "href": "/docs/mcp-tools#enable",
    "title": "Prepare Microsoft Learn documentation search",
    "text": "An owner or admin opens Apps & skills → Developer tools (MCP) in the cockpit (in the desktop app, Apps & Skills → Connectors), chooses Microsoft Learn and confirms Install or Enable . Open MCP tools . Current membership and workspace access are required for requests; the saved installation must be enabled for search. Choose Check connection to see whether the fixed public server responds and offers documentation search. This checks availability only: it does not install the tool, grant cloud access or authorize Agent tools.",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "79df8a13822bdc56e527519910f1d24b83c8e40fd5b45993ed0266d2f6d658b0"
+   "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b"
   },
   {
    "href": "/docs/mcp-tools#search",
    "title": "Search with a public technical topic",
    "text": "Enter a short topic, such as Azure App Service managed identity , then choose Search docs . Your topic is sent to Microsoft's public documentation server. Use public terms only; do not paste credentials, private code, personal information or internal incident details. Queries are limited to 300 characters; unsupported or secret-like input is refused. Results show titles, excerpts and links on learn.microsoft.com. They are external reference material, not evidence that your own deployment is configured correctly. V19 bounds request duration and response size, refuses redirects and rate-limits requests. This page lets V19 read a reviewed external documentation tool. To let an external agent request V19 governance decisions, use the separate Agent gateway guide . Neither connection grants the other's permissions.",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "79df8a13822bdc56e527519910f1d24b83c8e40fd5b45993ed0266d2f6d658b0"
+   "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b"
   },
   {
    "href": "/docs/mcp-tools#recover",
    "title": "If a request is unavailable",
    "text": "Check the workspace's installation state first. Unknown storage state is not an enabled connection. A rate-limit message means wait before trying again. A failed or unconfirmed request is not proof that documentation was read; V19 requires an audit record before confirming it. Do not repeatedly resend sensitive or unsupported input.",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "79df8a13822bdc56e527519910f1d24b83c8e40fd5b45993ed0266d2f6d658b0"
+   "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b"
   },
   {
    "href": "/docs/mcp-tools#registry",
    "title": "Browse the public MCP server registry",
    "text": "Under MCP server registry on the MCP tools page, any workspace member can search the public registry at registry.modelcontextprotocol.io, which lists thousands of third-party MCP servers, or pick a topic such as kubernetes, aws or postgres. Each listing shows the publisher's name, version and description, whether the server is hosted at an https address or runs locally from a package, and a link to the publisher's page. Listings come from their publishers and are not reviewed by V19. Browsing does not connect to any server, send it workspace data or give an agent any tool. To make a hosted listing available to agents, add it to your workspace as described below, or add it by its address in Apps & Skills → Connectors.",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "79df8a13822bdc56e527519910f1d24b83c8e40fd5b45993ed0266d2f6d658b0"
+   "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b"
   },
   {
    "href": "/docs/mcp-tools#workspace-servers",
    "title": "Add servers from the registry in the cockpit",
    "text": "Owners and admins can choose Add to workspace on any registry listing that is hosted at an https address. V19 stores that address and the server starts disabled. Servers added here keep the rule Allowed for the tools you approve; you can change it in Apps & Skills → Connectors. Up to 50 servers can be added per workspace. Check connection starts an MCP session with the server and asks for its list of tools. The check sends no cookies, keys or workspace data, calls no tool, refuses addresses that resolve to private or local networks, follows no redirects, and stops after 8 seconds or 1 MB. It records the outcome (connected, needs credentials, unreachable, refused or not an MCP server) and the tool names. A server can be enabled only after a check that lists its tools, and a later check that fails disables it again. After enabling a server, owners and admins approve the individual tools agents may call; nothing else on the server is available to agents. Agents see approved tools through list_workspace_mcp_tools and call them through call_workspace_mcp_tool . Each call goes only to the stored https address after its name resolves to public addresses, sends only that server's own saved sign-in if it has one, accepts at most 4 KB of input and refuses anything that looks like a secret, waits at most 20 seconds, and returns only text (up to 8,000 characters) marked as untrusted third-party output. Adding, enabling, disabling, removing and approving tools are recorded in the audit lo",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "79df8a13822bdc56e527519910f1d24b83c8e40fd5b45993ed0266d2f6d658b0"
+   "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b"
   },
   {
    "href": "/docs/members#roles",
    "title": "Roles",
    "text": "Owner : full control, one per workspace; ownership moves only through an explicit handoff. Admin : manages members, billing, integrations and every engineer setting. Operator : runs deployments that are already approved, opens branches and pull requests, and runs scans; approves deploys only when named in an approver group; cannot manage billing or members. Security reviewer : reads findings, approvals and the audit trail, and can vote on approvals but not start engineer actions. Finance viewer : reads cost recommendations and panels, with no write access. Read-only : reads dashboards; no vote, run or manage.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "a96efd909e5a47abbb3968f42216ded3855b5e3a80e04ec4f0d346888f76ed03"
+   "sourceSha256": "dda74f413f94632648bdfd42af920b0167394805311541ae4ed4148118356f57"
   },
   {
    "href": "/docs/members#invite",
    "title": "Invite a teammate",
    "text": "Enter an email address, choose a role (Operator by default) and choose Send invitation . V19 emails the invitation to that address and shows you the link once, so you can also send it yourself; if email isn't set up for the service, copy the link and send it. The owner role cannot be given by invitation. Invitations that haven't been accepted are listed under Pending invitations with when each was sent and how long its link has left (the last day is highlighted). Resend emails a fresh 7-day link for the same role; earlier links keep working until they expire. Cancel invite asks you to confirm, then stops every link sent to that address. The desktop app offers the same in Settings → Permissions. Starting in the paired app? See workspace access in desktop Settings for the account and workspace checks on the browser shortcut. Invitation links expire after 7 days. Removing a member also voids every earlier invitation for that email.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "a96efd909e5a47abbb3968f42216ded3855b5e3a80e04ec4f0d346888f76ed03"
+   "sourceSha256": "dda74f413f94632648bdfd42af920b0167394805311541ae4ed4148118356f57"
   },
   {
    "href": "/docs/members#change",
    "title": "Change a role or remove someone",
    "text": "Use Update or Remove on a member's row. You cannot change your own role or the owner's. If V19 cannot confirm the audit record for a change, it says so; check the member list before trying again, because the change may already have happened. If your workspace is enrolled in Governance, promotions and new invitations wait until membership changes have reviewed Governance coverage. Demoting and removing members always work, so you can reduce access at any time.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "a96efd909e5a47abbb3968f42216ded3855b5e3a80e04ec4f0d346888f76ed03"
+   "sourceSha256": "dda74f413f94632648bdfd42af920b0167394805311541ae4ed4148118356f57"
   },
   {
    "href": "/docs/members#requests",
    "title": "Access requests",
    "text": "Members can ask for a higher role through Ask V19. Owners and admins see requests from the last 30 days under Access requests , with the reason given. A request never changes anything by itself: if you agree, change the role in the member list.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "a96efd909e5a47abbb3968f42216ded3855b5e3a80e04ec4f0d346888f76ed03"
+   "sourceSha256": "dda74f413f94632648bdfd42af920b0167394805311541ae4ed4148118356f57"
   },
   {
    "href": "/docs/members#scim",
    "title": "Provision people from your identity provider (SCIM)",
    "text": "Microsoft Entra ID, Okta and other SCIM 2.0 directories can keep your V19 workspace in step with your company directory. Create an API key with the scim:provision scope under API keys, then in your identity provider's provisioning settings enter: Tenant or base URL: https://visionxixlabs.com/api/scim/v2 Secret token: the API key (sent as a bearer token) Matching attribute: userName (the person's email). Groups are optional; see below. When the directory adds someone, V19 records them as provisioned but grants nothing: they still join through an invite, and their role comes from the workspace. When the directory deactivates or removes someone, V19 signs them out of every desktop session in this workspace straight away and suspends their membership. The record and the audit trail are kept. The workspace owner is never suspended by SCIM, so a directory mistake cannot lock you out. Reactivating someone in the directory does not restore access by itself: an admin re-admits them. Every change appears in the audit log with the API key that made it. API keys expire after at most 90 days, so put a reminder in your directory to replace the token. Groups work too. Turn on group provisioning in your identity provider and V19 receives each group and its members. A group grants nothing until the workspace owner maps it to a role under Settings, Security, Roles from your identity provider . Then members of that group who already belong to the workspace get that role, and changes in the dire",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "a96efd909e5a47abbb3968f42216ded3855b5e3a80e04ec4f0d346888f76ed03"
+   "sourceSha256": "dda74f413f94632648bdfd42af920b0167394805311541ae4ed4148118356f57"
   },
   {
    "href": "/docs/members#sso",
    "title": "Company sign-in (single sign-on with OIDC or SAML)",
    "text": "People at your company can sign in to V19 through your own identity provider, such as Microsoft Entra ID, Okta or Google Workspace, using OpenID Connect or SAML. For provider-by-provider steps, see Set up company sign-in . Set it up in four steps; until all four pass, nobody can sign in this way. In your identity provider, register a web application with the redirect URI https://visionxixlabs.com/api/sso/oidc/callback . Add the connection in V19 with your issuer URL, your email domains and a role rule for each group (no default role is ever given). Then enter the client ID and client secret. The secret is stored encrypted and never shown again. Prove you own each email domain: publish the TXT record V19 shows (at _v19-verification.yourdomain.com ) and choose Verify domains. Public mail domains such as gmail.com can never be used. Run a test sign-in with a work account. A test never signs anyone in; it only confirms the round trip works. Activate the connection within 24 hours of a passing test. Require company sign-in. Once a connection is active, a workspace owner can choose Require company sign-in . From then on, anyone whose email is on one of your verified domains can sign in only through your identity provider: password, Google, GitHub, GitLab and Cognito sign-in are refused, and the sign-in page tells them to use company sign-in. That keeps your identity provider's MFA and offboarding in force. Turning it on also signs out the desktop apps of those people, and browser s",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "a96efd909e5a47abbb3968f42216ded3855b5e3a80e04ec4f0d346888f76ed03"
+   "sourceSha256": "dda74f413f94632648bdfd42af920b0167394805311541ae4ed4148118356f57"
   },
   {
    "href": "/docs/members#enterprise",
    "title": "Manage several workspaces as one enterprise",
    "text": "Large companies often run several V19 workspaces, one per business unit or team. An enterprise groups them under one set of enterprise admins. In the desktop app, under Settings → Identity → Enterprise, the owner of a workspace can create an enterprise and becomes its owner. To add another workspace, an enterprise admin creates a one-time link code (valid for 7 days, shown once) and the owner of the other workspace enters it there. Both sides have to agree, and a workspace can belong to only one enterprise. Enterprise admins see a read-only summary of every linked workspace: its owner, how many members it has, whether company sign-in is set up, SCIM-provisioned and removed people, and deployments and failures in the last 30 days. They get no access to a workspace's records, credentials or actions. The enterprise owner can make other members of linked workspaces enterprise admins. A workspace's owner can leave at any time, and an enterprise admin can remove a workspace. Every change is recorded in the audit log. Enterprise admins also see each workspace's AI spend for the month against its budget, and can set or remove that workspace's monthly AI budget from the same screen. AI work in a workspace stops when it reaches its budget, and a warning shows at 80%. The change is the same budget a workspace owner can set in Usage & billing and is recorded in that workspace's audit log. Copy chargeback CSV gives spend by workspace and by person (scheduled and automated runs show as Aut",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "a96efd909e5a47abbb3968f42216ded3855b5e3a80e04ec4f0d346888f76ed03"
+   "sourceSha256": "dda74f413f94632648bdfd42af920b0167394805311541ae4ed4148118356f57"
   },
   {
    "href": "/docs/oauth-setup#overview",
@@ -1260,6 +1260,34 @@
    "text": "When a branch has moved, preparing a rollback by branch would deploy a different commit. For targets that pin what they deploy (service targets and workflow targets), use Roll back to this on an earlier successful deployment of the same repository and environment, under Releases → Workflow execution evidence. After a failed deployment, the last successful one is offered too, because what runs may be half-changed and redeploying the last good release is the recovery. V19 redeploys exactly that deployment's commit and, when it had one, the same signed build-once digest. Nothing is rebuilt: an image target pins repository@sha256:… again, and a workflow target receives the old commit and digest inputs. The environment's approval rule still applies: production needs an approval for exactly the commit being restored, from someone other than the person rolling back. The deploy workflow must still exist at the head of the original branch or tag (for image targets it must still match the published template byte for byte), and V19 records which head commit runs it before dispatching. The run is checked against that commit, so if the branch moves in between, the run is recorded as a source mismatch, never a success. Change windows and freezes do not block this redeploy, because it returns to a release that already passed them. Restarts can't be redeployed this way, because a restart never recorded which bytes ran. Each redeploy is written to the audit log with the deployment it restores",
    "source": "app/docs/rollback/page.tsx",
    "sourceSha256": "387cb49ddeb1852c95a7b12ecb9a0758a705165cedc336e57334d2b873970f20"
+  },
+  {
+   "href": "/docs/runners#set-up",
+   "title": "Set it up",
+   "text": "Add a server under Cockpit → Hosting → Add server . For a machine that only runs tests, add --runner-only to the install command it shows. That mode starts no web server and opens no ports. Open Cockpit → Runners , set the CPUs and memory test jobs may use on that server, and choose Run test jobs here . Only owners and admins can do this; Stop running test jobs switches it off again. Add .v19/ci.json to the repository and push a commit. {`{ \"image\": \"node:24-bookworm\", \"timeoutMinutes\": 45, \"packages\": [\"jq\"], \"steps\": [ , ] }`} image must be an official Node.js image on Debian, such as node:24 or node:24-bookworm-slim , optionally pinned with @sha256: . Alpine images are refused. Up to 20 steps. Each step has its own timeout of at most 60 minutes, and no step runs longer than the job's timeoutMinutes . packages lists up to 20 Debian packages installed before the first step. The Node.js image already has git , curl , gpg and openssl ; list anything else your tests call. env holds plain settings only. Secrets aren't supported, so don't put them in the file.",
+   "source": "app/docs/runners/page.tsx",
+   "sourceSha256": "c7021ffaa638ee2bab11901f910afddd30eddb8dbe4ed3cc88b7430e6af78a6e"
+  },
+  {
+   "href": "/docs/runners#which-commits",
+   "title": "Which commits run",
+   "text": "Every new head of a pull request from a branch of the same repository (opened, reopened, new commits, marked ready). Every push to the default branch. Pull requests from forks never run on your server. Each commit is tested once. If .v19/ci.json is invalid, V19 records a failed job and the status on GitHub says why. The V19 merge check counts v19/tests like any other test, so a failing run blocks the merge in V19. Once you add v19/tests as a required check in your branch protection, it blocks the merge on github.com too. If the V19 GitHub App hasn't been granted Commit statuses: read and write , jobs still run and show in V19, marked \"not shown on GitHub yet\".",
+   "source": "app/docs/runners/page.tsx",
+   "sourceSha256": "c7021ffaa638ee2bab11901f910afddd30eddb8dbe4ed3cc88b7430e6af78a6e"
+  },
+  {
+   "href": "/docs/runners#runners-page",
+   "title": "Jobs, logs, cancel and speed against GitHub",
+   "text": "Runners lists every job with its result and time. Open a job to see its steps and the last 200 KB of its log. People who may apply changes can Cancel a job: a queued job stops at once, a running one within about 3 seconds. After a job finishes, V19 looks up the GitHub Actions runs for the same commit and shows the two times side by side, both measured from the push so both include waiting for a machine. The box at the top compares the median of recent passing runs. When V19 is slower, the page says so.",
+   "source": "app/docs/runners/page.tsx",
+   "sourceSha256": "c7021ffaa638ee2bab11901f910afddd30eddb8dbe4ed3cc88b7430e6af78a6e"
+  },
+  {
+   "href": "/docs/runners#isolation",
+   "title": "What a test job can and can't do",
+   "text": "It runs in a fresh container on its own network. It can't reach the hosting network or databases on the same machine, and the cloud metadata address is blocked. Steps run as a normal user with CPU, memory, process-count and time limits. The container is removed when the job ends. The job never gets a GitHub token, the server agent's credential or any V19 secret. The runner downloads the code through a link that works for a few minutes and only for that commit. A shared cache folder keeps the npm cache between jobs on the same server, which makes later runs faster. A runner that stops reporting for 3 minutes loses its job, and a job no runner picks up within 6 hours is cancelled. The status on GitHub says why. Every server change, finished job and cancel request is in the audit log. Linux only. One job at a time per server; more servers in the workspace share the queue. Jobs don't get services such as Postgres yet. Builds for macOS and Windows stay on GitHub Actions.",
+   "source": "app/docs/runners/page.tsx",
+   "sourceSha256": "c7021ffaa638ee2bab11901f910afddd30eddb8dbe4ed3cc88b7430e6af78a6e"
   },
   {
    "href": "/docs/security-model#authentication",
@@ -1717,67 +1745,74 @@
    "sourceSha256": "b85635dde0e0a2aca0e65428b484dffc04619c77e661fa300dcab2af859a1915"
   },
   {
+   "href": "/docs/whats-new#2026-12-06-early",
+   "title": "Connectors for the Agent, security alerts and tests on your own server",
+   "text": "The Agent can now work in the services your team uses, such as Linear, Notion, Sentry or PagerDuty. Each connector carries an honest label: Tested (V19 tested it against a real account), Official · preview (run by the vendor, not yet tested by V19) or Community (open source, runs on your computer). An owner or admin connects it with the service's own sign-in or an API token, stored encrypted, and sets one rule: Reads only (the default: changes wait for a person's approval), Ask every time , Allowed or Blocked . Members who can't connect choose Ask an admin . Every Agent call to a connector is written to the audit trail before it is made. Connectors guide . When someone makes a sensitive change, such as making someone an admin, removing company sign-in, changing audit retention, switching off an audit stream, using break-glass access, changing the network allow list or creating an API key, V19 raises an alert with who did it and when. Verified owners and admins get one email per five-minute check listing every new alert, and each alert also sends the security.alert_raised webhook. Changes that weaken sign-in or the audit trail are marked High . An owner can switch the emails off, but that switch is itself a high alert that is always emailed. The last 30 days are listed in Settings. Members guide . V19 Runner tests your commits on a server you rent instead of GitHub Actions, and posts the result on GitHub as v19/tests , which the V19 merge check reads. Add .v19/ci.json to the r",
+   "source": "app/docs/whats-new/page.tsx",
+   "sourceSha256": "a74783458814be844f9a0438ad5c6e168bb3acc484b7845517043019a9ba2fcc"
+  },
+  {
    "href": "/docs/whats-new#2026-12-06-late",
    "title": "Pull requests inside V19, Plan mode, routines and a network allow list",
    "text": "The whole pull request loop for GitHub repositories now runs in V19, so nobody needs github.com to get a change into main. GitHub still stores the code. The list shows each open pull request with its author, checks and the V19 merge check. Open one to see files and diff, commits, checks, reviews and the approvals still needed. Ask for approval files a merge approval for the right people. Merge checks again first and refuses closed, draft, changed and not-passing pull requests; it merges exactly the commit that was reviewed. V19 also posts a v19/merge-check status on every open pull request into a branch a deploy rule covers. It uses the same rules as deploys: approvals, independent approver, AI coding agent changes, code owners and tests. If V19 can't read the whole change, the check fails rather than passes. Existing GitHub App installations must approve the new Commit statuses permission on GitHub first. Merges and approval requests are in the audit log. In Plan mode the Agent only reads. It looks into the request, then writes what it will change and where, how it will test it, how it ships (pull request, checks, merge and deploy approvals) and any risks or open questions. It never changes anything in this mode. When the plan is ready, the chat asks Ready to build this plan? : Build this plan switches to Build mode and goes ahead, Keep planning lets you reply with changes. Merges and staging or production deploys still wait for an approval. Ask the Agent to do something on ",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "25df6297a157079a29cd9f09e8e00de142b23955a7c073385baf54a5b5c19556"
+   "sourceSha256": "a74783458814be844f9a0438ad5c6e168bb3acc484b7845517043019a9ba2fcc"
   },
   {
    "href": "/docs/whats-new#2026-12-06-overnight",
    "title": "Several agents at once, deploy gating in other CI/CD tools and an honest way out",
    "text": "Up to eight agents can be open at once. The Agents bar above the chat shows each one with a state dot and counts (\"1 needs you · 2 working\"). Choose Agents for the dashboard: agents that need you come first, then working ones with what each is doing, then idle ones with the first line of their last answer. Its task box starts a new agent in Build mode in its own chat. Leaving the Agent tab or switching to another agent no longer stops a running request; the result is there when you come back. A working agent can't be closed until it is stopped, and closing keeps the conversation in history. While App control is operating the app, switching agents is turned off. In Build mode the Agent can now take a change from a v19/ branch to a live app: pull request, checks, a governed merge and a deploy with V19 Hosting. An owner or admin turns on List hosted apps , Merge a pull request and Deploy a hosted app in Cockpit → AI & Agents (workspaces already set up see Let the Agent ship ). A merge needs green checks on the exact commit and a person's approval of that commit; a new push needs a new approval. Dev and test deploys start straight away; UAT, staging and production always wait for a person, and every freeze, policy and check of a normal deploy applies. The Agent files the request and says who decides; it never approves. In a workspace whose only member is its owner, the owner can approve their own request from the desktop app after a sign-in in the last 12 hours, if nobody joined ",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "25df6297a157079a29cd9f09e8e00de142b23955a7c073385baf54a5b5c19556"
+   "sourceSha256": "a74783458814be844f9a0438ad5c6e168bb3acc484b7845517043019a9ba2fcc"
   },
   {
    "href": "/docs/whats-new#2026-12-05-night",
    "title": "Run the plan, recurring access reviews and honest pipeline numbers",
    "text": "After Create plan , Run the plan goes through the steps in order by itself: change request, checks, approval request, deploy and watch. It stops wherever a person is needed: while approval is pending it shows \"Waiting for approvers\" and checks again every 15 seconds, deploying once approved; it waits for a closed change window; it stops on any refusal with Run the plan again ; and a rollback always waits for a person to confirm. Stop halts it at any time. The checks result now gives the risk reasons and says when build provenance was verified (SLSA or a signed attestation). Closing a plan that is still working asks first, and anything already started stays in Deployments. Deploy in window now opens Deploy with the change request's environment selected and the request linked, with a short note naming both (or saying the environment isn't one of yours, so you pick one). Nothing is dispatched: checking readiness and dispatching stay with you. The Submitted summary card opens Change requests already filtered to Submitted. Recurring reviews opens an access review on its own every month, quarter, half year or year, at 14:00 UTC on the first day of the period, with the same member snapshot, rules and signed report as one you start by hand. You set how many days each review has (3 to 60) and when unused access is flagged. If the last review is still open, V19 waits rather than opening a second one, and records that in the audit log. When a review runs past its due date, owners and ad",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "25df6297a157079a29cd9f09e8e00de142b23955a7c073385baf54a5b5c19556"
+   "sourceSha256": "a74783458814be844f9a0438ad5c6e168bb3acc484b7845517043019a9ba2fcc"
   },
   {
    "href": "/docs/whats-new#2026-12-05-evening",
    "title": "Plans that run, change requests in Tickets, App control and cleaner screens",
    "text": "Type a goal such as \"Ship the checkout fix to production from main\" and choose Create plan . For Ship a change or Roll back , V19 builds the steps from the goal (repository and environment from the chips or the goal; a named version becomes a tag, otherwise main) and nothing runs until you press a step. Each step calls the same server routes as Deployments: record a change request (staging and production only), run deployment checks, get approval when the policy needs it, deploy (off until checks pass and approval is clear; a closed window waits for it to open), watch the run, and hand off to the Agent. Viewers see the plan with the run steps turned off. Plan a release and saved releases now live under Tickets → Change requests , because a release plan is a change being raised. Saved-release links, ⌘K and Needs you open it there. Deployments now has Deploy , Runs and Scheduled : Scheduled lists submitted change requests whose window hasn't ended, soonest first, with each one's readiness. Deploy in window is on only while the window is open. The menu now holds your workspace and role, Workspace admin shortcuts that open the exact Settings section (Team & permissions, Environments, Approval checks, Privileged access, Audit, API keys, Integrations, Plan & usage), In the web cockpit links for pages that live only in the browser (Governance, Insights, Services, Hosting, Import pipelines, Trust tools), and Help. Live rollouts moved to Deployments → Runs → Live rollouts ; Settings →",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "25df6297a157079a29cd9f09e8e00de142b23955a7c073385baf54a5b5c19556"
+   "sourceSha256": "a74783458814be844f9a0438ad5c6e168bb3acc484b7845517043019a9ba2fcc"
   },
   {
    "href": "/docs/whats-new#2026-12-05-later",
    "title": "Settings, repositories, the Agent and pipelines",
    "text": "Settings now opens over the page you were on instead of replacing it. Search and every section sit in a left column; the X, Escape or a click outside takes you straight back. API keys list active keys first, with how many of the 20 allowed are in use, a permission count, last use and an expiry that turns amber inside a week; New key offers presets for a coding agent, a CI pipeline or a SIEM export, and Revoke asks once before ending a key. Owners and admins can Resend a pending invitation from Settings → Permissions, which sends a fresh 7-day link for the same role. Integrations is split into Apps & chat, Release signals and Cloud accounts. If V19 can't reach the service to check a connection, each card says Couldn't check with one Try again , rather than a false \"Not connected\". Full guide: Find your way around the desktop Settings window . Each GitHub repository now shows its latest workflow run and total run count, open pull requests and default-branch protection, read live through your workspace's V19 GitHub App with a token for that one repository. Results are reused for up to a minute. When GitHub can't provide something, for example because the app can't see the repository, the cell says Unavailable and a note above the table explains why and how to fix it. It never shows 0 or \"none\" for something it couldn't read. Inspect opens the details for one repository. Web sources, the evidence the Agent used and the latest AI usage receipt now sit in a Details panel beside the",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "25df6297a157079a29cd9f09e8e00de142b23955a7c073385baf54a5b5c19556"
+   "sourceSha256": "a74783458814be844f9a0438ad5c6e168bb3acc484b7845517043019a9ba2fcc"
   },
   {
    "href": "/docs/whats-new#2026-12-05",
    "title": "Daily work in the desktop app",
    "text": "Changes seen in your cloud audit logs that no V19 deploy explains now appear next to your tickets, with the 30-day counts: unexplained, seen in audit logs, refused at a gate and halted by a health check. Write what you found, for example the approved hotfix, and choose Mark reviewed . The review is recorded in the audit log; the change still counts as unexplained, because a review is not a deploy. Watched accounts warns when an account has sent nothing recently, since a silent watch looks just like a safe account. Set-up and the rules for what counts as explained: Find production changes made outside V19 . Type any words in any order, such as \"payments failure\". Places you opened from the menu before show first under Recent (kept on this device, at most five). Recent runs lists the newest deployment runs with their result and age; choosing one opens that exact run. If runs can't be read, the menu says so and every destination still works. Home shows the first deploy that had a commit, with Download evidence pack : the same release evidence pack as the cockpit, covering who asked and who approved, checks and artifact digests, the change ticket and audit events, the audit seal and an offline verifier. Every AI provider call V19 made for the workspace: engine, model, result, time taken and tokens in and out, with success rate and p50/p95 latency per engine. Filter by engine to find the one that timed out. The cockpit shows the same log. Check for updates asks right away instead ",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "25df6297a157079a29cd9f09e8e00de142b23955a7c073385baf54a5b5c19556"
+   "sourceSha256": "a74783458814be844f9a0438ad5c6e168bb3acc484b7845517043019a9ba2fcc"
   },
   {
    "href": "/docs/whats-new#2026-12-05-access",
    "title": "Access, audit and evidence",
    "text": "Ask for a higher role for 15 to 240 minutes with a reason and, if the policy says so, a ticket. Another owner or admin approves it (only an owner can approve admin access) and it ends on its own. Break-glass starts access at once for up to 60 minutes during an incident, without an approver, and is flagged for review afterwards. Full rules: Just-in-time privileged access . Keep everything (the default) or 1 to 10 years. Shortening waits 7 days so one compromised owner can't remove history the same day. Removals go in whole sealed windows, are signed, and never touch anything under an active legal hold. Details: Retention and legal holds . Pick DORA, SOX, SOC 2, PCI DSS, ISO 27001, HIPAA or HITRUST and monthly, quarterly or yearly. One hour into each new period V19 builds the pack for the one that ended, signs its digest, keeps a copy and can write it to your own S3, Azure Blob or Google Cloud Storage bucket. Details: Deliver evidence packs on a schedule . V19's SCIM 2.0 service now accepts the request shapes Okta and Entra ID document sending, including Entra's URN paths, path-less replaces and lowercase operation keys, which were refused before. Set-up: Set up company sign-in .",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "25df6297a157079a29cd9f09e8e00de142b23955a7c073385baf54a5b5c19556"
+   "sourceSha256": "a74783458814be844f9a0438ad5c6e168bb3acc484b7845517043019a9ba2fcc"
   },
   {
    "href": "/docs/whats-new#2026-12-05-trust",
    "title": "Trust Center and status page",
    "text": "Enter the date of your last vendor review to see every security update, subprocessor change and document revision since, with a CSV for your file. See the Trust Center guide . Paste your questionnaire to match each question to a published answer, download every document in one ZIP with a SHA-256 manifest, or import the whole Trust Center as JSON at /trust/profile.json . Nothing new is claimed: no certifications, and self-assessments are marked as not audited. See the Trust Center guide . Change who approved a deploy, delete an event, or rewrite a seal, and see which hourly seal stops verifying. Try it on the Security page . Subscribe with double opt-in, choose which components you hear about, and get maintenance notices before, at the start and at the end of each window. Workspaces can route the same events to their own endpoints with status.incident_updated and status.maintenance_updated . See Status page notifications .",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "25df6297a157079a29cd9f09e8e00de142b23955a7c073385baf54a5b5c19556"
+   "sourceSha256": "a74783458814be844f9a0438ad5c6e168bb3acc484b7845517043019a9ba2fcc"
   },
   {
    "href": "/docs/whats-new#2026-12-05-delivery",
    "title": "Delivery, APIs and AI",
    "text": "The Pipeline speed card shows how long your GitHub Actions runs wait for a runner compared with how long they run. Turn on Cancel replaced runs automatically per repository and V19 cancels older queued or running runs of the same workflow, branch and event when a newer one starts. Schedules and manual runs never count, and a default-branch run already in progress is never cancelled. Setup that only the desktop app could do now also works in the browser, through the same server checks. Production rules still need a merged pull request, passing tests and promotion from an earlier environment. Release signals connect any of 26 read-only monitoring, incident, error, flag, GitOps and CI tools; secrets are never shown again after saving. Pull AI usage per call (provider, model, tokens, settled cost) or the month's totals by day and model into your cost tools, as JSON or CSV. See Usage and billing . The Agent can research the web and shows its sources beside the answer. The mic falls back to recording a clip and transcribing it through the AI Gateway when the system speech service isn't available; the text lands in the message box for you to review and nothing is sent on its own. Each clip is one governed AI call under your workspace's AI policy and is never stored. See Product surfaces . Deploy a folder from the command line with vxl host deploy . --app web (secrets files and build caches are left out), add Postgres 17 or Redis 7 on the server's private network with one click, and ",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "25df6297a157079a29cd9f09e8e00de142b23955a7c073385baf54a5b5c19556"
+   "sourceSha256": "a74783458814be844f9a0438ad5c6e168bb3acc484b7845517043019a9ba2fcc"
   },
   {
    "href": "/docs/workspaces#choose",

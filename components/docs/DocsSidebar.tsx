@@ -70,6 +70,7 @@ export const DOC_SECTIONS: DocSection[] = [
       { href: "/docs/aws-setup", label: "AWS ECS setup", icon: CloudIcon },
       { href: "/docs/azure-setup", label: "Azure setup", icon: CloudIcon },
       { href: "/docs/gcp-setup", label: "GCP setup", icon: CloudIcon },
+      { href: "/docs/runners", label: "V19 Runner", icon: CommandLineIcon },
     ],
   },
   {
