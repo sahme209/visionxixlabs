@@ -85,9 +85,9 @@ const ticketSteps: readonly Step[] = [
 const batchSteps: readonly Step[] = [
   {id: "connect", title: "Confirm batch access", group: 0, row: 0, guide: `${docs}/integration-setup`,
     detail: "Use the workspace's authorized connection. Airflow automation and access to release dependencies have separate prerequisites.",
-    next: [{id: "inspect", when: "Airflow connected"}, {id: "other-providers", when: "Scoped read-only provider"}]},
-  {id: "other-providers", title: "Inspect other batch providers", group: 0, row: 2, guide: `${docs}/batch-providers`, status: "Read only",
-    detail: "Prefect, Dagster and Argo Workflows have scoped read-only inspection. They have not yet been tested against live systems. These connections do not grant Airflow automation or release execution.",
+    next: [{id: "inspect", when: "Airflow connected"}, {id: "other-providers", when: "Other scheduler connected"}]},
+  {id: "other-providers", title: "Run jobs on other schedulers", group: 0, row: 2, guide: `${docs}/batch-providers`, status: "Read only unless allowed",
+    detail: "Control-M, Databricks, Kubernetes CronJobs, Prefect, Dagster and Argo Workflows connect in Apps & Skills → Batch schedulers, read-only unless actions are allowed. Prefect, Dagster, Argo and Kubernetes were tested on self-hosted instances; Control-M and Databricks are preview. These connections do not grant Airflow automation or release execution.",
     next: []},
   {id: "inspect", title: "Inspect Airflow runs", group: 1, row: 0, guide: `${docs}/batch-providers`,
     detail: "Review the selected DAG and its recorded runs. Optional run watching refreshes the visible Airflow view after opt-in. It pauses when Home covers Batches or Batches by release is selected.",

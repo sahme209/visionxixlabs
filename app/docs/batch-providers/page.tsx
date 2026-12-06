@@ -1,29 +1,37 @@
 import type { Metadata } from "next";
 import { Callout, DocFooterNav, DocHeader, DocSection, DocFigure } from "@/components/docs/DocPrimitives";
 export const metadata: Metadata = {
- title: "Batch providers — V19 Documentation",
- description: "Connect Prefect, Dagster or Argo Workflows read-only so the Agent can inspect flows, jobs and runs.",
+ title: "Batch schedulers — V19 Documentation",
+ description: "Connect Control-M, Databricks, Kubernetes CronJobs, Prefect, Dagster or Argo Workflows beside Airflow, then run, pause and follow jobs from Batches with a recorded reason.",
  alternates: { canonical: "/docs/batch-providers" },
 };
 export default function BatchProvidersDocsPage() {
  return <>
-  <DocHeader kicker="Integrations · Batches" title="Prefect, Dagster and Argo, read-only."
-   summary="Connect a batch orchestrator so the Agent can explain flows, jobs and runs. It cannot start, retry or cancel anything." />
-  <Callout title="Availability">Preview. You can connect Prefect, Dagster and Argo Workflows read-only from Batches in the desktop app; they haven’t been tested against real customer accounts yet. Airflow is fully supported and has its own automation features.</Callout>
+  <DocHeader kicker="Integrations · Batches" title="Batch schedulers beside Airflow."
+   summary="Connect the schedulers your teams already run. V19 lists their jobs and runs, and, when you allow it, starts, pauses and resumes jobs with a reason that is recorded before the scheduler is called." />
+  <Callout title="Availability">Prefect, Dagster, Argo Workflows and Kubernetes CronJobs were tested against self-hosted instances (listing, run now, pause and resume); they have not yet been tested against a customer’s cloud account. Control-M and Databricks are preview: built to the vendors’ published APIs and not yet tested against a real account. Airflow keeps its own Airflow tab.</Callout>
   <DocFigure src="/docs/desktop/batches.webp" alt="The Batches view in the V19 desktop app" caption="Batches with declared Airflow runs, shown with sample data." />
-  <DocSection id="connect" kicker="01" title="Connect a provider">
-   <p>In the desktop app open <strong>Batches → Connections</strong>. Under <strong>More batch providers</strong>, enter the API URL and a token. Argo Workflows also needs the one namespace to read. Choose <strong>Connect read-only</strong>.</p>
-   <p>V19 validates the token with one small read, then stores it encrypted for your workspace. The token is never shown again or sent back to the app.</p>
+  <DocSection id="connect" kicker="01" title="Connect a scheduler">
+   <p>In the desktop app open <strong>Apps &amp; Skills → Batch schedulers</strong>. Enter the API address and a token. Argo Workflows and Kubernetes also need the one namespace to use; Kubernetes can take your cluster’s CA certificate. Choose <strong>Connect</strong>.</p>
+   <p>Connections are read-only unless someone who can manage connections ticks <strong>Allow run now, pause and resume from Batches</strong>. V19 checks the token with one small read, then stores it encrypted for your workspace. The token is never shown again or sent back to the app.</p>
   </DocSection>
-  <DocSection id="urls" kicker="02" title="Accepted addresses">
+  <DocSection id="urls" kicker="02" title="Accepted addresses and tokens">
    <dl className="space-y-4 wrap-anywhere">
+    <div><dt className="font-semibold text-white">Control-M</dt><dd>The Automation API, <code>https://your-host:8443/automation-api</code>, with an API key (sent as <code>x-api-key</code>). Use a key whose role can view and order the folders V19 should run.</dd></div>
+    <div><dt className="font-semibold text-white">Databricks</dt><dd>The workspace address, <code>https://adb-….azuredatabricks.net</code> or <code>https://….cloud.databricks.com</code>, with a token for a service principal that has Can Manage Run on the jobs.</dd></div>
+    <div><dt className="font-semibold text-white">Kubernetes CronJobs</dt><dd>The API server address, one namespace and a service-account token. The role needs get and list on cronjobs and jobs; to allow actions, also create on jobs and patch on cronjobs.</dd></div>
     <div><dt className="font-semibold text-white">Prefect</dt><dd>Prefect Cloud <code>https://api.prefect.cloud/api/accounts/…/workspaces/…</code>, or a self-hosted <code>https://…/api</code>.</dd></div>
     <div><dt className="font-semibold text-white">Dagster</dt><dd>Dagster+ <code>https://your-org.dagster.cloud/deployment</code>, or a self-hosted root.</dd></div>
-    <div><dt className="font-semibold text-white">Argo Workflows</dt><dd>The Argo Server address (HTTPS) and one namespace. In-cluster and private addresses are refused.</dd></div>
+    <div><dt className="font-semibold text-white">Argo Workflows</dt><dd>The Argo Server address and one namespace.</dd></div>
    </dl>
+   <p>Every address must be public HTTPS. In-cluster and private addresses are refused, including ones that only resolve to a private address.</p>
   </DocSection>
-  <DocSection id="agent" kicker="03" title="What the Agent can read">
-   <p>The Automation Agent and the Batches diagnostics skill can list flows, jobs and templates and read recent runs and task runs, up to 20 entries from the first page. Results are observation only and labelled as incomplete coverage. Logs, parameters, artifacts and secrets are never read.</p>
+  <DocSection id="run" kicker="03" title="Run, pause and resume">
+   <p>Open <strong>Batches → Other schedulers</strong> and pick a connected scheduler. Each job shows its recent runs. <strong>Run now</strong> starts one run; pause and resume use the scheduler’s own words (Hold and Free on Control-M, Suspend and Resume on Kubernetes and Argo cron workflows, Stop and Start schedule on Dagster).</p>
+   <p>Each action asks for a reason and needs run permission on your desktop session. V19 writes the request to the audit trail first; if that record can’t be written, nothing is sent. The outcome (done, refused, failed or unknown) is added to the same record under <strong>Recent actions</strong>. Workspaces enrolled in Governance refuse these actions until execution coverage is available.</p>
+  </DocSection>
+  <DocSection id="agent" kicker="04" title="What the Agent can read">
+   <p>For Prefect, Dagster and Argo Workflows, the Automation Agent and the Batches diagnostics skill can list jobs and read recent runs, up to 20 entries from the first page. The Agent never starts, pauses or resumes jobs; only a person does, from Batches. Logs, parameters, artifacts and secrets are never read.</p>
   </DocSection>
   <DocFooterNav />
  </>;
