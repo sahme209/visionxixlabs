@@ -124,6 +124,22 @@ describe("slash commands in the Agent composer", () => {
     expect(bodies).toHaveLength(0);
   });
 
+  it("/export copies the chat as Markdown without sending anything", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const box = await ready();
+    fireEvent.change(box, { target: { value: "check the logs" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await screen.findByText("Planned");
+    fireEvent.change(box, { target: { value: "/export" } });
+    fireEvent.keyDown(box, { key: "Escape" });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await screen.findByText(/Copied this chat as Markdown \(2 messages\)/);
+    expect(writeText).toHaveBeenCalledWith("# Slash\n\n## You\n\ncheck the logs\n\n## V19\n\nPlanned\n");
+    expect(bodies).toHaveLength(1);
+    expect(box.value).toBe("");
+  });
+
   it("text that is not a command is sent as written", async () => {
     const box = await ready();
     fireEvent.change(box, { target: { value: "/usr/local is full" } });

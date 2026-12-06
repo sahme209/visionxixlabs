@@ -19,6 +19,7 @@ import {useDismissibleDetails} from "../lib/useDismissibleDetails";
 import { Disclosure } from "../components/Disclosure";
 import {AgentMessageContent} from "../components/AgentMessageContent";
 import { splitReplyChoices } from "../lib/replyChoices";
+import { conversationMarkdown } from "../lib/conversationMarkdown";
 import { AGENT_TOOL_ACTIVITY_LABELS, type AgentToolActivity, type AgentMessageIssue } from "../../../lib/desktop/agentMessageStreamProtocol";
 import { localCodingProposals, type LocalCodingProposal } from "../lib/localEditReview";
 import { localCodeContextPrompt, type LocalCodeSelection } from "../lib/localCodeContext";
@@ -558,6 +559,8 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   }, [active]);
   const preferenceKey = identity && desktopClient.config ? modelPreferenceKey(desktopClient.config.apiBase, identity.organizationId) : null;
   const [modelNotice, setModelNotice] = useState<string | null>(null);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
+  useEffect(() => { if (!exportNotice) return; const timer = window.setTimeout(() => setExportNotice(null), 6000); return () => window.clearTimeout(timer); }, [exportNotice]);
   const [modelError, setModelError] = useState<string | null>(null);
   const [loadingConversation, setLoadingConversation] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -1192,6 +1195,18 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         setInput("");
         requestAnimationFrame(() => document.getElementById("agent-details-memory")?.scrollIntoView?.({ block: "start" }));
         return true;
+      case "export": {
+        setInput("");
+        const saved = turns;
+        if (!saved.length) { setExportNotice("There is nothing in this chat to copy yet."); return true; }
+        const title = conversations.find(conversation => conversation.id === conversationId)?.title ?? null;
+        const markdown = conversationMarkdown(title, saved, new Set([AUTO_CONTINUE_INSTRUCTION, APP_RUN_CONTINUE_INSTRUCTION]));
+        void navigator.clipboard.writeText(markdown).then(
+          () => setExportNotice(`Copied this chat as Markdown (${saved.length} ${saved.length === 1 ? "message" : "messages"}).`),
+          () => setExportNotice("Couldn’t copy to the clipboard. Try again, or copy messages one at a time."));
+        focusBox();
+        return true;
+      }
       case "help":
         setSlashDismissed(null);
         setInput("/");
@@ -1960,6 +1975,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           </Disclosure>
           {selectedModelUnavailable && <p role="status" className="mb-2 text-[11px] text-amber-300">{selectedModelUnavailable}</p>}
           {modelNotice && <p role="status" className="mb-2 text-[11px] text-amber-300">{modelNotice}</p>}
+          {exportNotice && <p role="status" className="mb-2 text-xs text-zinc-400">{exportNotice}</p>}
           {modelState !== "ready" && modelState !== "loading" && <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/2.5 px-3 py-2 text-[11px] text-zinc-400">
             <p>{modelState === "disabled" ? (identity?.role === "owner" || identity?.role === "admin" ? "AI is turned off for this workspace. Turn on a model in Settings → Models." : "AI is turned off for this workspace. An owner or admin can turn on a model in Settings → Models.") : modelState === "empty" ? "No AI model is available on this service yet." : modelError} New requests wait for a verified enabled model; saved approvals and receipts remain available.</p>
             <div className="flex shrink-0 gap-3">
