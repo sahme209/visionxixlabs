@@ -8491,6 +8491,31 @@ model PreviewScreenshot {
   @@index([organizationId, createdAt])
 }
 
+/// Reach recorded on a decision: what one approval's change touched (apps, customers, secrets, flags, runners,
+/// code areas, the last times it shipped) at the moment someone approved or rejected it. `snapshot` is the
+/// ReachData (lib/reach/reach.ts) minus nothing secret: names, versions and commits only. `digest` is its
+/// SHA-256; `seenDigest` is the one the person's screen showed, when they opened the picture.
+model ApprovalReach {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  /// deploy_approval (deploy, merge or bypass) | gateway_request
+  subjectKind        String
+  subjectId          String
+  userId             String
+  /// approve | reject
+  decision           String
+  digest             String
+  /// The digest the person was shown, or null when they did not open the picture.
+  seenDigest         String?
+  /// same | changed | not_opened
+  seen               String
+  snapshot           Json
+  createdAt          DateTime @default(now())
+
+  @@index([organizationId, subjectKind, subjectId])
+  @@index([organizationId, createdAt])
+}
+
 /// V19 On-call: a rotation of workspace members who take turns being paged.
 /// Shifts are `shiftHours` long, starting at `rotationStartAt`, in participant order.
 model OnCallSchedule {
