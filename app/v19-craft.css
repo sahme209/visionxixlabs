@@ -831,3 +831,16 @@ body:has(.site-navigation) main .public-bento > ul > li > a.group img { filter: 
 body:has(.site-navigation) main .public-bento > ul > li > a.group:is(:hover, :focus-visible) img { filter: none; }
 /* 11. Round 38: content that follows the "On this page" bar never sits flush against it. */
 body:has(.site-navigation) main > .craft-page-nav + section:not([class*="pt-"]):not([class*="py-"]) { padding-top: 32px; }
+/* 12. Round 40: on phones the tool strip is three even rows that swipe sideways, instead of eight ragged centred rows. */
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) main section[aria-labelledby="works-with"] ul {
+    display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, 32px); justify-content: start; justify-items: start;
+    gap: 16px 32px; margin-inline: -20px; padding-inline: 20px 48px; overflow-x: auto; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent);
+  }
+  body:has(.site-navigation) main section[aria-labelledby="works-with"] ul::-webkit-scrollbar { display: none; }
+  body:has(.site-navigation) main section[aria-labelledby="works-with"] ul > li { white-space: nowrap; }
+  /* max-width:100% inside a content-sized column collapses the logo to 0 wide. */
+  body:has(.site-navigation) main section[aria-labelledby="works-with"] ul > li > img { max-width: none; flex: none; }
+  body:has(.site-navigation) main section[aria-labelledby="works-with"] p { text-align: left; }
+}
