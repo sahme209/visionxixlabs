@@ -46,7 +46,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "fb1e02a7b61540c81d8813566ace44e3962aa3a89758713c0e75051104f200e8",
+      "sourceSha256": "836d578d1c7af3bb2c005cbbd0c3cf9d2939ec2b9c4c52f228b6b6a2a90446b7",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -218,7 +218,7 @@
     {
       "href": "/docs/pull-requests",
       "source": "app/docs/pull-requests/page.tsx",
-      "sourceSha256": "8af42957fc1c0a47319be642ded4450097aedfa6e9c3b4cbc615935f84da34cf",
+      "sourceSha256": "7a3f375f24408987b4c90cea6e956814e618282228fbc4965d1b3ac8ce387f2a",
       "fields": [
         "Pull requests and the V19 merge check.",
         "For repositories on GitHub, the whole review loop runs in V19: see the change, ask the right people to approve it, and merge it. GitHub keeps storing the code and the pull request. V19 decides whether the pull request may merge with the same rules that gate your deploys, and tells GitHub through the v19/merge-check status.",
@@ -430,7 +430,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "739aa208afa2bde34ef748d446d7af438c7a76ed1220f963cd5389e0b4b187ac",
+      "sourceSha256": "e049222db16ad527e07a884a66bbf4c533c5d53a0e9b85aa145aaa0d47cbd105",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -667,7 +667,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "1582154bb03674865e88079f49fef4fd0da044c4156a5bfb4ef372bd86ed852b",
+      "sourceSha256": "ef99f57a528f9f50c90e75b7db4312c7127d0413296575c6299dd9ecba8f9c75",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",

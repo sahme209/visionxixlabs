@@ -455,6 +455,22 @@ html[data-theme='light'] .read-notice-retry:not(:disabled):hover { background: r
   border: 1.5px solid currentColor; opacity: .7; vertical-align: 1px;
 }
 
+/* ── Page-sized empty state ───────────────────────────────────────────────
+   A whole page with nothing in it gets a line figure, one title, one sentence and at most
+   one action (components/CraftEmpty.tsx). Lists and cards keep the quiet empty line above. */
+#studio-workspace-content .craft-empty {
+  display: grid; justify-items: center; gap: 6px; padding: 40px 24px; text-align: center;
+  border: 1px dashed var(--craft-line); border-radius: 12px;
+}
+#studio-workspace-content .craft-empty-figure { width: 184px; height: 152px; margin-bottom: 4px; color: var(--craft-ink-3); stroke: currentColor; stroke-width: 1.25; }
+#studio-workspace-content .craft-empty-figure > * { stroke-dasharray: 420; stroke-dashoffset: 420; animation: craft-empty-draw .9s cubic-bezier(.2,0,0,1) .05s forwards; }
+#studio-workspace-content .craft-empty-figure-soft { opacity: .45; }
+#studio-workspace-content .craft-empty-title { font-size: 15px; line-height: 22px; font-weight: 500; color: var(--craft-ink); }
+#studio-workspace-content .craft-empty-text { max-width: 52ch; font-size: 13px; line-height: 20px; color: var(--craft-ink-3); }
+#studio-workspace-content .craft-empty-action { margin-top: 10px; }
+@keyframes craft-empty-draw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { #studio-workspace-content .craft-empty-figure > * { animation: none; stroke-dashoffset: 0; } }
+
 /* Light theme: every page sits on the same canvas (no lighter or darker bands between
    the header, tab strip and body). */
 html[data-theme="light"] #studio-workspace-content .workspace-view.bg-axiom-bg { background: var(--craft-canvas); }

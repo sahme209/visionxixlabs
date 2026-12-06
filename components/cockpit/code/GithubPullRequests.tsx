@@ -3,6 +3,7 @@ import { CheckCircle2, CircleDashed, GitPullRequest, XCircle } from "lucide-reac
 import { EmptyFigure } from "@/components/cockpit/EmptyFigure";
 import { listGithubPullsForV19 } from "@/lib/connectors/github/githubPullActions";
 import { githubPullPath } from "@/lib/connectors/github/githubMergeCheckRun";
+import { runnerTestsBadge } from "@/lib/ci/ciKernel";
 
 const BASE = "/control/code?source=github";
 
@@ -18,6 +19,14 @@ function MergeCheck({ state }: { state: string | null }) {
   if (state === "failure") return <span className="inline-flex items-center gap-1 text-xs text-rose-300"><XCircle className="h-3.5 w-3.5" aria-hidden />Blocked</span>;
   if (state === "pending") return <span className="inline-flex items-center gap-1 text-xs text-zinc-300"><CircleDashed className="h-3.5 w-3.5" aria-hidden />Waiting</span>;
   return <span className="text-xs text-zinc-500">No V19 rule</span>;
+}
+
+/** V19 Runner's tests on the head commit; nothing when the runner didn't test it. */
+function RunnerTests({ status }: { status?: string | null }) {
+  const badge = runnerTestsBadge(status);
+  if (!badge) return null;
+  const colour = badge.tone === "green" ? "text-emerald-300" : badge.tone === "red" ? "text-rose-300" : badge.tone === "blue" ? "text-sky-300" : "text-zinc-400";
+  return <span className={`text-xs ${colour}`}>{badge.label}</span>;
 }
 
 /**
@@ -73,7 +82,7 @@ export async function GithubPullRequests({ organizationId, filter }: { organizat
                       <GitPullRequest className="mt-0.5 h-4 w-4 shrink-0 text-zinc-400" aria-hidden />
                       <span className="min-w-0"><span className="block truncate text-sm text-zinc-100">{pull.title}</span><span className="text-xs text-zinc-500">#{pull.number} by {pull.author || "unknown"} into {pull.targetBranch}{pull.draft ? " · draft" : ""}</span></span>
                     </Link>
-                    <MergeCheck state={pull.mergeCheck} />
+                    <span className="flex shrink-0 items-center gap-3"><RunnerTests status={pull.tests} /><MergeCheck state={pull.mergeCheck} /></span>
                   </li>
                 );
               })}
