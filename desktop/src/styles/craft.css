@@ -570,3 +570,22 @@ html[data-theme="light"] #studio-workspace-content .btn-secondary.btn-quiet { bo
 #studio-workspace-content .studio-batches-detail-layout:has(> .studio-batches-dependency-list > .craft-empty) { border: 0; background: none; box-shadow: none; }
 #studio-workspace-content .studio-batches-dependency-list:has(> .craft-empty) { padding: 0; background: none; position: relative; }
 #studio-workspace-content .studio-batches-dependency-list:has(> .craft-empty) .studio-batches-dependency-controls { position: absolute; inset-block-start: 12px; inset-inline-end: 12px; z-index: 1; margin: 0; }
+
+/* Round 23: the environment picker drawn as the path a release takes. One gate per environment, left to
+   right, saying whether it asks for approval; the chosen gate is lit. Same picture as cockpit Governance. */
+#studio-workspace-content .release-path { display: flex; gap: 28px; padding: 14px 16px; overflow-x: auto; scrollbar-width: thin; }
+#studio-workspace-content .release-path-gate { position: relative; flex: 1 1 0; min-width: 176px; max-width: 320px; display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--craft-line-strong); border-radius: 12px; background: var(--craft-surface); text-align: start; transition: border-color .12s ease, background-color .12s ease, transform .12s ease; }
+#studio-workspace-content .release-path-gate + .release-path-gate::before { content: ""; position: absolute; top: 50%; left: -28px; width: 26px; height: 1px; background: var(--craft-line-strong); }
+#studio-workspace-content .release-path-gate + .release-path-gate::after { content: ""; position: absolute; top: calc(50% - 3px); left: -9px; width: 6px; height: 6px; border-top: 1px solid var(--craft-ink-2); border-right: 1px solid var(--craft-ink-2); transform: rotate(45deg); opacity: .6; }
+#studio-workspace-content .release-path-gate:hover { border-color: rgb(255 255 255 / .24); transform: translateY(-1px); }
+#studio-workspace-content .release-path-gate[aria-checked="true"] { border-color: var(--craft-ink); background: var(--craft-raised); box-shadow: 0 0 0 1px var(--craft-ink) inset; }
+#studio-workspace-content .release-path-gate:focus-visible { outline: 2px solid var(--craft-ink-2); outline-offset: 2px; }
+#studio-workspace-content .release-path-tier { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--craft-ink-2); }
+#studio-workspace-content .release-path-frozen { padding: 1px 8px; border: 1px solid var(--craft-line-strong); border-radius: 999px; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--craft-ink); white-space: nowrap; }
+#studio-workspace-content .release-path-name { font-size: 14px; font-weight: 550; color: var(--craft-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#studio-workspace-content .release-path-rule { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--craft-ink-2); }
+#studio-workspace-content .release-path-rule > i { flex: none; width: 16px; height: 5px; border-radius: 999px; border: 1px solid rgb(255 255 255 / .28); }
+#studio-workspace-content .release-path-gate[data-state="guarded"] .release-path-rule > i { border-color: transparent; background: #4ade80; }
+#studio-workspace-content .release-path-gate[data-state="frozen"] .release-path-rule > i { border-color: transparent; background: #fbbf24; }
+:root[data-theme="light"] #studio-workspace-content .release-path-rule > i { border-color: rgb(0 0 0 / .3); }
+@media (prefers-reduced-motion: reduce) { #studio-workspace-content .release-path-gate { transition: none; } #studio-workspace-content .release-path-gate:hover { transform: none; } }

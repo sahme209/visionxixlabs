@@ -1,20 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { CI_SUPERSEDED_REASON, ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "@/lib/ci/ciKernel";
 
 type Server = { id: string; name: string; health: string; facts: { architecture?: string; memoryMb?: number }; ciEnabled: boolean; ciCpus: number; ciMemoryMb: number; ciScope?: "all" | "newest_main" };
 type Job = { id: string; owner: string; name: string; commitSha: string; ref: string; prNumber: number | null; event: string; status: string; createdAt: string; claimedAt: string | null; finishedAt: string | null; durationMs: number | null; reason: string | null; statusPosted: string | null; githubDurationMs: number | null; githubWorkflow: string | null };
 type Data = { canManage: boolean; canCancel: boolean; servers: Server[]; jobs: Job[] };
 
-const STATUS: Record<string, { label: string; className: string }> = {
-  queued: { label: "Queued", className: "text-zinc-300" },
-  running: { label: "Running", className: "text-sky-300" },
-  succeeded: { label: "Passed", className: "text-emerald-300" },
-  failed: { label: "Failed", className: "text-rose-300" },
-  timed_out: { label: "Timed out", className: "text-rose-300" },
-  cancelled: { label: "Cancelled", className: "text-zinc-400" },
+const STATUS: Record<string, { label: string; className: string; tone: "ok" | "bad" | "live" | "neutral" }> = {
+  queued: { label: "Queued", className: "text-zinc-300", tone: "neutral" },
+  running: { label: "Running", className: "text-sky-300", tone: "live" },
+  succeeded: { label: "Passed", className: "text-emerald-300", tone: "ok" },
+  failed: { label: "Failed", className: "text-rose-300", tone: "bad" },
+  timed_out: { label: "Timed out", className: "text-rose-300", tone: "bad" },
+  cancelled: { label: "Cancelled", className: "text-zinc-400", tone: "neutral" },
 };
 const ERRORS: Record<string, string> = {
   workspace_admin_required: "Only owners and admins switch servers on for test jobs.",
@@ -43,21 +43,21 @@ function RunnerRow({ server, canManage, onSaved }: { server: Server; canManage: 
   return (
     <li className="flex flex-wrap items-end justify-between gap-3 border-t border-white/5 px-4 py-3 first:border-t-0">
       <div className="min-w-0">
-        <p className="text-sm text-zinc-100">{server.name}</p>
+        <p className="text-sm text-zinc-100"><span className="cockpit-state-dot" data-tone={server.health === "online" ? (server.ciEnabled ? "green" : undefined) : "amber"} aria-hidden="true" />{server.name}</p>
         <p className="text-xs text-zinc-400">{server.health === "online" ? "Online" : server.health === "waiting_for_agent" ? "Waiting for its agent" : "Offline"}{server.facts.architecture ? ` · ${server.facts.architecture}` : ""}{server.facts.memoryMb ? ` · ${Math.round(server.facts.memoryMb / 1024)} GB` : ""} · {server.ciEnabled ? (server.ciScope === "newest_main" ? "Tests the newest commit on the main branch" : "Runs test jobs") : "Doesn't run test jobs"}</p>
       </div>
       {canManage && (
         <div className="flex flex-wrap items-end gap-2">
-          <label className="text-xs text-zinc-400">CPUs<input type="number" min={1} max={64} value={cpus} onChange={(e) => setCpus(Number(e.target.value))} className="mt-1 block w-20 rounded-md border border-white/10 bg-black px-2 py-1 text-sm text-zinc-100" /></label>
-          <label className="text-xs text-zinc-400">Memory (MB)<input type="number" min={2048} max={262144} step={1024} value={memoryMb} onChange={(e) => setMemoryMb(Number(e.target.value))} className="mt-1 block w-28 rounded-md border border-white/10 bg-black px-2 py-1 text-sm text-zinc-100" /></label>
+          <label className="text-xs text-zinc-400">CPUs<input type="number" min={1} max={64} value={cpus} onChange={(e) => setCpus(Number(e.target.value))} className="cockpit-runner-input mt-1 block w-20" /></label>
+          <label className="text-xs text-zinc-400">Memory (MB)<input type="number" min={2048} max={262144} step={1024} value={memoryMb} onChange={(e) => setMemoryMb(Number(e.target.value))} className="cockpit-runner-input mt-1 block w-28" /></label>
           <label className="text-xs text-zinc-400">Tests
-            <select value={scope} onChange={(e) => setScope(e.target.value === "newest_main" ? "newest_main" : "all")} title="Choose the second option for a machine that is rented by the hour and starts on demand: it tests the main branch only, and when several commits wait it tests the newest." className="mt-1 block rounded-md border border-white/10 bg-black px-2 py-1 text-sm text-zinc-100">
+            <select value={scope} onChange={(e) => setScope(e.target.value === "newest_main" ? "newest_main" : "all")} title="Choose the second option for a machine that is rented by the hour and starts on demand: it tests the main branch only, and when several commits wait it tests the newest." className="mt-1 block">
               <option value="all">Pull requests and the main branch</option>
               <option value="newest_main">Newest commit on the main branch only</option>
             </select>
           </label>
-          <button type="button" disabled={busy} onClick={() => void save(true)} className="cockpit-btn cockpit-btn-sm disabled:opacity-50">{server.ciEnabled ? "Save" : "Run test jobs here"}</button>
-          {server.ciEnabled && <button type="button" disabled={busy} onClick={() => void save(false)} className="cockpit-btn cockpit-btn-sm disabled:opacity-50">Stop running test jobs</button>}
+          <button type="button" disabled={busy} onClick={() => void save(true)} className={`cockpit-btn ${server.ciEnabled ? "" : "cockpit-btn-primary "}disabled:opacity-50`}>{server.ciEnabled ? "Save" : "Run test jobs here"}</button>
+          {server.ciEnabled && <button type="button" disabled={busy} onClick={() => void save(false)} className="cockpit-btn disabled:opacity-50">Stop running test jobs</button>}
         </div>
       )}
     </li>
@@ -98,45 +98,65 @@ export function RunnersPanel() {
   const v19Median = median(finished.map((j) => j.durationMs!));
   const githubMedian = median(finished.map((j) => j.githubDurationMs!));
   const overall = speedComparison(v19Median, githubMedian);
+  const raceMax = Math.max(v19Median ?? 0, githubMedian ?? 0, 1);
+  // One scale for every row's time bar, so a long job is visibly longer than a short one.
+  const spans = data.jobs.filter((j) => j.finishedAt).map((j) => { const t = waitAndRun(j.createdAt, j.claimedAt, j.finishedAt); return Math.max((t.waitMs ?? 0) + (t.runMs ?? 0), j.githubDurationMs ?? 0); });
+  const scale = Math.max(...spans, 1);
+  const counts = { ok: data.jobs.filter((j) => j.status === "succeeded").length, bad: data.jobs.filter((j) => j.status === "failed" || j.status === "timed_out").length, live: data.jobs.filter((j) => j.status === "running" || j.status === "queued").length };
 
   return (
     <div className="mt-6 space-y-6">
       {overall && (
-        <section aria-label="Speed against GitHub" className="rounded-xl border border-white/10 p-4">
-          <p className="text-xs text-zinc-400">Median of the last {finished.length} passing runs, from push to result, against GitHub Actions on the same commits</p>
-          <p className="mt-1 text-2xl font-semibold text-zinc-100">{formatDuration(v19Median!)} <span className="text-base font-normal text-zinc-400">on V19 · {formatDuration(githubMedian!)} on GitHub</span></p>
-          <p className={`mt-1 text-sm ${overall.faster ? "text-emerald-300" : "text-zinc-300"}`}>{overall.label}</p>
+        <section aria-label="Speed against GitHub" className="cockpit-brief cockpit-race">
+          <div className="cockpit-gates-head">
+            <p className="cockpit-gates-headline" data-tone={overall.faster ? "green" : undefined}>{overall.label.replace(/ \(.*\)$/, "")}</p>
+            <p className="cockpit-gates-detail">Median of the last {finished.length} passing runs, from push to result, on the same commits.</p>
+          </div>
+          <dl className="cockpit-race-lanes">
+            <div data-lane="v19"><dt>V19 Runner</dt><dd><span aria-hidden="true" style={{ "--w": `${(v19Median! / raceMax) * 100}%` } as CSSProperties} /><b>{formatDuration(v19Median!)}</b></dd></div>
+            <div data-lane="github"><dt>GitHub Actions</dt><dd><span aria-hidden="true" style={{ "--w": `${(githubMedian! / raceMax) * 100}%` } as CSSProperties} /><b>{formatDuration(githubMedian!)}</b></dd></div>
+          </dl>
         </section>
       )}
-      <section aria-label="Servers" className="rounded-xl border border-white/10">
+      <section aria-label="Servers" className="cockpit-card cockpit-card-flush">
         <h2 className="border-b border-white/8 px-4 py-3 text-sm text-zinc-200">Servers</h2>
         {data.servers.length === 0 && <p className="px-4 py-3 text-sm text-zinc-400">Add a server under <Link href="/control/hosting" className="underline">Hosting</Link> first, then switch it on for test jobs here.</p>}
         <ul>{data.servers.map((s) => <RunnerRow key={`${s.id}:${s.ciEnabled}:${s.ciCpus}:${s.ciMemoryMb}:${s.ciScope ?? "all"}`} server={s} canManage={data.canManage} onSaved={(m) => { setMessage(m); void load(); }} />)}</ul>
       </section>
-      <section aria-label="Test jobs" className="rounded-xl border border-white/10">
-        <h2 className="border-b border-white/8 px-4 py-3 text-sm text-zinc-200">Test jobs</h2>
-        {data.jobs.length === 0 && <p className="px-4 py-3 text-sm text-zinc-400">No test jobs yet. Add <span className="font-mono">.v19/ci.json</span> to a repository and push a commit.</p>}
+      <section aria-label="Test jobs" className="cockpit-card cockpit-card-flush">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-white/8 px-4 py-3">
+          <h2 className="text-sm text-zinc-200">Test jobs</h2>
+          {data.jobs.length > 0 && <p className="text-xs text-zinc-400"><b className="font-medium text-zinc-100">{counts.ok}</b> passed · <b className="font-medium text-zinc-100">{counts.bad}</b> failed{counts.live ? <> · <b className="font-medium text-zinc-100">{counts.live}</b> in progress</> : null}</p>}
+        </div>
+        {data.jobs.length > 0 && <ol aria-label="Recent test jobs, oldest to newest" className="cockpit-audit-strip px-4 pt-3">{[...data.jobs].reverse().map((j) => <li key={j.id} data-tone={(STATUS[j.status] ?? STATUS.queued!).tone} title={`${(STATUS[j.status] ?? STATUS.queued!).label} · ${j.owner}/${j.name} ${j.commitSha.slice(0, 7)}`} />)}</ol>}
+        {data.jobs.length === 0 && <p className="cockpit-empty-line px-4 py-3">No test jobs yet. Add <span className="font-mono">.v19/ci.json</span> to a repository and push a commit.</p>}
         <ul>
           {data.jobs.map((job) => {
             const status = STATUS[job.status] ?? STATUS.queued!;
             const speed = speedComparison(job.durationMs, job.githubDurationMs);
-            const split = waitAndRunLabel(waitAndRun(job.createdAt, job.claimedAt, job.finishedAt), job.status);
+            const time = waitAndRun(job.createdAt, job.claimedAt, job.finishedAt);
+            const split = waitAndRunLabel(time, job.status);
             const reason = job.status === "cancelled" || job.status === "timed_out" ? ciReasonLabel(job.reason) : null;
             return (
-              <li key={job.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-white/5 px-4 py-3 first:border-t-0">
-                <Link href={`/control/runners/${job.id}`} className="min-w-0 hover:text-white">
+              <li key={job.id} className="cockpit-job-row">
+                <Link href={`/control/runners/${job.id}`} className="min-w-0 flex-1 hover:text-white">
                   <p className="text-sm text-zinc-100"><span className="font-mono">{job.owner}/{job.name}</span> {job.prNumber ? `#${job.prNumber}` : job.ref} <span className="font-mono text-xs text-zinc-400">{job.commitSha.slice(0, 7)}</span></p>
-                  <p className="text-xs text-zinc-400"><span className={status.className}>{status.label}</span>{job.durationMs ? ` in ${formatDuration(job.durationMs)}` : ""}{reason ? `, ${reason}` : ""}{speed ? ` · ${speed.label}` : ""}{job.statusPosted === "not_posted" ? " · not shown on GitHub yet" : ""}</p>
+                  <p className="text-xs text-zinc-400"><span className="cockpit-state-dot" data-tone={status.tone === "ok" ? "green" : status.tone === "bad" ? "red" : status.tone === "live" ? "blue" : undefined} aria-hidden="true" /><span className="text-zinc-200">{status.label}</span>{job.durationMs ? ` in ${formatDuration(job.durationMs)}` : ""}{reason ? `, ${reason}` : ""}{speed ? ` · ${speed.label}` : ""}{job.statusPosted === "not_posted" ? " · not shown on GitHub yet" : ""}</p>
                   {split && <p className="text-xs text-zinc-500">{split}</p>}
                 </Link>
+                <span className="cockpit-job-time" data-tone={status.tone} aria-hidden="true">
+                  <span className="cockpit-job-time-bar"><i data-part="wait" style={{ width: `${Math.min(100, ((time.waitMs ?? 0) / scale) * 100)}%` }} /><i data-part="run" style={{ width: `${Math.min(100, ((time.runMs ?? 0) / scale) * 100)}%` }} /></span>
+                  {job.githubDurationMs ? <span className="cockpit-job-time-bar" data-lane="github"><i style={{ width: `${(job.githubDurationMs / scale) * 100}%` }} /></span> : null}
+                </span>
                 {data.canCancel && (job.status === "queued" || job.status === "running") && <button type="button" onClick={() => void cancel(job.id)} className="cockpit-btn cockpit-btn-sm">Cancel</button>}
                 {data.canCancel && (job.status === "failed" || job.status === "timed_out" || (job.status === "cancelled" && job.reason !== CI_SUPERSEDED_REASON)) && <button type="button" onClick={() => void rerun(job.id)} className="cockpit-btn cockpit-btn-sm">Run again</button>}
               </li>
             );
           })}
         </ul>
+        {data.jobs.length > 0 && <p className="cockpit-job-key" aria-hidden="true"><span data-part="wait" /> waiting for a runner <span data-part="run" /> running <span data-part="github" /> the same commit on GitHub</p>}
       </section>
-      {message && <p role="alert" className="text-sm text-zinc-200">{message}</p>}
+      {message && <div role="alert" className="cockpit-notice"><p>{message}</p></div>}
     </div>
   );
 }

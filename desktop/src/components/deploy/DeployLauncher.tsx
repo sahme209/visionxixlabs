@@ -22,6 +22,8 @@ import { SecretsPanel } from "./SecretsPanel";
 
 const DEPLOY_SECTION_KEY = "v19.deployments.deploy-section";
 
+const TIER_WORD: Record<string, string> = { dev: "Development", test: "Test", staging: "Staging", stage: "Staging", prod: "Production" };
+
 export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenEnvironments, approvalsWaiting }: { identity: VerifiedDesktopIdentity; now?: Date; active?: boolean; /** Opens Settings → Environments. */ onOpenEnvironments?: () => void; /** Approvals waiting on this person, shown on the Approvals sub-tab. */ approvalsWaiting?: number }) {
   // One job at a time: start a deploy, decide approvals, or roll out by ring. No long scroll through all three.
   const sectionsId = useId();
@@ -95,13 +97,15 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
           {environments === null && !error && <p role="status" className="craft-loading px-4 py-3">Loading environments…</p>}
           {environments !== null && live.length === 0 && <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"><p className="text-[12px] text-zinc-500">No environments yet. Create development, staging and production first, then deploy here.</p>{onOpenEnvironments && <button type="button" className="btn-secondary" onClick={onOpenEnvironments}>Create environments</button>}</div>}
           {live.length > 0 && (
-            <div role="radiogroup" aria-label="Environment to deploy to" className="flex flex-wrap gap-2 px-4 py-3">
+            <div role="radiogroup" aria-label="Environment to deploy to" className="release-path">
               {live.map((e) => {
                 const frozen = activeFreezeLabel(e.changeWindowRule ?? null, now);
+                const tier = TIER_WORD[e.tier.toLowerCase()] ?? e.tier;
                 return (
-                  <button key={e.id} type="button" role="radio" aria-checked={e.id === selectedId} onClick={() => setSelectedId(e.id)} className={`rounded-lg border px-3 py-1.5 text-left text-[12px] ${e.id === selectedId ? "border-white/40 bg-white/10 text-white" : "border-white/10 text-zinc-300 hover:bg-white/6"}`}>
-                    {e.name} <span className="text-zinc-500">({e.tier})</span>
-                    {frozen && <span className="ml-2 rounded-full border border-white/10 bg-white/4 px-1.5 py-0.5 text-[12px] text-amber-200">{frozen}</span>}
+                  <button key={e.id} type="button" role="radio" aria-checked={e.id === selectedId} onClick={() => setSelectedId(e.id)} className="release-path-gate" data-state={frozen ? "frozen" : e.hasApprovalPolicy ? "guarded" : "open"}>
+                    <span className="release-path-tier">{tier.toLowerCase() === e.name.trim().toLowerCase() ? e.tier : tier}{frozen && <span className="release-path-frozen">{frozen}</span>}</span>
+                    <span className="release-path-name">{e.name}</span>
+                    <span className="release-path-rule"><i aria-hidden="true" />{e.hasApprovalPolicy ? "Approval asked before deploying" : "No approval asked"}</span>
                   </button>);
               })}
             </div>
