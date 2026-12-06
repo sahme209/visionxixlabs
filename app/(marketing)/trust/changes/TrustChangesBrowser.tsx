@@ -4,35 +4,58 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import {
+  TRUST_CHANGE_SOURCES,
+  type TrustChangeSource,
   isReviewDate,
+  isTrustChangeSource,
   trustChangeCounts,
   trustChangeSourceLabel,
   trustChanges,
   trustChangesCsv,
+  trustChangesOfType,
   trustChangesSince,
 } from "@/lib/trust/trustChanges";
 
-/** Filters the published changes by the reviewer's last review date. The date never leaves the browser. */
+const TYPE_FILTER_LABEL: Record<TrustChangeSource, string> = { update: "Security updates", subprocessor: "Subprocessor changes", document: "Documents" };
+
+/**
+ * Filters the published changes by the reviewer's last review date and, optionally, one type of
+ * change. Both stay in the browser (and in the address bar, so a filtered view can be shared).
+ */
 export function TrustChangesBrowser() {
   const all = useMemo(() => trustChanges(), []);
   const [since, setSince] = useState("");
+  const [type, setType] = useState<TrustChangeSource | "all">("all");
 
-  // A shared link such as /trust/changes?since=2026-12-01 opens with that date filled in.
+  // A shared link such as /trust/changes?since=2026-12-01&type=subprocessor opens with that view.
   useEffect(() => {
-    const fromUrl = new URLSearchParams(window.location.search).get("since");
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = params.get("since");
     if (isReviewDate(fromUrl)) setSince(fromUrl);
+    const typeFromUrl = params.get("type");
+    if (isTrustChangeSource(typeFromUrl)) setType(typeFromUrl);
   }, []);
 
   const valid = isReviewDate(since);
-  const shown = valid ? trustChangesSince(since, all) : all;
-  const counts = trustChangeCounts(shown);
+  const inPeriod = valid ? trustChangesSince(since, all) : all;
+  const counts = trustChangeCounts(inPeriod);
+  const shown = trustChangesOfType(type, inPeriod);
+
+  function setParam(name: string, value: string | null) {
+    const url = new URL(window.location.href);
+    if (value) url.searchParams.set(name, value);
+    else url.searchParams.delete(name);
+    window.history.replaceState(null, "", url);
+  }
 
   function updateDate(value: string) {
     setSince(value);
-    const url = new URL(window.location.href);
-    if (isReviewDate(value)) url.searchParams.set("since", value);
-    else url.searchParams.delete("since");
-    window.history.replaceState(null, "", url);
+    setParam("since", isReviewDate(value) ? value : null);
+  }
+
+  function updateType(value: TrustChangeSource | "all") {
+    setType(value);
+    setParam("type", value === "all" ? null : value);
   }
 
   function download() {
@@ -40,7 +63,8 @@ export function TrustChangesBrowser() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = valid ? `v19-trust-changes-since-${since}.csv` : "v19-trust-changes.csv";
+    const typePart = type === "all" ? "" : `-${type}`;
+    a.download = valid ? `v19-trust-changes${typePart}-since-${since}.csv` : `v19-trust-changes${typePart}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -67,9 +91,9 @@ export function TrustChangesBrowser() {
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <p role="status" className="text-[13px] text-zinc-300">
-          {shown.length === 0
+          {inPeriod.length === 0
             ? `Nothing has changed since ${since}.`
-            : `${shown.length} ${shown.length === 1 ? "change" : "changes"}${valid ? ` since ${since}` : " in total"}: ${counts.update} security ${counts.update === 1 ? "update" : "updates"}, ${counts.subprocessor} subprocessor ${counts.subprocessor === 1 ? "change" : "changes"}, ${counts.document} ${counts.document === 1 ? "document" : "documents"} updated.`}
+            : `${inPeriod.length} ${inPeriod.length === 1 ? "change" : "changes"}${valid ? ` since ${since}` : " in total"}: ${counts.update} security ${counts.update === 1 ? "update" : "updates"}, ${counts.subprocessor} subprocessor ${counts.subprocessor === 1 ? "change" : "changes"}, ${counts.document} ${counts.document === 1 ? "document" : "documents"} updated.${type === "all" ? "" : ` Showing ${TYPE_FILTER_LABEL[type].toLowerCase()} only.`}`}
         </p>
         {shown.length > 0 && (
           <button type="button" onClick={download} className="rounded-lg border border-white/15 px-3 py-1.5 text-[12.5px] text-zinc-100 hover:border-white/30">
@@ -78,12 +102,35 @@ export function TrustChangesBrowser() {
         )}
       </div>
 
+      {inPeriod.length > 0 && (
+        <div role="group" aria-label="Show one type of change" className="mt-3 flex gap-2 overflow-x-auto pb-1">
+          {(["all", ...TRUST_CHANGE_SOURCES] as const).map((t) => {
+            const n = t === "all" ? inPeriod.length : counts[t];
+            return (
+              <button
+                key={t}
+                type="button"
+                aria-pressed={type === t}
+                onClick={() => updateType(t)}
+                className={`shrink-0 min-h-9 rounded-full border px-3 text-[12.5px] ${type === t ? "border-white/40 bg-white/10 text-white" : "border-white/10 text-zinc-400 hover:border-white/25 hover:text-zinc-200"}`}
+              >
+                {t === "all" ? "All" : TYPE_FILTER_LABEL[t]} <span className="tabular-nums text-zinc-500">{n}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {valid && counts.subprocessor === 0 && (
         <p className="mt-2 text-[12.5px] text-zinc-400">No subprocessor was added, removed or changed in this period.</p>
       )}
 
+      {inPeriod.length > 0 && shown.length === 0 && type !== "all" && (
+        <p className="mt-4 text-[12.5px] text-zinc-400">No {TYPE_FILTER_LABEL[type].toLowerCase()} {valid ? `since ${since}` : "published yet"}.</p>
+      )}
+
       {shown.length > 0 && (
-        <PhoneCollapse key={shown.length} total={shown.length} noun="changes" limit={6}>
+        <PhoneCollapse key={`${type}-${shown.length}`} total={shown.length} noun="changes" limit={6}>
         <ol aria-label="Published changes" className="phone-collapse-items mt-4 space-y-3">
           {shown.map((c) => (
             <li key={c.id} className="rounded-xl border border-white/10 p-4">

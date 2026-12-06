@@ -6,7 +6,7 @@ import path from "node:path";
 import { createElement } from "react";
 import { SUBPROCESSOR_CHANGES, TRUST_DOCUMENTS } from "@/lib/trust/documentLibrary";
 import { SECURITY_UPDATES } from "@/lib/trust/securityUpdates";
-import { isReviewDate, trustChangeCounts, trustChanges, trustChangesCsv, trustChangesFeed, trustChangesSince } from "@/lib/trust/trustChanges";
+import { isReviewDate, isTrustChangeSource, trustChangeCounts, trustChanges, trustChangesCsv, trustChangesFeed, trustChangesOfType, trustChangesSince } from "@/lib/trust/trustChanges";
 import { GET as getChangesFeed } from "../changes.xml/route";
 import { TrustChangesBrowser } from "../changes/TrustChangesBrowser";
 
@@ -35,6 +35,29 @@ afterEach(() => {
 });
 
 describe("trust changes", () => {
+  it("filters by one type of change and ignores an unknown type", () => {
+    const all = trustChanges();
+    expect(trustChangesOfType("subprocessor", all).every((c) => c.source === "subprocessor")).toBe(true);
+    expect(trustChangesOfType("subprocessor", all)).toHaveLength(SUBPROCESSOR_CHANGES.length);
+    expect(trustChangesOfType("nonsense", all)).toHaveLength(all.length);
+    expect(isTrustChangeSource("document")).toBe(true);
+    expect(isTrustChangeSource("documents")).toBe(false);
+  });
+
+  it("opens a shared link on one type and switches back to all", () => {
+    window.history.replaceState(null, "", "/trust/changes?type=update");
+    render(createElement(TrustChangesBrowser));
+    const list = screen.getByRole("list", { name: "Published changes" });
+    expect(within(list).getAllByRole("listitem").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /^Security updates/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("status").textContent).toContain("Showing security updates only.");
+    fireEvent.click(screen.getByRole("button", { name: /^All/ }));
+    expect(window.location.search).not.toContain("type=");
+    expect(screen.getByRole("button", { name: /^All/ }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: /^Subprocessor changes/ }));
+    expect(window.location.search).toContain("type=subprocessor");
+  });
+
   const all = trustChanges();
 
   it("includes every published update, subprocessor change and document, newest first", () => {
