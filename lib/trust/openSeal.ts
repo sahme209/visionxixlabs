@@ -16,6 +16,8 @@ export interface OsGroup { id: ControlCategory; label: string; inPlace: number; 
 export interface OsGap { id: string; title: string; detail: string; evidence: string }
 export interface OsScene {
   size: number; cx: number; cy: number; outer: number; inner: number;
+  /** Under 360px: no category names inside the ring, shorter line under the count. */
+  compact: boolean;
   stones: OsStone[]; groups: OsGroup[];
   counts: { in_place: number; partial: number; not_yet: number; total: number };
   headline: string; sub: string;
@@ -39,6 +41,7 @@ export function buildOpenSeal(input: OsInput = {}): OsScene {
   const controls = input.controls ?? TRUST_CONTROLS;
   const size = input.size ?? 520;
   const cx = size / 2, cy = size / 2;
+  const compact = size < 360;
   const outer = size / 2 - 8, inner = outer - Math.round(size * 0.115);
   const used = CONTROL_CATEGORIES.filter((c) => controls.some((control) => control.category === c.id));
   const unit = controls.length ? (2 * Math.PI - GROUP_GAP * used.length) / controls.length : 0;
@@ -76,9 +79,9 @@ export function buildOpenSeal(input: OsInput = {}): OsScene {
   const counts = controlCounts(controls);
   const gap = (c: TrustControl): OsGap => ({ id: c.id, title: c.title, detail: c.detail, evidence: c.evidence });
   return {
-    size, cx, cy, outer, inner, stones, groups, counts,
+    size, cx, cy, outer, inner, compact, stones, groups, counts,
     headline: `${counts.in_place} of ${counts.total}`,
-    sub: `in place · ${counts.partial} partly · ${counts.not_yet} not yet`,
+    sub: compact ? "in place" : `in place · ${counts.partial} partly · ${counts.not_yet} not yet`,
     gaps: [...controls.filter((c) => c.status === "not_yet").map(gap), ...controls.filter((c) => c.status === "partial").map(gap)],
     closed: counts.total > 0 && counts.in_place === counts.total,
   };

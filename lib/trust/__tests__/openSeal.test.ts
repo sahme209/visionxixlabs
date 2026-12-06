@@ -33,6 +33,16 @@ describe("buildOpenSeal", () => {
     const partial = TRUST_CONTROLS.filter((c) => c.status === "partial").map((c) => c.id);
     expect(scene.gaps.map((g) => g.id)).toEqual([...notYet, ...partial]);
   });
+  it("drops the category names and shortens the count line when compact, keeping every stone", () => {
+    const scene = buildOpenSeal({ size: 280 });
+    expect(scene).toMatchObject({ compact: true, sub: "in place" });
+    expect(scene.stones).toHaveLength(TRUST_CONTROLS.length);
+    const nodes = flat(renderOpenSeal(h, scene));
+    expect(nodes.some((n) => n.props.className === "os-group")).toBe(false);
+    expect(nodes.find((n) => n.type === "section")!.props["data-compact"]).toBe("true");
+    expect(String(nodes.find((n) => n.type === "svg")!.props["aria-label"])).toContain("partly");
+    expect(buildOpenSeal().compact).toBe(false);
+  });
   it("closes only when every control is in place, and handles an empty library", () => {
     const all: TrustControl[] = TRUST_CONTROLS.map((c) => ({ ...c, status: "in_place" }));
     expect(buildOpenSeal({ controls: all })).toMatchObject({ closed: true, gaps: [] });

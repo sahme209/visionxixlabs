@@ -20,7 +20,7 @@ export interface OsRenderOptions {
 export function renderOpenSeal(h: OsH, scene: OsScene, opts: OsRenderOptions = {}) {
   const { cx, cy, size } = scene;
   const svg: unknown[] = [];
-  for (const group of scene.groups) {
+  for (const group of scene.compact ? [] : scene.groups) {
     svg.push(h("path", { key: `ga${group.id}`, className: "os-group-arc", d: group.arc }));
     svg.push(h("text", { key: `gl${group.id}`, className: "os-group", x: group.labelX.toFixed(1), y: group.labelY.toFixed(1), textAnchor: group.anchor }, group.label));
     svg.push(h("text", { key: `gc${group.id}`, className: "os-group-count", x: group.labelX.toFixed(1), y: (group.labelY + 15).toFixed(1), textAnchor: group.anchor }, `${group.inPlace} of ${group.total} in place`));
@@ -39,9 +39,9 @@ export function renderOpenSeal(h: OsH, scene: OsScene, opts: OsRenderOptions = {
   const selected = scene.stones.find((s) => s.id === opts.selectedId) ?? null;
   const max = opts.maxGaps ?? 6;
   const gaps = scene.gaps.slice(0, max);
-  const label = `${scene.headline} security controls ${scene.sub}. ${scene.groups.map((g) => `${g.label}: ${g.inPlace} of ${g.total} in place`).join(". ")}. Our own assessment, not audited by a third party.`;
+  const label = `${scene.headline} security controls in place, ${scene.counts.partial} partly, ${scene.counts.not_yet} not yet. ${scene.groups.map((g) => `${g.label}: ${g.inPlace} of ${g.total} in place`).join(". ")}. Our own assessment, not audited by a third party.`;
 
-  return h("section", { className: "os", "aria-label": "V19's own security controls" },
+  return h("section", { className: "os", "data-compact": scene.compact ? "true" : undefined, "aria-label": "V19's own security controls" },
     h("svg", { className: "os-svg", viewBox: `0 0 ${size} ${size}`, width: size, height: size, role: "group", "aria-label": label }, ...svg),
     h("div", { className: "os-side" },
       h("p", { className: "os-basis" }, `Our own assessment${opts.reviewed ? `, reviewed ${opts.reviewed}` : ""}. Not audited by a third party.`),

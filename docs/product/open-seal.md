@@ -35,7 +35,10 @@ renderOpenSeal(createElement as unknown as OsH, buildOpenSeal(), { reviewed: "5 
 ```
 
 A client wrapper can pass `selectedId` and `onSelect` to show one control's detail on hover or focus.
-The light theme follows `html[data-theme="light"]`; the website can override the `--os-*` variables
+`buildOpenSeal({ size: 280 })` gives the compact ring for phones (no category names inside; the list
+beside it still names every gap). Wrapping the picture in an element with `data-palette="neutral"`
+turns the status colours to greys, and the three states still read by shape: filled, half with a solid
+edge, empty dotted. The light theme follows `html[data-theme="light"]`; the website can override the `--os-*` variables
 on `.os` to match its own surface.
 
 ## Code

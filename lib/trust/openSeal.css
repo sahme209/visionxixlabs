@@ -46,3 +46,9 @@ html[data-theme="light"] .os {
 .os-key[data-status="in_place"] { background: var(--os-ok); border: 0; }
 .os-key[data-status="partial"] { background: linear-gradient(to top, var(--os-wait) 50%, transparent 50%); border: 1px solid var(--os-wait); }
 @media (prefers-reduced-motion: reduce) { .os-stone-edge { transition: none; } }
+/* Compact (under 360px, for phones): the ring keeps its stones and its count; category names move out. */
+.os[data-compact="true"] { padding: 16px; gap: 12px 24px; }
+.os[data-compact="true"] .os-headline { font-size: 18px; }
+/* Neutral palette for public pages: wrap the picture in an element with data-palette="neutral". Status
+   then reads by shape alone: filled, half-filled with a solid edge, or an empty dotted outline. */
+[data-palette="neutral"] .os { --os-ok: var(--os-ink2); --os-wait: var(--os-ink2); }
