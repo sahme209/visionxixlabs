@@ -90,7 +90,7 @@ export function RunnersPanel() {
     await load();
   }
 
-  if (failed && !data) return <p className="mt-6 text-sm text-zinc-300">Runners couldn&apos;t be read right now. <button type="button" onClick={() => void load()} className="underline">Try again</button></p>;
+  if (failed && !data) return <div role="alert" className="cockpit-notice mt-6"><p>Runners couldn&apos;t be read right now.</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
   if (!data) return <p role="status" className="cockpit-loading mt-6" aria-live="polite">Loading runners…</p>;
 
   const finished = data.jobs.filter((j) => j.durationMs && j.githubDurationMs && j.status === "succeeded");

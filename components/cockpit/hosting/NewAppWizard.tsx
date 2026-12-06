@@ -57,7 +57,7 @@ export function NewAppWizard({ initialRepo, initialRef }: { initialRepo: string;
   const servers = (data?.servers ?? []).filter((s) => s.status !== "revoked");
   const chosen = Object.entries(placements).filter(([, p]) => p.on);
 
-  if (loadError) return <p className="mt-8 text-sm text-amber-200">Hosting couldn&apos;t be loaded. Refresh to try again.</p>;
+  if (loadError) return <div role="alert" className="cockpit-notice mt-6"><p>Hosting couldn&apos;t be loaded. Refresh to try again.</p></div>;
   if (!data) return <div className="hosting-card mt-8 h-64 animate-pulse" aria-busy="true" aria-label="Loading" />;
   if (!data.canEdit) return <p className="mt-8 text-sm text-zinc-300">Only workspace owners and admins can create apps. Ask one of them, or <Link className="underline" href="/control/hosting">go back to Hosting</Link>.</p>;
   if (servers.length === 0) return (
