@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendTail, CI_SUPERSEDED_REASON, ciReasonLabel, ciStatusFor, supersededJobs, waitAndRun, waitAndRunLabel, ciTarget, cleanStepReports, formatDuration, parsePipeline, speedComparison, validRunnerLimits } from "../ciKernel";
+import { appendTail, CI_SUPERSEDED_REASON, ciReasonLabel, ciStatusFor, summarizeRunnerSpeed, supersededJobs, waitAndRun, waitAndRunLabel, ciTarget, cleanStepReports, formatDuration, parsePipeline, speedComparison, validRunnerLimits } from "../ciKernel";
 
 const repo = { full_name: "acme/web", name: "web", owner: { login: "acme" }, default_branch: "main" };
 const sha = "a".repeat(40);
@@ -126,5 +126,24 @@ describe("ciReasonLabel", () => {
     expect(ciReasonLabel(CI_SUPERSEDED_REASON)).toBe("stopped because a newer commit was pushed");
     expect(ciReasonLabel("pipeline_no_steps")).toBe("pipeline no steps");
     expect(ciReasonLabel(null)).toBeNull();
+  });
+});
+
+describe("summarizeRunnerSpeed", () => {
+  const t = (m: number) => new Date(Date.UTC(2026, 11, 6, 10, m));
+  const job = (wait: number, run: number, github: number | null, status = "succeeded") => ({ status, createdAt: t(0), claimedAt: t(wait), finishedAt: t(wait + run), durationMs: (wait + run) * 60_000, githubDurationMs: github === null ? null : github * 60_000 });
+  it("is null until a job has passed", () => {
+    expect(summarizeRunnerSpeed([])).toBeNull();
+    expect(summarizeRunnerSpeed([job(1, 10, 30, "failed"), { ...job(1, 10, 30), claimedAt: null }])).toBeNull();
+  });
+  it("gives medians of passing jobs and compares only commits GitHub also timed", () => {
+    const s = summarizeRunnerSpeed([job(1, 11, 57), job(2, 12, null), job(5, 13, 20), job(0, 9, 30, "cancelled")])!;
+    expect(s).toMatchObject({ jobs: 3, toResultMs: 14 * 60_000, waitMs: 2 * 60_000, runMs: 12 * 60_000 });
+    expect(s.paired).toMatchObject({ jobs: 2, v19Ms: 18 * 60_000, githubMs: 57 * 60_000, faster: true });
+    expect(s.paired!.label).toBe("3.2× faster than GitHub (57m)");
+  });
+  it("leaves the comparison out when GitHub's time isn't in, and says slower when it is slower", () => {
+    expect(summarizeRunnerSpeed([job(1, 11, null)])!.paired).toBeNull();
+    expect(summarizeRunnerSpeed([job(10, 20, 10)])!.paired).toMatchObject({ faster: false, label: "3.0× slower than GitHub (10m)" });
   });
 });

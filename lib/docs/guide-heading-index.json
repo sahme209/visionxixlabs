@@ -1,7 +1,7 @@
 {
   "format": "axiom.public-guide-headings/1",
   "scope": "Literal summaries and headings only; no body, private knowledge or answers",
-  "navigationSha256": "a866cd183c224335a0d1b14edee88f4fdc8ace880fc933b0bc36e16a71dd2b22",
+  "navigationSha256": "760ad5608bbb0d4996d06c63c23ff285ba3f3175d02e8d70c7fd6654f3b44a2c",
   "guides": [
     {
       "href": "/docs",
@@ -46,7 +46,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "6006e422a4c49bf9a86a010c61959a970aea5b3b750d4b0f4f4fcc2d7c16cfd1",
+      "sourceSha256": "f4ddbb6e1038180f53218a11472dfeb629df823a667d02ae7b60c90a305bd05e",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -85,7 +85,7 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "6ea4d28e4e06d750b7c6cec55809be027daff28eda822966b965e97ac71ad25e",
+      "sourceSha256": "5c2a59365c601f7741c85000cea7e823356a93bb8bc8773cebd9dcb77cd8be9e",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
@@ -201,6 +201,51 @@
       ]
     },
     {
+      "href": "/docs/change-requests",
+      "source": "app/docs/change-requests/page.tsx",
+      "sourceSha256": "1d6c3d0ad0941a34de75334d9a804d0d769be50baa4ab94a622be996c5067d85",
+      "fields": [
+        "Change requests and scheduled deploys.",
+        "When a change needs a change window, named owners and a way back, raise a change request in the desktop app under Tickets → Change requests. Once it is submitted, it waits in Deployments → Scheduled and can be deployed while its window is open.",
+        "Raise a change request",
+        "Or let a plan raise it",
+        "Scheduled: changes waiting for their window",
+        "Deploy in window",
+        "Related"
+      ]
+    },
+    {
+      "href": "/docs/pull-requests",
+      "source": "app/docs/pull-requests/page.tsx",
+      "sourceSha256": "296fa94da984e5690aab8c624a87063d4497c97f4212a28c6844ad5b7e2743f7",
+      "fields": [
+        "Pull requests and the V19 merge check.",
+        "For repositories on GitHub, the whole review loop runs in V19: see the change, ask the right people to approve it, and merge it. GitHub keeps storing the code and the pull request. V19 decides whether the pull request may merge with the same rules that gate your deploys, and tells GitHub through the v19/merge-check status.",
+        "Where to find it",
+        "Review a pull request",
+        "The v19/merge-check status",
+        "Make GitHub enforce it",
+        "Order matters",
+        "Related"
+      ]
+    },
+    {
+      "href": "/docs/changes",
+      "source": "app/docs/changes/page.tsx",
+      "sourceSha256": "7dfdc19537489b2fd63f8c9f7b7ea4d3bf162033689d3a99a5cc111092c29991",
+      "fields": [
+        "Changes: what happened in production, next to what was approved.",
+        "Changes lines up every production change your cloud and cluster audit logs report with the deployments and governed changes that went through V19. A change nothing explains is a change nobody approved. It stays flagged until an owner or admin reviews it.",
+        "Where to find it",
+        "V19 only sees what you send it",
+        "The picture: Ground truth",
+        "Staged changes: Blast field",
+        "Review a change nobody approved",
+        "Watched accounts",
+        "What counts as explained"
+      ]
+    },
+    {
       "href": "/docs/execution-plans",
       "source": "app/docs/execution-plans/page.tsx",
       "sourceSha256": "3fda71c2729281fd0087f68278d3eb28e58a689ac510b1b3eb936e957010f5cf",
@@ -290,6 +335,25 @@
       ]
     },
     {
+      "href": "/docs/hosting",
+      "source": "app/docs/hosting/page.tsx",
+      "sourceSha256": "da5f74ad4cee533f8544c7f06dca3f9bbccb101120d101a87d4066eb19a29cd7",
+      "fields": [
+        "V19 Hosting: run apps on servers you rent.",
+        "An environment can run an app on a rented cloud server instead of a cloud service. Deploys go through the same approvals, freezes and change tickets as any other deploy, and the server only ever runs the exact commit that passed them.",
+        "Early version",
+        "Add a server",
+        "Create an app",
+        "Deploy through your environments",
+        "Gradual rollouts",
+        "Logs, traffic, analytics and alerts",
+        "Scaling and jobs",
+        "Settings, secrets and routing",
+        "Postgres and Redis",
+        "Domains and HTTPS"
+      ]
+    },
+    {
       "href": "/docs/runners",
       "source": "app/docs/runners/page.tsx",
       "sourceSha256": "e4b5b2a2e9a966c95808bce89a3b9e79b9a09f2f7280009ac4b4a08cfda0adea",
@@ -306,7 +370,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "f043e30bc088363e92d767fa88ca7c0ca45b3ae041598ea84ad26427314fd4f3",
+      "sourceSha256": "17b94bc1de141bf2d5cc657b33ae79c4bad823e30964295add730e3683d747da",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -365,7 +429,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "878bb4670e4a5c3d67a152b9c1bfb48b153d881461214a12ef3ddc37ad7eb18f",
+      "sourceSha256": "e049222db16ad527e07a884a66bbf4c533c5d53a0e9b85aa145aaa0d47cbd105",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -471,6 +535,25 @@
         "Help with your workspace",
         "What it can do for you",
         "Speak instead of type"
+      ]
+    },
+    {
+      "href": "/docs/v19-code",
+      "source": "app/docs/v19-code/page.tsx",
+      "sourceSha256": "72f797585a9d546d4a3ab885e59a3bf2dcf793360d8152f1b7b4f23fba1d6ce1",
+      "fields": [
+        "V19 Code: your repositories, governed from commit to production.",
+        "V19 Code works with a Forgejo or Gitea server you run. The server stores the code; V19 is where your team browses it, reviews and merges pull requests, tracks issues and follows Actions runs, with one approval rule and one audit trail from commit to production.",
+        "GitHub stays fully supported",
+        "Connect your server",
+        "Needs attention",
+        "Browse and edit code",
+        "Pull requests",
+        "Governed merges",
+        "A signed change record for every pull request",
+        "Issues and boards",
+        "Actions",
+        "Search and insights"
       ]
     },
     {
