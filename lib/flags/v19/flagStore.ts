@@ -299,7 +299,7 @@ export async function advanceFlip(flipId: string, now = new Date()): Promise<voi
   const after = stateAfterStep(flip, flip.steps[stepIndex]);
   await prisma.v19FlagState.updateMany({ where: { flagId: flag.id, environmentId: env.id }, data: { enabled: after.enabled, onVariant: after.onVariant, offVariant: after.offVariant, rolloutPercent: after.rolloutPercent, lastChangeId: changeId, version: { increment: 1 } } });
   const last = stepIndex === flip.steps.length - 1;
-  await set({ currentStep: stepIndex, status: last ? "applied" : "rolling_out", nextStepAt: last ? new Date(now.getTime() + WATCH_MINUTES_AFTER_LAST_STEP * 60_000) : new Date(now.getTime() + flip.stepMinutes * 60_000), holdReason: null, approvalRequestId: applied.change.approvalId ?? flip.approvalRequestId, ...(last ? { completedAt: now } : {}) });
+  await set({ currentStep: stepIndex, status: last ? "applied" : "rolling_out", nextStepAt: last ? new Date(now.getTime() + WATCH_MINUTES_AFTER_LAST_STEP * 60_000) : new Date(now.getTime() + flip.stepMinutes * 60_000), holdReason: null, approvalRequestId: applied.change.approvalId ?? flip.approvalRequestId, ...(stepIndex === 0 ? { startedAt: now } : {}), ...(last ? { completedAt: now } : {}) });
   await audit(flip.organizationId, "flag.step_applied", flag.id, `${flag.key} in ${env.name}: ${describeState(after)}${flip.steps.length > 1 ? ` (step ${stepIndex + 1} of ${flip.steps.length})` : ""}`, flip.requestedBy, { flipId: flip.id, changeId, approvalId: applied.change.approvalId ?? null });
 }
 
