@@ -36,7 +36,7 @@ export async function EmailNotificationsSection({ organizationId, userId, result
               <form method="post" action="/api/control/services/email-notifications"><input type="hidden" name="action" value="remove" /><input type="hidden" name="environmentId" value={r.environmentId} /><button type="submit" className="cockpit-btn cockpit-btn-sm">Stop</button></form>
             </li>))}
         </ul>)}
-      <form method="post" action="/api/control/services/email-notifications" className="mt-4 grid max-w-2xl gap-3">
+      <form method="post" action="/api/control/services/email-notifications" className="cockpit-email-form mt-4 grid max-w-2xl gap-3">
         <input type="hidden" name="action" value="save" />
         <label className="text-xs text-zinc-400">Environment<select name="environmentId" className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100"><option value="">Every environment</option>{environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
         <fieldset className="text-xs text-zinc-400"><legend>Email me when</legend>
