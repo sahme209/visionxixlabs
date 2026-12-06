@@ -14,7 +14,9 @@ import { VENDOR_PROFILE } from "@/lib/trust/vendorProfile";
 globalThis.IntersectionObserver ??= class { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } root = null; rootMargin = ""; thresholds = []; } as unknown as typeof IntersectionObserver;
 afterEach(cleanup);
 
-const CERTIFICATION_CLAIM = /\b(SOC ?2 (Type I{1,2} )?(compliant|certified|report available)|ISO 27001 certified|STAR (certified|certification achieved)|audited by)\b/i;
+// "Not audited by a third party." (the Open seal note) is the opposite of a claim, so only an
+// un-negated "audited by" counts.
+const CERTIFICATION_CLAIM = /\b(SOC ?2 (Type I{1,2} )?(compliant|certified|report available)|ISO 27001 certified|STAR (certified|certification achieved)|(?<!\bnot )audited by)\b/i;
 
 describe("trust center documents", () => {
   it("publishes every adopted policy as a download with an honest header", async () => {
