@@ -126,9 +126,9 @@ export function ControlBoard() {
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <label className="sr-only" htmlFor="control-search">Search controls</label>
         <input id="control-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search controls, e.g. encryption or CC6.1" className="min-h-10 w-full max-w-sm rounded-full border border-white/10 bg-transparent px-4 text-[13px] text-zinc-100 placeholder:text-zinc-500 focus:border-white/30 focus:outline-none" />
-        <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-2">
+        <div role="group" aria-label="Filter by status" className="flex gap-2 max-md:-mx-1 max-md:w-[calc(100%+0.5rem)] max-md:overflow-x-auto max-md:px-1 max-md:pb-1 max-md:[scrollbar-width:none] md:flex-wrap">
           {(["all", "in_place", "partial", "not_yet"] as const).map((s) => (
-            <button key={s} type="button" aria-pressed={status === s} onClick={() => setStatus(s)} className={`min-h-10 rounded-full border px-4 text-[12.5px] transition ${status === s ? "border-white/40 bg-white/10 text-white" : "border-white/10 text-zinc-300 hover:bg-white/5"}`}>
+            <button key={s} type="button" aria-pressed={status === s} onClick={() => setStatus(s)} className={`min-h-10 shrink-0 whitespace-nowrap rounded-full border px-3 text-[12.5px] transition md:px-4 ${status === s ? "border-white/40 bg-white/10 text-white" : "border-white/10 text-zinc-300 hover:bg-white/5"}`}>
               {s === "all" ? `All (${counts.total})` : `${controlStatusLabel(s)} (${counts[s]})`}
             </button>
           ))}
@@ -140,7 +140,7 @@ export function ControlBoard() {
       {visible.length === 0 ? (
         <p className="mt-3 rounded-2xl border border-white/8 px-4 py-6 text-center text-[13px] text-zinc-400">No control matches. Try another word or clear the filters.</p>
       ) : (
-        <div className="mt-3"><PhoneCollapse key={`${category}-${status}-${query}`} total={visible.length} noun="controls" limit={4}><ul className="phone-collapse-items grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="mt-3"><PhoneCollapse key={`${category}-${status}-${query}`} total={visible.length} noun="controls" limit={3}><ul className="phone-collapse-items grid grid-cols-1 gap-3 md:grid-cols-2">
           {visible.map((c) => (
             <li key={c.id} id={`control-${c.id}`} className="rounded-2xl border border-white/8 p-4">
               <div className="flex flex-wrap items-center gap-2">
