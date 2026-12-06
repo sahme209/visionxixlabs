@@ -5,7 +5,7 @@
  * "No" answer included, and each item points back to where a person can check it.
  */
 import { CONTROL_LIBRARY_LAST_REVIEWED, TRUST_CONTROLS, controlCounts } from "./controlLibrary";
-import { DOCUMENT_LIBRARY_LAST_REVIEWED, TRUST_DOCUMENTS } from "./documentLibrary";
+import { DOCUMENT_LIBRARY_LAST_REVIEWED, SUBPROCESSOR_CHANGES, SUBPROCESSOR_NOTICE_DAYS, TRUST_DOCUMENTS, subprocessorObjectionDeadline } from "./documentLibrary";
 import { QUESTIONNAIRE_LAST_REVIEWED, SECURITY_QUESTIONNAIRE } from "./securityQuestionnaire";
 import { SECURITY_UPDATES } from "./securityUpdates";
 import { CSA_STAR, SECURITY_POLICIES, SECURITY_POLICY_ADOPTED, SECURITY_POLICY_VERSION, SUBPROCESSORS, TRUST_CENTER_LAST_REVIEWED } from "./trustCenter";
@@ -135,6 +135,20 @@ export function trustProfile(origin = "https://visionxixlabs.com") {
     },
     subprocessors: SUBPROCESSORS.map((s) => ({ name: s.name, purpose: s.purpose, data: s.data, location: s.location })),
     subprocessorFeed: `${origin}/trust/subprocessors.xml`,
+    subprocessorChangeNotice: {
+      noticeDays: SUBPROCESSOR_NOTICE_DAYS,
+      terms: `${origin}/trust/dpa#subprocessors`,
+      changes: SUBPROCESSOR_CHANGES.map((c) => ({
+        id: c.id,
+        announced: c.date,
+        kind: c.kind,
+        subprocessors: [...c.subprocessors],
+        summary: c.summary,
+        inUseFrom: c.inUseFrom ?? null,
+        objectBy: subprocessorObjectionDeadline(c),
+        urgent: c.urgent === true,
+      })),
+    },
     changesFeed: `${origin}${TRUST_CHANGES_FEED_PATH}`,
     policies: {
       version: SECURITY_POLICY_VERSION,

@@ -39,3 +39,14 @@ describe("subprocessor notice period", () => {
     expect(subprocessorFeed("https://x.test", [added])).toContain("Object by 2026-12-23");
   });
 });
+
+describe("subprocessor notice in profile.json", () => {
+  it("states the notice period and every change with its dates", async () => {
+    const { trustProfile } = await import("../trustProfile");
+    const notice = trustProfile("https://visionxixlabs.com").subprocessorChangeNotice;
+    expect(notice.noticeDays).toBe(SUBPROCESSOR_NOTICE_DAYS);
+    expect(notice.terms).toBe("https://visionxixlabs.com/trust/dpa#subprocessors");
+    expect(notice.changes).toHaveLength(SUBPROCESSOR_CHANGES.length);
+    expect(notice.changes[notice.changes.length - 1]).toMatchObject({ kind: "published", inUseFrom: null, objectBy: null, urgent: false });
+  });
+});
