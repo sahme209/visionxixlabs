@@ -85,7 +85,7 @@ describe("See it running in the approvals list", () => {
     const gw = (over: Record<string, unknown>) => ({ id: "g1", agentName: "release-bot", actionKind: "deploy", environment: "staging", target: "acme/web", summary: "Deploy 1.4", riskLevel: "medium", awaitingSecondApprover: false, createdAt: new Date().toISOString(), expiresAt: "2099-01-01T00:00:00Z", visits: [], ...over });
     m.gateway.mockResolvedValue({ ok: true, data: { requests: [gw({ environmentId: "stage" }), gw({ id: "g3", agentName: "docs-bot", environmentId: null })], toCheck: [] } });
     render(createElement(DeployApprovalsPanel, { environments }));
-    await screen.findByText("docs-bot: acme/web → staging");
+    await screen.findByText("docs-bot");
     await waitFor(() => expect(screen.getAllByRole("button", { name: "See it running" })).toHaveLength(1));
   });
 

@@ -414,3 +414,23 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
 @media (prefers-reduced-motion: reduce) { .cockpit-race-lanes dd > span { animation: none; } }
 .cockpit-job-row > button { width: 92px; }
 @media (min-width: 720px) { .cockpit-job-time:last-child { margin-inline-end: 112px; } }
+
+/* Hosting: what runs where. One lane per server, one slot per app environment placed on it. */
+.cockpit-fleet { align-items: stretch; }
+.cockpit-fleet-lanes { flex: 1 1 520px; display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cockpit-fleet-lanes > li { display: grid; grid-template-columns: minmax(120px, 180px) 96px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 44px; padding: 6px 8px 6px 12px; border: 1px solid rgb(255 255 255 / .08); border-radius: 12px; background: #111; }
+.cockpit-fleet-lanes > li[data-health="offline"] { border-style: dashed; }
+.cockpit-fleet-server { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; font-weight: 500; color: #f4f4f5; }
+.cockpit-fleet-load { position: relative; display: block; height: 20px; border-radius: 6px; background: rgb(255 255 255 / .05); overflow: hidden; }
+.cockpit-fleet-load > i { position: absolute; inset: 0 auto 0 0; width: var(--w, 0%); background: rgb(255 255 255 / .16); transition: width .24s ease; }
+.cockpit-fleet-load > b { position: relative; display: block; padding-inline: 8px; font-size: 12px; line-height: 20px; font-weight: 500; font-variant-numeric: tabular-nums; color: #d4d4d8; white-space: nowrap; }
+.cockpit-fleet-slots { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.cockpit-fleet-none { font-size: 12px; color: #71717a; }
+.cockpit-fleet-slot { --tone: #71717a; display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border: 1px solid rgb(255 255 255 / .1); border-radius: 6px; background: rgb(255 255 255 / .03); font-size: 12px; color: #f4f4f5; transition: border-color .12s ease, background-color .12s ease; }
+.cockpit-fleet-slot::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--tone); }
+.cockpit-fleet-slot > span:last-child { color: #a1a1aa; }
+.cockpit-fleet-slot:hover { border-color: rgb(255 255 255 / .24); background: rgb(255 255 255 / .06); }
+.cockpit-fleet-slot[data-state="live"] { --tone: var(--green); }
+.cockpit-fleet-slot[data-state="rolling"] { --tone: #60a5fa; }
+.cockpit-fleet-slot[data-state="trouble"] { --tone: var(--red); border-color: color-mix(in srgb, var(--red) 40%, transparent); }
+@media (max-width: 720px) { .cockpit-fleet-lanes > li { grid-template-columns: 1fr 96px; } .cockpit-fleet-slots { grid-column: 1 / -1; } }
