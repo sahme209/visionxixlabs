@@ -1,6 +1,6 @@
 import {isCollaborationOAuthConfigured} from "@/lib/integrations/collaborationOAuthReadiness";
 import Link from "next/link";
-import { GitBranch, Mail, Ticket } from "lucide-react";
+import { GitBranch, Mail, Plug, Ticket } from "lucide-react";
 import { redirect } from "next/navigation";
 import { createElement, type ReactNode } from "react";
 import "@/lib/integrations/switchboard.css";
@@ -200,8 +200,8 @@ export default async function ControlIntegrationsPage() {
       </section>
 
       <section className="mt-8" aria-labelledby="documentation-heading">
-        <h2 id="documentation-heading" className="mb-3 text-[13px] font-medium text-zinc-100">Documentation & developer tools</h2>
-        <div className="grid gap-x-6 gap-y-1 md:grid-cols-2 2xl:grid-cols-3"><IntegrationRow icon={ICONS.azure} name="Microsoft Learn MCP" status="public_service" description="Search official Azure and Microsoft documentation. No cloud credentials or write access." details="Reviewed public endpoint: learn.microsoft.com/api/mcp. Enable in the workspace MCP catalog; Agent permissions remain separate." action={<Link href="/control/mcp" className="cockpit-btn">Open tools →</Link>}/></div>
+        <h2 id="documentation-heading" className="mb-3 text-[13px] font-medium text-zinc-100">Agent connectors</h2>
+        <div className="grid gap-x-6 gap-y-1 md:grid-cols-2 2xl:grid-cols-3"><IntegrationRow icon={<Plug className="h-5 w-5" />} name="Agent connectors (MCP)" description="Jira, Linear, Notion, Sentry, Microsoft Learn and more services the V19 Agent can use, each with an admin rule." details="Connect them, set what the Agent may do with each one and browse the public MCP registry in Apps & Skills → Connectors." action={<Link href="/control/plugins?tab=connectors" className="cockpit-btn">Open Connectors →</Link>}/></div>
       </section>
 
       <section className="mt-8" aria-labelledby="automation-heading">

@@ -3,11 +3,12 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link";
 import { PulseCard } from "@/components/cockpit/OverviewPulse";
 import { SetupAssist } from "@/components/cockpit/SetupAssist";
+import { BorrowedTime } from "@/components/cockpit/BorrowedTime";
 import { privilegedAccessErrorText, ELEVATABLE_ROLES, BREAK_GLASS_MAX_MINUTES, MIN_MINUTES } from "@/lib/iam/privilegedAccess";
 
 interface Grant {
   id: string; userId: string; userLabel: string; role: string; reason: string; ticket: string | null; minutes: number; status: string; breakGlass: boolean;
-  requestedAt: string; decidedByUserId: string | null; decisionNote: string | null; expiresAt: string | null; minutesLeft: number; endReason: string | null;
+  requestedAt: string; decidedByUserId: string | null; decisionNote: string | null; activatedAt?: string | null; expiresAt: string | null; endedAt?: string | null; minutesLeft: number; endReason: string | null;
   reviewedAt: string | null; reviewNote: string | null; needsReview: boolean;
 }
 interface Policy { enabled: boolean; maxMinutes: number; allowedRoles: string[]; breakGlass: boolean; requireTicket: boolean }
@@ -39,7 +40,7 @@ function Status({ g }: { g: Grant }) {
  */
 type TabId = "mine" | "decide" | "history" | "policy" | "reviews";
 
-export function PrivilegedAccessBoard({ reviews }: { reviews?: ReactNode } = {}) {
+export function PrivilegedAccessBoard({ reviews, standing }: { reviews?: ReactNode; standing?: number | null } = {}) {
   const [tab, setTab] = useState<TabId>("mine");
   const tabButtons = useRef<Array<HTMLButtonElement | null>>([]);
   const [data, setData] = useState<Data | "error" | null>(null);
@@ -104,6 +105,8 @@ export function PrivilegedAccessBoard({ reviews }: { reviews?: ReactNode } = {})
           </PulseCard>
         </dl>
       )}
+
+      {policy.enabled && <div className="mt-4"><BorrowedTime grants={data.grants ?? data.mine} standing={data.me.isAdmin ? standing : undefined} /></div>}
 
       {tabs.length > 1 && (
         <div role="tablist" aria-label="Privileged access sections" className="cockpit-subtabs">

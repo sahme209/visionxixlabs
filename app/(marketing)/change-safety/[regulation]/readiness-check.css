@@ -1,0 +1,4 @@
+/* Phones only: the readiness check shows one question at a time; Back/Next move between them. */
+@media screen and (max-width: 767px) {
+  .readiness-steps > li[data-current="false"] { display: none; }
+}

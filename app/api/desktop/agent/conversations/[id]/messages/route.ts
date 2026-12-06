@@ -46,6 +46,8 @@ import { listAgentPlaybooks } from "@/lib/axiom/agentRuntime/agentPlaybooks";
 import { SELF_GATED_SHIPPING_TOOLS } from "@/lib/axiom/agentRuntime/devSandbox";
 import { deployHostingAppForAgent, mergePullRequestForAgent } from "@/lib/axiom/agentRuntime/agentShipping";
 import { ROUTINE_TOOLS } from "@/lib/axiom/agentRuntime/routines";
+import { HELPER_AGENT_STEPS, HELPER_AGENT_TOOL, helperToolNames, parseHelperTasks, runHelperAgents } from "@/lib/axiom/agentRuntime/helperAgents";
+import { TOOL_REGISTRY } from "@/lib/axiom/agentRuntime/tools";
 import { executeRoutineTool, type RoutineRepo } from "@/lib/axiom/agentRuntime/routineStore";
 import { parseAskFirstRules, type AgentAskFirstRule } from "@/lib/axiom/agentRuntime/approvalRules";
 
@@ -320,6 +322,28 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         : initialRepositoryGrounding({ message, mode, repositoryFullName, branch, filePath });
     const initialToolCall = grounding && (profile.allowedTools === null || profile.allowedTools.includes(grounding.toolName)) ? grounding : undefined;
     const toolsUsedThisTurn: string[] = [];
+    // Named so helper agents can reuse the exact same governed, audited tool path.
+    const hooks: { readOnly?: Parameters<typeof runDecisionLoop>[0]["executeReadOnlyTool"] } = {};
+    const runHelpers = async (args: Record<string, unknown>) => {
+      const parsed = parseHelperTasks(args);
+      if (!parsed.ok) return { ok: false as const, error: parsed.error };
+      const tools = helperToolNames(TOOL_REGISTRY, ROUTINE_TOOLS);
+      const result = await runHelperAgents(parsed.tasks, async (task, index) => {
+        const run = await runDecisionLoop({
+          organizationId, userId: String(actor.userId), correlationId: `${correlationId}:helper:${index + 1}`,
+          transcript: [{ role: "user", content: task.instruction }],
+          workspaceContext, currentRequestContext,
+          inspectionToolNames: inspectionToolNames ? tools.filter(name => inspectionToolNames.includes(name)) : tools,
+          preferredProvider, preferredModel: selectedModel, operationMode: "inspect", helperRun: true,
+          maxDecisionSteps: HELPER_AGENT_STEPS, agentProfile: profile.id,
+          executeReadOnlyTool: (name, toolArgs, research) => hooks.readOnly!(name, toolArgs, research),
+          isProdEnvironmentTarget: (_name, toolArgs) => isProdEnvironmentTarget(prisma as unknown as ProdEnvironmentCheckRepo, organizationId, toolArgs),
+        });
+        streaming?.abortSignal.throwIfAborted();
+        return run.kind === "final" ? { ok: true as const, answer: run.message } : { ok: false as const, error: run.kind === "error" ? run.error : "helper_cannot_propose_changes" };
+      });
+      return { ok: true as const, result };
+    };
     const outcome = await runDecisionLoop({
       organizationId,
       streaming,
@@ -341,7 +365,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       initialToolCall,
       ...(images.length ? { images } : {}),
       ...(appScreen ? { appScreen: { ...appScreen, playbooks: await listAgentPlaybooks(organizationId) } } : {}),
-      executeReadOnlyTool: async (toolName, args, research) => {
+      executeReadOnlyTool: hooks.readOnly = async (toolName, args, research) => {
         toolsUsedThisTurn.push(toolName);
         const historyEnvironmentId = typeof args.environmentId === "string" ? args.environmentId : "";
         const historyScopeMismatch = reviewDeploymentHistory && toolName === "list_deployment_executions" &&
@@ -352,6 +376,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           : awsScopeMismatch ? "observed_aws_account_required" : undefined;
         const result = scopeError
           ? {ok: false as const, error: scopeError}
+          : toolName === HELPER_AGENT_TOOL
+          ? await runHelpers(args)
           : ROUTINE_TOOLS.has(toolName)
           ? await executeRoutineTool(prisma as unknown as RoutineRepo, { organizationId, userId: String(actor.userId), role: actor.role }, toolName, args, event => appendAuditEvent(prisma as unknown as AuditEventRepo, {
             organizationId, actorUserId: String(actor.userId), correlationId: String(correlationId), subjectKind: "agent_routine", ...event,

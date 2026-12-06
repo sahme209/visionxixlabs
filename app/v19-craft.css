@@ -712,3 +712,9 @@ body:has(.site-navigation) .craft-seal-compact { display: none; }
   body:has(.site-navigation) .craft-seal-compact { display: block; }
   body:has(.site-navigation) .craft-seal .os { padding: 16px; }
 }
+
+
+/* Round 19: Ground truth sample on the Why V19 page. The picture keeps its
+   640px minimum and scrolls sideways inside its frame on phones. */
+body:has(.site-navigation) .craft-ground-truth { overflow-x: auto; border: 1px solid var(--craft-line); border-radius: 12px; background: #100f0e; }
+body:has(.site-navigation) .craft-ground-truth .gt { --gt-ink: var(--craft-ink); --gt-ink2: var(--craft-body); --gt-ink3: var(--craft-muted); --gt-surface: #100f0e; min-width: 640px; border: 0; border-radius: 0; background: transparent; }

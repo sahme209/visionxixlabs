@@ -6,10 +6,10 @@ import {MicrosoftLearnTools} from '../MicrosoftLearnTools';
 const io=vi.hoisted(()=>({fetch:vi.fn()}));
 beforeEach(()=>{vi.resetAllMocks();vi.stubGlobal('fetch',io.fetch);});
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
-it('does not search without installation or unavailable state and offers the actual management route',()=>{
+it('does not search without installation and points to the install row on the same tab',()=>{
  render(createElement(MicrosoftLearnTools,{enabled:false,storageAvailable:true}));
  expect((screen.getByRole('button',{name:'Search docs'}) as HTMLButtonElement).disabled).toBe(true);
- expect(screen.getByRole('link',{name:'Manage MCP'}).getAttribute('href')).toBe('/control/plugins?tab=mcp');expect(io.fetch).not.toHaveBeenCalled();
+ expect(screen.getByText(/install Microsoft Learn above/)).toBeTruthy();expect(screen.queryByRole('link')).toBeNull();expect(io.fetch).not.toHaveBeenCalled();
 });
 it('checks capability without changing installation state',async()=>{
  io.fetch.mockResolvedValue(new Response(JSON.stringify({ok:true,data:{searchAvailable:true}})));
@@ -27,5 +27,5 @@ it('renders only source links from verified Microsoft results and prevents dupli
  expect(screen.getByText('<script>untrusted text</script>')).toBeTruthy();expect(io.fetch).toHaveBeenCalledOnce();
 });
 it('clears stale results and explains revocation without leaking diagnostics',async()=>{
- io.fetch.mockResolvedValue(new Response(JSON.stringify({ok:false,error:'mcp_not_enabled'}),{status:409}));render(createElement(MicrosoftLearnTools,{enabled:true,storageAvailable:true}));fireEvent.change(screen.getByLabelText('Search Microsoft documentation'),{target:{value:'Azure identity'}});fireEvent.click(screen.getByRole('button',{name:'Search docs'}));await waitFor(()=>expect(screen.getByRole('status').textContent).toContain('Enable Microsoft Learn'));
+ io.fetch.mockResolvedValue(new Response(JSON.stringify({ok:false,error:'mcp_not_enabled'}),{status:409}));render(createElement(MicrosoftLearnTools,{enabled:true,storageAvailable:true}));fireEvent.change(screen.getByLabelText('Search Microsoft documentation'),{target:{value:'Azure identity'}});fireEvent.click(screen.getByRole('button',{name:'Search docs'}));await waitFor(()=>expect(screen.getByRole('status').textContent).toContain('Install Microsoft Learn above'));
 });

@@ -110,6 +110,10 @@ repository, over the last 7 days (`lib/pipelineRuns/pipelineSpeed.ts`, pure; rea
     limit (GitHub Free: 20 jobs at once, 5 macOS) and names the workflows with the most runner time
     and their jobs per run. Otherwise it says the queue is likely other repositories on the account
     or GitHub's shared pool, never the repository's job count.
+    On Linux labels it also names the V19 runner (`link` to `/control/runners`): with no passing
+    V19 runner job in the window it says where to add one; with 3 or more whose median wait is
+    shorter than GitHub's it quotes that measured wait; a runner that waited as long, or macOS and
+    Windows labels, get no mention.
   - `flaky_job`: a job that failed and then passed when the same run was re-run (same commit, no
     code change) in at least 2 runs. Runs re-run in the window are read with every attempt
     (`filter=all`). It names the step that failed most often, the runner minutes the failed attempts

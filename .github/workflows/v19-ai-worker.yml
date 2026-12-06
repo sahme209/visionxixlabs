@@ -1,0 +1,49 @@
+name: V19 AI worker
+
+# V19's own AI, run for free on a standard GitHub runner (public repository): pulls writing jobs
+# from visionxixlabs.com, answers them with V19's fine-tuned open weights in Ollama, and posts the
+# answers back. The website checks every answer again before using it. No secrets: the job proves
+# who it is with GitHub's short-lived OIDC token, which the website accepts only from this workflow
+# on main. No paid services.
+on:
+  schedule:
+    - cron: "41 */4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: v19-ai-worker
+  cancel-in-progress: false
+
+jobs:
+  write:
+    if: github.repository == 'sahme209/visionxixlabs' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      V19_SITE: https://visionxixlabs.com
+      V19_AI_MODEL: hf.co/visionxixlabs19/v19-ai-4b-gguf:Q4_K_M
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/v19-ai-worker
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Ask for jobs
+        id: jobs
+        run: node scripts/v19-ai-worker/worker.mjs fetch "$RUNNER_TEMP/jobs.json"
+      - name: Start V19 AI (Ollama)
+        if: steps.jobs.outputs.count != '0'
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          (ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &)
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:11434/api/version && break; sleep 2; done
+          ollama pull "$V19_AI_MODEL"
+      - name: Write and send answers
+        if: steps.jobs.outputs.count != '0'
+        run: node scripts/v19-ai-worker/worker.mjs answer "$RUNNER_TEMP/jobs.json"
