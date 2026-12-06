@@ -1,5 +1,5 @@
 /**
- * Settings → Audit → Scheduled evidence delivery: the same schedules as the cockpit's Insights page.
+ * Settings → Audit → Scheduled evidence delivery: the same schedules as the cockpit's Audit & security → Evidence for auditors.
  * Anyone who can read audit evidence sees schedules and saves delivered packs; owners and admins add,
  * pause, run and remove them. The server rechecks the role and records every change in the audit log.
  */
@@ -10,6 +10,8 @@ import {
   EVIDENCE_CADENCES, EVIDENCE_CADENCE_LABELS, EVIDENCE_FRAMEWORKS, EVIDENCE_FRAMEWORK_LABELS, deliveryErrorText, evidenceScheduleErrorText,
   type EvidenceCadence, type EvidenceDeliveryView, type EvidenceFramework, type EvidenceScheduleView,
 } from "../../../lib/compliance/evidenceScheduleShared";
+import { SetupAssist } from "./SetupAssist";
+import type { SetupValues } from "../../../lib/setupAssist/setupAssist";
 
 type Data = { schedules: EvidenceScheduleView[]; deliveries: EvidenceDeliveryView[]; destinations: string[] };
 type Loaded = { ok: true; data: Data } | { ok: false; error: string };
@@ -81,6 +83,16 @@ export function EvidenceSchedulesPanel({ canManage }: { canManage: boolean }) {
         e.preventDefault();
         void act("create", { action: "create", name, framework, cadence, destinationStream: destination || null }, () => { setName(""); return `${name.trim()} saved. The first pack is built one hour into the next period.`; });
       }}>
+        <SetupAssist task="evidence_schedule" className="sm:col-span-2" onApply={(v: SetupValues) => {
+          if (typeof v.name === "string") setName(v.name);
+          if ((EVIDENCE_FRAMEWORKS as readonly unknown[]).includes(v.framework)) setFramework(v.framework as EvidenceFramework);
+          if ((EVIDENCE_CADENCES as readonly unknown[]).includes(v.cadence)) setCadence(v.cadence as EvidenceCadence);
+          if (typeof v.destinationStream === "string" && loaded.data.destinations.includes(v.destinationStream)) setDestination(v.destinationStream);
+        }} options={{
+          framework: EVIDENCE_FRAMEWORKS.map((f) => ({ value: f, label: EVIDENCE_FRAMEWORK_LABELS[f] })),
+          cadence: EVIDENCE_CADENCES.map((c) => ({ value: c, label: EVIDENCE_CADENCE_LABELS[c] })),
+          destinationStream: loaded.data.destinations.map((d) => ({ value: d, label: d })),
+        }} />
         <label className="text-xs text-zinc-400">Name<input className={field} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Quarterly DORA pack" required /></label>
         <label className="text-xs text-zinc-400">Framework<select className={field} value={framework} onChange={(e) => setFramework(e.target.value as EvidenceFramework)}>{EVIDENCE_FRAMEWORKS.map((f) => <option key={f} value={f}>{EVIDENCE_FRAMEWORK_LABELS[f]}</option>)}</select></label>
         <label className="text-xs text-zinc-400">How often<select className={field} value={cadence} onChange={(e) => setCadence(e.target.value as EvidenceCadence)}>{EVIDENCE_CADENCES.map((c) => <option key={c} value={c}>{EVIDENCE_CADENCE_LABELS[c]}</option>)}</select></label>

@@ -36,7 +36,7 @@ export const AUDITOR_ROOM = {
 } as const;
 
 export const PAID_ADD_ONS: readonly PaidAddOn[] = [
-  { key: "auditor_room", rank: 1, name: "Auditor Room", priceLine: "$299 per audit period (90 days), paid once by card, no renewal", placement: "Insights, under the regulator evidence pack", freePath: "Download the pack yourself and send it", stage: "built" },
+  { key: "auditor_room", rank: 1, name: "Auditor Room", priceLine: "$299 per audit period (90 days), paid once by card, no renewal", placement: "Audit & security, Evidence for auditors, under the regulator evidence pack", freePath: "Download the pack yourself and send it", stage: "built" },
   { key: "managed_servers", rank: 2, name: "V19-run servers", priceLine: "Small $29, Medium $59, Large $119 for 30 days, paid by card, no automatic renewal", placement: "Hosting, Servers, \"Let V19 run a server\"", freePath: "Run it on your own server", stage: "built" },
   { key: "build_minutes", rank: 3, name: "V19 build minutes", priceLine: "Linux 2-core $0.008/minute, 4-core $0.016/minute, macOS $0.16/minute; first 1,000 Linux minutes free each month", placement: "The pipeline speed card when runs wait for a runner", freePath: "Your own runners or GitHub's", stage: "planned" },
   { key: "sealed_archive", rank: 4, name: "Sealed 7-year archive", priceLine: "$29/month up to 10 million events, then $2 per extra million", placement: "Audit & security, Retention", freePath: "Stream the audit trail to your own bucket", stage: "planned" },

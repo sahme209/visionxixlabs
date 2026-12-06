@@ -1181,6 +1181,7 @@ audit.legal_hold_released          evidence.pack_delivered     evidence.delivery
 identity.scim_provisioned          identity.scim_deprovisioned identity.scim_reactivated
 status.incident_updated            status.maintenance_updated
 access.review_started              access.review_overdue       security.network_access_blocked
+security.alert_raised
 ```
 
 `status.incident_updated` and `status.maintenance_updated` report V19's own public status page
@@ -1294,6 +1295,16 @@ Reactivation never restores access by itself; an owner or admin re-admits the pe
 person (cockpit or desktop app) or an API key connects from outside it: `{ subject, ip, surface
 ("browser" | "desktop" | "api_key") }`. `subject` is a user id or `api_key:<id>`. It fires on the
 first refusal for that person, address and surface, then at most once an hour while it continues.
+
+`security.alert_raised` fires once per sensitive change, within about five minutes: someone made an
+owner or admin (or no longer one), a member removed, company sign-in set up, removed or no longer
+required, audit retention changed, a legal hold released, an audit stream switched off or removed,
+break-glass or approved elevated access, privileged access rules changed, the network allow list
+changed or turned off, an outage fallback or emergency change, an AI agent identity removed, a new
+API key, sign-in and session rules changed, or alert emails switched off: `{ alertId, kind, severity
+("high" | "medium"), title, summary, actorUserId, occurredAt }`. `kind` is a stable rule id such as
+`made_owner`, `sso_not_required` or `api_key_created`. Owners and admins also get one email digest
+per run unless an owner switched the emails off; the webhook fires either way.
 
 `pipeline.stage_decision_recorded` fires once per vote on a paused
 awaiting_approval stage — terminal or partial. Payload includes

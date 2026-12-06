@@ -65,7 +65,7 @@ export type GovernedAiCallResult =
      * One dictation clip turned into text on its own credit hold, through the same live policy checks.
      * Absent on lanes without hosted models. Returns the transcript, or throws GovernedAiCallRefusal.
      */
-    transcribe?: (audio: Uint8Array, mediaType: string, model: string, correlationId: string) => Promise<string>;
+    transcribe?: (audio: Uint8Array, mediaType: string, model: string, correlationId: string, prompt?: string) => Promise<string>;
   }
   | { ok: false; error: GovernedAiCallError };
 
@@ -192,7 +192,7 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
         ...(streaming ? { abortSignal: streaming.abortSignal } : {}),
       }, admission);
     },
-    transcribe: async (audio: Uint8Array, mediaType: string, model: string, correlationId: string) => {
+    transcribe: async (audio: Uint8Array, mediaType: string, model: string, correlationId: string, prompt?: string) => {
       const { current, byok, admission } = await admitHostedCall(correlationId);
       return current.manager.transcribeWithAdmission(audio, mediaType, model, {
         organizationId,
@@ -201,6 +201,7 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
         fallbackOrder: current.policy.fallbackOrder,
         correlationId,
         ...(byok ? { byok } : {}),
+        ...(prompt ? { transcriptionPrompt: prompt } : {}),
       }, admission);
     },
   };

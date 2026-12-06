@@ -11,6 +11,7 @@ import { connectionStatusLabel } from "../lib/integrationStatusPresentation";
 import { z } from "zod";
 import { ProviderLogo, SkillIcon } from "../components/CatalogIcon";
 import { DesktopMcpTools } from "../components/DesktopMcpTools";
+import { ConnectorMarketplace } from "../components/ConnectorMarketplace";
 import { DesktopDialog } from "../components/DesktopDialog";
 import { SkeletonRows } from "../components/SkeletonRows";
 import "./PluginsSkillsView.css";
@@ -398,7 +399,7 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
         <div role="group" aria-label="Choose catalogue view" aria-describedby="catalogue-view-help" className="studio-catalog-filters">
           <div className="flex flex-wrap items-center gap-x-6">
             <div role="group" aria-label="Browse capabilities" className="flex flex-wrap items-center gap-1">{(["all", "plugins", "skills", "mcp"] as const).map(item =>
-              <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)}>{item === "mcp" ? "Developer tools (MCP)" : item === "plugins" ? "Apps" : item}</button>)}</div>
+              <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)}>{item === "mcp" ? "Connectors" : item === "plugins" ? "Apps" : item}</button>)}</div>
             <div role="group" aria-label="Saved catalogue views" className="flex flex-wrap items-center gap-1">{(["installed", "enabled", "disabled"] as const).map(item =>
               <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)}>{item === "enabled" ? "Enabled" : item === "disabled" ? "Disabled" : item}</button>)}</div>
           </div>
@@ -421,6 +422,7 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
 
         {actionManager&&<ConnectedActionsPanel key={actionManager} provider={actionManager} canManage={canManage} onClose={()=>setActionManager(undefined)}/>}
 
+        {(filter === "mcp" || filter === "all") && <ConnectorMarketplace query={query} compact={filter === "all"} onShowAll={() => setFilter("mcp")} onOpenSettings={onOpenSettings} onOpenApps={() => setFilter("plugins")} />}
         {filter === "mcp" && <DesktopMcpTools enabled={skillChangesAvailable && skills?.some(skill => skill.id === "microsoft-learn-docs" && skill.status === "enabled") === true} />}
 
         {visibleProviders.length > 0 && <section aria-label="App connections" className="mt-4">

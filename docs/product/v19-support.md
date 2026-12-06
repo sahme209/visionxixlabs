@@ -58,6 +58,10 @@ Inbound email setup (live since 2026-12-03): the root domain's MX record points 
 
 Switches: `STATUS_INCIDENT_AUTOPILOT=off`, `BILLING_NOTICES=off`, `ONBOARDING_NUDGES=off`, `ACTIVATION_NUDGES=off`, `OPS_WATCHDOG=off`.
 
+## Billing answers (automatic)
+
+A billing or cancellation question from a workspace owner or admin gets that person's own billing state, read from each workspace's plan: which plan it is on, whether payments are up to date, the next renewal date, a trial's end date, a cancellation that is already scheduled, or a failed last payment. At most five workspaces are listed. No card, invoice or Stripe detail is ever included, and no date in the past is stated. The facts go only where the account holder reads them: an email or contact-form reply goes to the address on the account, and a chat must be signed in. Anonymous chat and plain members get the general steps only. Every billing reply links to Usage & billing → Invoices (`/control/usage-billing?tab=invoices`), where owners and admins open the billing portal with Manage billing; plan changes link to `/control/plans`. The turn's actions note "Read the plan and payment status". Code: `lib/supportAgent/billingSummary.ts` (wording) and `billingFacts` in `lib/supportAgent/tools.server.ts`.
+
 ## Personal data copies (automatic)
 
 A request for a copy of one's own personal data ("send me a copy of my data", "right of access", "DSAR") is answered without a person. V19 Support emails a JSON file to the address on the V19 account, never to anyone else. The file holds the profile, sign-in methods, workspace memberships, the person's support conversations and recent account activity, with a SHA-256 checksum. It never contains password hashes, two-step secrets, recovery codes, tokens or billing IDs. One copy per account per 24 hours. An address with no account, and anonymous chat, get a neutral reply that doesn't reveal whether an account exists. Any mention of deleting, erasing or closing goes to a person, because deletion can't be undone. Record: `support_data_export_sent` with metadata {userId, hash, counts}. Code: `lib/supportAgent/personalData.ts`.

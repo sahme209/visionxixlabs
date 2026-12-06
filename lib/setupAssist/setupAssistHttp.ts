@@ -21,7 +21,7 @@ import { starterLaneConfigured } from "@/lib/billing/starterActions";
 import { readStarterBalance } from "@/lib/billing/starterActionStore";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { acceptSetupProposal, buildSetupPrompt, proposalLines, sanitizeOptions, SETUP_PROPOSAL_SCHEMA, SETUP_REQUEST_MAX, setupAssistCostCents, type SetupPrice } from "./setupAssist";
-import { isSetupTaskId, SETUP_TASKS } from "./setupAssistTasks";
+import { isSetupTaskId, SETUP_TASKS, type SetupTaskId } from "./setupAssistTasks";
 
 export interface SetupCaller { organizationId: string; userId: string; surface: "cockpit" | "desktop" }
 export interface SetupHttpOut { status: number; body: Record<string, unknown> }
@@ -32,7 +32,7 @@ const refuse = (status: number, error: string, extra: Record<string, unknown> = 
 type Availability = { available: true; price: SetupPrice } | { available: false; reason: "ai_off" | "no_credits" | "unavailable" };
 
 /** Whether the helper can run for this workspace right now, and what one use costs. Never charges. */
-export async function setupAssistAvailability(organizationId: string): Promise<Availability> {
+export async function setupAssistAvailability(organizationId: string, taskId?: SetupTaskId): Promise<Availability> {
   const { policy, storageState } = await loadWorkspaceAIProviderPolicyWithState(organizationId);
   if (storageState !== "ready") return { available: false, reason: "unavailable" };
   if (!policy?.enabled) return { available: false, reason: "ai_off" };
@@ -40,7 +40,7 @@ export async function setupAssistAvailability(organizationId: string): Promise<A
   if (byok) return { available: true, price: { kind: "own_key" } };
   const credits = await checkWorkspaceAICredits(organizationId, 0, { failClosedOnUsageReadError: true }).catch(() => null);
   if (!credits) return { available: false, reason: "unavailable" };
-  if (credits.kind !== "block") return { available: true, price: { kind: "credits", cents: setupAssistCostCents() } };
+  if (credits.kind !== "block") return { available: true, price: { kind: "credits", cents: setupAssistCostCents(taskId) } };
   if (!starterLaneConfigured()) return { available: false, reason: "no_credits" };
   const starter = await readStarterBalance(organizationId).catch(() => null);
   return starter && starter.total > 0 ? { available: true, price: { kind: "starter", remaining: starter.total } } : { available: false, reason: "no_credits" };
@@ -54,7 +54,7 @@ async function audit(c: SetupCaller, kind: string, subjectId: string, summary: s
 
 export async function readSetupAssist(c: SetupCaller, taskParam: string | null): Promise<SetupHttpOut> {
   if (!isSetupTaskId(taskParam)) return refuse(400, "setup_task_unknown");
-  const availability = await setupAssistAvailability(c.organizationId).catch(() => ({ available: false as const, reason: "unavailable" as const }));
+  const availability = await setupAssistAvailability(c.organizationId, taskParam).catch(() => ({ available: false as const, reason: "unavailable" as const }));
   return ok({ task: taskParam, example: SETUP_TASKS[taskParam].example, ...availability });
 }
 
@@ -84,7 +84,7 @@ export async function writeSetupAssist(c: SetupCaller, body: Record<string, unkn
   const proposalId = `sa_${randomUUID()}`;
   try {
     const { data } = await governed.extract<unknown>(buildSetupPrompt(taskId, request, options, new Date()), SETUP_PROPOSAL_SCHEMA, proposalId);
-    const proposal = acceptSetupProposal(taskId, data, options);
+    const proposal = acceptSetupProposal(taskId, data, options, request);
     const lines = proposalLines(taskId, proposal, options);
     await audit(c, "setup_assist.proposed", proposalId, `The Agent proposed ${lines.length} value${lines.length === 1 ? "" : "s"} for ${task.title} (${c.surface})`, { task: taskId, surface: c.surface, fields: lines.map((l) => l.field), skipped: proposal.skipped });
     return ok({ proposalId, proposal, lines });

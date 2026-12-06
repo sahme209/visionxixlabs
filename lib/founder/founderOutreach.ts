@@ -1,18 +1,25 @@
 /**
  * Reach out today (IO): reads the customer rows, then the full profile of only the strongest
- * candidates, and builds the queue. Read-only; nothing is sent. Null when the customer read fails.
+ * candidates, and the log of who was already contacted, and builds the queue. Read-only; nothing
+ * is sent. Null when the customer read fails.
  */
 import "server-only";
 import { readCustomers, readWorkspaceProfile } from "./founderWorkspace";
+import { readFounderDoc } from "./founderDocs";
 import { outreachCandidates, outreachQueue, type OutreachQueue } from "./outreachQueue";
+import { OUTREACH_LOG_DOC, readOutreachLog } from "./outreachLog";
 import type { WorkspaceProfile } from "./workspaceLookup";
 
-export async function readOutreach(now = new Date()): Promise<OutreachQueue | null> {
+export async function readOutreach(now = new Date()): Promise<{ queue: OutreachQueue; version: number } | null> {
   const rows = await readCustomers(now);
   if (!rows) return null;
   const { ids, more } = outreachCandidates(rows, now);
-  const results = await Promise.all(ids.map((id) => readWorkspaceProfile(id, now)));
+  const [results, doc] = await Promise.all([
+    Promise.all(ids.map((id) => readWorkspaceProfile(id, now))),
+    // Without the log the queue still shows; nothing is hidden as contacted when it cannot be read.
+    readFounderDoc(OUTREACH_LOG_DOC).catch(() => ({ document: null, version: -1 })),
+  ]);
   const profiles = results.flatMap((r): WorkspaceProfile[] => (r.kind === "found" ? [r.profile] : []));
   // A profile that could not be read is counted with the rest still to look at, never silently dropped.
-  return outreachQueue(profiles, now, more + (ids.length - profiles.length));
+  return { queue: outreachQueue(profiles, now, more + (ids.length - profiles.length), readOutreachLog(doc.document)), version: doc.version };
 }

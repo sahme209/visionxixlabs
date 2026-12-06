@@ -19,6 +19,7 @@ import { issuePasswordResetToken, issueRefundConfirmToken, supportTokenSecret } 
 import { SITE, formatUsd } from "./replies";
 import { polishWithV19Ai } from "./polish.server";
 import { DATA_EXPORT_ACTION, buildPersonalDataExport, recentlyExported } from "./personalData";
+import { readWorkspaceNames } from "@/lib/workspace/workspaceNames";
 
 const FROM = () => {
   const f = process.env.SUPPORT_FROM_EMAIL || process.env.RESEND_FROM_EMAIL || "support@visionxixlabs.com";
@@ -69,6 +70,19 @@ export function liveSupportDeps(): SupportDeps {
       return ok;
     },
     refundCandidate: (account) => findRefundCandidate(account),
+    async billingFacts(account) {
+      const orgIds = account.memberships.filter((m) => m.role === "owner" || m.role === "admin").map((m) => m.organizationId);
+      if (!orgIds.length) return [];
+      const [plans, names] = await Promise.all([
+        prisma.tenantBillingPlan.findMany({ where: { organizationId: { in: orgIds } }, select: { organizationId: true, tier: true, status: true, trialEndsAt: true, currentPeriodEndsAt: true, cancelAtPeriodEnd: true } }),
+        readWorkspaceNames(orgIds),
+      ]);
+      const byOrg = new Map(plans.map((p) => [p.organizationId, p] as const));
+      return orgIds.map((id) => {
+        const p = byOrg.get(id);
+        return { workspaceName: names.get(id) ?? "Your workspace", tier: p?.tier ?? "free", status: p?.status ?? "active", trialEndsAt: p?.trialEndsAt ?? null, currentPeriodEndsAt: p?.currentPeriodEndsAt ?? null, cancelAtPeriodEnd: p?.cancelAtPeriodEnd ?? false };
+      });
+    },
     async issueRefundConfirmation({ account, organizationId, purchaseId, amountCents, leadId, channel }) {
       const secret = supportTokenSecret();
       if (!secret) return null;

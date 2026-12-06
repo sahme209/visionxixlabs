@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
   const checkout = await createAddOnCheckoutSession({
     purchaseId: purchase.id, organizationId, email: c.email, sku: purchase.sku, displayName: `Auditor Room · ${room.auditorLabel}`,
     priceCents: purchase.pricePaidCents, idempotencyKey: `auditor-room:${organizationId}:${idempotencyKey}`,
-    successUrl: `${base}/control/insights?auditor_room=paid#auditor-room`, cancelUrl: `${base}/control/insights?auditor_room=cancelled#auditor-room`,
+    successUrl: `${base}/control/audit-security?auditor_room=paid#auditor-room`, cancelUrl: `${base}/control/audit-security?auditor_room=cancelled#auditor-room`,
   });
   if (!checkout.ok || !checkout.url || !checkout.sessionId) {
     if (!checkout.ok && checkout.outcome === "not_dispatched") await markAuditorRoomCheckoutNotStarted(purchase.id);

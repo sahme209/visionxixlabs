@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { SetupAssist } from "./SetupAssist";
 import { VARIABLE_ERROR_TEXT, type VariableInputError } from "@/lib/releaseops/scopedVariableMessages";
 import { compareResolved } from "@/lib/releaseops/scopedVariableCompare";
 import { parseSecretReference, SECRET_PROVIDERS } from "@/lib/releaseops/secretReferences";
@@ -105,6 +106,13 @@ export function VariablesBoard() {
       {board.canEdit ? (
         <form className="rounded-xl border border-white/8 bg-[#111111] p-4" onSubmit={(e) => { e.preventDefault(); void send("POST", { key: draft.key.trim(), value: draft.value, ...scopePayload(draft.scope), description: draft.description.trim() || null, ...(editing ? { expectedVersion: draft.expectedVersion } : {}) }); }}>
           <h2 className="text-base font-medium">{editing ? `Edit ${draft.key}` : "Add a variable"}</h2>
+          {!editing && <SetupAssist task="environment_variable" className="mt-3" options={{ scope: columns.map((c) => ({ value: c.scopeKey, label: c.label })) }} onApply={(v) => setDraft((d) => ({
+            ...d,
+            ...(typeof v.key === "string" ? { key: v.key } : {}),
+            ...(typeof v.value === "string" ? { value: v.value } : {}),
+            ...(typeof v.scope === "string" && columns.some((c) => c.scopeKey === v.scope) ? { scope: v.scope } : {}),
+            ...(typeof v.description === "string" ? { description: v.description } : {}),
+          }))} />}
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <label className="text-xs text-zinc-400">Name<input required value={draft.key} readOnly={editing} onChange={(e) => setDraft({ ...draft, key: e.target.value.toUpperCase() })} placeholder="API_BASE_URL" className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-100" /></label>
             <label className="text-xs text-zinc-400">Scope<select value={draft.scope} disabled={editing} onChange={(e) => setDraft({ ...draft, scope: e.target.value })} className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100">

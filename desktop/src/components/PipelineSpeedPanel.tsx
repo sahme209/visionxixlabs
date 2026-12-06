@@ -136,9 +136,14 @@ export function PipelineSpeedPanel({ onConnectGithub }: { onConnectGithub?: () =
               <header><h3>What to fix</h3><span className="sub">From your workflow files and the runs above</span></header>
               <ol className="run-map-advice">
                 {(report.advice ?? []).map(f => (
-                  <li key={`${f.kind}:${f.workflowPath ?? f.workflowName}`}>
+                  <li key={`${f.kind}:${f.workflowPath ?? f.workflowName}:${f.title}`}>
                     <p className="title">{f.title}</p>
                     <p className="sub">{f.measured}</p>
+                    {(f.flakyTests ?? []).length > 0 && (
+                      <ul className="mono" aria-label="Tests named in the failed attempts">
+                        {(f.flakyTests ?? []).map(t => <li key={t.name}>{t.name} <span className="sub">· {t.failures}×</span></li>)}
+                      </ul>
+                    )}
                     <p>{f.fix}</p>
                     {f.snippet && (
                       <details>

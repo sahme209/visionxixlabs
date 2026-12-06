@@ -37,6 +37,6 @@ Do step 2 only after V19 is posting the status on that repository; otherwise eve
 
 ## Limits
 
-- V19 reads the results of your existing GitHub checks; it doesn't run your tests here yet.
+- V19 reads the results of your existing GitHub checks. To run the tests on your own server instead, see [V19 Runner](v19-runner.md); its `v19/tests` status counts like any other test.
 - Changed files are read up to 300 and commits up to 250 per pull request; beyond that the check fails closed.
 - Repositories must be registered in V19 and have at least one enabled deploy rule.

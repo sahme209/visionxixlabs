@@ -10,7 +10,7 @@ function auditOutcomeTone(outcome: string): {tone: StatusTone; shape: StatusShap
   return null;
 }
 import { ArrowRight, Box, ChevronRight, FileText, GitBranch, History, Layers, ListChecks, Play, ShieldCheck, Sparkles, SquareStack, Users } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { z } from "zod";
 import { HOME_DRAFT_MAX_LENGTH, type HomePlanningContext, type HomePlanningIntent } from "../lib/agentDraftRequest";
 import { desktopClient, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
@@ -72,6 +72,8 @@ interface WelcomeViewProps {
   deployBlockedReason?: string;
   /** Sends a plan's goal and progress to the Agent, which answers right away. */
   onHandOff?: (text: string) => void;
+  /** The Gravity picture of what is waiting on this person; renders nothing when nothing is. */
+  needsYouArea?: ReactNode;
 }
 
 const plannerModes = [
@@ -180,7 +182,7 @@ function LaunchWelcomeView({ onBuild, onBot, onAutomate, onDeploy }: WelcomeActi
   </section>;
 }
 
-function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspaceUse, returnActivity, onBuild, onBot, onAutomate, onDeploy, onOpenChangeRequests, onOpenSavedRelease, releaseOwner, releaseConfig, displayName, plannerDrafts, onEditPlannerDraft, onReviewPlan, contextAccess, releasePlanBlockedReason, deployBlockedReason, onHandOff }: WelcomeViewProps) {
+function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspaceUse, returnActivity, onBuild, onBot, onAutomate, onDeploy, onOpenChangeRequests, onOpenSavedRelease, releaseOwner, releaseConfig, displayName, plannerDrafts, onEditPlannerDraft, onReviewPlan, contextAccess, releasePlanBlockedReason, deployBlockedReason, onHandOff, needsYouArea }: WelcomeViewProps) {
   const [plannerIndex, setPlannerIndex] = useState(0);
   const mode = plannerModes[plannerIndex];
   const draft = plannerDrafts?.[mode.intent] ?? "";
@@ -427,6 +429,7 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
     {plan && onHandOff && <HomePlanRunner key={plan.key} target={plan.target} changeWindowRule={plan.changeWindowRule} active={active}
       deployBlockedReason={deployBlockedReason} onOpenRelease={onOpenSavedRelease} onOpenDeployments={onDeploy} onHandOff={onHandOff}
       onClose={() => setPlan(undefined)} />}
+    {needsYouArea}
     <HomePulse counts={ownedActivity?.counts} rows={ownedActivity?.loadedRows} onDeploy={onOpenChangeRequests ?? onDeploy} onFilter={state => {
       setActivityFilter(state);
       activityHeading.current?.focus();

@@ -6,12 +6,13 @@ import {githubBranchReviewFromArgs} from "../../../lib/tauri/agentGithubBranchRe
 import {AgentApprovedActions} from "../components/AgentApprovedActions";
 import { aiUsageText } from "../lib/aiUsageText";
 import { DictationButton } from "../components/DictationButton";
+import { lastSentRequest, shouldTypeIntoComposer } from "../lib/composerKeys";
+import { AgentFigure } from "../components/AgentFigure";
 import { AgentAttachButton } from "../components/AgentAttachButton";
 import { type ComposerImage, prepareComposerImage, selectImageFiles, splitImageNotes } from "../lib/agentImageAttachments";
 import { AgentModeMenu } from "../components/AgentModeMenu";
 import { AgentPlanCard, isPlanAction, latestAgentPlan } from "../components/AgentPlanCard";
 import { AgentBuildWorkspace, BuildWriteCard, buildWriteEvents, interleaveWrites, isBuildWorkspaceAction } from "../components/AgentBuildWorkspace";
-import { appendTranscript } from "../lib/dictation";
 import { applyMention, mentionAt, rankMentionFiles, type MentionQuery } from "../lib/fileMentions";
 import {useDismissibleDetails} from "../lib/useDismissibleDetails";
 import { Disclosure } from "../components/Disclosure";
@@ -172,6 +173,8 @@ const TOOL_LABELS: Record<string, string> = {
   create_environment: "Create an environment",
   configure_deployment_target: "Configure a deployment target",
   connect_identity_provider: "Connect an identity provider",
+  request_connector_action: "Change something in a connected app",
+  find_connector: "Find a connector",
   preview_scim_lifecycle: "Preview SCIM lifecycle",
   list_integrations: "List integrations",
 };
@@ -203,6 +206,10 @@ function describeArgs(toolName: string, args: unknown): string {
       return `${a.environmentId}: ${a.ecsCluster}/${a.ecsService} in ${a.region}`;
     case "connect_identity_provider":
       return `${a.protocol}: ${a.issuerOrEntityId}`;
+    case "request_connector_action":
+      return `${a.server ?? "connector"} · ${a.tool ?? "tool"}${a.arguments && typeof a.arguments === "object" ? ` · ${JSON.stringify(a.arguments).slice(0, 160)}` : ""}`;
+    case "find_connector":
+      return `“${a.query ?? "connector"}”`;
     case "read_github_file":
       return `${a.repositoryFullName ?? "repository"} · ${a.branch ?? "branch"} · ${a.path ?? "file"}`;
     case "list_github_files":
@@ -380,6 +387,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   const [decisionRefreshNote, setDecisionRefreshNote] = useState<string | null>(null);
   const [evidenceActions, setEvidenceActions] = useState<Proposal[]>([]);
   const [input, setInput] = useState("");
+  const [dictationStop, setDictationStop] = useState<number | undefined>(undefined);
   const conversationDrafts = useRef(new Map<string, string>());
   const retainedRequestCache = useRef(new Map<string, string>());
   const [retainedRequests, setRetainedRequests] = useState<ReadonlyMap<string, string>>(() => new Map());
@@ -1120,6 +1128,20 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     const editor = composerRef.current;
     if (editor) { editor.style.height = "auto"; editor.style.height = `${Math.max(64, Math.min(200, editor.scrollHeight))}px`; }
   }, [input]);
+  // As in the Claude app: start typing anywhere on the Agent screen and the words go into the message box.
+  useEffect(() => {
+    if (!visible || !shownActive || compact) return;
+    const typeIntoComposer = (event: KeyboardEvent) => {
+      const field = composerRef.current;
+      if (!field || field.disabled || !shouldTypeIntoComposer(event, document.activeElement === document.body ? null : document.activeElement)) return;
+      field.focus();
+      const end = field.value.length;
+      field.setSelectionRange(end, end);
+    };
+    window.addEventListener("keydown", typeIntoComposer);
+    return () => window.removeEventListener("keydown", typeIntoComposer);
+  }, [visible, shownActive, compact]);
+
   function jumpToLatest() { followsLatest.current = true; setNewActivity(false); scrollRef.current?.scrollTo({top: scrollRef.current.scrollHeight, behavior: "smooth"}); }
 
   const requestKey = JSON.stringify([repositoryFullName.trim(), branch.trim(), environmentId, composerMode, composerMode === "code" ? filePath.trim() : "", operationMode, agentProfile, selectedModel, maxDecisionSteps, operationMode === "build" ? askFirst : []]);
@@ -1593,7 +1615,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             </div>
           </section>}
           {sending && toolActivity.length > 0 && <section aria-label="Agent task progress" className="agent-steps rounded-xl border border-white/10 px-4 py-3 text-xs text-zinc-400">
-            <p className="mb-2 text-zinc-300">Working · {formatElapsed(elapsed)}</p>
+            <p className="mb-2 flex items-center gap-2 text-zinc-300">{operationMode !== "build" && <AgentFigure state="working" size={16} />}Working · {formatElapsed(elapsed)}</p>
             <ol aria-live="polite">{toolActivity.map(activity => <li key={activity.step} className={`agent-step agent-step-${activity.state}`}>
               {activity.state === "running" ? <Loader2 size={12} className="agent-step-spin" aria-hidden="true" /> : activity.state === "completed" ? <Check size={12} aria-hidden="true" /> : <X size={12} aria-hidden="true" />}
               <span>{AGENT_TOOL_ACTIVITY_LABELS[activity.toolName]} · {activity.state === "running" ? "In progress" : activity.state === "completed" ? "Read completed" : "Read failed"}</span>
@@ -1602,7 +1624,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           </section>}
           {sending && operationMode === "build" && <div role="group" aria-label="Agent response in progress" className="agent-assistant-message w-full min-w-0 text-sm leading-7 text-zinc-100">
             <div className="flex items-center justify-between gap-4">
-              <p role="status" className="flex items-center gap-2 text-xs text-zinc-400"><span className="agent-build-live-dot" aria-hidden="true" />{buildActions.length > 0 ? "V19 is building" : streamingDraft ? "V19 is answering" : "V19 is thinking"}<span className="text-zinc-500 tabular-nums" aria-hidden="true">{formatElapsed(elapsed)}</span></p>
+              <p role="status" className="flex items-center gap-2 text-xs text-zinc-400"><AgentFigure state={buildActions.length > 0 || streamingDraft ? "working" : "thinking"} size={16} />{buildActions.length > 0 ? "V19 is building" : streamingDraft ? "V19 is answering" : "V19 is thinking"}<span className="text-zinc-500 tabular-nums" aria-hidden="true">{formatElapsed(elapsed)}</span></p>
               <button data-help-id="agent.workspace.stop-response" type="button" onClick={stopResponse} aria-label="Stop response" className="rounded-sm border border-white/15 px-2 py-1 text-xs text-zinc-300">Stop</button>
             </div>
             {streamingDraft && <p className="mt-2 whitespace-pre-wrap wrap-break-word text-zinc-200">{streamingDraft}<span className="agent-stream-caret" aria-hidden="true" /></p>}
@@ -1712,8 +1734,8 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             aria-label="Agent request"
             aria-describedby={`${requestConfigurationId} ${composerHintId}`}
             autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
+            autoCapitalize={composerMode === "code" ? "off" : "sentences"}
+            spellCheck={composerMode !== "code"}
             value={input}
             aria-autocomplete="list"
             aria-controls={mentionOpen ? mentionListId : undefined}
@@ -1742,6 +1764,13 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
                 if (event.key === "Enter" || event.key === "Tab") { event.preventDefault(); chooseMention(mentionMatches[Math.min(mentionIndex, mentionMatches.length - 1)]); return; }
                 if (event.key === "Escape") { event.preventDefault(); setMention(null); return; }
               }
+              if (event.key === "Escape" && !event.nativeEvent.isComposing) setDictationStop(count => (count ?? 0) + 1);
+              // Arrow Up in an empty box brings back the last request, to edit and send again.
+              if (event.key === "ArrowUp" && !input && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && !event.nativeEvent.isComposing) {
+                const last = lastSentRequest(turns);
+                if (last) { event.preventDefault(); setInput(last); requestAnimationFrame(() => { const field = composerRef.current; if (field) field.setSelectionRange(last.length, last.length); }); }
+                return;
+              }
               if (event.key === "Enter" && !event.shiftKey && !event.altKey && (!submitWithCommandEnter || event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); submitDraft(); }
             }}
             placeholder={pendingProposal ? "Approve or reject the proposed action above to continue…" : operationMode === "build" ? "Ask anything, or describe what to build…" : operationMode === "inspect" ? "Ask, research or plan in this workspace…" : operationMode === "engineer" && composerMode === "code" ? "Describe the change you want in this file…" : operationMode === "engineer" ? "Build, research or plan with your Agent…" : "Describe the operational outcome you want proposed…"}
@@ -1750,6 +1779,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             className="agent-prompt-input block min-h-[56px] w-full resize-none border-0 bg-transparent px-3 pt-3 pb-1 text-sm leading-6 text-zinc-100 placeholder:text-zinc-500 outline-hidden disabled:opacity-50"
           />
           <div className="agent-composer-bar" role="group" aria-label="Agent controls">
+            {!sending && <AgentFigure className="agent-composer-figure" size={16} state={pendingProposal ? "waiting" : error ? "blocked" : "idle"} />}
             <AgentAttachButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} draft={input} onAttach={block => setInput(current => current ? `${current}\n\n${block}` : block)} onImages={files => void addImageFiles(files)} />
             <AgentModeMenu modes={OPERATION_MODES} value={operationMode} onChange={id => { const mode = OPERATION_MODES.find(option => option.id === id); if (mode) setOperationMode(mode.id); }} />
             <div className="agent-composer-bar-end">
@@ -1761,7 +1791,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
               try { if (preferenceKey) window.localStorage.setItem(preferenceKey, key); }
               catch { setModelNotice("This model choice applies to the current session. Local preferences could not be saved."); }
             }} />
-            <DictationButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} onPhrase={phrase => setInput(current => appendTranscript(current, phrase))} onUseSystemDictation={() => composerRef.current?.focus()} transcribe={(audio, mediaType) => desktopClient.transcribeDictation(audio, mediaType)} />
+            <DictationButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} draft={input} onDraft={text => setInput(text)} stopKey={dictationStop} onUseSystemDictation={() => composerRef.current?.focus()} transcribe={(audio, mediaType, context) => desktopClient.transcribeDictation(audio, mediaType, context)} />
             <button data-help-id="agent.workspace.send"
               type="button"
               onClick={submitDraft}
@@ -1776,7 +1806,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             </div>
           </div>
           </div>
-          <p id={composerHintId} className="sr-only">{submitWithCommandEnter ? "⌘ / Ctrl + Enter to send" : "Enter to send"} · Shift + Enter for a new line · Paste or drop up to 4 images to attach them</p>
+          <p id={composerHintId} className="sr-only">{submitWithCommandEnter ? "⌘ / Ctrl + Enter to send" : "Enter to send"} · Shift + Enter for a new line · Arrow Up in an empty box brings back your last request · Esc stops dictation · Paste or drop up to 4 images to attach them</p>
           {imageNotice && <p role="alert" className="agent-image-notice">{imageNotice}</p>}
           <Disclosure className="mb-3 rounded-lg border border-white/6 px-3 py-2" buttonClassName="text-xs text-zinc-400" label={<>Agent configuration · {resolveAgentProfile(agentProfile)?.label}</>}>
           <div className="mt-3 flex flex-wrap items-center gap-3">

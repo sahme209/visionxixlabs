@@ -35,7 +35,7 @@ it("provides exact public destinations and clearly distinguishes account help an
     ["Approval and execution boundaries", "/docs/approval-workflow"], ["Readiness guidance", "/docs/releaseops/readiness"],
     ["Execution and recovery", "/docs/approval-workflow#execution"], ["Audit evidence guide", "/docs/audit-logs"],
     ["Account help (sign-in required)", "/account/help"], ["Service status", "/status"],
-    ["Contact", "/contact"], ["Founding Supporters", "/support"],
+    ["Contact", "/contact"], ["Founding Supporters", "/supporters"],
   ]) expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(href);
   expect(screen.getByRole("link", { name: "Founding Supporters" }).parentElement?.textContent).toContain("funds development; it is separate from technical support");
 });

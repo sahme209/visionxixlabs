@@ -1,0 +1,192 @@
+/**
+ * V19 Runner: pure rules for test jobs that run on a workspace's own server instead of GitHub Actions.
+ *
+ * A repository opts in with `.v19/ci.json` at the commit being tested:
+ *   { "image": "node:24-bookworm", "timeoutMinutes": 40, "packages": ["jq"], "steps": [{ "name": "Install", "run": "npm ci" }, ...] }
+ * V19 queues one job per commit (pull request heads from the same repository, and pushes to the default branch).
+ * A runner (the V19 pull agent in CI mode) claims it, runs the steps in a locked-down container and reports back.
+ * V19 posts the result as the commit status `v19/tests`, which the V19 merge check reads like any other test.
+ *
+ * No I/O here.
+ */
+
+export const CI_CONTEXT = "v19/tests";
+export const CI_PIPELINE_PATH = ".v19/ci.json";
+export const CI_DEFAULT_IMAGE = "node:24-bookworm";
+export const CI_MAX_STEPS = 20;
+export const CI_MAX_RUN_CHARS = 4000;
+export const CI_MAX_TIMEOUT_MINUTES = 60;
+export const CI_DEFAULT_TIMEOUT_MINUTES = 40;
+/** How long a runner may go silent on a running job before V19 gives up on it. */
+export const CI_LEASE_MS = 3 * 60_000;
+/** A queued job no runner picks up within this time is cancelled (its status says why). */
+export const CI_QUEUE_EXPIRY_MS = 6 * 60 * 60_000;
+export const CI_LOG_TAIL_CHARS = 200_000;
+
+/**
+ * Official Node.js images on Debian only. They carry the `node` user (uid 1000) and `runuser`, which the runner
+ * uses to drop root before any repository code runs. Alpine variants have neither, so they are refused.
+ */
+const IMAGE_RE = /^node:(?:\d{1,2}(?:\.\d{1,3}){0,2}|lts|current)(?:-(?:bookworm|bullseye|trixie)(?:-slim)?)?(?:@sha256:[0-9a-f]{64})?$/;
+const STEP_NAME_RE = /^[^\u0000-\u001f]{1,80}$/;
+const ENV_KEY_RE = /^[A-Z][A-Z0-9_]{0,63}$/;
+const RESERVED_ENV = new Set(["HOME", "PATH", "USER", "V19_JOB", "CI", "SHLVL", "PACKAGES", "STEP_COUNT"]);
+/** Debian package names, installed with apt before the first step (as root, before any repository code runs). */
+const PACKAGE_RE = /^[a-z0-9][a-z0-9+.-]{1,62}$/;
+export const CI_MAX_PACKAGES = 20;
+
+export type CiJobStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled" | "timed_out";
+export const CI_FINAL: readonly CiJobStatus[] = ["succeeded", "failed", "cancelled", "timed_out"];
+
+export interface CiStep { name: string; run: string; timeoutMinutes: number }
+export interface CiPipeline { image: string; timeoutMinutes: number; env: Record<string, string>; packages: string[]; steps: CiStep[] }
+
+export type CiPipelineError = "pipeline_not_json" | "pipeline_invalid_image" | "pipeline_no_steps" | "pipeline_too_many_steps" | "pipeline_invalid_step" | "pipeline_invalid_env" | "pipeline_invalid_timeout" | "pipeline_invalid_packages";
+
+function minutes(value: unknown, fallback: number): number | null {
+  if (value === undefined) return fallback;
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= CI_MAX_TIMEOUT_MINUTES ? value : null;
+}
+
+/** Parse `.v19/ci.json`. Secrets are never accepted here: env values are plain configuration in the repository. */
+export function parsePipeline(text: string): { ok: true; pipeline: CiPipeline } | { ok: false; error: CiPipelineError } {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { return { ok: false, error: "pipeline_not_json" }; }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "pipeline_not_json" };
+  const input = raw as Record<string, unknown>;
+  const image = input.image === undefined ? CI_DEFAULT_IMAGE : input.image;
+  if (typeof image !== "string" || !IMAGE_RE.test(image)) return { ok: false, error: "pipeline_invalid_image" };
+  const timeoutMinutes = minutes(input.timeoutMinutes, CI_DEFAULT_TIMEOUT_MINUTES);
+  if (timeoutMinutes === null) return { ok: false, error: "pipeline_invalid_timeout" };
+  const env: Record<string, string> = {};
+  if (input.env !== undefined) {
+    if (!input.env || typeof input.env !== "object" || Array.isArray(input.env)) return { ok: false, error: "pipeline_invalid_env" };
+    const entries = Object.entries(input.env as Record<string, unknown>);
+    if (entries.length > 30) return { ok: false, error: "pipeline_invalid_env" };
+    for (const [key, value] of entries) {
+      if (!ENV_KEY_RE.test(key) || RESERVED_ENV.has(key) || key.startsWith("STEP_") || typeof value !== "string" || value.length > 500 || /[\u0000\n\r]/.test(value)) return { ok: false, error: "pipeline_invalid_env" };
+      env[key] = value;
+    }
+  }
+  const packages: string[] = [];
+  if (input.packages !== undefined) {
+    if (!Array.isArray(input.packages) || input.packages.length > CI_MAX_PACKAGES) return { ok: false, error: "pipeline_invalid_packages" };
+    for (const name of input.packages) {
+      if (typeof name !== "string" || !PACKAGE_RE.test(name)) return { ok: false, error: "pipeline_invalid_packages" };
+      if (!packages.includes(name)) packages.push(name);
+    }
+  }
+  if (!Array.isArray(input.steps) || input.steps.length === 0) return { ok: false, error: "pipeline_no_steps" };
+  if (input.steps.length > CI_MAX_STEPS) return { ok: false, error: "pipeline_too_many_steps" };
+  const steps: CiStep[] = [];
+  for (const item of input.steps as unknown[]) {
+    if (!item || typeof item !== "object") return { ok: false, error: "pipeline_invalid_step" };
+    const step = item as Record<string, unknown>;
+    const stepTimeout = minutes(step.timeoutMinutes, timeoutMinutes);
+    if (typeof step.name !== "string" || !STEP_NAME_RE.test(step.name) || typeof step.run !== "string" || !step.run.trim() || step.run.length > CI_MAX_RUN_CHARS || step.run.includes("\u0000") || stepTimeout === null) {
+      return { ok: false, error: stepTimeout === null ? "pipeline_invalid_timeout" : "pipeline_invalid_step" };
+    }
+    steps.push({ name: step.name, run: step.run, timeoutMinutes: Math.min(stepTimeout, timeoutMinutes) });
+  }
+  return { ok: true, pipeline: { image, timeoutMinutes, env, packages, steps } };
+}
+
+export interface CiTarget { owner: string; name: string; commitSha: string; ref: string; prNumber: number | null; event: "pull_request" | "push" }
+
+const SEGMENT_RE = /^[A-Za-z0-9_.-]{1,100}$/;
+const SHA_RE = /^[0-9a-f]{40}$/;
+
+/**
+ * Which commit a GitHub delivery asks V19 to test. Pull requests only from branches of the same repository:
+ * a fork's code never runs on the workspace's runner. Pushes only to the default branch.
+ */
+export function ciTarget(eventKind: string, payload: unknown): CiTarget | null {
+  if (!payload || typeof payload !== "object") return null;
+  const p = payload as Record<string, any>;
+  const repo = p.repository;
+  const owner = repo?.owner?.login, name = repo?.name;
+  if (typeof owner !== "string" || typeof name !== "string" || !SEGMENT_RE.test(owner) || !SEGMENT_RE.test(name)) return null;
+  if (eventKind === "pull_request") {
+    if (!["opened", "reopened", "synchronize", "ready_for_review"].includes(p.action)) return null;
+    const pr = p.pull_request;
+    const sha = pr?.head?.sha;
+    if (!pr || pr.state !== "open" || typeof sha !== "string" || !SHA_RE.test(sha) || !Number.isSafeInteger(pr.number)) return null;
+    if (pr.head?.repo?.full_name !== repo.full_name || pr.base?.repo?.full_name !== repo.full_name) return null;
+    const ref = typeof pr.head?.ref === "string" ? pr.head.ref.slice(0, 255) : "";
+    return { owner, name, commitSha: sha, ref, prNumber: pr.number, event: "pull_request" };
+  }
+  if (eventKind === "push") {
+    const defaultBranch = repo?.default_branch;
+    const sha = p.after;
+    if (p.deleted || typeof defaultBranch !== "string" || p.ref !== `refs/heads/${defaultBranch}` || typeof sha !== "string" || !SHA_RE.test(sha) || /^0+$/.test(sha)) return null;
+    return { owner, name, commitSha: sha, ref: defaultBranch, prNumber: null, event: "push" };
+  }
+  return null;
+}
+
+/** The commit status V19 writes for a job. */
+export function ciStatusFor(status: CiJobStatus, durationMs: number | null, detail?: string | null): { state: "pending" | "success" | "failure" | "error"; description: string } {
+  const took = durationMs !== null ? ` in ${formatDuration(durationMs)}` : "";
+  switch (status) {
+    case "queued": return { state: "pending", description: "Waiting for a V19 runner" };
+    case "running": return { state: "pending", description: "Running on a V19 runner" };
+    case "succeeded": return { state: "success", description: `Passed on a V19 runner${took}` };
+    case "failed": return { state: "failure", description: clip(`Failed${detail ? `: ${detail}` : ""}${took}`) };
+    case "timed_out": return { state: "failure", description: clip(`Timed out${detail ? `: ${detail}` : ""}${took}`) };
+    case "cancelled": return { state: "error", description: clip(`Cancelled${detail ? `: ${detail}` : ""}`) };
+  }
+}
+
+function clip(text: string): string { return text.length > 140 ? `${text.slice(0, 137)}...` : text; }
+
+export function formatDuration(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const m = Math.floor(seconds / 60), s = seconds % 60;
+  if (m < 60) return s ? `${m}m ${s}s` : `${m}m`;
+  const h = Math.floor(m / 60);
+  return `${h}h ${m % 60}m`;
+}
+
+/**
+ * Speed against GitHub Actions for the same commit: V19's wall time from queued to finished against the
+ * GitHub workflow run's wall time from created to last updated (both include waiting for a machine).
+ */
+export function speedComparison(v19Ms: number | null, githubMs: number | null): { label: string; faster: boolean } | null {
+  if (!v19Ms || !githubMs || v19Ms <= 0 || githubMs <= 0) return null;
+  if (githubMs >= v19Ms) {
+    const ratio = githubMs / v19Ms;
+    return { faster: true, label: ratio >= 1.1 ? `${ratio.toFixed(1)}× faster than GitHub (${formatDuration(githubMs)})` : `About as fast as GitHub (${formatDuration(githubMs)})` };
+  }
+  const ratio = v19Ms / githubMs;
+  return { faster: false, label: ratio >= 1.1 ? `${ratio.toFixed(1)}× slower than GitHub (${formatDuration(githubMs)})` : `About as fast as GitHub (${formatDuration(githubMs)})` };
+}
+
+/** Keep the end of a growing log: failures are at the bottom. */
+export function appendTail(current: string | null, chunk: string, max = CI_LOG_TAIL_CHARS): string {
+  const next = (current ?? "") + chunk;
+  return next.length > max ? next.slice(next.length - max) : next;
+}
+
+export interface CiStepReport { name: string; status: "succeeded" | "failed" | "skipped" | "running" | "timed_out"; durationMs: number | null }
+
+/** Steps as a runner reports them, cut to the pipeline's own step names (a runner can't rename or add steps). */
+export function cleanStepReports(input: unknown, pipeline: CiPipeline): CiStepReport[] | null {
+  if (!Array.isArray(input) || input.length > pipeline.steps.length) return null;
+  const out: CiStepReport[] = [];
+  for (let i = 0; i < input.length; i++) {
+    const item = input[i] as Record<string, unknown> | null;
+    const status = item?.status;
+    if (!item || !["succeeded", "failed", "skipped", "running", "timed_out"].includes(status as string)) return null;
+    const durationMs = typeof item.durationMs === "number" && Number.isFinite(item.durationMs) && item.durationMs >= 0 ? Math.round(item.durationMs) : null;
+    out.push({ name: pipeline.steps[i]!.name, status: status as CiStepReport["status"], durationMs });
+  }
+  return out;
+}
+
+/** Runner CPU and memory limits a workspace admin may set for test jobs. */
+export function validRunnerLimits(cpus: unknown, memoryMb: unknown): { cpus: number; memoryMb: number } | null {
+  if (typeof cpus !== "number" || !Number.isInteger(cpus) || cpus < 1 || cpus > 64) return null;
+  if (typeof memoryMb !== "number" || !Number.isInteger(memoryMb) || memoryMb < 2048 || memoryMb > 262_144) return null;
+  return { cpus, memoryMb };
+}

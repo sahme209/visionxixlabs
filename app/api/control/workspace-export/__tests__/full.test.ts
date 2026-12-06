@@ -66,7 +66,7 @@ describe("full workspace export", () => {
     const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
     expect(manifest.rowCap).toBeNull();
     expect(manifest.tables).toHaveLength(EXPORT_TABLES.length);
-    for (const t of manifest.tables) expect(t.rows, t.name).toBe(t.name === "session-policy" || t.name === "network-policy" ? 1 : 2_501);
+    for (const t of manifest.tables) expect(t.rows, t.name).toBe(t.name === "session-policy" || t.name === "network-policy" || t.name === "security-alert-settings" ? 1 : 2_501);
     expect(result.rowCounts["deployments"]).toBe(2_501);
 
     const webhooks = readFileSync(join(dir, "tables/webhooks.ndjson"), "utf8").trim().split("\n").map((l) => JSON.parse(l));

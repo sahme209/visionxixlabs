@@ -1,10 +1,12 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { BlastField } from "@/components/cockpit/BlastField";
+import { GroundTruth } from "@/components/cockpit/GroundTruth";
 import { SectionTabs } from "./SectionTabs";
 import { CHANGE_PROVIDER_LABEL, GOVERNED_CHANGE_STATUS_LABEL, changesErrorText } from "@/lib/changes/changesShared";
 
-interface Governed { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; riskReasons: unknown; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string }
-interface Observed { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
+interface Governed { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; riskReasons: unknown; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string; appliedAt?: string | null; rollout?: string | null; stagePolicy?: { staged: boolean; firstStageMaxPercent: number; bakeMinutes: number } | null }
+interface Observed { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; explainedById?: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
 interface Watch { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
 interface Data { canAcknowledge: boolean; workspaceId?: string; counts: { unexplained30d: number; observed30d: number; halted30d: number; blocked30d: number; watchedEnvironments: number }; watches?: Watch[]; changes: Governed[]; observed: Observed[] }
 
@@ -54,6 +56,12 @@ export function ChangesPanel() {
         ))}
       </nav>
       <div className="mt-6">
+      {(data.observed.length > 0 || data.changes.length > 0 || (data.watches?.length ?? 0) > 0) && (
+        <GroundTruth observed={data.observed} changes={data.changes} watches={data.watches} observed30d={c.observed30d}
+          onReview={(id) => { window.location.hash = `observed-${id}`; const row = document.getElementById(`observed-${id}`); row?.scrollIntoView({ behavior: "smooth", block: "center" }); row?.querySelector("input")?.focus({ preventScroll: true }); }} />
+      )}
+      </div>
+      <div className="mt-6">
       <SectionTabs label="Changes sections" keepMounted items={[
         { id: "audit", label: "Seen in audit logs", count: review.length, tone: "red", content: <>
       <div>
@@ -61,7 +69,7 @@ export function ChangesPanel() {
         {data.observed.length === 0 ? <p className="cockpit-empty-line mt-2">Nothing yet.</p> : (
           <ul className="mt-3 space-y-2">
             {review.concat(data.observed.filter((o) => !review.includes(o))).map((o) => (
-              <li key={o.id} className={`rounded-xl border p-4 text-sm ${o.explained ? "border-white/10" : o.acknowledgedAt ? "border-white/20" : "border-white/10"}`}>
+              <li key={o.id} id={`observed-${o.id}`} className={`rounded-xl border p-4 text-sm ${o.explained ? "border-white/10" : o.acknowledgedAt ? "border-white/20" : "border-white/10"}`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="font-medium"><i aria-hidden="true" className="cockpit-state-dot" data-tone={o.explained ? "green" : o.acknowledgedAt ? undefined : "red"} />{o.explained ? "Explained" : o.acknowledgedAt ? "Unexplained, reviewed" : "Unexplained"} · {o.environment}</span>
                   <span className="text-xs text-zinc-500">{PROVIDER[o.provider] ?? o.provider} · {new Date(o.occurredAt).toLocaleString()}</span>
@@ -84,6 +92,7 @@ export function ChangesPanel() {
         { id: "governed", label: "Governed changes", count: waiting, content: <>
       <div>
         <h2 id="changes-governed" className="sr-only">Governed changes</h2>
+        {data.changes.length > 0 && <div className="mt-3"><BlastField changes={data.changes} /></div>}
         {data.changes.length === 0 ? <p className="cockpit-empty-line mt-2">No changes submitted yet. Your automation submits them with <code>POST /api/v1/changes</code> before applying them.</p> : (
           <ul className="mt-3 space-y-2">
             {data.changes.map((g) => (
@@ -108,7 +117,7 @@ export function ChangesPanel() {
           <p className="text-sm text-zinc-400">A watch that sends nothing looks just like a safe account, so check any account marked below. Quiet can be normal for an idle account.</p>
           <ul className="mt-3 space-y-2">
             {data.watches!.map((w) => (
-              <li key={w.environmentId} className="rounded-xl border border-white/10 p-4 text-sm">
+              <li key={w.environmentId} className={`rounded-xl border p-4 text-sm ${w.state === "receiving" ? "border-white/10" : "border-white/10"}`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="font-medium"><i aria-hidden="true" className="cockpit-state-dot" data-tone={w.state === "receiving" ? "green" : "amber"} />{w.environment}</span>
                   <span className="text-xs text-zinc-500">{w.state === "never" ? "Nothing received yet" : w.state === "quiet" ? `Quiet since ${new Date(w.lastSeenAt!).toLocaleDateString()}` : `Last change ${new Date(w.lastSeenAt!).toLocaleString()}`}</span>

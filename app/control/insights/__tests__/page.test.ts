@@ -83,13 +83,10 @@ it("reports change failure rate from finished releases and their incidents", asy
   expect(value("Deployed, then an incident")).toBe("1");
 });
 
-it("offers a release evidence download through a plain GET form", async () => {
+it("points to the auditor evidence on Audit & security instead of repeating it among the delivery charts", async () => {
   render(await Page());
-  fireEvent.click(screen.getByRole("tab", { name: "Evidence and reports" }));
-  const form = screen.getByRole("button", { name: "Download evidence pack" }).closest("form")!;
-  expect(form.getAttribute("action")).toBe("/api/control/releases/evidence-pack");
-  expect(form.getAttribute("method")).toBe("get");
-  expect((screen.getByLabelText(/Full commit SHA/) as HTMLInputElement).pattern).toBe("[0-9a-fA-F]{40}");
+  expect(screen.queryByRole("button", { name: "Download evidence pack" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Open evidence for auditors" }).getAttribute("href")).toBe("/control/audit-security#evidence-release");
 });
 
 it("raises a stability early warning when recent releases fail far more often than before", async () => {

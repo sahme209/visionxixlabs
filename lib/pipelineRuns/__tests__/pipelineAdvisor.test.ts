@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adviseFromRuns, workflowFileFacts, workflowPathsToRead } from "../pipelineAdvisor";
+import { adviseFromRuns, withFlakyTests, workflowFileFacts, workflowPathsToRead } from "../pipelineAdvisor";
 import type { SpeedSample } from "../pipelineSpeed";
 import type { ProviderStep } from "../runGraph";
 
@@ -148,5 +148,68 @@ describe("workflowPathsToRead", () => {
     const bad = sample(3, { created: 0, jobs: [{ s: 0, e: 50 }] });
     bad.run.path = "../etc/passwd";
     expect(workflowPathsToRead([b, a, bad])).toEqual([PATH, ".github/workflows/lint.yml"]);
+  });
+});
+
+describe("flaky jobs (failed, then passed on a re-run of the same run)", () => {
+  // One run, attempt 1 fails "test" at the "Run e2e" step, attempt 2 passes it; "lint" passed both times.
+  function rerun(id: number, base: number, opts: { secondPasses?: boolean } = {}): SpeedSample {
+    const job = (jid: number, name: string, attempt: number, s: number, e: number, conclusion: string, failStep?: string) => ({
+      id: jid, name, status: "completed", conclusion, run_attempt: attempt, created_at: at(s), started_at: at(s), completed_at: at(e), labels: ["ubuntu-latest"],
+      steps: failStep ? [{ name: "Checkout", conclusion: "success" }, { name: failStep, conclusion: "failure" }] : [{ name: "Checkout", conclusion: "success" }],
+    });
+    return {
+      run: { id, name: "CI", path: PATH, event: "pull_request", head_branch: `b${id}`, head_sha: `sha${id}`, status: "completed", conclusion: opts.secondPasses === false ? "failure" : "success", created_at: at(base), run_attempt: 2 },
+      jobs: [
+        job(id * 10 + 1, "lint", 1, base + 1, base + 3, "success"),
+        job(id * 10 + 2, "test", 1, base + 1, base + 9, "failure", "Run e2e"),
+        job(id * 10 + 3, "lint", 2, base + 30, base + 32, "success"),
+        job(id * 10 + 4, "test", 2, base + 30, base + 38, opts.secondPasses === false ? "failure" : "success", opts.secondPasses === false ? "Run e2e" : undefined),
+      ],
+    };
+  }
+
+  it("names the job and failing step, with the runner minutes and delay it cost", () => {
+    const f = adviseFromRuns({ samples: [rerun(1, 0), rerun(2, 100)], windowDays: 7, defaultBranch: "main", workflowFiles: {} }).find((x) => x.kind === "flaky_job");
+    expect(f).toBeDefined();
+    expect(f!.title).toBe('Fix the flaky "test" job in CI');
+    expect(f!.measured).toContain("in 2 runs");
+    expect(f!.measured).toContain('"Run e2e"');
+    expect(f!.measured).toContain("16 runner-min"); // two failed attempts of 8 min
+    expect(f!.measured).toContain("29 min later"); // passed at base+38, first failure ended at base+9
+    expect(f!.minutes).toBe(58);
+    expect(f!.fix).toContain("Keep the test running");
+  });
+
+  it("needs two runs, and a job that failed again is not flaky", () => {
+    expect(adviseFromRuns({ samples: [rerun(1, 0)], windowDays: 7, defaultBranch: "main", workflowFiles: {} }).some((x) => x.kind === "flaky_job")).toBe(false);
+    expect(adviseFromRuns({ samples: [rerun(1, 0, { secondPasses: false }), rerun(2, 100, { secondPasses: false })], windowDays: 7, defaultBranch: "main", workflowFiles: {} }).some((x) => x.kind === "flaky_job")).toBe(false);
+  });
+
+  it("does not call a summary job flaky when it only failed after another job failed", () => {
+    const withSummary = (id: number, base: number): SpeedSample => {
+      const s = rerun(id, base);
+      const job = (jid: number, attempt: number, start: number, end: number, conclusion: string) => ({ id: jid, name: "All checks", status: "completed", conclusion, run_attempt: attempt, created_at: at(start), started_at: at(start), completed_at: at(end), labels: ["ubuntu-latest"], steps: [{ name: "All checks passed", conclusion }] });
+      return { ...s, jobs: [...s.jobs!, job(id * 10 + 5, 1, base + 10, base + 10.2, "failure"), job(id * 10 + 6, 2, base + 39, base + 39.2, "success")] };
+    };
+    const kinds = adviseFromRuns({ samples: [withSummary(1, 0), withSummary(2, 100)], windowDays: 7, defaultBranch: "main", workflowFiles: {} }).filter((x) => x.kind === "flaky_job");
+    expect(kinds.map((k) => k.title)).toEqual(['Fix the flaky "test" job in CI']);
+    expect(kinds[0].failedJobIds).toEqual([12, 22]);
+  });
+
+  it("adds the test the failed logs name, and drops the job ids", () => {
+    const base = adviseFromRuns({ samples: [rerun(1, 0), rerun(2, 100)], windowDays: 7, defaultBranch: "main", workflowFiles: {} }).find((x) => x.kind === "flaky_job")!;
+    const f = withFlakyTests(base, [["a.test.ts > budget > reloads", "b.test.ts > x"], ["a.test.ts > budget > reloads"]]);
+    expect(f.flakyTests).toEqual([{ name: "a.test.ts > budget > reloads", failures: 2 }]);
+    expect(f.measured).toContain('name "a.test.ts > budget > reloads" in all 2');
+    expect(f.fix.startsWith('Start with "a.test.ts > budget > reloads": make')).toBe(true);
+    expect("failedJobIds" in f).toBe(false);
+    expect(withFlakyTests(base, [[], []])).not.toHaveProperty("flakyTests");
+  });
+
+  it("does not count earlier attempts as extra jobs a run", () => {
+    const samples = [rerun(1, 0), rerun(2, 100), rerun(3, 200)];
+    const f = adviseFromRuns({ samples, windowDays: 7, defaultBranch: "main", workflowFiles: {} });
+    expect(f.every((x) => !/4 jobs a run/.test(x.fix))).toBe(true);
   });
 });

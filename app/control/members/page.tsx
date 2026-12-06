@@ -24,6 +24,7 @@ import { cookies } from "next/headers";
 import { ROLE_LABEL, ASSIGNABLE_ROLES, type InviteRole } from "@/lib/workforce/domains/inviteLinks";
 import { BROWSER_NAVIGATION_FIELDS, matchesBrowserNavigationMembership, parseBrowserNavigationArrival, parseBrowserNavigationIntent } from "@/lib/desktop/browserNavigationIntent";
 import { TeamInviteButton } from "@/components/workforce/TeamInviteButton";
+import { InviteFields } from "@/components/cockpit/InviteFields";
 import { SectionTabs } from "@/components/cockpit/SectionTabs";
 import { CustomRolesPanel } from "@/components/cockpit/CustomRolesPanel";
 import { RoleTemplatesPanel } from "@/components/cockpit/RoleTemplatesPanel";
@@ -366,23 +367,7 @@ export default async function TeamPage({
           <h2 id="invite-heading" className="text-sm font-medium text-zinc-100">Invite a teammate</h2>
           <p className="mb-4 mt-1 text-xs leading-5 text-zinc-500">{inviteTemplate ? `${inviteTemplate.label} template: the ${inviteTemplate.roleLabel} role is selected below.` : "Create an invitation link with the appropriate workspace role."}</p>
           <form action="/api/team/invite" method="POST" className="space-y-3">
-            <div className="grid sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="email" className="text-xs text-zinc-400 mb-1.5 block">Email address</label>
-                <input id="email" name="email" type="email" required maxLength={200}
-                  placeholder="teammate@company.com"
-                  className="w-full rounded-sm border border-white/6 bg-white/2 px-3 py-2 text-[13px] text-zinc-200 placeholder:text-zinc-600 focus:outline-hidden focus:border-emerald-500/40 transition-colors" />
-              </div>
-              <div>
-                <label htmlFor="role" className="text-xs text-zinc-400 mb-1.5 block">Workspace role</label>
-                <select id="role" name="role" defaultValue={inviteTemplate?.role ?? "operator"}
-                  className="w-full rounded-sm border border-white/6 bg-white/2 px-3 py-2 text-[13px] text-zinc-200 focus:outline-hidden focus:border-emerald-500/40 transition-colors">
-                  {ASSIGNABLE_ROLES.map((r) => (
-                    <option key={r} value={r}>{ROLE_LABEL[r].label}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
+            <InviteFields roles={ASSIGNABLE_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r].label }))} defaultRole={inviteTemplate?.role ?? "operator"} />
             <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
               <p className="text-[12px] text-zinc-500 ">V19 emails them a link that expires after 7 days. You also see the link once, to share yourself.</p>
               <TeamInviteButton />

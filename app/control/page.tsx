@@ -23,6 +23,8 @@ import { evaluateChangeWindow, parseChangeWindowRule } from "@/lib/releaseops/en
 import { firewallPosture } from "@/lib/agentGateway/agentFirewallPosture";
 import { deploymentOutcomeLabel } from "@/lib/releaseops/deploymentOutcomeLabel";
 import { OverviewPulse } from "@/components/cockpit/OverviewPulse";
+import { Gravity } from "@/components/cockpit/Gravity";
+import { readReviewWaits } from "@/lib/cockpit/reviewWaits";
 
 type Overview = {
   pendingActions: number;
@@ -90,7 +92,7 @@ export default async function ControlOverviewPage() {
   if (!context.isAuthenticated || !context.organizationId) redirect("/auth/signin?callbackUrl=/control");
   if (!context.roles.length) return <p role="alert" className="text-sm text-zinc-300">A current workspace membership is required. Refresh to verify access.</p>;
   const organizationId = String(context.organizationId);
-  const [overview, billing, allowance, attention, stability, deployments, sampleDone, setupFacts, firstDeploy] = await Promise.all([
+  const [overview, billing, allowance, attention, stability, deployments, sampleDone, setupFacts, firstDeploy, waits] = await Promise.all([
     readOverview(organizationId),
     readBillingPlanWithAvailability(organizationId).catch(() => null),
     withIsolatedWorkspaceScope(context, "read", () => readCurrentAIAllowance(prisma, organizationId)).catch(() => ({ available: false } as const)),
@@ -100,6 +102,7 @@ export default async function ControlOverviewPage() {
     sampleDeployDone(prisma as unknown as AuditEventRepo, organizationId),
     readFirstDeployFacts(organizationId),
     readFirstDeploy(organizationId),
+    readReviewWaits(organizationId).catch(() => null),
   ]);
   const plan = billing?.available ? billing.plan : null;
   // Same plan name as Usage & billing, so the two pages never disagree (for example "14-day trial" beside "Free · no plan").
@@ -124,6 +127,7 @@ export default async function ControlOverviewPage() {
         checks={attention ? { blocking: attention.blockingChecks, failingLatest: attention.checksFailingLatest, frozen: attention.frozen.length } : null}
         workspace={overview ? { members: overview.members, activeIntegrations: overview.activeIntegrations, environments: overview.environments, alerts: overview.integrationsNeedingAttention } : null}
       />
+      {waits && waits.items.length > 0 && <div className="mt-5"><Gravity items={waits.items} unread={waits.unread} readAt={new Date().toISOString()} /></div>}
       {!overview ? (
         <div role="alert" className="cockpit-card mt-5" data-tone="amber">
           <p className="text-sm font-medium">Organization status is temporarily unavailable.</p>

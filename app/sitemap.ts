@@ -2,7 +2,6 @@ import { RIVAL_COMPARISONS } from "@/lib/marketing/rivalComparisons";
 import { REGULATION_PAGES } from "@/lib/marketing/regulationPages";
 import { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/seo";
-import { getAllInsightSlugs } from "@/lib/insightsContent";
 
 /** Documentation pages that render directly (redirect stubs excluded). */
 const DOC_PAGES = [
@@ -47,6 +46,7 @@ const DOC_PAGES = [
   "whats-new",
   "trust-center",
   "status-notifications",
+  "runners",
 ] as const;
 
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -83,7 +83,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     page("/enterprise-readiness", "monthly", 0.7),
     page("/resources", "monthly", 0.6),
     page("/changelog", "weekly", 0.6),
-    page("/insights", "weekly", 0.7),
     page("/status", "weekly", 0.5),
     page("/accessibility", "monthly", 0.3),
     page("/security", "yearly", 0.5),
@@ -93,12 +92,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   const docRoutes: MetadataRoute.Sitemap = DOC_PAGES.map((slug) => page(`/docs/${slug}`, "monthly", 0.6));
 
-  const insightRoutes: MetadataRoute.Sitemap = getAllInsightSlugs().map((slug) => ({
-    url: `${SITE_URL}/insights/${slug}`,
-    lastModified: new Date(),
-    changeFrequency: "yearly" as const,
-    priority: 0.7,
-  }));
 
-  return [...staticRoutes, ...docRoutes, ...insightRoutes];
+  return [...staticRoutes, ...docRoutes];
 }
