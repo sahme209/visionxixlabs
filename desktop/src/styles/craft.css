@@ -485,3 +485,12 @@ html[data-theme='light'] .read-notice-retry:not(:disabled):hover { background: r
 html[data-theme="light"] #studio-workspace-content .workspace-view.bg-axiom-bg { background: var(--craft-canvas); }
 html[data-theme="light"] #studio-workspace-content .workspace-view.studio-capabilities { --studio-catalog-canvas: var(--craft-canvas); }
 html[data-theme="light"] #studio-workspace-content .btn-secondary.btn-quiet { box-shadow: none; }
+
+/* ── Recent runs card lines up with its neighbours ────────────────────────
+   Same top edge and label weight as the other summary cards; squares grow a little so the card is not mostly air. */
+#studio-workspace-content .delivery-pulse-runs { display: flex; flex-direction: column; justify-content: flex-start; align-self: stretch; }
+#studio-workspace-content .delivery-pulse-runs .run-grid { margin: 0; }
+#studio-workspace-content .delivery-pulse-runs .run-grid-title { margin: 0 0 12px; font-weight: 500; line-height: 16px; }
+#studio-workspace-content .delivery-pulse-runs .run-grid ul { gap: 5px; }
+#studio-workspace-content .delivery-pulse-runs .run-grid li > * { width: 16px; height: 16px; border-radius: 4px; }
+#studio-workspace-content .delivery-pulse-runs .run-grid figcaption { margin-top: 12px; }
