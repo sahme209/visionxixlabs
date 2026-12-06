@@ -15,8 +15,8 @@ export type SbH = (type: string, props: Record<string, unknown> | null, ...child
 export function renderSwitchboard(h: SbH, scene: SbScene, opts: SbRenderOptions = {}) {
   const { spineY } = scene;
   const svg: unknown[] = [];
-  svg.push(h("text", { key: "lt", className: "sb-side-label", x: scene.x0, y: 16 }, "TELLS V19"));
-  svg.push(h("text", { key: "lb", className: "sb-side-label", x: scene.x0, y: scene.height - 8 }, "V19 ACTS HERE"));
+  svg.push(h("text", { key: "lt", className: "sb-side-label", x: scene.x0, y: 16 }, "Tells V19"));
+  svg.push(h("text", { key: "lb", className: "sb-side-label", x: scene.x0, y: scene.height - 8 }, "V19 acts here"));
   for (const station of scene.stations) {
     if (station.tellsTop !== null) svg.push(h("path", { key: `tu${station.id}`, className: "sb-trunk", "data-side": "tells", d: `M${station.x} ${station.tellsTop} V${spineY - 9}` }));
     if (station.actsBottom !== null) {
@@ -46,7 +46,7 @@ export function renderSwitchboard(h: SbH, scene: SbScene, opts: SbRenderOptions 
   return h("section", { className: "sb", "aria-label": "Where your tools plug in" },
     h("div", { className: "sb-head" },
       h("div", { className: "sb-head-text" },
-        h("span", { className: "sb-eyebrow" }, "WHERE YOUR TOOLS PLUG IN"),
+        h("span", { className: "sb-eyebrow" }, "Where your tools plug in"),
         h("p", { className: "sb-headline", role: "status" }, scene.headline),
         h("p", { className: "sb-sub" }, "The line is the path every change takes. Above it a tool tells V19 things. Below it V19 does things in the tool, under your approval rules.")),
       h("div", { className: "sb-legend" },

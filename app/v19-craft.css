@@ -738,3 +738,9 @@ body:has(.site-navigation) .craft-blast-field .bf-eyebrow { font-size: 13px; let
 body:has(.site-navigation) .craft-custody-thread { overflow-x: auto; border: 1px solid var(--craft-line); border-radius: 12px; background: #100f0e; }
 body:has(.site-navigation) .craft-custody-thread-inner { min-width: 640px; }
 body:has(.site-navigation) .craft-custody-thread .ct { --ct-ink: var(--craft-ink); --ct-ink2: var(--craft-body); --ct-ink3: var(--craft-muted); --ct-surface: #100f0e; --ct-ok: #e8e5de; --ct-bad: #8f8c85; --ct-wait: #8f8c85; --ct-glow: transparent; border: 0; border-radius: 0; background: transparent; }
+
+/* Round 24: Switchboard sample on /integrations. Neutral palette, no status
+   colour on public pages. */
+body:has(.site-navigation) .craft-switchboard .sb { --sb-ink: var(--craft-ink); --sb-ink2: var(--craft-body); --sb-ink3: var(--craft-muted); --sb-surface: #100f0e; --sb-raised: #171614; --sb-ok: #e8e5de; --sb-bad: #8f8c85; --sb-wait: #8f8c85; border-color: var(--craft-line); }
+body:has(.site-navigation) .craft-switchboard .sb-eyebrow,
+body:has(.site-navigation) .craft-switchboard .sb-side-label { font-size: 12px; letter-spacing: 0; text-transform: none; }
