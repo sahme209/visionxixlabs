@@ -10,7 +10,7 @@ The short finding: they use very few values and use them everywhere.
 | Token | Values | Where |
 |---|---|---|
 | Spacing | 4, 8, 12, 16, 24, 32, 48 px | 6 px only inside a control. Page gutter 32, card padding 16, row padding 12. |
-| Text size | 12 (meta), 13 (body, controls), 15 (section title), 18 (desktop page title), 24 (cockpit page title) | 11 px only for uppercase eyebrows, keyboard hints and count badges. Nothing smaller. |
+| Text size | 12 (meta), 13 (body, controls), 15 (section title), 18 (desktop page title), 24 (cockpit page title) | 11 px only for uppercase eyebrows, keyboard hints and count badges. Nothing smaller. One hero figure per page may be 48 px (the balance on Usage & billing, `.ub-figure`); meter values use 24. |
 | Weight | 400 body, 500 labels and buttons, 600 titles | |
 | Corner radius | 6 px controls and chips, 12 px cards, menus and windows, full for pills and avatars | 4 px and below only for tiny marks (bars, keyboard hints). |
 | Control height | 32 default, 28 compact (`.btn-sm`), 40 hero | |

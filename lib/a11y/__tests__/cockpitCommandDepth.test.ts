@@ -38,7 +38,7 @@ it('keeps every ⌘K section anchor pointing at a heading that still exists', as
   const { COCKPIT_SECTIONS } = await import('@/components/cockpit/cockpitSections');
   const files: string[] = [];
   const walk = (dir: string) => { for (const name of readdirSync(dir)) { const path = join(dir, name); if (statSync(path).isDirectory()) { if (name !== '__tests__') walk(path); } else if (path.endsWith('.tsx')) files.push(path); } };
-  walk('app/control'); walk('components/cockpit');
+  walk('app/control'); walk('components/cockpit'); walk('components/billing');
   const source = files.map(file => readFileSync(file, 'utf8')).join('\n');
   const ids = COCKPIT_SECTIONS.map(section => section.id);
   expect(new Set(ids).size).toBe(ids.length);
