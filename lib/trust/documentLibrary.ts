@@ -25,7 +25,7 @@ export interface TrustDocument {
 }
 
 export const TRUST_DOCUMENTS: ReadonlyArray<TrustDocument> = [
-  { id: "review-pack", title: "Complete security review pack", kind: "ZIP", access: "download", detail: "Every downloadable document below in one file, except the feeds and the live status CSVs, with a README and a SHA-256 manifest to check them.", href: "/trust/review-pack.zip", updated: "2026-12-05" },
+  { id: "review-pack", title: "Complete security review pack", kind: "ZIP", access: "download", detail: "Every downloadable document below in one file, except the feeds and the live status CSVs, with a README and a SHA-256 manifest to check them.", href: "/trust/review-pack.zip", updated: "2026-12-06" },
   { id: "summary", title: "One-page trust summary", kind: "Page (print to PDF)", access: "download", detail: "Company details, assurance status, control counts, known gaps, subprocessors and documents on one printable page.", href: "/trust/summary", updated: "2026-12-06" },
   { id: "profile", title: "Trust profile (machine-readable)", kind: "JSON", access: "download", detail: "Company details, assurance status, every control and questionnaire answer, subprocessors, policies and documents in one JSON file for vendor-risk tools.", href: "/trust/profile.json", updated: "2026-12-05" },
   { id: "controls", title: "Security control library", kind: "CSV", access: "download", detail: "Every V19 control with status, evidence and our mapping to SOC 2 and ISO/IEC 27001:2022.", href: "/trust/controls.csv", updated: "2026-12-05" },
