@@ -136,8 +136,8 @@ export function TeamOfOneClient() {
 
       {/* Restrained Axiom atmosphere */}
       <div aria-hidden className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-        <div className="ambient-drift absolute -top-1/4 left-1/4 h-[70vh] w-[55vw] rounded-full bg-brand-orange/10 blur-[150px]" />
-        <div className="ambient-drift absolute top-[15%] right-[5%] h-[55vh] w-[45vw] rounded-full bg-brand-coral/[0.07] blur-[140px]" style={{ animationDelay: "-8s" }} />
+        <div className="ambient-drift absolute -top-1/4 left-1/4 h-[70vh] w-[55vw] rounded-full bg-white/5 blur-[150px]" />
+        <div className="ambient-drift absolute top-[15%] right-[5%] h-[55vh] w-[45vw] rounded-full bg-white/4 blur-[140px]" style={{ animationDelay: "-8s" }} />
       </div>
 
       <style jsx>{`
@@ -156,8 +156,8 @@ export function TeamOfOneClient() {
           transition={{ duration: 0.7, delay: 0.05 }}
           className="mono-label inline-flex items-center gap-3"
         >
-          <span className="text-brand-coral/90 tabular-nums">T1</span>
-          <span className="h-px w-6 bg-linear-to-r from-brand-coral/60 to-transparent" />
+          <span className="text-zinc-200 tabular-nums">T1</span>
+          <span className="h-px w-6 bg-linear-to-r from-white/30 to-transparent" />
           <span className="relative flex h-1.5 w-1.5">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
             <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-300" />
@@ -174,7 +174,7 @@ export function TeamOfOneClient() {
           A whole IT team{" "}
           <span className="relative inline-block">
             in one platform.
-            <span aria-hidden className="absolute left-0 -bottom-0.5 h-[2px] w-full rounded-full bg-linear-to-r from-brand-coral via-white/35 to-transparent" />
+            <span aria-hidden className="absolute left-0 -bottom-0.5 h-[2px] w-full rounded-full bg-linear-to-r from-white/60 via-white/35 to-transparent" />
           </span>
         </motion.h1>
 
@@ -254,7 +254,7 @@ export function TeamOfOneClient() {
               viewport={{ once: true, amount: 0.35 }}
               transition={{ duration: 0.5, delay: Math.min(i * 0.03, 0.4) }}
               whileHover={{ y: -4, transition: { duration: 0.2 } }}
-              className="surface-glass rounded-2xl p-4 hover:border-brand-coral/25 transition-all"
+              className="surface-glass rounded-2xl p-4 hover:border-white/12 transition-all"
             >
               <div className="text-2xl text-zinc-300 mb-2 font-mono">{d.symbol}</div>
               <p className="text-[14px] font-semibold text-white">{d.label}</p>

@@ -30,8 +30,8 @@ export function HomepageInteractiveDemo() {
   return (
     <div className="relative mt-14 overflow-hidden rounded-2xl border border-white/12 bg-[#171714] p-3 shadow-2xl shadow-black/30 sm:p-5 lg:mt-16 lg:p-8">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <span className="inline-flex items-center gap-2 rounded-full border border-brand-coral/30 bg-brand-coral/8 px-3 py-1.5 text-[11px] font-medium text-zinc-200">
-          <span className="font-mono text-[10px] tracking-[0.18em] uppercase text-brand-coral/90">SANDBOX</span>
+        <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/4 px-3 py-1.5 text-[11px] font-medium text-zinc-200">
+          <span className="font-mono text-[10px] tracking-[0.18em] uppercase text-zinc-200">SANDBOX</span>
           <span className="text-zinc-500">·</span>
           example only
         </span>
@@ -50,7 +50,7 @@ export function HomepageInteractiveDemo() {
               aria-current={i === activeOrd}
               aria-label={`Step ${i + 1}: ${s.title}`}
               className={`h-2 w-2 rounded-full transition ${
-                i === activeOrd ? "bg-brand-coral" : "bg-white/15 hover:bg-white/30"
+                i === activeOrd ? "bg-zinc-200" : "bg-white/15 hover:bg-white/30"
               }`}
             />
           ))}

@@ -106,8 +106,8 @@ export function DisciplinesClient() {
     <div className="relative">
       {/* Restrained Axiom atmosphere */}
       <div aria-hidden className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-        <div className="ambient-drift absolute -top-1/4 right-1/4 h-[60vh] w-[50vw] rounded-full bg-brand-orange/8 blur-[140px]" />
-        <div className="ambient-drift absolute top-[15%] left-[5%] h-[50vh] w-[40vw] rounded-full bg-brand-coral/6 blur-[130px]" style={{ animationDelay: "-8s" }} />
+        <div className="ambient-drift absolute -top-1/4 right-1/4 h-[60vh] w-[50vw] rounded-full bg-white/4 blur-[140px]" />
+        <div className="ambient-drift absolute top-[15%] left-[5%] h-[50vh] w-[40vw] rounded-full bg-white/3 blur-[130px]" style={{ animationDelay: "-8s" }} />
       </div>
 
       {/* ===== HERO ===== */}
@@ -117,8 +117,8 @@ export function DisciplinesClient() {
           animate={{ opacity: 1, y: 0 }}
           className="mono-label inline-flex items-center gap-3"
         >
-          <span className="text-brand-coral/90 tabular-nums">DI</span>
-          <span className="h-px w-6 bg-linear-to-r from-brand-coral/60 to-transparent" />
+          <span className="text-zinc-200 tabular-nums">DI</span>
+          <span className="h-px w-6 bg-linear-to-r from-white/30 to-transparent" />
           AI-assisted coverage across every discipline
         </motion.p>
         <motion.h1
@@ -130,7 +130,7 @@ export function DisciplinesClient() {
           {DISCIPLINES.length} disciplines.{" "}
           <span className="relative inline-block">
             One platform.
-            <span aria-hidden className="absolute left-0 -bottom-0.5 h-[2px] w-full rounded-full bg-linear-to-r from-brand-coral via-white/35 to-transparent" />
+            <span aria-hidden className="absolute left-0 -bottom-0.5 h-[2px] w-full rounded-full bg-linear-to-r from-white/60 via-white/35 to-transparent" />
           </span>
         </motion.h1>
         <motion.p
@@ -181,7 +181,7 @@ export function DisciplinesClient() {
               viewport={{ once: true, amount: 0.2 }}
               transition={{ duration: 0.45, delay: Math.min(i * 0.03, 0.3) }}
               whileHover={{ y: -3, transition: { duration: 0.18 } }}
-              className="surface-glass rounded-2xl p-5 hover:border-brand-coral/25 transition-all"
+              className="surface-glass rounded-2xl p-5 hover:border-white/12 transition-all"
             >
               <div className="flex items-start justify-between gap-3">
                 <p className="text-[13px] font-semibold text-white">{d.name}</p>

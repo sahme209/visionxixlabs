@@ -14,14 +14,14 @@ export function SandboxNavigation() {
             <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
                 <Link
                     href="/"
-                    className="inline-flex items-center gap-2 text-sm font-semibold text-white transition-colors hover:text-brand-coral"
+                    className="inline-flex items-center gap-2 text-sm font-semibold text-white transition-colors hover:text-zinc-100"
                 >
                     <HomeIcon className="h-4 w-4" />
                     Vision XIX Labs
                 </Link>
 
                 <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:justify-end">
-                    <span className="hidden rounded-full border border-brand-coral/25 bg-brand-coral/6 px-3 py-1 text-[10px] font-mono uppercase tracking-[0.18em] text-brand-coral sm:inline-flex">
+                    <span className="hidden rounded-full border border-white/12 bg-white/3 px-3 py-1 text-[10px] font-mono uppercase tracking-[0.18em] text-zinc-200 sm:inline-flex">
                         Product sandbox · sample data
                     </span>
                     <Link
@@ -42,7 +42,7 @@ export function SandboxNavigation() {
                     </Link>
                     <Link
                         href="/"
-                        className="inline-flex min-h-11 items-center justify-center rounded-xl border border-brand-coral/20 bg-brand-coral/4 px-2 sm:px-3 py-1.5 text-xs font-medium text-brand-coral transition-colors hover:bg-brand-coral/9 hover:text-white"
+                        className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/10 bg-white/2 px-2 sm:px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/4 hover:text-white"
                     >
                         <span className="sm:hidden">Exit</span>
                         <span className="hidden sm:inline">Exit sandbox</span>
