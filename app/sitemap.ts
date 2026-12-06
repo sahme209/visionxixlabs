@@ -52,6 +52,8 @@ const DOC_PAGES = [
   "v19-code",
   "hosting",
   "change-requests",
+  "watch",
+  "v19-batch",
 ] as const;
 
 export default function sitemap(): MetadataRoute.Sitemap {

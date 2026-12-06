@@ -87,7 +87,7 @@ export async function handleGateDecision(input: { organizationId: string; userId
     decision: body.decision,
     note: body.note,
   });
-  if (!result.ok) return fail(result.error, result.status, result.settingsUrl ? { settingsUrl: result.settingsUrl } : {});
+  if (!result.ok) return fail(result.error, result.status, { ...(result.settingsUrl ? { settingsUrl: result.settingsUrl } : {}), ...(result.message ? { message: result.message } : {}) });
   return NextResponse.json({ ok: true, data: { state: result.state } }, { headers: noStore });
 }
 

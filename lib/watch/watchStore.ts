@@ -37,7 +37,7 @@ export async function releasesAt(organizationId: string, environmentId: string, 
 
 // ---------- traffic from V19 Hosting ----------
 
-async function hostingTraffic(organizationId: string, appId: string, environmentId: string, from: Date, to: Date): Promise<Traffic | null> {
+export async function hostingTraffic(organizationId: string, appId: string, environmentId: string, from: Date, to: Date): Promise<Traffic | null> {
   const targets = await prisma.hostingTarget.findMany({ where: { organizationId, appId, environmentId }, select: { serverId: true, slot: true } });
   if (!targets.length || to <= from) return null;
   const samples = await prisma.hostingSlotSample.findMany({ where: { organizationId, OR: targets, at: { gt: from, lte: to } }, select: { requests: true, status5xx: true, p95Ms: true }, take: 20_000 });

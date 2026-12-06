@@ -494,3 +494,32 @@ html[data-theme="light"] #studio-workspace-content .btn-secondary.btn-quiet { bo
 #studio-workspace-content .delivery-pulse-runs .run-grid ul { gap: 5px; }
 #studio-workspace-content .delivery-pulse-runs .run-grid li > * { width: 16px; height: 16px; border-radius: 4px; }
 #studio-workspace-content .delivery-pulse-runs .run-grid figcaption { margin-top: 12px; }
+
+/* ── Change requests list: dates stay on one line ─────────────────────────── */
+#studio-workspace-content .release-focus-item-updated { white-space: nowrap; }
+
+/* ── Settings → General facts: one field height ───────────────────────────
+   A fact that carries a button (Rename) is as tall as a plain one. */
+#studio-workspace-content .studio-settings-facts dd { display: flex; align-items: center; min-height: 36px; padding-block: 4px; }
+#studio-workspace-content .studio-settings-facts dd > span.flex { flex: 1; min-width: 0; }
+#studio-workspace-content .studio-settings-facts dd > span.flex > .btn-secondary.btn-sm { margin-inline-start: auto; height: 26px; min-height: 26px; padding-block: 0; }
+#studio-workspace-content .studio-settings-facts dd > button:last-child { margin-inline-start: auto; }
+
+/* Round 15: Change requests lines up with Tickets. The section switch sits at the same height on both
+   pages, the "Updated" time rides on the filter row instead of floating above it, and the selected
+   release is a card inside the page gutter instead of a slab running off the right edge. */
+#studio-workspace-content .release-workspace-heading + .studio-sub-tabs { margin-block-start: -6px; }
+@media (min-width: 1221px) {
+  #studio-workspace-content .studio-deployments .release-focus-directory { position: relative; }
+  #studio-workspace-content .studio-deployments .release-focus-directory > .release-directory-freshness {
+    position: absolute; inset-block-start: 6px; inset-inline-end: 0; margin: 0;
+    font-size: 12px; color: var(--craft-ink-3); font-variant-numeric: tabular-nums; pointer-events: none;
+  }
+  #studio-workspace-content .studio-deployments .release-focus-layout { grid-template-columns: minmax(0, 1fr) minmax(336px, 26%); column-gap: 24px; }
+  #studio-workspace-content .studio-deployments .release-focus-detail {
+    margin-inline-end: 0;
+    border: 1px solid var(--craft-line);
+    border-radius: 12px;
+    padding-inline: 20px;
+  }
+}

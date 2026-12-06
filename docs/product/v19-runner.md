@@ -125,3 +125,7 @@ A scheduler can ask V19 whether work waits before it starts a machine:
 Worst-case cost: (maximum spot price $0.068 + public address $0.005 + disk $0.0033) x 22 hours = $1.68 a month.
 Not covered yet: a spot interruption during a job ends that job as "the runner stopped reporting" and it is not
 retried; each machine starts cold (no dependency cache), so a run includes a full install.
+
+## Runway
+
+The top of Control → Runners draws every test run at true time, waiting on top and running on its runner's lane, and any run opens to the second. See `docs/product/runway.md`.

@@ -60,9 +60,9 @@ const FACTS: readonly KnowledgeEntry[] = [
   { id: "fact-model-training", kind: "fact", topic: "Security", href: "/security", title: "Is my data used to train AI models?",
     body: "V19 sends context to an AI provider only when you make an explicit AI request in a workspace that has turned AI on. The site makes no guarantee about the provider's retention or model training; check the selected provider's policy before sharing context.",
     keywords: ["train", "training", "model", "data", "privacy", "retention", "provider", "openai", "anthropic"] },
-  { id: "fact-batches", kind: "fact", topic: "Integrations", href: "/integrations", title: "Does V19 work with Prefect, Dagster or Argo Workflows?",
-    body: "Read-only connections exist for Prefect, Dagster and Argo Workflows: the Agent can inspect flows, jobs and runs but cannot start, retry or cancel them. Live acceptance with real accounts is still pending. Airflow is the existing batch provider.",
-    keywords: ["prefect", "dagster", "argo", "batch", "batches", "airflow", "workflow", "orchestration"] },
+  { id: "fact-batches", kind: "fact", topic: "Integrations", href: "/integrations", title: "Does V19 work with Prefect, Dagster, Argo, Control-M, Databricks or Kubernetes CronJobs?",
+    body: "Besides Airflow, you can connect Control-M, Databricks Jobs, Kubernetes CronJobs, Prefect, Dagster and Argo Workflows in the desktop app under Apps & Skills → Batch schedulers. Connections are read-only unless you allow actions; then a person can run now, pause and resume jobs from Batches → Other schedulers, giving a reason that is recorded before the scheduler is called. Prefect, Dagster, Argo and Kubernetes were tested on self-hosted instances; Control-M and Databricks are preview and not yet tested against a real account. The Agent only reads Prefect, Dagster and Argo jobs and never starts or pauses anything.",
+    keywords: ["prefect", "dagster", "argo", "control-m", "controlm", "databricks", "kubernetes", "cronjob", "scheduler", "batch", "batches", "airflow", "workflow", "orchestration"] },
 ];
 
 /** Extra search words for FAQ entries that overview questions should reach. Keyed by the exact question. */

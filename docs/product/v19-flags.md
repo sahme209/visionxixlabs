@@ -21,9 +21,21 @@ The LaunchDarkly and Unleash integrations stay the default and keep working. V19
 
 The 5-minute run (`/api/cron/v19-flags`) starts scheduled changes, applies steps once their approval arrives, and takes the next step when its time is up.
 
-## Automatic revert (V19 Watch hook)
+## Automatic revert
 
-`handleHealthSignal` in `lib/flags/v19/watchHook.ts` is the hook for release-health signals. When it gets an `unhealthy` verdict for an environment, it acts on every flag change there that has automatic revert on and is either still rolling out or finished its last step within the past hour. For each one it:
+A flag change with automatic revert on is watched while it rolls out and for an hour after its last step. Two things can turn it back:
+
+**V19 Watch (built in).** Every 5 minutes, after advancing rollouts, `/api/cron/v19-flags` judges each watched flag change on the V19 Watch services in its environment (`lib/flags/v19/watchBridge.ts`, pure rules in `lib/flags/v19/flagHealth.ts`). A flag change is not a release, so it is judged on each service's check runs and V19 Hosting traffic since its first step (`startedAt`), compared with the 24 hours before, using Watch's own release-health rules. It only blames the flag when that is fair:
+
+- a deployment that went live in the environment after the flag change started is Watch's to judge and roll back, so that service is skipped;
+- a service that was already failing before the flag change started is skipped;
+- only `failing` reverts; `degraded` or "not enough data yet" never does.
+
+Environments with no Watch service are not judged by V19; there the signal has to come from your own monitoring.
+
+**Your monitoring.** `handleHealthSignal` in `lib/flags/v19/watchHook.ts`, reached through `POST /api/v1/flags/signals`, takes an `unhealthy` verdict for a whole environment and acts on every watched flag change there.
+
+Either way, for each flag change it:
 
 - restores the previous served state,
 - marks the step that ran as `halted`, so that change can't widen again,
@@ -32,7 +44,7 @@ The 5-minute run (`/api/cron/v19-flags`) starts scheduled changes, applies steps
 
 The revert needs no approval because it only restores content that was already approved and running.
 
-V19 Watch (in progress in a separate thread) will call this hook. Until then, a customer's monitoring can post the same signal to `POST /api/v1/flags/signals`.
+The revert reason names who decided ("V19 Watch: Checkout API: 2 checks have failed the last two runs.") and shows on the Flags page and in Changes.
 
 ## Serving flags (OpenFeature)
 

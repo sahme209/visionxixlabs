@@ -2852,6 +2852,20 @@ model AgentRoutine {
   @@index([organizationId, createdByUserId])
 }
 
+/// A short note a person asked the V19 Agent to remember across chats (a preference,
+/// a convention, a fact about their work). Private to that person in that workspace;
+/// it is added to their own Agent requests and can never change modes, tools or approvals.
+model AgentMemory {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  text           String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId, userId])
+}
+
 /// A playbook a person taught the Agent by doing a task in the V19 desktop app once.
 /// Steps use the App control plan shape (open_view/click/type/select/wait on
 /// data-help-id controls) and are revalidated against the blocked-control list
@@ -3341,6 +3355,11 @@ model Environment {
   /// Optional change-ticket rule: { provider: "jira" | "servicenow", keyPattern?: string }. Deploys
   /// then name a ticket whose latest recorded state is approved. Validated in application code.
   changeTicketRule Json?
+  /// Deploy lane: "off" (several deploys may run at once) or "one_at_a_time" (deploys wait their
+  /// turn, in order, across every repository and pipeline that deploys here).
+  laneMode        String          @default("off")
+  /// Longest a deploy may hold the lane before V19 lets the next one go and raises a conflict (5–720).
+  laneMaxHoldMinutes Int          @default(60)
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
@@ -7943,6 +7962,65 @@ model AgentIdentity {
   @@index([organizationId])
 }
 
+/// One deploy's place in an environment's deploy lane (lib/deployLanes). Holding states are "turn"
+/// (it is this deploy's turn; nobody else may start) and "active" (deploying). Ended rows are kept as history.
+model DeployLaneClaim {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  /// v19_deploy (desktop/cockpit/agent deploy through V19) | github_run (a GitHub Actions run held by
+  /// the V19 App's deployment protection rule)
+  source             String
+  /// waiting | turn | active | finished | expired | released | cancelled
+  state              String    @default("waiting")
+  repositoryFullName String
+  ref                String?
+  commitSha          String?
+  /// GitHub Actions run id (github_run) — finished when that run completes.
+  runId              String?
+  /// The GitHub environment name the run asked for (github_run).
+  githubEnvironment  String?
+  /// DeploymentExecution this claim became (v19_deploy).
+  executionId        String?
+  actorUserId        String?
+  /// Who, as people read it: a V19 member's name or email, or a GitHub login as @login.
+  actorLabel         String
+  /// Rollbacks queue ahead of ordinary deploys (still behind the deploy that is running).
+  isRollback         Boolean   @default(false)
+  requestedAt        DateTime  @default(now())
+  turnAt             DateTime?
+  startedAt          DateTime?
+  endedAt            DateTime?
+  /// Why it ended: run_completed | deploy_completed | hold_expired | turn_expired | released_by_admin | cancelled_by_requester | run_cancelled
+  endReason          String?
+  endedByUserId      String?
+
+  @@index([organizationId, environmentId, state])
+  @@index([organizationId, runId])
+  @@index([organizationId, requestedAt])
+}
+
+/// Append-only "who did what, when" log for deploy lanes, per environment.
+model DeployLaneEvent {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  claimId            String?
+  /// queued | turn | cleared | started | finished | expired | released | cancelled | conflict | setting_changed
+  kind               String
+  actorLabel         String
+  repositoryFullName String?
+  ref                String?
+  runId              String?
+  detail             String
+  /// Set on alerts that must be raised once (for example overlap:<execution>:<execution>).
+  dedupeKey          String?
+  at                 DateTime @default(now())
+
+  @@unique([organizationId, dedupeKey])
+  @@index([organizationId, environmentId, at])
+  @@index([organizationId, at])
+}
 /// V19 Batch (docs/product/v19-batch.md): one governed DAG of container tasks that runs on a V19 Hosting server.
 /// `definition` is always the last APPROVED version (lib/batch/batchKernel.ts BatchDefinition); null until the
 /// first change is approved.
@@ -8227,10 +8305,101 @@ model V19FlagFlip {
   /// The state before the first step, for one-click and automatic revert.
   previousState   Json
   revertedReason  String?
+  /// When the first step applied: V19 Watch judges the flag on check runs and traffic from here on.
+  startedAt       DateTime?
   completedAt     DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
   @@index([organizationId, status])
   @@index([flagId, environmentId, createdAt])
+}
+
+/// V19 On-call: a rotation of workspace members who take turns being paged.
+/// Shifts are `shiftHours` long, starting at `rotationStartAt`, in participant order.
+model OnCallSchedule {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  name               String
+  /// IANA time zone the schedule is shown in (handoffs are absolute instants).
+  timeZone           String   @default("UTC")
+  rotationStartAt    DateTime
+  shiftHours         Int      @default(168)
+  participantUserIds String[] @default([])
+  createdByUserId    String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+/// A member covers a schedule for a window, in place of whoever the rotation names.
+model OnCallOverride {
+  id              String   @id @default(cuid())
+  organizationId  String
+  scheduleId      String
+  userId          String
+  startsAt        DateTime
+  endsAt          DateTime
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  @@index([organizationId, scheduleId, endsAt])
+}
+
+/// Who gets paged, in what order, for which incident severities.
+/// stepsJson: [{ afterMinutes, target: { kind: "schedule" | "user", id } }]
+model OnCallEscalationPolicy {
+  id              String   @id @default(cuid())
+  organizationId  String
+  name            String
+  /// Closed-union severities this policy pages for: low | medium | high | critical.
+  severities      String[] @default(["high", "critical"])
+  stepsJson       Json
+  /// How many extra times the whole policy repeats when nobody acknowledges (0 to 3).
+  repeatTimes     Int      @default(0)
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+/// One page per deployment incident: who was paged, whether someone acknowledged it.
+model OnCallPage {
+  id                   String    @id @default(cuid())
+  organizationId       String
+  incidentId           String    @unique
+  policyId             String
+  /// Closed-union: triggered | acknowledged | resolved
+  status               String    @default("triggered")
+  /// Index into the policy's steps, counted across repeats.
+  stepIndex            Int       @default(0)
+  currentUserIds       String[]  @default([])
+  notifiedUserIds      String[]  @default([])
+  triggeredAt          DateTime  @default(now())
+  nextEscalationAt     DateTime?
+  acknowledgedByUserId String?
+  acknowledgedAt       DateTime?
+  resolvedAt           DateTime?
+  updatedAt            DateTime  @updatedAt
+
+  @@index([organizationId, status])
+  @@index([status, nextEscalationAt])
+}
+
+/// Append-only history of a page: triggered, notified, escalated, acknowledged, resolved.
+model OnCallPageEvent {
+  id             String   @id @default(cuid())
+  organizationId String
+  pageId         String
+  /// Closed-union: triggered | notified | escalated | nobody_on_call | acknowledged | resolved
+  kind           String
+  userIds        String[] @default([])
+  /// email | desktop | null
+  channel        String?
+  detail         String?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, pageId, createdAt])
 }

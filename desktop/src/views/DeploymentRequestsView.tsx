@@ -55,6 +55,7 @@ import { StatusIconChip, runResultTone } from "../components/StatusBadge";
 import { RunGrid } from "../components/RunGrid";
 import { PipelineRunMap, type PipelineRunFocus } from "../components/PipelineRunMap";
 import { PipelineSpeedPanel } from "../components/PipelineSpeedPanel";
+import { DeployLaneBoard } from "../components/DeployLaneBoard";
 import { createReleaseClosureDrafts, type ReleaseClosureDraft } from "../lib/releaseClosureDrafts";
 import { plainError } from "../lib/errorMessages";
 import { operationKindLabel, operationStatusLabel, playbookRoleLabel, rollbackLabel, runStateLabel, sentenceCase, signalLabel, stepActivationLabel } from "../lib/releaseLabels";
@@ -469,9 +470,9 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
     { id: "scheduled" as const, label: "Scheduled", count: scheduledCount || undefined, hint: "Approved change requests waiting for their change window" },
   ], [deployArea, runningCount, scheduledCount]);
   // Runs splits into its own sub-tabs so the page never turns into one long scroll.
-  type RunsSection = "pipeline" | "speed" | "environments" | "rollouts" | "history";
+  type RunsSection = "pipeline" | "lanes" | "speed" | "environments" | "rollouts" | "history";
   const runsSectionsId = useId();
-  const [runsSection, setRunsSectionState] = useState<RunsSection>(() => readRememberedTab<RunsSection>(RUNS_SECTION_KEY, ["pipeline", "speed", "environments", "rollouts", "history"], "pipeline"));
+  const [runsSection, setRunsSectionState] = useState<RunsSection>(() => readRememberedTab<RunsSection>(RUNS_SECTION_KEY, ["pipeline", "lanes", "speed", "environments", "rollouts", "history"], "pipeline"));
   const setRunsSection = useCallback((next: RunsSection) => { setRunsSectionState(next); writeRememberedTab(RUNS_SECTION_KEY, next); }, []);
   /** Set by the sidebar's failed-run count: opens the newest failed run once runs have loaded. */
   const openFailedRunWhenLoaded = useRef(false);
@@ -924,7 +925,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
           }} className="btn-secondary btn-quiet">
             Refresh
           </button>
-          {mode === "changes" && <button data-help-id="releases.workspace.intake-toggle" type="button" ref={newRelease} disabled={Boolean(planBlockedReason) && !showForm} aria-describedby={planBlockedReason ? "release-plan-blocked" : undefined} title="For a release that needs a change window, named owners, validation steps and a rollback plan" onClick={event => { if (!showForm) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setRevision(undefined); setShowForm((value) => !value); }} className={deployArea ? "btn-secondary" : "btn-primary"}>
+          {mode === "changes" && <button data-help-id="releases.workspace.intake-toggle" type="button" ref={newRelease} disabled={Boolean(planBlockedReason) && !showForm} aria-describedby={planBlockedReason ? "release-plan-blocked" : undefined} title="For a release that needs a change window, named owners, validation steps and a rollback plan" onClick={event => { if (!showForm) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setRevision(undefined); setShowForm((value) => !value); }} className={showForm ? "btn-secondary" : "btn-primary"}>
             {!showForm && !deployArea && <Plus size={15} aria-hidden="true" />}
             {showForm ? "Cancel plan" : "Plan a release"}
           </button>}
@@ -944,6 +945,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
       <PageTabPanel tabsPrefix={pageTabsId} id="runs" current={shownTab}>
         <PageTabs idPrefix={runsSectionsId} label="Run views" className="studio-sub-tabs" current={runsSection} onChange={setRunsSection} tabs={[
           { id: "pipeline", label: "Live pipeline", hint: "Every stage of a CI run, with gated stages decided here" },
+          { id: "lanes", label: "Who's deploying", hint: "Who is deploying to each environment now, who is next in line, and who did what when" },
           { id: "speed", label: "Speed", hint: "Push to result over 7 days: waiting vs running, and runner time V19 can give back" },
           { id: "environments", label: "By environment", hint: "What is deployed to each environment right now" },
           { id: "rollouts", label: "Live rollouts", hint: "Canary and blue-green rollouts in progress: pause, promote or abort" },
@@ -951,6 +953,9 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
         ]} />
         <PageTabPanel tabsPrefix={runsSectionsId} id="pipeline" current={runsSection}>
           {!showForm && <PipelineRunMap onConnectGithub={onConnectGithub} focus={pipelineFocus} records={executions} onOpenRecord={openRun} />}
+        </PageTabPanel>
+        <PageTabPanel tabsPrefix={runsSectionsId} id="lanes" current={runsSection}>
+          {!showForm && runsSection === "lanes" && <DeployLaneBoard />}
         </PageTabPanel>
         <PageTabPanel tabsPrefix={runsSectionsId} id="speed" current={runsSection}>
           {!showForm && runsSection === "speed" && <PipelineSpeedPanel onConnectGithub={onConnectGithub} />}

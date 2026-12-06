@@ -1,9 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ findFirst: vi.fn(), cancel: vi.fn() }));
+const m = vi.hoisted(() => ({ findFirst: vi.fn(), cancel: vi.fn(), rerun: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: { ciJob: { findFirst: m.findFirst } } }));
-vi.mock("../ciJobs", () => ({ cancelCiJob: m.cancel }));
+vi.mock("../ciJobs", () => ({ cancelCiJob: m.cancel, rerunCiJob: m.rerun }));
 
 import { cancelTestJob, readCommitTestJob, readTestJob } from "../ciJobHttp";
 
@@ -59,4 +59,14 @@ it("finds just the job id for linking a v19/tests check, and stays quiet on bad 
   expect(m.findFirst.mock.calls[0]![0].select).toEqual({ id: true });
   expect(await commitTestJobId("org", "acme/web", sha)).toBeNull();
   expect(await commitTestJobId("org", "acme", sha)).toBeNull();
+});
+
+it("lets only roles that may apply changes run tests again", async () => {
+  const { rerunTestJob } = await import("../ciJobHttp");
+  m.rerun.mockResolvedValue({ ok: true });
+  expect((await rerunTestJob("org", "job1", { userId: "u", role: "read_only" })).status).toBe(403);
+  expect(m.rerun).not.toHaveBeenCalled();
+  expect((await rerunTestJob("org", "job1", { userId: "u", role: "operator" })).body).toEqual({ ok: true, data: {} });
+  m.rerun.mockResolvedValue({ ok: false, error: "no_runner" });
+  expect((await rerunTestJob("org", "job1", { userId: "u", role: "owner" })).body).toEqual({ ok: false, error: "no_runner" });
 });

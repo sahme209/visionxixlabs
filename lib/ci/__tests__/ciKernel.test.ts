@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ciScopeOf, runnerTakes, someRunnerTakes, supersededMainJobs, appendTail, CI_SUPERSEDED_REASON, ciReasonLabel, ciStatusFor, summarizeRunnerSpeed, supersededJobs, waitAndRun, waitAndRunLabel, ciTarget, cleanStepReports, formatDuration, parsePipeline, speedComparison, validRunnerLimits } from "../ciKernel";
+import { ciScopeOf, runnerTakes, someRunnerTakes, supersededMainJobs, appendTail, CI_SUPERSEDED_REASON, ciRerunRefusal, ciReasonLabel, ciStatusFor, summarizeRunnerSpeed, supersededJobs, waitAndRun, waitAndRunLabel, ciTarget, cleanStepReports, formatDuration, parsePipeline, speedComparison, validRunnerLimits } from "../ciKernel";
 
 const repo = { full_name: "acme/web", name: "web", owner: { login: "acme" }, default_branch: "main" };
 const sha = "a".repeat(40);
@@ -145,6 +145,21 @@ describe("summarizeRunnerSpeed", () => {
   it("leaves the comparison out when GitHub's time isn't in, and says slower when it is slower", () => {
     expect(summarizeRunnerSpeed([job(1, 11, null)])!.paired).toBeNull();
     expect(summarizeRunnerSpeed([job(10, 20, 10)])!.paired).toMatchObject({ faster: false, label: "3.0× slower than GitHub (10m)" });
+  });
+});
+
+describe("ciRerunRefusal", () => {
+  const pipeline = { steps: [{ name: "Test", run: "npm test" }] };
+  it("lets a failed, timed-out or person-cancelled job run again", () => {
+    for (const status of ["failed", "timed_out"]) expect(ciRerunRefusal({ status, reason: null, pipeline })).toBeNull();
+    expect(ciRerunRefusal({ status: "cancelled", reason: "cancelled_by_person", pipeline })).toBeNull();
+  });
+  it("refuses unfinished, passed, superseded and invalid-pipeline jobs", () => {
+    expect(ciRerunRefusal({ status: "running", reason: null, pipeline })).toBe("job_not_finished");
+    expect(ciRerunRefusal({ status: "queued", reason: null, pipeline })).toBe("job_not_finished");
+    expect(ciRerunRefusal({ status: "succeeded", reason: null, pipeline })).toBe("job_passed");
+    expect(ciRerunRefusal({ status: "cancelled", reason: CI_SUPERSEDED_REASON, pipeline })).toBe("job_superseded");
+    expect(ciRerunRefusal({ status: "failed", reason: "pipeline_no_steps", pipeline: {} })).toBe("pipeline_invalid");
   });
 });
 

@@ -18,6 +18,7 @@ import { MODE_COMMANDS, matchModel, parseSlashCommand, slashSuggestions, type Sl
 import {useDismissibleDetails} from "../lib/useDismissibleDetails";
 import { Disclosure } from "../components/Disclosure";
 import {AgentMessageContent} from "../components/AgentMessageContent";
+import { splitReplyChoices } from "../lib/replyChoices";
 import { AGENT_TOOL_ACTIVITY_LABELS, type AgentToolActivity, type AgentMessageIssue } from "../../../lib/desktop/agentMessageStreamProtocol";
 import { localCodingProposals, type LocalCodingProposal } from "../lib/localEditReview";
 import { localCodeContextPrompt, type LocalCodeSelection } from "../lib/localCodeContext";
@@ -46,6 +47,7 @@ import { useAppRecorder } from "../lib/appControlRecorder";
 import { AgentPlaybooksSection, AgentTeachLayer } from "../components/AgentPlaybooks";
 import { AgentApprovalRules, useAgentAskFirst } from "../components/AgentApprovalRules";
 import { AgentRoutinesSection } from "../components/AgentRoutines";
+import { AgentMemorySection } from "../components/AgentMemory";
 import type { AppControlView, AppRunReport } from "../../../lib/axiom/agentRuntime/appControl";
 
 /**
@@ -1185,6 +1187,11 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         setInput("");
         requestAnimationFrame(() => document.getElementById("agent-details-routines")?.scrollIntoView?.({ block: "start" }));
         return true;
+      case "memory":
+        toggleDetails(true);
+        setInput("");
+        requestAnimationFrame(() => document.getElementById("agent-details-memory")?.scrollIntoView?.({ block: "start" }));
+        return true;
       case "help":
         setSlashDismissed(null);
         setInput("/");
@@ -1714,7 +1721,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           )}
           {chatTimeline.map((entry) => entry.kind === "write"
             ? <BuildWriteCard key={`write-${entry.event.actionId}`} event={entry.event} onOpenFile={path => { setBuildWorkspaceHidden(false); setBuildFocus(current => ({ path, nonce: (current?.nonce ?? 0) + 1 })); }} />
-            : <ChatBubble key={entry.turn.id} rewindTarget={entry.turn.role === "user" && !entry.turn.id.startsWith("local_") ? rewindTargetAfter(entry.turn.createdAt, buildEvents) : null} onRewind={target => void rewindCode(target)} rewinding={rewinding} actionsDisabled={sending || loadingConversation || Boolean(pendingProposal) || renamingBusy} onEdit={text => void editFrom(entry.turn.id, text)} onRetry={entry.turn.id === lastAssistantTurnId && lastUserTurn ? () => void editFrom(lastUserTurn.id, splitImageNotes(lastUserTurn.content).text || IMAGE_ONLY_INSTRUCTION) : undefined} workSummary={entry.turn.id === lastAssistantTurnId && workSummary && workSummary.conversationId === conversationId && workSummary.reply === entry.turn.content ? workSummary : undefined} turn={entry.turn.role === "tool_result" && restartActions.some(action => action.id === entry.turn.actionProposalId && action.status === "executed") ? { ...entry.turn, content: "ECS restart workflow request recorded. Service outcome and application health remain unverified." } : entry.turn} />)}
+            : <ChatBubble key={entry.turn.id} rewindTarget={entry.turn.role === "user" && !entry.turn.id.startsWith("local_") ? rewindTargetAfter(entry.turn.createdAt, buildEvents) : null} onRewind={target => void rewindCode(target)} rewinding={rewinding} actionsDisabled={sending || loadingConversation || Boolean(pendingProposal) || renamingBusy} onEdit={text => void editFrom(entry.turn.id, text)} onChoose={entry.turn.id === lastAssistantTurnId && conversationId ? text => { const owner = conversationId; setInput(text); pendingResend.current = { conversationId: owner, text }; } : undefined} onRetry={entry.turn.id === lastAssistantTurnId && lastUserTurn ? () => void editFrom(lastUserTurn.id, splitImageNotes(lastUserTurn.content).text || IMAGE_ONLY_INSTRUCTION) : undefined} workSummary={entry.turn.id === lastAssistantTurnId && workSummary && workSummary.conversationId === conversationId && workSummary.reply === entry.turn.content ? workSummary : undefined} turn={entry.turn.role === "tool_result" && restartActions.some(action => action.id === entry.turn.actionProposalId && action.status === "executed") ? { ...entry.turn, content: "ECS restart workflow request recorded. Service outcome and application health remain unverified." } : entry.turn} />)}
           {latestPlan && <AgentPlanCard steps={latestPlan} live={sending} />}
           {!sending && planSignOff && planSignOff.conversationId === conversationId && [...turns].reverse().find(turn => turn.role === "assistant")?.content === planSignOff.reply && <section aria-label="Plan sign-off" className="agent-plan-signoff">
             <p className="agent-plan-signoff-title">Ready to build this plan?</p>
@@ -2003,6 +2010,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           {evidenceUsed.length > 0 && <EvidencePanel actions={evidenceUsed} />}
           {latestUsage && <UsageReceipt usage={latestUsage} />}
           <div id="agent-details-routines"><AgentRoutinesSection revision={turns.length} onOpenConversation={id => void openConversation(id)} /></div>
+          <div id="agent-details-memory"><AgentMemorySection revision={turns.length} /></div>
           {operationMode === "build" && <AgentApprovalRules askFirst={askFirst} onChange={setAskFirstRule} disabled={sending} />}
           {appControl && <AgentPlaybooksSection recorder={recorder} revision={playbookRevision} onChanged={() => setPlaybookRevision(value => value + 1)} onRun={playbook => {
             if (!conversationId) return;
@@ -2052,11 +2060,13 @@ export function workedForText(seconds: number, steps: number): string {
   return `Worked for ${time}${steps > 0 ? ` · ${steps} step${steps === 1 ? "" : "s"}` : ""}`;
 }
 
-function ChatBubble({ turn, onEdit, onRetry, workSummary, actionsDisabled = false, rewindTarget = null, onRewind, rewinding = false }: { turn: ChatTurn; onEdit?: (text: string) => void; onRetry?: () => void; workSummary?: { seconds: number; steps: number }; actionsDisabled?: boolean; rewindTarget?: { repository: string; branch: string; before: string; files: number } | null; onRewind?: (target: { repository: string; branch: string; before: string }) => void; rewinding?: boolean }) {
+function ChatBubble({ turn, onEdit, onRetry, onChoose, workSummary, actionsDisabled = false, rewindTarget = null, onRewind, rewinding = false }: { turn: ChatTurn; onEdit?: (text: string) => void; onRetry?: () => void; onChoose?: (text: string) => void; workSummary?: { seconds: number; steps: number }; actionsDisabled?: boolean; rewindTarget?: { repository: string; branch: string; before: string; files: number } | null; onRewind?: (target: { repository: string; branch: string; before: string }) => void; rewinding?: boolean }) {
   const [editing, setEditing] = useState(false);
   const [confirmRewind, setConfirmRewind] = useState(false);
   // Saved turns carry "[Attached image: name]" lines; show them as chips instead.
   const { text: messageText, imageNames } = turn.role === "user" ? splitImageNotes(turn.content) : { text: turn.content, imageNames: [] as string[] };
+  // The Agent may end a reply with a ```choices block; show its options as buttons instead of text.
+  const { text: replyText, choices } = turn.role === "assistant" ? splitReplyChoices(turn.content) : { text: messageText, choices: [] as string[] };
   const [draft, setDraft] = useState(messageText);
   const [copied, setCopied] = useState(false);
   if (turn.role === "tool_result") {
@@ -2068,7 +2078,7 @@ function ChatBubble({ turn, onEdit, onRetry, workSummary, actionsDisabled = fals
   }
   const canEdit = turn.role === "user" && Boolean(onEdit) && !turn.id.startsWith("local_");
   async function copy() {
-    try { await navigator.clipboard.writeText(messageText); setCopied(true); window.setTimeout(() => setCopied(false), 1500); } catch { setCopied(false); }
+    try { await navigator.clipboard.writeText(replyText); setCopied(true); window.setTimeout(() => setCopied(false), 1500); } catch { setCopied(false); }
   }
   function submitEdit() {
     const text = draft.trim();
@@ -2114,7 +2124,10 @@ function ChatBubble({ turn, onEdit, onRetry, workSummary, actionsDisabled = fals
         {isUser && !turn.images?.length && imageNames.length > 0 && <ul className="agent-message-image-names" aria-label="Attached images">
           {imageNames.map((name, index) => <li key={`${name}-${index}`}><ImageIcon size={12} aria-hidden="true" />{name}</li>)}
         </ul>}
-        {isUser ? <p className="whitespace-pre-wrap wrap-break-word">{messageText}</p> : <AgentMessageContent text={turn.content} />}
+        {isUser ? <p className="whitespace-pre-wrap wrap-break-word">{messageText}</p> : <AgentMessageContent text={replyText} />}
+        {!isUser && onChoose && choices.length > 0 && <div className="agent-reply-choices" role="group" aria-label="Suggested replies">
+          {choices.map(choice => <button key={choice} data-help-id="agent.message.choice" type="button" disabled={actionsDisabled} onClick={() => onChoose(choice)}>{choice}</button>)}
+        </div>}
         <div className={`agent-message-actions ${isUser ? "agent-message-actions-user" : ""} ${!isUser && onRetry ? "agent-message-actions-latest" : ""}`} role="toolbar" aria-label={isUser ? "Message actions" : "Response actions"}>
           <button data-help-id="agent.message.copy" type="button" onClick={() => void copy()} aria-label={copied ? "Copied" : isUser ? "Copy message" : "Copy response"} title={copied ? "Copied" : "Copy"}>{copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}</button>
           {canEdit && <button data-help-id="agent.message.edit" type="button" disabled={actionsDisabled} onClick={() => { setDraft(messageText); setEditing(true); }} aria-label="Edit message" title="Edit"><Pencil size={13} aria-hidden="true" /></button>}

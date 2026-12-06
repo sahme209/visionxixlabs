@@ -300,6 +300,24 @@ export interface FanOutStatusDto {
 export interface GovernedChangeView { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string; appliedAt: string | null; rollout?: string | null; stagePolicy?: { staged: boolean; firstStageMaxPercent: number; bakeMinutes: number } | null }
 export interface ObservedChangeView { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
 export interface ChangeWatchView { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
+/** V19 On-call, as GET /api/desktop/on-call returns it (same shape as the cockpit's On-call page). */
+export interface OnCallPageRead {
+  id: string; status: "triggered" | "acknowledged" | "resolved" | string; stepIndex: number; triggeredAt: string; nextEscalationAt: string | null;
+  currentUserIds: string[]; acknowledgedByUserId: string | null; acknowledgedAt: string | null; resolvedAt: string | null; canAcknowledge: boolean;
+  incident: { id: string; title: string; severity: string; status: string; summary: string | null; externalUrl: string | null } | null;
+  cause: { label: string; pullRequestUrl?: string | null; workflowUrl?: string | null } | null;
+  events: Array<{ kind: string; userIds: string[]; channel: string | null; detail: string | null; at: string }>;
+}
+export interface OnCallData {
+  canManage: boolean; me: string; pagingEnabled: boolean; now: string;
+  members: Array<{ id: string; name: string; email: string }>;
+  schedules: Array<{ id: string; name: string; timeZone: string; shiftHours: number; participantUserIds: string[];
+    now: { userId: string | null; source: string; from: string | null; until: string | null };
+    next: Array<{ userId: string; from: string; until: string }>; overrides: Array<{ id: string; userId: string; startsAt: string; endsAt: string }> }>;
+  policies: Array<{ id: string; name: string; severities: string[]; repeatTimes: number; steps: Array<{ afterMinutes: number; target: { kind: "schedule" | "user"; id: string } }> }>;
+  pages: OnCallPageRead[]; myPages: OnCallPageRead[];
+}
+
 export interface ProductionChangesData {
   canAcknowledge: boolean; workspaceId?: string;
   counts: { unexplained30d: number; observed30d: number; halted30d: number; blocked30d: number; watchedEnvironments: number };
@@ -666,6 +684,9 @@ export interface EnterpriseAiUsageView {
   workspaces: Array<{ organizationId: string; billedCents: number; budgetCents: number | null; percentOfBudget: number | null; status: "no_budget" | "ok" | "warning" | "at_limit" }>;
   lines: Array<{ organizationId: string; person: string; billedCents: number; inputTokens: number; outputTokens: number; calls: number }>;
 }
+
+/** One memory as GET /api/desktop/agent/memory returns it (lib/axiom/agentRuntime/agentMemoryStore.ts memoryView). */
+export interface AgentMemorySummary { id: string; text: string; savedAt: string }
 
 /** One routine as GET /api/desktop/agent/routines returns it (lib/axiom/agentRuntime/routineStore.ts routineView). */
 export interface AgentRoutineSummary {
@@ -1566,7 +1587,11 @@ export class DesktopClient {
   v19BatchRead<T = unknown>(query = ""): Promise<ApiResult<T>> { return this.get(`/api/desktop/v19-batch${query ? `?${query}` : ""}`); }
   v19BatchAction<T = unknown>(body: Record<string, unknown>): Promise<ApiResult<T>> { return this.post("/api/desktop/v19-batch", body); }
   batchConnection(provider: BatchProviderId): Promise<ApiResult<BatchConnectionState>> { return this.get(`/api/desktop/batch/${provider}/connection`); }
-  saveBatchConnection(provider: BatchProviderId, input: { baseUrl: string; token: string; namespace?: string }): Promise<ApiResult<BatchConnectionState>> { return this.put(`/api/desktop/batch/${provider}/connection`, input); }
+  saveBatchConnection(provider: BatchProviderId, input: { baseUrl: string; token: string; namespace?: string; ca?: string; allowActions?: boolean }): Promise<ApiResult<BatchConnectionState>> { return this.put(`/api/desktop/batch/${provider}/connection`, input); }
+  batchJobs(provider: BatchProviderId): Promise<ApiResult<{ provider: BatchProviderId; jobs: BatchSchedulerJob[]; actionsEnabled: boolean; observedAt: string }>> { return this.get(`/api/desktop/batch/${provider}/jobs`); }
+  batchRuns(provider: BatchProviderId, jobId: string): Promise<ApiResult<{ provider: BatchProviderId; jobId: string; runs: BatchSchedulerRun[]; observedAt: string }>> { return this.get(`/api/desktop/batch/${provider}/runs?job=${encodeURIComponent(jobId)}`); }
+  batchAction(provider: BatchProviderId, input: { jobId: string; action: BatchSchedulerAction; reason: string }): Promise<ApiResult<{ correlationId: string; runId?: string; paused?: boolean }>> { return this.post(`/api/desktop/batch/${provider}/actions`, input); }
+  batchEvidence(): Promise<ApiResult<{ entries: BatchEvidenceEntry[] }>> { return this.get(`/api/desktop/batch/evidence`); }
   disconnectBatchConnection(provider: BatchProviderId): Promise<ApiResult<{ provider: BatchProviderId; disconnected: boolean }>> { return this.delete(`/api/desktop/batch/${provider}/connection`); }
   listAirflowDags(): Promise<ApiResult<{ dags: AirflowDag[] }>> { return this.get("/api/desktop/airflow/dags"); }
   listAirflowTaskInstances(dagId: string, dagRunId: string, offset = 0): Promise<ApiResult<AirflowTaskPage>> {
@@ -1606,6 +1631,11 @@ export class DesktopClient {
   /** The V19 Runner test job for one commit, or null when V19 Runner hasn't tested it. */
   readRunnerTestJob(repository: string, commitSha: string): Promise<ApiResult<RunnerTestJob | null>> {
     return this.get(`/api/desktop/runner-jobs?repository=${encodeURIComponent(repository)}&commit=${encodeURIComponent(commitSha)}`);
+  }
+
+  /** Run a failed, timed-out or cancelled test job again on the same commit. */
+  rerunRunnerTestJob(jobId: string): Promise<ApiResult<Record<string, never>>> {
+    return this.post(`/api/desktop/runner-jobs/${encodeURIComponent(jobId)}/rerun`, {});
   }
 
   cancelRunnerTestJob(jobId: string): Promise<ApiResult<Record<string, never>>> {
@@ -1962,6 +1992,19 @@ export class DesktopClient {
     return this.patch(`/api/desktop/agent/routines/${encodeURIComponent(id)}`, { action });
   }
 
+  /** What the person asked the Agent to remember across chats (their own only). */
+  listAgentMemories(): Promise<ApiResult<{ memories: AgentMemorySummary[] }>> {
+    return this.get("/api/desktop/agent/memory");
+  }
+
+  addAgentMemory(text: string): Promise<ApiResult<unknown>> {
+    return this.post("/api/desktop/agent/memory", { text });
+  }
+
+  forgetAgentMemory(id: string): Promise<ApiResult<unknown>> {
+    return this.delete(`/api/desktop/agent/memory/${encodeURIComponent(id)}`);
+  }
+
   /** Records what happened when the Agent operated the app. Grants nothing. */
   reportAppRun(runId: string, report: AppRunReport): Promise<ApiResult<{ id: string; status: string }>> {
     return this.post(`/api/desktop/agent/app-control/${encodeURIComponent(runId)}/report`, report);
@@ -2140,6 +2183,16 @@ export class DesktopClient {
     return this.post("/api/desktop/changes", { observedChangeId, note });
   }
 
+  /** V19 On-call: who is on call, pages sent to you and recent pages. Set up in the cockpit. */
+  getOnCall(): Promise<ApiResult<OnCallData>> {
+    return this.get("/api/desktop/on-call");
+  }
+
+  /** Acknowledge a page sent to you (owners and admins may acknowledge any page): it stops escalating. */
+  acknowledgeOnCallPage(pageId: string): Promise<ApiResult<unknown>> {
+    return this.post("/api/desktop/on-call", { action: "acknowledge", pageId });
+  }
+
   /** Just-in-time privileged access: the policy, your own requests, and (owners and admins) everyone's. */
   getPrivilegedAccess(): Promise<ApiResult<PrivilegedAccessData>> {
     return this.get("/api/desktop/privileged-access");
@@ -2216,6 +2269,26 @@ export class DesktopClient {
   /** This month's recorded AI spend per day, by task, for the Reservoir picture. */
   reservoir(): Promise<ApiResult<{ days: import("../../../lib/billing/reservoir").RvDay[]; truncated: boolean; readAt: string }>> {
     return this.get("/api/desktop/reservoir");
+  }
+
+  /** Who's deploying right now: every environment's holder, its line and V19 deploys running (Deployments → Runs). */
+  deployLanes(): Promise<ApiResult<import("../../../lib/deployLanes/lanePresentation").LaneBoardData>> {
+    return this.get("/api/desktop/deploy-lanes");
+  }
+
+  /** One environment's who-did-what-when timeline. */
+  deployLaneTimeline(environmentId: string, days: number): Promise<ApiResult<import("../../../lib/deployLanes/lanePresentation").LaneTimelineData>> {
+    return this.get(`/api/desktop/deploy-lanes/timeline?environment=${encodeURIComponent(environmentId)}&days=${days}`);
+  }
+
+  /** Owners and admins: one deploy at a time on or off for an environment, and the longest hold. Audited. */
+  setDeployLane(environmentId: string, mode: "off" | "one_at_a_time", maxHoldMinutes: number): Promise<ApiResult<{ saved: true }>> {
+    return this.post("/api/desktop/deploy-lanes/settings", { environmentId, mode, maxHoldMinutes });
+  }
+
+  /** Leave the line yourself, or (owners and admins) release anyone's place or hold. Audited. */
+  releaseDeployLane(claimId: string): Promise<ApiResult<{ released: true }>> {
+    return this.post("/api/desktop/deploy-lanes/release", { claimId });
   }
 
   /** What the Open water picture draws: environments with their change windows, and recent deploys and refusals. */
@@ -3168,7 +3241,11 @@ function validOperationToken(value:string){return typeof value==='string'&&/^\S{
 function validOperationUuid(value:string){return typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value)}
 
 
-export type BatchProviderId = "prefect" | "dagster" | "argo_workflows";
+export type BatchProviderId = "prefect" | "dagster" | "argo_workflows" | "control_m" | "databricks" | "kubernetes_cronjobs";
+export type BatchSchedulerAction = "trigger" | "pause" | "resume";
+export interface BatchSchedulerJob { id: string; name: string; paused: boolean | null; canTrigger: boolean; canPause: boolean; detail: string | null }
+export interface BatchSchedulerRun { id: string; state: string; normalized: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "unknown"; startedAt: string | null; endedAt: string | null }
+export interface BatchEvidenceEntry { id: string; at: string; provider: string; providerLabel: string; jobId: string; action: BatchSchedulerAction; reason: string | null; actor: string | null; status: "requested" | "completed" | "failed" | "refused" | "unknown"; runId: string | null; errorCode: string | null }
 export interface ReleaseSignalsDto {
   release: string;
   incidents: { pagerduty: number | null; opsgenie: number | null; incidentio?: number | null; rootly?: number | null; splunk_oncall?: number | null; firehydrant?: number | null; grafana_oncall?: number | null };
@@ -3183,7 +3260,7 @@ export interface ReleaseSignalsDto {
 import type { SignalProviderId } from "./signalProviderForms";
 export type { SignalProviderId };
 export interface SignalConnectionState { provider: SignalProviderId; label?: string; connected?: boolean; status: string; settings?: Record<string, string | number>; inventoryCount?: number | null; lastValidatedAt?: string | null; authority: "observation_only" }
-export interface BatchConnectionState { provider: BatchProviderId; label?: string; connected?: boolean; status: string; baseUrl?: string | null; namespace?: string | null; inventoryCount?: number | null; lastValidatedAt?: string | null; authority: "observation_only" }
+export interface BatchConnectionState { provider: BatchProviderId; label?: string; connected?: boolean; status: string; baseUrl?: string | null; namespace?: string | null; inventoryCount?: number | null; lastValidatedAt?: string | null; customCa?: boolean; authority: "observation_only" | "governed_actions" }
 
 /** Whether an environment's change window allows a deployment right now (advisory; the gate runs again at dispatch). */
 export interface DeploymentWindowNow { environment?: string; status: "open" | "outside_window" | "frozen" | "refused_unreadable_rule"; closesAt?: string; freezeReason?: string; until?: string; nextOpen?: string | null }
