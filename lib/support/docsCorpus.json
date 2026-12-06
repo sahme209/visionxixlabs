@@ -886,107 +886,107 @@
   {
    "href": "/docs/mcp-tools#connectors",
    "title": "Connect a service from Apps & Skills",
-   "text": "Open the desktop app and choose Apps & Skills → Connectors , or in the cockpit open Apps & Skills → Connectors ; both show the same list and the same rules. The list holds more than 120 services, grouped by what they do: work and docs, email and chat, code and CI, cloud and hosting, databases, monitoring, payments and CRM, design, research, and open-source servers. Search by name or by what you need, such as tickets or send email . Every connector carries one label. Tested means V19 tested it live: a real connection and a real read call through the same code the Agent uses, with a real account where the service needs one. Documentation and research servers such as Microsoft Learn, AWS Knowledge, Cloudflare Docs, Context7, DeepWiki, Astro Docs and Exa are tested and need no account, so they connect with one click. Official · preview means the vendor runs the server and lists it in the official MCP registry, but V19 has not yet tested it with a real account. Community means an open-source server that runs on your own computer; review its source first. The cloud Agent can't use community servers yet. An owner or admin chooses Connect . If the service offers sign-in, V19 opens its sign-in page in your browser; when you finish, the connector shows Connected on its own. If it asks for an API token instead, choose Use an API token instead and paste one from the service. V19 checks the connection, lists the service's tools and turns the connector on. Tokens and sign-ins are stored en",
+   "text": "Open Apps & Skills → Connectors in the desktop app, or in the cockpit at /control/plugins?tab=connectors . The list holds more than 120 services, grouped by what they do: work and docs, email and chat, code and CI, cloud and hosting, databases, monitoring, payments and CRM, design, research, and open-source servers. Search by name or by what you need, such as tickets or send email . Every connector carries one label. Tested means V19 tested it live: a real connection and a real read call through the same code the Agent uses, with a real account where the service needs one. Documentation and research servers such as Microsoft Learn, AWS Knowledge, Cloudflare Docs, Context7, DeepWiki, Astro Docs and Exa are tested and need no account, so they connect with one click. Official · preview means the vendor runs the server and lists it in the official MCP registry, but V19 has not yet tested it with a real account. Community means an open-source server that runs on your own computer; review its source first. The cloud Agent can't use community servers yet. An owner or admin chooses Connect . If the service offers sign-in, V19 opens its sign-in page in your browser; when you finish, the connector shows Connected on its own. If it asks for an API token instead, choose Use an API token instead and paste one from the service. V19 checks the connection, lists the service's tools and turns the connector on. Tokens and sign-ins are stored encrypted for your workspace, sent only to that serv",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "6ddb132368fc3d884298d13ea8e7654c35939f000ab8c506c711ba39bf9f373e"
+   "sourceSha256": "85a5e35372b563b0926c654b20f3ac074fe5b54c18d7bd11653ecdbf8adf8b24"
   },
   {
    "href": "/docs/mcp-tools#rules",
    "title": "Decide what the Agent may do with each connector",
    "text": "Each connector has one rule, set by an owner or admin in its details. Reads only is the default: the Agent can look things up, and anything that changes something in that service waits for a person's approval. Ask every time sends every call for approval. Allowed lets the Agent use the connector's tools directly. Blocked switches the connector off, hides it from the Agent and stops anyone connecting it. V19 tells reads from changes using the hints each service publishes for its tools; when a service publishes none, only tools whose names start with words like get , list or search count as reads. When a change needs approval, the Agent proposes the exact call in the chat. Someone with approval rights approves it, and the person who asked runs it; V19 checks the connector's rule again just before the call. If you ask the Agent about something it can't reach, such as a Jira ticket, it looks up the right connector and tells you where to connect it. It never claims a connector is connected when it isn't.",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "6ddb132368fc3d884298d13ea8e7654c35939f000ab8c506c711ba39bf9f373e"
+   "sourceSha256": "85a5e35372b563b0926c654b20f3ac074fe5b54c18d7bd11653ecdbf8adf8b24"
   },
   {
    "href": "/docs/mcp-tools#audit",
    "title": "Connector history",
    "text": "Connecting, disconnecting, changing a rule and asking for a connector are written to the audit trail. Every Agent call to a connector is recorded before it is made, with the connector, the tool and whether a person approved it; if V19 can't record it, the call doesn't happen. The arguments themselves are not stored. Calls send at most 4 KB, refuse anything that looks like a secret, wait at most 20 seconds and return only text, marked as untrusted output from that service.",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "6ddb132368fc3d884298d13ea8e7654c35939f000ab8c506c711ba39bf9f373e"
+   "sourceSha256": "85a5e35372b563b0926c654b20f3ac074fe5b54c18d7bd11653ecdbf8adf8b24"
   },
   {
    "href": "/docs/mcp-tools#enable",
    "title": "Prepare Microsoft Learn documentation search",
-   "text": "An owner or admin opens Apps & skills → Developer tools (MCP) in the cockpit (in the desktop app, Apps & Skills → Connectors), chooses Microsoft Learn and confirms Install or Enable . Open MCP tools . Current membership and workspace access are required for requests; the saved installation must be enabled for search. Choose Check connection to see whether the fixed public server responds and offers documentation search. This checks availability only: it does not install the tool, grant cloud access or authorize Agent tools.",
+   "text": "An owner or admin opens Apps & skills → Connectors → Advanced in the cockpit, chooses Microsoft Learn and confirms Install or Enable . The documentation search is in the same section. (Microsoft Learn is also a Tested connector in the list above it, which the Agent can use like any other.) Current membership and workspace access are required for requests; the saved installation must be enabled for search. Choose Check connection to see whether the fixed public server responds and offers documentation search. This checks availability only: it does not install the tool, grant cloud access or authorize Agent tools.",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "6ddb132368fc3d884298d13ea8e7654c35939f000ab8c506c711ba39bf9f373e"
+   "sourceSha256": "85a5e35372b563b0926c654b20f3ac074fe5b54c18d7bd11653ecdbf8adf8b24"
   },
   {
    "href": "/docs/mcp-tools#search",
    "title": "Search with a public technical topic",
    "text": "Enter a short topic, such as Azure App Service managed identity , then choose Search docs . Your topic is sent to Microsoft's public documentation server. Use public terms only; do not paste credentials, private code, personal information or internal incident details. Queries are limited to 300 characters; unsupported or secret-like input is refused. Results show titles, excerpts and links on learn.microsoft.com. They are external reference material, not evidence that your own deployment is configured correctly. V19 bounds request duration and response size, refuses redirects and rate-limits requests. This page lets V19 read a reviewed external documentation tool. To let an external agent request V19 governance decisions, use the separate Agent gateway guide . Neither connection grants the other's permissions.",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "6ddb132368fc3d884298d13ea8e7654c35939f000ab8c506c711ba39bf9f373e"
+   "sourceSha256": "85a5e35372b563b0926c654b20f3ac074fe5b54c18d7bd11653ecdbf8adf8b24"
   },
   {
    "href": "/docs/mcp-tools#recover",
    "title": "If a request is unavailable",
    "text": "Check the workspace's installation state first. Unknown storage state is not an enabled connection. A rate-limit message means wait before trying again. A failed or unconfirmed request is not proof that documentation was read; V19 requires an audit record before confirming it. Do not repeatedly resend sensitive or unsupported input.",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "6ddb132368fc3d884298d13ea8e7654c35939f000ab8c506c711ba39bf9f373e"
+   "sourceSha256": "85a5e35372b563b0926c654b20f3ac074fe5b54c18d7bd11653ecdbf8adf8b24"
   },
   {
    "href": "/docs/mcp-tools#registry",
    "title": "Browse the public MCP server registry",
-   "text": "Under MCP server registry on the MCP tools page, any workspace member can search the public registry at registry.modelcontextprotocol.io, which lists thousands of third-party MCP servers, or pick a topic such as kubernetes, aws or postgres. Each listing shows the publisher's name, version and description, whether the server is hosted at an https address or runs locally from a package, and a link to the publisher's page. Listings come from their publishers and are not reviewed by V19. Browsing does not connect to any server, send it workspace data or give an agent any tool. To make a hosted listing available to agents, add it to your workspace as described below, or add it by its address in Apps & Skills → Connectors.",
+   "text": "Under MCP server registry in Apps & skills → Connectors → Advanced, any workspace member can search the public registry at registry.modelcontextprotocol.io, which lists thousands of third-party MCP servers, or pick a topic such as kubernetes, aws or postgres. Each listing shows the publisher's name, version and description, whether the server is hosted at an https address or runs locally from a package, and a link to the publisher's page. Listings come from their publishers and are not reviewed by V19. Browsing does not connect to any server, send it workspace data or give an agent any tool. To make a hosted listing available to agents, add it to your workspace as described below, or add it by its address in Apps & Skills → Connectors.",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "6ddb132368fc3d884298d13ea8e7654c35939f000ab8c506c711ba39bf9f373e"
+   "sourceSha256": "85a5e35372b563b0926c654b20f3ac074fe5b54c18d7bd11653ecdbf8adf8b24"
   },
   {
    "href": "/docs/mcp-tools#workspace-servers",
    "title": "Add servers from the registry in the cockpit",
    "text": "Owners and admins can choose Add to workspace on any registry listing that is hosted at an https address. V19 stores that address and the server starts disabled. Servers added here keep the rule Allowed for the tools you approve; you can change it in Apps & Skills → Connectors. Up to 50 servers can be added per workspace. Check connection starts an MCP session with the server and asks for its list of tools. The check sends no cookies, keys or workspace data, calls no tool, refuses addresses that resolve to private or local networks, follows no redirects, and stops after 8 seconds or 1 MB. It records the outcome (connected, needs credentials, unreachable, refused or not an MCP server) and the tool names. A server can be enabled only after a check that lists its tools, and a later check that fails disables it again. After enabling a server, owners and admins approve the individual tools agents may call; nothing else on the server is available to agents. Agents see approved tools through list_workspace_mcp_tools and call them through call_workspace_mcp_tool . Each call goes only to the stored https address after its name resolves to public addresses, sends only that server's own saved sign-in if it has one, accepts at most 4 KB of input and refuses anything that looks like a secret, waits at most 20 seconds, and returns only text (up to 8,000 characters) marked as untrusted third-party output. Adding, enabling, disabling, removing and approving tools are recorded in the audit lo",
    "source": "app/docs/mcp-tools/page.tsx",
-   "sourceSha256": "6ddb132368fc3d884298d13ea8e7654c35939f000ab8c506c711ba39bf9f373e"
+   "sourceSha256": "85a5e35372b563b0926c654b20f3ac074fe5b54c18d7bd11653ecdbf8adf8b24"
   },
   {
    "href": "/docs/members#roles",
    "title": "Roles",
    "text": "Owner : full control, one per workspace; ownership moves only through an explicit handoff. Admin : manages members, billing, integrations and every engineer setting. Operator : runs deployments that are already approved, opens branches and pull requests, and runs scans; approves deploys only when named in an approver group; cannot manage billing or members. Security reviewer : reads findings, approvals and the audit trail, and can vote on approvals but not start engineer actions. Finance viewer : reads cost recommendations and panels, with no write access. Read-only : reads dashboards; no vote, run or manage.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "601e957c7f46de692adfc1fa87742e14301d92770bc7268cc99449fbc1fde487"
+   "sourceSha256": "1582154bb03674865e88079f49fef4fd0da044c4156a5bfb4ef372bd86ed852b"
   },
   {
    "href": "/docs/members#invite",
    "title": "Invite a teammate",
    "text": "Enter an email address, choose a role (Operator by default) and choose Send invitation . V19 emails the invitation to that address and shows you the link once, so you can also send it yourself; if email isn't set up for the service, copy the link and send it. The owner role cannot be given by invitation. Invitations that haven't been accepted are listed under Pending invitations with when each was sent and how long its link has left (the last day is highlighted). Resend emails a fresh 7-day link for the same role; earlier links keep working until they expire. Cancel invite asks you to confirm, then stops every link sent to that address. The desktop app offers the same in Settings → Permissions. Starting in the paired app? See workspace access in desktop Settings for the account and workspace checks on the browser shortcut. Invitation links expire after 7 days. Removing a member also voids every earlier invitation for that email.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "601e957c7f46de692adfc1fa87742e14301d92770bc7268cc99449fbc1fde487"
+   "sourceSha256": "1582154bb03674865e88079f49fef4fd0da044c4156a5bfb4ef372bd86ed852b"
   },
   {
    "href": "/docs/members#change",
    "title": "Change a role or remove someone",
    "text": "Use Update or Remove on a member's row. You cannot change your own role or the owner's. If V19 cannot confirm the audit record for a change, it says so; check the member list before trying again, because the change may already have happened. If your workspace is enrolled in Governance, promotions and new invitations wait until membership changes have reviewed Governance coverage. Demoting and removing members always work, so you can reduce access at any time.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "601e957c7f46de692adfc1fa87742e14301d92770bc7268cc99449fbc1fde487"
+   "sourceSha256": "1582154bb03674865e88079f49fef4fd0da044c4156a5bfb4ef372bd86ed852b"
   },
   {
    "href": "/docs/members#requests",
    "title": "Access requests",
    "text": "Members can ask for a higher role through Ask V19. Owners and admins see requests from the last 30 days under Access requests , with the reason given. A request never changes anything by itself: if you agree, change the role in the member list.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "601e957c7f46de692adfc1fa87742e14301d92770bc7268cc99449fbc1fde487"
+   "sourceSha256": "1582154bb03674865e88079f49fef4fd0da044c4156a5bfb4ef372bd86ed852b"
   },
   {
    "href": "/docs/members#scim",
    "title": "Provision people from your identity provider (SCIM)",
    "text": "Microsoft Entra ID, Okta and other SCIM 2.0 directories can keep your V19 workspace in step with your company directory. Create an API key with the scim:provision scope under API keys, then in your identity provider's provisioning settings enter: Tenant or base URL: https://visionxixlabs.com/api/scim/v2 Secret token: the API key (sent as a bearer token) Matching attribute: userName (the person's email). Groups are optional; see below. When the directory adds someone, V19 records them as provisioned but grants nothing: they still join through an invite, and their role comes from the workspace. When the directory deactivates or removes someone, V19 signs them out of every desktop session in this workspace straight away and suspends their membership. The record and the audit trail are kept. The workspace owner is never suspended by SCIM, so a directory mistake cannot lock you out. Reactivating someone in the directory does not restore access by itself: an admin re-admits them. Every change appears in the audit log with the API key that made it. API keys expire after at most 90 days, so put a reminder in your directory to replace the token. Groups work too. Turn on group provisioning in your identity provider and V19 receives each group and its members. A group grants nothing until the workspace owner maps it to a role under Settings, Security, Roles from your identity provider . Then members of that group who already belong to the workspace get that role, and changes in the dire",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "601e957c7f46de692adfc1fa87742e14301d92770bc7268cc99449fbc1fde487"
+   "sourceSha256": "1582154bb03674865e88079f49fef4fd0da044c4156a5bfb4ef372bd86ed852b"
   },
   {
    "href": "/docs/members#sso",
    "title": "Company sign-in (single sign-on with OIDC or SAML)",
    "text": "People at your company can sign in to V19 through your own identity provider, such as Microsoft Entra ID, Okta or Google Workspace, using OpenID Connect or SAML. For provider-by-provider steps, see Set up company sign-in . Set it up in four steps; until all four pass, nobody can sign in this way. In your identity provider, register a web application with the redirect URI https://visionxixlabs.com/api/sso/oidc/callback . Add the connection in V19 with your issuer URL, your email domains and a role rule for each group (no default role is ever given). Then enter the client ID and client secret. The secret is stored encrypted and never shown again. Prove you own each email domain: publish the TXT record V19 shows (at _v19-verification.yourdomain.com ) and choose Verify domains. Public mail domains such as gmail.com can never be used. Run a test sign-in with a work account. A test never signs anyone in; it only confirms the round trip works. Activate the connection within 24 hours of a passing test. Require company sign-in. Once a connection is active, a workspace owner can choose Require company sign-in . From then on, anyone whose email is on one of your verified domains can sign in only through your identity provider: password, Google, GitHub, GitLab and Cognito sign-in are refused, and the sign-in page tells them to use company sign-in. That keeps your identity provider's MFA and offboarding in force. Turning it on also signs out the desktop apps of those people, and browser s",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "601e957c7f46de692adfc1fa87742e14301d92770bc7268cc99449fbc1fde487"
+   "sourceSha256": "1582154bb03674865e88079f49fef4fd0da044c4156a5bfb4ef372bd86ed852b"
   },
   {
    "href": "/docs/members#enterprise",
    "title": "Manage several workspaces as one enterprise",
    "text": "Large companies often run several V19 workspaces, one per business unit or team. An enterprise groups them under one set of enterprise admins. In the desktop app, under Settings → Identity → Enterprise, the owner of a workspace can create an enterprise and becomes its owner. To add another workspace, an enterprise admin creates a one-time link code (valid for 7 days, shown once) and the owner of the other workspace enters it there. Both sides have to agree, and a workspace can belong to only one enterprise. Enterprise admins see a read-only summary of every linked workspace: its owner, how many members it has, whether company sign-in is set up, SCIM-provisioned and removed people, and deployments and failures in the last 30 days. They get no access to a workspace's records, credentials or actions. The enterprise owner can make other members of linked workspaces enterprise admins. A workspace's owner can leave at any time, and an enterprise admin can remove a workspace. Every change is recorded in the audit log. Enterprise admins also see each workspace's AI spend for the month against its budget, and can set or remove that workspace's monthly AI budget from the same screen. AI work in a workspace stops when it reaches its budget, and a warning shows at 80%. The change is the same budget a workspace owner can set in Usage & billing and is recorded in that workspace's audit log. Copy chargeback CSV gives spend by workspace and by person (scheduled and automated runs show as Aut",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "601e957c7f46de692adfc1fa87742e14301d92770bc7268cc99449fbc1fde487"
+   "sourceSha256": "1582154bb03674865e88079f49fef4fd0da044c4156a5bfb4ef372bd86ed852b"
   },
   {
    "href": "/docs/oauth-setup#overview",
@@ -1166,30 +1166,30 @@
   {
    "href": "/docs/plugins#browse",
    "title": "Browse the Apps and skills catalog",
-   "text": "Open Apps & skills . Choose Apps , Skills or Developer tools (MCP) , then search by name, description or listed tools. Select an entry's name to inspect its description, status and tools or scopes. Apps are built-in V19 workflows, grouped by provider. They have no separate installation to remove. Choose Manage access to review the provider in Integrations, then use an available governed workflow to prepare an action.",
+   "text": "Open Apps & skills . Choose Apps , Skills or Connectors , then search by name, description or listed tools. Connectors are the services the Agent can use, each with an admin rule. Select an entry's name to inspect its description, status and tools or scopes. Apps are built-in V19 workflows, grouped by provider. They have no separate installation to remove. Choose Manage access to review the provider in Integrations, then use an available governed workflow to prepare an action.",
    "source": "app/docs/plugins/page.tsx",
-   "sourceSha256": "d002234e267e35d97b7ac67a1f8ce87854612dafa0b99872d3da5ccaf6589b69"
+   "sourceSha256": "e11f098fabfc65ccd92ab4541487f3a4a9062256643c1e31175cca4359e2ec5e"
   },
   {
    "href": "/docs/plugins#skills",
    "title": "Install, disable or remove a skill",
    "text": "Current workspace members can browse. Owners and admins with current workspace access can choose Install , Enable , Disable or Remove on supported optional entries, then confirm the named change. Installed guidance becomes available on the Agent's next message; it does not rewrite earlier conversations. Install adds a new skill. Enable reactivates a disabled skill. If the workspace state changed before confirmation, refresh the catalog and choose the action for the current state. In desktop Agent versions with these review skills, explicitly invoke /repository-code-review , /debugging-investigation or /terraform-review to inspect repository source. These invocations use Inspect mode and offer only the skill’s listed read tools, even if Deep Ops is selected. They require the current workspace tool permissions and the relevant GitHub connection. Terraform review reads source and cannot run plan or apply. Use Deployment history review in the desktop Agent to inspect the latest recorded workflow outcomes for a selected environment. Invoke /deployment-history-review and name the environment. This review can read workspace environments and up to 20 recorded executions. Service health, artifact provenance and rollback evidence require their own checks. Five more read-only review skills are available to install: Incident triage ( /incident-triage ) brings recent deployments, release health, CI, GitOps state and matching runbooks into one summary; Runbook guide ( /runbook-guide ) walk",
    "source": "app/docs/plugins/page.tsx",
-   "sourceSha256": "d002234e267e35d97b7ac67a1f8ce87854612dafa0b99872d3da5ccaf6589b69"
+   "sourceSha256": "e11f098fabfc65ccd92ab4541487f3a4a9062256643c1e31175cca4359e2ec5e"
   },
   {
    "href": "/docs/plugins#aws-ec2-observation",
    "title": "Use AWS EC2 observation in Agent",
    "text": "In V19 versions that include this skill, open Apps & skills , find AWS EC2 observation and install or enable it for the workspace. In the desktop Agent, send /aws-ec2-observation with one 12-digit AWS account number. Include the account number in the current request and keep tokens and credentials out of the conversation. The skill runs in Inspect mode. It resolves the selected account against the current workspace connections and reads inventory only if there is one connected, unrevoked match and current tool permissions allow it. If no account is selected or the choice is ambiguous, supply a single account number. If the connection is unavailable, review workspace AWS access in Integrations before trying again. The observation covers one page of at most five EC2 instances in one enrolled region at the recorded time. An empty result doesn't mean the account has no instances. Costs, utilization, backups, other regions and other resource types remain unknown. Use separate release evidence to assess deployment readiness, service health or rollback.",
    "source": "app/docs/plugins/page.tsx",
-   "sourceSha256": "d002234e267e35d97b7ac67a1f8ce87854612dafa0b99872d3da5ccaf6589b69"
+   "sourceSha256": "e11f098fabfc65ccd92ab4541487f3a4a9062256643c1e31175cca4359e2ec5e"
   },
   {
    "href": "/docs/plugins#uncertain",
    "title": "When installation state is unknown",
    "text": "If installation storage is unavailable, V19 labels the state unknown and does not offer management controls. If an update is not confirmed, refresh the catalog and inspect the saved state before retrying: the change may have completed even if its audit or response failed. For Microsoft Learn, choose Open tools and follow the MCP documentation-search guide . Arbitrary packages and server URLs cannot be installed from this catalog.",
    "source": "app/docs/plugins/page.tsx",
-   "sourceSha256": "d002234e267e35d97b7ac67a1f8ce87854612dafa0b99872d3da5ccaf6589b69"
+   "sourceSha256": "e11f098fabfc65ccd92ab4541487f3a4a9062256643c1e31175cca4359e2ec5e"
   },
   {
    "href": "/docs/pull-requests#where",

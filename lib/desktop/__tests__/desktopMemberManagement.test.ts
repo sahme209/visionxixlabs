@@ -1,15 +1,15 @@
 /** @vitest-environment jsdom */
 import { createElement } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const m = vi.hoisted(() => ({ list: vi.fn(), update: vi.fn(), remove: vi.fn(), cancel: vi.fn(), resend: vi.fn(), assign: vi.fn(), exportLog: vi.fn(), readingOverview: false, context: {} as object }));
+const m = vi.hoisted(() => ({ list: vi.fn(), update: vi.fn(), remove: vi.fn(), cancel: vi.fn(), resend: vi.fn(), signOut: vi.fn(), assign: vi.fn(), exportLog: vi.fn(), readingOverview: false, context: {} as object }));
 vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("../../../desktop/src/lib/preferences", () => ({ readDesktopPreferences: vi.fn().mockResolvedValue(null), writeDesktopPreferences: vi.fn() }));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: {
   get config() { return m.context; }, getContextRevision: () => 1, subscribeContext: () => () => {},
   listWorkspaceMembers: () => m.readingOverview ? Promise.resolve({ ok: true, data: { currentUserId: "owner", members: [] } }) : m.list(),
-  updateWorkspaceMemberRole: m.update, removeWorkspaceMember: m.remove, cancelWorkspaceInvite: m.cancel, resendWorkspaceInvite: m.resend, assignWorkspaceCustomRole: m.assign, exportAuditLog: m.exportLog, verifyAuditIntegrity: vi.fn(async () => ({ ok: false, error: "fixture_unavailable" })), listAuditStreams: vi.fn(async () => ({ ok: false, error: "fixture_unavailable" })), releaseEvidencePack: vi.fn(),
+  updateWorkspaceMemberRole: m.update, removeWorkspaceMember: m.remove, signOutWorkspaceMember: m.signOut, cancelWorkspaceInvite: m.cancel, resendWorkspaceInvite: m.resend, assignWorkspaceCustomRole: m.assign, exportAuditLog: m.exportLog, verifyAuditIntegrity: vi.fn(async () => ({ ok: false, error: "fixture_unavailable" })), listAuditStreams: vi.fn(async () => ({ ok: false, error: "fixture_unavailable" })), releaseEvidencePack: vi.fn(),
 } }));
 import { SettingsView } from "../../../desktop/src/views/SettingsView";
 
@@ -25,9 +25,9 @@ const membersRead = (over: Record<string, unknown> = {}) => ({ ok: true, data: {
   pendingInvites: [{ email: "new@example.test", role: "operator", sentAt: "2026-12-01T00:00:00.000Z", expiresAt: "2026-12-08T00:00:00.000Z" }],
   ...over,
 } });
-const show = () => {
+const show = (who: object = identity) => {
   m.readingOverview = true;
-  render(createElement(SettingsView, { identity: identity as never }));
+  render(createElement(SettingsView, { identity: who as never }));
   m.readingOverview = false;
   fireEvent.click(screen.getByRole("tab", { name: "Team & security" }));
   fireEvent.click(screen.getByRole("tab", { name: "Permissions" }));
@@ -172,4 +172,35 @@ it("exports the audit log as CSV through a download", async () => {
   expect(createObjectURL).toHaveBeenCalled();
   expect(click).toHaveBeenCalled();
   click.mockRestore();
+});
+
+it("signs a member out everywhere after confirming, and keeps them a member", async () => {
+  m.signOut.mockResolvedValue({ ok: true, data: { desktopSessionsEnded: 1 } });
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Sign op@example.test out everywhere" }));
+  expect(screen.queryByRole("button", { name: "Sign owner@example.test out everywhere" })).toBeNull();
+  expect(m.signOut).not.toHaveBeenCalled();
+  expect(screen.getByRole("alertdialog", { name: "Confirm sign-out" }).textContent).toMatch(/stay a member/);
+  fireEvent.click(within(screen.getByRole("alertdialog", { name: "Confirm sign-out" })).getByRole("button", { name: "Sign out everywhere" }));
+  await waitFor(() => expect(m.signOut).toHaveBeenCalledWith({ userId: "op" }));
+  expect(await screen.findByText(/Signed Op out of this workspace everywhere \(1 desktop session ended\)/)).toBeTruthy();
+  expect(m.remove).not.toHaveBeenCalled();
+});
+
+it("lets an owner sign everyone else out, and says plainly when the audit entry wasn't confirmed", async () => {
+  m.signOut.mockResolvedValue({ ok: false, error: "audit_unconfirmed" });
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Sign everyone else out" }));
+  expect(screen.getByRole("alertdialog", { name: "Confirm sign-out" }).textContent).toMatch(/suspected breach/);
+  fireEvent.click(within(screen.getByRole("alertdialog", { name: "Confirm sign-out" })).getByRole("button", { name: "Sign everyone else out" }));
+  await waitFor(() => expect(m.signOut).toHaveBeenCalledWith({ everyone: true }));
+  expect(await screen.findByText(/Everyone else was signed out, but the audit entry couldn't be confirmed/)).toBeTruthy();
+});
+
+it("doesn't offer signing out an owner or everyone to an admin", async () => {
+  m.list.mockResolvedValue(membersRead({ currentUserId: "adm", currentRole: "admin" }));
+  show({ ...identity, userId: "adm", role: "admin" });
+  await screen.findByRole("button", { name: "Sign op@example.test out everywhere" });
+  expect(screen.queryByRole("button", { name: "Sign owner@example.test out everywhere" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Sign everyone else out" })).toBeNull();
 });
