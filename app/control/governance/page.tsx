@@ -19,6 +19,8 @@ import { ProposalFileDiff } from "@/components/cockpit/ProposalFileDiff";
 import { ApprovalDecisionButtons } from "./ApprovalDecisionButtons";
 import { PolicyAsCodePanel } from "@/components/cockpit/PolicyAsCodePanel";
 import { BranchDeployRulesPanel } from "@/components/cockpit/BranchDeployRulesPanel";
+import { RuleCover } from "@/components/cockpit/RuleCover";
+import { readRuleCover } from "@/lib/releaseops/ruleCoverRead";
 import { AgentIdentitiesPanel } from "@/components/cockpit/AgentIdentitiesPanel";
 import { PreviewWindowPanel } from "@/components/cockpit/PreviewWindowPanel";
 import { listPreviewVisits } from "@/lib/preview/previewStore";
@@ -40,6 +42,7 @@ export default async function GovernancePage() {
     prisma.agentActionProposal.findMany({ where: { organizationId, status: "proposed" }, select: { id: true, toolName: true, argsJson: true, riskLevel: true, createdAt: true, approvalExpiresAt: true, actionDigest: true, proposedByUserId: true }, orderBy: { createdAt: "asc" }, take: 20 }),
   ]);
   // Read-only lifecycle view; a read failure hides the section instead of blocking Governance.
+  const ruleCover = await readRuleCover(organizationId);
   const branchPolicies = await (async () => prisma.branchEnvironmentPolicy.findMany({ where: { organizationId }, take: 500, select: { repositoryId: true, environmentId: true, branchPattern: true, requirePromotionFromEnvironmentId: true, enabled: true, repository: { select: { remoteOwner: true, remoteName: true } } } }))().catch(() => null);
   const lifecycles = branchPolicies ? buildLifecycles(environments.map((e) => ({ id: e.id, name: e.name, tier: e.tier })), branchPolicies.map((p) => ({ repositoryId: p.repositoryId, repositoryName: `${p.repository.remoteOwner}/${p.repository.remoteName}`, environmentId: p.environmentId, branchPattern: p.branchPattern, requirePromotionFromEnvironmentId: p.requirePromotionFromEnvironmentId, enabled: p.enabled }))) : null;
   // A read failure shows every environment as having no rule rather than blocking the page.
@@ -197,7 +200,8 @@ export default async function GovernancePage() {
       <section aria-labelledby="branch-rules-heading" className="border-t border-white/8 py-6">
         <h2 id="branch-rules-heading" className="scroll-mt-28 text-base font-medium">Branch deploy rules</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">Which branches may deploy to each environment, and what every deploy must show first. Both the desktop app and the cockpit enforce the same rules; removing the last production rule makes production deploys refuse. Every change is in the audit log.</p>
-        <BranchDeployRulesPanel />
+        {ruleCover ? <RuleCover data={ruleCover} readAt={new Date().toISOString()} rulesAnchor="branch-rules-list" /> : null}
+        <div id="branch-rules-list" className="scroll-mt-28"><BranchDeployRulesPanel /></div>
       </section>
       <section aria-labelledby="agent-identities-heading" className="border-t border-white/8 py-6">
         <h2 id="agent-identities-heading" className="scroll-mt-28 text-base font-medium">AI coding agents</h2>
