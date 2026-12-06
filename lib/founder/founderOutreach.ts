@@ -8,9 +8,10 @@ import { readCustomers, readWorkspaceProfile } from "./founderWorkspace";
 import { readFounderDoc } from "./founderDocs";
 import { outreachCandidates, outreachQueue, type OutreachQueue } from "./outreachQueue";
 import { OUTREACH_LOG_DOC, readOutreachLog } from "./outreachLog";
+import { outreachOutcomes, type OutreachOutcomes } from "./outreachOutcomes";
 import type { WorkspaceProfile } from "./workspaceLookup";
 
-export async function readOutreach(now = new Date()): Promise<{ queue: OutreachQueue; version: number } | null> {
+export async function readOutreach(now = new Date()): Promise<{ queue: OutreachQueue; version: number; outcomes: OutreachOutcomes } | null> {
   const rows = await readCustomers(now);
   if (!rows) return null;
   const { ids, more } = outreachCandidates(rows, now);
@@ -21,5 +22,6 @@ export async function readOutreach(now = new Date()): Promise<{ queue: OutreachQ
   ]);
   const profiles = results.flatMap((r): WorkspaceProfile[] => (r.kind === "found" ? [r.profile] : []));
   // A profile that could not be read is counted with the rest still to look at, never silently dropped.
-  return { queue: outreachQueue(profiles, now, more + (ids.length - profiles.length), readOutreachLog(doc.document)), version: doc.version };
+  const log = readOutreachLog(doc.document);
+  return { queue: outreachQueue(profiles, now, more + (ids.length - profiles.length), log), version: doc.version, outcomes: outreachOutcomes(log, rows, now) };
 }
