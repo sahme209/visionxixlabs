@@ -57,7 +57,7 @@ import { PipelineRunMap } from "../components/PipelineRunMap";
 import { PipelineSpeedPanel } from "../components/PipelineSpeedPanel";
 import { createReleaseClosureDrafts, type ReleaseClosureDraft } from "../lib/releaseClosureDrafts";
 import { plainError } from "../lib/errorMessages";
-import { operationKindLabel, operationStatusLabel, playbookRoleLabel, rollbackLabel, sentenceCase, stepActivationLabel } from "../lib/releaseLabels";
+import { operationKindLabel, operationStatusLabel, playbookRoleLabel, rollbackLabel, runStateLabel, sentenceCase, signalLabel, stepActivationLabel } from "../lib/releaseLabels";
 import { defaultIntakeWindow, intakeServerIssue, isV19ManagedWorkflowInput, pullRequestUrlIssue, repositoryUrlIssue, windowIssue } from "../lib/releaseIntakeValidation";
 
 interface GeneratedPlaybook {
@@ -1511,8 +1511,8 @@ function LoadedReleaseSummary({requests, runs, onOpenRun, onOpenTab}: {requests:
   const longest = Math.max(1, ...durations.map(entry => entry.seconds));
   const gridItems = runs.slice(0, 30).reverse().map(run => {
     const look = runResultTone(run.status, run.conclusion);
-    const stateLabel = run.conclusion ?? run.status.replaceAll("_", " ");
-    return {key: run.id, label: `${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""}`, tone: look.tone, stateLabel: stateLabel.charAt(0).toUpperCase() + stateLabel.slice(1), ...(onOpenRun ? {onSelect: () => onOpenRun(run.id)} : {})};
+    const stateLabel = runStateLabel(run.status, run.conclusion);
+    return {key: run.id, label: `${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""}`, tone: look.tone, stateLabel, ...(onOpenRun ? {onSelect: () => onOpenRun(run.id)} : {})};
   });
   const open = (label: string, tab: "runs" | "releases", section?: "pipeline" | "environments" | "history", status?: ReleaseStateFilter) =>
     onOpenTab && <button type="button" className="delivery-pulse-open" aria-label={label} onClick={() => onOpenTab(tab, section, status)}><span aria-hidden="true">→</span></button>;
@@ -1903,13 +1903,13 @@ function GitHubEvidenceCard({ evidence }: { evidence: GitHubReleaseEvidence }) {
         {evidence.repositories.map((repository) => (
           <li key={repository.repository} className="rounded-md border border-white/5 bg-black/10 px-2.5 py-2 text-[12px] text-zinc-300">
             <span className="font-medium text-zinc-100">{repository.repository}</span>
-            <span className="text-zinc-500"> · {repository.state === "observed" ? "read" : "not available"} · branch {repository.branchProtection.replaceAll("_", " ")} · workflow {repository.latestWorkflow.replaceAll("_", " ")}</span>
+            <span className="text-zinc-500"> · {repository.state === "observed" ? "read" : "not available"} · branch {signalLabel(repository.branchProtection)} · workflow {signalLabel(repository.latestWorkflow)}</span>
           </li>
         ))}
         {evidence.pullRequests.map((pullRequest) => (
           <li key={`${pullRequest.repository}-${pullRequest.number}`} className="rounded-md border border-white/5 bg-black/10 px-2.5 py-2 text-[12px] text-zinc-300">
             <span className="font-medium text-zinc-100">{pullRequest.repository} · PR #{pullRequest.number}</span>
-            <span className="text-zinc-500"> · {pullRequest.pullRequestState.replaceAll("_", " ")} · checks {pullRequest.checks.replaceAll("_", " ")}</span>
+            <span className="text-zinc-500"> · {signalLabel(pullRequest.pullRequestState)} · checks {signalLabel(pullRequest.checks)}</span>
           </li>
         ))}
       </ul>
@@ -2335,7 +2335,7 @@ function SelectField({ label, value, onChange, options }: {
       <span>{label}</span>
       <select data-help-id="releases.workspace.select-field" className="w-full rounded-lg bg-zinc-950 border border-white/10 px-3 py-2 text-sm text-white"
         value={value} onChange={(event) => onChange(event.target.value)}>
-        {options.map((option) => <option key={option} value={option}>{option.replaceAll("_", " ")}</option>)}
+        {options.map((option) => <option key={option} value={option}>{sentenceCase(option)}</option>)}
       </select>
     </label>
   );

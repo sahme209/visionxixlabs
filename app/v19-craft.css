@@ -701,3 +701,14 @@ body:has(.site-navigation) main:has(> .craft-page-nav) :is(section, h2, details)
 body:has(.site-navigation) .public-reading-marketing-page > .craft-page-nav { margin-top: 40px; border: 1px solid var(--craft-line); border-top: 0; border-radius: 0 0 12px 12px; background: rgb(10 9 8 / .94); }
 body:has(.site-navigation) .public-reading-marketing-page > .craft-page-nav ul { max-width: none; padding: 5px; }
 body:has(.site-navigation) .public-reading-marketing-page:has(> .craft-page-nav) :is(section, h2, details)[id] { scroll-margin-top: 128px; }
+
+/* Round 18: Open seal on the Trust page, on the site surface. The full ring
+   from 640px, the compact ring on phones (one of the two is display:none). */
+body:has(.site-navigation) .craft-seal .os { --os-ink: var(--craft-ink); --os-ink2: var(--craft-body); --os-ink3: var(--craft-muted); --os-faint: var(--craft-line); --os-surface: transparent; background: linear-gradient(180deg, rgb(255 255 255 / .035), rgb(255 255 255 / .012)); justify-content: center; }
+body:has(.site-navigation) .craft-seal .os-eyebrow { font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--craft-muted); }
+body:has(.site-navigation) .craft-seal-compact { display: none; }
+@media (max-width: 639px) {
+  body:has(.site-navigation) .craft-seal-wide { display: none; }
+  body:has(.site-navigation) .craft-seal-compact { display: block; }
+  body:has(.site-navigation) .craft-seal .os { padding: 16px; }
+}
