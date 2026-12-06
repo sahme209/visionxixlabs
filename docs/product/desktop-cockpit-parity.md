@@ -1,6 +1,6 @@
 # Desktop and cockpit: where each feature lives
 
-Last reviewed: 2026-12-05
+Last reviewed: 2026-12-06
 
 V19 has two apps. They are meant for different jobs.
 
@@ -16,7 +16,7 @@ The placement list in code is `desktop/src/lib/cockpitParity.ts`. The test `lib/
 | Cockpit page | Where it lives | In the desktop app | Stays in the cockpit |
 |---|---|---|---|
 | `/control` Overview | Both | Home | |
-| `/control/governance` Governance | Both | Deployments → Approvals (decide deploy approvals); Settings → Environments (branch deploy rules) | Approval policy proposals, approver groups, policy as code. Branch deploy rules are editable in both (new in the cockpit, 2026-12-05) |
+| `/control/governance` Governance | Both | Deployments → Approvals (decide deploy approvals); Settings → Environments (branch deploy rules); Deployments → Approvals → See it running (preview window) | Approval policy proposals, approver groups, policy as code. Branch deploy rules are editable in both (new in the cockpit, 2026-12-05). Preview window on/off and added hosts (admin setting; the window itself is desktop-only, visits show in both). |
 | `/control/runs` Runs | Both | Deployments → Runs | |
 | `/control/tickets` Tickets | Both | Tickets | |
 | `/control/changes` Changes | Both (new in desktop, 2026-12-05) | Changes tab (beside Tickets, ⌘3): review unexplained changes, governed changes, watch health | Setting up cloud change watches (AWS, Azure, Google Cloud, Kubernetes) |

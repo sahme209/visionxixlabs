@@ -42,6 +42,7 @@ import type { InitialReadOnlyToolCall } from "@/lib/axiom/agentRuntime/decisionL
 
 import { agentImageHistoryNote, parseAgentImages } from "@/lib/ai/agentImages";
 import { APP_CONTROL_TOOL, parseAppRunReport, parseAppSnapshot } from "@/lib/axiom/agentRuntime/appControl";
+import { listPreviewTargets, readPreviewPolicy } from "@/lib/preview/previewStore";
 import { listAgentPlaybooks } from "@/lib/axiom/agentRuntime/agentPlaybooks";
 import { SELF_GATED_SHIPPING_TOOLS } from "@/lib/axiom/agentRuntime/devSandbox";
 import { deployHostingAppForAgent, mergePullRequestForAgent } from "@/lib/axiom/agentRuntime/agentShipping";
@@ -53,6 +54,14 @@ import { parseAskFirstRules, type AgentAskFirstRule } from "@/lib/axiom/agentRun
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+
+/** The registered addresses the Agent's preview step may open; none when the preview window is off or unreadable. */
+async function agentPreviewTargets(organizationId: string) {
+  try {
+    const policy = await readPreviewPolicy(organizationId);
+    return policy.enabled ? await listPreviewTargets(organizationId, policy) : [];
+  } catch { return []; }
+}
 
 const AI_ERROR_MESSAGES: Record<string, string> = {
   workspace_ai_disabled: "AI isn't enabled for this workspace yet. A workspace admin can turn it on under AI provider settings.",
@@ -364,7 +373,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       agentProfile: profile.id,
       initialToolCall,
       ...(images.length ? { images } : {}),
-      ...(appScreen ? { appScreen: { ...appScreen, playbooks: await listAgentPlaybooks(organizationId) } } : {}),
+      ...(appScreen ? { appScreen: { ...appScreen, playbooks: await listAgentPlaybooks(organizationId), previewTargets: await agentPreviewTargets(organizationId) } } : {}),
       executeReadOnlyTool: hooks.readOnly = async (toolName, args, research) => {
         toolsUsedThisTurn.push(toolName);
         const historyEnvironmentId = typeof args.environmentId === "string" ? args.environmentId : "";
@@ -492,7 +501,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         organizationId, actorUserId: String(actor.userId), correlationId: String(correlationId),
         kind: "agent.app_control_planned", subjectKind: "agent_conversation", subjectId: conversationId,
         summary: outcome.playbook ? `Agent is running the playbook "${outcome.playbook}"` : `Agent planned ${outcome.plan.steps.length} app step${outcome.plan.steps.length === 1 ? "" : "s"}: ${outcome.plan.summary}`,
-        detailJson: { runId: run.id, mode: outcome.mode, playbook: outcome.playbook ?? null, view: appScreen?.snapshot.view ?? null, steps: outcome.plan.steps.map(step => step.action === "open_view" ? `open_view:${step.view}` : step.action === "wait" ? "wait" : `${step.action}:${step.target}`) },
+        detailJson: { runId: run.id, mode: outcome.mode, playbook: outcome.playbook ?? null, view: appScreen?.snapshot.view ?? null, steps: outcome.plan.steps.map(step => step.action === "open_view" ? `open_view:${step.view}` : step.action === "wait" ? "wait" : step.action === "preview" ? `preview:${step.host}${step.path}` : `${step.action}:${step.target}`) },
       }).catch(() => undefined);
       return NextResponse.json({ ok: true, data: { reply: outcome.message, proposal: null, usage: outcome.usage ?? null, appRun: { id: run.id, mode: outcome.mode, plan: outcome.plan } } });
     }

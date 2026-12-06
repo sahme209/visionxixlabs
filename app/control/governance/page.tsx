@@ -20,6 +20,9 @@ import { ApprovalDecisionButtons } from "./ApprovalDecisionButtons";
 import { PolicyAsCodePanel } from "@/components/cockpit/PolicyAsCodePanel";
 import { BranchDeployRulesPanel } from "@/components/cockpit/BranchDeployRulesPanel";
 import { AgentIdentitiesPanel } from "@/components/cockpit/AgentIdentitiesPanel";
+import { PreviewWindowPanel } from "@/components/cockpit/PreviewWindowPanel";
+import { listPreviewVisits } from "@/lib/preview/previewStore";
+import { visitSentence } from "@/lib/preview/previewKernel";
 import { buildLifecycles, describeFinding } from "@/lib/releaseops/promotionLifecycle";
 
 export default async function GovernancePage() {
@@ -48,6 +51,8 @@ export default async function GovernancePage() {
   // Deploy approval requests waiting for a decision (environments with an approval rule).
   const deployApprovals = await Promise.resolve().then(() => prisma.deployApprovalRequest.findMany({ where: { organizationId, status: "pending", expiresAt: { gt: new Date() } }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, environmentId: true, repositoryFullName: true, commitSha: true, reason: true, requestedBy: true, requiredApprovals: true, approvals: true, createdAt: true, approverGroupId: true, kind: true } })).catch(() => [] as Array<{ id: string; environmentId: string; repositoryFullName: string; commitSha: string; reason: string; requestedBy: string; requiredApprovals: number; approvals: unknown; createdAt: Date; approverGroupId: string | null; kind: string }>);
   // Approver groups (e.g. a change advisory board): their members decide deploys where an environment names them.
+  // Looks at the release in the desktop preview window, recorded on the approval they were made for.
+  const previewVisits = deployApprovals.length ? await listPreviewVisits(organizationId, String(context.userId), 200).catch(() => []) : [];
   const approverGroups = await Promise.resolve().then(() => prisma.approverGroup.findMany({ where: { organizationId }, orderBy: { slug: "asc" }, take: 50, select: { id: true, slug: true, name: true, memberUserIds: true } })).catch(() => [] as Array<{ id: string; slug: string; name: string; memberUserIds: string[] }>);
   const groupById = (id: string | null) => (id ? approverGroups.find((g) => g.id === id) : undefined);
   const userId = String(context.userId);
@@ -98,6 +103,7 @@ export default async function GovernancePage() {
                   {a.kind === "merge" && <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.12em] text-sky-300">{a.repositoryFullName.startsWith("github:") ? "Merge on GitHub" : "Merge on V19 Code"}: approves merging this exact commit, not deploying it</p>}
                   <p className="break-all text-sm">{a.repositoryFullName} <span className="font-mono text-xs text-zinc-400">@{a.commitSha.slice(0, 12)}</span> → {envName(a.environmentId)}</p>
                   <p className="mt-1 text-xs text-zinc-400">&ldquo;{a.reason}&rdquo; · {Array.isArray(a.approvals) ? a.approvals.length : 0} of {a.requiredApprovals} approvals · asked {a.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC</p>
+                  {previewVisits.filter((v) => v.approvalId === a.id).slice(0, 3).map((v) => <p key={v.id} className="mt-1 text-xs text-zinc-400">{visitSentence(v)}</p>)}
                 </div>
                 {(a.approverGroupId ? groupById(a.approverGroupId)?.memberUserIds.includes(userId) : canManage)
                   ? <DeployApprovalButtons id={a.id} isRequester={a.requestedBy === userId} kind={a.kind} />
@@ -212,7 +218,11 @@ export default async function GovernancePage() {
               {l.findings.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-xs leading-5 text-amber-300">{l.findings.map((f, i) => <li key={i}>{describeFinding(f, envName)}</li>)}</ul>}
             </li>))}</ul>}
       </section>
-      </> }, { id: "policy", label: "Policy as code", content: canManage ? <PolicyAsCodePanel ownersAndAdmins={ownersAndAdmins} /> : <section aria-labelledby="policy-as-code-heading" className="border-t border-white/8 py-6"><h2 id="policy-as-code-heading" className="text-base font-medium">Policy as code</h2><p className="cockpit-empty mt-3">Owners and admins can download the workspace policy file and review change requests here.</p></section> }]} />
+      </> }, { id: "preview", label: "Preview window", content: <section aria-labelledby="preview-window-heading" className="border-t border-white/8 py-6">
+        <h2 id="preview-window-heading" className="scroll-mt-28 text-base font-medium">Preview window</h2>
+        <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">A window in the desktop app that shows a release running before someone approves it. It opens only this workspace&apos;s registered addresses, keeps no sign-ins, downloads nothing, and records each look on the approval. It is not a browser.</p>
+        <PreviewWindowPanel organizationId={organizationId} />
+      </section> }, { id: "policy", label: "Policy as code", content: canManage ? <PolicyAsCodePanel ownersAndAdmins={ownersAndAdmins} /> : <section aria-labelledby="policy-as-code-heading" className="border-t border-white/8 py-6"><h2 id="policy-as-code-heading" className="text-base font-medium">Policy as code</h2><p className="cockpit-empty mt-3">Owners and admins can download the workspace policy file and review change requests here.</p></section> }]} />
     </div>
   );
 }

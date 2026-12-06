@@ -1,4 +1,5 @@
 import type { AppControlPlan, AppControlStep, AppPlaybook, AppRunReport, AppSnapshot } from "../../../lib/axiom/agentRuntime/appControl";
+import type { PreviewTarget, PreviewVisitView } from "../../../lib/preview/previewKernel";
 import type { RetentionViewData } from "../../../lib/audit/retentionShared";
 import type { EvidenceDeliveryView, EvidenceScheduleView } from "../../../lib/compliance/evidenceScheduleShared";
 import { batchHistoryPageSchema, type BatchHistoryCursor, type BatchHistoryPage } from "../../../lib/desktop/batchHistoryContract";
@@ -1955,6 +1956,16 @@ export class DesktopClient {
 
   manageAgentRoutine(id: string, action: "pause" | "resume" | "delete"): Promise<ApiResult<unknown>> {
     return this.patch(`/api/desktop/agent/routines/${encodeURIComponent(id)}`, { action });
+  }
+
+  /** The preview window's registered addresses for this workspace, with the commit live on each, and recent visits. */
+  getPreview(): Promise<ApiResult<{ enabled: boolean; canManage: boolean; targets: PreviewTarget[]; visits: PreviewVisitView[] }>> {
+    return this.get("/api/desktop/preview");
+  }
+
+  /** Records one finished look in the preview window as evidence. Grants nothing. */
+  recordPreviewVisit(visit: unknown): Promise<ApiResult<{ visit: PreviewVisitView }>> {
+    return this.post("/api/desktop/preview/visits", visit);
   }
 
   /** Records what happened when the Agent operated the app. Grants nothing. */

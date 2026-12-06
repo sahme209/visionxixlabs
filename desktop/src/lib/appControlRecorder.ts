@@ -10,7 +10,7 @@ import { APP_CONTROL_EXCLUDE_ATTR, describeAppStep, labelOf } from "./appControl
 /** Gives a recorded step the readable name the person saw, so the playbook reads like the task. */
 function named(step: AppControlStep, element: HTMLElement): AppControlStep {
   const label = labelOf(element).replace(/\s+/g, " ").trim().slice(0, 60);
-  if (!label || step.action === "open_view" || step.action === "wait") return step;
+  if (!label || step.action === "open_view" || step.action === "wait" || step.action === "preview") return step;
   return { ...step, note: describeAppStep(step, new Map([[step.target, label]])).slice(0, 160) };
 }
 
