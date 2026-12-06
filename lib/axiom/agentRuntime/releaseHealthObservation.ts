@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { hasDesktopCapability, type DesktopWorkspaceRole } from "@/lib/desktop/desktopAuthorization";
 import { loadSignalConnection } from "@/lib/integrations/signals/signalConnection";
 import { readReleaseSignals } from "@/lib/integrations/signals/releaseSignals";
+import { watchSignalsForCommit } from "@/lib/watch/watchStore";
 import type { CloudObservationContext } from "./cloudObservation";
 
 /**
@@ -35,7 +36,8 @@ export async function executeReleaseHealthTool(organizationId: string, args: Rec
     await assertAuthority(context);
     const verifyChecks = commit ? await prisma.deploymentCheckResult.findMany({ where: { organizationId, releaseRef: commit, stage: "verify" }, orderBy: { reportedAt: "desc" }, take: 200, select: { checkKey: true, status: true } })
       .then((rows) => { const m = new Map<string, string>(); for (const r of rows) if (!m.has(r.checkKey)) m.set(r.checkKey, r.status); return [...m.entries()].map(([key, status]) => ({ key, status })); }, () => null) : null;
-    const signals = await readReleaseSignals((provider) => loadSignalConnection(organizationId, provider), { release, verifyChecks, now: new Date() });
+    const watch = commit ? await watchSignalsForCommit(organizationId, commit).catch(() => null) : null;
+    const signals = await readReleaseSignals((provider) => loadSignalConnection(organizationId, provider), { release, verifyChecks, now: new Date(), watch });
     await assertAuthority(context);
     return { ok: true, result: { kind: "release_health", authority: "observation_only", observedAt: new Date().toISOString(), ...signals, newIssues: signals.newIssues?.slice(0, 20) ?? null } };
   } catch {

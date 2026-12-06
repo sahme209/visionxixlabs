@@ -8,7 +8,11 @@ import type { CloseUp } from "./closeUp";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type CloseUpH = (type: string, props: Record<string, unknown> | null, ...children: any[]) => any;
 
-export interface CloseUpRenderOptions { onClose?: () => void }
+export interface CloseUpRenderOptions {
+  onClose?: () => void;
+  /** One thing to do about what is open, such as reviewing a change nobody approved. */
+  action?: { label: string; onClick: () => void } | null;
+}
 
 const STATE_WORD: Record<string, string> = { done: "", now: "Now", next: "Next", missing: "No time recorded" };
 
@@ -19,7 +23,9 @@ export function renderCloseUp(h: CloseUpH, closeUp: CloseUp, opts: CloseUpRender
         h("span", { className: "cu-eyebrow" }, closeUp.kicker ? `Close-up · ${closeUp.kicker}` : "Close-up"),
         h("p", { className: "cu-title" }, closeUp.title),
         closeUp.span ? h("p", { className: "cu-span" }, closeUp.span) : null),
-      opts.onClose ? h("button", { type: "button", className: "cu-close", "aria-label": "Close the close-up", onClick: opts.onClose }, "Close") : null),
+      h("div", { className: "cu-actions" },
+        opts.action ? h("button", { type: "button", className: "cu-act", onClick: opts.action.onClick }, opts.action.label) : null,
+        opts.onClose ? h("button", { type: "button", className: "cu-close", "aria-label": "Close the close-up", onClick: opts.onClose }, "Close") : null)),
     h("div", { className: "cu-body" },
       closeUp.steps.length > 0 ? h("ol", { className: "cu-steps", "aria-label": "What happened, step by step" }, ...closeUp.steps.map((step, i) =>
         h("li", { key: i, className: "cu-step", "data-state": step.state, "data-tone": step.tone },

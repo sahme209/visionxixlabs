@@ -1615,6 +1615,8 @@ model OrgMembership {
   customRoleId   String?
   invitedBy      String?
   acceptedAt     DateTime?
+  /// When the member last used this workspace in the browser (written at most every 15 minutes).
+  lastActiveAt   DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
@@ -7934,5 +7936,102 @@ model AgentIdentity {
   createdAt      DateTime @default(now())
 
   @@unique([organizationId, kind, value])
+  @@index([organizationId])
+}
+
+/// V19 Watch: one service whose release health V19 watches (lib/watch). The service is a repository deployed to an
+/// environment; its HTTP checks run every few minutes and each result is tied to the release that was live then.
+/// rollbackMode: off | notify | rollback. In "rollback" mode a failing release inside the watch window is rolled back
+/// through the governed rollback as rollbackUserId (checked again each time; approvals and change tickets still apply).
+model WatchService {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  name               String
+  environmentId      String
+  repositoryFullName String
+  /// A V19 Hosting app serving this service: its real traffic (5xx and latency) counts toward release health.
+  hostingAppId       String?
+  rollbackMode       String   @default("notify")
+  /// Minutes after a release goes live in which a failing verdict acts (notify or roll back).
+  windowMinutes      Int      @default(30)
+  rollbackUserId     String?
+  createdByUserId    String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+/// One HTTP check of a watched service (HTTPS, public address only, redirects not followed).
+model WatchCheck {
+  id              String    @id @default(cuid())
+  organizationId  String
+  serviceId       String
+  name            String
+  url             String
+  method          String    @default("GET")
+  expectStatusMin Int       @default(200)
+  expectStatusMax Int       @default(399)
+  mustContain     String?
+  timeoutMs       Int       @default(5000)
+  intervalMinutes Int       @default(5)
+  enabled         Boolean   @default(true)
+  lastRunAt       DateTime?
+  lastOk          Boolean?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([organizationId, serviceId])
+  @@index([enabled, lastRunAt])
+}
+
+/// One run of a Watch check. executionId is the deployment that was live for the service when it ran.
+model WatchSample {
+  id             String   @id @default(cuid())
+  organizationId String
+  serviceId      String
+  checkId        String
+  at             DateTime @default(now())
+  ok             Boolean
+  statusCode     Int?
+  latencyMs      Int?
+  /// null when ok; timeout | connection_failed | unexpected_status | missing_text | blocked_address | invalid_url
+  failure        String?
+  executionId    String?
+
+  @@index([checkId, at])
+  @@index([serviceId, at])
+  @@index([organizationId, at])
+}
+
+/// A failing release Watch acted on, once per service and deployment. action: notify | rollback.
+/// outcome: notified | rollback_started | rollback_waiting_approval | rollback_refused | no_earlier_release | actor_unavailable
+model WatchTrigger {
+  id             String   @id @default(cuid())
+  organizationId String
+  serviceId      String
+  executionId    String
+  action         String
+  outcome        String
+  detail         String?
+  rollbackExecutionId String?
+  reasons        Json
+  createdAt      DateTime @default(now())
+
+  @@unique([serviceId, executionId])
+  @@index([organizationId, createdAt])
+}
+
+/// A public status page made from Watch services: /watch/<slug>. Uses V19's own /status engine (daily bars, uptime).
+model WatchStatusPage {
+  id             String   @id @default(cuid())
+  organizationId String
+  slug           String   @unique
+  title          String
+  serviceIds     String[] @default([])
+  published      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
   @@index([organizationId])
 }

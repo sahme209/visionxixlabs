@@ -22,6 +22,7 @@ import {desktopClient} from "../lib/desktopClient";
 import type {SavedBotTaskDto,SavedBotTaskSummaryDto,SavedBotTaskContentDto,SavedBotTaskHistoryDto,SavedBotTaskLastRunDto,SavedBotTaskRunHistoryDto} from "../../../lib/axiom/bot/savedTaskContract";
 import {StatusBadge} from "./StatusBadge";
 import { plainError } from "../lib/errorMessages";
+import { Notice } from "./Notice";
 interface PendingSave {content:SavedBotTaskContentDto;clientRequestId:string;taskId?:string;expectedVersion?:number}
 interface Props {headerActionsTarget?:HTMLDivElement|null;canManageActions?:boolean;/** Set for a viewer: New draft stays disabled with this reason. */draftBlockedReason?:string;recoveryIdentity?:ComputerInputRecoveryIdentity;observationIdentity?:{workspaceId:string;actorId:string};ownerKey:string;draft:AxiomBotDraft;onDraftChange:(draft:AxiomBotDraft)=>void;active?:boolean}
 /** Runbook editing, explicit tool-free Send, and the separate fixed readiness report. */
@@ -305,7 +306,7 @@ export function SavedBotTaskWorkspace({headerActionsTarget,draftBlockedReason,re
    <div className="studio-task-list-results min-h-0 flex-1 overflow-y-auto">
     {listState==="ready"&&rows.length===0&&<p className="craft-empty-line">No runbook drafts yet. Save a draft when you are ready.</p>}
     {listState==="ready"&&rows.length>0&&visibleRows.length===0&&<p className="craft-empty-line">No loaded tasks match.</p>}
-    {listState==="error"&&<p className="text-xs leading-5 text-zinc-500">Runbooks could not be loaded. Refresh to retry; the editor is retained.</p>}
+    {listState==="error"&&<Notice onRetry={()=>void loadList()} busy={Boolean(busy)}>Runbooks could not be loaded. Refresh to retry; the editor is retained.</Notice>}
     <ul className="studio-task-rows">{visibleRows.map(task=><li key={task.id}><button data-help-id="bot.workspace.task-row" type="button" aria-label={`Open runbook ${task.title}`} aria-current={selected?.id===task.id?"true":undefined} className={`w-full rounded-lg p-3 text-left text-sm text-zinc-200 disabled:opacity-40 ${selected?.id===task.id?'bg-white/5':'hover:bg-white/5'}`} disabled={Boolean(busy)||Boolean(pending)||aiLocked} onClick={event=>requestOpen(task.id,event.currentTarget)}><FileText aria-hidden="true" size={17}/><span className="min-w-0"><span className="block wrap-break-word">{task.title}</span><span className="mt-1 block text-[12px] text-zinc-400">Draft · version {task.version}</span>{task.id in lastRuns&&<span data-help-id="bot.workspace.task-last-run" className="mt-0.5 block text-[12px] text-zinc-400 status-text" data-tone={lastRunTone(lastRuns[task.id])}>{lastRunLabel(lastRuns[task.id],task.version)}</span>}</span></button></li>)}</ul>
     {nextCursor&&<button data-help-id="bot.workspace.tasks-more" type="button" className="btn-secondary mt-3" disabled={Boolean(busy)} onClick={()=>void loadList(nextCursor)}>More runbooks</button>}
    </div>
@@ -337,7 +338,7 @@ export function SavedBotTaskWorkspace({headerActionsTarget,draftBlockedReason,re
      {confirmOpen&&<aside role="alert" ref={replacePrompt} tabIndex={-1} className="studio-task-replace-prompt rounded-lg border border-white/10 p-4 text-sm text-zinc-300"><p>{confirmOpen==="new"?"Starting a new draft clears unsaved text in this editor.":"Opening the saved version replaces unsaved text in this editor."} Your saved history is preserved.</p><div className="mt-3 flex flex-wrap gap-3"><button data-help-id="bot.workspace.replace-keep-editing" type="button" className="btn-secondary" onClick={cancelReplace}>Keep editing</button><button data-help-id="bot.workspace.replace-confirm" type="button" className="btn-secondary" onClick={()=>{const id=confirmOpen;replaceOpener.current=null;setConfirmOpen(undefined);void openSaved(id)}}>{confirmOpen==="new"?"Start new draft":"Open saved draft"}</button></div></aside>}
      {busy&&busy!=="history"&&<p role="status" className="text-sm text-zinc-400">{busy==="save"?"Saving task draft…":busy==="open"?"Opening saved draft…":"Loading runbooks…"}</p>}
      {note&&<p role="status" className="text-sm text-zinc-300">{note}</p>}
-     {error&&<p role="alert" className="text-sm text-rose-300">{plainError(error)}</p>}
+     {error&&<Notice>{plainError(error)}</Notice>}
      {pending&&<div className="space-y-2 text-sm text-zinc-400"><p>The editor is retained while this save is unconfirmed. Retrying uses the same content and save identifier.</p><button data-help-id="bot.workspace.save-retry" type="button" className="btn-secondary" disabled={Boolean(busy)} onClick={()=>void save(undefined,pending)}>Retry same save</button></div>}
      {conflict&&selected&&<div className="flex flex-wrap gap-3"><button data-help-id="bot.workspace.conflict-review-saved" type="button" className="btn-secondary" disabled={historyLocked} onClick={event=>openVersionHistory(event.currentTarget)}>Review saved version</button><button type="button" className="btn-secondary" disabled={historyLocked} onClick={event=>requestOpen(selected.id,event.currentTarget)}>Open latest saved draft</button><button data-help-id="bot.workspace.conflict-keep-new" type="button" className="btn-secondary" disabled={Boolean(busy)} onClick={()=>{setSelected(null);setConflict(false);setHistory(undefined);setHistoryError(undefined);requestKey.current=crypto.randomUUID();setNote("Your edits are retained as a new unsaved draft. Saving will create a separate task draft.")}}>Keep edits as new draft</button></div>}
     </div>
@@ -400,7 +401,7 @@ export function SavedBotTaskWorkspace({headerActionsTarget,draftBlockedReason,re
      <button data-help-id="bot.workspace.history-open" type="button" className="btn-secondary" aria-disabled={historyLocked}
       onClick={()=>{if(!historyLocked)void loadHistory()}}>{history?"Refresh history":historyError?"Retry history":"History"}</button>
      {busy==="history"&&<p role="status" className="craft-loading">Loading saved history…</p>}
-     {historyError&&<p role="alert" className="text-rose-300">{historyError}</p>}
+     {historyError&&<Notice>{historyError}</Notice>}
      {history?.events.length===0&&<p>No saved versions were returned.</p>}
      {history?.events.map(event=><details key={event.version} className="studio-task-version" data-saved-task-version={event.version}>
       <summary data-help-id="bot.workspace.history-version">
@@ -495,7 +496,7 @@ function SavedTaskRunHistory({taskId,version,loadSignal=0}:{taskId:string;versio
   <p>AI tasks, readiness runs and pull request evidence recorded for this task, newest first.</p>
   <button data-help-id="bot.workspace.runs-open" type="button" className="btn-secondary" aria-disabled={state.busy} onClick={()=>{if(!state.busy)void load()}}>{state.runs?"Refresh runs":state.error?"Retry runs":"Show runs"}</button>
   {state.busy&&<p role="status" className="craft-loading">Loading recorded runs…</p>}
-  {state.error&&<p role="alert">{plainError(state.error)}</p>}
+  {state.error&&<Notice>{plainError(state.error)}</Notice>}
   {state.runs?.length===0&&<p role="status">No runs are recorded for this task.</p>}
   {state.runs&&state.runs.length>0&&<RunHealthStrip runs={state.runs}/>}
   {state.runs&&state.runs.length>0&&<ul className="studio-task-run-list">{state.runs.map((run,index)=>{const tone=lastRunTone(run);return <li key={`${run.family}:${run.recordedAt}:${index}`}>
