@@ -15,6 +15,9 @@ import { EXPORT_EXCLUDED, FULL_EXPORT_SCHEMA, EXPORT_TABLES } from "@/lib/compli
 import { STATUSPAGE_PATHS } from "@/lib/status/statuspageFormat";
 import { UPTIME_HISTORY_CSV_PATH } from "@/lib/status/uptimeHistoryCsv";
 import { MAINTENANCE_CALENDAR_PATH } from "@/lib/status/maintenanceCalendar";
+import { FRAMEWORK_NAMES } from "@/lib/compliance/regulatorFrameworks";
+import { CONTROL_ORDER, REGULATION_PAGES, REGULATION_PAGES_LAST_REVIEWED, regulationControlRows } from "@/lib/marketing/regulationPages";
+import { SHARED_RESPONSIBILITY_CSV_PATH, SHARED_RESPONSIBILITY_LAST_REVIEWED, SHARED_RESPONSIBILITY_PATH } from "./sharedResponsibility";
 
 /** Bumped only when a field is removed or changes meaning; new fields keep the version. */
 export const TRUST_PROFILE_SCHEMA = "v19-trust-profile/1";
@@ -89,6 +92,26 @@ export function trustProfile(origin = "https://visionxixlabs.com") {
       fullExport: { schema: FULL_EXPORT_SCHEMA, format: "zip of ndjson with sha-256 manifest", rowLimit: null, ownerOnly: true, audited: true, tables: EXPORT_TABLES.map((t) => t.name), excluded: [...EXPORT_EXCLUDED] },
       retentionAfterClose: { exportWindowDays: 30, deletedWithinFurtherDays: 60 },
       sourceEscrow: { available: SOURCE_ESCROW.available, eligibility: "annual commitment", agentSigned: SOURCE_ESCROW.agentSigned, status: SOURCE_ESCROW.statusText },
+    },
+    changeSafety: {
+      statement: "How V19's seven change controls map to each framework's change-management requirements, for your own audit or assessment. The mapping is our reading for your auditor to confirm. Vision XIX Labs holds none of these certifications or authorizations.",
+      lastReviewed: REGULATION_PAGES_LAST_REVIEWED,
+      controls: [...CONTROL_ORDER],
+      crosswalkCsv: `${origin}/change-safety/crosswalk.csv`,
+      frameworks: REGULATION_PAGES.map((p) => ({
+        id: p.framework,
+        name: FRAMEWORK_NAMES[p.framework],
+        page: `${origin}/change-safety/${p.slug}`,
+        brief: `${origin}/change-safety/${p.slug}/brief`,
+        certificationHeld: false,
+        references: Object.fromEntries(regulationControlRows(p).map((r) => [r.key, r.reference])),
+        sources: p.sources.map((src) => src.href),
+      })),
+    },
+    sharedResponsibility: {
+      page: `${origin}${SHARED_RESPONSIBILITY_PATH}`,
+      csv: `${origin}${SHARED_RESPONSIBILITY_CSV_PATH}`,
+      lastReviewed: SHARED_RESPONSIBILITY_LAST_REVIEWED,
     },
     subprocessors: SUBPROCESSORS.map((s) => ({ name: s.name, purpose: s.purpose, data: s.data, location: s.location })),
     subprocessorFeed: `${origin}/trust/subprocessors.xml`,

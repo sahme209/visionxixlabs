@@ -7,6 +7,7 @@ import { TRUST_DOCUMENTS } from "@/lib/trust/documentLibrary";
 import { reviewPackFiles } from "@/lib/trust/reviewPack";
 import { SECURITY_QUESTIONNAIRE } from "@/lib/trust/securityQuestionnaire";
 import { SECURITY_POLICIES, SUBPROCESSORS } from "@/lib/trust/trustCenter";
+import { REGULATION_PAGES, regulationControlRows } from "@/lib/marketing/regulationPages";
 import { TRUST_PROFILE_SCHEMA, trustProfile, trustProfileJson } from "@/lib/trust/trustProfile";
 
 const ORIGIN = "https://visionxixlabs.com";
@@ -65,6 +66,25 @@ describe("trust profile", () => {
     expect(profile.controls.items.some((c) => c.status === "not_yet")).toBe(true);
     expect(profile.questionnaire.items.some((q) => q.answer === "No")).toBe(true);
     expect(trustProfileJson()).not.toMatch(CERTIFICATION_CLAIM);
+  });
+
+  it("lists every change-safety framework with the regulation page's references and no certification", () => {
+    const cs = profile.changeSafety;
+    expect(cs.statement).toMatch(/holds none of these certifications or authorizations/);
+    expect(cs.frameworks.map((f) => f.id)).toEqual(REGULATION_PAGES.map((p) => p.framework));
+    for (const page of REGULATION_PAGES) {
+      const f = cs.frameworks.find((x) => x.id === page.framework)!;
+      expect(f.certificationHeld).toBe(false);
+      expect(Object.keys(f.references)).toEqual(cs.controls);
+      for (const row of regulationControlRows(page)) expect(f.references[row.key]).toBe(row.reference);
+    }
+    expect(profile.sharedResponsibility.csv).toBe(`${ORIGIN}/trust/responsibility.csv`);
+  });
+
+  it("keeps Node-only code out of the profile's imports so the Trust page can bundle it", () => {
+    for (const file of ["lib/compliance/regulatorFrameworks.ts", "lib/marketing/regulationPages.ts", "lib/trust/sharedResponsibility.ts", "lib/trust/trustProfile.ts"]) {
+      expect(fs.readFileSync(path.join(process.cwd(), file), "utf8"), file).not.toMatch(/from "node:|regulatorPack"/);
+    }
   });
 
   it("links only to pages and files that exist", () => {
