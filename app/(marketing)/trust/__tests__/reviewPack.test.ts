@@ -52,4 +52,11 @@ describe("security review pack", () => {
     const b = new Uint8Array(await (await getReviewPack()).arrayBuffer());
     expect(createHash("sha256").update(b).digest("hex")).toBe(createHash("sha256").update(bytes).digest("hex"));
   });
+  it("points to the live incident list and uptime history instead of bundling them", () => {
+    const files = reviewPackFiles();
+    expect(files["README.md"]).toContain("https://visionxixlabs.com/status/incidents.csv");
+    expect(files["README.md"]).toContain("https://visionxixlabs.com/status/history.csv");
+    expect(Object.keys(files).some((f) => f.endsWith("incidents.csv") || f.endsWith("history.csv"))).toBe(false);
+    expect(TRUST_DOCUMENTS.find((d) => d.id === "incidents")?.href).toBe("/status/incidents.csv");
+  });
 });
