@@ -37,3 +37,11 @@ export function recentContact(log: OutreachLog, organizationId: string, action: 
   if (!e || e.action !== action) return null;
   return now.getTime() - Date.parse(e.at) < CONTACTED_QUIET_DAYS * 86_400_000 ? e : null;
 }
+
+/**
+ * Accounts marked contacted in [from, to). The log keeps the latest note per account, so an account
+ * reached again later counts only in the later window.
+ */
+export function contactedBetween(log: OutreachLog, from: Date, to: Date): number {
+  return Object.values(log.contacted).filter((e) => { const t = Date.parse(e.at); return t >= from.getTime() && t < to.getTime(); }).length;
+}
