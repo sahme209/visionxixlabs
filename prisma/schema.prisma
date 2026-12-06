@@ -8365,6 +8365,7 @@ model PreviewVisit {
   @@index([organizationId, createdAt])
   @@index([organizationId, approvalId])
   @@index([organizationId, repositoryFullName, commitSha], map: "PreviewVisit_commit_idx")
+}
 
 /// V19 On-call: a rotation of workspace members who take turns being paged.
 /// Shifts are `shiftHours` long, starting at `rotationStartAt`, in participant order.

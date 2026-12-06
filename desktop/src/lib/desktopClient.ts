@@ -1988,7 +1988,6 @@ export class DesktopClient {
     return this.patch(`/api/desktop/agent/routines/${encodeURIComponent(id)}`, { action });
   }
 
-<<<<<<< HEAD
   /** The preview window's registered addresses for this workspace, with the commit live on each, and recent visits. */
   getPreview(): Promise<ApiResult<{ enabled: boolean; canManage: boolean; targets: PreviewTarget[]; visits: PreviewVisitView[] }>> {
     return this.get("/api/desktop/preview");
@@ -1997,7 +1996,8 @@ export class DesktopClient {
   /** Records one finished look in the preview window as evidence. Grants nothing. */
   recordPreviewVisit(visit: unknown): Promise<ApiResult<{ visit: PreviewVisitView }>> {
     return this.post("/api/desktop/preview/visits", visit);
-=======
+  }
+
   /** What the person asked the Agent to remember across chats (their own only). */
   listAgentMemories(): Promise<ApiResult<{ memories: AgentMemorySummary[] }>> {
     return this.get("/api/desktop/agent/memory");
@@ -2009,7 +2009,6 @@ export class DesktopClient {
 
   forgetAgentMemory(id: string): Promise<ApiResult<unknown>> {
     return this.delete(`/api/desktop/agent/memory/${encodeURIComponent(id)}`);
->>>>>>> origin/main
   }
 
   /** Records what happened when the Agent operated the app. Grants nothing. */
