@@ -2056,6 +2056,11 @@ export class DesktopClient {
     return this.post("/api/desktop/workspace-members/remove", { userId });
   }
 
+  /** End a member's sessions in this workspace everywhere, or everyone else's (owners only). Same rules as the cockpit. */
+  signOutWorkspaceMember(target: { userId: string } | { everyone: true }): Promise<ApiResult<{ desktopSessionsEnded: number }>> {
+    return this.post("/api/desktop/workspace-members/sign-out", target);
+  }
+
   /** Cancel every pending invitation for an email (owners and admins). */
   cancelWorkspaceInvite(email: string): Promise<ApiResult<{ email: string; cancelled: true }>> {
     return this.post("/api/desktop/workspace-members/invites/cancel", { email });
