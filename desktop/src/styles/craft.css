@@ -713,3 +713,27 @@ html[data-theme="light"] #studio-workspace-content .incident-lifecycle-step[data
 html[data-theme="light"] #studio-workspace-content .repo-brief-pips > i[data-tone="green"] { background: #16a34a; }
 html[data-theme="light"] #studio-workspace-content .repo-brief-pips > i[data-tone="red"] { background: #dc2626; }
 #studio-workspace-content .repo-brief ~ .studio-repository-filters { display: none; }
+
+/* Round 33: Deployments summary is one low strip. The number sits left, its picture fills the rest of the card, the context line moves up beside the title. */
+@media (min-width: 1201px) {
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto auto; align-content: start; align-items: center; gap: 4px 20px; padding: 12px 14px; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > dt { grid-column: 1 / -1; grid-row: 1; margin-bottom: 4px; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-value { grid-column: 1; grid-row: 2; margin: 0; white-space: nowrap; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-window { grid-column: 1; grid-row: 3; margin: 0; white-space: nowrap; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > :is(.delivery-pulse-visual, .delivery-pulse-columns, .delivery-pulse-list) { grid-column: 2; grid-row: 2 / span 2; min-width: 0; margin: 0; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-columns { align-self: stretch; height: auto; min-height: 44px; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-durations { justify-content: flex-end; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-foot { grid-column: 1 / -1; grid-row: 4; margin: 4px 0 0; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-legend { gap: 2px 5px; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-legend > span::before { margin-inline-end: 4px; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-visual { grid-row: 2; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-visual ~ .delivery-pulse-foot:not(.delivery-pulse-legend) { grid-column: 2; grid-row: 3; margin: 0; text-align: end; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-legend > span { white-space: nowrap; }
+  #studio-workspace-content .delivery-pulse { grid-template-columns: minmax(0, 1fr) 224px; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card:not(:has(> .delivery-pulse-window)) > .delivery-pulse-legend { grid-row: 4; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-runs { padding-block: 12px; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-runs .run-grid-title { margin-bottom: 10px; text-wrap: balance; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-runs .run-grid figcaption { margin-top: 10px; }
+}
+/* Round 33, light theme: a field is a white well with a clear edge, not a grey block on a white card. */
+html[data-theme="light"] #studio-workspace-content :is(:is(input, select, textarea):is([class*="bg-black/"], [class*="bg-axiom-bg-elev"]), .studio-ticket-search, .studio-tickets-controls select, .studio-repository-toolbar label:has(> input[type="search"])):not(:disabled) { background-color: var(--craft-raised); border-color: var(--craft-line-strong); }
