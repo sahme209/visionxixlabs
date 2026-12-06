@@ -286,6 +286,24 @@ export const TOOL_REGISTRY: readonly ToolDefinition[] = [
     riskLevel: "low",
   },
   {
+    name: "list_agent_memory",
+    description: "List what the person asked you to remember in earlier chats (their memories), newest first, with ids. Read only. Their memories are also included with each request.",
+    argsSchemaHint: "{}",
+    riskLevel: "low",
+  },
+  {
+    name: "save_agent_memory",
+    description: "Remember one short fact or preference for this person across chats, when they ask you to remember something or clearly state a lasting preference (for example their package manager, naming convention or which environment is staging). One plain sentence up to 300 characters, written so it makes sense later. Never save secrets, keys, tokens or passwords (they are refused), or anything about other people they didn't ask you to keep. Only the person can see their memories.",
+    argsSchemaHint: '{ "text": "one sentence, e.g. Prefers pnpm over npm" }',
+    riskLevel: "low",
+  },
+  {
+    name: "forget_agent_memory",
+    description: "Forget one of the person's memories when they ask (ids come from list_agent_memory or the memories included with the request).",
+    argsSchemaHint: '{ "memoryId": "from list_agent_memory" }',
+    riskLevel: "low",
+  },
+  {
     name: "list_agent_routines",
     description: "List the person's scheduled Agent tasks and watches in this workspace: name, what it does, when it runs next, whether it is paused, and its last result. Read only.",
     argsSchemaHint: "{}",

@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
   createAudit: vi.fn(async () => ({ id: "audit-profile" })),
   createProposal: vi.fn(async () => ({ id: "ap_1", toolName: "open_github_pull_request", argsJson: {}, riskLevel: "medium", status: "proposed" })),
   runDecisionLoop: vi.fn(),
+  findManyMemories: vi.fn(async () => [] as unknown[]),
+  countMemories: vi.fn(async () => 0),
+  createMemory: vi.fn(),
   readExecutionContext: vi.fn(async()=>"Saved outcome context fixture"),
   executeReadOnlyTool: vi.fn(),
   prepareProposalArgsForReview: vi.fn(),
@@ -29,6 +32,7 @@ vi.mock("@/lib/db", () => ({
     agentSkillInstallation: { findMany: mocks.findManySkills },
     environment: { findFirst: mocks.findFirstEnvironment },
     auditEvent: { create: mocks.createAudit },
+    agentMemory: { findMany: mocks.findManyMemories, findFirst: vi.fn(), count: mocks.countMemories, create: mocks.createMemory, delete: vi.fn() },
     $transaction: mocks.transaction,
   },
 }));
@@ -800,5 +804,26 @@ describe("app control in Agent messages", () => {
     const { POST } = await import("../route");
     await POST(request({ message: "hi", appScreen: { snapshot: { view: "nowhere", controls: [] } } }), params);
     expect(mocks.runDecisionLoop.mock.calls[0][0].appScreen).toBeUndefined();
+  });
+
+  it("adds the person's memories to the request and saves new ones through the audited memory tool", async () => {
+    mocks.findManyMemories.mockResolvedValue([{ id: "m1", organizationId: "org-1", userId: "user-1", text: "Prefers pnpm", createdAt: new Date(1), updatedAt: new Date(1) }]);
+    mocks.createMemory.mockResolvedValue({ id: "m2", organizationId: "org-1", userId: "user-1", text: "Staging is uat-2", createdAt: new Date(2), updatedAt: new Date(2) });
+    let saved: unknown;
+    mocks.runDecisionLoop.mockImplementationOnce(async (input: any) => {
+      saved = await input.executeReadOnlyTool("save_agent_memory", { text: "Staging is uat-2" });
+      return { kind: "final", message: "Noted." };
+    });
+    const { POST } = await import("../route");
+    const res = await POST(request({ message: "remember staging is uat-2" }), params);
+    expect(res.status).toBe(200);
+    const input = mocks.runDecisionLoop.mock.calls.at(-1)![0];
+    expect(input.workspaceContext).toContain("<person_memory>");
+    expect(input.workspaceContext).toContain("- Prefers pnpm");
+    expect(mocks.findManyMemories).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId: "org-1", userId: "user-1" } }));
+    expect(saved).toEqual({ ok: true, result: expect.objectContaining({ kind: "agent_memory_saved" }) });
+    expect(mocks.createMemory).toHaveBeenCalledWith({ data: { organizationId: "org-1", userId: "user-1", text: "Staging is uat-2" } });
+    expect(mocks.executeReadOnlyTool).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), "save_agent_memory", expect.anything(), expect.anything());
+    mocks.findManyMemories.mockResolvedValue([]);
   });
 });
