@@ -1,7 +1,7 @@
 {
   "format": "axiom.public-guide-headings/1",
   "scope": "Literal summaries and headings only; no body, private knowledge or answers",
-  "navigationSha256": "7b6485e5b0fbcf0367e535137bac484e45aaa4c2a84842d440e22b03ef04b04b",
+  "navigationSha256": "45d8ecbdf65be4dfa90d3e1cf0503505f433fe6921b43c0fd4f1531729e1ebd4",
   "guides": [
     {
       "href": "/docs",
@@ -17,11 +17,12 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "8c331beec13b50a9c096773eee3c879a47d578ff80cc6225668c195324a24a85",
+      "sourceSha256": "521c474a561e7275ba3fcd0bc953bdd6c204f1f99fb9efa9f6d09236ec654273",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
         "About the pictures",
+        "Connectors for the Agent, security alerts and tests on your own server",
         "Pull requests inside V19, Plan mode, routines and a network allow list",
         "Several agents at once, deploy gating in other CI/CD tools and an honest way out",
         "Run the plan, recurring access reviews and honest pipeline numbers",
@@ -142,6 +143,20 @@
         "Read Google Cloud signals",
         "Connect a Google Cloud project for inventory",
         "Common questions"
+      ]
+    },
+    {
+      "href": "/docs/runners",
+      "source": "app/docs/runners/page.tsx",
+      "sourceSha256": "c7021ffaa638ee2bab11901f910afddd30eddb8dbe4ed3cc88b7430e6af78a6e",
+      "fields": [
+        "Run tests on your own server.",
+        "V19 Runner runs a repository's tests on a server you rent instead of GitHub Actions. GitHub keeps storing the code. V19 picks the commits to test, the runner tests them in a locked-down container, and V19 posts the result on GitHub as the commit status v19/tests. Nothing runs until an owner or admin switches a server on.",
+        "Set it up",
+        "Which commits run",
+        "Jobs, logs, cancel and speed against GitHub",
+        "What a test job can and can't do",
+        "Limits today"
       ]
     },
     {
@@ -507,7 +522,7 @@
     {
       "href": "/docs/mcp-tools",
       "source": "app/docs/mcp-tools/page.tsx",
-      "sourceSha256": "79df8a13822bdc56e527519910f1d24b83c8e40fd5b45993ed0266d2f6d658b0",
+      "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b",
       "fields": [
         "Connect your team's services, on your terms.",
         "Connectors let the V19 Agent use services such as Jira, Linear, Notion, Sentry or Stripe. Admins connect each one once and decide what the Agent may do with it; every call is recorded.",
@@ -558,7 +573,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "a96efd909e5a47abbb3968f42216ded3855b5e3a80e04ec4f0d346888f76ed03",
+      "sourceSha256": "dda74f413f94632648bdfd42af920b0167394805311541ae4ed4148118356f57",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",
