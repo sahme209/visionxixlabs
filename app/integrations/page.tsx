@@ -8,6 +8,7 @@ import { PipeFlow } from "@/components/marketing/pipeKit/PipeFlow";
 import { INTEGRATION_FLOW_STAGES } from "@/lib/marketing/integrationFlowModel";
 import { IntegrationConnectionsScene } from "@/components/marketing/IntegrationConnectionsScene";
 import { ConnectScreens } from "@/components/marketing/ProductBento";
+import { AgentConnectorShowcase } from "@/components/marketing/AgentConnectorShowcase";
 
 export const dynamic = "force-dynamic";
 export default function IntegrationsCatalog(){
@@ -18,6 +19,7 @@ export default function IntegrationsCatalog(){
    <div className="integration-section-heading"><h2 id="connection-catalog">Find your connection.</h2><p>Availability belongs to each workflow. Browsing starts nothing.</p></div>
    <IntegrationCatalogBrowser entries={entries}/>
   </section>
+  <AgentConnectorShowcase/>
   <section aria-labelledby="integration-setup" className="integration-editorial-pair">
    <div><p className="integration-eyebrow">A deliberate connection</p><h2 id="integration-setup">Start with the job.<br/><span>Keep access specific.</span></h2><p>Choose a supported workflow before connecting an account. Its setup guide explains the provider, workspace and permissions it needs.</p><Link href="/docs/permissions-model">Explore the permission model <span aria-hidden="true">↗</span></Link></div>
    <div className="integration-setup-study" role="group" aria-label="Illustrative connection checklist"><p>Connection checklist <span>Illustration</span></p><ol><li><span>01</span><div><strong>Choose the workflow</strong><p>Check availability and operation limits.</p></div></li><li><span>02</span><div><strong>Scope the account</strong><p>Confirm the provider and intended workspace.</p></div></li><li><span>03</span><div><strong>Verify readiness</strong><p>Review current access before proceeding.</p></div></li></ol><p>No account is connected in this illustration.</p></div>

@@ -1,0 +1,85 @@
+/* Ground truth: the Production changes picture (lib/changes/groundTruth.ts). Own stylesheet, shared by
+   the cockpit and the desktop app. Colour is status only; sizes, radii and motion follow
+   docs/product/design-tokens.md. */
+.gt {
+  --gt-ink: #ededee; --gt-ink2: #a4a4a8; --gt-ink3: #6c6c72;
+  --gt-line: rgb(255 255 255 / .14); --gt-hair: rgb(255 255 255 / .05); --gt-surface: #131314;
+  --gt-rail: #fff; --gt-ok: #3ecf8e; --gt-bad: #f0616d; --gt-wait: #e3b655; --gt-glow: rgb(106 168 255 / .05);
+  border: 1px solid rgb(255 255 255 / .08); border-radius: 12px; overflow: hidden; color: var(--gt-ink);
+  background: radial-gradient(900px 420px at 62% 30%, var(--gt-glow), transparent 70%), var(--gt-surface);
+}
+html[data-theme="light"] .gt {
+  --gt-ink: #1f1d19; --gt-ink2: #5d5a52; --gt-ink3: #8b877d;
+  --gt-line: rgb(31 29 25 / .2); --gt-hair: rgb(31 29 25 / .06); --gt-surface: #fffefa;
+  --gt-rail: #1f1d19; --gt-ok: #17915c; --gt-bad: #cf3341; --gt-wait: #a87708; --gt-glow: rgb(60 110 200 / .05);
+  border-color: rgb(31 29 25 / .1);
+}
+.gt-svg { display: block; width: 100%; height: auto; }
+.gt-svg text { font-family: inherit; font-size: 12px; fill: var(--gt-ink2); }
+.gt-svg .gt-eyebrow { font-size: 11px; letter-spacing: .08em; fill: var(--gt-ink3); }
+.gt-svg .gt-tick, .gt-svg .gt-rail-label { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--gt-ink3); }
+.gt-svg .gt-rail-label { fill: var(--gt-ink2); }
+.gt-svg .gt-lane-label { font-size: 13px; font-weight: 500; fill: var(--gt-ink); }
+.gt-svg .gt-lane-sub, .gt-svg .gt-note { fill: var(--gt-ink3); }
+.gt-svg .gt-note-strong { fill: var(--gt-ink); }
+/* Notes sit over tethers: a surface-coloured edge keeps them readable without a box. */
+.gt-svg .gt-note, .gt-svg .gt-note-strong, .gt-svg .gt-rail-label { paint-order: stroke; stroke: var(--gt-surface); stroke-width: 5px; stroke-linejoin: round; }
+.gt-grid { stroke: var(--gt-hair); }
+.gt-lane { stroke: var(--gt-line); }
+.gt-lane-silent { stroke: var(--gt-wait); stroke-opacity: .6; stroke-width: 1.5; stroke-dasharray: 2 7; stroke-linecap: round; }
+.gt-silent-dot { fill: var(--gt-wait); }
+.gt-gate { stroke: var(--gt-ink2); stroke-opacity: .55; stroke-dasharray: 1 6; stroke-linecap: round; }
+.gt-rail { stroke: var(--gt-rail); stroke-width: 2; }
+.gt-tether { fill: none; stroke: var(--gt-ink); stroke-opacity: .3; stroke-width: 1.25; transition: stroke-opacity .18s cubic-bezier(.2, 0, 0, 1); }
+.gt-tether[data-lit] { stroke-opacity: .95; stroke-width: 1.75; }
+.gt-up { stroke: var(--gt-ink); stroke-opacity: .45; stroke-width: 1.25; }
+.gt-stub { stroke: var(--gt-ink); stroke-opacity: .3; stroke-width: 1.25; stroke-dasharray: 2 4; }
+.gt-stop { stroke: var(--gt-ink3); stroke-width: 2; stroke-linecap: round; }
+.gt-halt { stroke: var(--gt-wait); stroke-width: 2; stroke-linecap: round; }
+.gt-wait { fill: var(--gt-surface); stroke: var(--gt-wait); stroke-width: 2; }
+.gt-gate-ring { fill: var(--gt-surface); stroke: var(--gt-ink2); stroke-width: 1.25; }
+.gt-rail-dot { fill: var(--gt-rail); stroke: var(--gt-rail); stroke-width: 2; }
+.gt-rail-node[data-state="refused"] .gt-rail-dot { fill: var(--gt-surface); stroke: var(--gt-ink3); stroke-width: 1.5; }
+.gt-rail-node[data-state="halted"] .gt-rail-dot, .gt-rail-node[data-state="failed"] .gt-rail-dot, .gt-rail-node[data-state="waiting"] .gt-rail-dot { fill: var(--gt-surface); stroke: var(--gt-wait); }
+.gt-rail-node[data-state="passed"] .gt-rail-dot { fill: var(--gt-surface); }
+.gt-dot { fill: var(--gt-surface); stroke: var(--gt-ok); stroke-width: 2; transition: stroke-width .12s cubic-bezier(.2, 0, 0, 1); }
+.gt-pick[data-kind="loose"] .gt-dot, .gt-pick[data-kind="reviewed"] .gt-dot { stroke: var(--gt-bad); stroke-width: 2.25; }
+.gt-pick[data-kind="reviewed"] .gt-dot { stroke-opacity: .6; }
+.gt-loose-stub { stroke: var(--gt-bad); stroke-opacity: .7; stroke-width: 1.5; stroke-dasharray: 3 5; }
+.gt-pick[data-kind="reviewed"] .gt-loose-stub { stroke-opacity: .35; }
+.gt-loose-cap { stroke: var(--gt-bad); stroke-width: 1.5; stroke-linecap: round; }
+.gt-halo { fill: var(--gt-bad); opacity: .28; }
+.gt-hit { fill: transparent; }
+.gt-pick { cursor: pointer; outline: none; }
+.gt-pick:hover .gt-dot, .gt-pick[data-selected] .gt-dot { stroke-width: 3.25; }
+.gt-pick:hover .gt-rail-dot, .gt-pick[data-selected] .gt-rail-dot { stroke-width: 5; }
+.gt-pick:focus-visible .gt-hit { stroke: var(--gt-ink); stroke-width: 1.5; }
+@media (prefers-reduced-motion: no-preference) {
+  .gt-loose-stub[data-live] { animation: gt-drift 1.2s linear infinite; }
+  .gt-halo { animation: gt-pulse 2.4s cubic-bezier(.2, 0, 0, 1) infinite; }
+}
+@keyframes gt-drift { to { stroke-dashoffset: -16; } }
+@keyframes gt-pulse { 0%, 100% { opacity: .14; } 50% { opacity: .4; } }
+
+.gt-detail, .gt-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 12px 16px; border-top: 1px solid rgb(127 127 127 / .16); font-size: 12px; color: var(--gt-ink2); }
+.gt-detail { min-height: 48px; }
+.gt-detail-state { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--gt-ink); }
+.gt-detail-main { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; min-width: 0; color: var(--gt-ink); }
+.gt-detail-main code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; overflow-wrap: anywhere; }
+.gt-detail-what { color: var(--gt-ink2); }
+.gt-detail-meta { color: var(--gt-ink3); }
+.gt-review { margin-left: auto; height: 28px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--gt-line); background: transparent; color: var(--gt-ink); font: 500 12px inherit; font-family: inherit; cursor: pointer; transition: background-color .12s cubic-bezier(.2, 0, 0, 1); }
+.gt-review:hover { background: rgb(127 127 127 / .14); }
+.gt-legend-item { display: inline-flex; align-items: center; gap: 8px; }
+.gt-legend-item b { font-weight: 500; color: var(--gt-ink); }
+.gt-legend-note { margin-left: auto; color: var(--gt-ink3); }
+.gt-key { display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--gt-ink3); }
+.gt-key[data-kind="tied"] { background: var(--gt-ok); }
+.gt-key[data-kind="loose"] { background: var(--gt-bad); }
+.gt-key[data-kind="halted"], .gt-key[data-kind="silent"] { background: var(--gt-wait); }
+/* Neutral palette for public pages: wrap the picture in an element with data-palette="neutral". Status
+   then reads by shape alone: an explained change is a hollow dot on a tether, an unexplained one a solid
+   dot on a loose dashed stub. */
+[data-palette="neutral"] .gt { --gt-ok: var(--gt-ink2); --gt-bad: var(--gt-ink); --gt-wait: var(--gt-ink2); --gt-glow: transparent; }
+[data-palette="neutral"] .gt .gt-pick[data-kind="loose"] .gt-dot { fill: var(--gt-ink); }
+[data-palette="neutral"] .gt .gt-pick[data-kind="loose"] .gt-stub { stroke-opacity: .7; }

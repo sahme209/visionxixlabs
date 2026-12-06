@@ -137,3 +137,21 @@ describe("lists and rows", () => {
     expect(setupAssistCostCents("hosting_scale")).toBe(setupAssistCostCents());
   });
 });
+
+describe("round 3: invites and configuration values", () => {
+  const roles = { role: [{ value: "security_reviewer", label: "Security Reviewer" }, { value: "read_only", label: "Read-Only" }] };
+  it("fills an invite email only when the person typed it", () => {
+    const ok = acceptSetupProposal("member_invite", { values: { email: "priya@acme.com", role: "security_reviewer" } }, roles, "Invite Priya@acme.com as an approver");
+    expect(ok.values).toEqual({ email: "priya@acme.com", role: "security_reviewer" });
+    const made = acceptSetupProposal("member_invite", { values: { email: "priya@acme.com", role: "owner" } }, roles, "Invite Priya as an approver");
+    expect(made.values).toEqual({});
+    expect(made.skipped).toEqual(["Email", "Role"]);
+  });
+  it("never puts a credential in a configuration value", () => {
+    expect(acceptSetupProposal("environment_variable", { values: { key: "DB_PASSWORD", value: "hunter22" } }, {}).values).toEqual({ key: "DB_PASSWORD" });
+    expect(acceptSetupProposal("environment_variable", { values: { key: "DB_PASSWORD", value: "secret://aws-sm/prod/db#password" } }, {}).values.value).toBe("secret://aws-sm/prod/db#password");
+    expect(acceptSetupProposal("environment_variable", { values: { key: "API_URL", value: "https://api.acme.com", scope: "env:e1" } }, { scope: [{ value: "env:e1", label: "Production" }] }).values).toEqual({ key: "API_URL", value: "https://api.acme.com", scope: "env:e1" });
+    const rows = acceptSetupProposal("hosting_variables", { values: { variables: [{ key: "STRIPE_API_KEY", value: "abc" }, { key: "API_URL", value: "https://api.acme.com" }] } }, {});
+    expect(rows.values.variables).toEqual([{ key: "API_URL", value: "https://api.acme.com" }]);
+  });
+});

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Auditor Room offer on the cockpit's Insights page, right under the regulator evidence pack: the
+ * Auditor Room offer in the cockpit's Audit & security → Evidence for auditors, right under the regulator evidence pack: the
  * moment a customer has an audit coming, they can give the auditor their own read-only room. The
  * price is on the button and the free path (download the pack) sits right above it. Shown only when
  * paid add-ons are turned on, or when the workspace already has rooms to manage.

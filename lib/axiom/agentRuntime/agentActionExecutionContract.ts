@@ -4,7 +4,7 @@ import {sha256ContentHash} from '@/lib/tauri/contentHash';
 import {hasDesktopCapability,type DesktopWorkspaceRole} from '@/lib/desktop/desktopAuthorization';
 import {agentActionDigest} from './proposalIntegrity';
 export const AGENT_ACTION_EXECUTION_KIND='agent_action_execution_v1' as const;
-export const AGENT_EXECUTION_TOOLS=['create_github_branch','commit_github_file','commit_github_files','open_github_pull_request','trigger_aws_deploy','create_environment','configure_deployment_target','connect_identity_provider'] as const;
+export const AGENT_EXECUTION_TOOLS=['create_github_branch','commit_github_file','commit_github_files','open_github_pull_request','trigger_aws_deploy','create_environment','configure_deployment_target','connect_identity_provider','request_connector_action'] as const;
 const id=z.string().min(1).max(240).refine(v=>v.trim()===v&&!/[\x00-\x1f\x7f]/.test(v));
 const digest=z.string().regex(/^[a-f0-9]{64}$/),instant=z.string().datetime();
 export const agentExecutionScopeSchema=z.object({organizationId:id,actorUserId:id,sessionId:id}).strict();

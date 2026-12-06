@@ -1,0 +1,143 @@
+// @vitest-environment node
+import { beforeAll, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+import { authorizationHeader, finishConnectorOAuth, hashState, normalizeToken, oauthNeedsRefresh, openCredential, sealCredential, startConnectorOAuth } from "../connectorCredentials";
+import { completeOAuthCallback, connectCatalogConnector, connectCustomServer, disconnectServer, listWorkspaceConnectors, requestConnector, setConnectorMode, type ConnectorRepo, type PolicyRow, type ServerRow } from "../connectorService";
+import { findConnectorForAgent } from "../agentConnectorFinder";
+import type { McpCheckResult } from "@/lib/integrations/mcp/mcpConnectionCheck";
+
+beforeAll(() => { process.env.CREDENTIAL_ENCRYPTION_KEY = "test-connector-key-0123456789abcdef0123456789"; });
+
+function memoryRepo() {
+  const servers: ServerRow[] = []; const policies: Array<PolicyRow & { organizationId: string }> = [];
+  const match = (row: Record<string, unknown>, where: Record<string, unknown>) => Object.entries(where).every(([k, v]) => row[k] === v);
+  const repo: ConnectorRepo = {
+    workspaceMcpServer: {
+      findMany: async ({ where }) => servers.filter((r) => match(r as never, where)),
+      findFirst: async ({ where }) => servers.find((r) => match(r as never, where)) ?? null,
+      count: async ({ where }) => servers.filter((r) => match(r as never, where)).length,
+      create: async ({ data }) => { const row = { id: `srv_${servers.length + 1}`, credentialCiphertext: null, credentialSetAt: null, lastCheckAt: null, lastCheckOutcome: null, lastCheckDetail: null, toolNames: [], allowedTools: [], readOnlyTools: [], createdAt: new Date(), ...data } as ServerRow; servers.push(row); return row; },
+      updateMany: async ({ where, data }) => { const rows = servers.filter((r) => match(r as never, where)); rows.forEach((r) => Object.assign(r, data)); return { count: rows.length }; },
+      deleteMany: async ({ where }) => { const before = servers.length; for (let i = servers.length - 1; i >= 0; i--) if (match(servers[i] as never, where)) servers.splice(i, 1); return { count: before - servers.length }; },
+    },
+    workspaceConnectorPolicy: {
+      findMany: async ({ where }) => policies.filter((p) => p.organizationId === where.organizationId),
+      findFirst: async ({ where }) => policies.find((p) => p.organizationId === where.organizationId && p.connectorKey === where.connectorKey) ?? null,
+      upsert: async ({ where, create, update }) => {
+        const k = where.organizationId_connectorKey; const found = policies.find((p) => p.organizationId === k.organizationId && p.connectorKey === k.connectorKey);
+        if (found) { Object.assign(found, update); return found; }
+        const row = { requestedByUserId: null, requestedAt: null, requestNote: null, ...create }; policies.push(row); return row;
+      },
+    },
+  };
+  return { repo, servers, policies };
+}
+const admin = { organizationId: "org_1", userId: "u_admin", canManage: true };
+const member = { organizationId: "org_1", userId: "u_member", canManage: false };
+const ok = (tools = ["list_issues", "create_issue"]): McpCheckResult => ({ outcome: "ok", detail: "ok", serverName: "S", tools, readOnlyTools: ["list_issues"] });
+const needsCreds: McpCheckResult = { outcome: "needs_credentials", detail: "auth", serverName: null, tools: [] };
+
+describe("connector credentials", () => {
+  it("seals to one workspace and server only, and never opens elsewhere", () => {
+    const sealed = sealCredential("org_1", "srv_1", { kind: "token", token: "abcdefghijk" });
+    expect(sealed).not.toContain("abcdefghijk");
+    expect(openCredential("org_1", "srv_1", sealed)).toEqual({ kind: "token", token: "abcdefghijk" });
+    expect(openCredential("org_2", "srv_1", sealed)).toBeNull();
+    expect(openCredential("org_1", "srv_2", sealed)).toBeNull();
+  });
+  it("normalizes pasted tokens and builds the header", () => {
+    expect(normalizeToken("  Bearer lin_api_123456789 ")).toBe("lin_api_123456789");
+    expect(normalizeToken("short")).toBeNull();
+    expect(normalizeToken("has\nnewline-123456")).toBeNull();
+    expect(authorizationHeader({ kind: "token", token: "abc12345" })).toBe("Bearer abc12345");
+    expect(authorizationHeader({ kind: "oauth" })).toBeNull();
+    expect(oauthNeedsRefresh({ kind: "oauth", tokens: { access_token: "a", token_type: "bearer", expires_in: 30, refresh_token: "r", obtainedAt: Date.now() } })).toBe(true);
+    expect(oauthNeedsRefresh({ kind: "oauth", tokens: { access_token: "a", token_type: "bearer", expires_in: 3600, obtainedAt: Date.now() } })).toBe(false);
+  });
+  it("starts OAuth with a hashed one-use state and finishes only while it's pending", async () => {
+    const auth = vi.fn(async (provider: Parameters<typeof startConnectorOAuth>[1] extends infer D ? D extends { auth?: infer A } ? A extends (...a: infer P) => unknown ? P[0] : never : never : never) => {
+      await provider.saveCodeVerifier("verifier-1");
+      await provider.redirectToAuthorization(new URL(`https://auth.example.com/authorize?state=${await provider.state!()}`));
+      return "REDIRECT" as const;
+    });
+    const started = await startConnectorOAuth({ serverUrl: "https://mcp.example.com/mcp", redirectUrl: "https://visionxixlabs.com/api/connectors/oauth/callback" }, { auth: auth as never });
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+    const state = new URL(started.authorizationUrl).searchParams.get("state")!;
+    expect(state.length).toBeGreaterThanOrEqual(40);
+    expect(started.stateHash).toBe(hashState(state));
+    const finishAuth = vi.fn(async (provider: { saveTokens(t: unknown): Promise<void> }) => { await provider.saveTokens({ access_token: "at", token_type: "bearer", expires_in: 3600 }); return "AUTHORIZED" as const; });
+    const done = await finishConnectorOAuth({ serverUrl: "https://mcp.example.com/mcp", redirectUrl: "https://x/cb", code: "c", credential: started.credential }, { auth: finishAuth as never });
+    expect(done.ok && authorizationHeader(done.credential)).toBe("Bearer at");
+    expect(done.ok && "verifier" in done.credential && done.credential.verifier).toBeFalsy();
+    const late = await finishConnectorOAuth({ serverUrl: "https://mcp.example.com/mcp", redirectUrl: "https://x/cb", code: "c", credential: started.credential }, { auth: finishAuth as never, now: Date.now() + 11 * 60_000 });
+    expect(late.ok).toBe(false);
+  });
+});
+
+describe("connector service", () => {
+  it("only admins connect; members can ask, once noted", async () => {
+    const { repo, policies } = memoryRepo(); const audit = vi.fn(async () => {});
+    expect(await connectCatalogConnector(repo, member, { connectorId: "linear" }, { audit })).toEqual({ ok: false, error: "workspace_admin_required" });
+    expect(await requestConnector(repo, member, { connectorId: "linear", note: "for triage\u0000" }, { audit })).toEqual({ ok: true });
+    expect(policies[0]).toMatchObject({ connectorKey: "linear", mode: "reads", requestedByUserId: "u_member", requestNote: "for triage" });
+    expect(audit).toHaveBeenCalledWith("connector.request", "connector:linear", expect.anything());
+  });
+  it("connects with a token, approves the listed tools and stores the token encrypted", async () => {
+    const { repo, servers } = memoryRepo(); const check = vi.fn(async () => ok());
+    const r = await connectCatalogConnector(repo, admin, { connectorId: "linear", token: "lin_api_1234567890" }, { audit: async () => {}, check });
+    expect(r).toMatchObject({ ok: true, status: "connected", tools: 2, readOnlyTools: 1 });
+    expect(check).toHaveBeenCalledWith("https://mcp.linear.app/mcp", { authorization: "Bearer lin_api_1234567890" });
+    expect(servers[0]).toMatchObject({ catalogId: "linear", enabled: true, allowedTools: ["list_issues", "create_issue"], authKind: "token" });
+    expect(servers[0].credentialCiphertext).not.toContain("lin_api");
+    const list = await listWorkspaceConnectors(repo, admin);
+    expect(list.connectors.find((c) => c.id === "linear")).toMatchObject({ state: "connected", mode: "reads", toolCount: 2 });
+    expect(JSON.stringify(list)).not.toContain("credential");
+  });
+  it("starts a browser sign-in when the server asks for it, then finishes from the callback", async () => {
+    const { repo, servers } = memoryRepo(); const check = vi.fn(async (_u: string, d?: { authorization?: string }) => (d?.authorization ? ok() : needsCreds));
+    const startOAuth = vi.fn(async () => ({ ok: true as const, authorizationUrl: "https://auth.linear.app/authorize?state=s", stateHash: hashState("s".repeat(43)), credential: { kind: "oauth" as const, verifier: "v", pendingExpiresAt: Date.now() + 60_000 } }));
+    const r = await connectCatalogConnector(repo, admin, { connectorId: "linear" }, { audit: async () => {}, check, startOAuth });
+    expect(r).toMatchObject({ ok: true, status: "sign_in" });
+    expect(servers[0]).toMatchObject({ enabled: false, lastCheckOutcome: "pending_sign_in" });
+    const finishOAuth = vi.fn(async () => ({ ok: true as const, credential: { kind: "oauth" as const, tokens: { access_token: "tok", token_type: "bearer", obtainedAt: Date.now() } } }));
+    const audit = vi.fn(async () => {});
+    expect(await completeOAuthCallback(repo, { state: "s".repeat(43), code: "code" }, { check, finishOAuth, audit })).toEqual({ ok: true, title: "Linear" });
+    expect(servers[0]).toMatchObject({ enabled: true, oauthStateHash: null, authKind: "oauth" });
+    // One use only.
+    expect(await completeOAuthCallback(repo, { state: "s".repeat(43), code: "code" }, { check, finishOAuth, audit })).toEqual({ ok: false, error: "oauth_state_unknown" });
+  });
+  it("blocked connectors can't be connected and switch off an existing connection", async () => {
+    const { repo, servers } = memoryRepo(); const audit = vi.fn(async () => {});
+    await connectCatalogConnector(repo, admin, { connectorId: "linear" }, { audit, check: async () => ok() });
+    expect(await setConnectorMode(repo, member, { key: "linear", mode: "blocked" }, { audit })).toEqual({ ok: false, error: "workspace_admin_required" });
+    expect(await setConnectorMode(repo, admin, { key: "linear", mode: "blocked" }, { audit })).toEqual({ ok: true, mode: "blocked" });
+    expect(servers[0].enabled).toBe(false);
+    expect(await connectCatalogConnector(repo, admin, { connectorId: "linear" }, { audit, check: async () => ok() })).toEqual({ ok: false, error: "connector_blocked" });
+    expect(await requestConnector(repo, member, { connectorId: "linear" }, { audit })).toEqual({ ok: false, error: "connector_blocked" });
+    expect(await setConnectorMode(repo, admin, { key: "linear", mode: "whatever" }, { audit })).toEqual({ ok: false, error: "mode_invalid" });
+  });
+  it("routes non-remote connectors to the right place and accepts only https custom servers", async () => {
+    const { repo } = memoryRepo(); const deps = { audit: async () => {}, check: async () => ok() };
+    expect(await connectCatalogConnector(repo, admin, { connectorId: "gmail" }, deps)).toEqual({ ok: false, error: "connect_via_other" });
+    expect(await connectCatalogConnector(repo, admin, { connectorId: "filesystem" }, deps)).toEqual({ ok: false, error: "runs_on_your_computer" });
+    expect(await connectCatalogConnector(repo, admin, { connectorId: "github" }, deps)).toEqual({ ok: false, error: "connect_in_v19" });
+    expect(await connectCustomServer(repo, admin, { url: "http://mcp.example.com/mcp" }, deps)).toEqual({ ok: false, error: "url_invalid" });
+    expect(await connectCustomServer(repo, admin, { url: "https://u:p@mcp.example.com/mcp" }, deps)).toEqual({ ok: false, error: "url_invalid" });
+    const custom = await connectCustomServer(repo, admin, { url: "https://mcp.example.com/mcp", title: "Internal tools" }, deps);
+    expect(custom).toMatchObject({ ok: true, status: "connected" });
+    const list = await listWorkspaceConnectors(repo, admin);
+    expect(list.custom[0]).toMatchObject({ title: "Internal tools", host: "mcp.example.com", key: "mcp:custom/mcp.example.com/mcp", mode: "reads" });
+    expect(await disconnectServer(repo, member, list.custom[0].id, deps)).toEqual({ ok: false, error: "workspace_admin_required" });
+    expect(await disconnectServer(repo, admin, list.custom[0].id, deps)).toEqual({ ok: true });
+  });
+  it("the Agent finder reports state and where to connect, never claiming a connection that isn't there", async () => {
+    const { repo } = memoryRepo();
+    const r1 = await findConnectorForAgent(repo as never, "org_1", { query: "jira ticket" });
+    expect(r1.ok && r1.result.connectors[0]).toMatchObject({ id: "atlassian", state: "not_connected", whereToConnect: expect.stringContaining("Apps & Skills") });
+    await connectCatalogConnector(repo, admin, { connectorId: "atlassian" }, { audit: async () => {}, check: async () => ok() });
+    const r2 = await findConnectorForAgent(repo as never, "org_1", { query: "jira" });
+    expect(r2.ok && r2.result.connectors[0]).toMatchObject({ id: "atlassian", state: "connected", server: "catalog/atlassian" });
+    expect(await findConnectorForAgent(repo as never, "org_1", { query: "" })).toEqual({ ok: false, error: "invalid_connector_query" });
+  });
+});

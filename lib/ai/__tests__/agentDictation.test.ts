@@ -16,6 +16,16 @@ describe("parseDictationBody", () => {
     expect(parseDictationBody({ audio: b64(mp4()), mediaType: "audio/x-m4a" })).toMatchObject({ ok: true });
   });
   it("refuses a declared type that does not match the bytes", () => {
+    expect(parseDictationBody({ audio: b64(webm()), mediaType: "audio/webm", context: 1 })).toEqual({ ok: false, error: "invalid_dictation_audio" });
+  });
+  it("keeps only a cleaned, bounded end of the draft as context", () => {
+    const parsed = parseDictationBody({ audio: b64(webm()), mediaType: "audio/webm", context: `${"x".repeat(900)} Deploy\u0007 to   staging` });
+    expect(parsed.ok && parsed.clip.context?.endsWith("Deploy to staging")).toBe(true);
+    expect(parsed.ok && parsed.clip.context!.length).toBeLessThanOrEqual(500);
+    const blank = parseDictationBody({ audio: b64(webm()), mediaType: "audio/webm", context: "   " });
+    expect(blank.ok && "context" in blank.clip).toBe(false);
+  });
+  it("still refuses a declared type that does not match the bytes", () => {
     expect(parseDictationBody({ audio: b64(webm()), mediaType: "audio/mp4" })).toEqual({ ok: false, error: "dictation_audio_unsupported" });
   });
   it("refuses unsupported, malformed, empty and oversized bodies", () => {

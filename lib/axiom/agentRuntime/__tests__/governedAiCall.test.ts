@@ -84,6 +84,15 @@ describe("governed extraction per-call admission", () => {
     expect(options).toMatchObject({ organizationId: "org", correlationId: "dictation:1" });
     expect(admission).toEqual({ scope: { organizationId: "org", userId: "trusted-actor", correlationId: "dictation:1" } });
   });
+  it("passes a live segment's draft context to the transcription only when given", async () => {
+    m.transcribe.mockResolvedValue("then ship");
+    const governed = await resolveGovernedAiCall("org", undefined, "trusted-actor");
+    if (!governed.ok || !governed.transcribe) throw new Error("transcription unavailable");
+    await governed.transcribe(new Uint8Array([1]), "audio/webm", "openai/gpt-4o-transcribe", "dictation:3", "Plan: add a login page.");
+    expect(m.transcribe.mock.calls[0][3]).toMatchObject({ transcriptionPrompt: "Plan: add a login page." });
+    await governed.transcribe(new Uint8Array([1]), "audio/webm", "openai/gpt-4o-transcribe", "dictation:4");
+    expect(m.transcribe.mock.calls[1][3]).not.toHaveProperty("transcriptionPrompt");
+  });
   it("refuses a dictation clip without dispatching when the credit hold is refused", async () => {
     const { AICreditAdmissionRefusal } = await import("@/lib/billing/aiCreditAdmissionRefusal");
     m.admission.mockRejectedValue(new AICreditAdmissionRefusal("ai_credit_pool_exhausted"));

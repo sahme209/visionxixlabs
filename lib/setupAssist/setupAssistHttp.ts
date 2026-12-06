@@ -84,7 +84,7 @@ export async function writeSetupAssist(c: SetupCaller, body: Record<string, unkn
   const proposalId = `sa_${randomUUID()}`;
   try {
     const { data } = await governed.extract<unknown>(buildSetupPrompt(taskId, request, options, new Date()), SETUP_PROPOSAL_SCHEMA, proposalId);
-    const proposal = acceptSetupProposal(taskId, data, options);
+    const proposal = acceptSetupProposal(taskId, data, options, request);
     const lines = proposalLines(taskId, proposal, options);
     await audit(c, "setup_assist.proposed", proposalId, `The Agent proposed ${lines.length} value${lines.length === 1 ? "" : "s"} for ${task.title} (${c.surface})`, { task: taskId, surface: c.surface, fields: lines.map((l) => l.field), skipped: proposal.skipped });
     return ok({ proposalId, proposal, lines });

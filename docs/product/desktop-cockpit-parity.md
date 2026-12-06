@@ -20,7 +20,7 @@ The placement list in code is `desktop/src/lib/cockpitParity.ts`. The test `lib/
 | `/control/runs` Runs | Both | Deployments → Runs | |
 | `/control/tickets` Tickets | Both | Tickets | |
 | `/control/changes` Changes | Both (new in desktop, 2026-12-05) | Changes tab (beside Tickets, ⌘3): review unexplained changes, governed changes, watch health | Setting up cloud change watches (AWS, Azure, Google Cloud, Kubernetes) |
-| `/control/insights` Insights | Cockpit, linked | | Delivery metrics and reports; evidence packs for one release are also downloadable from Deployments. Auditor Room (paid add-on, switched off) lives here, under the regulator evidence pack |
+| `/control/insights` Insights | Cockpit, linked | | Delivery metrics. Evidence files for auditors, including the paid Auditor Room under the regulator pack, are in Audit & security → Evidence for auditors (desktop: Settings → Audit); evidence for one release is also downloadable from Deployments |
 | `/control/services` Services | Cockpit, linked | | Built-in secrets, automatic promotion, per-service settings |
 | `/control/import` Import | Cockpit, linked | | One-time pipeline migration |
 | `/control/variables` Variables | Both | Settings → Environments → Configuration (per-environment values) | Workspace defaults and variable sets |
@@ -73,4 +73,4 @@ Every "Cockpit, linked" page and every "Stays in the cockpit" part is listed in 
 
 ## Finding things with ⌘K (December 5, 2026)
 
-Desktop ⌘K lists every desktop place, Settings section and action. Typing also finds cockpit-only pages and the admin half of shared pages under "Web cockpit" (from `desktop/src/lib/cockpitParity.ts`), which open in the browser: for example "auditor room" finds Insights and "servers" finds Hosting. "Tickets: Production changes" opens that sub-tab directly.
+Desktop ⌘K lists every desktop place, Settings section and action. Typing also finds cockpit-only pages and the admin half of shared pages under "Web cockpit" (from `desktop/src/lib/cockpitParity.ts`), which open in the browser: for example "auditor room" finds Audit & Security and "servers" finds Hosting. "Tickets: Production changes" opens that sub-tab directly.

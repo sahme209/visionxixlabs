@@ -7,6 +7,7 @@
  *
  * Same flow in the desktop app (desktop/src/components/SetupAssist.tsx). Rules: lib/setupAssist/.
  */
+import { AgentFigure } from "../../desktop/src/components/AgentFigure";
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { setupPriceLabel as priceText, type SetupOptions, type SetupPrice, type SetupProposal, type SetupValues } from "@/lib/setupAssist/setupAssist";
@@ -89,7 +90,7 @@ export function SetupAssist({ task, options, onApply, className = "" }: { task: 
     return (
       <p className={`setup-assist-line ${className}`}>
         <button type="button" className="setup-assist-trigger" onClick={() => setState({ kind: "asking", text: "", busy: false })}>
-          <span aria-hidden="true" className="setup-assist-mark" />Let the Agent set this up
+          <AgentFigure state="idle" size={16} />Let the Agent set this up
         </button>
         <span className="text-zinc-500">· {priceText(info.price)} per use</span>
       </p>

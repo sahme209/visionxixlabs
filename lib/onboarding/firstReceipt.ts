@@ -17,6 +17,12 @@ export function evidencePackHref(d: Pick<FirstDeploy, "repository" | "commit">, 
   return `/api/control/releases/evidence-pack?${q.toString()}`;
 }
 
+/** The page that draws that commit's record (who asked, who approved, the gates, the audit seal). */
+export function releaseRecordHref(d: Pick<FirstDeploy, "repository" | "commit">): string | null {
+  if (!d.commit || !REPO.test(d.repository) || !SHA.test(d.commit)) return null;
+  return `/control/releases/record?${new URLSearchParams({ repository: d.repository, commit: d.commit.toLowerCase() }).toString()}`;
+}
+
 /** Shown while the first deploy is under two weeks old and has a downloadable pack. */
 export function showFirstReceipt(d: FirstDeploy | null, now: Date): d is FirstDeploy {
   if (!d || !evidencePackHref(d)) return false;

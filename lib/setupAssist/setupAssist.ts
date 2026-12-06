@@ -165,7 +165,13 @@ function acceptValue(field: SetupField, raw: unknown, options: SetupOptions, key
 /** Secret-looking strings never travel back into a form, even in a non-secret field. */
 const SECRET_SHAPE = /(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[abpr]-|-----BEGIN [A-Z ]*PRIVATE KEY)/;
 
-export function acceptSetupProposal(taskId: SetupTaskId, data: unknown, options: SetupOptions): SetupProposal {
+/** A key that names a credential takes only a secret reference as its value, never the credential itself. */
+const SECRET_KEY_NAME = /PASS(WORD)?|SECRET|TOKEN|PRIVATE|CREDENTIAL|API_?KEY|_KEY$/i;
+export function credentialValue(key: unknown, value: unknown): boolean {
+  return typeof key === "string" && typeof value === "string" && SECRET_KEY_NAME.test(key) && !/^secret:\/\//.test(value.trim());
+}
+
+export function acceptSetupProposal(taskId: SetupTaskId, data: unknown, options: SetupOptions, request = ""): SetupProposal {
   const task = SETUP_TASKS[taskId];
   const body = data && typeof data === "object" ? data as Record<string, unknown> : {};
   const rawValues = body.values && typeof body.values === "object" ? body.values as Record<string, unknown> : {};
@@ -177,8 +183,11 @@ export function acceptSetupProposal(taskId: SetupTaskId, data: unknown, options:
     if (typeof raw === "string" && SECRET_SHAPE.test(raw)) { skipped.push(field.label); continue; }
     const v = field.kind === "secret" ? undefined : acceptValue(field, raw, options);
     if (v === undefined) { if (field.kind !== "secret") skipped.push(field.label); continue; }
-    values[field.name] = v;
+    if (field.fromRequest && (typeof v !== "string" || !request.toLowerCase().includes(v.toLowerCase()))) { skipped.push(field.label); continue; }
+    values[field.name] = Array.isArray(v) && field.kind === "rows" ? (v as SetupRow[]).filter((r) => !credentialValue(r.key, r.value)) : v;
+    if (Array.isArray(values[field.name]) && !(values[field.name] as unknown[]).length) { delete values[field.name]; skipped.push(field.label); }
   }
+  if (credentialValue(values.key, values.value)) { delete values.value; skipped.push("Value"); }
   const text = (v: unknown, n: number) => typeof v === "string" ? clip(clean(v), n) : "";
   const steps = Array.isArray(body.steps) ? body.steps.map((s) => text(s, 300)).filter((s) => s && !SECRET_SHAPE.test(s)).slice(0, 6) : [];
   const question = text(body.question, 300);
