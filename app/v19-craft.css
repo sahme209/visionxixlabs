@@ -799,3 +799,16 @@ body:has(.site-navigation) .v19-tamper-controls { grid-template-columns: repeat(
 @media (max-width: 639.98px) {
   body:has(.site-navigation) main dl[class~="grid-cols-2"][class~="sm:grid-cols-5"] > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
+/* 6. Round 33: link grids and swatch grids fill a short last row; more heading columns stay beside their long neighbour. */
+@media (min-width: 768px) {
+  body:has(.site-navigation) main div[class~="md:grid-cols-2"]:not([class*="lg:grid-cols-"]):not(:has(> :not(a))) > a:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  body:has(.site-navigation) main .public-demo-guide-panel > :first-child { position: sticky; top: 112px; align-self: start; }
+}
+@media (min-width: 640px) {
+  body:has(.site-navigation) main div.gap-px[class~="sm:grid-cols-2"]:not([class*="lg:grid-cols-"]):not([class*="md:grid-cols-"]) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (min-width: 1024px) {
+  body:has(.site-navigation) main :is([class*="lg:grid-cols-[0.65fr_1.35fr]"], [class*="lg:grid-cols-[0.7fr_1.3fr]"], [class*="lg:grid-cols-[0.86fr_1.14fr]"]) > :first-child { position: sticky; top: 112px; align-self: start; }
+}
+/* The last tracked mono caps labels on public pages follow the one eyebrow voice: sentence case, Inter. */
+body:has(.site-navigation) main .mono-label { font-family: inherit; font-size: 12px; letter-spacing: 0; text-transform: none; }
