@@ -1,0 +1,66 @@
+/**
+ * Every public incident from the last 12 months as a CSV: the "list your incidents" answer a
+ * vendor review asks for. Pure: it writes only what /status already publishes (title, impact,
+ * components, times, status, number of updates, link). An incident still open has no resolved
+ * time and no duration, never a made-up one, and automatic incidents are labelled as such.
+ */
+import { INCIDENT_AUTOPILOT_ACTOR } from "./incidentAutopilot";
+import { componentLabel, incidentImpactText, incidentStatusText } from "./statusComponents";
+
+export const INCIDENT_REGISTER_CSV_PATH = "/status/incidents.csv";
+/** How far back the register reaches. */
+export const INCIDENT_REGISTER_DAYS = 365;
+
+export interface IncidentRegisterInput {
+  readonly id: string;
+  readonly title: string;
+  readonly impact: string;
+  readonly status: string;
+  readonly components: unknown;
+  readonly startedAt: Date;
+  readonly resolvedAt: Date | null;
+  readonly createdByUserId: string;
+  readonly updateCount: number;
+}
+
+function cell(value: string | number): string {
+  const text = String(value);
+  // A leading =, +, - or @ would run as a formula in a spreadsheet, so it is quoted away.
+  const safe = /^[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
+
+/** The earliest start time the register includes. */
+export function incidentRegisterSince(now: Date): Date {
+  return new Date(now.getTime() - INCIDENT_REGISTER_DAYS * 24 * 60 * 60 * 1000);
+}
+
+/** Newest incident first; only incidents that started inside the window. */
+export function incidentRegisterCsv(incidents: readonly IncidentRegisterInput[], siteUrl: string, now: Date): string {
+  const origin = siteUrl.replace(/\/+$/, "");
+  const since = incidentRegisterSince(now).getTime();
+  const header = ["Incident", "Title", "Impact", "Components", "Opened by", "Started (UTC)", "Resolved (UTC)", "Duration (minutes)", "Current status", "Updates published", "Link"];
+  const rows = [...incidents]
+    .filter((i) => i.startedAt.getTime() >= since && i.startedAt.getTime() <= now.getTime())
+    .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())
+    .map((i) => {
+      const comps = Array.isArray(i.components) ? i.components.filter((c): c is string => typeof c === "string").map(componentLabel).join("; ") : "";
+      const resolved = i.resolvedAt && i.resolvedAt.getTime() >= i.startedAt.getTime() ? i.resolvedAt : null;
+      return [
+        i.id,
+        i.title,
+        incidentImpactText(i.impact),
+        comps || "Not specified",
+        i.createdByUserId === INCIDENT_AUTOPILOT_ACTOR ? "Automatic check" : "V19 team",
+        iso(i.startedAt),
+        resolved ? iso(resolved) : "Still open",
+        resolved ? Math.round((resolved.getTime() - i.startedAt.getTime()) / 60000) : "",
+        resolved ? "Resolved" : incidentStatusText(i.status),
+        i.updateCount,
+        `${origin}/status/incidents/${encodeURIComponent(i.id)}`,
+      ];
+    });
+  return [header, ...rows].map((r) => r.map(cell).join(",")).join("\n") + "\n";
+}
