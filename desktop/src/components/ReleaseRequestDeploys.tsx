@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { desktopClient, type DeploymentExecution } from "../lib/desktopClient";
 import { ExternalLink } from "./Primitives";
+import { runStateLabel } from "../lib/releaseLabels";
 
 /** The environment deploys that named this release request, newest first. Read-only. */
 export function ReleaseRequestDeploys({ requestId }: { requestId: string }) {
@@ -25,7 +26,7 @@ export function ReleaseRequestDeploys({ requestId }: { requestId: string }) {
               <li key={e.id}>
                 <span>{e.repositoryFullName}</span>{" "}
                 <span className="font-mono">{(e.sourceCommitSha ?? e.sourceRef ?? "").slice(0, 12)}</span>{" "}
-                <span>{e.status === "completed" ? (e.conclusion ?? "completed") : e.status.replace(/_/g, " ")}</span>{" "}
+                <span>{runStateLabel(e.status, e.conclusion)}</span>{" "}
                 <time dateTime={e.createdAt}>{new Date(e.createdAt).toLocaleString()}</time>
                 {e.workflowUrl && <>{" "}<ExternalLink href={e.workflowUrl} className="underline">Workflow run</ExternalLink></>}
               </li>

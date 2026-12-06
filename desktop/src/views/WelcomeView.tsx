@@ -27,6 +27,7 @@ import { humanizeDeploymentActivity } from "../../../lib/releaseops/deploymentAc
 import { personDisplayName } from "../../../lib/identity/personDisplayName";
 import { releaseJourney } from "../../../lib/customerJourney/journey";
 import { orderActionFirst, releaseRequestStage } from "../../../lib/ui/actionFirst";
+import { sentenceCase } from "../lib/releaseLabels";
 
 export interface SavedReleaseLink {
   id: string;
@@ -465,7 +466,7 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
               className="studio-home-release-grid studio-home-release-row">
               <span className="studio-home-release-title"><Box aria-hidden size={16} /><span>{release.title}{" "}<small>v{release.version}</small></span></span>
               <span><span className="studio-home-environment">{release.environment || "Unspecified"}</span></span>
-              <span>{(() => { const t = releaseRequestTone(release.status); return <StatusBadge tone={t.tone} shape={t.shape}><span className="capitalize">{release.status.replaceAll("_", " ")}</span></StatusBadge>; })()}</span>
+              <span>{(() => { const t = releaseRequestTone(release.status); return <StatusBadge tone={t.tone} shape={t.shape}>{sentenceCase(release.status)}</StatusBadge>; })()}</span>
               <span>{Number.isFinite(updated.getTime()) ? <time dateTime={updated.toISOString()}>{updated.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</time> : "Unavailable"}</span>
             </button>
           </li>;

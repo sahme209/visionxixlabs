@@ -27,6 +27,18 @@ V19 can run a repository's tests on a server you rent instead of GitHub Actions.
 - `packages` lists up to 20 Debian packages (for example `jq`) the runner installs with apt before the first step, as root and before any of your code runs. GitHub's hosted runners come with many tools preinstalled; the Node.js image has `git`, `curl`, `gpg` and `openssl`, so list anything else your tests call. The install's time counts toward the job.
 - `env` holds plain settings only: names in capitals, values without line breaks. Secrets aren't supported. Don't put them in the file.
 
+## Change the test steps from V19
+
+You don't need to edit `.v19/ci.json` by hand. Under **Runners → Test steps**, choose a repository. V19 reads the file from the default branch at its current commit and shows the image, the run limit, the packages and every step. You can add, change, reorder and remove steps, or press **Let the Agent set this up** and ask in plain words, for example "Add a type check and a lint step". The Agent only adds steps (a step with the same name replaces the old one) and never puts keys or tokens in a command. The editor checks the result with the same rules the runner uses before it lets you save.
+
+**Open pull request** never writes to the default branch. It creates a new branch `v19/test-steps-<time>` from the exact commit you were looking at, commits the new file there and opens a pull request that lists what changed. Because the runner reads `.v19/ci.json` from each commit, that pull request is tested **with its own new steps**, and the V19 merge check applies to it like any other change. Review and merge it in V19 under **Pull requests**.
+
+- Only people who may apply changes can open the pull request; everyone else can read the steps.
+- If the file changed on GitHub since you opened it, nothing is written and you're asked to reload.
+- If GitHub doesn't confirm a write, V19 says so instead of retrying, so you never get two pull requests.
+- Settings in `env` are kept as they are; change them on GitHub.
+- Audit event: `ci.pipeline_change_proposed` (repository, pull request number, branch, base commit, step names, whether the Agent suggested steps).
+
 ## Which commits run
 
 - Every new head of a pull request **from a branch of the same repository** runs (opened, reopened, new commits, marked ready).
@@ -50,12 +62,14 @@ V19 can run a repository's tests on a server you rent instead of GitHub Actions.
 - **Newer commit wins.** When a pull request gets a new head, V19 cancels that pull request's queued job for the older commit and asks a running one to stop (about 3 seconds). The job reads "stopped because a newer commit was pushed" and its `v19/tests` status says the same. Default-branch jobs are never stopped this way.
 - **Order.** A free runner takes pushes to the default branch first, then pull requests, oldest first. With one runner and a suite of about 12 minutes, plain first-in-first-out would leave a release waiting behind every open branch.
 - A runner that stops reporting for 3 minutes loses its job (`timed_out`). A job no runner picks up within 6 hours is cancelled. Either way the status on GitHub says why.
-- Audit events: `ci.runner_configured`, `ci.job_finished`, `ci.job_cancel_requested`.
+- Audit events: `ci.runner_configured`, `ci.job_finished`, `ci.job_cancel_requested`, `ci.pipeline_change_proposed`.
 - If GitHub refuses the status because the V19 GitHub App hasn't been granted **Commit statuses: read and write**, the job still runs and shows in V19. It is marked "not shown on GitHub yet".
 
 ## Speed against GitHub
 
 After a job finishes, V19 looks up the GitHub Actions workflow runs for the same commit. It takes the slowest completed one, measured from created to last updated, which includes waiting for a machine. Runners shows the two times side by side, plus the median over recent passing runs. V19's time also counts from the push, so both include the queue. If V19 is slower, the page says so.
+
+The **Pipeline speed** card (cockpit Runs, desktop Deployments → Runs → Speed) shows the same repository's V19 runner tests under GitHub's numbers once a job has passed: median push to result, split into waiting for a runner and running, and the comparison on commits both systems timed. It shows nothing until then.
 
 ## Cutover for V19's own repository
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-shell";
 import { desktopClient, type VerifiedDesktopIdentity } from "../lib/desktopClient";
 import { signOutDesktopCredentials } from "../lib/activeDesktopCredential";
+import { billingStatusLabel } from "../lib/releaseLabels";
 
 const WEB_BASE = "https://visionxixlabs.com";
 
@@ -99,7 +100,7 @@ export function DesktopAccessRequiredView({
         <p className="mt-6 text-sm leading-6 text-zinc-300">{identity.access.message}</p>
         <div className="mt-4 rounded-xl border border-white/8 bg-black/25 px-4 py-3 text-xs text-zinc-400">
           <div className="flex justify-between gap-4"><span>Workspace</span><span className="font-mono text-zinc-200">{identity.organizationId}</span></div>
-          <div className="mt-2 flex justify-between gap-4"><span>Access status</span><span className="font-mono text-zinc-200">{identity.access.billingStatus.replaceAll("_", " ")}</span></div>
+          <div className="mt-2 flex justify-between gap-4"><span>Access status</span><span className="text-zinc-200">{billingStatusLabel(identity.access.billingStatus)}</span></div>
         </div>
         {error && <div role="alert" className="mt-4 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-200">{error}</div>}
         {identity.access.code === "payment_past_due" || identity.access.code === "access_canceled" ? (

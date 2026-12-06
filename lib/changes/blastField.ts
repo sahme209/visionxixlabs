@@ -39,6 +39,8 @@ const REASON: Record<string, string> = {
   first_stage_too_wide: "the first stage was too wide", bake_time_not_elapsed: "the stage before it had not baked long enough",
   stage_not_wider: "it was no wider than what already runs", previous_stage_halted: "an earlier stage was halted",
   previous_stage_failed: "an earlier stage failed", previous_stage_not_applied: "the first stage was not applied yet",
+  contract_violation: "it broke the service contract", production_bypass_only: "emergency bypass only applies to production",
+  deploy_approvals_unavailable: "deploy approvals could not be checked",
 };
 export const refusalText = (reason: string | null) => (reason ? REASON[reason] ?? reason.replaceAll("_", " ") : "refused at the gate");
 
