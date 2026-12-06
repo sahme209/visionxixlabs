@@ -766,3 +766,15 @@ html[data-theme="light"] #studio-workspace-content :is(:is(input, select, textar
   #studio-workspace-content .studio-app-connections :is(th, td):last-child:not(:first-child) { text-align: end; }
   #studio-workspace-content .studio-app-connections td:last-child .studio-capability-actions { justify-content: flex-end; }
 }
+
+/* Round 37, balance: Home's right column ends level with the left one (Go to takes the spare height), and Settings General is an even two-by-two of fields (owner is a field like the others, not a loose line). */
+@media (min-width: 1201px) {
+  #studio-workspace-content .studio-home-side-column { display: flex; flex-direction: column; }
+  #studio-workspace-content .studio-home-activity-layout { align-items: stretch; }
+  #studio-workspace-content .studio-home-side-column > .studio-home-actions:last-child button { flex-direction: column; align-items: flex-start; justify-content: space-between; padding-block: 14px; font-size: 14px; }
+  #studio-workspace-content .studio-home-side-column > .studio-home-actions:last-child button svg { width: 20px; height: 20px; }
+  #studio-workspace-content .studio-home-side-column > .studio-home-actions:last-child { flex: 1; align-self: stretch; grid-template-rows: auto; grid-auto-rows: minmax(46px, 1fr); }
+}
+#studio-workspace-content .studio-settings-facts > .studio-settings-owner-fact { display: block; grid-column: auto; }
+#studio-workspace-content .studio-settings-facts > .studio-settings-owner-fact dt { margin-bottom: 8px; }
+#studio-workspace-content .studio-settings-facts > .studio-settings-owner-fact dd { padding: 4px 10px; border: 1px solid rgb(var(--axiom-border)); background: rgb(var(--neutral-white) / .045); }
