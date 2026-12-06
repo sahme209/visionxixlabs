@@ -1194,37 +1194,37 @@
   {
    "href": "/docs/pull-requests#where",
    "title": "Where to find it",
-   "text": "Desktop app: Repositories → Pull requests . Cockpit: Pull requests . The list shows the open pull requests of every GitHub repository registered in V19, with the author, the checks and the V19 merge check of each. A repository needs at least one enabled deploy rule (Cockpit → Governance → Branch deploy rules) for the merge check to apply.",
+   "text": "Desktop app: Repositories → Pull requests . Cockpit: Pull requests . The list shows the open pull requests of every GitHub repository registered in V19, with the author, the V19 merge check of each and, when a V19 Runner tested the latest commit, its test result (Tests passed, Tests failed, Tests running and so on). A repository needs at least one enabled deploy rule (Cockpit → Governance → Branch deploy rules) for the merge check to apply.",
    "source": "app/docs/pull-requests/page.tsx",
-   "sourceSha256": "e95c15750e2e7cfda30fdccb5625f468279f96a9195d48aae65c894cfcb49474"
+   "sourceSha256": "f8518045cf4a7c4001787cfe321c833cf80ce25453b338dd6534d02c75677a5a"
   },
   {
    "href": "/docs/pull-requests#review",
    "title": "Review a pull request",
    "text": "Open a pull request to see what it still needs before it can merge, then its checks, commits, reviews and the changed files with their diff. Ask for approval files one merge approval request for each environment the rule covers (subject github:owner/repo ). It is valid for 7 days. Approvers decide it under Governance → Approvals, and V19 checks the pull request again straight after. Merge is for owners and admins, and members with the apply permission. V19 checks again first and refuses a pull request that is closed, a draft, has new commits since you looked, or doesn't pass the merge check. The merge is pinned to the exact commit you reviewed, so a push in between makes GitHub refuse it. When a V19 Runner tested the latest commit, the desktop app shows Tests on V19 Runner above the changed files: passed, failed, timed out or cancelled, how long it took and how that compares with GitHub, each step with its time, and the end of the log (opened straight away when the tests failed). Choosing v19/tests in the checks list jumps there; in the cockpit it opens the job under Runners. While the tests wait or run, the result follows them live, and members who may apply changes can choose Stop tests (audited as ci.job_cancel_requested ). Approval requests are audited as github.merge_approval_requested and merges as github.pull_merged .",
    "source": "app/docs/pull-requests/page.tsx",
-   "sourceSha256": "e95c15750e2e7cfda30fdccb5625f468279f96a9195d48aae65c894cfcb49474"
+   "sourceSha256": "f8518045cf4a7c4001787cfe321c833cf80ce25453b338dd6534d02c75677a5a"
   },
   {
    "href": "/docs/pull-requests#merge-check",
    "title": "The v19/merge-check status",
    "text": "V19 posts the commit status v19/merge-check on the newest commit of every open pull request into a branch a deploy rule covers. It is decided by the same rules that gate deploys: the number of approvals the rule asks for; an approver who didn't write the change; an outside approver for changes written by AI coding agents; code owners; passing checks, including v19/tests from a V19 Runner . V19 checks a pull request again within seconds of a GitHub webhook for it (a new commit, a review, a finished check suite or another status), right after someone approves or rejects its merge in V19, and every five minutes to catch anything a webhook missed. It writes the status only when the verdict changes and ignores its own status, so it never loops. If V19 can't read the whole change (more than 300 changed files or 250 commits), the check fails rather than passes. Each status write is audited as github.merge_check.posted .",
    "source": "app/docs/pull-requests/page.tsx",
-   "sourceSha256": "e95c15750e2e7cfda30fdccb5625f468279f96a9195d48aae65c894cfcb49474"
+   "sourceSha256": "f8518045cf4a7c4001787cfe321c833cf80ce25453b338dd6534d02c75677a5a"
   },
   {
    "href": "/docs/pull-requests#enforce",
    "title": "Make GitHub enforce it",
    "text": "Posting the status doesn't stop someone merging on github.com. To make it binding, an owner of the repository on GitHub: Approves the V19 GitHub App's Commit statuses: read and write permission. GitHub asks each installation when the App's permissions change. Adds v19/merge-check as a required status check in the branch protection rule or ruleset for main. Do step 2 only after V19 is posting the status on that repository. Until then, GitHub would block every pull request waiting for a status that never arrives. Admin bypass, if your ruleset allows it, is unchanged.",
    "source": "app/docs/pull-requests/page.tsx",
-   "sourceSha256": "e95c15750e2e7cfda30fdccb5625f468279f96a9195d48aae65c894cfcb49474"
+   "sourceSha256": "f8518045cf4a7c4001787cfe321c833cf80ce25453b338dd6534d02c75677a5a"
   },
   {
    "href": "/docs/pull-requests#related",
    "title": "Related",
    "text": "Who may approve, and why the author can't: Approval workflow . Repositories on your own Git server instead of GitHub: V19 Code . What happens if GitHub or V19 is down: Break-glass runbook .",
    "source": "app/docs/pull-requests/page.tsx",
-   "sourceSha256": "e95c15750e2e7cfda30fdccb5625f468279f96a9195d48aae65c894cfcb49474"
+   "sourceSha256": "f8518045cf4a7c4001787cfe321c833cf80ce25453b338dd6534d02c75677a5a"
   },
   {
    "href": "/docs/releaseops#lifecycle",

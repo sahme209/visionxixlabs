@@ -24,7 +24,7 @@ The placement list in code is `desktop/src/lib/cockpitParity.ts`. The test `lib/
 | `/control/services` Services | Cockpit, linked | | Built-in secrets, automatic promotion, per-service settings |
 | `/control/import` Import | Cockpit, linked | | One-time pipeline migration |
 | `/control/variables` Variables | Both | Settings → Environments → Configuration (per-environment values) | Workspace defaults and variable sets |
-| `/control/pulls` Pull requests | Both (new, 2026-12-05) | Repositories → Pull requests: diff, checks, V19 merge check, ask for approval, merge; Tests on V19 Runner (result, steps, log, Stop tests) for the head commit (2026-12-06) | Same as desktop; v19/tests opens the job under Runners |
+| `/control/pulls` Pull requests | Both (new, 2026-12-05) | Repositories → Pull requests: diff, checks, V19 merge check, ask for approval, merge; Tests on V19 Runner (result, steps, log, Stop tests) for the head commit, and a test word on each list row (2026-12-06) | Same as desktop; v19/tests opens the job under Runners |
 | `/control/code` Code | Cockpit, linked | Repositories covers GitHub; V19 Code review moves to desktop when customers move to V19 Code | V19 Code browsing, pull request review and merge |
 | `/control/runners` Runners | Cockpit, linked | Each pull request's test result, steps and log are on the desktop pull request page (daily review) | Admin setup: which servers run test jobs, the job list with GitHub speed comparison and logs |
 | `/control/hosting` Hosting | Cockpit, linked | | Early version; apps on your own servers. V19-run servers (paid add-on, switched off) are offered here |

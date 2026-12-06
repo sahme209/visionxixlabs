@@ -366,7 +366,7 @@ export interface GithubPullRepository {
   repository: string;
   ok: boolean;
   error?: string;
-  pulls: Array<{ number: number; title: string; author: string; targetBranch: string; headSha: string; draft: boolean; mergeCheck: string | null }>;
+  pulls: Array<{ number: number; title: string; author: string; targetBranch: string; headSha: string; draft: boolean; mergeCheck: string | null; tests?: string | null }>;
 }
 
 /** One GitHub pull request as V19 shows it. */
