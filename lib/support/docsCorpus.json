@@ -1266,28 +1266,28 @@
    "title": "Set it up",
    "text": "Add a server under Cockpit → Hosting → Add server . For a machine that only runs tests, add --runner-only to the install command it shows. That mode starts no web server and opens no ports. Open Cockpit → Runners , set the CPUs and memory test jobs may use on that server, and choose Run test jobs here . Only owners and admins can do this; Stop running test jobs switches it off again. Add .v19/ci.json to the repository and push a commit. {`{ \"image\": \"node:24-bookworm\", \"timeoutMinutes\": 45, \"packages\": [\"jq\"], \"steps\": [ , ] }`} image must be an official Node.js image on Debian, such as node:24 or node:24-bookworm-slim , optionally pinned with @sha256: . Alpine images are refused. Up to 20 steps. Each step has its own timeout of at most 60 minutes, and no step runs longer than the job's timeoutMinutes . packages lists up to 20 Debian packages installed before the first step. The Node.js image already has git , curl , gpg and openssl ; list anything else your tests call. env holds plain settings only. Secrets aren't supported, so don't put them in the file.",
    "source": "app/docs/runners/page.tsx",
-   "sourceSha256": "c7021ffaa638ee2bab11901f910afddd30eddb8dbe4ed3cc88b7430e6af78a6e"
+   "sourceSha256": "e4b5b2a2e9a966c95808bce89a3b9e79b9a09f2f7280009ac4b4a08cfda0adea"
   },
   {
    "href": "/docs/runners#which-commits",
    "title": "Which commits run",
    "text": "Every new head of a pull request from a branch of the same repository (opened, reopened, new commits, marked ready). Every push to the default branch. Pull requests from forks never run on your server. Each commit is tested once. If .v19/ci.json is invalid, V19 records a failed job and the status on GitHub says why. The V19 merge check counts v19/tests like any other test, so a failing run blocks the merge in V19. Once you add v19/tests as a required check in your branch protection, it blocks the merge on github.com too. If the V19 GitHub App hasn't been granted Commit statuses: read and write , jobs still run and show in V19, marked \"not shown on GitHub yet\".",
    "source": "app/docs/runners/page.tsx",
-   "sourceSha256": "c7021ffaa638ee2bab11901f910afddd30eddb8dbe4ed3cc88b7430e6af78a6e"
+   "sourceSha256": "e4b5b2a2e9a966c95808bce89a3b9e79b9a09f2f7280009ac4b4a08cfda0adea"
   },
   {
    "href": "/docs/runners#runners-page",
    "title": "Jobs, logs, cancel and speed against GitHub",
-   "text": "Runners lists every job with its result and time. Open a job to see its steps and the last 200 KB of its log. People who may apply changes can Cancel a job: a queued job stops at once, a running one within about 3 seconds. After a job finishes, V19 looks up the GitHub Actions runs for the same commit and shows the two times side by side, both measured from the push so both include waiting for a machine. The box at the top compares the median of recent passing runs. When V19 is slower, the page says so.",
+   "text": "Runners lists every job with its result and time. Open a job to see its steps and the last 200 KB of its log. People who may apply changes can Cancel a job: a queued job stops at once, a running one within about 3 seconds. Each job shows where its time went: how long it waited for a runner and how long it ran . If the wait is the bigger number, add a second server or raise the limits; if the run is, look at the steps. When a pull request gets a new commit, V19 stops testing the older one by itself: a queued job is cancelled and a running one stops within about 3 seconds, marked \"stopped because a newer commit was pushed\". Pushes to the default branch are never stopped this way and are picked up before pull requests, so a release isn't held up behind a queue of branches. After a job finishes, V19 looks up the GitHub Actions runs for the same commit and shows the two times side by side, both measured from the push so both include waiting for a machine. The box at the top compares the median of recent passing runs. When V19 is slower, the page says so.",
    "source": "app/docs/runners/page.tsx",
-   "sourceSha256": "c7021ffaa638ee2bab11901f910afddd30eddb8dbe4ed3cc88b7430e6af78a6e"
+   "sourceSha256": "e4b5b2a2e9a966c95808bce89a3b9e79b9a09f2f7280009ac4b4a08cfda0adea"
   },
   {
    "href": "/docs/runners#isolation",
    "title": "What a test job can and can't do",
    "text": "It runs in a fresh container on its own network. It can't reach the hosting network or databases on the same machine, and the cloud metadata address is blocked. Steps run as a normal user with CPU, memory, process-count and time limits. The container is removed when the job ends. The job never gets a GitHub token, the server agent's credential or any V19 secret. The runner downloads the code through a link that works for a few minutes and only for that commit. A shared cache folder keeps the npm cache between jobs on the same server, which makes later runs faster. A runner that stops reporting for 3 minutes loses its job, and a job no runner picks up within 6 hours is cancelled. The status on GitHub says why. Every server change, finished job and cancel request is in the audit log. Linux only. One job at a time per server; more servers in the workspace share the queue. Jobs don't get services such as Postgres yet. Builds for macOS and Windows stay on GitHub Actions.",
    "source": "app/docs/runners/page.tsx",
-   "sourceSha256": "c7021ffaa638ee2bab11901f910afddd30eddb8dbe4ed3cc88b7430e6af78a6e"
+   "sourceSha256": "e4b5b2a2e9a966c95808bce89a3b9e79b9a09f2f7280009ac4b4a08cfda0adea"
   },
   {
    "href": "/docs/security-model#authentication",

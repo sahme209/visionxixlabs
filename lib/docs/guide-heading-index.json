@@ -291,7 +291,7 @@
     {
       "href": "/docs/runners",
       "source": "app/docs/runners/page.tsx",
-      "sourceSha256": "c7021ffaa638ee2bab11901f910afddd30eddb8dbe4ed3cc88b7430e6af78a6e",
+      "sourceSha256": "e4b5b2a2e9a966c95808bce89a3b9e79b9a09f2f7280009ac4b4a08cfda0adea",
       "fields": [
         "Run tests on your own server.",
         "V19 Runner runs a repository's tests on a server you rent instead of GitHub Actions. GitHub keeps storing the code. V19 picks the commits to test, the runner tests them in a locked-down container, and V19 posts the result on GitHub as the commit status v19/tests. Nothing runs until an owner or admin switches a server on.",
