@@ -65,6 +65,9 @@ export type WebhookEventKind =
   | "certificate.expiring"
   | "certificate.expired"
   | "deployment.cancelled"
+  // Deploy lanes: one deploy at a time per environment (lib/deployLanes)
+  | "deploy_lane.turn"
+  | "deploy_lane.conflict"
   | "deployment.retried"
   // A deployment finished: succeeded (with the environments that promote from it) or failed
   | "deployment.succeeded"
@@ -138,6 +141,8 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "certificate.expiring",
   "certificate.expired",
   "deployment.cancelled",
+  "deploy_lane.turn",
+  "deploy_lane.conflict",
   "deployment.retried",
   "deployment.error_budget_burn",
   "deployment.succeeded",

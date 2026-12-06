@@ -14,6 +14,8 @@ export const WEBHOOK_EVENT_CATALOG: readonly WebhookEventEntry[] = [
   { kind: "change.blocked", group: "Releases", description: "A config, flag, policy, database or access change was refused at a gate (freeze, window, ticket, approvals or staged rollout)." },
   { kind: "change.halted", group: "Releases", description: "A change's health check regressed after it was applied; later stages are blocked. Roll it back." },
   { kind: "deployment.cancelled", group: "Releases", description: "Someone cancelled a running deployment." },
+  { kind: "deploy_lane.turn", group: "Releases", description: "It is a deploy's turn on an environment that runs one deploy at a time (a person's V19 deploy, or a held GitHub run)." },
+  { kind: "deploy_lane.conflict", group: "Releases", description: "Deploys may have run over each other: two ran at once, a deploy held the lane past its limit, or someone released a hold by hand." },
   { kind: "deployment.retried", group: "Releases", description: "The failed jobs of a failed deployment were run again (same commit), by someone or automatically (auto-retry:N)." },
   { kind: "deployment.succeeded", group: "Releases", description: "A deployment finished successfully. Lists the environments that promote from it, so a pipeline can promote the same commit." },
   { kind: "deployment.failed", group: "Releases", description: "A deployment finished without success (failed, cancelled, timed out or built the wrong commit)." },

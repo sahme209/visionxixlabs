@@ -17,7 +17,7 @@ export type CockpitNavGroup = { label: string; items: CockpitNavItem[] };
 export const COCKPIT_NAV_GROUPS: CockpitNavGroup[] = [
   { label: "Delivery", items: [
     { href: "/control", label: "Overview", icon: Home, goKey: "o", keywords: "home dashboard first deploy setup guide onboarding" },
-    { href: "/control/runs", label: "Runs", icon: Activity, goKey: "r", keywords: "pipeline deployments history run map" },
+    { href: "/control/runs", label: "Runs", icon: Activity, goKey: "r", keywords: "pipeline deployments history run map who is deploying lane queue lock one at a time concurrent timeline" },
     { href: "/control/governance", label: "Governance", icon: ShieldCheck, goKey: "g", keywords: "approvals policy environments freeze" },
     { href: "/control/tickets", label: "Tickets", icon: Ticket, goKey: "t", keywords: "issues jira linear release draft" },
     { href: "/control/changes", label: "Changes", icon: GitCompareArrows, goKey: "c", keywords: "change tickets diff" },

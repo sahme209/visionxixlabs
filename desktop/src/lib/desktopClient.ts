@@ -2203,6 +2203,26 @@ export class DesktopClient {
     return this.get("/api/desktop/reservoir");
   }
 
+  /** Who's deploying right now: every environment's holder, its line and V19 deploys running (Deployments → Runs). */
+  deployLanes(): Promise<ApiResult<import("../../../lib/deployLanes/lanePresentation").LaneBoardData>> {
+    return this.get("/api/desktop/deploy-lanes");
+  }
+
+  /** One environment's who-did-what-when timeline. */
+  deployLaneTimeline(environmentId: string, days: number): Promise<ApiResult<import("../../../lib/deployLanes/lanePresentation").LaneTimelineData>> {
+    return this.get(`/api/desktop/deploy-lanes/timeline?environment=${encodeURIComponent(environmentId)}&days=${days}`);
+  }
+
+  /** Owners and admins: one deploy at a time on or off for an environment, and the longest hold. Audited. */
+  setDeployLane(environmentId: string, mode: "off" | "one_at_a_time", maxHoldMinutes: number): Promise<ApiResult<{ saved: true }>> {
+    return this.post("/api/desktop/deploy-lanes/settings", { environmentId, mode, maxHoldMinutes });
+  }
+
+  /** Leave the line yourself, or (owners and admins) release anyone's place or hold. Audited. */
+  releaseDeployLane(claimId: string): Promise<ApiResult<{ released: true }>> {
+    return this.post("/api/desktop/deploy-lanes/release", { claimId });
+  }
+
   /** What the Open water picture draws: environments with their change windows, and recent deploys and refusals. */
   openWater(): Promise<ApiResult<import("../../../lib/releaseops/openWater").OpenWaterData>> {
     return this.get("/api/desktop/open-water");

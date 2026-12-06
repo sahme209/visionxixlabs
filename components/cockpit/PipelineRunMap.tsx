@@ -47,6 +47,7 @@ const ERRORS: Record<string, string> = {
   expired: "This approval request expired. The run will need to ask again.",
   gate_not_in_run: "That gate does not belong to this run.",
   v19_not_protection_rule: "GitHub only accepts V19's answer once the V19 App is a deployment protection rule on this environment.",
+  environment_busy: "Another deploy holds this environment. Approve this run when it's its turn.",
   run_still_running: "The run is still going. Cancel it first, or wait for it to finish.",
   run_already_finished: "The run already finished. The map has been refreshed.",
   v19_cannot_control_runs: "GitHub refused. The V19 GitHub App needs Actions read and write access on this repository.",
@@ -581,7 +582,7 @@ function GateCard({ gate, stage, runId, repository, canDecide, onDecided }: { ga
     try {
       const res = await fetch(`/api/control/pipeline-runs/${runId}/decision`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repository, decision, note, gate: gate.kind === "v19_approval" ? { kind: gate.kind, requestId: gate.requestId } : { kind: gate.kind, environment: gate.environment } }) });
       const body = await res.json().catch(() => ({}));
-      if (!body.ok) { setMessage({ text: ERRORS[body.error] ?? "The decision was not recorded.", link: body.settingsUrl }); return; }
+      if (!body.ok) { setMessage({ text: (typeof body.message === "string" && body.message) || (ERRORS[body.error] ?? "The decision was not recorded."), link: body.settingsUrl }); return; }
       setMessage({ text: body.data.state === "first_approval_recorded" ? "First approval recorded. A second owner or admin must approve." : decision === "approve" ? "Approved. The run continues." : "Rejected. The run stops at this stage." });
       onDecided();
     } catch { setMessage({ text: "The decision was not recorded. Try again." }); }

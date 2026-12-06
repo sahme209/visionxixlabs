@@ -1181,8 +1181,15 @@ audit.legal_hold_released          evidence.pack_delivered     evidence.delivery
 identity.scim_provisioned          identity.scim_deprovisioned identity.scim_reactivated
 status.incident_updated            status.maintenance_updated
 access.review_started              access.review_overdue       security.network_access_blocked
-security.alert_raised
+security.alert_raised              deploy_lane.turn            deploy_lane.conflict
 ```
+
+`deploy_lane.turn` and `deploy_lane.conflict` come from deploy lanes (one deploy at a time per
+environment). `deploy_lane.turn` fires when it is a deploy's turn: `{ environmentId, environment,
+claimId, actor, repositoryFullName, source ("v19_deploy" | "github_run") }`. `deploy_lane.conflict`
+fires when deploys may have run over each other: `{ environmentId, environment, conflict ("overlap"
+| "hold_expired" | "released_by_admin"), summary, ... }` (`executionIds` for an overlap; `claimId`,
+`repositoryFullName`, `runId`, `actor` otherwise). An overlap is raised once per pair of V19 deploys.
 
 `status.incident_updated` and `status.maintenance_updated` report V19's own public status page
 (visionxixlabs.com/status) to every endpoint subscribed to them. An incident event fires when an
