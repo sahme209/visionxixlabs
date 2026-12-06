@@ -2,7 +2,7 @@
  * Deploy lanes — words and tones shared by the cockpit and desktop "Who's deploying" boards, so both
  * apps say exactly the same thing. Pure; no React, no I/O.
  */
-import { durationWords, MAX_HOLD_MINUTES, MIN_HOLD_MINUTES, ordinal, type DeployLaneBoard, type LaneBoardEntry, type TimelineEntry } from "./laneKernel";
+import { durationWords, externalProviderLabel, MAX_HOLD_MINUTES, MIN_HOLD_MINUTES, ordinal, type DeployLaneBoard, type LaneBoardEntry, type TimelineEntry } from "./laneKernel";
 
 export type BoardEnvironment = DeployLaneBoard["environments"][number];
 export type LaneTone = "running" | "success" | "attention" | "failed" | "idle";
@@ -33,8 +33,8 @@ export function laneModeWord(env: Pick<BoardEnvironment, "mode" | "maxHoldMinute
   return env.mode === "one_at_a_time" ? `One at a time · longest hold ${durationWords(env.maxHoldMinutes)}` : "Several at once";
 }
 
-export function entrySource(e: Pick<LaneBoardEntry, "source" | "runId" | "isRollback">): string {
-  const base = e.source === "github_run" ? `GitHub run${e.runId ? ` ${e.runId}` : ""}` : "V19 deploy";
+export function entrySource(e: Pick<LaneBoardEntry, "source" | "runId" | "isRollback"> & { provider?: string | null }): string {
+  const base = e.source === "github_run" ? `GitHub run${e.runId ? ` ${e.runId}` : ""}` : e.source === "external_gate" ? `${externalProviderLabel(e.provider)} run` : "V19 deploy";
   return e.isRollback ? `${base} · rollback` : base;
 }
 

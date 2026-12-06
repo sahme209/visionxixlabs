@@ -12,7 +12,19 @@
 export type LaneMode = "off" | "one_at_a_time";
 export const LANE_MODES: readonly LaneMode[] = ["off", "one_at_a_time"];
 
-export type LaneSource = "v19_deploy" | "github_run";
+/**
+ * v19_deploy: a deploy started in V19. github_run: a GitHub Actions run held by the V19 App's protection
+ * rule. external_gate: an Azure DevOps, GitLab, Harness or Octopus Deploy run waiting on its V19 gate,
+ * already approved in V19 and waiting only for the environment to be free.
+ */
+export type LaneSource = "v19_deploy" | "github_run" | "external_gate";
+
+/** The outside tools that gate deploys through V19 (lib/externalGates). */
+export type ExternalGateProvider = "azure_devops" | "gitlab" | "harness" | "octopus";
+export const EXTERNAL_PROVIDER_LABEL: Record<ExternalGateProvider, string> = { azure_devops: "Azure DevOps", gitlab: "GitLab", harness: "Harness", octopus: "Octopus Deploy" };
+export function externalProviderLabel(provider: string | null | undefined): string {
+  return provider && provider in EXTERNAL_PROVIDER_LABEL ? EXTERNAL_PROVIDER_LABEL[provider as ExternalGateProvider] : "Outside pipeline";
+}
 export type LaneClaimState = "waiting" | "turn" | "active" | "finished" | "expired" | "released" | "cancelled";
 export const OPEN_STATES: readonly LaneClaimState[] = ["waiting", "turn", "active"];
 export const HOLDING_STATES: readonly LaneClaimState[] = ["turn", "active"];
@@ -46,6 +58,9 @@ export interface LaneClaim {
   requestedAt: Date;
   turnAt: Date | null;
   startedAt: Date | null;
+  /** external_gate only: which outside tool and which gate. */
+  provider?: string | null;
+  externalGateId?: string | null;
 }
 
 export interface LaneSettings {
@@ -94,7 +109,10 @@ export function holdDeadline(c: LaneClaim, settings: Pick<LaneSettings, "maxHold
 export type LaneAction =
   | { kind: "expire"; claimId: string; reason: "hold_expired" | "turn_expired" }
   | { kind: "turn"; claimId: string }
-  /** Tell GitHub the run may go (the V19 App is the environment's protection rule). */
+  /**
+   * Tell the run it may go: GitHub through the V19 App's protection rule, an outside tool by reporting
+   * its V19 gate as passed.
+   */
   | { kind: "clear"; claimId: string }
   | { kind: "cancel"; claimId: string; reason: "lane_switched_off" };
 
@@ -102,6 +120,8 @@ export type LaneAction =
  * What should happen to a lane now. Applied in order. Expiries free the lane, then the head of the
  * queue gets its turn; a GitHub run whose turn it is gets cleared at once unless a person must approve.
  * A GitHub run already in "turn" that was not cleared (GitHub refused or was down) is cleared again.
+ * An outside run (external_gate) was approved in V19 before it joined the line, so it is always cleared
+ * on its turn, whatever the environment's approval rule.
  */
 export function laneStep(claims: readonly LaneClaim[], settings: LaneSettings, now: Date): LaneAction[] {
   const open = laneOrder(claims);
@@ -111,6 +131,7 @@ export function laneStep(claims: readonly LaneClaim[], settings: LaneSettings, n
     return open.filter((c) => c.state === "waiting").map((c) => ({ kind: "cancel" as const, claimId: c.id, reason: "lane_switched_off" as const }));
   }
   const actions: LaneAction[] = [];
+  const clearsItself = (c: LaneClaim) => c.source === "external_gate" || (c.source === "github_run" && !settings.needsApproval);
   let holder: LaneClaim | null = null;
   for (const c of open) {
     if (!isHolding(c)) continue;
@@ -122,13 +143,13 @@ export function laneStep(claims: readonly LaneClaim[], settings: LaneSettings, n
     if (!holder) holder = c;
   }
   if (holder) {
-    if (holder.source === "github_run" && holder.state === "turn" && !settings.needsApproval) actions.push({ kind: "clear", claimId: holder.id });
+    if (holder.state === "turn" && clearsItself(holder)) actions.push({ kind: "clear", claimId: holder.id });
     return actions;
   }
   const next = open.find((c) => c.state === "waiting");
   if (next) {
     actions.push({ kind: "turn", claimId: next.id });
-    if (next.source === "github_run" && !settings.needsApproval) actions.push({ kind: "clear", claimId: next.id });
+    if (clearsItself(next)) actions.push({ kind: "clear", claimId: next.id });
   }
   return actions;
 }
@@ -162,6 +183,25 @@ export function admitV19Deploy(claims: readonly LaneClaim[], settings: Pick<Lane
   return { kind: "wait", joinClaimId: null, holder, position: ahead + 1, ahead: ahead + (holder ? 1 : 0) };
 }
 
+export type ExternalGateAdmission =
+  | { kind: "go"; claimId: string | null }
+  | { kind: "join" }
+  | { kind: "wait"; claimId: string; position: number; holder: LaneClaim | null };
+
+/**
+ * An outside run's V19 gate was approved: may V19 report it as passed now? With the lane off, yes. With
+ * it on, only when its own claim holds the lane; with no claim yet it joins the line first.
+ */
+export function admitExternalGate(claims: readonly LaneClaim[], settings: Pick<LaneSettings, "mode">, gateId: string): ExternalGateAdmission {
+  if (settings.mode === "off") return { kind: "go", claimId: null };
+  const open = laneOrder(claims);
+  const mine = open.find((c) => c.source === "external_gate" && c.externalGateId === gateId);
+  if (!mine) return { kind: "join" };
+  if (isHolding(mine)) return { kind: "go", claimId: mine.id };
+  const waiting = open.filter((c) => c.state === "waiting");
+  return { kind: "wait", claimId: mine.id, position: waiting.indexOf(mine) + 1, holder: open.find(isHolding) ?? null };
+}
+
 /** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th, 21st. */
 export function ordinal(n: number): string {
   const mod100 = n % 100;
@@ -182,12 +222,12 @@ export function durationWords(minutes: number): string {
 }
 
 /** What a holder is doing, in a sentence: "@dana is deploying acme/api@main (12 min)". */
-export function holderSentence(holder: Pick<LaneClaim, "state" | "actorLabel" | "repositoryFullName" | "ref" | "turnAt" | "startedAt" | "source">, now: Date): string {
+export function holderSentence(holder: Pick<LaneClaim, "state" | "actorLabel" | "repositoryFullName" | "ref" | "turnAt" | "startedAt" | "source" | "provider">, now: Date): string {
   const what = `${holder.repositoryFullName}${holder.ref ? `@${holder.ref}` : ""}`;
   if (holder.state === "active") return `${holder.actorLabel} is deploying ${what}${holder.startedAt ? ` (${durationWords(minutesSince(holder.startedAt, now))})` : ""}`;
-  return holder.source === "github_run"
-    ? `It is ${holder.actorLabel}'s turn to deploy ${what}; waiting for approval`
-    : `It is ${holder.actorLabel}'s turn to deploy ${what}`;
+  if (holder.source === "github_run") return `It is ${holder.actorLabel}'s turn to deploy ${what}; waiting for approval`;
+  if (holder.source === "external_gate") return `It is ${holder.actorLabel}'s turn to deploy ${what}; V19 is telling ${externalProviderLabel(holder.provider)} it may go`;
+  return `It is ${holder.actorLabel}'s turn to deploy ${what}`;
 }
 
 /** The refusal a V19 deploy gets while the lane is busy. */
@@ -215,6 +255,8 @@ export interface LaneBoardEntry {
   repositoryFullName: string;
   ref: string | null;
   runId: string | null;
+  /** external_gate only: the outside tool (azure_devops, gitlab, harness, octopus). */
+  provider: string | null;
   isRollback: boolean;
   /** Place in line for waiting claims (1 = next), null for the holder. */
   position: number | null;
@@ -245,7 +287,7 @@ export function boardEnvironment(input: { environmentId: string; name: string; s
   const ordered = laneOrder(input.claims);
   const holderClaim = ordered.find(isHolding) ?? null;
   const entry = (c: LaneClaim, position: number | null): LaneBoardEntry => ({
-    claimId: c.id, state: c.state, source: c.source, actorLabel: c.actorLabel, repositoryFullName: c.repositoryFullName, ref: c.ref, runId: c.runId, isRollback: c.isRollback,
+    claimId: c.id, state: c.state, source: c.source, actorLabel: c.actorLabel, repositoryFullName: c.repositoryFullName, ref: c.ref, runId: c.runId, provider: c.provider ?? null, isRollback: c.isRollback,
     position, minutes: minutesSince(position === null ? (c.startedAt ?? c.turnAt ?? c.requestedAt) : c.requestedAt, now),
     mine: Boolean(viewerUserId && c.actorUserId === viewerUserId),
   });

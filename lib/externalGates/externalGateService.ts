@@ -5,11 +5,12 @@ import { encryptScopedCredential, decryptScopedCredential } from "@/lib/security
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { createGatewayRequest, getGatewayRequest, type GatewayCaller } from "@/lib/agentGateway/gatewayService";
 import {
-  AZURE_TOKEN_LIFETIME_MS, azureCompletionRequest, azureExternalKey, gateResultFor, parseAzureCheckHeaders, retryDelayMs,
+  AZURE_TOKEN_LIFETIME_MS, azureCompletionRequest, isAzureGuid, azureExternalKey, gateResultFor, parseAzureCheckHeaders, retryDelayMs,
   type AzureCheckCallback, type GateResult,
 } from "./azureDevOpsCheck";
 import { GITLAB_GATE_LIFETIME_MS, GITLAB_TERMINAL, gitlabApprovalRequest, gitlabExternalKey, gitlabOrigin, parseGitlabDeploymentEvent, type GitlabCallback } from "./gitlabDeployment";
 import { checkWebhookDestination } from "@/lib/webhooks/selectDeliveriesForEvent";
+import { abandonExternalGateClaims, externalGateLaneTurn, finishExternalGateClaims, markExternalGateStarted } from "@/lib/deployLanes/laneStore";
 import {
   APPROVAL_GATE_LIFETIME_MS, harnessDecisionRequest, harnessExternalKey, httpsOrigin, octopusExternalKey, octopusListRequest, octopusResponsibleRequest, octopusSubmitRequest,
   parseHarnessWaiting, parseOctopusWaiting, pickOctopusIntervention, readAccountName, whoAmIRequest,
@@ -160,6 +161,7 @@ export type SettleOutcome = "waiting" | "reported" | "retry" | "gave_up" | "skip
 
 async function giveUp(gate: GateRow, now: Date, reason: string): Promise<SettleOutcome> {
   await prisma.externalDeployGate.updateMany({ where: { id: gate.id, state: "waiting" }, data: { state: "gave_up", lastError: reason, updatedAt: now } });
+  await abandonExternalGateClaims(gate.organizationId, gate.id, `V19 stopped reporting to ${PROVIDER_LABEL[gate.provider] ?? gate.provider} (${reason.replace(/_/g, " ")})`, now);
   await audit(gate.organizationId, "external_gate.gave_up", gate.id, `stopped reporting to ${PROVIDER_LABEL[gate.provider] ?? gate.provider} (${reason}); the deployment stays held there until it times out or someone acts (${gate.label})`);
   return "gave_up";
 }
@@ -170,7 +172,9 @@ export async function settleGate(gate: GateRow, now = new Date(), fetchImpl: typ
   if (gate.expiresAt.getTime() <= now.getTime()) return giveUp(gate, now, "job_token_expired");
   const view = await getGatewayRequest({ organizationId: gate.organizationId, apiKeyId: gate.apiKeyId }, gate.gatewayRequestId);
   const result: GateResult | "wait" = view ? gateResultFor(view) : "failed";
-  if (result === "wait") {
+  // Approved: with one deploy at a time on its environment, it also waits for its turn in the lane.
+  const lane = result === "succeeded" ? await externalGateLaneTurn(gate, now) : null;
+  if (result === "wait" || lane?.kind === "wait") {
     // Touch it so the sweeper rotates through every waiting gate.
     await prisma.externalDeployGate.updateMany({ where: { id: gate.id, state: "waiting" }, data: { updatedAt: now } }).catch(() => null);
     return "waiting";
@@ -186,12 +190,19 @@ export async function settleGate(gate: GateRow, now = new Date(), fetchImpl: typ
   if (!error) {
     await prisma.externalDeployGate.update({ where: { id: gate.id }, data: { state: "reported", result, reportedAt: now, attempts: { increment: 1 }, lastError: null } });
     await audit(gate.organizationId, "external_gate.reported", gate.id, `told ${PROVIDER_LABEL[gate.provider] ?? gate.provider} the deployment ${result === "succeeded" ? "may go ahead" : "may not go ahead"} (${gate.label})`);
+    if (lane?.kind === "go") await markExternalGateStarted(gate.organizationId, lane.claimId, now);
     return "reported";
   }
   const attempts = gate.attempts + 1;
   if (attempts >= MAX_ATTEMPTS) { await prisma.externalDeployGate.update({ where: { id: gate.id }, data: { attempts } }); return giveUp(gate, now, error); }
   await prisma.externalDeployGate.update({ where: { id: gate.id }, data: { attempts, lastError: error, nextAttemptAt: new Date(now.getTime() + retryDelayMs(attempts)) } });
   return "retry";
+}
+
+/** Settles one gate by id (a deploy lane gave it its turn). */
+export async function settleGateById(gateId: string, now = new Date()): Promise<SettleOutcome> {
+  const gate = await prisma.externalDeployGate.findFirst({ where: { id: gateId, state: "waiting" } });
+  return gate ? settleGate(gate, now) : "skipped";
 }
 
 /** Called right after a person decides a request, so the waiting deployment hears at once. Best-effort. */
@@ -256,6 +267,10 @@ export async function receiveGitlabDeployment(caller: GatewayCaller, rawBody: un
     if (existing?.state === "waiting") {
       await prisma.externalDeployGate.updateMany({ where: { id: existing.id, state: "waiting" }, data: { state: "gave_up", lastError: `deployment_${d.status}_in_gitlab` } });
       await audit(caller.organizationId, "external_gate.closed", existing.id, `GitLab deployment ${d.status} before V19 reported (${existing.label})`);
+      await abandonExternalGateClaims(caller.organizationId, existing.id, `the deployment was ${d.status} in GitLab`, now);
+    } else if (existing?.state === "reported") {
+      // GitLab says when the deployment ends, so its hold on the environment ends right then.
+      await finishExternalGateClaims(caller.organizationId, [existing.id], d.status === "success" ? "finished in GitLab" : `ended in GitLab (${d.status})`, now).catch(() => 0);
     }
     return { ok: true as const, ignored: `deployment_${d.status}` };
   }
@@ -425,4 +440,41 @@ export async function disconnectGateConnection(organizationId: string, id: strin
   const r = await prisma.externalGateConnection.updateMany({ where: { id, organizationId, revokedAt: null }, data: { revokedAt: new Date() } });
   if (r.count === 1) await audit(organizationId, "external_gate.disconnected", id, "disconnected an approver connection");
   return r.count === 1;
+}
+
+/**
+ * A pipeline's last step says its deploy finished: the hold its run had on the V19 environment ends.
+ * GitLab needs no call (its Deployment webhook says so). Azure DevOps names the run by
+ * {"planId": "$(System.PlanId)"}; Harness by its executionId, orgIdentifier and projectIdentifier;
+ * Octopus by taskId and spaceId. Only runs this workspace gated, that V19 already let go, are matched.
+ */
+export async function finishExternalRun(provider: string, caller: GatewayCaller, rawBody: unknown, now = new Date()) {
+  const body = (rawBody && typeof rawBody === "object" && !Array.isArray(rawBody) ? rawBody : {}) as Record<string, unknown>;
+  const outcome = body.result === "failed" ? "failed" : body.result === undefined || body.result === "succeeded" ? "succeeded" : null;
+  if (!outcome) return { ok: false as const, error: "invalid_result", status: 400 };
+  let match: { externalKey: string } | { externalKey: { startsWith: string } };
+  if (provider === "azure_devops") {
+    const planId = typeof body.planId === "string" ? body.planId.trim().toLowerCase() : "";
+    if (!isAzureGuid(planId)) return { ok: false as const, error: "invalid_plan_id", status: 400 };
+    match = { externalKey: { startsWith: `${planId}:` } };
+  } else if (provider === "harness" || provider === "octopus") {
+    const connection = await prisma.externalGateConnection.findFirst({ where: { organizationId: caller.organizationId, provider, revokedAt: null }, orderBy: { createdAt: "asc" }, select: { baseUrl: true } });
+    if (!connection) return { ok: false as const, error: `${provider}_not_connected`, status: 409 };
+    if (provider === "harness") {
+      const p = parseHarnessWaiting(body);
+      if (!p.ok) return { ok: false as const, error: p.error, status: 400 };
+      match = { externalKey: { startsWith: harnessExternalKey(connection.baseUrl, { ...p.value, callbackId: null }) } };
+    } else {
+      const p = parseOctopusWaiting(body);
+      if (!p.ok) return { ok: false as const, error: p.error, status: 400 };
+      match = { externalKey: octopusExternalKey(connection.baseUrl, p.value) };
+    }
+  } else {
+    return { ok: false as const, error: "unknown_provider", status: 404 };
+  }
+  const gates = await prisma.externalDeployGate.findMany({ where: { organizationId: caller.organizationId, provider, state: "reported", result: "succeeded", ...match }, select: { id: true, label: true }, take: 20 });
+  const words = outcome === "succeeded" ? `finished in ${PROVIDER_LABEL[provider]}` : `failed in ${PROVIDER_LABEL[provider]}`;
+  const freed = await finishExternalGateClaims(caller.organizationId, gates.map((g) => g.id), words, now);
+  for (const g of gates) await audit(caller.organizationId, "external_gate.finished", g.id, `${PROVIDER_LABEL[provider]} said the deployment ${outcome === "succeeded" ? "finished" : "failed"} (${g.label})`);
+  return { ok: true as const, runs: gates.length, freed };
 }

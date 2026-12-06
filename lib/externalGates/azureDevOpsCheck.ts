@@ -24,6 +24,7 @@ export interface AzureCheckCallback {
 }
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isAzureGuid = (v: string) => GUID.test(v);
 const ORG = /^[A-Za-z0-9][A-Za-z0-9-]{0,49}$/;
 
 /**

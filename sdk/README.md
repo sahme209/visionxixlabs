@@ -112,6 +112,16 @@ Octopus manual intervention that only the V19 service account (connected on Cont
 gateway) can complete. No SDK method is needed. Body fields and setup:
 `docs/product/native-deploy-gating.md`.
 
+## Tell V19 an outside deploy finished: `/api/v1/gates/finished`
+
+Only needed when the gated V19 environment has one deploy at a time on. The pipeline's last step
+(run whether the deploy passed or failed) posts `{"provider": "azure_devops", "planId": ...}`,
+`{"provider": "harness", "executionId", "orgIdentifier", "projectIdentifier"}` or
+`{"provider": "octopus", "taskId", "spaceId"}`, plus an optional `"result": "succeeded" | "failed"`,
+with the gate's `governance:request` key as a Bearer token. V19 ends that run's hold so the next deploy
+can go. GitLab needs no call. Answers `{"ok": true, "runs": n, "freed": n}`. No SDK method is needed.
+Details: `docs/product/deploy-lanes.md`.
+
 ## Governed deploys from CI: `/api/v1/deployments`
 
 Start a deployment from any CI system or script and get exactly the gates a person
@@ -1245,7 +1255,7 @@ security.alert_raised              deploy_lane.turn            deploy_lane.confl
 
 `deploy_lane.turn` and `deploy_lane.conflict` come from deploy lanes (one deploy at a time per
 environment). `deploy_lane.turn` fires when it is a deploy's turn: `{ environmentId, environment,
-claimId, actor, repositoryFullName, source ("v19_deploy" | "github_run") }`. `deploy_lane.conflict`
+claimId, actor, repositoryFullName, source ("v19_deploy" | "github_run" | "external_gate") }`. `deploy_lane.conflict`
 fires when deploys may have run over each other: `{ environmentId, environment, conflict ("overlap"
 | "hold_expired" | "released_by_admin"), summary, ... }` (`executionIds` for an overlap; `claimId`,
 `repositoryFullName`, `runId`, `actor` otherwise). An overlap is raised once per pair of V19 deploys.
