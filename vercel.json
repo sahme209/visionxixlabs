@@ -218,6 +218,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/v19-secrets",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/external-gates",
       "schedule": "* * * * *"
     },

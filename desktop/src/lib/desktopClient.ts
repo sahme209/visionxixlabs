@@ -1,3 +1,4 @@
+import type { SecretsOverview } from "../../../lib/secrets/secretsViews";
 import type { AppControlPlan, AppControlStep, AppPlaybook, AppRunReport, AppSnapshot } from "../../../lib/axiom/agentRuntime/appControl";
 import type { PreviewTarget, PreviewVisitView } from "../../../lib/preview/previewKernel";
 import type { RetentionViewData } from "../../../lib/audit/retentionShared";
@@ -302,6 +303,8 @@ export interface GovernedChangeView { id: string; environment: string; kind: str
 export interface ObservedChangeView { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
 export interface ChangeWatchView { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
 /** V19 On-call, as GET /api/desktop/on-call returns it (same shape as the cockpit's On-call page). */
+export type { SecretsOverview, SecretView } from "../../../lib/secrets/secretsViews";
+
 export interface OnCallPageRead {
   id: string; status: "triggered" | "acknowledged" | "resolved" | string; stepIndex: number; triggeredAt: string; nextEscalationAt: string | null;
   currentUserIds: string[]; acknowledgedByUserId: string | null; acknowledgedAt: string | null; resolvedAt: string | null; canAcknowledge: boolean;
@@ -2207,6 +2210,11 @@ export class DesktopClient {
   /** Owners and admins record that an unexplained change was reviewed; it stays unexplained in the record. */
   acknowledgeProductionChange(observedChangeId: string, note: string): Promise<ApiResult<unknown>> {
     return this.post("/api/desktop/changes", { observedChangeId, note });
+  }
+
+  /** V19 Secrets: versions, rotation and which workloads run which version. Values are never returned. */
+  getSecrets(): Promise<ApiResult<SecretsOverview>> {
+    return this.get("/api/desktop/secrets");
   }
 
   /** V19 Flags: every flag and what each environment serves (Changes → Flags). Flags are created in the cockpit. */

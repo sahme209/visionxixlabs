@@ -2,6 +2,8 @@ import "server-only";
 
 import { prisma } from "@/lib/db";
 import { Prisma } from "@/lib/prismaClient";
+import { secretsForWorkload } from "@/lib/secrets/secretsStore";
+import { secretEnvKey } from "@/lib/hosting/hostingPlatform";
 import { loadAppEnv } from "@/lib/config/env";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
@@ -134,10 +136,10 @@ export async function enqueueCiForDelivery(eventKind: string, payload: unknown, 
  * A runner asks for work, claimed atomically. Default-branch pushes go first (a release waits on them and there are
  * few), then pull requests, oldest first. "push" sorts after "pull_request", so `event: "desc"` puts pushes first.
  */
-export async function claimCiJob(server: Server, now = new Date()): Promise<{ jobId: string; commitSha: string; repository: string; pipeline: CiPipeline } | null> {
+export async function claimCiJob(server: Server, now = new Date()): Promise<{ jobId: string; commitSha: string; repository: string; pipeline: CiPipeline; secrets: Array<[string, string]> } | null> {
   if (server.status !== "active" || !server.ciEnabled) return null;
   for (let attempt = 0; attempt < 3; attempt++) {
-    const job = await prisma.ciJob.findFirst({ where: claimable(server), orderBy: [{ event: "desc" }, { createdAt: "asc" }], select: { id: true, owner: true, name: true, commitSha: true, pipeline: true } });
+    const job = await prisma.ciJob.findFirst({ where: claimable(server), orderBy: [{ event: "desc" }, { createdAt: "asc" }], select: { id: true, owner: true, name: true, commitSha: true, pipeline: true, event: true } });
     if (!job) return null;
     const won = await prisma.ciJob.updateMany({ where: { id: job.id, status: "queued" }, data: { status: "running", serverId: server.id, claimedAt: now, leaseExpiresAt: new Date(now.getTime() + CI_LEASE_MS) } });
     if (won.count !== 1) continue;
@@ -147,7 +149,11 @@ export async function claimCiJob(server: Server, now = new Date()): Promise<{ jo
       continue;
     }
     postCiStatus({ ...job, organizationId: server.organizationId }, "running", null, null).catch(() => undefined);
-    return { jobId: job.id, commitSha: job.commitSha, repository: `${job.owner}/${job.name}`, pipeline: parsed.pipeline };
+    // V19 Secrets: default-branch pushes only, and only secrets shared by every environment (never production's own).
+    const secrets = job.event === "push" && parsed.pipeline.secrets?.length
+      ? (await secretsForWorkload(server.organizationId, parsed.pipeline.secrets, null, { kind: "runner", key: `repo:${job.owner}/${job.name}`, id: job.id, label: `Tests on ${job.owner}/${job.name}` }, now).catch(() => ({ values: [] as Array<[string, string]> }))).values.map(([n, v]) => [secretEnvKey(n), v] as [string, string])
+      : [];
+    return { jobId: job.id, commitSha: job.commitSha, repository: `${job.owner}/${job.name}`, pipeline: parsed.pipeline, secrets };
   }
   return null;
 }

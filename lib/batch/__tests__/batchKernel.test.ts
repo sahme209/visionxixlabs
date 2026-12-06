@@ -117,3 +117,18 @@ describe("governance evidence", () => {
     expect(one.record.format).toBe("v19.batch.run.v1");
   });
 });
+
+describe("V19 Secrets names in batch flows", () => {
+  it("normalizes, dedupes and sorts secret names", () => {
+    expect(def({ secrets: ["warehouse_password", "api_token", "api_token"] }).secrets).toEqual(["api_token", "warehouse_password"]);
+    expect(def().secrets).toBeUndefined();
+  });
+  it("refuses bad names", () => {
+    expect(parseDefinition({ ...base, secrets: ["Bad Name"] })).toMatchObject({ ok: false, error: "secrets_invalid" });
+    expect(parseDefinition({ ...base, secrets: "api_token" })).toMatchObject({ ok: false, error: "secrets_invalid" });
+  });
+  it("lists secret changes in the change summary", () => {
+    const lines = summarizeChange(def(), def({ secrets: ["api_token"] }));
+    expect(lines.find((l) => l.kind === "secrets")?.detail).toContain("api_token");
+  });
+});

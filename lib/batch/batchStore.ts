@@ -4,6 +4,8 @@ import "server-only";
  * Prisma, the V19 Hosting agent (pull model) and email alerts. Every decision is audited.
  */
 import { Resend } from "resend";
+import { secretsForWorkload } from "@/lib/secrets/secretsStore";
+import { secretEnvKey } from "@/lib/hosting/hostingPlatform";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { activeFreezes } from "@/lib/releaseops/deploymentFreeze";
@@ -310,7 +312,11 @@ async function settleRun(runId: string, now: Date, cancelled = false): Promise<v
 
 interface AgentServer { id: string; organizationId: string; status: string }
 
-export interface ClaimedBatchTask { taskRunId: string; runId: string; flow: string; task: string; attempt: number; image: string; command: string; env: Record<string, string>; timeoutMinutes: number }
+export interface ClaimedBatchTask {
+  taskRunId: string; runId: string; flow: string; task: string; attempt: number; image: string; command: string; env: Record<string, string>; timeoutMinutes: number;
+  /** V19 Secrets for this task as [ENV_KEY, value]; the agent adds them to the container and masks them in logs. */
+  secrets: Array<[string, string]>;
+}
 
 /**
  * A server asks for the next batch task of its workspace that is assigned to it. Due schedules are turned into runs
@@ -353,9 +359,14 @@ export async function claimBatchTask(server: AgentServer, now = new Date()): Pro
     const won = await prisma.batchTaskRun.updateMany({ where: { id: c.id, status: "queued" }, data: { status: "running", attempt, serverId: server.id, startedAt: now, leaseExpiresAt: new Date(now.getTime() + BATCH_LEASE_MS), exitCode: null, cancelRequested: false, logTail: appendTail(c.logTail, `${c.logTail ? "\n" : ""}##v19 attempt ${attempt} on this server at ${now.toISOString()}\n`) } });
     if (won.count !== 1) continue;
     if (run.status === "queued") { await prisma.batchRun.updateMany({ where: { id: run.id, status: "queued" }, data: { status: "running", startedAt: now } }); active.add(run.id); activeByFlow.set(run.flowId, active); }
+    // Secrets are resolved for the flow's environment as each task starts, and recorded once per run.
+    const secrets = def.secrets?.length
+      ? (await secretsForWorkload(server.organizationId, def.secrets, def.environmentId, { kind: "batch", key: `batch:${run.flowId}`, id: run.id, label: `Batch flow ${def.name}` }, now).catch(() => ({ values: [] as Array<[string, string]> }))).values.map(([n, v]) => [secretEnvKey(n), v] as [string, string])
+      : [];
     return {
       taskRunId: c.id, runId: run.id, flow: def.name, task: task.name, attempt, image: def.image, command: task.command, timeoutMinutes: task.timeoutMinutes,
       env: { ...def.env, V19_RUN_ID: run.id, V19_TASK: task.name, V19_ATTEMPT: String(attempt), V19_LOGICAL_DATE: run.logicalDate.toISOString(), V19_FLOW: def.name },
+      secrets,
     };
   }
   return null;

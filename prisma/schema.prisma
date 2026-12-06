@@ -7837,9 +7837,96 @@ model ReleaseSecret {
   lastReadAt      DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
+  /// V19 Secrets: the current version number (1 for a secret saved before versions existed).
+  version         Int       @default(1)
+  /// Keyed fingerprint of the current value (lib/secrets/secretsKernel.ts); identifies a version, never reveals it. "" before versions existed.
+  fingerprint     String    @default("")
+  /// When the current value was set; rotation reminders count from here.
+  rotatedAt       DateTime?
+  /// Remind owners and admins to rotate after this many days; null = no reminder.
+  rotateEveryDays Int?
+  lastReminderAt  DateTime?
+  description     String    @default("")
 
   @@unique([organizationId, name, environmentId], map: "ReleaseSecret_scope_key")
   @@index([organizationId], map: "ReleaseSecret_org_idx")
+}
+
+/// V19 Secrets: every value a secret has held. The current one's ciphertext is also on ReleaseSecret; a retired
+/// version keeps its ciphertext for SECRET_ROLLBACK_DAYS so it can be restored, then only its fingerprint remains.
+model SecretVersion {
+  id             String    @id @default(cuid())
+  organizationId String
+  name           String
+  environmentId  String    @default("")
+  version        Int
+  /// encryptScopedCredential(value, secretContext(org, name, environment)); null once purged.
+  ciphertext     String?
+  fingerprint    String
+  /// The governed change that put this version in place (Changes), null when applied without one.
+  changeId       String?
+  requestId      String?
+  /// set | rollback
+  source         String    @default("set")
+  createdByUserId String
+  createdAt      DateTime  @default(now())
+  retiredAt      DateTime?
+
+  @@unique([organizationId, name, environmentId, version], map: "SecretVersion_scope_version_key")
+  @@index([organizationId, name], map: "SecretVersion_org_name_idx")
+}
+
+/// V19 Secrets: a request to change a secret (new value, roll back to an earlier version, or delete). It passes
+/// universal change intake as a `secret` change; the new value waits here, encrypted, until the change is applied.
+model SecretChangeRequest {
+  id                String    @id
+  organizationId    String
+  name              String
+  environmentId     String    @default("")
+  /// set | rollback | delete
+  action            String
+  /// The new value, encrypted with secretPendingContext(org, id); cleared once applied, refused or canceled.
+  pendingCiphertext String?
+  fingerprint       String    @default("")
+  rollbackToVersion Int?
+  reason            String    @db.Text
+  /// awaiting_approval | applied | blocked | canceled
+  status            String
+  changeId          String?
+  approvalRequestId String?
+  /// The environment whose rules governed this change (the strictest one for a secret shared by every environment).
+  governedEnvironmentId String?
+  blockedReason     String?
+  blockedDetail     String?
+  appliedVersion    Int?
+  requestedBy       String
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  completedAt       DateTime?
+
+  @@index([organizationId, status], map: "SecretChangeRequest_org_status_idx")
+  @@index([organizationId, name], map: "SecretChangeRequest_org_name_idx")
+}
+
+/// V19 Secrets: which workload received which version of a secret, and when. Names and fingerprints only.
+model SecretUse {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  environmentId  String   @default("")
+  version        Int
+  fingerprint    String
+  /// deployment | hosting | batch | runner
+  consumerKind   String
+  /// The workload that keeps reading it: an environment's deploys, a hosting app slot, a batch flow, a repository.
+  consumerKey    String
+  /// The run that read it: a deployment, rollout, batch run or test job id.
+  consumerId     String
+  consumerLabel  String
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, name, createdAt], map: "SecretUse_org_name_idx")
+  @@index([organizationId, consumerId], map: "SecretUse_org_consumer_idx")
 }
 
 /// Native progressive delivery: each decision V19 gave a deploy workflow (wait, advance, promote,

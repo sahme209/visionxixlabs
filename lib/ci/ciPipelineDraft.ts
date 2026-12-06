@@ -14,6 +14,8 @@ export interface PipelineDraftInput {
   timeoutMinutes?: unknown;
   packages?: unknown;
   env?: unknown;
+  /** V19 secret names from the existing file; the editor keeps them as they are. */
+  secrets?: unknown;
   steps?: unknown;
 }
 
@@ -26,6 +28,7 @@ export function pipelineText(p: CiPipeline): string {
   if (p.timeoutMinutes !== CI_DEFAULT_TIMEOUT_MINUTES) out.timeoutMinutes = p.timeoutMinutes;
   if (p.packages.length) out.packages = p.packages;
   if (Object.keys(p.env).length) out.env = p.env;
+  if (p.secrets?.length) out.secrets = p.secrets;
   out.steps = p.steps.map((s) => (s.timeoutMinutes === p.timeoutMinutes ? { name: s.name, run: s.run } : { name: s.name, run: s.run, timeoutMinutes: s.timeoutMinutes }));
   return `${JSON.stringify(out, null, 2)}\n`;
 }
@@ -36,6 +39,7 @@ export function draftPipeline(input: PipelineDraftInput): { ok: true; pipeline: 
   if (input.timeoutMinutes !== undefined && input.timeoutMinutes !== "") raw.timeoutMinutes = typeof input.timeoutMinutes === "string" ? Number(input.timeoutMinutes) : input.timeoutMinutes;
   if (input.packages !== undefined) raw.packages = Array.isArray(input.packages) ? input.packages.map((p) => (typeof p === "string" ? p.trim() : p)).filter((p) => p !== "") : input.packages;
   if (input.env !== undefined) raw.env = input.env;
+  if (input.secrets !== undefined) raw.secrets = input.secrets;
   if (Array.isArray(input.steps)) {
     raw.steps = input.steps
       .filter((s) => !(s && typeof s === "object" && !String((s as Record<string, unknown>).name ?? "").trim() && !String((s as Record<string, unknown>).run ?? "").trim()))

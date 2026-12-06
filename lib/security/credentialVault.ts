@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes, createHash } from "crypto";
+import { createCipheriv, createDecipheriv, randomBytes, createHash, createHmac } from "crypto";
 import { encryptScopedWithKey, decryptScopedWithKey } from "./credentialVaultCrypto";
 
 const ALG = "aes-256-gcm";
@@ -62,4 +62,15 @@ export function decryptScopedCredential(encrypted: string, context: string): str
   if (!encrypted.startsWith("v2.")) throw new Error("Invalid scoped credential payload");
   const key = getKey();
   return decryptScopedWithKey(key, encrypted, context);
+}
+
+/**
+ * A short keyed fingerprint of a secret value, bound to its context (V19 Secrets). It tells two versions apart
+ * and links a version to the workloads that received it, without revealing the value: the key never leaves the
+ * server, so a fingerprint can't be checked against guesses offline.
+ */
+export function fingerprintSecretValue(plain: string, context: string): string {
+  if (!context.trim()) throw new Error("Fingerprint context is required");
+  const key = createHash("sha256").update("v19-secret-fingerprint\u0000").update(getKey()).digest();
+  return `fp_${createHmac("sha256", key).update(context).update("\u0000").update(plain, "utf8").digest("hex").slice(0, 16)}`;
 }

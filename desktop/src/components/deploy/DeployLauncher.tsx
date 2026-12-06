@@ -3,7 +3,8 @@
  * readiness, then dispatch, request approval or use the audited emergency bypass; follow each
  * environment's latest deployment (refresh, retry, cancel, roll back); roll a release out across
  * tenant rings; and decide or follow deploy approvals. Environments, variables, approvals, change
- * windows and targets are configured in Settings → Environments.
+ * windows and targets are configured in Settings → Environments. Secrets shows V19 Secrets' versions, rotation
+ * and which workloads still run an old value (values are set in the cockpit).
  */
 import { Notice } from "../Notice";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -17,16 +18,17 @@ import { activeFreezeLabel, authorityFor, DeployGroup, type EnvironmentListItem 
 import { EnvironmentDeployPanel, EnvironmentDeployStatus } from "./EnvironmentDeployPanel";
 import { FanOutPanel } from "./FanOutPanel";
 import { DeployApprovalsPanel } from "./DeployApprovalsPanel";
+import { SecretsPanel } from "./SecretsPanel";
 
 const DEPLOY_SECTION_KEY = "v19.deployments.deploy-section";
 
 export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenEnvironments, approvalsWaiting }: { identity: VerifiedDesktopIdentity; now?: Date; active?: boolean; /** Opens Settings → Environments. */ onOpenEnvironments?: () => void; /** Approvals waiting on this person, shown on the Approvals sub-tab. */ approvalsWaiting?: number }) {
   // One job at a time: start a deploy, decide approvals, or roll out by ring. No long scroll through all three.
   const sectionsId = useId();
-  const [section, setSectionState] = useState<DeploySection>(() => readRememberedTab<DeploySection>(DEPLOY_SECTION_KEY, ["deploy", "approvals", "rings"], "deploy"));
+  const [section, setSectionState] = useState<DeploySection>(() => readRememberedTab<DeploySection>(DEPLOY_SECTION_KEY, ["deploy", "approvals", "rings", "secrets"], "deploy"));
   const setSection = useCallback((next: DeploySection) => { setSectionState(next); writeRememberedTab(DEPLOY_SECTION_KEY, next); }, []);
   useEffect(() => {
-    const open = (event: Event) => { const next = (event as CustomEvent<DeploySection>).detail; if (next === "deploy" || next === "approvals" || next === "rings") setSection(next); };
+    const open = (event: Event) => { const next = (event as CustomEvent<DeploySection>).detail; if (next === "deploy" || next === "approvals" || next === "rings" || next === "secrets") setSection(next); };
     window.addEventListener(DEPLOY_SECTION_EVENT, open);
     return () => window.removeEventListener(DEPLOY_SECTION_EVENT, open);
   }, [setSection]);
@@ -73,6 +75,7 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
           { id: "deploy", label: "Deploy to an environment", hint: "Pick an environment, check readiness and deploy" },
           { id: "approvals", label: "Approvals", count: approvalsWaiting || undefined, countLabel: approvalsWaiting ? `${approvalsWaiting} waiting on you` : undefined, hint: "Deploy and agent approvals waiting on you, and your own requests" },
           ...(live.length > 0 ? [{ id: "rings" as const, label: "Roll out by ring", hint: "Roll one release across tenant rings, one ring at a time" }] : []),
+          { id: "secrets", label: "Secrets", hint: "Secret versions, rotation, and which workloads still run an old value" },
         ]} />
         <p className="text-xs text-zinc-500">Environments, approval rules and change windows are set in {onOpenEnvironments ? <button type="button" className="underline decoration-white/20 underline-offset-2 hover:text-zinc-300" onClick={onOpenEnvironments}>Settings → Environments</button> : "Settings → Environments"}.</p>
       </div>
@@ -113,6 +116,9 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
       </PageTabPanel>
       <PageTabPanel tabsPrefix={sectionsId} id="approvals" current={shown}>
         <DeployApprovalsPanel environments={environments ?? []} refreshKey={refreshKey} />
+      </PageTabPanel>
+      <PageTabPanel tabsPrefix={sectionsId} id="secrets" current={shown}>
+        <SecretsPanel active={active && shown === "secrets"} />
       </PageTabPanel>
       {live.length > 0 && <PageTabPanel tabsPrefix={sectionsId} id="rings" current={shown}>
         <FanOutPanel environments={environments ?? []} onDeployed={changed} blockedReason={blockedReason} />
