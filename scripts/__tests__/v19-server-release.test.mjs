@@ -110,6 +110,10 @@ test("the image registry is one setting: GitHub's by default, V19 Code's own whe
   assert.notEqual(inputs({ REGISTRY: "evil'; rm -rf /" }).status, 0);
   assert.notEqual(inputs({ IMAGE: "ghcr.io/x y" }).status, 0);
   assert.notEqual(inputs({ REGISTRY_USER: "a$(id)" }).status, 0);
+  // A V19 dispatch runs as the GitHub App, so the default user is its bot login.
+  assert.equal(inputs({ REGISTRY_USER: "v19-change-safety[bot]" }).status, 0);
+  assert.notEqual(inputs({ REGISTRY_USER: "a[bot]x" }).status, 0);
+  assert.notEqual(inputs({ REGISTRY_USER: "[bot]" }).status, 0);
 });
 
 test("the server script keeps the chosen registry for rollbacks and refuses odd image names", () => {
