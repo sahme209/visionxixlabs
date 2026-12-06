@@ -98,13 +98,13 @@ export function BatchSchedulersPanel({ active = true }: { active?: boolean }) {
         </div>
         {jobs.state === "loading" && <p role="status" className="craft-loading mt-4">Reading jobs…</p>}
         {jobs.state === "unavailable" && <p role="alert" className="mt-4 text-xs text-zinc-400">{humanError(jobs.error, "Jobs couldn’t be read from the scheduler. Check the connection and try again.")}</p>}
-        {jobs.state === "ready" && !jobs.data.actionsEnabled && <p className="mt-3 text-[11px] leading-4 text-zinc-500">Read-only connection. An owner or admin can allow run now, {info?.pauseVerb.toLowerCase()} and {info?.resumeVerb.toLowerCase()} in Apps &amp; Skills.</p>}
+        {jobs.state === "ready" && !jobs.data.actionsEnabled && <p className="mt-3 text-xs leading-4 text-zinc-500">Read-only connection. An owner or admin can allow run now, {info?.pauseVerb.toLowerCase()} and {info?.resumeVerb.toLowerCase()} in Apps &amp; Skills.</p>}
         {jobs.state === "ready" && jobs.data.jobs.length === 0 && <p className="craft-empty-line mt-4">No {info?.jobNoun}s found on the first page.</p>}
         {jobs.state === "ready" && jobs.data.jobs.length > 0 && <ul className="mt-3 divide-y divide-white/[0.06]">
           {jobs.data.jobs.map((job) => <li key={job.id} className="flex flex-wrap items-center gap-3 py-2.5">
             <button type="button" aria-pressed={jobId === job.id} onClick={() => { setJobId(job.id); if (provider) void loadRuns(provider, job.id); }} className={`min-w-0 flex-1 text-left ${jobId === job.id ? "text-zinc-100" : "text-zinc-300"}`}>
               <span className="block truncate text-sm">{job.name}</span>
-              <span className="block truncate text-[11px] text-zinc-500">{job.paused === true ? `${info?.pauseVerb === "Hold" ? "Held" : "Paused"} · ` : ""}{job.detail ?? ""}</span>
+              <span className="block truncate text-xs text-zinc-500">{job.paused === true ? `${info?.pauseVerb === "Hold" ? "Held" : "Paused"} · ` : ""}{job.detail ?? ""}</span>
             </button>
             {jobs.data.actionsEnabled && <div className="flex gap-1.5">
               {job.canTrigger && <button type="button" className="btn-secondary btn-quiet text-xs" disabled={busy} onClick={() => setReview({ job, action: "trigger" })}><Play className="mr-1 inline h-3 w-3" />Run now</button>}
@@ -122,7 +122,7 @@ export function BatchSchedulersPanel({ active = true }: { active?: boolean }) {
         {runs?.state === "ready" && runs.data.length === 0 && <p className="craft-empty-line mt-4">No runs yet.</p>}
         {runs?.state === "ready" && runs.data.length > 0 && <table className="mt-3 w-full text-left text-xs">
           <thead className="text-zinc-500"><tr><th className="py-1 font-normal">Run</th><th className="font-normal">State</th><th className="font-normal">Started</th><th className="font-normal">Ended</th></tr></thead>
-          <tbody>{runs.data.map((r) => <tr key={r.id} className="border-t border-white/[0.06]"><td className="max-w-[12rem] truncate py-1.5 font-mono text-[11px] text-zinc-400" title={r.id}>{r.id}</td><td className={RUN_TONE[r.normalized]}>{r.state}</td><td className="text-zinc-400">{when(r.startedAt)}</td><td className="text-zinc-400">{when(r.endedAt)}</td></tr>)}</tbody>
+          <tbody>{runs.data.map((r) => <tr key={r.id} className="border-t border-white/[0.06]"><td className="max-w-[12rem] truncate py-1.5 font-mono text-xs text-zinc-400" title={r.id}>{r.id}</td><td className={RUN_TONE[r.normalized]}>{r.state}</td><td className="text-zinc-400">{when(r.startedAt)}</td><td className="text-zinc-400">{when(r.endedAt)}</td></tr>)}</tbody>
         </table>}
       </div>
     </section>}
@@ -131,7 +131,7 @@ export function BatchSchedulersPanel({ active = true }: { active?: boolean }) {
 
     <section aria-labelledby="sched-evidence" className="rounded-2xl border border-white/[0.07] bg-white/[0.018] p-4">
       <h2 id="sched-evidence" className="text-sm font-medium">Recent actions</h2>
-      <p className="mt-1 text-[11px] text-zinc-500">Every run now, pause and resume across Airflow and your schedulers: who, why and what happened. The record is written before the scheduler is called.</p>
+      <p className="mt-1 text-xs text-zinc-500">Every run now, pause and resume across Airflow and your schedulers: who, why and what happened. The record is written before the scheduler is called.</p>
       {evidence.state === "loading" && <p role="status" className="craft-loading mt-3">Loading recent actions…</p>}
       {evidence.state === "unavailable" && <p role="alert" className="mt-3 text-xs text-zinc-400">Recent actions couldn’t be read. Try again shortly.</p>}
       {evidence.state === "ready" && evidence.data.length === 0 && <p className="craft-empty-line mt-3">No batch actions yet.</p>}

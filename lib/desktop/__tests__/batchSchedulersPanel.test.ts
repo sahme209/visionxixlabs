@@ -22,7 +22,7 @@ describe("Batches → Schedulers", () => {
     render(createElement(BatchSchedulersPanel));
     expect(await screen.findByText("nightly-settlement")).toBeTruthy();
     expect((screen.getByLabelText("Scheduler") as HTMLSelectElement).options).toHaveLength(1);
-    expect(screen.getByText(/Quarter close freeze/)).toBeTruthy();
+    expect(await screen.findByText(/Quarter close freeze/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /nightly-settlement/ }));
     expect(await screen.findByText("Complete")).toBeTruthy();
     expect(m.runs).toHaveBeenCalledWith("kubernetes_cronjobs", "nightly-settlement");

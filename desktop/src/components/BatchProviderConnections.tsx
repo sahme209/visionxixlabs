@@ -78,10 +78,10 @@ function ProviderCard({ provider }: { provider: BatchSchedulerInfo }) {
       </>}
       <label htmlFor={`${id}-token`} className="mt-3 block text-xs text-zinc-400">{provider.tokenLabel}</label>
       <input id={`${id}-token`} type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" aria-describedby={`${id}-token-help`} className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm" />
-      <p id={`${id}-token-help`} className="mt-1 text-[11px] leading-4 text-zinc-500">{provider.tokenHelp}</p>
+      <p id={`${id}-token-help`} className="mt-1 text-xs leading-4 text-zinc-500">{provider.tokenHelp}</p>
       {provider.ca && <>
         <label htmlFor={`${id}-ca`} className="mt-3 block text-xs text-zinc-400">Cluster CA certificate <span className="text-zinc-500">(optional)</span></label>
-        <textarea id={`${id}-ca`} value={ca} onChange={(e) => setCa(e.target.value)} rows={2} placeholder={state?.customCa ? "Saved. Paste again to replace it." : "-----BEGIN CERTIFICATE-----"} spellCheck={false} className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-[11px]" />
+        <textarea id={`${id}-ca`} value={ca} onChange={(e) => setCa(e.target.value)} rows={2} placeholder={state?.customCa ? "Saved. Paste again to replace it." : "-----BEGIN CERTIFICATE-----"} spellCheck={false} className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-xs" />
       </>}
       <label className="mt-3 flex items-start gap-2 text-xs text-zinc-300">
         <input type="checkbox" checked={allowActions} onChange={(e) => setAllowActions(e.target.checked)} className="mt-0.5" />
