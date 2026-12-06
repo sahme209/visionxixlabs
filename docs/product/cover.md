@@ -35,12 +35,16 @@ close-up says so. "Go to the rules" moves to the list below. See `docs/product/c
 - **Cockpit, Governance, Environment rules** (`/control/governance`), under "Branch deploy rules", above
   the list of rules. Hidden until the workspace has a repository and an environment, and when the rules
   cannot be read (the list below then says so itself).
-- Not on the desktop app yet; desktop Settings, Environments still lists the rules.
+- **Desktop, Settings, Environments**, above the list of environments (route `GET /api/desktop/rule-cover`).
+  "Go to the rules" in a close-up opens that environment's Configure panel, where its rules are. It reads
+  again after a rule is added or removed. It draws nothing when the read fails; the list below reports
+  its own failures.
 
 ## Code
 
 - `lib/releaseops/ruleCover.ts`: `buildRuleCover` (pure layout and counts), `cvCloseUp`.
 - `lib/releaseops/ruleCoverRender.ts`, `ruleCover.css` (`.cv-*`).
 - `lib/releaseops/ruleCoverRead.ts`: the read (repositories, environments, rules).
-- `components/cockpit/RuleCover.tsx`: width and selection.
+- `components/cockpit/RuleCover.tsx`, `desktop/src/components/RuleCover.tsx`: width and selection.
+- `app/api/desktop/rule-cover/route.ts`, `desktopClient.ruleCover()`.
 - Tests: `lib/releaseops/__tests__/ruleCover.test.ts` with `ruleCoverFixtures.ts`.
