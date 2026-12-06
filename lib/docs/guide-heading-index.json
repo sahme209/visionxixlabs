@@ -85,11 +85,12 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "a74783458814be844f9a0438ad5c6e168bb3acc484b7845517043019a9ba2fcc",
+      "sourceSha256": "4edaea0ca5e09d7bfa2a44f16237e0453d291576fb4045068112523d720a8820",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
         "About the pictures",
+        "Pictures for changes nobody approved, release records and staged rollouts",
         "Connectors for the Agent, security alerts and tests on your own server",
         "Pull requests inside V19, Plan mode, routines and a network allow list",
         "Several agents at once, deploy gating in other CI/CD tools and an honest way out",
@@ -303,7 +304,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "31f506beeaeb7756eb6a87e74b0b1348744a83178852cf923d6d66665ad3cd49",
+      "sourceSha256": "f043e30bc088363e92d767fa88ca7c0ca45b3ae041598ea84ad26427314fd4f3",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -362,7 +363,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "34cffb6e69b36a11ddbad82362813e2ce0712a24c12bbfe26a095925926cc599",
+      "sourceSha256": "b73529e64876d2791ec31117ce65a624bcfc71c6025d60c9beb447e4ebd45e50",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -458,7 +459,7 @@
     {
       "href": "/docs/ask-v19",
       "source": "app/docs/ask-v19/page.tsx",
-      "sourceSha256": "249b20b667f4c7ad4058a53eee6763eaa4f1f7c285f22610d45aceacf2e69a0a",
+      "sourceSha256": "b7f4a5cb76aaa0a3292081cd773f7a6864a293588799d2649a3337bc46ecd1af",
       "fields": [
         "Ask V19.",
         "The support chat answers from V19's public docs with sources, and can help with your own workspace when you are signed in.",
