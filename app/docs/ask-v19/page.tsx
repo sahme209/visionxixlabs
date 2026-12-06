@@ -30,6 +30,7 @@ export default function AskAxiomDocsPage() {
   <DocSection id="dictation" kicker="05" title="Speak instead of type">
    <p>Choose the microphone next to the question box to dictate. Each finished phrase is added to the box for you to review; nothing is sent until you send it. Choose the microphone again to stop. The same button is in the desktop Agent request box.</p>
    <p>The button appears only where your browser or system offers speech recognition. Your browser may send audio to its own speech service. If the button is missing or reports a problem, use your system dictation instead: press Fn twice on a Mac, or Windows key + H on Windows.</p>
+   <p>In the desktop Agent, words appear in the box while you speak and settle at the end of each phrase; saying &quot;new line&quot; or &quot;new paragraph&quot; starts one. Typing, sending or pressing Esc stops dictation. Where your system has no speech service, the Agent records in short pieces at each pause and adds each piece&apos;s text in order. Each piece is one AI call on your workspace&apos;s AI credits, under its AI policy, and the audio isn&apos;t stored.</p>
   </DocSection>
   <DocFooterNav />
  </>;

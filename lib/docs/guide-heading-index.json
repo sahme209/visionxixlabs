@@ -17,11 +17,12 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "521c474a561e7275ba3fcd0bc953bdd6c204f1f99fb9efa9f6d09236ec654273",
+      "sourceSha256": "bad20347d0c2956641cb5e8932b80a209d5c0ab55691b252ceb9cb311d4badba",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
         "About the pictures",
+        "Pictures for changes nobody approved, release records and staged rollouts",
         "Connectors for the Agent, security alerts and tests on your own server",
         "Pull requests inside V19, Plan mode, routines and a network allow list",
         "Several agents at once, deploy gating in other CI/CD tools and an honest way out",
@@ -211,7 +212,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "89cc188450d547865c20d3a4034eeea2de5e40d9aace75e47357a1f1f2bbf923",
+      "sourceSha256": "fb0fc907068af1203f2415c921606560ebc2241347ec0c18b73fa6c9094036b4",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -493,7 +494,7 @@
     {
       "href": "/docs/ask-v19",
       "source": "app/docs/ask-v19/page.tsx",
-      "sourceSha256": "249b20b667f4c7ad4058a53eee6763eaa4f1f7c285f22610d45aceacf2e69a0a",
+      "sourceSha256": "b7f4a5cb76aaa0a3292081cd773f7a6864a293588799d2649a3337bc46ecd1af",
       "fields": [
         "Ask V19.",
         "The support chat answers from V19's public docs with sources, and can help with your own workspace when you are signed in.",
@@ -673,7 +674,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "a784721a60ab65d5ce5a9f1df1d646d5d48c7b5c1e300b88d70fe9a941cef89d",
+      "sourceSha256": "f75b274563680325ceef5e940bf22d8e24777df16e918e95b8ee1e1ef3706820",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
