@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { INCIDENT_AUTOPILOT_ACTOR } from "../incidentAutopilot";
-import { INCIDENT_REGISTER_CSV_PATH, incidentRegisterCsv, type IncidentRegisterInput } from "../incidentRegisterCsv";
+import { INCIDENT_REGISTER_CSV_PATH, incidentOpenedBy, incidentRegisterCsv, type IncidentRegisterInput } from "../incidentRegisterCsv";
 import { trustProfile } from "@/lib/trust/trustProfile";
 
 const now = new Date("2026-12-06T12:00:00Z");
@@ -39,6 +39,11 @@ describe("incident register CSV", () => {
     const csv = incidentRegisterCsv([auto, old], "https://x.test", now);
     expect(csv).toContain('"Automatic check"');
     expect(csv).not.toContain("inc_old");
+  });
+
+  it("says who opened an incident the same way on the page and in the file", () => {
+    expect(incidentOpenedBy(INCIDENT_AUTOPILOT_ACTOR)).toBe("Automatic check");
+    expect(incidentOpenedBy("user_1")).toBe("V19 team");
   });
 
   it("quotes away spreadsheet formulas in titles", () => {
