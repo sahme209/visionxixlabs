@@ -1,0 +1,55 @@
+/* Recovery: incidents drawn from the moment they were reported, the hurting part in red
+   (lib/releaseops/recovery.ts). Own stylesheet, shared by the cockpit and the desktop app. Colour is
+   status only; sizes, radii and motion follow docs/product/design-tokens.md. */
+.rc {
+  --rc-ink: #ededee; --rc-ink2: #a4a4a8; --rc-ink3: #6c6c72;
+  --rc-line: rgb(255 255 255 / .14); --rc-faint: rgb(255 255 255 / .06); --rc-surface: #131314;
+  --rc-ok: #3ecf8e; --rc-bad: #f0616d; --rc-wait: #e3b655;
+  border: 1px solid var(--rc-line); border-radius: 12px; padding: 16px; margin: 16px 0; color: var(--rc-ink); background: var(--rc-surface);
+}
+html[data-theme="light"] .rc {
+  --rc-ink: #1f1d19; --rc-ink2: #5d5a52; --rc-ink3: #8b877d;
+  --rc-line: rgb(31 29 25 / .2); --rc-faint: rgb(31 29 25 / .08); --rc-surface: #fffefa;
+  --rc-ok: #128a57; --rc-bad: #cf3341; --rc-wait: #a87708;
+}
+.rc-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 24px; margin-bottom: 12px; }
+.rc-titles { min-width: 0; }
+.rc-eyebrow { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--rc-ink3); }
+.rc-headline { margin: 4px 0 0; font-size: 15px; font-weight: 600; color: var(--rc-ink); }
+.rc-sub, .rc-more { margin: 4px 0 0; font-size: 12px; color: var(--rc-ink2); }
+.rc-keys { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--rc-ink2); }
+.rc-key { display: inline-flex; align-items: center; gap: 8px; }
+.rc-key i { display: block; width: 24px; height: 0; border-top: 1.5px solid var(--rc-ink3); }
+.rc-key i.rc-key-hurt { border-top: 4px solid var(--rc-bad); border-radius: 2px; }
+.rc-key i.rc-key-update { width: 8px; height: 8px; border: 1.5px solid var(--rc-ink2); border-radius: 50%; box-sizing: border-box; }
+.rc-scroll { overflow-x: auto; }
+.rc-svg { display: block; }
+.rc-svg text { font-family: inherit; }
+.rc-grid { stroke: var(--rc-faint); }
+.rc-start-line { stroke: var(--rc-ink3); stroke-width: 1; }
+.rc-tick { font-size: 11px; fill: var(--rc-ink3); }
+.rc-typical { stroke: var(--rc-ink2); stroke-width: 1; stroke-dasharray: 2 4; }
+.rc-typical-label { font-size: 11px; fill: var(--rc-ink2); }
+.rc-who { font-size: 13px; font-weight: 500; fill: var(--rc-ink); }
+.rc-role { font-size: 12px; fill: var(--rc-ink2); }
+.rc-role[data-tone="bad"] { fill: var(--rc-bad); }
+.rc-hurt { fill: none; stroke: var(--rc-bad); stroke-width: 4; stroke-linecap: round; }
+.rc-hurt[data-closed="true"] { opacity: .6; }
+.rc-after { fill: none; stroke: var(--rc-ink3); stroke-width: 1.5; }
+.rc-after[data-live="true"] { stroke: var(--rc-ink2); }
+.rc-dot { fill: var(--rc-surface); stroke: var(--rc-bad); stroke-width: 1.5; }
+.rc-update { fill: var(--rc-surface); stroke: var(--rc-ink); stroke-width: 1.5; }
+.rc-mit { fill: var(--rc-ok); stroke: var(--rc-surface); stroke-width: 1.5; }
+.rc-stop { fill: none; stroke: var(--rc-ink3); stroke-width: 2; stroke-linecap: round; }
+.rc-tip { fill: var(--rc-wait); animation: rc-breathe 2.4s cubic-bezier(.2, 0, 0, 1) infinite; }
+.rc-tip[data-tone="bad"] { fill: var(--rc-bad); }
+@keyframes rc-breathe { 50% { opacity: .4; } }
+.rc-note { font-size: 12px; fill: var(--rc-ink3); }
+.rc-note[data-tone="bad"] { fill: var(--rc-bad); }
+.rc-note[data-tone="wait"] { fill: var(--rc-wait); }
+.rc-none { fill: none; stroke: var(--rc-line); stroke-width: 1.5; stroke-dasharray: 1 7; stroke-linecap: round; }
+.rc-line { transition: opacity .12s cubic-bezier(.2, 0, 0, 1); }
+.rc-line[data-pick="true"] { cursor: pointer; outline: none; }
+.rc-svg:has(.rc-line[data-selected="true"]) .rc-line:not([data-selected="true"]) { opacity: .4; }
+.rc-line:focus-visible .cu-hit { stroke: var(--rc-ink); stroke-width: 1.5; }
+@media (prefers-reduced-motion: reduce) { .rc-tip { animation: none; } .rc-line { transition: none; } }

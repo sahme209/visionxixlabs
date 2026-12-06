@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { currentContext } from "@/lib/auth/currentContext";
 import { IncidentActions } from "@/components/cockpit/IncidentActions";
 import { TicketReleaseDraft } from "@/components/cockpit/TicketReleaseDraft";
+import { Recovery } from "@/components/cockpit/Recovery";
+import { readRecovery } from "@/lib/releaseops/recoveryRead";
 import { canStartReleaseFrom, inTicketFilter, parseTicketFilter, readTicketInbox, TICKET_FILTERS, TICKET_FILTER_LABELS, type TicketInbox, type TicketInboxRow } from "@/lib/cockpit/ticketInbox";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +22,7 @@ export default async function TicketsPage({ searchParams }: { searchParams?: Pro
   if (!context.isAuthenticated || !context.organizationId) redirect("/auth/signin?callbackUrl=/control/tickets");
   const filter = parseTicketFilter((await searchParams)?.filter);
   const inbox: TicketInbox = await readTicketInbox(String(context.organizationId)).catch(() => ({ rows: [], changes: "unavailable", incidents: "unavailable" }));
+  const recovery = await readRecovery(String(context.organizationId));
   const visible = inbox.rows.filter((row) => inTicketFilter(row, filter));
   const count = (f: (typeof TICKET_FILTERS)[number]) => inbox.rows.filter((row) => inTicketFilter(row, f)).length;
   const unavailable = [inbox.changes === "unavailable" && "change tickets", inbox.incidents === "unavailable" && "deployment incidents"].filter(Boolean);
@@ -32,6 +35,7 @@ export default async function TicketsPage({ searchParams }: { searchParams?: Pro
         </div>
         <TicketReleaseDraft />
       </div>
+      {recovery ? <Recovery data={recovery} /> : null}
       <nav aria-label="Ticket filters" className="mt-6 flex flex-wrap gap-2 text-sm">
         {TICKET_FILTERS.map((f) => <Link key={f} href={f === "open" ? "/control/tickets" : `/control/tickets?filter=${f}`} aria-current={f === filter ? "page" : undefined}
           className={`rounded-full border px-3 py-1 ${f === filter ? "border-white/30 bg-white/10 text-zinc-100" : "border-white/10 text-zinc-400 hover:text-zinc-200"}`}>{TICKET_FILTER_LABELS[f]}{count(f) > 0 && <> <span className="text-zinc-500">{count(f)}</span></>}</Link>)}
