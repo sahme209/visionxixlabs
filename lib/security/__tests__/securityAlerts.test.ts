@@ -20,6 +20,11 @@ describe("security alert rules", () => {
     expect(ALERT_AUDIT_EVENT_KINDS).toEqual(expect.arrayContaining(["workspace.member_signed_out", "workspace.everyone_signed_out"]));
   });
 
+  it("alerts when the allowed email domains for invitations change", () => {
+    expect(securityAlertRule(ev("workspace.email_domains_changed"))).toMatchObject({ id: "email_domains_changed", severity: "medium" });
+    expect(ALERT_AUDIT_EVENT_KINDS).toContain("workspace.email_domains_changed");
+  });
+
   it("treats weakening company sign-in and the audit trail as high", () => {
     for (const k of ["identity.sso_revoked", "identity.sso_enforcement_removed", "audit.retention_policy_changed", "audit.legal_hold_released", "audit_stream.disabled", "audit_stream.removed", "privileged_access.break_glass", "governance.outage_fallback_issued"]) {
       expect(securityAlertRule(ev(k))?.severity, k).toBe("high");

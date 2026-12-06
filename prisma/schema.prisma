@@ -2739,6 +2739,15 @@ model WorkspaceNetworkPolicy {
   updatedAt      DateTime @updatedAt
 }
 
+/// Email domains a workspace may invite from. Empty list = any address (the default). Owners change it.
+model WorkspaceEmailDomainPolicy {
+  organizationId String   @id
+  domains        String[] @default([])
+  updatedBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
 /// A request from outside the workspace allow list (monitored or blocked), one row per person/key, address and surface.
 model NetworkPolicyObservation {
   id             String   @id @default(cuid())
@@ -3748,6 +3757,8 @@ model HostingServer {
   ciEnabled           Boolean   @default(false)
   ciCpus              Int       @default(2)
   ciMemoryMb          Int       @default(10240)
+  /// all | newest_main (lib/ci/ciKernel.ts CiScope): which commits this runner tests.
+  ciScope             String    @default("all")
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
@@ -7922,5 +7933,209 @@ model AgentIdentity {
   createdAt      DateTime @default(now())
 
   @@unique([organizationId, kind, value])
+  @@index([organizationId])
+}
+
+/// V19 Batch (docs/product/v19-batch.md): one governed DAG of container tasks that runs on a V19 Hosting server.
+/// `definition` is always the last APPROVED version (lib/batch/batchKernel.ts BatchDefinition); null until the
+/// first change is approved.
+model BatchFlow {
+  id              String    @id @default(cuid())
+  organizationId  String
+  name            String
+  /// draft (no approved version yet) | active | paused
+  status          String    @default("draft")
+  version         Int       @default(0)
+  definition      Json?
+  definitionDigest String?
+  /// The change that produced the current version (evidence for every run).
+  approvedChangeId String?
+  serverId        String?
+  environmentId   String?
+  nextRunAt       DateTime?
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([organizationId, name])
+  @@index([status, nextRunAt])
+}
+
+/// A proposed definition for a flow. Applied only after someone else approves it (or the solo owner, from desktop).
+model BatchFlowChange {
+  id                String    @id @default(cuid())
+  organizationId    String
+  flowId            String
+  /// The flow version this change was written against; approval refuses it if the flow moved on.
+  baseVersion       Int
+  definition        Json
+  definitionDigest  String
+  /// [{ kind, detail }] what changed against the base version.
+  summary           Json
+  reason            String
+  /// pending | approved | rejected | superseded
+  status            String    @default("pending")
+  requestedByUserId String
+  decidedByUserId   String?
+  decidedAt         DateTime?
+  decisionNote      String?
+  selfApproved      Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+
+  @@index([organizationId, status])
+  @@index([flowId, createdAt])
+}
+
+/// One run of one flow version.
+model BatchRun {
+  id               String    @id @default(cuid())
+  organizationId   String
+  flowId           String
+  version          Int
+  definitionDigest String
+  /// schedule | manual | backfill
+  trigger          String
+  /// The schedule time this run is for (UTC). Manual runs use their start time.
+  logicalDate      DateTime
+  /// queued | running | succeeded | failed | cancelled
+  status           String    @default("queued")
+  requestedByUserId String?
+  slaDueAt         DateTime?
+  slaMissed        Boolean   @default(false)
+  slaAlertedAt     DateTime?
+  startedAt        DateTime?
+  finishedAt       DateTime?
+  /// SHA-256 of the sealed run record (lib/batch/batchKernel.ts runEvidence).
+  evidenceDigest   String?
+  evidence         Json?
+  createdAt        DateTime  @default(now())
+
+  @@unique([flowId, trigger, logicalDate])
+  @@index([organizationId, createdAt])
+  @@index([flowId, status])
+}
+
+/// One task of one run. Retries reuse the row; every attempt is kept in `attempts`.
+model BatchTaskRun {
+  id             String    @id @default(cuid())
+  organizationId String
+  runId          String
+  flowId         String
+  taskName       String
+  /// waiting | queued | running | succeeded | failed | upstream_failed | cancelled
+  status         String
+  attempt        Int       @default(0)
+  /// Not claimable before this time (retry delay).
+  notBefore      DateTime?
+  serverId       String?
+  leaseExpiresAt DateTime?
+  cancelRequested Boolean  @default(false)
+  exitCode       Int?
+  logTail        String?
+  /// [{ attempt, status, exitCode, reason, startedAt, finishedAt }]
+  attempts       Json      @default("[]")
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@unique([runId, taskName])
+  @@index([organizationId, status, notBefore])
+  @@index([serverId, status])
+}
+
+/// V19 Watch: one service whose release health V19 watches (lib/watch). The service is a repository deployed to an
+/// environment; its HTTP checks run every few minutes and each result is tied to the release that was live then.
+/// rollbackMode: off | notify | rollback. In "rollback" mode a failing release inside the watch window is rolled back
+/// through the governed rollback as rollbackUserId (checked again each time; approvals and change tickets still apply).
+model WatchService {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  name               String
+  environmentId      String
+  repositoryFullName String
+  /// A V19 Hosting app serving this service: its real traffic (5xx and latency) counts toward release health.
+  hostingAppId       String?
+  rollbackMode       String   @default("notify")
+  /// Minutes after a release goes live in which a failing verdict acts (notify or roll back).
+  windowMinutes      Int      @default(30)
+  rollbackUserId     String?
+  createdByUserId    String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+/// One HTTP check of a watched service (HTTPS, public address only, redirects not followed).
+model WatchCheck {
+  id              String    @id @default(cuid())
+  organizationId  String
+  serviceId       String
+  name            String
+  url             String
+  method          String    @default("GET")
+  expectStatusMin Int       @default(200)
+  expectStatusMax Int       @default(399)
+  mustContain     String?
+  timeoutMs       Int       @default(5000)
+  intervalMinutes Int       @default(5)
+  enabled         Boolean   @default(true)
+  lastRunAt       DateTime?
+  lastOk          Boolean?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([organizationId, serviceId])
+  @@index([enabled, lastRunAt])
+}
+
+/// One run of a Watch check. executionId is the deployment that was live for the service when it ran.
+model WatchSample {
+  id             String   @id @default(cuid())
+  organizationId String
+  serviceId      String
+  checkId        String
+  at             DateTime @default(now())
+  ok             Boolean
+  statusCode     Int?
+  latencyMs      Int?
+  /// null when ok; timeout | connection_failed | unexpected_status | missing_text | blocked_address | invalid_url
+  failure        String?
+  executionId    String?
+
+  @@index([checkId, at])
+  @@index([serviceId, at])
+  @@index([organizationId, at])
+}
+
+/// A failing release Watch acted on, once per service and deployment. action: notify | rollback.
+/// outcome: notified | rollback_started | rollback_waiting_approval | rollback_refused | no_earlier_release | actor_unavailable
+model WatchTrigger {
+  id             String   @id @default(cuid())
+  organizationId String
+  serviceId      String
+  executionId    String
+  action         String
+  outcome        String
+  detail         String?
+  rollbackExecutionId String?
+  reasons        Json
+  createdAt      DateTime @default(now())
+
+  @@unique([serviceId, executionId])
+  @@index([organizationId, createdAt])
+}
+
+/// A public status page made from Watch services: /watch/<slug>. Uses V19's own /status engine (daily bars, uptime).
+model WatchStatusPage {
+  id             String   @id @default(cuid())
+  organizationId String
+  slug           String   @unique
+  title          String
+  serviceIds     String[] @default([])
+  published      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
   @@index([organizationId])
 }

@@ -25,7 +25,7 @@ const RERUN_ERRORS: Record<string, string> = {
   job_passed: "These tests already passed on this commit.",
   job_superseded: "A newer commit replaced this one. Its tests are the ones that count.",
   pipeline_invalid: "The commit's .v19/ci.json is invalid. Fix it in a new commit; running again won't help.",
-  no_runner: "No server has test jobs switched on, so nothing would pick it up. An admin turns one on under Runners in the web cockpit.",
+  no_runner: "No server takes this job: none has test jobs switched on, or they only test the newest commit on main. An admin changes this under Runners in the web cockpit.",
 };
 
 const CANCEL_ERRORS: Record<string, string> = {

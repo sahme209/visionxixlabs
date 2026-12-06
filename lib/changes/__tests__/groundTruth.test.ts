@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildGroundTruth, tetherPath } from "@/lib/changes/groundTruth";
+import { buildGroundTruth, gtCloseUp, tetherPath } from "@/lib/changes/groundTruth";
 import { renderGroundTruth, type GtH } from "@/lib/changes/groundTruthRender";
 import { GT_CHANGES, GT_NOW, GT_OBSERVED, GT_WATCHES } from "./groundTruthFixtures";
 
@@ -105,5 +105,45 @@ describe("ground truth drawing", () => {
     const text = (truncatedOf?: number) => walk(renderGroundTruth(h, scene, { selectedId: null, onSelect: () => {}, truncatedOf })).find((n) => n.props.className === "gt-legend-note")!.children.join("");
     expect(text(120)).toBe("Showing the newest 17 of 120 changes.");
     expect(text(17)).toBe("Select any point to read it.");
+  });
+});
+
+describe("ground truth close-up", () => {
+  const brief = (id: string) => { const c = gtCloseUp(build(), id, GT_NOW, "UTC"); return c && { tone: c.tone, steps: c.steps.map((s) => [s.time, s.gap, s.label, s.state]), facts: c.facts.map((f) => f.label) }; };
+
+  it("opens a change nobody approved as what was seen, by whom, and the review still owed", () => {
+    const c = gtCloseUp(build(), "o16", GT_NOW, "UTC");
+    expect(c?.tone).toBe("bad");
+    expect(c?.steps.map((s) => [s.time, s.label, s.state])).toEqual([["19:12:00", "Seen in Production (us-east-1)", "now"], [null, "Review still owed", "next"]]);
+    expect(c?.steps[0]).toMatchObject({ by: "arn:aws:iam::412907735618:user/dana.k", note: "No V19 deployment or governed change explains it." });
+    expect(c?.facts).toContainEqual({ label: "Record", value: "o16", mono: true });
+  });
+
+  it("opens a tied change with the V19 steps that explain it, in time order with exact gaps", () => {
+    expect(brief("o4")?.steps).toEqual([["12:00:00", null, "Asked for in V19", "done"], ["12:14:24", "+14 min 24 s", "Applied by V19", "done"], ["14:24:00", "+2 h 9 min 36 s", "Seen in Production (us-east-1)", "done"]]);
+    expect(brief("o4")?.facts).toContain("Governed change");
+    // The same moments from the other end: the governed change lists the cloud changes tied to it.
+    expect(brief("governed:g88")?.steps.at(-1)?.[2]).toBe("Seen in Production (us-east-1): UpdateService");
+    expect(brief("deployment:d31")?.steps).toHaveLength(2);
+  });
+
+  it("a refused request is one step, and a reviewed change shows when it was reviewed", () => {
+    expect(brief("governed:g89")).toMatchObject({ tone: "bad", steps: [["00:00:00", null, "Asked for in V19, refused at the gate", "done"]] });
+    expect(brief("o17")?.steps.map((s) => s[2])).toEqual(["Seen in Production (us-east-1)", "Reviewed by a person"]);
+    expect(gtCloseUp(build(), "nope", GT_NOW)).toBeNull();
+  });
+
+  it("draws the close-up in place of the one-line summary, with the review action on a loose change", () => {
+    const scene = build();
+    const h: GtH = (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat().filter(Boolean) });
+    const flat = (node: unknown): Array<{ type: string; props: Record<string, unknown>; children: unknown[] }> => (node && typeof node === "object" && "type" in (node as object) ? [node as never, ...(node as { children: unknown[] }).children.flatMap(flat)] : []);
+    let reviewed = "";
+    const all = flat(renderGroundTruth(h, scene, { selectedId: "o16", onSelect: () => undefined, onReview: (id) => { reviewed = id; }, closeUp: gtCloseUp(scene, "o16", GT_NOW, "UTC"), onClose: () => undefined }));
+    expect(all.some((n) => n.props.className === "cu")).toBe(true);
+    expect(all.some((n) => n.props.className === "gt-detail")).toBe(false);
+    (all.find((n) => n.props.className === "cu-act")?.props.onClick as () => void)();
+    expect(reviewed).toBe("o16");
+    const tied = flat(renderGroundTruth(h, scene, { selectedId: "o4", onSelect: () => undefined, onReview: () => undefined, closeUp: gtCloseUp(scene, "o4", GT_NOW, "UTC") }));
+    expect(tied.some((n) => n.props.className === "cu-act")).toBe(false);
   });
 });

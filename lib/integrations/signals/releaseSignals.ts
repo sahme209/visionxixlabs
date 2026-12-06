@@ -21,6 +21,7 @@ import { FireHydrantReadClient } from "@/lib/integrations/firehydrant/fireHydran
 import { GrafanaOnCallReadClient } from "@/lib/integrations/grafanaoncall/grafanaOnCallReadClient";
 import { verifyRelease, type Verification } from "@/lib/releaseops/releaseVerification";
 import type { SignalProvider } from "./signalProviders";
+import type { WatchSignal } from "@/lib/watch/watchKernel";
 
 /**
  * Reads every connected release signal for one release, in parallel and independently: a provider that
@@ -34,12 +35,14 @@ export interface ReleaseSignals {
   monitors: { alerting: number; warning: number; ok: number; noData: number } | null;
   staleFlags: string[] | null;
   unavailable: SignalProvider[];
+  /** V19 Watch's verdict for the services this commit is live on (null when not asked or unreadable). */
+  watch: WatchSignal[] | null;
   verification: Verification;
 }
 
 const need = (v: string | undefined): string => { if (!v) throw new Error("workspace_required"); return v; };
 
-export async function readReleaseSignals(load: Loader, input: { release: string; verifyChecks: Array<{ key: string; status: string }> | null; now: Date }): Promise<ReleaseSignals> {
+export async function readReleaseSignals(load: Loader, input: { release: string; verifyChecks: Array<{ key: string; status: string }> | null; now: Date; watch?: WatchSignal[] | null }): Promise<ReleaseSignals> {
   const unavailable: SignalProvider[] = [];
   const attempt = async <T>(provider: SignalProvider, read: (c: { settings: Record<string, string>; secret: Record<string, string>; organizationId?: string }) => Promise<T>): Promise<T | null> => {
     try { return await read(await load(provider)); } catch { unavailable.push(provider); return null; }
@@ -77,6 +80,7 @@ export async function readReleaseSignals(load: Loader, input: { release: string;
     monitors,
     staleFlags: flags === null && unleashStale === null ? null : [...(flags ?? []), ...(unleashStale ?? [])],
     unavailable: unavailable.sort(),
-    verification: verifyRelease({ newIssues: issues, monitors, verifyChecks: input.verifyChecks }),
+    watch: input.watch ?? null,
+    verification: verifyRelease({ newIssues: issues, monitors, verifyChecks: input.verifyChecks, watch: input.watch ?? null }),
   };
 }

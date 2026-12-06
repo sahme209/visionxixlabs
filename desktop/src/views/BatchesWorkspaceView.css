@@ -6,6 +6,9 @@ html:not([data-theme="light"]) .studio-batches-airflow > .workspace-view { backg
 .studio-batches-switcher button { padding: 7px 10px; border-radius: 6px; color: rgb(var(--neutral-zinc-400)); font-size: 12px; }
 .studio-batches-switcher button[aria-pressed="true"] { background: rgb(var(--neutral-white) / .08); color: rgb(var(--neutral-zinc-200)); }
 
+.studio-batches-v19 { min-height: 0; flex: 1; overflow: auto; padding: 24px clamp(16px, 2vw, 34px); background: #171717; }
+html[data-theme="light"] .studio-batches-v19 { background: rgb(var(--axiom-bg)); }
+
 .studio-batches-dependencies { min-height: 0; flex: 1; overflow: auto; padding: 28px clamp(16px, 2vw, 34px); background: #171717; }
 html[data-theme="light"] .studio-batches-dependencies { background: rgb(var(--axiom-bg)); }
 .studio-batches-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }

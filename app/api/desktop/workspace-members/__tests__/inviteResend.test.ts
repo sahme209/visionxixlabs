@@ -12,6 +12,7 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: m.resolve }));
 vi.mock("@/lib/db", () => ({ prisma: m.db }));
+vi.mock("@/lib/iam/emailDomainPolicyServer", () => ({ checkInviteDomain: async () => ({ ok: true }) }));
 vi.mock("@/lib/audit/requiredAudit", () => ({ recordRequiredAudit: m.required }));
 vi.mock("@/lib/auth/emailVerification", () => ({ sendWorkspaceInvite: m.send }));
 vi.mock("@/lib/workspace/workspaceNames", () => ({ readWorkspaceNames: vi.fn().mockResolvedValue(new Map([["org-1", "Acme"]])) }));

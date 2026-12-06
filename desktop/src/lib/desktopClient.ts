@@ -104,6 +104,7 @@ export interface DesktopClientConfig {
 export type CollaborationValidationResult={ok:true;data:{status:'active'}}|{ok:false;error:string;errorCode:string;outcomeUnconfirmed:boolean;retryAllowed:false};
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
+
 export type ConnectorState = "not_connected" | "connected" | "needs_reconnect" | "pending_sign_in" | "blocked";
 export type ConnectorMode = "allowed" | "reads" | "ask" | "blocked";
 export type ConnectorConnection =
@@ -1556,6 +1557,9 @@ export class DesktopClient {
   signalConnection(provider: SignalProviderId): Promise<ApiResult<SignalConnectionState>> { return this.get(`/api/desktop/signals/${provider}/connection`); }
   saveSignalConnection(provider: SignalProviderId, input: Record<string, string>): Promise<ApiResult<SignalConnectionState>> { return this.put(`/api/desktop/signals/${provider}/connection`, input); }
   disconnectSignalConnection(provider: SignalProviderId): Promise<ApiResult<{ provider: SignalProviderId; disconnected: boolean }>> { return this.delete(`/api/desktop/signals/${provider}/connection`); }
+  /** V19 Batch (docs/product/v19-batch.md): `query` is "", "flow=<id>" or "run=<id>". */
+  v19BatchRead<T = unknown>(query = ""): Promise<ApiResult<T>> { return this.get(`/api/desktop/v19-batch${query ? `?${query}` : ""}`); }
+  v19BatchAction<T = unknown>(body: Record<string, unknown>): Promise<ApiResult<T>> { return this.post("/api/desktop/v19-batch", body); }
   batchConnection(provider: BatchProviderId): Promise<ApiResult<BatchConnectionState>> { return this.get(`/api/desktop/batch/${provider}/connection`); }
   saveBatchConnection(provider: BatchProviderId, input: { baseUrl: string; token: string; namespace?: string }): Promise<ApiResult<BatchConnectionState>> { return this.put(`/api/desktop/batch/${provider}/connection`, input); }
   disconnectBatchConnection(provider: BatchProviderId): Promise<ApiResult<{ provider: BatchProviderId; disconnected: boolean }>> { return this.delete(`/api/desktop/batch/${provider}/connection`); }
@@ -3166,6 +3170,8 @@ export interface ReleaseSignalsDto {
   newIssues: Array<{ title: string; level: string | null; count: number | null; url: string | null }> | null;
   monitors: { alerting: number; warning: number; ok: number; noData: number } | null;
   staleFlags: string[] | null;
+  /** V19 Watch verdicts for the services this commit is live on (V19's own checks; older servers omit it). */
+  watch?: Array<{ serviceId: string; service: string; verdict: "healthy" | "degraded" | "failing" | "unknown"; reasons: string[]; probes: { runs: number; failed: number; p95Ms: number | null }; traffic: { requests: number; errors: number; p95Ms: number | null } | null }> | null;
   unavailable: string[];
   verification: { verdict: "healthy" | "investigate" | "unhealthy" | "no_signals"; reasons: string[]; missing: string[] };
 }

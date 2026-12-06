@@ -82,7 +82,7 @@ it("runs failed tests again and says plainly when nothing would pick them up", a
   m.rerun.mockResolvedValueOnce({ ok: false, error: "no_runner" }).mockResolvedValueOnce({ ok: true, data: {} });
   show();
   fireEvent.click(await screen.findByRole("button", { name: "Run tests again" }));
-  expect(await screen.findByText(/No server has test jobs switched on/)).toBeTruthy();
+  expect(await screen.findByText(/No server takes this job/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Run tests again" }));
   expect(await screen.findByText("Waiting for a runner")).toBeTruthy();
   expect(m.rerun).toHaveBeenCalledWith("job1");
