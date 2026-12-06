@@ -5,13 +5,19 @@
  * underneath show what each day's spend went on. Only the dotted line is an estimate. Pure layout: no
  * I/O, no clock of its own. Months are UTC, like the allowance itself.
  */
+import { buildCloseUp, type CloseUp, type CloseUpFact, type CloseUpStepInput } from "../closeUp/closeUp";
 
 /** Recorded spend of one UTC day ("2026-12-06"), split by task label. */
-export interface RvDay { day: string; byTask: Record<string, number> }
+export interface RvDay {
+  day: string; byTask: Record<string, number>;
+  /** Read only by the close-up of one day: how many calls, the first and last one, and cents per UTC hour ("00" to "23"). */
+  calls?: number; firstAt?: string; lastAt?: string; byHour?: Record<string, number>;
+}
 export interface RvAllowance { poolCents: number; includedRemainingCents: number; heldCents: number }
 
 export interface RvPoint { x: number; y: number }
-export interface RvBar { x: number; w: number; totalCents: number; label: string; parts: Array<{ task: string; rank: number; y: number; h: number; cents: number }> }
+export interface RvDetail { title: string; steps: CloseUpStepInput[]; facts: Array<CloseUpFact | false> }
+export interface RvBar { id: string; x: number; w: number; totalCents: number; label: string; parts: Array<{ task: string; rank: number; y: number; h: number; cents: number }> }
 export interface RvScene {
   width: number; height: number; x0: number; x1: number; yTop: number; yBase: number;
   yTicks: Array<{ y: number; label: string }>; xTicks: Array<{ x: number; label: string; today: boolean }>;
@@ -20,6 +26,7 @@ export interface RvScene {
   projection: { x: number; y: number; runsOut: boolean; label: string } | null;
   barsTop: number; bars: RvBar[]; tasks: Array<{ task: string; rank: number; cents: number }>;
   headline: string; sub: string; spentCents: number; heldCents: number;
+  details: Record<string, RvDetail>;
 }
 
 export const RV_MAX_TASKS = 4;
@@ -52,10 +59,12 @@ export function buildReservoir(input: RvInput): RvScene {
   const totals: number[] = Array.from({ length: dayCount }, () => 0);
   const split: Array<Record<string, number>> = Array.from({ length: dayCount }, () => ({}));
   const taskTotal = new Map<string, number>();
+  const source = new Map<number, RvDay>();
   for (const d of input.days) {
     if (!d.day.startsWith(monthKey)) continue;
     const i = Number(d.day.slice(8, 10)) - 1;
     if (!(i >= 0 && i <= today)) continue;
+    source.set(i, d);
     for (const [task, raw] of Object.entries(d.byTask)) {
       const cents = Math.max(0, Math.round(raw));
       if (cents === 0) continue;
@@ -108,6 +117,8 @@ export function buildReservoir(input: RvInput): RvScene {
   const tallest = Math.max(1, ...totals);
   const dayW = (x1 - x0) / dayCount;
   const bars: RvBar[] = [];
+  const details: Record<string, RvDetail> = {};
+  const monthShort = new Date(monthStart).toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" });
   for (let i = 0; i <= today; i += 1) {
     if (totals[i] === 0) continue;
     const merged = new Map<number, { task: string; cents: number }>();
@@ -123,7 +134,21 @@ export function buildReservoir(input: RvInput): RvScene {
       y += h + 1.5;
       return out;
     });
-    bars.push({ x: x0 + i * dayW + Math.max(1, dayW * 0.15), w: Math.max(3, dayW * 0.7), totalCents: totals[i], label: `${i + 1} ${new Date(monthStart).toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" })}: ${rvMoney(totals[i])}`, parts });
+    const id = `day:${monthKey}${String(i + 1).padStart(2, "0")}`;
+    const src = source.get(i);
+    const dayStart = monthStart + i * DAY;
+    const busiest = src?.byHour ? Object.entries(src.byHour).filter(([hh, c]) => /^\d\d$/.test(hh) && c > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] : undefined;
+    const steps: CloseUpStepInput[] = [];
+    if (src?.firstAt) steps.push({ at: src.firstAt, label: src.calls === 1 ? "The only AI call that day" : "First AI call" });
+    if (busiest && (src?.calls ?? 2) > 1) steps.push({ at: new Date(dayStart + Number(busiest[0]) * 3_600_000).toISOString(), label: `Busiest hour starts: ${rvMoney(busiest[1])} in ${busiest[0]}:00 to ${String((Number(busiest[0]) + 1) % 24).padStart(2, "0")}:00` });
+    if (src?.lastAt && src.lastAt !== src.firstAt) steps.push({ at: src.lastAt, label: i === today ? "Latest AI call so far" : "Last AI call" });
+    details[id] = { title: `${i + 1} ${monthShort} · ${rvMoney(totals[i])} spent`, steps, facts: [
+      typeof src?.calls === "number" && { label: "AI calls", value: String(src.calls) },
+      { label: "Left at the start", value: rvMoney(leftAfter[i] + totals[i]) }, { label: i === today ? "Left now" : "Left at the end", value: rvMoney(leftAfter[i]) },
+      ...Object.entries(split[i]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 6).map(([task, cents]) => ({ label: task, value: rvMoney(cents) })),
+      { label: "Times", value: "UTC, like the allowance month" },
+    ] };
+    bars.push({ id, x: x0 + i * dayW + Math.max(1, dayW * 0.15), w: Math.max(3, dayW * 0.7), totalCents: totals[i], label: `${i + 1} ${monthShort}: ${rvMoney(totals[i])}`, parts });
   }
 
   const yTicks = []; for (let v = 0; v <= yMax; v += step) yTicks.push({ y: ty(v), label: axisMoney(v) });
@@ -132,5 +157,11 @@ export function buildReservoir(input: RvInput): RvScene {
 
   const headline = remaining === 0 ? "This month's AI allowance is used up" : `${rvMoney(remaining)} of AI allowance left this month`;
   const sub = spent === 0 ? "Nothing has been spent yet this month." : projection ? (projection.runsOut ? `At the pace of the last days it ${projection.label}.` : `At the pace of the last days it lasts the month, with ${projection.label}.`) : `${rvMoney(spent)} recorded so far this month.`;
-  return { width, height: barsTop + barMax + 14, x0, x1, yTop, yBase, yTicks, xTicks, line, area, now: nowPoint, nowLabel: `${rvMoney(remaining)} now`, projection, barsTop, bars, tasks, headline, sub, spentCents: spent, heldCents: Math.max(0, input.allowance.heldCents) };
+  return { width, height: barsTop + barMax + 14, x0, x1, yTop, yBase, yTicks, xTicks, line, area, now: nowPoint, nowLabel: `${rvMoney(remaining)} now`, projection, barsTop, bars, tasks, headline, sub, spentCents: spent, heldCents: Math.max(0, input.allowance.heldCents), details };
+}
+
+/** The close-up of one day's bar: its first, busiest and last recorded moments in UTC, and what it went on. */
+export function rvCloseUp(scene: RvScene, id: string, now: Date): CloseUp | null {
+  const d = scene.details[id];
+  return d ? buildCloseUp({ id, title: d.title, kicker: "One day", steps: d.steps, facts: d.facts, now, timeZone: "UTC" }) : null;
 }

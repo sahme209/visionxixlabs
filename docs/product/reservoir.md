@@ -25,6 +25,10 @@ drawn when usage cannot be read or for isolated test accounts.
 - **Desktop, Settings, Access & usage**, under the allowance cards (route `GET /api/desktop/reservoir`,
   any workspace member, read-only).
 
+## Close-up
+
+Click a day to open its close-up: first and last AI call to the second, the busiest hour, the number of calls and what was left before and after. Times are UTC, like the allowance month. See [close-up](close-up.md).
+
 ## Code
 
 `lib/billing/reservoir.ts` (pure layout), `reservoirRender.ts`, `reservoir.css` (`.rv-*`),
