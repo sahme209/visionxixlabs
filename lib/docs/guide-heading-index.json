@@ -85,7 +85,7 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "cd40500f6f4eee6124c7fd7abb998ebce1a7a4babe9ab2cfb0a4ade2586bffb7",
+      "sourceSha256": "5e08f196e766bb17731c4c86eafbb2f1dc9702a2910193a0869502eee8cd5012",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
