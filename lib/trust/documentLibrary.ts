@@ -76,6 +76,47 @@ export interface SubprocessorChange {
   readonly kind: SubprocessorChangeKind;
   readonly subprocessors: ReadonlyArray<string>;
   readonly summary: string;
+  /**
+   * For an added subprocessor: the first day it may process customer data. Must be at least
+   * SUBPROCESSOR_NOTICE_DAYS after `date` unless `urgent` is set (DPA section 5 exception).
+   */
+  readonly inUseFrom?: string;
+  /** Set only for an urgent security or availability change, with the reason in the summary. */
+  readonly urgent?: boolean;
+}
+
+/** Days of notice before a new subprocessor processes customer data (DPA section 5). */
+export const SUBPROCESSOR_NOTICE_DAYS = 14;
+
+const addDays = (isoDate: string, days: number) => new Date(Date.parse(`${isoDate}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * The last day a customer can object to an added subprocessor, the day before it is first used.
+ * Null for anything other than an addition, or an addition with no start date.
+ */
+export function subprocessorObjectionDeadline(change: SubprocessorChange): string | null {
+  if (change.kind !== "added" || !change.inUseFrom) return null;
+  return addDays(change.inUseFrom, -1);
+}
+
+/** What is wrong with the change log against the DPA notice promise; empty when it holds. */
+export function subprocessorChangeProblems(changes: ReadonlyArray<SubprocessorChange> = SUBPROCESSOR_CHANGES): string[] {
+  const problems: string[] = [];
+  for (const c of changes) {
+    if (c.kind !== "added") continue;
+    if (!c.inUseFrom) { problems.push(`${c.id}: an added subprocessor needs an inUseFrom date`); continue; }
+    if (!c.urgent && c.inUseFrom < addDays(c.date, SUBPROCESSOR_NOTICE_DAYS)) problems.push(`${c.id}: in use from ${c.inUseFrom}, less than ${SUBPROCESSOR_NOTICE_DAYS} days after the notice on ${c.date}`);
+  }
+  return problems;
+}
+
+/** The line a reader sees under an added subprocessor: when it starts and the objection deadline. */
+export function subprocessorChangeTiming(change: SubprocessorChange): string | null {
+  const deadline = subprocessorObjectionDeadline(change);
+  if (!deadline || !change.inUseFrom) return null;
+  return change.urgent
+    ? `In use from ${change.inUseFrom}, with less than ${SUBPROCESSOR_NOTICE_DAYS} days' notice because the change was urgent. You may still object.`
+    : `In use from ${change.inUseFrom}. Object by ${deadline} if you have data protection grounds.`;
 }
 
 /** Newest first. Add an entry at least 14 days before a new subprocessor receives customer data (DPA section 5). */
@@ -100,7 +141,7 @@ export function subprocessorFeed(siteUrl: string, changes: ReadonlyArray<Subproc
     <link href="${xml(`${siteUrl}/trust#subprocessor-changes`)}"/>
     <published>${c.date}T00:00:00Z</published>
     <updated>${c.date}T00:00:00Z</updated>
-    <content type="text">${xml(c.summary)}</content>
+    <content type="text">${xml([c.summary, subprocessorChangeTiming(c)].filter(Boolean).join(" "))}</content>
   </entry>`).join("\n");
   return `<?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
