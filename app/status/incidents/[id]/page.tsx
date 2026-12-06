@@ -10,7 +10,7 @@ import { Footer } from "@/components/Footer";
 import { prisma } from "@/lib/db";
 import { componentLabel, incidentImpactText, incidentStatusText } from "@/lib/status/statusComponents";
 import { incidentDuration } from "@/lib/status/statusHistory";
-import { incidentOpenedBy } from "@/lib/status/incidentRegisterCsv";
+import { firstUpdateMinutes, incidentOpenedBy } from "@/lib/status/incidentRegisterCsv";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +36,8 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
   const now = new Date();
   const affected = Array.isArray(i.components) ? i.components.filter((c): c is string => typeof c === "string").map(componentLabel) : [];
   const status = incidentStatusText(i.status);
+  const firstUpdate = i.updates.length ? i.updates[i.updates.length - 1].createdAt : null;
+  const firstMins = firstUpdateMinutes(i.startedAt, firstUpdate);
   return (
     <div className="axiom-canvas min-h-screen text-zinc-200">
       <Navigation />
@@ -49,7 +51,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
           <div><dt className="text-xs text-zinc-400">{i.resolvedAt ? "Resolved" : "Status"}</dt><dd className="text-white">{i.resolvedAt ? utc(i.resolvedAt) : status}</dd></div>
           <div><dt className="text-xs text-zinc-400">{i.resolvedAt ? "Lasted" : "Ongoing for"}</dt><dd className="text-white">{incidentDuration(i.startedAt, i.resolvedAt, now)}</dd></div>
         </dl>
-        <p className="mt-4 text-sm text-zinc-400">Opened by {incidentOpenedBy(i.createdByUserId) === "Automatic check" ? "an automatic check" : "the V19 team"}{affected.length ? ` · Affected: ${affected.join(", ")}` : ""}</p>
+        <p className="mt-4 text-sm text-zinc-400">Opened by {incidentOpenedBy(i.createdByUserId) === "Automatic check" ? "an automatic check" : "the V19 team"}{affected.length ? ` · Affected: ${affected.join(", ")}` : ""}{firstUpdate ? ` · First public update ${firstMins === 0 ? "at the start" : `${incidentDuration(i.startedAt, firstUpdate, now)} after it started`}` : " · No public update yet"}</p>
         <h2 className="mt-12 text-xl font-medium text-white">Updates</h2>
         <ol className="mt-4 space-y-6 border-l border-white/10 pl-6">
           {i.updates.map((u) => (

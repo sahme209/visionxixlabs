@@ -21,6 +21,8 @@ export interface IncidentRegisterInput {
   readonly resolvedAt: Date | null;
   readonly createdByUserId: string;
   readonly updateCount: number;
+  /** When the first public update was posted; null when none has been. */
+  readonly firstUpdateAt?: Date | null;
 }
 
 function cell(value: string | number): string {
@@ -35,6 +37,16 @@ export function incidentOpenedBy(createdByUserId: string): "Automatic check" | "
   return createdByUserId === INCIDENT_AUTOPILOT_ACTOR ? "Automatic check" : "V19 team";
 }
 
+/**
+ * Minutes from the start of an incident to its first public update, the number a vendor review
+ * asks for when it checks how quickly customers were told. Null when no update has been posted,
+ * never a made-up figure. An update dated before the start (backfilled incident) counts as 0.
+ */
+export function firstUpdateMinutes(startedAt: Date, firstUpdateAt: Date | null | undefined): number | null {
+  if (!firstUpdateAt) return null;
+  return Math.max(0, Math.round((firstUpdateAt.getTime() - startedAt.getTime()) / 60000));
+}
+
 const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
 
 /** The earliest start time the register includes. */
@@ -46,7 +58,7 @@ export function incidentRegisterSince(now: Date): Date {
 export function incidentRegisterCsv(incidents: readonly IncidentRegisterInput[], siteUrl: string, now: Date): string {
   const origin = siteUrl.replace(/\/+$/, "");
   const since = incidentRegisterSince(now).getTime();
-  const header = ["Incident", "Title", "Impact", "Components", "Opened by", "Started (UTC)", "Resolved (UTC)", "Duration (minutes)", "Current status", "Updates published", "Link"];
+  const header = ["Incident", "Title", "Impact", "Components", "Opened by", "Started (UTC)", "Resolved (UTC)", "Duration (minutes)", "Current status", "Updates published", "First update (minutes after start)", "Link"];
   const rows = [...incidents]
     .filter((i) => i.startedAt.getTime() >= since && i.startedAt.getTime() <= now.getTime())
     .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())
@@ -64,6 +76,7 @@ export function incidentRegisterCsv(incidents: readonly IncidentRegisterInput[],
         resolved ? Math.round((resolved.getTime() - i.startedAt.getTime()) / 60000) : "",
         resolved ? "Resolved" : incidentStatusText(i.status),
         i.updateCount,
+        firstUpdateMinutes(i.startedAt, i.firstUpdateAt) ?? "No update yet",
         `${origin}/status/incidents/${encodeURIComponent(i.id)}`,
       ];
     });
