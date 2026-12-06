@@ -10,6 +10,8 @@ import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabi
 import { summarizeGateRefusals } from "@/lib/releaseops/gateRefusalSummary";
 import { summarizeFreezeHistory } from "@/lib/releaseops/freezeHistory";
 import { SectionTabs } from "@/components/cockpit/SectionTabs";
+import { readOpenWater } from "@/lib/releaseops/openWaterRead";
+import { OpenWater } from "@/components/cockpit/OpenWater";
 import { DailyOutcomeBars } from "@/components/cockpit/DailyOutcomeBars";
 import { summarizeAiCostByTask } from "@/lib/billing/aiCostByTask";
 import { summarizeAgentActivity } from "@/lib/agentGateway/agentActivitySummary";
@@ -75,6 +77,7 @@ export default async function InsightsPage() {
   const agents = await (async () => summarizeAgentActivity(await prisma.agentGatewayRequest.findMany({ where: { organizationId, createdAt: { gte: since } }, take: 5000, select: { status: true, reviewTriage: true, agentName: true } })))().catch(() => null);
   // Release-gate refusals recorded in the audit trail; optional, so a read failure hides only this section.
   const refusals = await (async () => summarizeGateRefusals(await prisma.auditEvent.findMany({ where: { organizationId, kind: "release.gate_refused", createdAt: { gte: since } }, take: 5000, select: { detailJson: true } })))().catch(() => null);
+  const openWater = await readOpenWater(organizationId, now).catch(() => null);
   // Deployment freezes started or ended early; optional, so a read failure hides only this section.
   const freezes = await (async () => summarizeFreezeHistory(await prisma.auditEvent.findMany({ where: { organizationId, kind: { in: ["environment.freeze", "environment.freeze_end"] }, createdAt: { gte: since } }, orderBy: { createdAt: "desc" }, take: 500, select: { kind: true, createdAt: true, detailJson: true } })))().catch(() => null);
   // Measured AI cost per task from recorded usage; optional, so a read failure hides only this section.
@@ -155,6 +158,13 @@ export default async function InsightsPage() {
         {stability === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Release records could not be read. Nothing is shown rather than an estimate.</p>
           : <p className={`mt-3 max-w-2xl text-sm ${stability.level === "elevated" ? "text-amber-200" : "text-zinc-300"}`}>{stability.level === "elevated" ? "Elevated: " : stability.level === "steady" ? "Steady: " : ""}{stability.message}{stability.level === "elevated" ? " Production deployments ask for a reason until the rate settles." : ""}</p>}
       </section>
+      {openWater && openWater.environments.length > 0 && (
+        <section aria-labelledby="insights-open-water" className="mt-8">
+          <h2 id="insights-open-water" className="text-base font-medium">When changes can go out · this week</h2>
+          <div className="mt-4"><OpenWater environments={openWater.environments} deploys={openWater.deploys} refusals={openWater.refusals} readAt={openWater.readAt} /></div>
+        </section>
+      )}
+
       <section aria-labelledby="insights-gate-refusals" className="mt-8">
         <h2 id="insights-gate-refusals" className="text-base font-medium">Deployments refused by release gates · last {OUTCOME_WINDOW_DAYS} days</h2>
         {refusals === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Refusals could not be read. Nothing is shown rather than an estimate.</p>

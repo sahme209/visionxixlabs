@@ -37,6 +37,7 @@ export const AGENT_TOOL_ACTIVITY_LABELS: Readonly<Record<string, string>> = {
   list_agent_routines: "Checking your routines",
   create_agent_routine: "Setting up a routine",
   manage_agent_routine: "Updating a routine",
+  run_helper_agents: "Asking helper agents",
   inspect_github_repository: "Inspecting repository",
   search_github_code: "Searching repository code",
   read_github_file: "Reading repository file",

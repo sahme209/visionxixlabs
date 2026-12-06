@@ -24,6 +24,7 @@ import { isBoundedAwsObservation } from "./cloudObservationPolicy";
 import { classifyDevSandboxWrite, DEV_SANDBOX_REFUSAL_TEXT, SELF_GATED_SHIPPING_TOOLS } from "./devSandbox";
 import { ROUTINE_TOOLS, ROUTINE_WRITE_TOOLS } from "./routines";
 import { expandAgentFileEdits } from "./fileEditExpansion";
+import { HELPER_AGENT_TOOL } from "./helperAgents";
 import { AGENT_ASK_FIRST_RULE_TEXT, askFirstRuleFor, type AgentAskFirstRule } from "./approvalRules";
 
 import { APP_CONTROL_TOOL, appControlPrompt, fillPlaybookValues, findPlaybook, firstUnknownTarget, parseAppControlPlan, type AppControlMode, type AppControlPlan, type AppPlaybook, type AppRunReport, type AppSnapshot } from "./appControl";
@@ -271,6 +272,8 @@ export async function runDecisionLoop(input: {
    * change routines, so a routine can never multiply itself.
    */
   routineRun?: boolean;
+  /** Set for a helper agent's own run: it may not start helpers, so helpers never multiply. */
+  helperRun?: boolean;
   /** Optional narrowing bound; repairs consume the same model-call allowance. */
   maxDecisionSteps?: number;
   agentProfile?: AgentProfileId;
@@ -310,10 +313,10 @@ export async function runDecisionLoop(input: {
   // Public web research is baseline (no per-workspace approval); a skill's narrower ceiling still wins.
   // Routines belong to the person asking, like scheduling a reminder: no per-workspace approval,
   // but every run is read-only or proposal-only and re-checks the workspace Agent switch.
-  const baselineTools = [...WEB_RESEARCH_TOOL_NAMES, ...(input.routineRun ? [] : [...ROUTINE_TOOLS])];
+  const baselineTools = [...WEB_RESEARCH_TOOL_NAMES, ...(input.routineRun ? [] : [...ROUTINE_TOOLS]), ...(input.routineRun || input.helperRun ? [] : [HELPER_AGENT_TOOL])];
   const scopedToolNames = inspectionTools
     ? profileTools.filter(name => inspectionTools.includes(name) && findTool(name)?.riskLevel === "low" && !ROUTINE_WRITE_TOOLS.has(name))
-    : [...profileTools.filter(name => !input.routineRun || !ROUTINE_TOOLS.has(name)), ...baselineTools.filter(name => !profileTools.includes(name))];
+    : [...profileTools.filter(name => (!input.routineRun || !ROUTINE_TOOLS.has(name)) && (!input.helperRun || name !== HELPER_AGENT_TOOL)), ...baselineTools.filter(name => !profileTools.includes(name))];
   const allowedTools = new Set(scopedToolNames);
   // App control needs the admin switch, a screen from the desktop, and a mode that may act.
   const appControlMode: Exclude<AppControlMode, "off"> | null =
@@ -383,7 +386,7 @@ export async function runDecisionLoop(input: {
       const current = await readWorkspaceAgentIdentity(input.organizationId);
       input.streaming?.abortSignal.throwIfAborted();
       if (!current?.enabled) return { kind: "error", error: "workspace_agent_disabled" };
-      const revoked = (toolName ? [toolName] : scopedToolNames).find(name => !WEB_RESEARCH_TOOL_NAMES.includes(name) && !ROUTINE_TOOLS.has(name) && !current.allowedTools.includes(name));
+      const revoked = (toolName ? [toolName] : scopedToolNames).find(name => !WEB_RESEARCH_TOOL_NAMES.includes(name) && !ROUTINE_TOOLS.has(name) && name !== HELPER_AGENT_TOOL && !current.allowedTools.includes(name));
       if (revoked) {
         return { kind: "error", error: "agent_tool_not_allowed", detail: `Tool is no longer approved for this agent identity: ${revoked}` };
       }

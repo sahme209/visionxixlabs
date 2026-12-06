@@ -29,6 +29,8 @@ export interface AdvisorFinding {
   flakyTests?: Array<{ name: string; failures: number }>;
   /** flaky_job only, used by the reader to fetch logs and then removed: job ids of the failed attempts. */
   failedJobIds?: number[];
+  /** Where in V19 the fix is made, when it is not a workflow file (cockpit path). */
+  link?: { label: string; href: string };
   /** Runner minutes (minutes waited for slow_runner_start, minutes results came later for flaky_job) in the window; used for ordering. */
   minutes: number;
 }
@@ -144,6 +146,8 @@ export function adviseFromRuns(input: {
   defaultBranch: string | null;
   /** Workflow file text by path (.github/workflows/…); missing or null = not readable. */
   workflowFiles: Record<string, string | null>;
+  /** This repository's passing test runs on its V19 runner in the same window (median wait for the runner), when it has any. */
+  v19Runner?: { jobs: number; waitMs: number } | null;
 }): AdvisorFinding[] {
   const { samples, defaultBranch } = input;
   // Rates use the days the measured runs actually cover (at least 1), not the whole window.
@@ -327,13 +331,25 @@ export function adviseFromRuns(input: {
     const loadSentence = busy.length
       ? ` While they waited, a median of ${Math.round(busyMedian)} of this repository's own ${mac ? "macOS " : ""}jobs were already running (most at once: ${Math.max(...busy)}).`
       : "";
+    // A V19 runner takes Linux jobs only. It is named with its own measured wait when it has one that
+    // is shorter than GitHub's; without any runner yet, the finding only points at where to add one.
+    const linux = !mac && !/windows/i.test(label);
+    const runner = input.v19Runner ?? null;
+    const runnerWait = runner ? runner.waitMs / 60_000 : null;
+    const runnerFaster = linux && runner !== null && runner.jobs >= MIN_JOBS && runnerWait! < s.median;
+    const runnerSentence = runnerFaster
+      ? ` Your V19 runner picked up this repository's tests after ${runnerWait! < 0.1 ? "under 0.1" : fmt(runnerWait!)} min (median of ${runner!.jobs} runs) in the same period, so the slowest-starting Linux jobs are the ones to move there.`
+      : linux && !runner
+        ? " A V19 runner on a machine of your own does not use GitHub's job slots; add one in the cockpit under Runners to take the slowest-starting Linux jobs."
+        : "";
     findings.push({
       kind: "slow_runner_start", workflowName: label, workflowPath: null,
       title: `Jobs on ${label} wait for a runner`,
       measured: `Jobs on ${label} waited ${fmt(s.median)} min (median, ${fmt(s.p90)} min at p90) for a GitHub runner to pick them up, across ${s.count} jobs.${loadSentence}`,
-      fix: ownLoad
+      fix: (ownLoad
         ? `Your own jobs fill the account's limit (GitHub Free runs at most ${mac ? 5 : 20} ${mac ? "macOS " : ""}jobs at once), so run fewer jobs per run: fold short jobs into longer ones, trim matrix legs that rarely fail, and cancel replaced runs.${heaviest.length ? ` Most runner time: ${heaviest.join(", ")}.` : ""}`
-        : "Few of this repository's jobs were running while these waited, so the queue is likely jobs from other repositories on the same account, or GitHub's shared runner pool. Check the account's other repositories, or use larger or self-hosted runners for the slowest-starting jobs.",
+        : "Few of this repository's jobs were running while these waited, so the queue is likely jobs from other repositories on the same account, or GitHub's shared runner pool. Check the account's other repositories, or use larger or self-hosted runners for the slowest-starting jobs.") + runnerSentence,
+      ...(runnerSentence ? { link: { label: runnerFaster ? "Open your V19 runner" : "Add a V19 runner", href: "/control/runners" } } : {}),
       snippet: null,
       minutes: round1(entries.reduce((a, w) => a + (w.started - w.created) / 60_000, 0)),
     });

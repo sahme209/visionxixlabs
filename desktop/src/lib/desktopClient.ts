@@ -306,7 +306,7 @@ export interface ProductionChangesData {
 }
 export interface PrivilegedAccessGrantView {
   id: string; userId: string; userLabel: string; role: string; reason: string; ticket: string | null; minutes: number; status: string; breakGlass: boolean;
-  requestedAt: string; decidedByUserId: string | null; decisionNote: string | null; expiresAt: string | null; minutesLeft: number; endReason: string | null;
+  requestedAt: string; decidedByUserId: string | null; decisionNote: string | null; activatedAt?: string | null; expiresAt: string | null; endedAt?: string | null; minutesLeft: number; endReason: string | null;
   reviewedAt: string | null; reviewNote: string | null; needsReview: boolean;
 }
 export interface PrivilegedAccessData {
@@ -2159,6 +2159,16 @@ export class DesktopClient {
     return this.get(`/api/desktop/releases/record?repository=${encodeURIComponent(repository)}&commit=${encodeURIComponent(commit)}`);
   }
 
+  /** This month's recorded AI spend per day, by task, for the Reservoir picture. */
+  reservoir(): Promise<ApiResult<{ days: import("../../../lib/billing/reservoir").RvDay[]; truncated: boolean; readAt: string }>> {
+    return this.get("/api/desktop/reservoir");
+  }
+
+  /** What the Open water picture draws: environments with their change windows, and recent deploys and refusals. */
+  openWater(): Promise<ApiResult<import("../../../lib/releaseops/openWater").OpenWaterData>> {
+    return this.get("/api/desktop/open-water");
+  }
+
   /** The workspace audit log as CSV or NDJSON (owners and admins), the same export as the cockpit. */
   exportAuditLog(format: "csv" | "ndjson", days: 1 | 7 | 30 | 90 = 30): Promise<ApiResult<{ filename: string; contentType: string; truncated: boolean; body: string }>> {
     return this.get(`/api/desktop/audit/export?days=${days}&format=${format}`);
@@ -3161,6 +3171,8 @@ export interface PipelineAdvice {
   workflowName: string; workflowPath: string | null; title: string; measured: string; fix: string; snippet: string | null; minutes: number;
   /** flaky_job: tests the failed attempts' logs named (older servers omit it). */
   flakyTests?: Array<{ name: string; failures: number }>;
+  /** Cockpit page where the fix is made, when it is not a workflow file. */
+  link?: { label: string; href: string };
 }
 export interface PipelineSpeedData { repositories: string[]; repository: string | null; report: PipelineSpeedReport | null; autoCancel?: boolean }
 
