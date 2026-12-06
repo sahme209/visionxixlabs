@@ -434,3 +434,21 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
 .cockpit-fleet-slot[data-state="rolling"] { --tone: #60a5fa; }
 .cockpit-fleet-slot[data-state="trouble"] { --tone: var(--red); border-color: color-mix(in srgb, var(--red) 40%, transparent); }
 @media (max-width: 720px) { .cockpit-fleet-lanes > li { grid-template-columns: 1fr 96px; } .cockpit-fleet-slots { grid-column: 1 / -1; } }
+
+/* Round 29: Overview opens with one brief of what needs the person; each line opens the place where it is decided. */
+.cockpit-needs { display: block; }
+.cockpit-needs-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.cockpit-needs-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 8px; margin-top: 14px; }
+.cockpit-needs-rows > li { position: relative; display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 10px 14px; border: 1px solid rgb(255 255 255 / .1); border-radius: 12px; background: #111; font-size: 13px; line-height: 1.5; color: #d4d4d8; transition: border-color .12s ease; }
+.cockpit-needs-rows > li::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 999px; background: #71717a; transform: translateY(-1px); }
+.cockpit-needs-rows > li[data-tone="amber"]::before { background: var(--amber); }
+.cockpit-needs-rows > li[data-tone="red"]::before { background: var(--red); }
+.cockpit-needs-rows > li[data-tone="green"]::before { background: var(--green); }
+.cockpit-needs-rows > li[data-tone="blue"]::before { background: #60a5fa; }
+.cockpit-needs-rows > li:has(> a):hover { border-color: rgb(255 255 255 / .22); }
+.cockpit-needs-rows > li > a { flex: 1; color: #f4f4f5; }
+.cockpit-needs-rows > li > a::before { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.cockpit-needs-rows > li > a::after { content: "→"; float: right; color: #71717a; }
+.cockpit-needs-rows > li > a:focus-visible { outline: none; }
+.cockpit-needs-rows > li:has(> a:focus-visible) { outline: 2px solid #a1a1aa; outline-offset: 2px; }
+.cockpit-needs-rows > li > span a { color: #f4f4f5; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgb(255 255 255 / .3); }
