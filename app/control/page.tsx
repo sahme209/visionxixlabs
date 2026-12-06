@@ -176,13 +176,14 @@ export default async function ControlOverviewPage() {
         <section aria-labelledby="account-allowance-heading" className="cockpit-card flex flex-col">
           <h2 id="account-allowance-heading" className="cockpit-card-title">AI allowance remaining</h2>
           <p className="cockpit-card-value tabular-nums">{allowance.available ? money(allowance.includedRemainingCents) : "Unavailable"}</p>
+          {allowance.available && allowance.poolCents > 0 && <span className="cockpit-meter" role="img" aria-label={`${Math.round((allowance.includedRemainingCents / allowance.poolCents) * 100)}% of the allowance remains`}><i style={{ width: `${Math.min(100, Math.max(0, (allowance.includedRemainingCents / allowance.poolCents) * 100))}%` }} />{allowance.heldCents > 0 && <i data-held="" style={{ width: `${Math.min(100, (allowance.heldCents / allowance.poolCents) * 100)}%` }} />}</span>}
           <p className="mt-1 text-xs leading-5 text-zinc-400">{allowance.available ? `${money(allowance.poolCents)} current allowance · ${money(allowance.heldCents)} held for unresolved requests` : "Allowance could not be verified. No zero balance is inferred."}</p>
           <Link href="/control/usage-billing" className="cockpit-link mt-auto pt-4">Review allowance &amp; transactions</Link>
         </section>
         <section aria-label="Organization and desktop" className="cockpit-card flex flex-col">
           <h2 className="cockpit-card-title">Your organization</h2>
           <p className="cockpit-card-value tabular-nums">{overview ? overview.members : "Unavailable"}{overview && <small>{overview.members === 1 ? "member" : "members"}</small>}</p>
-          <p className="mt-1 text-xs leading-5 text-zinc-400">{overview ? `${overview.members} accepted ${overview.members === 1 ? "member" : "members"}` : "Member count unavailable"} · workspace permissions apply to every action.</p>
+          <p className="mt-1 text-xs leading-5 text-zinc-400">{overview ? "Accepted invitations only. Workspace permissions apply to every action." : "Member count unavailable. Workspace permissions apply to every action."}</p>
           <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-4"><Link href="/control/members" className="cockpit-link">Manage members</Link><Link href="/control/governance" className="cockpit-link">Open governance</Link></div>
         </section>
       </div>
