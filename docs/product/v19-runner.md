@@ -57,6 +57,8 @@ V19 can run a repository's tests on a server you rent instead of GitHub Actions.
 
 After a job finishes, V19 looks up the GitHub Actions workflow runs for the same commit. It takes the slowest completed one, measured from created to last updated, which includes waiting for a machine. Runners shows the two times side by side, plus the median over recent passing runs. V19's time also counts from the push, so both include the queue. If V19 is slower, the page says so.
 
+The **Pipeline speed** card (cockpit Runs, desktop Deployments → Runs → Speed) shows the same repository's V19 runner tests under GitHub's numbers once a job has passed: median push to result, split into waiting for a runner and running, and the comparison on commits both systems timed. It shows nothing until then.
+
 ## Cutover for V19's own repository
 
 Plan for `sahme209/visionxixlabs`, at $0:
