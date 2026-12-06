@@ -1,5 +1,6 @@
 import {useEffect, useId, useRef, useState, type FormEvent, type Ref} from "react";
 import {ArrowRight, Paperclip} from "lucide-react";
+import {Notice} from "../components/Notice";
 import {desktopClient} from "../lib/desktopClient";
 import {readIncidentUpdates, saveIncidentUpdate} from "../lib/ticketDirectoryClient";
 import {incidentUpdateLimit, incidentUpdateRequest, type IncidentUpdateEvidence, type IncidentUpdateList} from "../../../lib/tauri/incidentUpdateContract";
@@ -132,8 +133,7 @@ export function IncidentUpdates({visible, workspaceId, actorId, incidentId, rele
   if (!visible) return null;
   if (list === undefined) return <p role="status" className="studio-incident-updates">Loading investigation updates…</p>;
   if (list === null) return <div className="studio-incident-updates">
-    <p role="status">Investigation updates are unavailable.</p>
-    <button type="button" className="btn-secondary" onClick={() => setRefresh(value => value + 1)}>Retry updates</button>
+    <Notice tone="warning" retryLabel="Retry updates" onRetry={() => setRefresh(value => value + 1)}>Investigation updates are unavailable.</Notice>
   </div>;
 
   if (!list.canWrite && !list.notes.length) return null;

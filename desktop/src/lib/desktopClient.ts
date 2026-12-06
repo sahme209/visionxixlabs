@@ -311,6 +311,19 @@ export interface OnCallPageRead {
   cause: { label: string; pullRequestUrl?: string | null; workflowUrl?: string | null } | null;
   events: Array<{ kind: string; userIds: string[]; channel: string | null; detail: string | null; at: string }>;
 }
+/** V19 Flags as the desktop app reads them (GET /api/desktop/flags; lib/flags/v19/flagStore.ts FlagView). */
+export interface DesktopFlagFlip {
+  id: string; environment: string; enabled: boolean; onVariant: string; offVariant: string; plan: string; autoRevert: boolean; reason: string; status: string;
+  currentPercent: number | null; scheduledFor: string | null; nextStepAt: string | null; holdReason: string | null; blockedReason: string | null; blockedDetail: string | null;
+  revertedReason: string | null; createdAt: string;
+}
+export interface DesktopFlag {
+  id: string; key: string; name: string; description: string; type: string; variants: Record<string, boolean | string | number>; defaultOnVariant: string; defaultOffVariant: string;
+  environments: Array<{ environmentId: string; environment: string; slug: string; tier: string; state: { enabled: boolean; onVariant: string; offVariant: string; rolloutPercent: number }; summary: string; openFlip: DesktopFlagFlip | null }>;
+  recentFlips: DesktopFlagFlip[];
+}
+export interface DesktopFlagsData { canChange: boolean; flags: DesktopFlag[] }
+
 export interface OnCallData {
   canManage: boolean; me: string; pagingEnabled: boolean; now: string;
   members: Array<{ id: string; name: string; email: string }>;
@@ -2184,6 +2197,21 @@ export class DesktopClient {
   /** V19 Secrets: versions, rotation and which workloads run which version. Values are never returned. */
   getSecrets(): Promise<ApiResult<SecretsOverview>> {
     return this.get("/api/desktop/secrets");
+  }
+
+  /** V19 Flags: every flag and what each environment serves (Changes → Flags). Flags are created in the cockpit. */
+  getFlags(): Promise<ApiResult<DesktopFlagsData>> {
+    return this.get("/api/desktop/flags");
+  }
+
+  /** Turn a flag on (with a rollout plan) or off in one environment; it passes that environment's gates and approvals. */
+  requestFlagChange(input: { flagKey: string; environment: string; enabled: boolean; onVariant?: string; steps?: number[]; stepMinutes?: number; autoRevert?: boolean; scheduledFor?: string; reason: string }): Promise<ApiResult<DesktopFlagFlip>> {
+    return this.post("/api/desktop/flags", { action: "flip", ...input });
+  }
+
+  /** Stop a flag change that is scheduled, waiting for approval or rolling out (steps already out stay). */
+  cancelFlagChange(flipId: string): Promise<ApiResult<{ id: string }>> {
+    return this.post("/api/desktop/flags", { action: "cancel", flipId });
   }
 
   /** V19 On-call: who is on call, pages sent to you and recent pages. Set up in the cockpit. */

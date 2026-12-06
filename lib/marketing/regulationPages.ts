@@ -10,7 +10,7 @@
  */
 import { REGULATOR_CONTROLS, type ControlKey, type RegulatorFramework } from "@/lib/compliance/regulatorPack";
 
-export const REGULATION_PAGES_LAST_REVIEWED = "3 December 2026";
+export const REGULATION_PAGES_LAST_REVIEWED = "6 December 2026";
 
 export interface RegulationPage {
   slug: string;
@@ -212,6 +212,57 @@ export const REGULATION_PAGES: RegulationPage[] = [
     alsoHelps: [CHANGE_REPORT, ACCESS_REVIEW, AUDIT_EXPORT],
     sources: [
       { label: "AICPA, Trust Services Criteria", href: "https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022" },
+    ],
+  },
+  {
+    slug: "iso-27001",
+    framework: "iso27001",
+    short: "ISO 27001",
+    title: "ISO/IEC 27001:2022 change management evidence (A.8.32)",
+    description: "How V19 records evidence for ISO/IEC 27001:2022 Annex A control 8.32, change management, for your own certification audit. V19 itself holds no ISO 27001 certificate.",
+    eyebrow: "ISO/IEC 27001:2022 · Annex A control 8.32",
+    lead: "Control 8.32 asks that changes to information systems follow change management procedures. Your certification auditor will want to see those procedures operating: changes recorded, approved, tested, reviewed and reversible. V19 enforces those steps on every production change it governs and keeps the records in one place.",
+    appliesTo: "Organizations that run an information security management system (ISMS) certified, or seeking certification, against ISO/IEC 27001:2022, for the systems inside the ISMS scope where control 8.32 is included in the Statement of Applicability.",
+    asks: [
+      { cite: "A.8.32", text: "Change management: changes to information processing facilities and information systems are subject to change management procedures." },
+      { cite: "A.8.15", text: "Logging: logs that record activities, exceptions and other relevant events are produced, kept, protected and analysed." },
+      { cite: "A.5.3", text: "Segregation of duties: conflicting duties and areas of responsibility are separated." },
+      { cite: "ISO/IEC 27002:2022, 8.32", text: "The guidance lists what change procedures usually cover, such as planning and impact assessment, authorization, testing, communication, fall-back and emergency changes." },
+    ],
+    referenceNote: "Every row maps to A.8.32, which covers the whole change lifecycle. The split into seven controls follows the ISO/IEC 27002 guidance and is how V19 measures it, not wording from the standard. ISO texts are copyrighted, so the lines above are paraphrased; read the standard itself for the exact control.",
+    limits: [
+      ...COMMON_LIMITS,
+      "This is about your ISO 27001 certification. Vision XIX Labs is not ISO 27001 certified. It publishes a self-assessment of its own controls, with the gaps, on the trust page.",
+      "Changes to the ISMS itself (clause 6.3, planning of changes) are management decisions outside deployments. V19 does not record them.",
+    ],
+    alsoHelps: [CHANGE_REPORT, ACCESS_REVIEW, AUDIT_EXPORT],
+    sources: [
+      { label: "ISO, ISO/IEC 27001:2022", href: "https://www.iso.org/standard/27001" },
+      { label: "ISO, ISO/IEC 27002:2022", href: "https://www.iso.org/standard/75652.html" },
+    ],
+  },
+  {
+    slug: "hitrust",
+    framework: "hitrust",
+    short: "HITRUST",
+    title: "HITRUST CSF change control and audit logging evidence",
+    description: "How V19 records evidence for HITRUST CSF change control procedures (10.k) and audit logging (09.aa) for your own HITRUST assessment. V19 itself holds no HITRUST certification.",
+    eyebrow: "HITRUST CSF · Controls 10.k and 09.aa",
+    lead: "In a HITRUST assessment, change control (10.k) asks for formal procedures to control changes, and audit logging (09.aa) asks for records of activity that are kept and reviewed. V19 enforces the change steps on every production change it governs and records changes nobody explained, so your assessor sees evidence rather than a policy document alone.",
+    appliesTo: "Organizations undergoing a HITRUST e1, i1 or r2 assessment, often healthcare providers, payers and their vendors, for the systems in the assessment's scope.",
+    asks: [
+      { cite: "10.k", text: "Change control procedures: changes are controlled through formal procedures, including documentation, authorization, testing and approval before implementation." },
+      { cite: "09.aa", text: "Audit logging: audit logs that record user activities, exceptions and security events are produced and kept to support investigations and monitoring." },
+    ],
+    referenceNote: "References are HITRUST CSF control identifiers. Which requirement statements apply to you depends on your assessment type and scoping factors, so the exact statements your assessor tests may differ. Confirm the mapping with your assessor.",
+    limits: [
+      ...COMMON_LIMITS,
+      "This is about your HITRUST assessment. Vision XIX Labs holds no HITRUST certification and is not an inheritance provider in the HITRUST portal.",
+      "V19 is built for deployment records, not patient data. It is not designed to store PHI, and Vision XIX Labs does not sign business associate agreements (BAAs).",
+    ],
+    alsoHelps: [CHANGE_REPORT, AUDIT_EXPORT, ACCESS_REVIEW],
+    sources: [
+      { label: "HITRUST Alliance, HITRUST CSF", href: "https://hitrustalliance.net/hitrust-framework" },
     ],
   },
 ];
