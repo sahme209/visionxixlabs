@@ -26,6 +26,7 @@ import {
   DOCUMENT_LIBRARY_LAST_REVIEWED,
   SUBPROCESSOR_CHANGES,
   subprocessorChangeTiming,
+  upcomingSubprocessorAdditions,
   TRUST_DOCUMENTS,
   documentAccessLabel,
   documentRequestHref,
@@ -191,6 +192,26 @@ export function DocumentLibrary() {
         ))}
       </ul></PhoneCollapse>
       <p className="mt-3 text-[12px] text-zinc-400">Requests go to V19 Support, which sends documents that can be shared and passes signatures to the founder. Last reviewed {DOCUMENT_LIBRARY_LAST_REVIEWED}.</p>
+    </div>
+  );
+}
+
+/**
+ * Subprocessors announced but not yet in use, so a reviewer sees what they can still object to.
+ * Says plainly when there are none instead of leaving the reader to infer it.
+ */
+export function UpcomingSubprocessors({ today = new Date().toISOString().slice(0, 10) }: { today?: string }) {
+  const upcoming = upcomingSubprocessorAdditions(today);
+  return (
+    <div id="subprocessors-upcoming" className="mt-6 rounded-2xl border border-white/8 px-4 py-3 text-[12.5px]">
+      <span className="font-medium text-zinc-100">Announced, not yet in use</span>
+      {upcoming.length === 0 ? (
+        <span className="block text-zinc-400">None right now. Every subprocessor above is already in use.</span>
+      ) : (
+        <ul className="mt-1 space-y-1">
+          {upcoming.map((c) => <li key={c.id} className="text-zinc-300">{c.subprocessors.join(", ")}: {subprocessorChangeTiming(c)}</li>)}
+        </ul>
+      )}
     </div>
   );
 }

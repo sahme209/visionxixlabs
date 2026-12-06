@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import {
   SUBPROCESSOR_CHANGES,
@@ -48,5 +49,23 @@ describe("subprocessor notice in profile.json", () => {
     expect(notice.terms).toBe("https://visionxixlabs.com/trust/dpa#subprocessors");
     expect(notice.changes).toHaveLength(SUBPROCESSOR_CHANGES.length);
     expect(notice.changes[notice.changes.length - 1]).toMatchObject({ kind: "published", inUseFrom: null, objectBy: null, urgent: false });
+  });
+});
+
+describe("subprocessors announced but not yet in use", () => {
+  it("lists only additions that start after today, soonest first", async () => {
+    const { upcomingSubprocessorAdditions } = await import("../documentLibrary");
+    const later: SubprocessorChange = { ...added, id: "later", inUseFrom: "2027-01-10", subprocessors: ["Later Co"] };
+    expect(upcomingSubprocessorAdditions("2026-12-20", [later, added]).map((c) => c.id)).toEqual(["2026-12-10-added", "later"]);
+    expect(upcomingSubprocessorAdditions("2026-12-24", [later, added]).map((c) => c.id)).toEqual(["later"]);
+    expect(upcomingSubprocessorAdditions("2026-12-20", SUBPROCESSOR_CHANGES.filter((c) => c.kind !== "added"))).toEqual([]);
+  });
+
+  it("says plainly when nothing is pending", async () => {
+    const { render, screen } = await import("@testing-library/react");
+    const { createElement } = await import("react");
+    const { UpcomingSubprocessors } = await import("@/app/(marketing)/trust/TrustOverview");
+    render(createElement(UpcomingSubprocessors, { today: "2026-12-06" }));
+    expect(screen.getByText(/None right now/)).toBeTruthy();
   });
 });
