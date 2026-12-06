@@ -17,11 +17,12 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "03909325e7fb83f3e828815c50cb0ced09869f67e77b5677bc39b334f94a5333",
+      "sourceSha256": "cc1c7fe98ea65d35733221810d98f7d4de097677290a320e25e3c06922e01a83",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
         "About the pictures",
+        "Pull requests inside V19, Plan mode, routines and a network allow list",
         "Several agents at once, deploy gating in other CI/CD tools and an honest way out",
         "Run the plan, recurring access reviews and honest pipeline numbers",
         "Plans that run, change requests in Tickets, App control and cleaner screens",
@@ -593,7 +594,7 @@
     {
       "href": "/docs/governance-approvals",
       "source": "app/docs/governance-approvals/page.tsx",
-      "sourceSha256": "35ee7fc40b7763ca364b3bf5b3a4c0a267ee0c995299581240652a6733269899",
+      "sourceSha256": "921ceacbae4d8d3ce1ad9dbb9fac3c5517dce6371cab48d66ad6b7213c495880",
       "fields": [
         "Decide pending Agent actions.",
         "Control → Governance lists Agent actions waiting for a decision, your workspace's roles and each environment's approval policy.",
