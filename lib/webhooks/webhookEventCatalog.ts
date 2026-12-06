@@ -13,6 +13,7 @@ export const WEBHOOK_EVENT_CATALOG: readonly WebhookEventEntry[] = [
   { kind: "deployment.rolled_back", group: "Releases", description: "Someone rolled an environment back to an earlier successful deployment." },
   { kind: "change.blocked", group: "Releases", description: "A config, flag, policy, database or access change was refused at a gate (freeze, window, ticket, approvals or staged rollout)." },
   { kind: "change.halted", group: "Releases", description: "A change's health check regressed after it was applied; later stages are blocked. Roll it back." },
+  { kind: "deployment.watch_failing", group: "Releases", description: "V19 Watch found a new release failing (checks down or server errors up) and told you, or started the governed rollback." },
   { kind: "deployment.cancelled", group: "Releases", description: "Someone cancelled a running deployment." },
   { kind: "deploy_lane.turn", group: "Releases", description: "It is a deploy's turn on an environment that runs one deploy at a time (a person's V19 deploy, or a held GitHub run)." },
   { kind: "deploy_lane.conflict", group: "Releases", description: "Deploys may have run over each other: two ran at once, a deploy held the lane past its limit, or someone released a hold by hand." },

@@ -74,6 +74,8 @@ export type WebhookEventKind =
   | "deployment.failed"
   // A service started spending its error budget fast right after a deployment: roll it back
   | "deployment.error_budget_burn"
+  // V19 Watch found a new release failing (checks down, server errors up) and told subscribers or started a rollback
+  | "deployment.watch_failing"
   // An owner or admin reset a service's error budget with a reason
   | "slo.budget_reset"
   // Just-in-time privileged access and access review campaigns
@@ -145,6 +147,7 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "deploy_lane.conflict",
   "deployment.retried",
   "deployment.error_budget_burn",
+  "deployment.watch_failing",
   "deployment.succeeded",
   "deployment.failed",
   "slo.budget_reset",

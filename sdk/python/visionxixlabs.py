@@ -257,6 +257,14 @@ class VisionXIXLabs:
         """GET /api/v1/slo — error budget health for every environment with an SLO, worst first. Scope: slo:report."""
         return self._get("/api/v1/slo")
 
+    def get_watch_signal(self, service: Optional[str] = None, environment: Optional[str] = None, repository: Optional[str] = None) -> Dict[str, Any]:
+        """GET /api/v1/watch/signal — V19 Watch's release-health verdict per watched service (worst first) and ``overall``.
+
+        Verdicts: healthy | degraded | failing | unknown ("unknown" means too little data, never healthy). Scope: release_gate:read.
+        """
+        query = {k: v for k, v in {"service": service, "environment": environment, "repository": repository}.items() if v}
+        return self._get("/api/v1/watch/signal" + (("?" + urlencode(query)) if query else ""))
+
     def reset_error_budget(self, environment: str, service: str, reason: str) -> Dict[str, Any]:
         """POST /api/v1/environments/{slug}/slo/reset — fresh budget for a service ("*" for all) after its cause is fixed.
 

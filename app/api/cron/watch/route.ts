@@ -1,0 +1,31 @@
+/**
+ * GET/POST /api/cron/watch (every 5 minutes). Runs each due V19 Watch HTTP check once, ties the result to the
+ * release live at that moment, then judges each touched service and, for a failing new release, tells subscribers
+ * or starts the governed rollback (lib/watch). Checks are claimed before they run, so overlapping runs never run one
+ * twice. Bearer CRON_SECRET; 503 when the secret is unset.
+ */
+import { NextResponse, type NextRequest } from "next/server";
+import { loadAppEnv } from "@/lib/config/env";
+import { runWatch } from "@/lib/watch/watchStore";
+import { probe } from "@/lib/watch/watchProbe";
+import { governedWatchRollback } from "@/lib/watch/watchRollback";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+export const maxDuration = 300;
+
+export const GET = (req: NextRequest) => handle(req);
+export const POST = (req: NextRequest) => handle(req);
+
+async function handle(req: NextRequest) {
+  const env = loadAppEnv();
+  if (!env.cronSecret) return NextResponse.json({ ok: false, reason: "cron_not_configured" }, { status: 503 });
+  if ((req.headers.get("authorization") ?? "") !== `Bearer ${env.cronSecret}`) return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
+  if (process.env.V19_WATCH === "off") return NextResponse.json({ ok: true, skipped: "watch_off" });
+  try {
+    const result = await runWatch({ probe, rollback: governedWatchRollback });
+    return NextResponse.json({ ...result, ok: true, ranAt: new Date().toISOString() });
+  } catch {
+    return NextResponse.json({ ok: false, reason: "watch_unavailable" }, { status: 503 });
+  }
+}
