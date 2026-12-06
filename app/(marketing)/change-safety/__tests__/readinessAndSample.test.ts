@@ -71,4 +71,21 @@ describe("readiness self-check", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start over" }));
     expect(screen.getByRole("status").textContent).toContain("Answer the questions above");
   });
+  it("on phones moves to the next unanswered question after each answer", () => {
+    const controls = controlsFor("sox");
+    const { container } = render(createElement(ReadinessCheck, { short: "SOX", controls }));
+    const current = () => [...container.querySelectorAll('.readiness-steps > li')].findIndex((li) => li.getAttribute("data-current") === "true");
+    expect(current()).toBe(0);
+    expect(screen.getByText(`Question 1 of ${controls.length}`)).toBeTruthy();
+    fireEvent.click(screen.getAllByLabelText("Yes, every time")[0]);
+    expect(current()).toBe(1);
+    fireEvent.click(screen.getAllByLabelText("No")[2]);
+    expect(current()).toBe(3); // the next unanswered one after question 3
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(current()).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(current()).toBe(3);
+    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+    expect(current()).toBe(0);
+  });
 });
