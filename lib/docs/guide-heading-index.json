@@ -605,7 +605,7 @@
     {
       "href": "/docs/api-keys",
       "source": "app/docs/api-keys/page.tsx",
-      "sourceSha256": "4d21ec111ccbd5b292fa4386872690f3fe81e2696172e3a4c759d64b2786592f",
+      "sourceSha256": "7f84455a651f454db0e46d590e7af60b3500450a90a0126e36f19b9cb267f819",
       "fields": [
         "Create a scoped, expiring key.",
         "Owners and admins manage keys on Control → API keys, or in the desktop app under Settings → API keys. Keys get only the permissions you tick, from reading status to requesting governed deployments.",
@@ -613,6 +613,7 @@
         "Copy it once",
         "Separation of duties",
         "Revoke a key",
+        "Rotate a key before it expires",
         "Use a key in CI"
       ]
     },

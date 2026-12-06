@@ -90,28 +90,35 @@
    "title": "Create a key",
    "text": "Name the key, choose its permissions and choose when it expires (7 to 90 days). Permissions are grouped by job: Approvals and policy: request approvals and report outcomes, check policy and read approval status, propose policy changes (a different admin approves them in Governance). Read: pipeline runs and environment variables, the release gate, webhook endpoints, configuration as code, certificates and their expiry, and the audit log. CI and deployments: report deployment check results, request governed deployments (every gate still applies), report deployment outputs and read the previous stage's, tag deployments and add notes. Changes outside code: record change ticket approvals, submit config, flag, policy, database and IAM changes through the gates, and deliver cloud and cluster audit records for bypass detection. Operations: start a deployment freeze (only owners and admins can end one early), report SLO request counts, and ask to run a runbook from an alert or script (a person always approves the run). Owners and admins only: stream the audit log, set config contracts, reset an error budget with a reason, manage tracked certificates, manage deployment status badges, and provision users with SCIM. Wildcard, trigger and admin permissions are not available here. To release without the desktop app, choose Release agent preset . It fills in a 90-day key that can request deployments and add notes. Its deployments run as you through every gate, and you can't approve them you",
    "source": "app/docs/api-keys/page.tsx",
-   "sourceSha256": "4d21ec111ccbd5b292fa4386872690f3fe81e2696172e3a4c759d64b2786592f"
+   "sourceSha256": "7f84455a651f454db0e46d590e7af60b3500450a90a0126e36f19b9cb267f819"
   },
   {
    "href": "/docs/api-keys#duties",
    "title": "Separation of duties",
    "text": "The person who creates a key is recorded. Its creator can't approve deployments requested with that key. Agent gateway requests made with the key must be decided by another owner or admin. The one exception is a workspace with a single owner or admin whose team hasn't changed in the last 24 hours: that person may decide, and the audit log marks the decision as theirs.",
    "source": "app/docs/api-keys/page.tsx",
-   "sourceSha256": "4d21ec111ccbd5b292fa4386872690f3fe81e2696172e3a4c759d64b2786592f"
+   "sourceSha256": "7f84455a651f454db0e46d590e7af60b3500450a90a0126e36f19b9cb267f819"
   },
   {
    "href": "/docs/api-keys#revoke",
    "title": "Revoke a key",
    "text": "Revoke a key from the list as soon as it may have been exposed or is no longer needed. Revocation takes effect immediately and is recorded in the audit log. A workspace can hold up to 20 active keys.",
    "source": "app/docs/api-keys/page.tsx",
-   "sourceSha256": "4d21ec111ccbd5b292fa4386872690f3fe81e2696172e3a4c759d64b2786592f"
+   "sourceSha256": "7f84455a651f454db0e46d590e7af60b3500450a90a0126e36f19b9cb267f819"
+  },
+  {
+   "href": "/docs/api-keys#rotate",
+   "title": "Rotate a key before it expires",
+   "text": "Keys always expire, so a pipeline stops working the day its key runs out. Fourteen days before a key expires, every verified owner and admin gets one email listing the keys about to stop, with when each was last used, and the api_key.expiring webhook fires for each key. The key list says the same thing next to the key, and marks keys nobody has used for 30 days so you can revoke what isn't needed. To replace a key, choose Rotate on it, in the cockpit's API keys page or in the desktop app under Settings → API keys, and pick when the old key stops: after one day, after seven days, or now. V19 makes a new key with the same name, permissions, environment and IP ranges, lasting as long as the original was given, and shows its secret once. Put the new secret where the old one is used before the overlap ends; the old key never works past its own expiry. Rotating with the old key stopping now also cancels anything an agent asked for with it that hasn't started, as revoking does. A key can be rotated once; after that, rotate its replacement. While both keys overlap they count toward the 20 active keys, and a workspace enrolled in Governance can only rotate with the old key stopping now. Each rotation is in the audit log with who did it and when the old key ends, sends the api_key.rotated webhook, and, because it makes a new key, raises a security alert for owners and admins.",
+   "source": "app/docs/api-keys/page.tsx",
+   "sourceSha256": "7f84455a651f454db0e46d590e7af60b3500450a90a0126e36f19b9cb267f819"
   },
   {
    "href": "/docs/api-keys#ci",
    "title": "Use a key in CI",
    "text": "Two endpoints are built for pipelines. With read pipeline runs , GET /api/v1/environments/{\" \"}/variables returns an environment's resolved configuration and its fingerprint, so a deployment can load its settings and record which configuration it used. With report deployment check results , POST /api/v1/checks/results records the result of a deployment check for a commit; the workflow generated on the Checks page uses it when the repository has a V19_API_KEY secret. With request governed deployments from CI , a pipeline asks V19 to deploy and every gate still applies (freezes, change windows, branch policy, approvals, checks). A gate refusal returns its code, for example deploy_approval_required ; retry with the same Idempotency-Key after people approve. From Bash, use the vxl CLI: In GitHub Actions, the V19 governed deploy action does the same in one step: it requests the deployment, waits while people approve it in V19, follows it to the result and fails the job unless it succeeded. Re-running the job returns the same deployment instead of starting a second one. {`- uses: visionxixlabs/v19-deploy-action@v1 with: api-key: \\${ } environment: production`} On Windows runners, call the same API from PowerShell: {`$H = @ $Body = @ | ConvertTo-Json Invoke-RestMethod -Method Post -Uri \"https://visionxixlabs.com/api/v1/deployments\" -Headers $H -ContentType \"application/json\" -Body $Body`} Store the key as a repository secret, give it only the permissions those calls need, and choose",
    "source": "app/docs/api-keys/page.tsx",
-   "sourceSha256": "4d21ec111ccbd5b292fa4386872690f3fe81e2696172e3a4c759d64b2786592f"
+   "sourceSha256": "7f84455a651f454db0e46d590e7af60b3500450a90a0126e36f19b9cb267f819"
   },
   {
    "href": "/docs/approval-workflow#risk",
