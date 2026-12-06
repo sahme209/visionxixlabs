@@ -611,6 +611,30 @@ SDKs: `reportSloSamples()` / `report_slo_samples()` / `ReportSloSamples(ctx)`,
 `listErrorBudgets()` / `list_error_budgets()` / `ListErrorBudgets(ctx)` and
 `resetErrorBudget()` / `reset_error_budget()` / `ResetErrorBudget(ctx)`.
 
+## Release health from V19 Watch: `/api/v1/watch/signal`
+
+V19 Watch is V19's own release-health signal, an extra option beside the monitoring tools you connect
+(Datadog, Grafana, Checkly and others keep working). Set it up in the cockpit under **Watch**: a service is a
+repository deployed to an environment, with HTTPS checks every 5, 15 or 60 minutes. Each check result is tied
+to the release that was live when it ran; for a V19 Hosting app, real requests, server errors and latency count too.
+
+```
+GET /api/v1/watch/signal?environment=production&repository=acme/checkout
+→ { "ok": true, "data": { "overall": "failing", "services": [
+    { "serviceId": "...", "service": "Checkout API", "verdict": "failing",
+      "reasons": ["1 check has failed the last two runs."],
+      "release": { "executionId": "...", "commitSha": "9f2c...", "liveSince": "2026-12-06T13:02:11Z" },
+      "probes": { "runs": 6, "failed": 3, "p95Ms": 412 }, "traffic": null, "checkedAt": "..." } ] } }
+```
+
+Verdicts: `healthy`, `degraded`, `failing` and `unknown` (too little data, never treated as healthy). `overall`
+is the worst one returned. Filters `service`, `environment` (slug) and `repository` are optional. Scope:
+`release_gate:read`. When a new release fails inside its watch window, Watch sends
+`deployment.watch_failing` once and, if the service is set to roll back, starts the governed rollback to the
+last good release as the person who turned it on (approvals, change tickets and freezes still apply).
+
+SDKs: `getWatchSignal()` / `get_watch_signal()` / `GetWatchSignal(ctx)` / `getWatchSignal()` (Swift).
+
 ## Configuration as code (read)
 
 `GET /api/v1/config` returns the workspace's configuration in one document:
@@ -1173,6 +1197,7 @@ deployment.freeze_started          deployment.freeze_ended     deployment.rolled
 change.blocked                     change.halted               change.bypass_detected
 change.watch_silent
 deployment.cancelled               deployment.retried          deployment.error_budget_burn
+deployment.watch_failing
 deployment.succeeded               deployment.failed
 certificate.expiring               certificate.expired         slo.budget_reset
 access.elevation_requested         access.elevation_activated  access.break_glass
@@ -1214,6 +1239,12 @@ budget, risk) all apply. V19 never promotes without that request.
 spending its error budget at least 14.4x too fast within two hours of it:
 `{ deploymentExecutionId, environmentId, environment, repositoryFullName,
 commitSha, services }`. Roll it back.
+
+`deployment.watch_failing` fires once per service and deployment when V19 Watch finds a new release failing
+inside its watch window: `{ deploymentExecutionId, environmentId, repositoryFullName, commitSha, serviceId,
+service, reasons, action ("notify" | "rollback"), outcome, rollbackExecutionId }`. `outcome` is `notified`,
+`rollback_started`, `rollback_waiting_approval` (the rollback needs an approval for the earlier commit first),
+`rollback_refused`, `no_earlier_release` or `actor_unavailable`.
 
 `slo.budget_reset` fires when an owner or admin resets an error budget:
 `{ environmentId, environment, service, reason, resetAt, wasExhausted }` (`service` is
