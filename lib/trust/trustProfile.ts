@@ -15,6 +15,7 @@ import { EXPORT_EXCLUDED, FULL_EXPORT_SCHEMA, EXPORT_TABLES } from "@/lib/compli
 import { STATUSPAGE_PATHS } from "@/lib/status/statuspageFormat";
 import { UPTIME_HISTORY_CSV_PATH } from "@/lib/status/uptimeHistoryCsv";
 import { MAINTENANCE_CALENDAR_PATH } from "@/lib/status/maintenanceCalendar";
+import { TRUST_CHANGES_FEED_PATH } from "./trustChanges";
 import { FRAMEWORK_NAMES } from "@/lib/compliance/regulatorFrameworks";
 import { CONTROL_ORDER, REGULATION_PAGES, REGULATION_PAGES_LAST_REVIEWED, regulationControlRows } from "@/lib/marketing/regulationPages";
 import { SHARED_RESPONSIBILITY_CSV_PATH, SHARED_RESPONSIBILITY_LAST_REVIEWED, SHARED_RESPONSIBILITY_PATH } from "./sharedResponsibility";
@@ -115,6 +116,7 @@ export function trustProfile(origin = "https://visionxixlabs.com") {
     },
     subprocessors: SUBPROCESSORS.map((s) => ({ name: s.name, purpose: s.purpose, data: s.data, location: s.location })),
     subprocessorFeed: `${origin}/trust/subprocessors.xml`,
+    changesFeed: `${origin}${TRUST_CHANGES_FEED_PATH}`,
     policies: {
       version: SECURITY_POLICY_VERSION,
       adopted: SECURITY_POLICY_ADOPTED,

@@ -6,7 +6,8 @@ import path from "node:path";
 import { createElement } from "react";
 import { SUBPROCESSOR_CHANGES, TRUST_DOCUMENTS } from "@/lib/trust/documentLibrary";
 import { SECURITY_UPDATES } from "@/lib/trust/securityUpdates";
-import { isReviewDate, trustChangeCounts, trustChanges, trustChangesCsv, trustChangesSince } from "@/lib/trust/trustChanges";
+import { isReviewDate, trustChangeCounts, trustChanges, trustChangesCsv, trustChangesFeed, trustChangesSince } from "@/lib/trust/trustChanges";
+import { GET as getChangesFeed } from "../changes.xml/route";
 import { TrustChangesBrowser } from "../changes/TrustChangesBrowser";
 
 const CERTIFICATION_CLAIM = /\b(SOC 2 (Type I{1,2} )?(certified|compliant|attested)|ISO(\/IEC)? 27001 certified|we are certified|audited by)\b/i;
@@ -83,5 +84,31 @@ describe("trust changes", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear date" }));
     expect(within(screen.getByRole("list", { name: "Published changes" })).getAllByRole("listitem")).toHaveLength(all.length);
     expect(window.location.search).toBe("");
+  });
+});
+
+describe("trust changes feed", () => {
+  const origin = "https://visionxixlabs.com";
+
+  it("has one entry per change with a date-stamped id, newest first, escaped", () => {
+    const changes = trustChanges();
+    const feed = trustChangesFeed(origin);
+    const ids = [...feed.matchAll(/<entry>\s*<id>([^<]+)<\/id>/g)].map((m) => m[1]);
+    expect(ids).toHaveLength(changes.length);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids[0]).toBe(`${origin}/trust/changes#${changes[0].id}-${changes[0].date}`);
+    expect(feed).toContain(`<updated>${changes[0].date}T00:00:00Z</updated>`);
+    expect(feed).not.toMatch(/<content type="text">[^<]*[<>][^<]*<\/content>/);
+    expect(feed).not.toMatch(CERTIFICATION_CLAIM);
+    const escaped = trustChangesFeed(origin, [{ id: "x", date: "2026-12-06", source: "update", label: "Product", title: "A & B <c>", detail: "\"q\"", href: "/trust" }]);
+    expect(escaped).toContain("A &amp; B &lt;c&gt;");
+    expect(escaped).toContain("&quot;q&quot;");
+  });
+
+  it("is served as Atom and listed in the document library", async () => {
+    const res = getChangesFeed();
+    expect(res.headers.get("Content-Type")).toContain("application/atom+xml");
+    expect(await res.text()).toBe(trustChangesFeed(origin));
+    expect(TRUST_DOCUMENTS.find((d) => d.id === "changes-feed")?.href).toBe("/trust/changes.xml");
   });
 });
