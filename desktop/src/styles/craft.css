@@ -537,3 +537,14 @@ html[data-theme="light"] #studio-workspace-content .btn-secondary.btn-quiet { bo
   position: absolute; inset-block-start: 66px; inset-inline-start: var(--craft-inline); margin: 0; z-index: 11; /* above .workspace-content (z-10) so the switch stays clickable */
 }
 #studio-workspace-content .studio-batches-airflow .desktop-view-heading { padding-block-end: 66px; }
+
+/* Round 18: the Change requests environment filter matches the other 32px controls (own chevron,
+   no native arrow box). */
+#studio-workspace-content .release-focus-toolbar select {
+  appearance: none; -webkit-appearance: none; height: 32px; padding: 0 30px 0 12px;
+  border: 1px solid var(--craft-line); border-radius: 6px; background-color: var(--craft-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center;
+  color: var(--craft-ink-2); font-size: 13px; cursor: pointer;
+}
+#studio-workspace-content .release-focus-toolbar select:hover { color: var(--craft-ink); }

@@ -38,7 +38,7 @@ const duration = (a: string | null, b: string | null) => { if (!a || !b) return 
 const say = (r: { error: string; message?: string | null }) => r.message || BATCH_ERROR_TEXT[r.error] || `Something went wrong (${r.error}).`;
 
 function Status({ value }: { value: string }) {
-  return <span className={`text-[12px] font-medium ${TONE[value] ?? "text-zinc-400"}`}>{WORD[value] ?? value}</span>;
+  return <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] font-medium ${TONE[value] ?? "text-zinc-400"}`}><span aria-hidden="true" className="h-1.5 w-1.5 flex-none rounded-full bg-current" />{WORD[value] ?? value}</span>;
 }
 
 /** Run squares, newest last, so a row reads left to right like time. */
@@ -85,10 +85,10 @@ export function V19BatchPanel({ api }: { api: V19BatchApi }) {
         <h2 className="text-lg font-medium text-zinc-100">Run on V19</h2>
         <p className="mt-1 text-[13px] leading-5 text-zinc-400">Batch flows V19 runs itself, on your own server, beside the schedulers you connect. A flow only ever runs the version someone else approved, a freeze on its environment holds changes, and every run is sealed with what ran, who approved it and each attempt.</p>
       </div>
-      {data.canOperate && data.servers.length > 0 && <button type="button" className={primary} onClick={() => { setEditing({}); setSelected(null); }} data-help-id="batches.v19.new">New flow</button>}
+      {data.canOperate && data.servers.length > 0 && <button type="button" className={data.pendingChanges.length > 0 || flow ? secondary : primary} onClick={() => { setEditing({}); setSelected(null); }} data-help-id="batches.v19.new">New flow</button>}
     </header>
 
-    {notice && <p role={notice.tone === "error" ? "alert" : "status"} className={`rounded-md px-3 py-2 text-[13px] ${notice.tone === "error" ? "bg-rose-500/10 text-rose-200" : "bg-emerald-500/10 text-emerald-200"}`}>{notice.text}</p>}
+    {notice && <p role={notice.tone === "error" ? "alert" : "status"} className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-[13px] text-zinc-200"><span aria-hidden="true" className={`h-1.5 w-1.5 flex-none rounded-full ${notice.tone === "error" ? "bg-rose-400" : "bg-emerald-400"}`} />{notice.text}</p>}
 
     {data.servers.length === 0 && <section className={`${card} p-5`}>
       <p className="text-sm text-zinc-100">Add a server first</p>
