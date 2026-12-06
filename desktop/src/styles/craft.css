@@ -796,3 +796,17 @@ html[data-theme="light"] #studio-workspace-content :is(:is(input, select, textar
   #studio-workspace-content .dl-intro { max-width: none; }
 }
 #studio-workspace-content [aria-labelledby="v19-change-tickets-title"] > div:first-child > button { flex: none; }
+
+/* Round 43: booked slots sit two across as cards (a lone one fills the row), so the
+   calendar's list is not a column of full-width rows with an empty middle. */
+@media (min-width: 1100px) {
+  #studio-workspace-content .dl-rows:has(> .dc-slot) { display: flex; flex-wrap: wrap; gap: 12px; border: 0; }
+  #studio-workspace-content .dl-rows > .dc-slot {
+    flex: 1 1 calc(50% - 6px);
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--craft-line);
+    border-radius: 12px;
+    background: var(--craft-surface);
+  }
+}
