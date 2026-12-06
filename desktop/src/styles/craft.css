@@ -523,3 +523,9 @@ html[data-theme="light"] #studio-workspace-content .btn-secondary.btn-quiet { bo
     padding-inline: 20px;
   }
 }
+
+/* Round 16: Batches "Run on V19" joins the shared canvas and page gutter like the other two Batches
+   views, and the Airflow Refresh button sits on the tab row's baseline. */
+#studio-workspace-content .studio-batches-v19 { flex: 1; background: var(--craft-canvas); padding: 20px var(--craft-inline) 28px; margin: 0; }
+#studio-workspace-content .studio-batches-airflow .studio-page-tabs.flex-1 + button { align-self: center; margin-block-end: 6px; }
+#studio-workspace-content .studio-incident-updates > .read-notice { margin: 0; }
