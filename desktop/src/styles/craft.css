@@ -782,3 +782,10 @@ html[data-theme="light"] #studio-workspace-content :is(:is(input, select, textar
 /* Round 39: Runbooks — the empty prompt and the library link use the column they sit in. */
 #studio-workspace-content .bot-task-empty p { max-width: none; }
 #studio-workspace-content [data-help-id="bot.workspace.runbook-library"] { text-align: start; }
+
+/* Round 40: intro sentences use the width of the page they introduce, so the right
+   third of a heading block is not left empty on wide windows. */
+@media (min-width: 1100px) {
+  #studio-workspace-content p:is(.max-w-xl, .max-w-2xl, .max-w-3xl):not(.mx-auto, .text-center, .craft-empty *) { max-width: none; }
+  body #studio-workspace-content .studio-settings-window-layer .studio-settings-content .settings-section-heading p { max-width: none; }
+}
