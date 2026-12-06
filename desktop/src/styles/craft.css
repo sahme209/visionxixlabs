@@ -494,3 +494,13 @@ html[data-theme="light"] #studio-workspace-content .btn-secondary.btn-quiet { bo
 #studio-workspace-content .delivery-pulse-runs .run-grid ul { gap: 5px; }
 #studio-workspace-content .delivery-pulse-runs .run-grid li > * { width: 16px; height: 16px; border-radius: 4px; }
 #studio-workspace-content .delivery-pulse-runs .run-grid figcaption { margin-top: 12px; }
+
+/* ── Change requests list: dates stay on one line ─────────────────────────── */
+#studio-workspace-content .release-focus-item-updated { white-space: nowrap; }
+
+/* ── Settings → General facts: one field height ───────────────────────────
+   A fact that carries a button (Rename) is as tall as a plain one. */
+#studio-workspace-content .studio-settings-facts dd { display: flex; align-items: center; min-height: 36px; padding-block: 4px; }
+#studio-workspace-content .studio-settings-facts dd > span.flex { flex: 1; min-width: 0; }
+#studio-workspace-content .studio-settings-facts dd > span.flex > .btn-secondary.btn-sm { margin-inline-start: auto; height: 26px; min-height: 26px; padding-block: 0; }
+#studio-workspace-content .studio-settings-facts dd > button:last-child { margin-inline-start: auto; }
