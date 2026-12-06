@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { formatDuration } from "@/lib/ci/ciKernel";
 import type { PipelineSpeedReport } from "@/lib/pipelineRuns/pipelineSpeedReader";
 import type { SpeedStat } from "@/lib/pipelineRuns/pipelineSpeed";
+import { rememberRepository, rememberedRepository, repositoryChoiceNote } from "@/lib/pipelineRuns/repositoryMemory";
+import type { RepositoryChoiceReason } from "@/lib/pipelineRuns/contextRepository";
 import { CONCURRENCY_SNIPPET, formatGiveBack, formatRunnerMinutes as runnerMinutes, formatSpanNote, formatSpeedMinutes } from "@/lib/pipelineRuns/pipelineSpeedWording";
 
 /**
@@ -21,7 +23,7 @@ const ERRORS: Record<string, string> = {
   v19_cannot_control_runs: "The V19 GitHub App needs Actions write permission to cancel runs.",
 };
 
-type Data = { repositories: string[]; repository: string | null; report: PipelineSpeedReport | null; autoCancel?: boolean };
+type Data = { repositories: string[]; repository: string | null; chosenBecause?: RepositoryChoiceReason | null; report: PipelineSpeedReport | null; autoCancel?: boolean };
 type State = { kind: "loading" } | { kind: "error"; error: string } | { kind: "ready"; data: Data };
 
 const m = formatSpeedMinutes;
@@ -39,7 +41,9 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
   const load = useCallback(async (repository?: string) => {
     setState({ kind: "loading" });
     try {
-      const res = await fetch(`/api/control/pipeline-speed${repository ? `?repository=${encodeURIComponent(repository)}` : ""}`, { cache: "no-store" });
+      const preferred = repository ? null : rememberedRepository();
+      const query = repository ? `?repository=${encodeURIComponent(repository)}` : preferred ? `?preferred=${encodeURIComponent(preferred)}` : "";
+      const res = await fetch(`/api/control/pipeline-speed${query}`, { cache: "no-store" });
       const body = await res.json() as { ok: boolean; data?: Data; error?: string };
       setState(body.ok && body.data ? { kind: "ready", data: body.data } : { kind: "error", error: body.error ?? "github_unavailable" });
     } catch {
@@ -92,11 +96,13 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
           <p className="mt-1 text-xs text-zinc-400">How long your GitHub Actions runs take from push to result, and how much of that is waiting.</p>
         </div>
         {data && data.repositories.length > 1 && (
-          <select aria-label="Repository" className="min-h-9 rounded-md border border-white/10 bg-[#111] px-2 text-sm text-zinc-100" value={data.repository ?? ""} onChange={(e) => void load(e.target.value)}>
+          <select aria-label="Repository" className="min-h-9 rounded-md border border-white/10 bg-[#111] px-2 text-sm text-zinc-100" value={data.repository ?? ""} onChange={(e) => { rememberRepository(e.target.value); void load(e.target.value); }}>
             {data.repositories.map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
         )}
+        {data && data.repositories.length === 1 && <span aria-label="Repository" className="font-mono text-xs text-zinc-400">{data.repository}</span>}
       </div>
+      {data && data.repositories.length > 1 && repositoryChoiceNote(data.chosenBecause) && <p className="mt-2 text-xs text-zinc-500">{repositoryChoiceNote(data.chosenBecause)}</p>}
       {state.kind === "loading" && <p role="status" className="cockpit-loading mt-3">Reading the last 7 days of runs from GitHub…</p>}
       {state.kind === "error" && <p role="alert" className="mt-3 text-xs text-zinc-300">{ERRORS[state.error] ?? "Pipeline speed could not be read."}</p>}
       {data && !data.repositories.length && <p className="mt-3 text-xs text-zinc-400">Connect a GitHub repository to see its pipeline speed.</p>}
