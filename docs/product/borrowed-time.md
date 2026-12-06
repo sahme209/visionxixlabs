@@ -30,6 +30,10 @@ counted and stay in History.
   desktop read does not carry the membership count.
 - Hidden when time-limited access is turned off for the workspace.
 
+## Close-up
+
+Click a loan to open its close-up: asked, approved, ended and reviewed to the second, with who approved (when that person is among the loans you can see), the ticket and the record id. See [close-up](close-up.md).
+
 ## Code
 
 `lib/iam/borrowedTime.ts` (pure layout), `borrowedTimeRender.ts` (takes the caller's `createElement`),

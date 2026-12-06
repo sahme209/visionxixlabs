@@ -1277,3 +1277,59 @@ export async function readChecksForRef(input: {
   const truncated = (runs.data.total_count ?? checks.length) > runs.data.check_runs.length;
   return { ok: true, data: { ref: input.ref, sha, state, checks, statuses, truncated } };
 }
+
+export interface RewindBranchInput extends GithubMutationAuthority {
+  owner: string;
+  repo: string;
+  branch: string;
+  /** Put the code back to the branch's last commit at or before this time. */
+  before: string;
+  installationToken: string;
+  /** Checked against the files the rewind would change, before anything is written. */
+  refusePath?: (path: string) => boolean;
+}
+
+export interface RewindBranchResult { fromSha: string; toSha: string; newSha: string; files: string[] }
+
+const SHA = /^[a-f0-9]{40}$/;
+
+/**
+ * Rewind a branch to an earlier point WITHOUT rewriting history: a new commit on top of the
+ * current head carries the earlier commit's tree, and the ref moves forward to it (force false).
+ * Rewinding again, or reverting that commit, brings the later work back.
+ */
+export async function rewindBranch(input: RewindBranchInput): Promise<GithubWriteResult<RewindBranchResult>> {
+  if (typeof input.beforeWrite !== "function") return { ok: false, error: "github_write_authority_unavailable" };
+  const base = `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}`;
+  const branch = encodeURIComponent(input.branch);
+  const ref = await gh<{ object?: { sha?: unknown } }>(`${base}/git/ref/heads/${branch}`, input.installationToken);
+  if (!ref.ok) return ref;
+  const head = ref.data.object?.sha;
+  if (typeof head !== "string" || !SHA.test(head)) return { ok: false, error: "github_branch_head_unavailable" };
+  const earlier = await gh<Array<{ sha?: unknown }>>(`${base}/commits?sha=${branch}&until=${encodeURIComponent(input.before)}&per_page=1`, input.installationToken);
+  if (!earlier.ok) return earlier;
+  const toSha = Array.isArray(earlier.data) ? earlier.data[0]?.sha : undefined;
+  if (typeof toSha !== "string" || !SHA.test(toSha)) return { ok: false, error: "rewind_no_earlier_commit" };
+  if (toSha === head) return { ok: false, error: "rewind_nothing_to_undo" };
+  const compare = await gh<{ status?: unknown; files?: Array<{ filename?: unknown; previous_filename?: unknown }> }>(`${base}/compare/${toSha}...${head}`, input.installationToken);
+  if (!compare.ok) return compare;
+  if (compare.data.status !== "ahead") return { ok: false, error: "rewind_point_not_on_branch" };
+  const changed = Array.isArray(compare.data.files) ? compare.data.files : [];
+  if (changed.length >= 300) return { ok: false, error: "rewind_too_large" };
+  const files = [...new Set(changed.flatMap(file => [file.filename, file.previous_filename]).filter((path): path is string => typeof path === "string"))];
+  if (input.refusePath && files.some(input.refusePath)) return { ok: false, error: "rewind_touches_protected_path" };
+  const target = await gh<{ tree?: { sha?: unknown } }>(`${base}/git/commits/${toSha}`, input.installationToken);
+  if (!target.ok) return target;
+  const tree = target.data.tree?.sha;
+  if (typeof tree !== "string" || !SHA.test(tree)) return { ok: false, error: "github_execution_base_unavailable" };
+  const commit = await gh<{ sha?: unknown }>(`${base}/git/commits`, input.installationToken, {
+    method: "POST", beforeWrite: input.beforeWrite,
+    body: { message: `Rewind ${input.branch} to ${toSha.slice(0, 7)}\n\nPuts the code back to how it was at ${toSha}. Made from the V19 Agent; the later commits stay in history.`, tree, parents: [head] },
+  });
+  if (!commit.ok) return commit;
+  const newSha = commit.data.sha;
+  if (typeof newSha !== "string" || !SHA.test(newSha)) return { ok: false, error: "action_outcome_unknown" };
+  const moved = await gh<unknown>(`${base}/git/refs/heads/${branch}`, input.installationToken, { method: "PATCH", beforeWrite: input.beforeWrite, body: { sha: newSha, force: false } });
+  if (!moved.ok) return moved;
+  return { ok: true, data: { fromSha: head, toSha, newSha, files } };
+}

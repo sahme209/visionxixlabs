@@ -1,3 +1,4 @@
+import { CraftEmpty } from "../components/CraftEmpty";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { SkeletonRows } from "../components/SkeletonRows";
 import { ArrowLeft, ArrowRight, ChevronDown, CircleCheck, Clock, Columns3, GitBranch, LayoutGrid, List, RefreshCw, Search, ShieldCheck, TriangleAlert } from "lucide-react";
@@ -392,7 +393,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
             setInspectedId(row.id);
           }}>Inspect</button>
         </li>)}</ul>}
-        {layout === "list" && <div className="studio-repository-table" role="region" aria-label="Loaded repository rows" tabIndex={0}>
+        {layout === "list" && rows.length > 0 && <div className="studio-repository-table" role="region" aria-label="Loaded repository rows" tabIndex={0}>
           <table style={{minWidth: 320 + visibleColumns.length * 80}}>
             <thead><tr>
               <th scope="col">Repository</th>
@@ -413,7 +414,8 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
             </tr>)}</tbody>
           </table>
         </div>}
-        {!visible.length && <p role="status">{rows.length ? "No matching repositories." : `No repositories registered yet. Connecting GitHub lets V19 read your repositories; register each one V19 should govern${onRegister ? " with Register a repository" : " (an owner or admin does this in Settings → Git & PRs)"}. If GitHub isn't connected yet, connect it first.`}</p>}
+        {!visible.length && rows.length > 0 && <p role="status" className="craft-empty-line">No matching repositories.</p>}
+        {!rows.length && <CraftEmpty figure="repositories" title="No repositories registered yet" action={onRegister ? <button type="button" className="btn-secondary" onClick={onRegister}>Register a repository</button> : undefined}>{`Connecting GitHub lets V19 read your repositories; register each one V19 should govern${onRegister ? "" : " (an owner or admin does this in Settings → Git & PRs)"}. If GitHub isn't connected yet, connect it first.`}</CraftEmpty>}
         {!!visible.length && <div className="studio-repository-page-row">
           <p aria-live="polite">Showing {start + 1}–{start + visible.length} of {matching.length} matching repositories</p>
           {pageCount > 1 && <nav aria-label="Repository pages" className="studio-repository-pages">

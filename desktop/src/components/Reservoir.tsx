@@ -5,13 +5,15 @@
  */
 import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import "../../../lib/billing/reservoir.css";
-import { buildReservoir, type RvAllowance, type RvDay } from "../../../lib/billing/reservoir";
+import "../../../lib/closeUp/closeUp.css";
+import { buildReservoir, rvCloseUp, type RvAllowance, type RvDay } from "../../../lib/billing/reservoir";
 import { renderReservoir, type RvH } from "../../../lib/billing/reservoirRender";
 import { desktopClient } from "../lib/desktopClient";
 
 export function Reservoir({ allowance, days, readAt, truncated }: { allowance: RvAllowance; days: readonly RvDay[]; readAt: string; truncated?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(960);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   useEffect(() => {
     const node = box.current;
     if (!node || typeof ResizeObserver === "undefined") return;
@@ -21,9 +23,10 @@ export function Reservoir({ allowance, days, readAt, truncated }: { allowance: R
   }, []);
   // The card has 16px of padding and a 1px border on each side.
   const scene = useMemo(() => buildReservoir({ allowance, days, now: new Date(readAt), width: width - 34 }), [allowance, days, readAt, width]);
+  const closeUp = useMemo(() => (selectedId ? rvCloseUp(scene, selectedId, new Date(readAt)) : null), [scene, selectedId, readAt]);
   return (
     <div ref={box}>
-      {renderReservoir(createElement as unknown as RvH, scene)}
+      {renderReservoir(createElement as unknown as RvH, scene, { selectedId: closeUp ? selectedId : null, onSelect: setSelectedId, closeUp })}
       {truncated ? <p role="status" className="mt-2 text-xs text-zinc-400">This month has more usage records than one picture reads, so the earliest days may show less than was spent.</p> : null}
     </div>
   );

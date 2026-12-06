@@ -7,18 +7,22 @@
  */
 import { evaluateChangeWindow, parseChangeWindowRule } from "./environmentChangeWindow";
 import { GATE_REASON_LABEL } from "./gateRefusalSummary";
+import { buildCloseUp, closeUpSpan, type CloseUp, type CloseUpFact, type CloseUpStepInput, type CloseUpTone } from "../closeUp/closeUp";
 
 export interface OwEnvironment { id: string; name: string; tier?: string; changeWindowRuleJson: unknown }
-export interface OwDeploy { environmentId: string; at: string; label?: string }
-export interface OwRefusal { environmentId: string; at: string; reason: string; label?: string }
+/** `at` is when it finished. The rest is read only by the close-up of one deploy; each is drawn only when recorded. */
+export interface OwDeploy { environmentId: string; at: string; label?: string; id?: string; startedAt?: string; by?: string; via?: string; ref?: string; commit?: string; ticket?: string }
+export interface OwRefusal { environmentId: string; at: string; reason: string; label?: string; id?: string; by?: string }
 export interface OwBooked { environmentId: string; at: string; label: string }
 
 /** What the server reads for the picture; null parts could not be read and are left undrawn. */
 export interface OpenWaterData { environments: OwEnvironment[]; deploys: OwDeploy[] | null; refusals: OwRefusal[] | null; readAt: string }
 
 export type OwState = "open" | "closed" | "frozen";
-export interface OwSegment { state: OwState; x0: number; x1: number; from: string; to: string; reason?: string }
-export interface OwMark { kind: "out" | "refused" | "booked"; x: number; y: number; title: string }
+export interface OwSegment { id: string; state: OwState; x0: number; x1: number; from: string; to: string; reason?: string }
+export interface OwMark { id: string; kind: "out" | "refused" | "booked"; x: number; y: number; title: string }
+/** What one mark or stretch opens: the single recorded actions behind it. Turned into a close-up by owCloseUp. */
+export interface OwDetail { title: string; kicker: string; tone: CloseUpTone; steps: CloseUpStepInput[]; facts: Array<CloseUpFact | false> }
 export interface OwBand {
   id: string; name: string; rule: string; y: number; h: number; unreadable: boolean;
   segments: OwSegment[]; marks: OwMark[];
@@ -32,7 +36,9 @@ export interface OwScene {
   days: OwDay[]; bands: OwBand[]; hidden: number;
   headline: string; sub: string;
   refusals: Array<{ reason: string; label: string; count: number }>; refusedTotal: number; outTotal: number;
+  details: Record<string, OwDetail>;
 }
+export const OW_MAX_STEPS = 12;
 
 export const OW_MAX_BANDS = 6;
 export const OW_STEP_MS = 15 * 60_000;
@@ -100,6 +106,8 @@ export function buildOpenWater(input: OwInput): OwScene {
   });
 
   const shown = input.environments.slice(0, OW_MAX_BANDS);
+  const details: Record<string, OwDetail> = {};
+  const stateWord: Record<OwState, string> = { open: "Open window", closed: "Closed", frozen: "Frozen" };
   const bands: OwBand[] = shown.map((env, i) => {
     const y = TOP + i * (BAND_H + GAP);
     const parsed = parseChangeWindowRule(env.changeWindowRuleJson);
@@ -112,20 +120,64 @@ export function buildOpenWater(input: OwInput): OwScene {
         const state: OwState = d.open ? "open" : d.reason === "freeze" ? "frozen" : "closed";
         const reason = !d.open && d.reason === "freeze" ? d.freezeReason : undefined;
         if (!current || current.state !== state || current.reason !== reason) {
-          if (current) segments.push({ state: current.state, x0: tx(current.start), x1: tx(t), from: new Date(current.start).toISOString(), to: new Date(t).toISOString(), reason: current.reason });
+          if (current) segments.push({ id: `seg:${env.id}:${segments.length}`, state: current.state, x0: tx(current.start), x1: tx(t), from: new Date(current.start).toISOString(), to: new Date(t).toISOString(), reason: current.reason });
           current = { state, start: t, reason };
         }
       }
-      if (current) segments.push({ state: current.state, x0: tx(current.start), x1: tx(to), from: new Date(current.start).toISOString(), to: new Date(to).toISOString(), reason: current.reason });
+      if (current) segments.push({ id: `seg:${env.id}:${segments.length}`, state: current.state, x0: tx(current.start), x1: tx(to), from: new Date(current.start).toISOString(), to: new Date(to).toISOString(), reason: current.reason });
     }
     // Marks sit on a few fixed rows so near-simultaneous ones don't hide each other; the row is stable per mark.
     const lane = (k: number, rows: number, pad: number) => y + pad + (k % rows) * ((BAND_H - pad * 2) / Math.max(1, rows - 1));
     const marks: OwMark[] = [];
     const outs = (input.deploys ?? []).filter((d) => d.environmentId === env.id && inside(Date.parse(d.at))).sort((a, b) => a.at.localeCompare(b.at));
-    outs.forEach((d, k) => marks.push({ kind: "out", x: tx(Date.parse(d.at)), y: lane(k, 4, 12), title: `${d.label ?? "A deploy"} went out, ${fmt(Date.parse(d.at), input.timeZone)}` }));
+    const gateAt = (t: number) => { const seg = segments.find((x) => Date.parse(x.from) <= t && t < Date.parse(x.to)); return seg ? (seg.state === "frozen" && seg.reason ? `Frozen: ${seg.reason}` : stateWord[seg.state]) : ""; };
+    outs.forEach((d, k) => {
+      const id = `out:${d.id ?? `${env.id}:${k}`}`;
+      marks.push({ id, kind: "out", x: tx(Date.parse(d.at)), y: lane(k, 4, 12), title: `${d.label ?? "A deploy"} went out, ${fmt(Date.parse(d.at), input.timeZone)}` });
+      const via = d.via === "agent" ? "the V19 Agent" : d.via === "desktop" ? "the desktop app" : "";
+      details[id] = { kicker: "One deploy", title: `${d.label ?? "A deploy"} went out to ${env.name}`, tone: "ok", steps: [
+        ...(d.startedAt ? [{ at: d.startedAt, label: "Deploy started", by: [d.by, via && `from ${via}`].filter(Boolean).join(", ") || undefined }] : []),
+        { at: d.at, label: "Finished, change is live", tone: "ok" as const },
+      ], facts: [
+        { label: "Environment", value: env.name }, !!d.ref && { label: "Source", value: d.ref as string }, !!d.commit && { label: "Commit", value: (d.commit as string).slice(0, 12), mono: true },
+        !!d.ticket && { label: "Ticket", value: d.ticket as string }, { label: "Gate then", value: gateAt(Date.parse(d.startedAt ?? d.at)) }, !!d.id && { label: "Record", value: d.id as string, mono: true },
+      ] };
+    });
     const refs = (input.refusals ?? []).filter((r) => r.environmentId === env.id && inside(Date.parse(r.at))).sort((a, b) => a.at.localeCompare(b.at));
-    refs.forEach((r, k) => marks.push({ kind: "refused", x: tx(Date.parse(r.at)), y: lane(k, 3, 14), title: `${r.label ?? "A deploy"} refused, ${fmt(Date.parse(r.at), input.timeZone)}: ${(GATE_REASON_LABEL[r.reason] ?? "Refused at a release gate").toLowerCase()}` }));
-    (input.booked ?? []).filter((b) => b.environmentId === env.id && inside(Date.parse(b.at)) && Date.parse(b.at) >= now).forEach((b) => marks.push({ kind: "booked", x: tx(Date.parse(b.at)), y: y + BAND_H - 12, title: `${b.label} is booked for ${fmt(Date.parse(b.at), input.timeZone)}` }));
+    refs.forEach((r, k) => {
+      const id = `ref:${r.id ?? `${env.id}:${k}`}`;
+      const why = GATE_REASON_LABEL[r.reason] ?? "Refused at a release gate";
+      marks.push({ id, kind: "refused", x: tx(Date.parse(r.at)), y: lane(k, 3, 14), title: `${r.label ?? "A deploy"} refused, ${fmt(Date.parse(r.at), input.timeZone)}: ${why.toLowerCase()}` });
+      details[id] = { kicker: "One refusal", title: `${r.label ?? "A deploy"} was turned away from ${env.name}`, tone: "bad", steps: [{ at: r.at, label: "Refused at the release gate", by: r.by, note: `${why}. Nothing was changed.`, tone: "bad" }], facts: [
+        { label: "Environment", value: env.name }, { label: "Reason", value: why }, { label: "Gate then", value: gateAt(Date.parse(r.at)) }, !!r.id && { label: "Record", value: r.id as string, mono: true },
+      ] };
+    });
+    (input.booked ?? []).filter((b) => b.environmentId === env.id && inside(Date.parse(b.at)) && Date.parse(b.at) >= now).forEach((b, k) => {
+      const id = `book:${env.id}:${k}`;
+      marks.push({ id, kind: "booked", x: tx(Date.parse(b.at)), y: y + BAND_H - 12, title: `${b.label} is booked for ${fmt(Date.parse(b.at), input.timeZone)}` });
+      details[id] = { kicker: "One booked change", title: `${b.label} is booked for ${env.name}`, tone: "none", steps: [{ at: b.at, label: "Booked to go out", note: "It still passes the release gate at that moment.", planned: true }], facts: [{ label: "Environment", value: env.name }, { label: "Starts in", value: closeUpSpan(Date.parse(b.at) - now) }, { label: "Gate then", value: gateAt(Date.parse(b.at)) }] };
+    });
+    // A stretch opens everything that happened inside it, in order.
+    for (const seg of segments) {
+      const a = Date.parse(seg.from); const b = Date.parse(seg.to);
+      const within = [
+        ...outs.filter((d) => Date.parse(d.at) >= a && Date.parse(d.at) < b).map((d): CloseUpStepInput => ({ at: d.at, label: `${d.label ?? "A deploy"} went out`, by: d.by, tone: "ok" })),
+        ...refs.filter((r) => Date.parse(r.at) >= a && Date.parse(r.at) < b).map((r): CloseUpStepInput => ({ at: r.at, label: `${r.label ?? "A deploy"} refused`, by: r.by, note: GATE_REASON_LABEL[r.reason] ?? "Refused at a release gate", tone: "bad" })),
+      ].sort((p, q) => (p.at as string).localeCompare(q.at as string));
+      const kept = within.slice(-OW_MAX_STEPS);
+      const word = seg.state === "open" ? "opened" : seg.state === "frozen" ? "froze" : "closed";
+      const endWord = seg.state === "open" ? "closes" : seg.state === "frozen" ? "thaws" : "opens";
+      details[seg.id] = { kicker: seg.state === "open" ? "One open window" : seg.state === "frozen" ? "One freeze" : "One closed stretch", title: `${env.name} · ${stateWord[seg.state].toLowerCase()}${seg.reason ? ` · ${seg.reason}` : ""}`, tone: seg.state === "frozen" ? "wait" : "none", steps: [
+        a <= from ? { at: seg.from, label: `Already ${seg.state === "open" ? "open" : seg.state} where this picture starts` } : { at: seg.from, label: `${env.name} ${word}` },
+        ...kept,
+        b >= to ? { at: seg.to, label: `Still ${seg.state === "open" ? "open" : seg.state} where this picture ends`, planned: true } : { at: seg.to, label: `${env.name} ${endWord}`, planned: b > now },
+      ], facts: [
+        { label: "Rule", value: text }, a > from && b < to && { label: "Length", value: closeUpSpan(b - a) },
+        { label: "Went out", value: String(within.filter((w) => w.tone === "ok").length) }, { label: "Refused", value: String(within.filter((w) => w.tone === "bad").length) },
+        within.length > kept.length && { label: "Shown", value: `The last ${kept.length} of ${within.length} actions` },
+        a <= now && now < b && { label: seg.state === "open" ? "Open for" : "Ends in", value: closeUpSpan(b - now) },
+      ] };
+    }
 
     const d = evaluateChangeWindow(parsed, input.now);
     const nowState: OwState = d.open ? "open" : d.reason === "freeze" ? "frozen" : "closed";
@@ -152,5 +204,11 @@ export function buildOpenWater(input: OwInput): OwScene {
   const lead = frozen[0] ?? closed[0];
   const sub = lead ? `${lead.name}: ${lead.now}.` : refusedTotal > 0 ? `${refusedTotal} ${refusedTotal === 1 ? "deploy was" : "deploys were"} turned away in these ${days} days.` : "Nothing was turned away in these days.";
   const height = TOP + Math.max(1, bands.length) * (BAND_H + GAP) + 14;
-  return { width, height, x0, x1, nowX: tx(now), nowLabel: new Date(now).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, ...(input.timeZone ? { timeZone: input.timeZone } : {}) }), days: dayList, bands, hidden: input.environments.length - shown.length, headline, sub, refusals, refusedTotal, outTotal };
+  return { width, height, x0, x1, nowX: tx(now), nowLabel: new Date(now).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, ...(input.timeZone ? { timeZone: input.timeZone } : {}) }), days: dayList, bands, hidden: input.environments.length - shown.length, headline, sub, refusals, refusedTotal, outTotal, details };
+}
+
+/** The close-up of one mark or stretch of the scene, with every time to the second; null when the id is not on it. */
+export function owCloseUp(scene: OwScene, id: string, now: Date, timeZone?: string): CloseUp | null {
+  const d = scene.details[id];
+  return d ? buildCloseUp({ id, title: d.title, kicker: d.kicker, tone: d.tone, steps: d.steps, facts: d.facts, now, timeZone }) : null;
 }

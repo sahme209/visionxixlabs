@@ -5,6 +5,7 @@
  * in the count; the server rechecks the role and writes the audit entry (lib/changes/changesHttp.ts).
  * Setting up watches (cloud templates, account tags) stays in the cockpit, linked from here.
  */
+import { CraftEmpty } from "./CraftEmpty";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ExternalLink } from "lucide-react";
 import { desktopClient, type ObservedChangeView, type ProductionChangesData } from "../lib/desktopClient";
@@ -119,7 +120,7 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
       </PageTabPanel>
 
       <PageTabPanel tabsPrefix="production-changes" id="seen" current={section}>
-        {data.observed.length === 0 ? <p role="status" className="text-xs text-zinc-400">No changes received from audit logs yet.</p>
+        {data.observed.length === 0 ? <CraftEmpty figure="changes" title="No changes received from audit logs yet">When a watched cloud account reports a change, it appears here with whether V19 can explain it.</CraftEmpty>
           : <ul className="space-y-2" aria-label="Changes seen in audit logs">{data.observed.map(o => <li key={o.id} className="rounded-lg border border-white/10 p-3 text-xs">
             <ObservedLine change={o} />
             {o.acknowledgedNote && <p className="mt-1 text-zinc-400">Review: {o.acknowledgedNote}</p>}
