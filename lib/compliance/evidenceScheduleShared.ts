@@ -6,10 +6,10 @@
  * signs its digest with V19's published key, keeps a copy in V19 and, when chosen, writes it to the
  * workspace's own bucket through an object-storage audit stream.
  */
-export const EVIDENCE_FRAMEWORKS = ["dora", "sox", "soc2", "pci", "iso27001", "hipaa", "hitrust"] as const;
+export const EVIDENCE_FRAMEWORKS = ["dora", "sox", "soc2", "pci", "iso27001", "hipaa", "hitrust", "nist80053"] as const;
 export type EvidenceFramework = (typeof EVIDENCE_FRAMEWORKS)[number];
 export const EVIDENCE_FRAMEWORK_LABELS: Record<EvidenceFramework, string> = {
-  dora: "DORA (EU)", sox: "SOX ITGC", soc2: "SOC 2 CC8.1", pci: "PCI DSS 6.5", iso27001: "ISO 27001 A.8.32", hipaa: "HIPAA Security Rule", hitrust: "HITRUST CSF",
+  dora: "DORA (EU)", sox: "SOX ITGC", soc2: "SOC 2 CC8.1", pci: "PCI DSS 6.5", iso27001: "ISO 27001 A.8.32", hipaa: "HIPAA Security Rule", hitrust: "HITRUST CSF", nist80053: "NIST SP 800-53 CM-3",
 };
 export const EVIDENCE_CADENCES = ["monthly", "quarterly", "annual"] as const;
 export type EvidenceCadence = (typeof EVIDENCE_CADENCES)[number];

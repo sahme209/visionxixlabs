@@ -57,6 +57,7 @@ describe("regulator evidence pack", () => {
     expect(isRegulatorFramework("pci")).toBe(true);
     expect(isRegulatorFramework("hipaa")).toBe(true);
     expect(isRegulatorFramework("hitrust")).toBe(true);
+    expect(isRegulatorFramework("nist80053")).toBe(true);
     expect(isRegulatorFramework("fedramp")).toBe(false);
   });
 

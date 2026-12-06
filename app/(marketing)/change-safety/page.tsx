@@ -48,6 +48,7 @@ const FRAMEWORKS = [
   { name: "HIPAA Security Rule", ref: "Audit controls and activity review, 45 CFR 164.308 and 164.312", href: "/change-safety/hipaa" },
   { name: "ISO/IEC 27001:2022", ref: "Annex A 8.32 change management", href: "/change-safety/iso-27001" },
   { name: "HITRUST CSF", ref: "10.k change control and 09.aa audit logging", href: "/change-safety/hitrust" },
+  { name: "NIST SP 800-53 Rev. 5", ref: "CM-3 configuration change control, for FedRAMP and federal systems", href: "/change-safety/nist-800-53" },
 ];
 
 const SOURCES = [
@@ -129,7 +130,7 @@ export default function ChangeSafetyPage() {
         <h2 id="cs-audit" className="text-xl font-medium tracking-tight text-zinc-100">What your auditor gets</h2>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">
           The regulator pack lists, for a date range, how many changes met each control and which did not, mapped to
-          the seven frameworks below. Open one to see the mapping control by control:
+          the eight frameworks below. Open one to see the mapping control by control:
         </p>
         <ul tabIndex={0} aria-label="Frameworks" className="phone-swipe mt-6 gap-3 md:grid md:grid-cols-2">
           {FRAMEWORKS.map((f) => (
@@ -143,7 +144,7 @@ export default function ChangeSafetyPage() {
         </ul>
         <p className="mt-2 text-xs text-zinc-500 md:hidden">Swipe for all {FRAMEWORKS.length}.</p>
         <p className="mt-4 text-sm text-zinc-400">
-          <Link href="/change-safety/crosswalk" className="underline underline-offset-4 hover:text-zinc-200">See all seven frameworks side by side</Link> in the crosswalk, or download it as a spreadsheet.
+          <Link href="/change-safety/crosswalk" className="underline underline-offset-4 hover:text-zinc-200">See all eight frameworks side by side</Link> in the crosswalk, or download it as a spreadsheet.
         </p>
         <p className="mt-4 max-w-2xl text-xs leading-5 text-zinc-500">
           The mapping is V19&apos;s reading of each framework. Coverage is measured, not certified: your auditor decides
