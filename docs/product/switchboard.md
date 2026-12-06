@@ -25,6 +25,14 @@ What leads into it: the summary counts above say how many connections are health
 where each one sits in a release and which direction it works in. The lists below still do the
 connecting.
 
+## Close-up
+
+Click a tool and the picture opens that connection ([close-up](close-up.md)): when it was connected,
+when V19 last checked or read it, and when it was suspended or revoked, each to the second and only
+when that time is stored. Beside the steps: the step of the path it works at, whether it tells V19
+things or V19 acts in it, and its state now. A connection with no stored times says so.
+`components/cockpit/Switchboard.tsx` holds which plug is open.
+
 ## Code
 
 - `lib/integrations/switchboard.ts`: pure layout and the provider table (`SB_PROVIDERS`: step and

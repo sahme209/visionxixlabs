@@ -6,7 +6,8 @@
  */
 import { createElement, useEffect, useMemo, useState } from "react";
 import "../../../lib/needsYou/gravity.css";
-import { buildGravity, type GvSector } from "../../../lib/needsYou/gravity";
+import "../../../lib/closeUp/closeUp.css";
+import { buildGravity, gvCloseUp, type GvSector } from "../../../lib/needsYou/gravity";
 import { renderGravity, type GvH } from "../../../lib/needsYou/gravityRender";
 import type { NeedsYouCounts, NeedsYouItem } from "../lib/needsYouCounts";
 import type { NavigationIntent } from "../lib/navigationIntent";
@@ -28,6 +29,7 @@ export function needsYouIntent(item: Pick<NeedsYouItem, "id" | "kind">): Navigat
 
 export function Gravity({ counts, onOpen }: { counts: NeedsYouCounts; onOpen: (intent: NavigationIntent) => void }) {
   const [now, setNow] = useState(() => new Date());
+  const [picked, setPicked] = useState<string | null>(null);
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(timer);
@@ -38,9 +40,10 @@ export function Gravity({ counts, onOpen }: { counts: NeedsYouCounts; onOpen: (i
     ...(counts.tickets === undefined ? ["ticket"] : []), ...(counts.changes === undefined ? ["change"] : []),
   ], [counts.approvals, counts.failedRuns, counts.tickets, counts.changes]);
   if (!known || counts.items.length === 0) return null;
-  const scene = buildGravity({ sectors: SECTORS, unread, now, items: counts.items.map(item => ({ id: item.id, sector: item.kind, title: item.title, detail: item.detail, since: item.since })) });
+  const scene = buildGravity({ sectors: SECTORS, unread, now, items: counts.items.map(item => ({ id: item.id, sector: item.kind, title: item.title, detail: item.detail, since: item.since, by: item.by, expiresAt: item.expiresAt, facts: item.facts })) });
+  const closeUp = picked ? gvCloseUp(scene, picked, new Date()) : null;
   return renderGravity(createElement as unknown as GvH, scene, {
-    centreLabel: "need you",
+    centreLabel: "need you", selectedId: closeUp ? picked : null, onSelect: setPicked, closeUp,
     onOpen: id => { const item = counts.items.find(entry => entry.id === id); if (item) onOpen(needsYouIntent(item)); },
   });
 }

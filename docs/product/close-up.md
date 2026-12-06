@@ -29,6 +29,9 @@ step by step, to the second.
 | Open water | each deploy, refusal, booked change and each open, closed or frozen stretch | deploy started and finished; refusal with reason; everything inside a window, in order (the last 12 when there are more) |
 | Reservoir | each day | first AI call, busiest hour, last AI call (UTC) |
 | Ground truth | each change seen in the cloud and each deployment or governed change on the rail | asked in V19, applied or refused, seen in the cloud and by which identity, reviewed or review still owed; a loose change keeps its Review this change button |
+| Gravity | each waiting thing (dot) | started waiting, with who asked when that is recorded; when it expires by itself; the wait so far and its place in line; Open it goes to the thing |
+| Switchboard | each plugged-in tool | connected, last checked or last read, suspended or revoked, each only when that time is stored |
+| Blast field | each stage (row or ring) | asked, applied, when its bake ends; a refusal with its reason; a halt says no time was recorded |
 | Custody thread | each step of the thread | every check result one by one; a gate key by key (asked, each key turned, approval used); each deploy attempt from start to end; the seal with its full hash and signing key |
 
 On Ground truth the change shown by default keeps its one-line summary; the close-up opens for a mark
@@ -48,4 +51,5 @@ announced as pressed, and the close-up is a labelled region with an ordered list
 picture's kernel builds its own close-ups from the records it already reads: `btCloseUp`
 (`lib/iam/borrowedTime.ts`), `owCloseUp` (`lib/releaseops/openWater.ts`), `rvCloseUp`
 (`lib/billing/reservoir.ts`), `gtCloseUp` (`lib/changes/groundTruth.ts`), `ctCloseUp`
-(`lib/releaseops/custodyThread.ts`). Tests: `lib/closeUp/__tests__/closeUp.test.ts` and each picture's own test.
+(`lib/releaseops/custodyThread.ts`), `gvCloseUp` (`lib/needsYou/gravity.ts`), `sbCloseUp`
+(`lib/integrations/switchboard.ts`), `bfCloseUp` (`lib/changes/blastField.ts`). Tests: `lib/closeUp/__tests__/closeUp.test.ts` and each picture's own test.

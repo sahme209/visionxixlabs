@@ -94,3 +94,43 @@ describe("blast field drawing", () => {
     expect(single.some((n) => n.props.role === "tab")).toBe(false);
   });
 });
+
+describe("blast field close-up", () => {
+  it("opens one stage to the second: asked, applied, and when its bake ends", async () => {
+    const { bfCloseUp } = await import("@/lib/changes/blastField");
+    const scene = build(BF_BAKING);
+    const baking = bfCloseUp(scene, "g3", BF_NOW, "UTC")!;
+    expect(baking.kicker).toBe("Stage 3 of 3");
+    expect(baking.steps.map((s) => [s.time, s.label, s.state, s.gap])).toEqual([
+      ["15:08:00", "Asked for 25% of the fleet", "done", null],
+      ["15:12:00", "Applied to 25% of the fleet", "now", "+4 min"],
+      ["15:42:00", "Bake ends, the next stage can be submitted", "next", "+30 min"],
+    ]);
+    expect(baking.facts.find((f) => f.label === "Change")).toEqual({ label: "Change", value: "g3", mono: true });
+    const refused = bfCloseUp(scene, "g1", BF_NOW, "UTC")!;
+    expect(refused.tone).toBe("bad");
+    expect(refused.steps.map((s) => [s.label, s.note])).toEqual([["Asked for 50% of the fleet, refused at the gate", "Refused because the first stage was too wide."]]);
+    expect(bfCloseUp(scene, "nope", BF_NOW)).toBeNull();
+  });
+  it("never borrows a time for a halt, and shows what a waiting stage still needs", async () => {
+    const { bfCloseUp } = await import("@/lib/changes/blastField");
+    const halted = bfCloseUp(build(BF_HALTED), "h2", BF_NOW, "UTC")!;
+    expect(halted.steps.at(-1)).toMatchObject({ label: "Halted by its health check", state: "missing", time: null, tone: "bad" });
+    const waiting = bfCloseUp(build(BF_WAITING), "w1", BF_NOW, "UTC")!;
+    expect(waiting.steps.map((s) => [s.label, s.state])).toEqual([["Asked for 10% of the fleet", "now"], ["An approver decides", "next"]]);
+  });
+  it("makes each stage and ring a button only when the wrapper can open a close-up", () => {
+    const rollout = one(BF_BAKING); const scene = build(BF_BAKING);
+    const still = flat(renderBlastField(h, scene, rollout, { rollouts: [rollout], selectedKey: rollout.key, onSelect: () => undefined }));
+    expect(still.some((n) => n.props.role === "button")).toBe(false);
+    const picks: Array<string | null> = [];
+    const nodes = flat(renderBlastField(h, scene, rollout, { rollouts: [rollout], selectedKey: rollout.key, onSelect: () => undefined, pickedStage: "g3", onPickStage: (id) => picks.push(id) }));
+    const buttons = nodes.filter((n) => n.props.role === "button");
+    expect(buttons.filter((n) => n.type === "div")).toHaveLength(3);
+    expect(buttons.filter((n) => n.type === "circle")).toHaveLength(scene.rings.length);
+    (buttons.find((n) => n.type === "div" && n.props["aria-pressed"] === true)!.props.onClick as () => void)();
+    (buttons.find((n) => n.type === "div" && n.props["aria-pressed"] === false)!.props.onClick as () => void)();
+    expect(picks[0]).toBeNull();
+    expect(typeof picks[1]).toBe("string");
+  });
+});
