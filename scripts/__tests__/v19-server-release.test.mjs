@@ -33,7 +33,7 @@ test("build machines can move to our own runners through repository variables", 
 
 test("production never builds and only runs what staging runs", () => {
   const published = wf.jobs.preflight.steps.find((s) => s.id === "image").run;
-  assert.match(published, /server-production.*production never builds/);
+  assert.match(published, /server-production\|server-preview\).*production never builds/);
   const steps = wf.jobs.deploy.steps.map((s) => s.name);
   assert.ok(steps.includes("Production runs only what staging ran"));
   assert.ok(steps.indexOf("Production runs only what staging ran") < steps.findIndex((n) => n.startsWith("Deploy")));
@@ -53,6 +53,23 @@ test("each V19 environment maps to one server slot", () => {
   assert.match(inputs({ STAGE: "server-image", HAS_SERVER: "false" }).out, /^slot=$/m);
   assert.match(inputs({ STAGE: "server-staging" }).out, /^slot=staging$/m);
   assert.match(inputs({ STAGE: "server-production", DIGEST }).out, /^slot=production$/m);
+  assert.match(inputs({ STAGE: "server-preview", DIGEST, HOST: "203.0.113.7", LIVE_DOMAIN: "localhost" }).out, /^slot=production$/m);
+});
+
+test("server-preview serves only the hidden copy: it refuses once the production slot could be live", () => {
+  const preview = (env) => inputs({ STAGE: "server-preview", DIGEST, HOST: "203.0.113.7", LIVE_DOMAIN: "localhost", CUTOVER: "false", ...env });
+  assert.equal(preview({}).status, 0);
+  const cutover = preview({ CUTOVER: "true" });
+  assert.notEqual(cutover.status, 0);
+  assert.match(cutover.text, /server-production instead/);
+  const live = preview({ HOST: "127.0.0.1" });
+  assert.notEqual(live.status, 0);
+  assert.match(live.text, /points at the server/);
+  const unknown = preview({ LIVE_DOMAIN: "no-such-host.invalid" });
+  assert.notEqual(unknown.status, 0);
+  assert.match(unknown.text, /Could not resolve/);
+  // server-production keeps its own path and is never subject to these checks.
+  assert.equal(inputs({ STAGE: "server-production", DIGEST, CUTOVER: "true", HOST: "127.0.0.1", LIVE_DOMAIN: "localhost" }).status, 0);
 });
 
 test("bad inputs and a missing server are refused before anything runs", () => {
