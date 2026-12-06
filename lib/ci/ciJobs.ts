@@ -1,12 +1,13 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
+import { Prisma } from "@/lib/prismaClient";
 import { loadAppEnv } from "@/lib/config/env";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import {
   appendTail, CI_CONTEXT, CI_FINAL, CI_LEASE_MS, CI_PIPELINE_PATH, CI_QUEUE_EXPIRY_MS, CI_SUPERSEDED_REASON, ciScopeOf, ciStatusFor, ciTarget, cleanStepReports,
-  parsePipeline, someRunnerTakes, supersededJobs, supersededMainJobs, type CiJobStatus, type CiPipeline, type CiScope, type CiTarget,
+  ciRerunRefusal, parsePipeline, someRunnerTakes, supersededJobs, supersededMainJobs, type CiJobStatus, type CiRerunRefusal, type CiPipeline, type CiScope, type CiTarget,
 } from "./ciKernel";
 
 /**
@@ -248,6 +249,34 @@ export async function cancelCiJob(organizationId: string, jobId: string, userId:
     await prisma.ciJob.updateMany({ where: { id: job.id, status: "running" }, data: { cancelRequested: true } });
   }
   await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "ci.job_cancel_requested", subjectKind: "ci_job", subjectId: job.id, summary: `Cancel requested for V19 Runner job on ${job.owner}/${job.name}@${job.commitSha.slice(0, 12)}`, actorUserId: userId }).catch(() => undefined);
+  return { ok: true };
+}
+
+/**
+ * Run a finished job's tests again on the same commit (a person asked: a flaky test, a runner that died). The same
+ * row goes back to the queue with its results cleared, v19/tests goes back to pending and the merge check re-reads it.
+ */
+export async function rerunCiJob(organizationId: string, jobId: string, userId: string, now = new Date()): Promise<{ ok: true } | { ok: false; error: "job_not_found" | "no_runner" | CiRerunRefusal }> {
+  const job = await prisma.ciJob.findFirst({ where: { id: jobId, organizationId } });
+  if (!job) return { ok: false, error: "job_not_found" };
+  const refusal = ciRerunRefusal(job);
+  if (refusal) return { ok: false, error: refusal };
+  // Only a server that would take this kind of job counts: a main-only runner never picks up a pull request.
+  const runners = await prisma.hostingServer.findMany({ where: { organizationId, status: "active", ciEnabled: true }, select: { ciScope: true }, take: 40 });
+  if (!someRunnerTakes(runners.map((runner) => ciScopeOf(runner.ciScope)), job.event === "pull_request" ? "pull_request" : "push")) return { ok: false, error: "no_runner" };
+  const reset = await prisma.ciJob.updateMany({
+    where: { id: job.id, status: job.status },
+    data: {
+      status: "queued", createdAt: now, serverId: null, claimedAt: null, leaseExpiresAt: null, finishedAt: null, durationMs: null, exitCode: null,
+      steps: Prisma.DbNull, logTail: null, reason: null, cancelRequested: false, githubDurationMs: null, githubWorkflow: null, githubComparedAt: null,
+    },
+  });
+  if (reset.count !== 1) return { ok: false, error: "job_not_finished" };
+  const posted = await postCiStatus(job, "queued", null, null).catch(() => "not_posted" as const);
+  await prisma.ciJob.update({ where: { id: job.id }, data: { statusPosted: posted } }).catch(() => undefined);
+  await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "ci.job_rerun_requested", subjectKind: "ci_job", subjectId: job.id, summary: `Asked V19 Runner to test ${job.owner}/${job.name}@${job.commitSha.slice(0, 12)} again (was ${job.status})`, actorUserId: userId, detailJson: { previousStatus: job.status, previousReason: job.reason } }).catch(() => undefined);
+  const { recheckGithubCommit } = await import("@/lib/connectors/github/githubMergeCheckRun");
+  await recheckGithubCommit(organizationId, `github:${job.owner}/${job.name}`, job.commitSha).catch(() => undefined);
   return { ok: true };
 }
 

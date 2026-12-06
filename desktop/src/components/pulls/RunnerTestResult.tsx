@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { CircleCheck, CircleDashed, CircleMinus, CircleX, LoaderCircle } from "lucide-react";
-import { ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "../../../../lib/ci/ciKernel";
+import { CI_SUPERSEDED_REASON, ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "../../../../lib/ci/ciKernel";
 import { desktopClient, type RunnerTestJob } from "../../lib/desktopClient";
 import { Notice } from "../Notice";
 
@@ -17,6 +17,16 @@ const STATUS: Record<RunnerTestJob["status"], { label: string; tone?: "blue" | "
 };
 
 const STEP_WORDS: Record<string, string> = { succeeded: "passed", failed: "failed", skipped: "skipped", running: "running", timed_out: "timed out" };
+
+const RERUN_ERRORS: Record<string, string> = {
+  forbidden_role: "Your role can't run tests again. Ask an owner, admin or operator.",
+  desktop_session_required: "Your role can't run tests again. Ask an owner, admin or operator.",
+  job_not_finished: "These tests are already queued or running.",
+  job_passed: "These tests already passed on this commit.",
+  job_superseded: "A newer commit replaced this one. Its tests are the ones that count.",
+  pipeline_invalid: "The commit's .v19/ci.json is invalid. Fix it in a new commit; running again won't help.",
+  no_runner: "No server takes this job: none has test jobs switched on, or they only test the newest commit on main. An admin changes this under Runners in the web cockpit.",
+};
 
 const CANCEL_ERRORS: Record<string, string> = {
   forbidden_role: "Your role can't stop tests. Ask an owner, admin or operator.",
@@ -41,7 +51,7 @@ function StepIcon({ status }: { status: string | undefined }) {
 export function RunnerTestResult({ repository, commitSha }: { repository: string; commitSha: string }) {
   const [job, setJob] = useState<RunnerTestJob | null | undefined>(undefined);
   const [error, setError] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"stop" | "rerun" | null>(null);
   const [notice, setNotice] = useState<string>();
   const [reload, setReload] = useState(0);
   const [showLog, setShowLog] = useState<boolean | null>(null);
@@ -63,11 +73,20 @@ export function RunnerTestResult({ repository, commitSha }: { repository: string
 
   async function stop() {
     if (!job) return;
-    setBusy(true);
+    setBusy("stop");
     const r = await desktopClient.cancelRunnerTestJob(job.id);
-    setBusy(false);
+    setBusy(null);
     setNotice(r.ok ? undefined : CANCEL_ERRORS[r.error] ?? "The tests couldn't be stopped. Try again.");
     if (r.ok) setReload((n) => n + 1);
+  }
+
+  async function rerun() {
+    if (!job) return;
+    setBusy("rerun");
+    const r = await desktopClient.rerunRunnerTestJob(job.id);
+    setBusy(null);
+    setNotice(r.ok ? undefined : RERUN_ERRORS[r.error] ?? "The tests couldn't be queued again. Try again.");
+    if (r.ok) { setShowLog(null); setReload((n) => n + 1); }
   }
 
   if (error && job === undefined) {
@@ -88,6 +107,7 @@ export function RunnerTestResult({ repository, commitSha }: { repository: string
   const speed = job.status === "succeeded" ? speedComparison(job.durationMs, job.githubDurationMs) : null;
   const failedOut = job.status === "failed" || job.status === "timed_out";
   const logOpen = showLog ?? failedOut;
+  const canRerun = failedOut || (job.status === "cancelled" && job.reason !== CI_SUPERSEDED_REASON);
 
   return (
     <section id={RUNNER_TESTS_ANCHOR} tabIndex={-1} aria-label="Tests on V19 Runner" className="rounded-lg border border-white/10 p-3 outline-none">
@@ -95,7 +115,8 @@ export function RunnerTestResult({ repository, commitSha }: { repository: string
         <h3 className="text-sm font-medium">Tests on V19 Runner</h3>
         <div className="flex items-center gap-2">
           <span className="status-badge" data-tone={status.tone}>{status.label}</span>
-          {live && !job.cancelRequested && <button type="button" className="btn-secondary btn-quiet" disabled={busy} onClick={() => void stop()}>{busy ? "Stopping…" : "Stop tests"}</button>}
+          {live && !job.cancelRequested && <button type="button" className="btn-secondary btn-quiet" disabled={busy !== null} onClick={() => void stop()}>{busy === "stop" ? "Stopping…" : "Stop tests"}</button>}
+          {canRerun && <button type="button" className="btn-secondary btn-quiet" disabled={busy !== null} onClick={() => void rerun()}>{busy === "rerun" ? "Queuing…" : "Run tests again"}</button>}
           {live && job.cancelRequested && <span className="text-xs text-zinc-400">Stopping…</span>}
         </div>
       </div>
