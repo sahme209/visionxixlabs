@@ -829,3 +829,5 @@ body:has(.site-navigation) main :is(section, div):is([class~="py-20"], [class~="
 /* 10. Round 37: screens in the mosaic follow the neutral public palette; the real colours return on the tile you point at or focus. */
 body:has(.site-navigation) main .public-bento > ul > li > a.group img { filter: saturate(.15); transition: filter 240ms cubic-bezier(.2, 0, 0, 1), scale 500ms; }
 body:has(.site-navigation) main .public-bento > ul > li > a.group:is(:hover, :focus-visible) img { filter: none; }
+/* 11. Round 38: content that follows the "On this page" bar never sits flush against it. */
+body:has(.site-navigation) main > .craft-page-nav + section:not([class*="pt-"]):not([class*="py-"]) { padding-top: 32px; }

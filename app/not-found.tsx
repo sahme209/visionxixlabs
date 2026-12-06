@@ -17,8 +17,8 @@ export default function NotFound() {
     <div className="min-h-screen bg-[#09090b] text-white relative overflow-hidden">
       {/* Aurora — coral × orange × cyan, same restraint as /manifesto */}
       <div aria-hidden className="pointer-events-none absolute inset-0">
-        <div className="ambient-drift absolute top-0 left-1/2 -translate-x-1/2 w-[820px] h-[480px] rounded-full bg-brand-orange/8 blur-[150px]" />
-        <div className="ambient-drift absolute top-[30%] right-[5%] w-[460px] h-[400px] rounded-full bg-brand-coral/[0.07] blur-[140px]" style={{ animationDelay: "-9s" }} />
+        <div className="ambient-drift absolute top-0 left-1/2 -translate-x-1/2 w-[820px] h-[480px] rounded-full bg-white/4 blur-[150px]" />
+        <div className="ambient-drift absolute top-[30%] right-[5%] w-[460px] h-[400px] rounded-full bg-white/[0.03] blur-[140px]" style={{ animationDelay: "-9s" }} />
         <div className="ambient-drift absolute bottom-0 left-[5%] w-[380px] h-[300px] rounded-full bg-white/2.5 blur-[120px]" style={{ animationDelay: "-15s" }} />
       </div>
 
@@ -29,8 +29,8 @@ export default function NotFound() {
           {/* Left — content */}
           <div>
             <p className="mono-label inline-flex items-center gap-3 mb-6">
-              <span className="text-brand-coral/90 tabular-nums">404</span>
-              <span className="h-px w-6 bg-linear-to-r from-brand-coral/60 to-transparent" />
+              <span className="text-zinc-300 tabular-nums">404</span>
+              <span className="h-px w-6 bg-linear-to-r from-white/40 to-transparent" />
               Page not found
             </p>
 
@@ -38,7 +38,7 @@ export default function NotFound() {
               This page didn&apos;t{" "}
               <span className="relative inline-block">
                 make the cut.
-                <span aria-hidden className="absolute left-0 -bottom-1 h-[2px] w-full rounded-full bg-linear-to-r from-brand-coral via-white/35 to-transparent" />
+                <span aria-hidden className="absolute left-0 -bottom-1 h-[2px] w-full rounded-full bg-linear-to-r from-white via-white/35 to-transparent" />
               </span>
             </h1>
 
@@ -78,9 +78,9 @@ export default function NotFound() {
                 <li key={link.href}>
                   <Link
                     href={link.href}
-                    className="group inline-flex items-baseline gap-3 hover:text-brand-coral transition-colors"
+                    className="group inline-flex items-baseline gap-3 hover:text-zinc-100 transition-colors"
                   >
-                    <span className="font-mono text-[12px] text-brand-coral/80 group-hover:text-brand-coral tabular-nums">{link.label}</span>
+                    <span className="font-mono text-[12px] text-zinc-400 group-hover:text-zinc-100 tabular-nums">{link.label}</span>
                     <span className="text-zinc-700">·</span>
                     <span className="text-zinc-400 group-hover:text-zinc-200 transition-colors">{link.desc}</span>
                   </Link>
@@ -92,13 +92,13 @@ export default function NotFound() {
           {/* Right — quiet diagnostic card */}
           <aside className="surface-frost rounded-2xl p-7 hidden lg:block">
             <header className="mb-5">
-              <p className="mono-label text-brand-coral/85">Diagnostic</p>
+              <p className="mono-label text-zinc-400">Diagnostic</p>
               <h2 className="font-display text-xl font-bold text-white mt-2 tracking-tight">What just happened.</h2>
             </header>
             <dl className="space-y-3 text-[12.5px]">
               <div className="flex items-baseline justify-between gap-3 border-b border-white/4 pb-3">
                 <dt className="mono-label text-zinc-500">Status</dt>
-                <dd className="font-mono text-brand-coral tabular-nums">HTTP 404</dd>
+                <dd className="font-mono text-zinc-200 tabular-nums">HTTP 404</dd>
               </div>
               <div className="flex items-baseline justify-between gap-3 border-b border-white/4 pb-3">
                 <dt className="mono-label text-zinc-500">Reason</dt>
@@ -114,7 +114,7 @@ export default function NotFound() {
               </div>
               <div className="flex items-baseline justify-between gap-3">
                 <dt className="mono-label text-zinc-500">Approval</dt>
-                <dd className="text-emerald-300/85 text-right">Not needed to read a page</dd>
+                <dd className="text-zinc-300 text-right">Not needed to read a page</dd>
               </div>
             </dl>
 
@@ -122,7 +122,7 @@ export default function NotFound() {
 
             <p className="text-[11.5px] text-zinc-500 leading-relaxed">
               Even this page says plainly what happened. See{" "}
-              <Link href="/principles" className="text-brand-coral hover:underline">/principles &middot; 08 Honesty</Link>.
+              <Link href="/principles" className="text-zinc-200 hover:underline">/principles &middot; 08 Honesty</Link>.
             </p>
           </aside>
         </div>
@@ -131,7 +131,7 @@ export default function NotFound() {
         <div className="mt-20 pt-10 border-t border-white/6">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 text-[13px] text-zinc-400 hover:text-brand-coral transition-colors"
+            className="inline-flex items-center gap-2 text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors"
           >
             <ArrowLeftIcon className="h-3 w-3" />
             Back to visionxixlabs.com
