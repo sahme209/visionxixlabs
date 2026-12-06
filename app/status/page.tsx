@@ -31,6 +31,8 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Status — V19 | Vision XIX Labs",
   description: "Live V19 status: each component, measured 90-day uptime, incidents and scheduled maintenance. Measured, not promised: there is no uptime commitment.",
+  // Lets feed readers, calendar apps and status aggregators find the machine-readable versions.
+  alternates: { types: { "application/atom+xml": "/status/feed.xml", "application/json": STATUSPAGE_SUMMARY_PATH, "text/calendar": MAINTENANCE_CALENDAR_PATH } },
 };
 
 const TONE: Record<StatusVerdict, string> = {

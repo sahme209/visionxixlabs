@@ -13,4 +13,8 @@ describe("/status header", () => {
     expect(page).toContain('href="#status-subscribe" className="public-feature-action');
     expect(page).toContain('id="status-subscribe"');
   });
+
+  it("advertises the incident feed, Statuspage summary and maintenance calendar to readers and aggregators", () => {
+    expect(page).toMatch(/alternates: \{ types: \{ "application\/atom\+xml": "\/status\/feed\.xml", "application\/json": STATUSPAGE_SUMMARY_PATH, "text\/calendar": MAINTENANCE_CALENDAR_PATH \} \}/);
+  });
 });
