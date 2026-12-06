@@ -236,7 +236,7 @@ export function TrustClient() {
           <a href="#data-flow" className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 hover:bg-white/6 transition">Data flow</a>
           <a href="#subprocessors" className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 hover:bg-white/6 transition">Subprocessors</a>
         </div>
-        <div className="mt-6"><PhoneCollapse total={SECURITY_QUESTIONNAIRE.length} noun="answers" limit={5}><div tabIndex={0} role="region" aria-label="Security questionnaire answers (scrollable)" className="overflow-x-auto rounded-2xl border border-white/8">
+        <div className="mt-6"><PhoneCollapse total={SECURITY_QUESTIONNAIRE.length} noun="answers" limit={3}><div tabIndex={0} role="region" aria-label="Security questionnaire answers (scrollable)" className="overflow-x-auto rounded-2xl border border-white/8">
           <table className="phone-stack w-full text-left text-[13px]" aria-label="Security questionnaire answers">
             <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Question</th><th scope="col" className="px-4 py-3 font-medium">Answer</th><th scope="col" className="px-4 py-3 font-medium">Detail</th></tr></thead>
             <tbody>{SECURITY_QUESTIONNAIRE.map((q) => <tr key={q.id} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100"><span className="block text-[11px] font-mono text-zinc-400">{q.id} · {q.domain}</span>{q.question}</td><td className="px-4 py-3 font-semibold text-zinc-100">{q.answer}</td><td className="px-4 py-3 text-zinc-400"><Link href={q.reference} className="hover:text-zinc-200">{q.detail}</Link></td></tr>)}</tbody>
@@ -250,7 +250,7 @@ export function TrustClient() {
         <div className="mt-4 flex flex-wrap gap-3 text-[13px]">
           <a href="/trust/soc2-self-assessment.csv" download className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 hover:bg-white/6 transition">Download self-assessment (CSV)</a>
         </div>
-        <div className="mt-6"><PhoneCollapse total={SOC2_SELF_ASSESSMENT.length} noun="criteria" limit={4}><div tabIndex={0} role="region" aria-label="SOC 2 self-assessment (scrollable)" className="overflow-x-auto rounded-2xl border border-white/8">
+        <div className="mt-6"><PhoneCollapse total={SOC2_SELF_ASSESSMENT.length} noun="criteria" limit={3}><div tabIndex={0} role="region" aria-label="SOC 2 self-assessment (scrollable)" className="overflow-x-auto rounded-2xl border border-white/8">
           <table className="phone-stack w-full text-left text-[13px]" aria-label="SOC 2 self-assessment">
             <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Criterion</th><th scope="col" className="px-4 py-3 font-medium">Status</th><th scope="col" className="px-4 py-3 font-medium">In V19</th><th scope="col" className="px-4 py-3 font-medium">Known gaps</th></tr></thead>
             <tbody>{SOC2_SELF_ASSESSMENT.map((c) => <tr key={c.id} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100"><span className="block text-[11px] font-mono text-zinc-400">{c.id}</span>{c.title}</td><td className={`px-4 py-3 font-semibold ${c.status === "in_place" ? "text-emerald-300" : c.status === "partial" ? "text-zinc-200" : "text-zinc-500"}`}>{soc2StatusLabel(c.status)}</td><td className="px-4 py-3 text-zinc-400"><Link href={c.evidence} className="hover:text-zinc-200">{c.controls}</Link></td><td className="px-4 py-3 text-zinc-400">{c.gaps}</td></tr>)}</tbody>
@@ -318,7 +318,8 @@ export function TrustClient() {
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="report-vulnerability">
         <h2 id="report-vulnerability" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Report a vulnerability</h2>
         <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Tell us through the <Link href="/contact?topic=security" className="underline underline-offset-2">contact page</Link> (the Security topic) with the steps to reproduce and the impact you saw. Our <a href="/.well-known/security.txt" className="underline underline-offset-2">security.txt</a> points here for automated tools.</p>
-        <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2">
+        <p className="mt-4 text-[13px] text-zinc-500 md:hidden">Swipe for scope, rules and what to expect.</p>
+        <div tabIndex={0} aria-label="Vulnerability disclosure rules" className="phone-swipe mt-3 gap-3 md:mt-6 md:grid md:grid-cols-2">
           {([["In scope", DISCLOSURE.inScope], ["Out of scope", DISCLOSURE.outOfScope], ["Please", DISCLOSURE.rules], ["What to expect", DISCLOSURE.expectations]] as const).map(([title, list]) => (
             <div key={title} className="surface-glass rounded-2xl p-5">
               <h3 className="text-[14px] font-semibold text-white">{title}</h3>

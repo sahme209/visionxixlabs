@@ -30,6 +30,16 @@ export interface ChangeSubmission {
   changeTicket: string | null; declaredRisk?: RiskLevel; agentId: string | null; emergency: boolean; emergencyReason: string | null;
   /** The exact content, when sent. Required for a target with a config contract; its sha256 must be contentHash. */
   content?: string;
+  /**
+   * A signed-in person submitting from V19 itself (V19 Flags in the cockpit) instead of an API key. Must be a
+   * current member; apiKeyId then names the V19 surface (for example "v19-flags").
+   */
+  actorUserId?: string;
+  /**
+   * A later step of a plan whose first step claimed this approval (V19 Flags rollout steps). Counts only for
+   * the same content, environment and requester, within APPROVAL_VALID_HOURS of its use.
+   */
+  continuesApprovalId?: string;
   now: Date;
 }
 
@@ -48,10 +58,10 @@ async function blocked(input: { organizationId: string; environmentId: string; c
   try { await dispatchWebhookEvent({ organizationId: input.organizationId, eventKind: "change.blocked", data: { changeId: input.changeId, environmentId: input.environmentId, target: input.target, reason: input.reason, ...(input.detail ? { detail: input.detail } : {}) }, fireImmediately: true }); } catch { /* best-effort */ }
 }
 
-type GateResult = { ok: true; requiredApprovals: number; approvalId: string | null } | { ok: false; reason: string; detail?: string; status: 409 | 503; extra?: Record<string, unknown> };
+type GateResult = { ok: true; requiredApprovals: number; approvalId: string | null; continued?: boolean } | { ok: false; reason: string; detail?: string; status: 409 | 503; extra?: Record<string, unknown> };
 
 /** The gates every change passes, at submission and again when applied. */
-async function runGates(input: { organizationId: string; environment: { id: string; slug: string; tier: string; tags: string[]; changeWindowRuleJson: unknown; changeTicketRule: unknown }; risk: RiskLevel; kind: string; target: string; contentHash: string; changeTicket: string | null; requestedBy: string; emergency: boolean; revert?: boolean; now: Date }): Promise<GateResult> {
+async function runGates(input: { organizationId: string; environment: { id: string; slug: string; tier: string; tags: string[]; changeWindowRuleJson: unknown; changeTicketRule: unknown }; risk: RiskLevel; kind: string; target: string; contentHash: string; changeTicket: string | null; requestedBy: string; emergency: boolean; revert?: boolean; continuesApprovalId?: string; now: Date }): Promise<GateResult> {
   const subject = approvalSubject(input.kind, input.target, input.contentHash);
   if (input.emergency) {
     if (input.environment.tier !== "prod") return { ok: false, reason: "production_bypass_only", status: 409 };
@@ -73,7 +83,22 @@ async function runGates(input: { organizationId: string; environment: { id: stri
   const required = Math.min(5, input.revert ? envRule : Math.max(envRule, approvalsForRisk(input.risk)));
   if (required === 0) return { ok: true, requiredApprovals: 0, approvalId: null };
   const usable = await findUsableApproval({ organizationId: input.organizationId, environmentId: input.environment.id, ...subject, now: input.now, deployerUserId: input.requestedBy, requiredApprovals: required }).catch(() => null);
+  if (!usable && input.continuesApprovalId && await continuesApprovedPlan({ approvalId: input.continuesApprovalId, organizationId: input.organizationId, environmentId: input.environment.id, ...subject, requestedBy: input.requestedBy, requiredApprovals: required, now: input.now })) {
+    return { ok: true, requiredApprovals: required, approvalId: input.continuesApprovalId, continued: true };
+  }
   return { ok: true, requiredApprovals: required, approvalId: usable?.id ?? null };
+}
+
+/**
+ * Whether an approval already claimed by an earlier step of the same plan covers this step: same subject
+ * (kind, target and content hash, which includes the whole plan), environment and requester, given by at
+ * least as many people as are required now, and claimed within the approval's validity window.
+ */
+async function continuesApprovedPlan(input: { approvalId: string; organizationId: string; environmentId: string; repositoryFullName: string; commitSha: string; requestedBy: string; requiredApprovals: number; now: Date }): Promise<boolean> {
+  const a = await prisma.deployApprovalRequest.findFirst({ where: { id: input.approvalId, organizationId: input.organizationId, environmentId: input.environmentId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha, requestedBy: input.requestedBy, kind: "deploy", status: "used" }, select: { usedAt: true, approvals: true } }).catch(() => null);
+  if (!a?.usedAt) return false;
+  if (input.now.getTime() - a.usedAt.getTime() > APPROVAL_VALID_HOURS * 3_600_000) return false;
+  return Array.isArray(a.approvals) && a.approvals.length >= input.requiredApprovals;
 }
 
 export type SubmitResult =
@@ -121,10 +146,19 @@ export async function submitChange(s: ChangeSubmission): Promise<SubmitResult> {
   if (environment === undefined) return { ok: false, status: 503, error: "environments_unavailable" };
   if (!environment) return { ok: false, status: 404, error: "environment_not_found" };
   // The key's creator is the accountable requester (a user id, so they can never approve their own change).
-  const owner = await resolveApiKeyOwner(s.organizationId, s.apiKeyId);
-  if (owner === undefined) return { ok: false, status: 503, error: "api_key_owner_unavailable" };
-  if (!owner) return { ok: false, status: 409, error: "api_key_owner_not_member", detail: "The key must belong to a current member of this workspace." };
-  const requestedBy = owner.userId;
+  // A person submitting from V19 itself is the requester directly, and must still be a current member.
+  let requestedBy: string;
+  if (s.actorUserId) {
+    const member = await prisma.orgMembership.findFirst({ where: { organizationId: s.organizationId, userId: s.actorUserId, acceptedAt: { not: null } }, select: { userId: true } }).catch(() => undefined);
+    if (member === undefined) return { ok: false, status: 503, error: "members_unavailable" };
+    if (!member) return { ok: false, status: 409, error: "requester_not_member" };
+    requestedBy = s.actorUserId;
+  } else {
+    const owner = await resolveApiKeyOwner(s.organizationId, s.apiKeyId);
+    if (owner === undefined) return { ok: false, status: 503, error: "api_key_owner_unavailable" };
+    if (!owner) return { ok: false, status: 409, error: "api_key_owner_not_member", detail: "The key must belong to a current member of this workspace." };
+    requestedBy = owner.userId;
+  }
   const archived = await archivedTenantOf(s.organizationId, environment.tags).catch(() => undefined);
   if (archived === undefined) return { ok: false, status: 503, error: "tenants_unavailable" };
   if (archived) return { ok: false, status: 409, error: "tenant_archived", extra: { tenant: archived } };
@@ -151,7 +185,7 @@ export async function submitChange(s: ChangeSubmission): Promise<SubmitResult> {
   const contract = await checkContract(s, environment.id);
   if (!contract.ok) return { ok: false, status: contract.status, error: contract.error, ...(contract.detail ? { detail: contract.detail } : {}) };
 
-  const gates = await runGates({ organizationId: s.organizationId, environment, risk: risk.level, kind: s.kind, target: s.target, contentHash: s.contentHash, changeTicket: s.changeTicket, requestedBy, emergency: s.emergency, revert, now: s.now });
+  const gates = await runGates({ organizationId: s.organizationId, environment, risk: risk.level, kind: s.kind, target: s.target, contentHash: s.contentHash, changeTicket: s.changeTicket, requestedBy, emergency: s.emergency, revert, ...(s.continuesApprovalId ? { continuesApprovalId: s.continuesApprovalId } : {}), now: s.now });
   if (!gates.ok && gates.status === 503) return { ok: false, status: 503, error: gates.reason };
 
   let decision: ChangeDecision; let reason: string | undefined; let detail: string | undefined;
@@ -192,7 +226,7 @@ export const OUTCOMES = ["applied", "failed", "rolled_back"] as const;
 export type ChangeOutcome = (typeof OUTCOMES)[number];
 
 export type OutcomeResult =
-  | { ok: true; change: { id: string; status: string; verification?: { verdict: string; reasons: string[] } } }
+  | { ok: true; change: { id: string; status: string; verification?: { verdict: string; reasons: string[] }; /** The approval an applied change claimed (or continued). */ approvalId?: string | null } }
   | { ok: false; status: 404 | 409 | 503; error: string; extra?: Record<string, unknown> };
 
 /**
@@ -200,26 +234,29 @@ export type OutcomeResult =
  * and claims the approval. Health signals reported with it are judged at once: a regression halts the
  * change, blocks every later stage and tells subscribed endpoints to roll back.
  */
-export async function recordOutcome(input: { organizationId: string; changeId: string; outcome: ChangeOutcome; signals?: RollbackSignals; now: Date; apiKeyId?: string }): Promise<OutcomeResult> {
+export async function recordOutcome(input: { organizationId: string; changeId: string; outcome: ChangeOutcome; signals?: RollbackSignals; now: Date; apiKeyId?: string; /** See ChangeSubmission.continuesApprovalId. */ continuesApprovalId?: string }): Promise<OutcomeResult> {
   const change = await prisma.governedChange.findFirst({ where: { id: input.changeId, organizationId: input.organizationId } }).catch(() => undefined);
   if (change === undefined) return { ok: false, status: 503, error: "changes_unavailable" };
   if (!change) return { ok: false, status: 404, error: "change_not_found" };
   // Only the key that submitted a change reports what happened to it; another agent can't mark it rolled back or applied.
   if (input.apiKeyId && change.submittedByApiKeyId !== input.apiKeyId) return { ok: false, status: 404, error: "change_not_found" };
+  let claimedApprovalId: string | null = null;
   if (input.outcome === "applied") {
     if (change.status !== "allowed" && change.status !== "awaiting_approval") return { ok: false, status: 409, error: "change_not_allowed", extra: { status: change.status } };
     const environment = await prisma.environment.findFirst({ where: { id: change.environmentId, organizationId: input.organizationId }, select: { id: true, slug: true, tier: true, tags: true, changeWindowRuleJson: true, changeTicketRule: true } }).catch(() => null);
     if (!environment) return { ok: false, status: 503, error: "environments_unavailable" };
     const revert = change.emergency ? false : await isRevert(input.organizationId, change.environmentId, change.target, change.contentHash);
     if (revert === undefined) return { ok: false, status: 503, error: "changes_unavailable" };
-    const gates = await runGates({ organizationId: input.organizationId, environment, risk: change.risk as RiskLevel, kind: change.kind, target: change.target, contentHash: change.contentHash, changeTicket: change.changeTicket, requestedBy: change.requestedBy, emergency: change.emergency, revert, now: input.now });
+    const gates = await runGates({ organizationId: input.organizationId, environment, risk: change.risk as RiskLevel, kind: change.kind, target: change.target, contentHash: change.contentHash, changeTicket: change.changeTicket, requestedBy: change.requestedBy, emergency: change.emergency, revert, ...(input.continuesApprovalId ? { continuesApprovalId: input.continuesApprovalId } : {}), now: input.now });
     if (!gates.ok) {
       if (gates.status === 409) await blocked({ organizationId: input.organizationId, environmentId: change.environmentId, changeId: change.id, target: change.target, reason: gates.reason, requestedBy: change.requestedBy });
       return { ok: false, status: gates.status, error: gates.reason, ...(gates.extra ? { extra: gates.extra } : {}) };
     }
     if (gates.requiredApprovals > 0) {
       if (!gates.approvalId) return { ok: false, status: 409, error: "deploy_approval_required", extra: { requiredApprovals: gates.requiredApprovals, approvalRequestId: change.approvalRequestId } };
-      if (!(await markApprovalUsed(gates.approvalId, null).catch(() => false))) return { ok: false, status: 409, error: "approval_already_used" };
+      // A later step of an approved plan reuses the approval its first step already claimed.
+      if (!gates.continued && !(await markApprovalUsed(gates.approvalId, null).catch(() => false))) return { ok: false, status: 409, error: "approval_already_used" };
+      claimedApprovalId = gates.approvalId;
     }
   } else if (input.outcome === "rolled_back" ? change.status !== "applied" : change.status !== "applied" && change.status !== "allowed") {
     // Only an applied change can be rolled back; marking an unapplied one rolled back would block its later stages.
@@ -240,5 +277,5 @@ export async function recordOutcome(input: { organizationId: string; changeId: s
   if (status === "halted") {
     try { await dispatchWebhookEvent({ organizationId: input.organizationId, eventKind: "change.halted", data: { changeId: change.id, environmentId: change.environmentId, target: change.target, reasons: verification?.reasons ?? [], rollbackPlan: change.rollbackPlan }, fireImmediately: true }); } catch { /* best-effort */ }
   }
-  return { ok: true, change: { id: change.id, status, ...(verification ? { verification } : {}) } };
+  return { ok: true, change: { id: change.id, status, ...(verification ? { verification } : {}), ...(input.outcome === "applied" ? { approvalId: claimedApprovalId } : {}) } };
 }

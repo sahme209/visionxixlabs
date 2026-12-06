@@ -74,7 +74,7 @@ export type { ReviewScheduleView };
 
 const DEFAULT_API_BASE = "https://visionxixlabs.com";
 
-export interface WorkspaceApiKey { id: string; name: string; prefix: string; env: string; scopes: string[]; createdBy: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; createdAt: string; allowedCidrs: string[] }
+export interface WorkspaceApiKey { id: string; name: string; prefix: string; env: string; scopes: string[]; createdBy: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; rotatedAt?: string | null; createdAt: string; allowedCidrs: string[] }
 export interface WorkspaceDeploymentCheck { key: string; name: string; kind: string; stage: string; mode: string; enabled: boolean; version: number; updatedAt: string; latest?: { status: string; reportedAt: string; commit: string | null; runUrl: string | null } | null }
 export interface WorkspaceRunbook { key: string; title: string; trigger: string; enabled: boolean; version: number; updatedAt: string; invalid: boolean; steps: Array<{ title: string; approval: string }>; approvals: { gated: number; strongest: string } | null; execution: { repository: string; workflowFile: string; environments: string[] } | null; recentRuns?: Array<{ id: string; status: string; reason: string; createdAt: string }> }
 export interface WorkspaceTenant { slug: string; name: string; ring: number | null; archived: boolean; environments: Array<{ slug: string; name: string; tier: string; ring: number | null; releases: Array<{ repository: string; commit: string | null; ref: string | null; at: string }> }> }
@@ -666,6 +666,9 @@ export interface EnterpriseAiUsageView {
   workspaces: Array<{ organizationId: string; billedCents: number; budgetCents: number | null; percentOfBudget: number | null; status: "no_budget" | "ok" | "warning" | "at_limit" }>;
   lines: Array<{ organizationId: string; person: string; billedCents: number; inputTokens: number; outputTokens: number; calls: number }>;
 }
+
+/** One memory as GET /api/desktop/agent/memory returns it (lib/axiom/agentRuntime/agentMemoryStore.ts memoryView). */
+export interface AgentMemorySummary { id: string; text: string; savedAt: string }
 
 /** One routine as GET /api/desktop/agent/routines returns it (lib/axiom/agentRuntime/routineStore.ts routineView). */
 export interface AgentRoutineSummary {
@@ -1603,6 +1606,11 @@ export class DesktopClient {
     return this.get(`/api/desktop/runner-jobs?repository=${encodeURIComponent(repository)}&commit=${encodeURIComponent(commitSha)}`);
   }
 
+  /** Run a failed, timed-out or cancelled test job again on the same commit. */
+  rerunRunnerTestJob(jobId: string): Promise<ApiResult<Record<string, never>>> {
+    return this.post(`/api/desktop/runner-jobs/${encodeURIComponent(jobId)}/rerun`, {});
+  }
+
   cancelRunnerTestJob(jobId: string): Promise<ApiResult<Record<string, never>>> {
     return this.post(`/api/desktop/runner-jobs/${encodeURIComponent(jobId)}/cancel`, {});
   }
@@ -1704,6 +1712,11 @@ export class DesktopClient {
 
   revokeApiKey(id: string): Promise<ApiResult<{ revoked: boolean }>> {
     return this.delete(`/api/desktop/api-keys/${encodeURIComponent(id)}`);
+  }
+
+  /** Replace a key with a same-shaped one; the old key works for the chosen overlap. The new secret is returned this once only. */
+  rotateApiKey(id: string, overlapHours: number): Promise<ApiResult<{ apiKey: { id: string; prefix: string; env: string; scopes: string[]; expiresAt: string | null; plaintext: string; allowedCidrs: string[] }; oldKeyEndsAt: string }>> {
+    return this.post(`/api/desktop/api-keys/${encodeURIComponent(id)}/rotate`, { overlapHours });
   }
 
   getGithubWorkflowInputs(repositoryFullName: string, ref: string, path: string): Promise<ApiResult<{
@@ -1950,6 +1963,19 @@ export class DesktopClient {
 
   manageAgentRoutine(id: string, action: "pause" | "resume" | "delete"): Promise<ApiResult<unknown>> {
     return this.patch(`/api/desktop/agent/routines/${encodeURIComponent(id)}`, { action });
+  }
+
+  /** What the person asked the Agent to remember across chats (their own only). */
+  listAgentMemories(): Promise<ApiResult<{ memories: AgentMemorySummary[] }>> {
+    return this.get("/api/desktop/agent/memory");
+  }
+
+  addAgentMemory(text: string): Promise<ApiResult<unknown>> {
+    return this.post("/api/desktop/agent/memory", { text });
+  }
+
+  forgetAgentMemory(id: string): Promise<ApiResult<unknown>> {
+    return this.delete(`/api/desktop/agent/memory/${encodeURIComponent(id)}`);
   }
 
   /** Records what happened when the Agent operated the app. Grants nothing. */

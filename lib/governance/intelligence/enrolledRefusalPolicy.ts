@@ -29,7 +29,7 @@ export function isSafetyNotification(n: { kind?: string | null; severity?: strin
 }
 
 /** Security signals a customer must receive even while enrolled (tampering, credential changes). */
-export const SAFETY_WEBHOOK_KINDS = ["audit.integrity_failed", "api_key.created", "api_key.revoked"] as const;
+export const SAFETY_WEBHOOK_KINDS = ["audit.integrity_failed", "api_key.created", "api_key.revoked", "api_key.rotated", "api_key.expiring"] as const;
 export function isSafetyWebhook(kind: string | null | undefined): boolean {
   return typeof kind === "string" && (SAFETY_WEBHOOK_KINDS as readonly string[]).includes(kind);
 }

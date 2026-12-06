@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
-  repoFind: vi.fn(), serverCount: vi.fn(), jobFindFirst: vi.fn(), jobFindMany: vi.fn(), jobCreate: vi.fn(), jobUpdate: vi.fn(), jobUpdateMany: vi.fn(),
+  repoFind: vi.fn(), serverFind: vi.fn(), jobCount: vi.fn(), jobFindFirst: vi.fn(), jobFindMany: vi.fn(), jobCreate: vi.fn(), jobUpdate: vi.fn(), jobUpdateMany: vi.fn(),
   token: vi.fn(), audit: vi.fn(), recheck: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/db", () => ({ prisma: { repository: { findMany: m.repoFind }, hostingServer: { count: m.serverCount }, ciJob: { findFirst: m.jobFindFirst, findMany: m.jobFindMany, create: m.jobCreate, update: m.jobUpdate, updateMany: m.jobUpdateMany } } }));
+vi.mock("@/lib/db", () => ({ prisma: { repository: { findMany: m.repoFind }, hostingServer: { findMany: m.serverFind }, ciJob: { count: m.jobCount, findFirst: m.jobFindFirst, findMany: m.jobFindMany, create: m.jobCreate, update: m.jobUpdate, updateMany: m.jobUpdateMany } } }));
 vi.mock("@/lib/connectors/github/resolveTenantScopedToken", () => ({ resolveTenantScopedToken: m.token }));
 vi.mock("@/lib/config/env", () => ({ loadAppEnv: () => ({ appUrl: "https://v19.test" }) }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 vi.mock("@/lib/connectors/github/githubMergeCheckRun", () => ({ recheckGithubCommit: m.recheck }));
 
-import { claimCiJob, enqueueCiForDelivery, reportCiJob, sweepCiJobs } from "../ciJobs";
+import { claimCiJob, enqueueCiForDelivery, reportCiJob, rerunCiJob, sweepCiJobs, waitingCiJobs } from "../ciJobs";
 
 const sha = "c".repeat(40);
 const repository = { full_name: "acme/web", name: "web", owner: { login: "acme" }, default_branch: "main" };
@@ -42,7 +42,7 @@ beforeEach(() => {
 describe("enqueueCiForDelivery", () => {
   it("does nothing without a runner switched on", async () => {
     m.repoFind.mockResolvedValue([{ id: "r1", organizationId: "org" }]);
-    m.serverCount.mockResolvedValue(0);
+    m.serverFind.mockResolvedValue([]);
     const gh = github({});
     expect(await enqueueCiForDelivery("push", push, gh.impl)).toBe(0);
     expect(gh.calls).toHaveLength(0);
@@ -50,14 +50,14 @@ describe("enqueueCiForDelivery", () => {
   });
   it("leaves repositories without .v19/ci.json alone", async () => {
     m.repoFind.mockResolvedValue([{ id: "r1", organizationId: "org" }]);
-    m.serverCount.mockResolvedValue(1);
+    m.serverFind.mockResolvedValue([{ ciScope: "all" }]);
     const gh = github({ "/contents/.v19/ci.json": () => new Response("", { status: 404 }) });
     expect(await enqueueCiForDelivery("push", push, gh.impl)).toBe(0);
     expect(m.jobCreate).not.toHaveBeenCalled();
   });
   it("queues one job per commit and posts v19/tests pending", async () => {
     m.repoFind.mockResolvedValue([{ id: "r1", organizationId: "org" }]);
-    m.serverCount.mockResolvedValue(1);
+    m.serverFind.mockResolvedValue([{ ciScope: "all" }]);
     m.jobFindFirst.mockResolvedValue(null);
     m.jobCreate.mockImplementation(async ({ data }) => ({ id: "job1", ...data }));
     const gh = github({ "/contents/.v19/ci.json": () => new Response(JSON.stringify({ steps: [{ name: "Test", run: "npm test" }] }), { status: 200 }) });
@@ -68,7 +68,7 @@ describe("enqueueCiForDelivery", () => {
   });
   it("records an invalid pipeline as a failed job instead of running it", async () => {
     m.repoFind.mockResolvedValue([{ id: "r1", organizationId: "org" }]);
-    m.serverCount.mockResolvedValue(1);
+    m.serverFind.mockResolvedValue([{ ciScope: "all" }]);
     m.jobFindFirst.mockResolvedValue(null);
     m.jobCreate.mockImplementation(async ({ data }) => ({ id: "job1", ...data }));
     const gh = github({ "/contents/.v19/ci.json": () => new Response(JSON.stringify({ image: "node:24-alpine", steps: [{ name: "a", run: "b" }] }), { status: 200 }) });
@@ -83,7 +83,7 @@ describe("a newer commit on a pull request", () => {
   const older = { organizationId: "org", owner: "acme", name: "web", prNumber: 7, event: "pull_request" };
   it("cancels the queued job of the older commit and asks the running one to stop", async () => {
     m.repoFind.mockResolvedValue([{ id: "r1", organizationId: "org" }]);
-    m.serverCount.mockResolvedValue(1);
+    m.serverFind.mockResolvedValue([{ ciScope: "all" }]);
     m.jobFindFirst.mockResolvedValue(null);
     m.jobCreate.mockImplementation(async ({ data }) => ({ id: "new", ...data }));
     m.jobFindMany.mockResolvedValue([
@@ -102,7 +102,7 @@ describe("a newer commit on a pull request", () => {
   });
   it("leaves default-branch jobs alone", async () => {
     m.repoFind.mockResolvedValue([{ id: "r1", organizationId: "org" }]);
-    m.serverCount.mockResolvedValue(1);
+    m.serverFind.mockResolvedValue([{ ciScope: "all" }]);
     m.jobFindFirst.mockResolvedValue(null);
     m.jobCreate.mockImplementation(async ({ data }) => ({ id: "job1", ...data }));
     const gh = github({ "/contents/.v19/ci.json": () => new Response(JSON.stringify({ steps: [{ name: "Test", run: "npm test" }] }), { status: 200 }) });
@@ -115,6 +115,51 @@ describe("a newer commit on a pull request", () => {
     m.jobUpdateMany.mockResolvedValue({ count: 1 });
     await reportCiJob(server, "job1", { done: { status: "cancelled", reason: "cancelled" } }, new Date("2026-12-05T10:05:00Z"));
     expect(m.jobUpdateMany.mock.calls[0]![0].data).toMatchObject({ status: "cancelled", reason: "superseded_by_newer_commit" });
+  });
+});
+
+describe("a runner that tests only the newest commit on main", () => {
+  const ok = () => github({ "/contents/.v19/ci.json": () => new Response(JSON.stringify({ steps: [{ name: "Test", run: "npm test" }] }), { status: 200 }) });
+  const pr = { action: "synchronize", repository, pull_request: { number: 7, state: "open", head: { sha, ref: "feature", repo: { full_name: "acme/web" } }, base: { repo: { full_name: "acme/web" } } } };
+  it("doesn't queue pull requests when no runner would take them", async () => {
+    m.repoFind.mockResolvedValue([{ id: "r1", organizationId: "org" }]);
+    m.serverFind.mockResolvedValue([{ ciScope: "newest_main" }]);
+    const gh = ok();
+    expect(await enqueueCiForDelivery("pull_request", pr, gh.impl)).toBe(0);
+    expect(gh.calls).toHaveLength(0);
+    expect(m.jobCreate).not.toHaveBeenCalled();
+  });
+  it("still queues pull requests when another runner takes everything", async () => {
+    m.repoFind.mockResolvedValue([{ id: "r1", organizationId: "org" }]);
+    m.serverFind.mockResolvedValue([{ ciScope: "newest_main" }, { ciScope: "all" }]);
+    m.jobFindFirst.mockResolvedValue(null);
+    m.jobFindMany.mockResolvedValue([]);
+    m.jobCreate.mockImplementation(async ({ data }) => ({ id: "job1", ...data }));
+    expect(await enqueueCiForDelivery("pull_request", pr, ok().impl)).toBe(1);
+  });
+  it("replaces older waiting pushes to the branch, and leaves a running one", async () => {
+    m.repoFind.mockResolvedValue([{ id: "r1", organizationId: "org" }]);
+    m.serverFind.mockResolvedValue([{ ciScope: "newest_main" }]);
+    m.jobFindFirst.mockResolvedValue(null);
+    m.jobCreate.mockImplementation(async ({ data }) => ({ id: "job1", ...data }));
+    m.jobFindMany.mockResolvedValue([{ ...job, id: "waitingOld", commitSha: "d".repeat(40), status: "queued", event: "push", ref: "main" }]);
+    m.jobUpdateMany.mockResolvedValue({ count: 1 });
+    expect(await enqueueCiForDelivery("push", push, ok().impl)).toBe(1);
+    expect(m.jobFindMany.mock.calls[0]![0].where).toMatchObject({ event: "push", ref: "main", status: "queued" });
+    expect(m.jobUpdateMany).toHaveBeenCalledTimes(1);
+    expect(m.jobUpdateMany.mock.calls[0]![0]).toMatchObject({ where: { id: "waitingOld", status: "queued" }, data: { status: "cancelled", reason: "superseded_by_newer_commit" } });
+  });
+  it("claims and counts only default-branch pushes", async () => {
+    m.jobFindFirst.mockResolvedValue(null);
+    m.jobCount.mockResolvedValue(2);
+    const scoped = { ...server, ciScope: "newest_main" };
+    await claimCiJob(scoped);
+    expect(m.jobFindFirst.mock.calls[0]![0].where).toEqual({ organizationId: "org", status: "queued", cancelRequested: false, event: "push" });
+    expect(await waitingCiJobs(scoped)).toBe(2);
+    expect(m.jobCount.mock.calls[0]![0].where).toEqual({ organizationId: "org", status: "queued", cancelRequested: false, event: "push" });
+    expect(await waitingCiJobs({ ...scoped, ciEnabled: false })).toBe(0);
+    await waitingCiJobs(server);
+    expect(m.jobCount.mock.calls[1]![0].where).toEqual({ organizationId: "org", status: "queued", cancelRequested: false });
   });
 });
 
@@ -170,5 +215,45 @@ describe("sweepCiJobs", () => {
     expect(await sweepCiJobs(new Date("2026-12-05T18:00:00Z"))).toEqual({ timedOut: 1, expired: 1 });
     expect(m.jobUpdateMany.mock.calls[0]![0].data).toMatchObject({ status: "timed_out", reason: "runner_stopped_reporting" });
     expect(m.jobUpdateMany.mock.calls[1]![0].data).toMatchObject({ status: "cancelled", reason: "no_runner_available" });
+  });
+});
+
+describe("running a finished job again", () => {
+  it("puts the same row back in the queue with results cleared, posts pending and audits who asked", async () => {
+    m.jobFindFirst.mockResolvedValue({ ...job, status: "failed", reason: null });
+    m.serverFind.mockResolvedValue([{ ciScope: "all" }]);
+    m.jobUpdateMany.mockResolvedValue({ count: 1 });
+    const now = new Date("2026-12-06T12:00:00Z");
+    expect(await rerunCiJob("org", "job1", "u1", now)).toEqual({ ok: true });
+    const update = m.jobUpdateMany.mock.calls[0]![0];
+    expect(update.where).toEqual({ id: "job1", status: "failed" });
+    expect(update.data).toMatchObject({ status: "queued", createdAt: now, claimedAt: null, finishedAt: null, logTail: null, reason: null, cancelRequested: false });
+    const posted = (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.find((c) => String(c[0]).includes("/statuses/"));
+    expect(JSON.parse(String(posted![1].body))).toMatchObject({ state: "pending", context: "v19/tests" });
+    expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "ci.job_rerun_requested", actorUserId: "u1" }));
+    expect(m.recheck).toHaveBeenCalled();
+  });
+
+  it("refuses without a runner switched on, and for jobs that shouldn't run again", async () => {
+    m.jobFindFirst.mockResolvedValue({ ...job, status: "failed", reason: null });
+    m.serverFind.mockResolvedValue([]);
+    expect(await rerunCiJob("org", "job1", "u1")).toEqual({ ok: false, error: "no_runner" });
+    // A main-only runner never takes a pull request, so it can't run this one again.
+    m.jobFindFirst.mockResolvedValue({ ...job, event: "pull_request", status: "failed", reason: null });
+    m.serverFind.mockResolvedValue([{ ciScope: "newest_main" }]);
+    expect(await rerunCiJob("org", "job1", "u1")).toEqual({ ok: false, error: "no_runner" });
+    m.jobFindFirst.mockResolvedValue({ ...job, status: "succeeded", reason: null });
+    expect(await rerunCiJob("org", "job1", "u1")).toEqual({ ok: false, error: "job_passed" });
+    m.jobFindFirst.mockResolvedValue(null);
+    expect(await rerunCiJob("org", "job1", "u1")).toEqual({ ok: false, error: "job_not_found" });
+    expect(m.jobUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("loses the race quietly when someone else already queued it", async () => {
+    m.jobFindFirst.mockResolvedValue({ ...job, status: "timed_out", reason: null });
+    m.serverFind.mockResolvedValue([{ ciScope: "all" }]);
+    m.jobUpdateMany.mockResolvedValue({ count: 0 });
+    expect(await rerunCiJob("org", "job1", "u1")).toEqual({ ok: false, error: "job_not_finished" });
+    expect(m.audit).not.toHaveBeenCalled();
   });
 });

@@ -47,6 +47,7 @@ import { useAppRecorder } from "../lib/appControlRecorder";
 import { AgentPlaybooksSection, AgentTeachLayer } from "../components/AgentPlaybooks";
 import { AgentApprovalRules, useAgentAskFirst } from "../components/AgentApprovalRules";
 import { AgentRoutinesSection } from "../components/AgentRoutines";
+import { AgentMemorySection } from "../components/AgentMemory";
 import type { AppControlView, AppRunReport } from "../../../lib/axiom/agentRuntime/appControl";
 
 /**
@@ -1186,6 +1187,11 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         setInput("");
         requestAnimationFrame(() => document.getElementById("agent-details-routines")?.scrollIntoView?.({ block: "start" }));
         return true;
+      case "memory":
+        toggleDetails(true);
+        setInput("");
+        requestAnimationFrame(() => document.getElementById("agent-details-memory")?.scrollIntoView?.({ block: "start" }));
+        return true;
       case "help":
         setSlashDismissed(null);
         setInput("/");
@@ -2004,6 +2010,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           {evidenceUsed.length > 0 && <EvidencePanel actions={evidenceUsed} />}
           {latestUsage && <UsageReceipt usage={latestUsage} />}
           <div id="agent-details-routines"><AgentRoutinesSection revision={turns.length} onOpenConversation={id => void openConversation(id)} /></div>
+          <div id="agent-details-memory"><AgentMemorySection revision={turns.length} /></div>
           {operationMode === "build" && <AgentApprovalRules askFirst={askFirst} onChange={setAskFirstRule} disabled={sending} />}
           {appControl && <AgentPlaybooksSection recorder={recorder} revision={playbookRevision} onChanged={() => setPlaybookRevision(value => value + 1)} onRun={playbook => {
             if (!conversationId) return;

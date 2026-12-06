@@ -7,8 +7,10 @@
  * could not be read is marked unread and never drawn as empty.
  *
  * Drawn by gravityRender.ts; shared by the desktop app (your own inbox) and the cockpit (the
- * workspace's review queues).
+ * workspace's review queues). Each dot opens a close-up (gvCloseUp): the exact second it started
+ * waiting, any moments recorded with it, and how long it has waited so far.
  */
+import { buildCloseUp, closeUpMoment, closeUpSpan, type CloseUp, type CloseUpFact, type CloseUpStepInput, type CloseUpTone } from "../closeUp/closeUp";
 
 export type GvTone = "wait" | "bad" | "run";
 
@@ -27,7 +29,16 @@ export interface GvItem {
   detail?: string;
   /** When it started waiting. Unknown stays on the edge and sorts last. */
   since?: string | null;
+  /** Who or what put it there, when that is recorded ("Dana Park", "the deploy agent"). */
+  by?: string;
+  /** When it stops waiting by itself (a request that expires), when one is set. */
+  expiresAt?: string | null;
+  /** Other recorded facts about it, shown beside its close-up. */
+  facts?: readonly CloseUpFact[];
 }
+
+/** What one waiting thing opens. Turned into a close-up by gvCloseUp. */
+export interface GvDetail { title: string; kicker: string; tone: CloseUpTone; since: string | null; steps: CloseUpStepInput[]; facts: CloseUpFact[]; rank: number }
 
 export interface GvInput {
   sectors: readonly GvSector[];
@@ -56,6 +67,7 @@ export interface GvScene {
   longest: string | null;
   headline: string;
   unreadNote: string | null;
+  details: Record<string, GvDetail>;
 }
 
 export const GV_EDGE_MINUTES = 2;
@@ -141,6 +153,18 @@ export function buildGravity(input: GvInput): GvScene {
     return { id: entry.item.id, sector: sector.id, tone: sector.tone, rank: index + 1, title: entry.item.title, detail: entry.item.detail ?? "", age: waitedLabel(entry.minutes), kind: sector.label };
   });
 
+  const details: Record<string, GvDetail> = {};
+  aged.forEach((entry, index) => {
+    const { item } = entry;
+    const sector = labels.get(item.sector)!;
+    const steps: CloseUpStepInput[] = [{ at: item.since ?? null, label: "Started waiting", by: item.by, note: item.detail && !(item.by && item.detail.toLowerCase().includes(item.by.toLowerCase())) ? item.detail : undefined, tone: sector.tone === "bad" ? "bad" : "wait" }];
+    if (item.expiresAt) steps.push({ at: item.expiresAt, label: "Expires if nobody decides", by: "V19, by itself", planned: true });
+    details[item.id] = {
+      title: item.title, kicker: sector.label, tone: sector.tone === "bad" ? "bad" : "wait", since: item.since ?? null, steps, rank: index + 1,
+      facts: [{ label: "Kind", value: sector.label }, ...(item.facts ?? [])],
+    };
+  });
+
   const total = rows.length;
   const longestMinutes = aged.find((entry) => entry.minutes !== null)?.minutes ?? null;
   const unreadLabels = sectors.filter((s) => unread.has(s.id)).map((s) => s.label.toLowerCase());
@@ -154,7 +178,28 @@ export function buildGravity(input: GvInput): GvScene {
     longest: longestMinutes === null ? null : waitedLabel(longestMinutes),
     headline: total === 0 ? "Nothing is waiting" : total === 1 ? "1 thing is stopped until someone acts" : `${total} things are stopped until someone acts`,
     unreadNote: unreadLabels.length ? `Couldn't read ${unreadLabels.join(", ")}. That part is not empty; it is unknown.` : null,
+    details,
   };
+}
+
+/** The close-up for one waiting thing: when it started, what is set to happen, and the wait so far to the second. */
+export function gvCloseUp(scene: GvScene, id: string, now: Date, timeZone?: string): CloseUp | null {
+  const d = scene.details[id];
+  if (!d) return null;
+  const started = d.since ? Date.parse(d.since) : NaN;
+  const total = Object.keys(scene.details).length;
+  const steps: CloseUpStepInput[] = [...d.steps];
+  // "Still waiting" is where things stand; it carries no time of its own because nothing was recorded at this second.
+  if (!steps.some((s) => s.planned)) steps.push({ label: "Someone acts on it", planned: true });
+  return buildCloseUp({
+    id, title: d.title, kicker: d.kicker, tone: d.tone, steps, now, timeZone,
+    facts: [
+      { label: "Waiting since", value: closeUpMoment(d.since, timeZone) },
+      Number.isFinite(started) && { label: "Waited so far", value: closeUpSpan(now.getTime() - started) },
+      { label: "Place in line", value: `${d.rank} of ${total}, longest wait first` },
+      ...d.facts,
+    ],
+  });
 }
 
 /** A pie wedge from the core to the edge, for marking an unread part. */

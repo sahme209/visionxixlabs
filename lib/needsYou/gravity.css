@@ -42,6 +42,8 @@ html[data-theme="light"] .gv {
 .gv-sub { margin: 0 0 8px; font-size: 12px; color: var(--gv-ink2); }
 .gv-rows { list-style: none; margin: 0; padding: 0; }
 .gv-rows li + li { border-top: 1px solid var(--gv-faint); }
+.gv-rows li[data-selected="true"] .gv-row { background: var(--gv-faint); }
+.gv-picked { fill: none; stroke: var(--gv-ink); stroke-width: 1.5; }
 .gv-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: baseline; gap: 12px; width: 100%; padding: 8px; margin: 0 -8px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; text-decoration: none; box-sizing: content-box; }
 button.gv-row, a.gv-row { cursor: pointer; transition: background-color .12s cubic-bezier(.2, 0, 0, 1); }
 button.gv-row:hover, a.gv-row:hover { background: rgb(127 127 127 / .1); }
