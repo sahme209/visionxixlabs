@@ -4,7 +4,7 @@ import { DocFigure, DocFooterNav, DocHeader, DocSection, DocVideo } from "@/comp
 
 export const metadata: Metadata = {
  title: "Change requests and scheduled deploys — V19 Documentation",
- description: "Raise a change request with a window, scope, validation and rollback in Tickets → Change requests, then deploy it from Deployments → Scheduled while its window is open.",
+ description: "Raise a change request with a window, scope, validation and rollback in Tickets → Change requests, then deploy it from Deployments → Calendar while its window is open.",
  alternates: { canonical: "/docs/change-requests" },
 };
 
@@ -13,7 +13,7 @@ const M = "/docs/whats-new/2026-12-05";
 export default function ChangeRequestsDocsPage() {
  return <>
   <DocHeader kicker="Ship changes" title="Change requests and scheduled deploys."
-   summary="When a change needs a change window, named owners and a way back, raise a change request in the desktop app under Tickets → Change requests. Once it is submitted, it waits in Deployments → Scheduled and can be deployed while its window is open." />
+   summary="When a change needs a change window, named owners and a way back, raise a change request in the desktop app under Tickets → Change requests. Once it is submitted, it waits in Deployments → Calendar and can be deployed while its window is open." />
 
   <DocSection id="raise" kicker="01" title="Raise a change request">
    <p>Open <strong>Tickets → Change requests</strong> and choose <strong>Plan a release</strong>. The form has five steps, and each must be complete before you can submit:</p>
@@ -33,9 +33,9 @@ export default function ChangeRequestsDocsPage() {
    <DocVideo src={`${M}/desktop-home-run-plan.mp4`} poster={`${M}/desktop-home-run-plan-poster.webp`} label="Run the plan: the change request and checks finish, then the plan waits for approvers" caption="Alex Rivera presses Run the plan. The change request is saved, the checks pass, and the plan waits for an approver. Sample data." />
   </DocSection>
 
-  <DocSection id="scheduled" kicker="03" title="Scheduled: changes waiting for their window">
-   <p><strong>Deployments</strong> has three tabs: <strong>Deploy</strong> to start a change, <strong>Runs</strong> to follow it, and <strong>Scheduled</strong>. Scheduled lists submitted change requests whose window hasn&apos;t ended, soonest first. Each row shows the environment, the window and its readiness: <strong>Ready for approval</strong>, or what still needs attention, such as a second approver.</p>
-   <DocFigure src={`${M}/desktop-scheduled.webp`} width={1600} height={1000} alt="Deployments Scheduled tab with one release in its window and one waiting" caption="The checkout fix&apos;s window is open, so Deploy in window is available. The ledger batch opens in 20 hours and still needs a second approver." />
+  <DocSection id="scheduled" kicker="03" title="Calendar: changes waiting for their window">
+   <p><strong>Deployments</strong> has three tabs: <strong>Deploy</strong> to start a change, <strong>Runs</strong> to follow it, and <strong>Calendar</strong>. Calendar holds the team&apos;s deploy calendar (booked deploy slots, change windows and freezes) and, below it, the submitted change requests whose window hasn&apos;t ended, soonest first. Each row shows the environment, the window and its readiness: <strong>Ready for approval</strong>, or what still needs attention, such as a second approver.</p>
+   <DocFigure src={`${M}/desktop-scheduled.webp`} width={1600} height={1000} alt="Deployments Calendar tab list of change requests, with one release in its window and one waiting" caption="The checkout fix&apos;s window is open, so Deploy in window is available. The ledger batch opens in 20 hours and still needs a second approver." />
   </DocSection>
 
   <DocSection id="deploy-in-window" kicker="04" title="Deploy in window">

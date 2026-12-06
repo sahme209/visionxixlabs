@@ -2363,6 +2363,31 @@ export class DesktopClient {
     return this.post("/api/desktop/deploy-lanes/release", { claimId });
   }
 
+  /** The deploy calendar: environments, booked slots, last week's deploys, the workspace rules and your own subscription link. */
+  deployCalendar(): Promise<ApiResult<import("../../../lib/deployCalendar/calendarPresentation").DeployCalendarData>> {
+    return this.get("/api/desktop/deploy-calendar");
+  }
+
+  /** Book a deploy slot on one environment. Checked against the change window and other slots; audited. */
+  bookDeploySlot(input: { environmentId: string; title: string; startsAt: string; endsAt: string; repositoryFullName?: string; ref?: string; note?: string }): Promise<ApiResult<{ slot: import("../../../lib/deployCalendar/calendarKernel").CalendarSlot; verdict: "clear" | "warn" }>> {
+    return this.post("/api/desktop/deploy-calendar/slots", input);
+  }
+
+  /** Cancel a slot you booked (owners and admins: anyone's). Kept on the record; audited. */
+  cancelDeploySlot(slotId: string): Promise<ApiResult<{ cancelled: true }>> {
+    return this.post("/api/desktop/deploy-calendar/slots/cancel", { slotId });
+  }
+
+  /** Make your calendar subscription link (replaces your earlier one). The link is shown only this once. */
+  createDeployCalendarFeed(): Promise<ApiResult<{ url: string; webcalUrl: string }>> {
+    return this.post("/api/desktop/deploy-calendar/feed", {});
+  }
+
+  /** Stop your calendar subscription link. */
+  stopDeployCalendarFeed(): Promise<ApiResult<{ revoked: true }>> {
+    return this.post("/api/desktop/deploy-calendar/feed/stop", {});
+  }
+
   /** What the Open water picture draws: environments with their change windows, and recent deploys and refusals. */
   openWater(): Promise<ApiResult<import("../../../lib/releaseops/openWater").OpenWaterData>> {
     return this.get("/api/desktop/open-water");
