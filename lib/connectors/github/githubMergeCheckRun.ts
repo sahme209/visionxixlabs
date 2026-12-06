@@ -8,6 +8,7 @@ import { loadMergeRules } from "@/lib/integrations/forgejo/forgejoMergeCheckRun"
 import { v19ApprovedEnvironmentsForSubject } from "@/lib/integrations/forgejo/forgejoMergeApprovals";
 import { MERGE_CHECK_CONTEXT, type MergeCheckRule, type MergeCheckVerdict } from "@/lib/integrations/forgejo/mergeCheck";
 import { resolveTenantScopedToken } from "./resolveTenantScopedToken";
+import { purgeInstallationTokenCache } from "./githubAppAuth";
 import { createGithubMergeCheckClient, type GithubPullRequest } from "./githubMergeCheckClient";
 import { mergeCheckTarget } from "./githubMergeCheckWebhook";
 
@@ -55,6 +56,22 @@ async function audit(organizationId: string, repositoryId: string, name: string,
   }).catch(() => undefined);
 }
 
+
+/**
+ * A token minted before the App was granted Commit statuses keeps its old permissions until it expires (up to an
+ * hour, and the cache keeps it almost as long). When GitHub refuses a status write, drop this workspace's cached
+ * tokens and mint a fresh one, once, so a newly accepted permission works on the next run instead of an hour later.
+ */
+async function freshToken(organizationId: string, owner: string, name: string): Promise<string | null> {
+  const installations = await prisma.gitHubInstallation.findMany({ where: { organizationId, status: "active" }, select: { githubInstallationId: true }, take: 5 }).catch(() => [] as Array<{ githubInstallationId: string }>);
+  for (const { githubInstallationId } of installations) {
+    const id = Number(githubInstallationId);
+    if (Number.isSafeInteger(id) && id > 0) purgeInstallationTokenCache(id);
+  }
+  const token = await resolveTenantScopedToken(organizationId, { owner, repo: name }).catch(() => null);
+  return token?.ok ? token.token : null;
+}
+
 async function registered(organizationId: string, owner: string, name: string) {
   return prisma.repository.findFirst({ where: { organizationId, provider: "github", remoteOwner: owner, remoteName: name }, select: { id: true, remoteOwner: true, remoteName: true } });
 }
@@ -76,8 +93,16 @@ export async function runGithubMergeChecksForOrganization(organizationId: string
     if (!token?.ok) { results.push({ repository: full, ok: false, error: "github_not_connected" }); continue; }
     try {
       const rules = await loadMergeRules(organizationId, repository.id);
-      const client = createGithubMergeCheckClient(token.token, { owner, name }, opts);
-      const outcomes = await runMergeChecks(client, rules, (pull) => new URL(githubPullPath(owner, name, pull.number), appUrl).toString(), { v19ApprovedEnvironments: approvedIn(organizationId, owner, name) });
+      const run = (installationToken: string) => runMergeChecks(createGithubMergeCheckClient(installationToken, { owner, name }, opts), rules, (pull) => new URL(githubPullPath(owner, name, pull.number), appUrl).toString(), { v19ApprovedEnvironments: approvedIn(organizationId, owner, name) });
+      let outcomes: MergeCheckOutcome[];
+      try {
+        outcomes = await run(token.token);
+      } catch (error) {
+        if (errorCode(error) !== "github_status_write_denied") throw error;
+        const fresh = await freshToken(organizationId, owner, name);
+        if (!fresh) throw error;
+        outcomes = await run(fresh);
+      }
       results.push({ repository: full, ok: true, outcomes });
       for (const outcome of outcomes.filter((item) => item.result === "posted")) await audit(organizationId, repository.id, full, outcome, opts.actorUserId ?? null);
     } catch (error) {
@@ -116,8 +141,16 @@ export async function checkGithubPullRequest(input: { organizationId: string; ow
     const current = statuses.find((status) => status.context === MERGE_CHECK_CONTEXT);
     const covered = verdict.environments.length > 0;
     if (pull.open && covered && input.post !== false && !(current && current.state === verdict.state && current.description === verdict.description)) {
+      const target = new URL(githubPullPath(input.owner, input.name, pull.number), loadAppEnv().appUrl).toString();
       try {
-        await client.postStatus(pull.headSha, verdict, new URL(githubPullPath(input.owner, input.name, pull.number), loadAppEnv().appUrl).toString());
+        try {
+          await client.postStatus(pull.headSha, verdict, target);
+        } catch (error) {
+          if (errorCode(error) !== "github_status_write_denied") throw error;
+          const fresh = await freshToken(input.organizationId, input.owner, input.name);
+          if (!fresh) throw error;
+          await createGithubMergeCheckClient(fresh, { owner: input.owner, name: input.name }, input.fetchImpl ? { fetchImpl: input.fetchImpl } : {}).postStatus(pull.headSha, verdict, target);
+        }
         posted = "posted";
         await audit(input.organizationId, repository.id, `${input.owner}/${input.name}`, { number: pull.number, headSha: pull.headSha, verdict }, input.actorUserId ?? null);
       } catch (error) {
