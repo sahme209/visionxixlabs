@@ -741,12 +741,10 @@ body:has(.site-navigation) .craft-custody-thread .ct { --ct-ink: var(--craft-ink
 
 /* Round 24: Switchboard sample on /integrations. Neutral palette, no status
    colour on public pages. */
-body:has(.site-navigation) .craft-open-water { overflow-x: auto; }
-body:has(.site-navigation) .craft-open-water .ow { --ow-ink: var(--craft-ink); --ow-ink2: var(--craft-body); --ow-ink3: var(--craft-muted); --ow-surface: #100f0e; --ow-ok: #e8e5de; --ow-bad: #8f8c85; min-width: 754px; border-color: var(--craft-line); }
+body:has(.site-navigation) .craft-open-water .ow { --ow-ink: var(--craft-ink); --ow-ink2: var(--craft-body); --ow-ink3: var(--craft-muted); --ow-surface: #100f0e; --ow-ok: #e8e5de; --ow-bad: #8f8c85; border-color: var(--craft-line); }
 body:has(.site-navigation) .craft-open-water .ow-eyebrow { font-size: 12px; letter-spacing: 0; text-transform: none; }
 body:has(.site-navigation) .craft-open-water .cu-hit { fill: transparent; }
-body:has(.site-navigation) .craft-borrowed-time { overflow-x: auto; }
-body:has(.site-navigation) .craft-borrowed-time .bt { --bt-ink: var(--craft-ink); --bt-ink2: var(--craft-body); --bt-ink3: var(--craft-muted); --bt-surface: #100f0e; --bt-ok: #e8e5de; --bt-bad: #c9c5bc; --bt-wait: #8f8c85; min-width: 672px; border-color: var(--craft-line); }
+body:has(.site-navigation) .craft-borrowed-time .bt { --bt-ink: var(--craft-ink); --bt-ink2: var(--craft-body); --bt-ink3: var(--craft-muted); --bt-surface: #100f0e; --bt-ok: #e8e5de; --bt-bad: #c9c5bc; --bt-wait: #8f8c85; border-color: var(--craft-line); }
 body:has(.site-navigation) .craft-borrowed-time .cu-hit { fill: transparent; }
 body:has(.site-navigation) .craft-borrowed-time .bt-eyebrow { font-size: 12px; letter-spacing: 0; text-transform: none; }
 body:has(.site-navigation) .craft-switchboard .sb { --sb-ink: var(--craft-ink); --sb-ink2: var(--craft-body); --sb-ink3: var(--craft-muted); --sb-surface: #100f0e; --sb-raised: #171614; --sb-ok: #e8e5de; --sb-bad: #8f8c85; --sb-wait: #8f8c85; border-color: var(--craft-line); }
