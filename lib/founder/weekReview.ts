@@ -6,13 +6,14 @@
 
 export type WeekMetric =
   | "newWorkspaces" | "activeWorkspaces" | "firstTimePayers" | "netCents" | "refundedCents"
-  | "deployments" | "failedDeployments" | "aiCalls" | "supportConversations" | "passedToYou" | "incidentsOpened" | "automaticActions";
+  | "deployments" | "failedDeployments" | "aiCalls" | "supportConversations" | "passedToYou" | "incidentsOpened" | "automaticActions" | "accountsReached";
 export type WeekCounts = Record<WeekMetric, number>;
 
 type Direction = "up_good" | "up_bad" | "neutral";
 const METRICS: Array<{ key: WeekMetric; label: string; money?: boolean; direction: Direction; group: string }> = [
   { key: "newWorkspaces", label: "New workspaces", direction: "up_good", group: "Customers" },
   { key: "activeWorkspaces", label: "Active workspaces", direction: "up_good", group: "Customers" },
+  { key: "accountsReached", label: "Accounts you reached out to", direction: "up_good", group: "Customers" },
   { key: "firstTimePayers", label: "First-time paying workspaces", direction: "up_good", group: "Money" },
   { key: "netCents", label: "Net money in", money: true, direction: "up_good", group: "Money" },
   { key: "refundedCents", label: "Refunded", money: true, direction: "up_bad", group: "Money" },
@@ -44,6 +45,7 @@ export function weekReview(thisWeek: WeekCounts, lastWeek: WeekCounts, now: Date
   if (v("firstTimePayers").thisWeek > 0) highlights.push(`${v("firstTimePayers").thisWeek} workspace${v("firstTimePayers").thisWeek === 1 ? "" : "s"} paid for the first time.`);
   if (v("netCents").thisWeek !== v("netCents").lastWeek) highlights.push(`Net money in was ${usd(v("netCents").thisWeek)}, ${v("netCents").thisWeek > v("netCents").lastWeek ? "up" : "down"} from ${usd(v("netCents").lastWeek)}.`);
   if (v("newWorkspaces").thisWeek > 0) highlights.push(`${v("newWorkspaces").thisWeek} new workspace${v("newWorkspaces").thisWeek === 1 ? "" : "s"} signed up.`);
+  if (v("accountsReached").thisWeek > 0) highlights.push(`You reached out to ${v("accountsReached").thisWeek} account${v("accountsReached").thisWeek === 1 ? "" : "s"}.`);
   if (v("passedToYou").thisWeek > 0) highlights.push(`V19 Support passed ${v("passedToYou").thisWeek} conversation${v("passedToYou").thisWeek === 1 ? "" : "s"} to you.`);
   const failed = v("failedDeployments"), runs = v("deployments");
   if (runs.thisWeek >= 3 && failed.thisWeek / runs.thisWeek >= 0.3) highlights.push(`${Math.round((failed.thisWeek / runs.thisWeek) * 100)}% of customer deployments failed.`);
