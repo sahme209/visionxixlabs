@@ -14,6 +14,7 @@ import { runSupportTurn, type SupportConversationState, type SupportDeps, type S
 import { finalizeReply, type SupportChannel } from "./kernel";
 import { decideRating, isRatingValue, ratingFooter, readIncidentWatch, readRatings, recordRating, RATING_COMMENT_MAX, type IncidentWatch, type RatingRecord } from "./feedback";
 import { composeReply, SITE } from "./replies";
+import type { PreviousTurn } from "./followUp";
 import { issueRatingToken, supportTokenSecret, verifyRatingToken } from "./tokens";
 import { liveSupportDeps, sendSupportEmail } from "./tools.server";
 
@@ -54,7 +55,7 @@ export function readSupportPayload(raw: unknown, channel: SupportChannel): Suppo
   const p = s && typeof s === "object" ? (s as Partial<SupportPayload>) : {};
   return {
     channel: p.channel ?? channel,
-    state: { humanAsks: Number(p.state?.humanAsks) || 0, needsDetailCount: Number(p.state?.needsDetailCount) || 0 },
+    state: { humanAsks: Number(p.state?.humanAsks) || 0, needsDetailCount: Number(p.state?.needsDetailCount) || 0, linksSent: Number(p.state?.linksSent) || 0 },
     status: p.status ?? "new",
     intent: p.intent ?? null,
     escalation: p.escalation ?? null,
@@ -66,6 +67,13 @@ export function readSupportPayload(raw: unknown, channel: SupportChannel): Suppo
     incidentWatch: readIncidentWatch(p.incidentWatch),
     docsGaps: readGaps(p.docsGaps),
   };
+}
+
+/** The last turn of a stored conversation, or null for a new one. */
+export function previousTurn(payload: SupportPayload): PreviousTurn | null {
+  if (payload.status === "new" || !payload.intent) return null;
+  const lastCustomer = [...payload.messages].reverse().find((m) => m.role === "customer");
+  return { intent: payload.intent, status: payload.status, customerText: lastCustomer?.text ?? null };
 }
 
 export interface HandleSupportMessageInput {
@@ -112,7 +120,7 @@ export async function handleSupportMessage(input: HandleSupportMessageInput, dep
   const payload = readSupportPayload(lead.fullPayload, input.channel);
   const result = await runSupportTurn({
     channel: input.channel, leadId: lead.id, fromEmail: email, fromName: input.fromName, subject: input.subject, text,
-    sessionEmail: input.sessionEmail ?? null, state: payload.state,
+    sessionEmail: input.sessionEmail ?? null, state: payload.state, previous: previousTurn(payload),
   }, deps);
 
   const now = new Date().toISOString();
