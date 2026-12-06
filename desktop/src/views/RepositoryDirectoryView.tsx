@@ -295,21 +295,22 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
     </DesktopDialog>}
     {canRead ? <>
       {directory.state === "ready" && !nothingRegistered && <>
-        <dl className="delivery-pulse-cards studio-repository-pulse" aria-label="Loaded repository summary">
-          {workflowFilters.map(({id, summary, tone, label}, index) => <div key={id} className="delivery-pulse-card" data-tone={counts[index] ? tone : "muted"} data-active={workflowFilter === id || undefined}>
-            <dt>{summary.charAt(0).toUpperCase() + summary.slice(1)}</dt>
-            <dd className="delivery-pulse-value">{counts[index].toLocaleString()}</dd>
-            {id === "all" ? (counts[0] > 0 ? <>
-              <div className="delivery-pulse-visual" aria-hidden="true"><span className="delivery-pulse-bar">
-                {workflowFilters.slice(1).map((part, partIndex) => counts[partIndex + 1] > 0 && <span key={part.id} data-tone={part.tone} style={{flexGrow: counts[partIndex + 1]}}/>)}
-              </span></div>
-              <p className="delivery-pulse-foot">Latest workflow per repository</p>
-            </> : <p className="delivery-pulse-foot">No repositories loaded</p>)
-              : <div className="delivery-pulse-visual" aria-hidden="true"><span className="delivery-pulse-meter"><span data-tone={tone} style={{width: `${counts[0] ? (counts[index] / counts[0]) * 100 : 0}%`}}/></span></div>}
-            {id !== "all" && <p className="delivery-pulse-foot">{counts[0] ? `${Math.round((counts[index] / counts[0]) * 100)}% of loaded repositories` : "No repositories loaded"}</p>}
-            <button type="button" className="delivery-pulse-open" aria-label={id === "all" ? "Filter to all repositories" : `Filter to: ${label}`} onClick={() => {setWorkflowFilter(id); setPage(0);}}><span aria-hidden="true">→</span></button>
-          </div>)}
-        </dl>
+        <div className="changes-brief repo-brief">
+          <p className="changes-brief-headline" data-tone={counts[2] ? "red" : counts[1] ? "green" : undefined}>
+            {counts[2] ? `${counts[2].toLocaleString()} of ${counts[0].toLocaleString()} ${counts[0] === 1 ? "repository" : "repositories"} ${counts[2] === 1 ? "has" : "have"} a failed workflow` : counts[1] && counts[1] === counts[0] ? `${counts[0] === 1 ? "The repository passes" : `All ${counts[0].toLocaleString()} repositories pass`} the latest workflow` : `${counts[0].toLocaleString()} ${counts[0] === 1 ? "repository" : "repositories"}`}
+            <small>latest workflow per repository</small>
+          </p>
+          {rows.length > 0 && rows.length <= 60 && <span className="repo-brief-pips" aria-hidden="true">
+            {rows.map(row => <i key={row.id} title={row.displayName} data-tone={matchesWorkflow(row, "failure") ? "red" : matchesWorkflow(row, "success") ? "green" : "muted"}/>)}
+          </span>}
+          <dl className="changes-brief-facts" aria-label="Loaded repository summary">
+            {workflowFilters.map(({id, summary, tone, label}, index) => <div key={id} data-tone={counts[index] && id !== "all" && id !== "success" ? tone : undefined} data-active={workflowFilter === id || undefined}>
+              <dt>{summary.charAt(0).toUpperCase() + summary.slice(1)}</dt>
+              <dd>{counts[index].toLocaleString()}</dd>
+              <button type="button" aria-label={id === "all" ? "Filter to all repositories" : `Filter to: ${label}`} aria-pressed={workflowFilter === id} onClick={() => {setWorkflowFilter(id); setPage(0);}}/>
+            </div>)}
+          </dl>
+        </div>
         <div role="group" aria-label="Recorded workflow filter" className="studio-repository-filters">
           {workflowFilters.map(({id, label}, index) => <button key={id} type="button" aria-pressed={workflowFilter === id}
             aria-label={label} aria-describedby={`${filterCountId}-${id}`} onClick={() => {setWorkflowFilter(id); setPage(0);}}>
