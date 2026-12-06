@@ -41,13 +41,13 @@ export function V19ChangeTickets({ active, prefill }: { active: boolean; prefill
       {list && (list.tickets.length === 0
         ? <p className="craft-empty-line">No change tickets yet.</p>
         : <ul aria-label="Change tickets" className="divide-y divide-white/[0.06]">
-          {list.tickets.slice(0, 25).map((t) => <Item key={t.id} t={t} expanded={expanded === t.key} onToggle={() => setExpanded(expanded === t.key ? null : t.key)} onChanged={load} />)}
+          {list.tickets.slice(0, 25).map((t, i, all) => <Item key={t.id} t={t} lead={!open && all.findIndex((x) => x.canDecide) === i} expanded={expanded === t.key} onToggle={() => setExpanded(expanded === t.key ? null : t.key)} onChanged={load} />)}
         </ul>)}
     </section>
   );
 }
 
-function Item({ t, expanded, onToggle, onChanged }: { t: TicketRow; expanded: boolean; onToggle: () => void; onChanged: () => Promise<void> }) {
+function Item({ t, lead, expanded, onToggle, onChanged }: { t: TicketRow; lead: boolean; expanded: boolean; onToggle: () => void; onChanged: () => Promise<void> }) {
   const phase = phaseLabel(t);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -64,16 +64,16 @@ function Item({ t, expanded, onToggle, onChanged }: { t: TicketRow; expanded: bo
   return (
     <li className="py-3 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <button type="button" onClick={onToggle} aria-expanded={expanded} className="min-w-0 flex-1 text-left">
+        <button type="button" onClick={onToggle} aria-expanded={expanded} className="change-ticket-row min-w-0 flex-1 text-left">
           <p className="text-zinc-100"><span className="mr-2 font-mono text-xs text-zinc-400">{t.key}</span>{t.title}</p>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
+          <p className="change-ticket-meta mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
             <span>{t.environmentName}</span><span>{windowText(t.windowStart, t.windowEnd)}</span>
             <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${RISK_DOT[t.risk] ?? "bg-zinc-500"}`} />{RISK_LABEL[t.risk] ?? t.risk}</span>
             <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${DOT[phase.tone]}`} />{phase.text}</span>
           </p>
         </button>
-        <div className="flex flex-wrap gap-2">
-          {t.canDecide && <button type="button" className="btn-primary btn-sm" disabled={busy} onClick={() => void act("approve")}>Approve</button>}
+        <div className="change-ticket-actions flex flex-wrap gap-2">
+          {t.canDecide && <button type="button" className={`${lead ? "btn-primary" : "btn-secondary"} btn-sm`} disabled={busy} onClick={() => void act("approve")}>Approve</button>}
           {t.canDecide && <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => void act("reject")}>Reject</button>}
           {t.canCancel && <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => void act("cancel")}>Withdraw</button>}
         </div>

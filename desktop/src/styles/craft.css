@@ -810,3 +810,25 @@ html[data-theme="light"] #studio-workspace-content :is(:is(input, select, textar
     background: var(--craft-surface);
   }
 }
+
+/* Round 44: change tickets read as aligned columns (title, environment, window, risk, state) so every
+   row fills the width the same way; only the first ticket waiting on you carries the white Approve. */
+@media (min-width: 1100px) {
+  #studio-workspace-content .change-ticket-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+    align-items: center;
+    gap: 16px;
+    min-height: 28px;
+  }
+  #studio-workspace-content .change-ticket-meta {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1.1fr) 112px minmax(0, 1.2fr);
+    gap: 12px;
+    margin-top: 0;
+  }
+  #studio-workspace-content .change-ticket-actions {
+    min-width: 152px;
+    justify-content: flex-end;
+  }
+}
