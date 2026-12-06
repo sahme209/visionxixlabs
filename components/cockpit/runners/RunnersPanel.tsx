@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "@/lib/ci/ciKernel";
+import { CI_SUPERSEDED_REASON, ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "@/lib/ci/ciKernel";
 
 type Server = { id: string; name: string; health: string; facts: { architecture?: string; memoryMb?: number }; ciEnabled: boolean; ciCpus: number; ciMemoryMb: number };
 type Job = { id: string; owner: string; name: string; commitSha: string; ref: string; prNumber: number | null; event: string; status: string; createdAt: string; claimedAt: string | null; finishedAt: string | null; durationMs: number | null; reason: string | null; statusPosted: string | null; githubDurationMs: number | null; githubWorkflow: string | null };
@@ -21,6 +21,11 @@ const ERRORS: Record<string, string> = {
   forbidden_role: "Your role can't cancel test jobs.",
   invalid_payload: "Use 1 to 64 CPUs and 2,048 to 262,144 MB of memory.",
   job_finished: "That job has already finished.",
+  job_not_finished: "That job hasn't finished yet.",
+  job_passed: "Those tests already passed on this commit.",
+  job_superseded: "A newer commit replaced this one. Its tests are the ones that count.",
+  pipeline_invalid: "The commit's .v19/ci.json is invalid. Fix it in a new commit; running again won't help.",
+  no_runner: "No server has test jobs switched on, so nothing would pick it up.",
 };
 
 function RunnerRow({ server, canManage, onSaved }: { server: Server; canManage: boolean; onSaved: (message?: string) => void }) {
@@ -63,6 +68,13 @@ export function RunnersPanel() {
     if (res?.ok && body?.ok && body.data) { setData(body.data); setFailed(false); } else setFailed(true);
   }, []);
   useEffect(() => { void load(); const t = setInterval(() => void load(), 10_000); return () => clearInterval(t); }, [load]);
+
+  async function rerun(jobId: string) {
+    const res = await fetch("/api/control/runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "rerun", jobId }) }).catch(() => null);
+    const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
+    setMessage(res?.ok && body?.ok ? undefined : (body?.error === "forbidden_role" ? "Your role can't run test jobs again." : ERRORS[body?.error ?? ""]) ?? "The job couldn't be queued again. Try again.");
+    await load();
+  }
 
   async function cancel(jobId: string) {
     const res = await fetch("/api/control/runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel", jobId }) }).catch(() => null);
@@ -111,6 +123,7 @@ export function RunnersPanel() {
                   {split && <p className="text-xs text-zinc-500">{split}</p>}
                 </Link>
                 {data.canCancel && (job.status === "queued" || job.status === "running") && <button type="button" onClick={() => void cancel(job.id)} className="cockpit-btn cockpit-btn-sm">Cancel</button>}
+                {data.canCancel && (job.status === "failed" || job.status === "timed_out" || (job.status === "cancelled" && job.reason !== CI_SUPERSEDED_REASON)) && <button type="button" onClick={() => void rerun(job.id)} className="cockpit-btn cockpit-btn-sm">Run again</button>}
               </li>
             );
           })}

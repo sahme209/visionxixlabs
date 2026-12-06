@@ -3,6 +3,7 @@
  * POST /api/control/runners   (same origin)
  *   set_ci  { serverId, enabled, cpus, memoryMb }   owners and admins: switch a server on for test jobs
  *   cancel  { jobId }                                roles that may apply changes
+ *   rerun   { jobId }                                roles that may apply changes: test a finished job's commit again
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
@@ -14,7 +15,7 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { cleanFacts, serverHealth } from "@/lib/hosting/hostingKernel";
 import { validRunnerLimits } from "@/lib/ci/ciKernel";
-import { cancelCiJob } from "@/lib/ci/ciJobs";
+import { cancelCiJob, rerunCiJob } from "@/lib/ci/ciJobs";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -76,6 +77,14 @@ export async function POST(req: NextRequest) {
       const jobId = typeof body.jobId === "string" ? body.jobId : "";
       if (!/^[A-Za-z0-9_-]{1,64}$/.test(jobId)) return fail("invalid_payload", 400);
       const result = await cancelCiJob(ctx.organizationId, jobId, ctx.userId);
+      if (!result.ok) return fail(result.error, result.error === "job_not_found" ? 404 : 409);
+      return NextResponse.json({ ok: true }, { headers: noStore });
+    }
+    if (body?.action === "rerun") {
+      if (!ctx.canApply) return fail("forbidden_role", 403);
+      const jobId = typeof body.jobId === "string" ? body.jobId : "";
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(jobId)) return fail("invalid_payload", 400);
+      const result = await rerunCiJob(ctx.organizationId, jobId, ctx.userId);
       if (!result.ok) return fail(result.error, result.error === "job_not_found" ? 404 : 409);
       return NextResponse.json({ ok: true }, { headers: noStore });
     }

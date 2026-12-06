@@ -1599,6 +1599,11 @@ export class DesktopClient {
     return this.get(`/api/desktop/runner-jobs?repository=${encodeURIComponent(repository)}&commit=${encodeURIComponent(commitSha)}`);
   }
 
+  /** Run a failed, timed-out or cancelled test job again on the same commit. */
+  rerunRunnerTestJob(jobId: string): Promise<ApiResult<Record<string, never>>> {
+    return this.post(`/api/desktop/runner-jobs/${encodeURIComponent(jobId)}/rerun`, {});
+  }
+
   cancelRunnerTestJob(jobId: string): Promise<ApiResult<Record<string, never>>> {
     return this.post(`/api/desktop/runner-jobs/${encodeURIComponent(jobId)}/cancel`, {});
   }

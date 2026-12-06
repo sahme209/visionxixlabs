@@ -2,10 +2,10 @@
 import { createElement } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const m = vi.hoisted(() => ({ read: vi.fn(), cancel: vi.fn() }));
+const m = vi.hoisted(() => ({ read: vi.fn(), cancel: vi.fn(), rerun: vi.fn() }));
 vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: { readRunnerTestJob: m.read, cancelRunnerTestJob: m.cancel } }));
+vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: { readRunnerTestJob: m.read, cancelRunnerTestJob: m.cancel, rerunRunnerTestJob: m.rerun } }));
 import { RunnerTestResult } from "../../../desktop/src/components/pulls/RunnerTestResult";
 
 const sha = "b".repeat(40);
@@ -75,4 +75,23 @@ it("names the runner's tests in plain words for pull request lists, nothing when
   expect(runnerTestsBadge("running")?.tone).toBe("blue");
   expect(runnerTestsBadge(null)).toBeNull();
   expect(runnerTestsBadge("something_new")).toBeNull();
+});
+
+it("runs failed tests again and says plainly when nothing would pick them up", async () => {
+  m.read.mockResolvedValueOnce({ ok: true, data: job() }).mockResolvedValue({ ok: true, data: job({ status: "queued", steps: null, logTail: null, claimedAt: null, finishedAt: null, durationMs: null }) });
+  m.rerun.mockResolvedValueOnce({ ok: false, error: "no_runner" }).mockResolvedValueOnce({ ok: true, data: {} });
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Run tests again" }));
+  expect(await screen.findByText(/No server has test jobs switched on/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Run tests again" }));
+  expect(await screen.findByText("Waiting for a runner")).toBeTruthy();
+  expect(m.rerun).toHaveBeenCalledWith("job1");
+  expect(screen.queryByRole("button", { name: "Run tests again" })).toBeNull();
+});
+
+it("doesn't offer Run tests again on a passed run or one a newer commit replaced", async () => {
+  m.read.mockResolvedValue({ ok: true, data: job({ status: "cancelled", reason: "superseded_by_newer_commit" }) });
+  show();
+  expect(await screen.findByText("Cancelled")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Run tests again" })).toBeNull();
 });
