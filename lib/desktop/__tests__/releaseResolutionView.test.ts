@@ -74,23 +74,23 @@ it('retains a rejected execution record and keeps the batch held until its delay
  await mountExecutions([workflow,{...workflow,id:'execution-b'}]);await act(async()=>a.reject(new Error('Synthetic read rejection')));
  await act(async()=>vi.advanceTimersByTime(15000));expect(m.observe).toHaveBeenCalledTimes(2);
  await act(async()=>b.resolve({ok:true,data:{...workflow,id:'execution-b',workflowRunId:'sibling-observed'}}));
- expect(screen.getByText('Workflow run: sibling-observed')).toBeTruthy();expect(screen.getAllByText('GitHub workflow: in progress')).toHaveLength(2);expect(screen.queryByText(/GitHub workflow: completed/)).toBeNull();
+ expect(screen.getByText('Workflow run: sibling-observed')).toBeTruthy();expect(screen.getAllByText('GitHub workflow: In progress')).toHaveLength(2);expect(screen.queryByText(/GitHub workflow: completed/)).toBeNull();
  await act(async()=>vi.advanceTimersByTime(5000));expect(m.observe).toHaveBeenCalledTimes(4);
 });
 it('settles a synchronous observer throw without skipping its sibling or falsely completing a run',async()=>{
  const sibling=observationDeferred();m.observe.mockImplementation((id:string)=>{if(id===workflow.id)throw Error('Synthetic synchronous read failure');return sibling.promise});
  await mountExecutions([workflow,{...workflow,id:'execution-b'}]);expect(m.observe).toHaveBeenCalledTimes(2);await act(async()=>vi.advanceTimersByTime(15000));expect(m.observe).toHaveBeenCalledTimes(2);
- await act(async()=>sibling.resolve({ok:false,error:'Unavailable'}));expect(screen.getAllByText('GitHub workflow: in progress')).toHaveLength(2);await act(async()=>vi.advanceTimersByTime(5000));expect(m.observe).toHaveBeenCalledTimes(4);
+ await act(async()=>sibling.resolve({ok:false,error:'Unavailable'}));expect(screen.getAllByText('GitHub workflow: In progress')).toHaveLength(2);await act(async()=>vi.advanceTimersByTime(5000));expect(m.observe).toHaveBeenCalledTimes(4);
 });
 it('discards a replaced effect’s delayed completed result while the newer saved status remains current',async()=>{
  const old=observationDeferred(),current=observationDeferred();m.observe.mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise);
  await mountExecutions([{...workflow,status:'queued'}]);expect(m.observe).toHaveBeenCalledTimes(1);
  m.executions.mockResolvedValueOnce({ok:true,data:{executions:[workflow]}});await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Refresh'})));expect(m.observe).toHaveBeenCalledTimes(2);
- await act(async()=>old.resolve({ok:true,data:{...workflow,status:'completed',workflowRunId:'stale-old'}}));expect(screen.getByText('GitHub workflow: in progress')).toBeTruthy();expect(screen.queryByText('Workflow run: stale-old')).toBeNull();
+ await act(async()=>old.resolve({ok:true,data:{...workflow,status:'completed',workflowRunId:'stale-old'}}));expect(screen.getByText('GitHub workflow: In progress')).toBeTruthy();expect(screen.queryByText('Workflow run: stale-old')).toBeNull();
  await act(async()=>current.resolve({ok:true,data:{...workflow,workflowRunId:'current-run'}}));expect(screen.getByText('Workflow run: current-run')).toBeTruthy();
 });
 it('never polls completed or tracking-unavailable workflow records',async()=>{
- await mountExecutions([{...workflow,status:'completed'},{...workflow,id:'execution-b',status:'tracking_unavailable'}]);await act(async()=>vi.advanceTimersByTime(30000));expect(m.observe).not.toHaveBeenCalled();expect(screen.getByText('GitHub workflow: completed')).toBeTruthy();expect(screen.getByText('GitHub workflow: tracking unavailable')).toBeTruthy();
+ await mountExecutions([{...workflow,status:'completed'},{...workflow,id:'execution-b',status:'tracking_unavailable'}]);await act(async()=>vi.advanceTimersByTime(30000));expect(m.observe).not.toHaveBeenCalled();expect(screen.getByText('GitHub workflow: Completed')).toBeTruthy();expect(screen.getByText('GitHub workflow: Tracking unavailable')).toBeTruthy();
 });
 
 async function openFilledIntake(mode:'create'|'revise',observeCommit?:()=>void){

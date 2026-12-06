@@ -85,11 +85,12 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "56d2f1de79f998dfee24c3e1b869277f469582a92458fc86accf96b71f75f593",
+      "sourceSha256": "6ea4d28e4e06d750b7c6cec55809be027daff28eda822966b965e97ac71ad25e",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
         "About the pictures",
+        "What shipped in release 3",
         "Evidence for auditors in one place, and menus in the order you use them",
         "Pictures for changes nobody approved, release records and staged rollouts",
         "Connectors for the Agent, security alerts and tests on your own server",
@@ -364,7 +365,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "3d1888e0d975b2c963c76cf623cb3ef75f0414120254cc8ee39e0e0e111401e5",
+      "sourceSha256": "878bb4670e4a5c3d67a152b9c1bfb48b153d881461214a12ef3ddc37ad7eb18f",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -489,7 +490,7 @@
     {
       "href": "/docs/mcp-tools",
       "source": "app/docs/mcp-tools/page.tsx",
-      "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b",
+      "sourceSha256": "4623c8ad910b756451799fd6fca4b739e13896eb83fbf4b2ddbea35aaded625b",
       "fields": [
         "Connect your team's services, on your terms.",
         "Connectors let the V19 Agent use services such as Jira, Linear, Notion, Sentry or Stripe. Admins connect each one once and decide what the Agent may do with it; every call is recorded.",

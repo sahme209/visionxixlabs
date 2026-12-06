@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 const io = vi.hoisted(() => ({ repos: vi.fn(), comps: vi.fn(), runs: vi.fn(), envs: vi.fn(), incidents: vi.fn(), releases: vi.fn(), triggers: vi.fn(), keys: vi.fn(), feeds: vi.fn(), readFeed: vi.fn(), feedUpdate: vi.fn(), checkResults: vi.fn(), roles: ["viewer"] as string[] }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn(() => { throw new Error("redirect"); }) }));
 vi.mock("@/lib/auth/currentContext", () => ({ currentContext: async () => ({ isAuthenticated: true, organizationId: "org_s", roles: io.roles }) }));
@@ -35,7 +35,7 @@ it("lists services with owners, guardrails and the latest run per environment, s
 it("shows nothing rather than an estimate when records cannot be read", async () => {
   io.runs.mockRejectedValue(new Error("db"));
   render(await Page({}));
-  const statuses = screen.getAllByRole("status").map((n) => n.textContent);
+  const statuses = screen.getAllByRole("status", { hidden: true }).map((n) => n.textContent);
   expect(statuses).toEqual(["Delivery health could not be read.", expect.stringContaining("The service catalog could not be read"), "Rollouts could not be read."]);
 });
 it("shows delivery health per environment from the workspace's own runs", async () => {
@@ -95,6 +95,7 @@ it("lists Git triggers with their last outcome, and only owners and admins can a
   io.triggers.mockResolvedValue([{ id: "t1", repositoryFullName: "acme/api", branch: "main", environmentId: "stg", event: "workflow_success", workflowName: "CI", apiKeyId: "k1", lastFiredAt: new Date("2026-12-03T10:00:00Z"), lastOutcome: "deploy_approval_required", lastCommitSha: "abcdef1234" }]);
   io.keys.mockResolvedValue([{ id: "k1", name: "Pipeline", prefix: "vxlk_live_abcd", scopes: ["deploy:request"], expiresAt: null }, { id: "k2", name: "Read only", prefix: "vxlk_live_efgh", scopes: ["*"], expiresAt: null }]);
   render(await Page({}));
+  fireEvent.click(screen.getByRole("tab", { name: "Automation" }));
   const section = within(screen.getByRole("region", { name: "Git triggers" }));
   expect(section.getByText("acme/api@main")).toBeTruthy();
   expect(section.getByText(/When workflow “CI” succeeds · as Pipeline/)).toBeTruthy();
@@ -117,6 +118,7 @@ it("asks for a deploy-scoped API key before offering a Git trigger", async () =>
   io.roles = ["owner"];
   io.keys.mockResolvedValue([{ id: "k2", name: "Read only", prefix: "vxlk_live_efgh", scopes: ["*"], expiresAt: null }]);
   render(await Page({}));
+  fireEvent.click(screen.getByRole("tab", { name: "Automation" }));
   const section = within(screen.getByRole("region", { name: "Git triggers" }));
   expect(section.getByText(/Create an API key with the/)).toBeTruthy();
   expect(section.queryByRole("button", { name: "Add Git trigger" })).toBeNull();

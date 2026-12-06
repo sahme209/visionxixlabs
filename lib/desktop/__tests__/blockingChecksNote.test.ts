@@ -12,7 +12,7 @@ describe("BlockingChecksNote", () => {
   it("lists the checks that must pass for the resolved commit and marks unenforced ones", () => {
     render(createElement(BlockingChecksNote, { checks, commit: "0123456789abcdef0123456789abcdef01234567", bypass: false }));
     expect(screen.getByLabelText("Blocking deployment checks").textContent).toContain("for 0123456789ab within the last 72 hours");
-    expect(screen.getByText(/Approve · health check · not enforced yet/)).toBeTruthy();
+    expect(screen.getByText(/Approve · Health check · not enforced yet/)).toBeTruthy();
   });
   it("explains the bypass, fails closed when unavailable, and stays silent with no checks", () => {
     const { rerender, container } = render(createElement(BlockingChecksNote, { checks, commit: null, bypass: true }));
