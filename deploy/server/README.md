@@ -13,7 +13,10 @@ What runs here: `production` and `staging` (the same Docker image as `deploy/sel
    public key in it. It creates the `deploy` user (key only), installs Docker, opens 80 and 443 in the
    instance firewall, adds 2 GB swap, rotating container logs and nightly security updates, and
    prepares `/opt/v19`. On Oracle, also allow 80 and 443 in the VCN security list (the retry workflow
-   does this itself).
+   does this itself). On AWS (Future Startup, us-east-2), run `deploy/aws/create-website-server.sh`
+   once in CloudShell instead: it creates a t4g.small (about $18.30 a month with disk and IP), the
+   security group, an Elastic IP and a $20/month budget with email alerts, and prints the host and
+   known_hosts values from the server's own boot log.
 2. Add the repository secrets `V19_SERVER_HOST`, `V19_SERVER_SSH_KEY` (the deploy private key) and
    `V19_SERVER_KNOWN_HOSTS` (`ssh-keyscan <host>`).
 3. Point `next.visionxixlabs.com` and `staging.visionxixlabs.com` at the server. Production
