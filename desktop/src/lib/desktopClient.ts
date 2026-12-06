@@ -3161,6 +3161,8 @@ export interface ReleaseSignalsDto {
   newIssues: Array<{ title: string; level: string | null; count: number | null; url: string | null }> | null;
   monitors: { alerting: number; warning: number; ok: number; noData: number } | null;
   staleFlags: string[] | null;
+  /** V19 Watch verdicts for the services this commit is live on (V19's own checks; older servers omit it). */
+  watch?: Array<{ serviceId: string; service: string; verdict: "healthy" | "degraded" | "failing" | "unknown"; reasons: string[]; probes: { runs: number; failed: number; p95Ms: number | null }; traffic: { requests: number; errors: number; p95Ms: number | null } | null }> | null;
   unavailable: string[];
   verification: { verdict: "healthy" | "investigate" | "unhealthy" | "no_signals"; reasons: string[]; missing: string[] };
 }

@@ -9,6 +9,8 @@ export interface VerificationSignals {
   newIssues: Array<{ level: string | null; count: number | null }> | null;
   monitors: { alerting: number; warning: number; ok: number; noData: number } | null;
   verifyChecks: Array<{ key: string; status: string }> | null;
+  /** V19 Watch verdicts for the services this release went to (optional: Watch is an extra option, never "missing"). */
+  watch?: Array<{ service: string; verdict: "healthy" | "degraded" | "failing" | "unknown"; reasons: string[] }> | null;
 }
 export type VerificationVerdict = "healthy" | "investigate" | "unhealthy" | "no_signals";
 export interface Verification { verdict: VerificationVerdict; reasons: string[]; missing: string[] }
@@ -35,7 +37,12 @@ export function verifyRelease(s: VerificationSignals): Verification {
     const failed = s.verifyChecks.filter((c) => c.status !== "passed");
     if (failed.length) raise(2, `Verify checks not passing: ${failed.map((c) => c.key).join(", ")}.`);
   }
-  const anySignal = s.newIssues !== null || s.monitors !== null || (s.verifyChecks !== null && s.verifyChecks.length > 0);
+  const judged = (s.watch ?? []).filter((w) => w.verdict !== "unknown");
+  for (const w of judged) {
+    if (w.verdict === "failing") raise(2, `V19 Watch: ${w.service} is failing. ${w.reasons[0] ?? ""}`.trim());
+    else if (w.verdict === "degraded") raise(1, `V19 Watch: ${w.service} is degraded. ${w.reasons[0] ?? ""}`.trim());
+  }
+  const anySignal = s.newIssues !== null || s.monitors !== null || (s.verifyChecks !== null && s.verifyChecks.length > 0) || judged.length > 0;
   if (!anySignal) return { verdict: "no_signals", reasons: [], missing };
   return { verdict: level === 2 ? "unhealthy" : level === 1 ? "investigate" : "healthy", reasons: reasons.length ? reasons : ["No new errors, no alerting monitors and Verify checks passing."], missing };
 }

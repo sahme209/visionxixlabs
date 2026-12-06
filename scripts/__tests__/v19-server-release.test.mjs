@@ -37,7 +37,7 @@ test("production never builds and only runs what staging runs", () => {
   const steps = wf.jobs.deploy.steps.map((s) => s.name);
   assert.ok(steps.includes("Production runs only what staging ran"));
   assert.ok(steps.indexOf("Production runs only what staging ran") < steps.findIndex((n) => n.startsWith("Deploy")));
-  assert.match(wf.jobs.deploy.steps.find((s) => s.name.startsWith("Deploy")).run, /deploy\.sh "\$SLOT" "\$COMMIT" "\$BUILT"/);
+  assert.match(wf.jobs.deploy.steps.find((s) => s.name.startsWith("Deploy")).run, /V19_IMAGE='\$IMAGE' \/opt\/v19\/deploy\.sh '\$SLOT' '\$COMMIT' '\$BUILT'/);
 });
 
 function inputs(env) {
@@ -45,7 +45,7 @@ function inputs(env) {
   const out = join(dir, "out");
   writeFileSync(out, "");
   const script = wf.jobs.preflight.steps.find((s) => s.id === "inputs").run;
-  const r = spawnSync("bash", ["-c", script], { env: { PATH: process.env.PATH, GITHUB_OUTPUT: out, STAGE: "server-staging", COMMIT: SHA, DIGEST: "", EXECUTION: "exec_1", HAS_SERVER: "true", ...env }, encoding: "utf8" });
+  const r = spawnSync("bash", ["-c", script], { env: { PATH: process.env.PATH, GITHUB_OUTPUT: out, STAGE: "server-staging", COMMIT: SHA, DIGEST: "", EXECUTION: "exec_1", HAS_SERVER: "true", REGISTRY: "ghcr.io", IMAGE: "ghcr.io/sahme209/visionxixlabs", REGISTRY_USER: "v19-bot", ...env }, encoding: "utf8" });
   return { status: r.status, text: r.stdout + r.stderr, out: readFileSync(out, "utf8") };
 }
 
@@ -85,6 +85,31 @@ test("scheduled jobs stay off on the server unless the cutover variable is set, 
 test("the registry login lasts only for the deploy, and the token is never written into a file", () => {
   const names = wf.jobs.deploy.steps.map((s) => s.name);
   assert.ok(names.indexOf("Registry login for this deploy only") < names.findIndex((n) => n.startsWith("Deploy")));
-  assert.match(wf.jobs.deploy.steps.find((s) => s.name === "Status").run, /docker logout ghcr\.io/);
+  assert.match(wf.jobs.deploy.steps.find((s) => s.name === "Status").run, /docker logout '\$REGISTRY'/);
   assert.equal(wf.jobs.deploy.permissions.packages, "read");
+});
+
+test("the image registry is one setting: GitHub's by default, V19 Code's own when set, and odd values are refused", () => {
+  for (const flow of [wf, image]) {
+    assert.match(flow.env.REGISTRY, /vars\.V19_IMAGE_REGISTRY \|\| 'ghcr\.io'/);
+    assert.match(flow.env.IMAGE, /vars\.V19_IMAGE_PATH \|\| 'sahme209\/visionxixlabs'/);
+  }
+  assert.match(wf.jobs.deploy.steps.find((s) => s.name === "Registry login for this deploy only").run, /secrets\.V19_REGISTRY_TOKEN \|\| github\.token/);
+  assert.equal(inputs({ REGISTRY: "code.example.com:3000", IMAGE: "code.example.com:3000/acme/visionxixlabs" }).status, 0);
+  assert.notEqual(inputs({ REGISTRY: "evil'; rm -rf /" }).status, 0);
+  assert.notEqual(inputs({ IMAGE: "ghcr.io/x y" }).status, 0);
+  assert.notEqual(inputs({ REGISTRY_USER: "a$(id)" }).status, 0);
+});
+
+test("the server script keeps the chosen registry for rollbacks and refuses odd image names", () => {
+  const dir = mkdtempSync(join(tmpdir(), "v19-deploy-"));
+  writeFileSync(join(dir, "deploy.sh"), readFileSync(new URL("deploy/server/deploy.sh", root), "utf8"));
+  const run = (env, ...args) => spawnSync("bash", [join(dir, "deploy.sh"), ...args], { env: { PATH: process.env.PATH, ...env }, encoding: "utf8" });
+  assert.equal(run({ V19_IMAGE: "Bad Image" }, "current", "production").status, 2);
+  assert.equal(run({ V19_IMAGE: "code.example.com/acme/visionxixlabs" }, "current", "production").status, 0);
+  assert.match(readFileSync(join(dir, ".env"), "utf8"), /^V19_IMAGE=code\.example\.com\/acme\/visionxixlabs$/m);
+  assert.equal(run({}, "current", "production").status, 0);
+  assert.equal(readFileSync(join(dir, ".env"), "utf8").match(/V19_IMAGE=/g).length, 1);
+  const compose = readFileSync(new URL("deploy/server/docker-compose.yml", root), "utf8");
+  assert.equal(compose.match(/image: \$\{V19_IMAGE:-ghcr\.io\/sahme209\/visionxixlabs\}:/g).length, 3);
 });
