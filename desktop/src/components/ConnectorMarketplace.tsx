@@ -13,38 +13,16 @@ import {
   type ConnectorMarketplaceData, type ConnectorMode, type ConnectorState, type MarketplaceConnector, type MarketplaceCustomServer,
 } from "../lib/desktopClient";
 import "./ConnectorMarketplace.css";
+import {
+  CONNECTOR_CATEGORIES, CONNECTOR_MODE_OPTIONS, CONNECTOR_STATE_LABEL, CONNECTOR_STATUS_HELP, CONNECTOR_STATUS_LABEL, connectorErrorText,
+} from "../../../lib/integrations/connectorMarketplace/connectorLabels";
 
-const CATEGORIES: Array<{ id: string; label: string }> = [
-  { id: "work", label: "Work & docs" }, { id: "communication", label: "Email & chat" }, { id: "code", label: "Code & CI" },
-  { id: "cloud", label: "Cloud & hosting" }, { id: "data", label: "Databases & data" }, { id: "monitoring", label: "Monitoring & incidents" },
-  { id: "business", label: "Payments, CRM & automation" }, { id: "design", label: "Design & content" }, { id: "research", label: "Search & research" },
-  { id: "open_source", label: "Open source" },
-];
-const STATUS_LABEL = { tested: "Tested", official: "Official · preview", community: "Community" } as const;
-const STATUS_HELP = {
-  tested: "V19 tested this connection against a real account.",
-  official: "Run by the vendor and listed in the official MCP registry. V19 hasn't tested it with a real account yet.",
-  community: "Open-source server that runs on your own computer. Review its source before using it.",
-} as const;
-const MODES: Array<{ id: ConnectorMode; label: string; help: string }> = [
-  { id: "reads", label: "Reads only", help: "Reading runs. Changes wait for a person's approval." },
-  { id: "ask", label: "Ask every time", help: "Every call waits for a person's approval." },
-  { id: "allowed", label: "Allowed", help: "Approved tools run when the Agent calls them." },
-  { id: "blocked", label: "Blocked", help: "Nobody can connect it and the Agent can't use it." },
-];
-const STATE_LABEL: Record<ConnectorState, string> = {
-  connected: "Connected", not_connected: "Not connected", needs_reconnect: "Needs reconnecting", pending_sign_in: "Waiting for sign-in", blocked: "Blocked by admin",
-};
-const ERRORS: Record<string, string> = {
-  workspace_admin_required: "Only workspace owners and admins can change connectors.",
-  connector_blocked: "An admin blocked this connector.",
-  connector_limit_reached: "This workspace has 50 connectors. Remove one to add another.",
-  token_invalid: "That doesn't look like an API token. Paste the token itself, without spaces.",
-  url_invalid: "Use the server's https address, without a username or password in it.",
-  connectors_rate_limited: "Too many changes in a short time. Wait a minute and try again.",
-  desktop_session_required: "Sign in to V19 again to manage connectors.",
-};
-const friendly = (error: string) => ERRORS[error] ?? (error.startsWith("check_") || error === "token_refused" ? "The service didn't accept the connection. Check the token or try again." : error.includes(" ") ? error : "Connectors couldn't be reached. Try again.");
+const CATEGORIES = CONNECTOR_CATEGORIES;
+const STATUS_LABEL = CONNECTOR_STATUS_LABEL;
+const STATUS_HELP = CONNECTOR_STATUS_HELP;
+const MODES = CONNECTOR_MODE_OPTIONS;
+const STATE_LABEL: Record<ConnectorState, string> = CONNECTOR_STATE_LABEL;
+const friendly = connectorErrorText;
 
 type Selected = { kind: "catalog"; id: string } | { kind: "custom"; id: string } | null;
 

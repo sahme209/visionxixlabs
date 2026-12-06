@@ -14,6 +14,7 @@ import { PLATFORM_TARGETS } from "@/lib/releaseops/platformDeployTemplates";
 import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
 import { hasExplicitDeployScope } from "@/lib/desktop/apiKeyDeployAuthority";
 import { describeGitTriggerOutcome } from "@/lib/releaseops/gitDeployTriggers";
+import { SectionTabs } from "@/components/cockpit/SectionTabs";
 import { ImageFeedsSection } from "./ImageFeedsSection";
 import { AutoPromotionSection } from "./AutoPromotionSection";
 import { PreviewEnvironmentsSection } from "./PreviewEnvironmentsSection";
@@ -128,10 +129,17 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
   const systems = data ? groupServiceCatalog(data.rows).map((g) => g.system ?? "") : [];
   const showGroups = systems.some((name) => name !== "");
 
+  // A form on this page comes back with its result in the query; open the tab that result belongs to.
+  const has = (...keys: Array<keyof NonNullable<typeof params>>) => keys.some((k) => typeof params?.[k] === "string");
+  const openTab = has("feed", "feedResult", "feedTrigger", "trigger", "promotion", "preview") ? "automation" : has("rollout", "block") ? "releases" : has("secret", "email") ? "secrets" : "catalog";
+
   return (
     <div>
       <h1 className="text-3xl font-semibold tracking-[-0.045em]">Services</h1>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Every connected repository with its components and owners, its guardrails, and the latest recorded run in each environment over the last 90 days. Built from recorded data only; it is not the live state of your systems.</p>
+      <div className="mt-6">
+      <SectionTabs label="Services sections" keepMounted initialId={openTab} items={[
+        { id: "catalog", label: "Catalog", content: <>
       <section aria-labelledby="delivery-health-heading" className="mt-8">
         <h2 id="delivery-health-heading" className="text-base font-medium">Delivery health</h2>
         <p className="mt-1 max-w-2xl text-sm text-zinc-400">How each environment&apos;s delivery pipeline has behaved over the last 30 days: success rate, typical run time, and runs that look stuck or lost tracking.</p>
@@ -173,7 +181,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
         {synced && <p role="status" className="mt-2 text-sm text-zinc-300">Read {synced[0]} repositories: {synced[1]} with a catalog file, {synced[2]} with CODEOWNERS{synced[3] ? `, ${synced[3]} could not be read and kept their previous values` : ""}.</p>}
       </section>
       {data === null ? <p role="status" className="mt-8 text-sm text-zinc-400">The service catalog could not be read. Nothing is shown rather than an estimate.</p>
-        : data.rows.length === 0 ? <p className="mt-8 text-sm text-zinc-400">No repositories are connected yet. Connect a repository in the desktop app to see it here.</p>
+        : data.rows.length === 0 ? <p className="cockpit-empty-line mt-6">No repositories are connected yet. Connect a repository in the desktop app to see it here.</p>
         : (<>
           {showGroups && <nav aria-label="Filter services by system" className="mt-8 flex flex-wrap items-center gap-2 text-xs">
             <span className="text-zinc-400">Systems:</span>
@@ -204,6 +212,8 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
               </tbody>))}
             </table>
           </div></>)}
+        </> },
+        { id: "automation", label: "Automation", content: <>
       <section id="git-triggers" aria-labelledby="git-triggers-heading" className="mt-8 rounded-xl border border-white/8 p-4">
         <h2 id="git-triggers-heading" className="text-base font-medium">Git triggers</h2>
         <p className="mt-1 max-w-2xl text-sm text-zinc-400">Deploy a repository to an environment when its branch receives a push, or when a named workflow succeeds on that branch. The trigger deploys through an API key, as that key&apos;s owner, so every gate still applies: change windows and freezes, branch policy, checks, ring order and approvals for that exact commit. It deploys the branch as it is when GitHub reports the event, at most once per commit. Revoke the key to stop it. Owners and admins can add triggers.</p>
@@ -241,11 +251,17 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
       </section>
       {autoPromotion}
       {previewEnvironments}
+      {imageFeeds}
+        </> },
+        { id: "releases", label: "Rollouts and blocks", content: <>
       {rollouts}
       {blockedReleases}
+        </> },
+        { id: "secrets", label: "Secrets and email", content: <>
       {secretsSection}
       {emailNotifications}
-      {imageFeeds}
+        </> },
+        { id: "templates", label: "Deploy templates", content: <>
       <h2 className="mt-8 text-base font-medium">Deploy templates</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-400">Download a GitHub Actions workflow for a rollout strategy. Open one to fill it in. Commit it to <code>.github/workflows/</code> and add its file name as a workflow target in the desktop app (Settings → Environments). Each workflow deploys the commit V19 checked and finds the image by the digest CI reported, using a <code>V19_IMAGE_REPOSITORY</code> repository variable; AMI and instance-template workflows find the one your build tagged <code>v19-commit</code> with the commit.</p>
       <details className="group mt-4 rounded-xl border border-white/[0.07] px-4 py-3 open:pb-5">
@@ -354,6 +370,9 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
         </form>
       </section>
       </details>
+        </> },
+      ]} />
+      </div>
 
       <p className="mt-6 max-w-2xl text-xs leading-5 text-zinc-400">Owners come from components recorded in V19. Guardrails come from the repository&apos;s last scan. See <Link href="/control/checks" className="underline underline-offset-4">Checks</Link> and <Link href="/control/governance" className="underline underline-offset-4">Governance</Link> for what gates each release.</p>
     </div>

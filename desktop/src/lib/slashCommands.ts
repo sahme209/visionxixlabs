@@ -1,0 +1,97 @@
+/**
+ * Slash commands in the Agent composer, like Claude Code, Codex and Cursor:
+ * type "/" at the start of the message box to see what you can do, then
+ * pick one with the arrow keys and Enter. Pure helpers; the Agent view
+ * decides what each command does.
+ */
+
+export type SlashCommandName =
+  | "build" | "plan" | "inspect" | "engineer" | "deepops"
+  | "new" | "model" | "history" | "details" | "routines" | "help";
+
+export interface SlashCommand {
+  name: SlashCommandName;
+  /** Other spellings that run the same command. */
+  aliases?: readonly string[];
+  hint: string;
+  /** Text after the command is used (a request for a mode, a model name for /model). */
+  takesText?: string;
+}
+
+export const SLASH_COMMANDS: readonly SlashCommand[] = [
+  { name: "plan", hint: "Look into it and write a plan first; nothing changes", takesText: "request" },
+  { name: "build", hint: "Build in dev; merges and production still wait for approval", takesText: "request" },
+  { name: "inspect", aliases: ["ask"], hint: "Read and answer only", takesText: "question" },
+  { name: "engineer", hint: "Propose code changes as pull requests you approve", takesText: "request" },
+  { name: "deepops", hint: "Plan a larger operational change", takesText: "request" },
+  { name: "new", aliases: ["clear"], hint: "Start a new chat" },
+  { name: "model", hint: "Switch the model", takesText: "model name" },
+  { name: "history", hint: "Search earlier chats" },
+  { name: "details", hint: "Show or hide the Details panel" },
+  { name: "routines", hint: "Scheduled tasks and watches" },
+  { name: "help", hint: "Show these commands" },
+];
+
+export const MODE_COMMANDS: ReadonlySet<SlashCommandName> = new Set(["build", "plan", "inspect", "engineer", "deepops"]);
+
+function find(word: string): SlashCommand | undefined {
+  const key = word.toLowerCase();
+  return SLASH_COMMANDS.find(command => command.name === key || command.aliases?.includes(key));
+}
+
+/** "/plan add a dark theme" → { command: plan, text: "add a dark theme" }. Only a leading "/word" counts, so "/usr/bin" paths and URLs in a sentence stay text. */
+export function parseSlashCommand(input: string): { command: SlashCommand; text: string } | null {
+  const match = /^\/([A-Za-z]+)(?:\s+([\s\S]*))?$/.exec(input.trimStart());
+  if (!match) return null;
+  const command = find(match[1]);
+  if (!command) return null;
+  return { command, text: (match[2] ?? "").trim() };
+}
+
+export interface SlashSuggestion {
+  /** What goes in the box when chosen. */
+  insert: string;
+  label: string;
+  hint: string;
+  /** Runs straight away when chosen instead of waiting for more text. */
+  runsNow: boolean;
+}
+
+/**
+ * The menu under the box. While typing the command word it lists matching
+ * commands; after "/model " it lists matching models. Nothing once the
+ * person is past the command (writing the request itself).
+ */
+export function slashSuggestions(input: string, models: ReadonlyArray<{ key: string; label: string; unavailable?: boolean }> = []): SlashSuggestion[] {
+  if (!input.startsWith("/")) return [];
+  const word = /^\/([A-Za-z]*)$/.exec(input);
+  if (word) {
+    const query = word[1].toLowerCase();
+    return SLASH_COMMANDS
+      .filter(command => command.name.startsWith(query) || command.aliases?.some(alias => alias.startsWith(query)))
+      .map(command => ({
+        insert: command.takesText ? `/${command.name} ` : `/${command.name}`,
+        label: `/${command.name}`,
+        hint: command.takesText ? `${command.hint} · add a ${command.takesText}` : command.hint,
+        runsNow: !command.takesText,
+      }));
+  }
+  const model = /^\/model\s+(.*)$/i.exec(input);
+  if (model) {
+    const query = model[1].trim().toLowerCase();
+    return models
+      .filter(option => !option.unavailable && (!query || option.label.toLowerCase().includes(query) || option.key.toLowerCase().includes(query)))
+      .slice(0, 8)
+      .map(option => ({ insert: `/model ${option.label}`, label: option.label, hint: option.key, runsNow: true }));
+  }
+  return [];
+}
+
+/** Best model for "/model opus": exact label or key, then label/key containing the words. */
+export function matchModel<T extends { key: string; label: string; unavailable?: boolean }>(models: readonly T[], text: string): T | undefined {
+  const query = text.trim().toLowerCase();
+  if (!query) return undefined;
+  const usable = models.filter(option => !option.unavailable);
+  return usable.find(option => option.label.toLowerCase() === query || option.key.toLowerCase() === query)
+    ?? usable.find(option => query.split(/\s+/).every(part => option.label.toLowerCase().includes(part) || option.key.toLowerCase().includes(part)));
+}
