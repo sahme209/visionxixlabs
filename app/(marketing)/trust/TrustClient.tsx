@@ -186,12 +186,12 @@ export function TrustClient() {
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="subprocessors">
         <h2 id="subprocessors" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Subprocessors</h2>
         <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Services that process customer data for the hosted V19 service. A new subprocessor is added here before customer data flows to it; the <Link href="/trust/dpa#subprocessors" className="underline underline-offset-2">DPA</Link> gives 14 days&apos; notice. A self-hosted V19 server uses only the services you connect.</p>
-        <div className="mt-6"><PhoneCollapse total={SUBPROCESSORS.length} noun="subprocessors" limit={4}><div tabIndex={0} role="region" aria-label="Subprocessors (scrollable)" className="overflow-x-auto rounded-2xl border border-white/8">
+        <div className="mt-6"><div className="md:overflow-x-auto md:rounded-2xl md:border md:border-white/8">
           <table className="phone-stack w-full text-left text-[13px]" aria-label="Subprocessors">
             <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Service</th><th scope="col" className="px-4 py-3 font-medium">Purpose</th><th scope="col" className="px-4 py-3 font-medium">Data</th><th scope="col" className="px-4 py-3 font-medium">Location</th></tr></thead>
-            <tbody>{SUBPROCESSORS.map((p) => <tr key={p.name} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100">{p.name}</td><td className="px-4 py-3 text-zinc-300">{p.purpose}</td><td className="px-4 py-3 text-zinc-400">{p.data}</td><td className="px-4 py-3 text-zinc-400">{p.location}</td></tr>)}</tbody>
+            <tbody tabIndex={0} aria-label="Subprocessors, one card each" className="phone-swipe">{SUBPROCESSORS.map((p) => <tr key={p.name} className="border-t border-white/6 align-top max-md:rounded-2xl max-md:border max-md:border-white/10 max-md:bg-[#111111]"><td className="px-4 py-3 text-zinc-100">{p.name}</td><td className="px-4 py-3 text-zinc-300">{p.purpose}</td><td className="px-4 py-3 text-zinc-400">{p.data}</td><td className="px-4 py-3 text-zinc-400">{p.location}</td></tr>)}</tbody>
           </table>
-        </div></PhoneCollapse></div>
+        </div><p className="mt-2 text-[12px] text-zinc-500 md:hidden">Swipe for all {SUBPROCESSORS.length}.</p></div>
         <h3 id="subprocessor-changes" className="mt-8 text-[15px] font-semibold text-white">Change log</h3>
         <div className="mt-3"><SubprocessorChangeLog /></div>
         <h3 className="mt-8 text-[15px] font-semibold text-white">Services you connect or sign in with</h3>
