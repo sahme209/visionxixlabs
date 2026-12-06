@@ -85,11 +85,12 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "974e1f32150a1f1b379b73216687801241ba201decce96837d53627d8695a5fb",
+      "sourceSha256": "613eada613cc4d3a824e3146537b4f79c821752a2bdab4a45d7434ea2a492cdc",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
         "About the pictures",
+        "Three new pictures, helper agents, test results in pull requests and moving a repository to V19 Code",
         "Counts that lead to the change, connectors in the cockpit and Agent commands",
         "What shipped in release 3",
         "Evidence for auditors in one place, and menus in the order you use them",
@@ -218,7 +219,7 @@
     {
       "href": "/docs/pull-requests",
       "source": "app/docs/pull-requests/page.tsx",
-      "sourceSha256": "e95c15750e2e7cfda30fdccb5625f468279f96a9195d48aae65c894cfcb49474",
+      "sourceSha256": "17172bf364fa2c6dc3695455317141a7e577967b91e7b74b6b5bd8a0ad1276cd",
       "fields": [
         "Pull requests and the V19 merge check.",
         "For repositories on GitHub, the whole review loop runs in V19: see the change, ask the right people to approve it, and merge it. GitHub keeps storing the code and the pull request. V19 decides whether the pull request may merge with the same rules that gate your deploys, and tells GitHub through the v19/merge-check status.",
@@ -541,7 +542,7 @@
     {
       "href": "/docs/v19-code",
       "source": "app/docs/v19-code/page.tsx",
-      "sourceSha256": "72f797585a9d546d4a3ab885e59a3bf2dcf793360d8152f1b7b4f23fba1d6ce1",
+      "sourceSha256": "7d6fa50f73acb27c8444ea593c5a71b021ddfd06868c034f736a27256c9d2c44",
       "fields": [
         "V19 Code: your repositories, governed from commit to production.",
         "V19 Code works with a Forgejo or Gitea server you run. The server stores the code; V19 is where your team browses it, reviews and merges pull requests, tracks issues and follows Actions runs, with one approval rule and one audit trail from commit to production.",
@@ -554,6 +555,7 @@
         "A signed change record for every pull request",
         "Issues and boards",
         "Actions",
+        "Move a repository from GitHub",
         "Search and insights"
       ]
     },

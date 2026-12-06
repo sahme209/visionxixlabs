@@ -54,6 +54,7 @@ export default function PullRequestsDocsPage() {
     <li>Adds <code>v19/merge-check</code> as a required status check in the branch protection rule or ruleset for main.</li>
    </ol>
    <Callout variant="warning" title="Order matters">Do step 2 only after V19 is posting the status on that repository. Until then, GitHub would block every pull request waiting for a status that never arrives. Admin bypass, if your ruleset allows it, is unchanged.</Callout>
+   <p>Once the permission is approved, V19 posts the status on the next check, usually within 5 minutes; it no longer waits for an old sign-in to the App to expire. When the merge check finds a pull request waiting only for someone&apos;s approval, V19 files the approval request for the author by itself, once for each environment and newest commit, so nobody has to press <strong>Ask for approval</strong> first. A new push replaces the request for the older commit. The approval rules don&apos;t change.</p>
   </DocSection>
 
   <DocSection id="related" kicker="05" title="Related">
