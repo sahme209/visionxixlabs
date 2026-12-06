@@ -217,7 +217,7 @@
     {
       "href": "/docs/pull-requests",
       "source": "app/docs/pull-requests/page.tsx",
-      "sourceSha256": "296fa94da984e5690aab8c624a87063d4497c97f4212a28c6844ad5b7e2743f7",
+      "sourceSha256": "e95c15750e2e7cfda30fdccb5625f468279f96a9195d48aae65c894cfcb49474",
       "fields": [
         "Pull requests and the V19 merge check.",
         "For repositories on GitHub, the whole review loop runs in V19: see the change, ask the right people to approve it, and merge it. GitHub keeps storing the code and the pull request. V19 decides whether the pull request may merge with the same rules that gate your deploys, and tells GitHub through the v19/merge-check status.",

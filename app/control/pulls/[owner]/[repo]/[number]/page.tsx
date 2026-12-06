@@ -10,6 +10,7 @@ import { parseUnifiedDiff, type DiffFile } from "@/lib/integrations/forgejo/unif
 import type { Requirement } from "@/lib/integrations/forgejo/mergeRequirements";
 import { DiffFileCard } from "@/components/cockpit/code/CodeViews";
 import { GithubPullActions } from "@/components/cockpit/pulls/GithubPullActions";
+import { commitTestJobId } from "@/lib/ci/ciJobHttp";
 
 export const dynamic = "force-dynamic";
 const SEGMENT = /^[A-Za-z0-9_.-]{1,100}$/;
@@ -59,6 +60,8 @@ export default async function GithubPullPage({ params }: { params: Promise<{ own
   const back = <Link href="/control/pulls" className="text-xs text-zinc-400 hover:text-white">← Pull requests</Link>;
   if (!result || !result.ok) return <div>{back}<p className="mt-6 text-sm text-zinc-300">{ERROR_TEXT[result?.error ?? ""] ?? ERROR_TEXT.github_api_failed}</p></div>;
   const pull = result.data;
+  // The V19 Runner job behind v19/tests, so that check opens its steps and log.
+  const testJobId = await commitTestJobId(String(context.organizationId), `${owner}/${repo}`, pull.headSha);
   const canMerge = context.roles.some((role) => hasPermission(role as OrgRole, "actions:apply"));
   const base = `/api/control/pulls/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${number}`;
   const covered = pull.verdict.environments.length > 0;
@@ -108,7 +111,7 @@ export default async function GithubPullPage({ params }: { params: Promise<{ own
           )}
           <Card title="Checks" icon={<CheckCircle2 className="h-4 w-4" aria-hidden />}>
             {pull.checks.filter((check) => check.name !== "v19/merge-check").length === 0 ? <p className="cockpit-empty-line">No checks on the latest commit yet.</p> : (
-              <ul className="space-y-1.5">{pull.checks.filter((check) => check.name !== "v19/merge-check").map((check) => <li key={check.name} className="flex gap-2 text-sm"><StateIcon state={checkTone(check.state)} /><span className="text-zinc-300">{check.name}</span></li>)}</ul>
+              <ul className="space-y-1.5">{pull.checks.filter((check) => check.name !== "v19/merge-check").map((check) => <li key={check.name} className="flex gap-2 text-sm"><StateIcon state={checkTone(check.state)} />{check.name === "v19/tests" && testJobId ? <Link href={`/control/runners/${testJobId}`} className="text-zinc-300 underline decoration-white/30 underline-offset-2 hover:text-white">{check.name}<span className="sr-only"> (steps and log)</span></Link> : <span className="text-zinc-300">{check.name}</span>}</li>)}</ul>
             )}
           </Card>
           <Card title="Reviews" icon={<Users className="h-4 w-4" aria-hidden />}>
