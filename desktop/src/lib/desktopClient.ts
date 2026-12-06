@@ -2154,6 +2154,11 @@ export class DesktopClient {
     return this.get(`/api/desktop/releases/record?repository=${encodeURIComponent(repository)}&commit=${encodeURIComponent(commit)}`);
   }
 
+  /** What the Open water picture draws: environments with their change windows, and recent deploys and refusals. */
+  openWater(): Promise<ApiResult<import("../../../lib/releaseops/openWater").OpenWaterData>> {
+    return this.get("/api/desktop/open-water");
+  }
+
   /** The workspace audit log as CSV or NDJSON (owners and admins), the same export as the cockpit. */
   exportAuditLog(format: "csv" | "ndjson", days: 1 | 7 | 30 | 90 = 30): Promise<ApiResult<{ filename: string; contentType: string; truncated: boolean; body: string }>> {
     return this.get(`/api/desktop/audit/export?days=${days}&format=${format}`);

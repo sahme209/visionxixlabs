@@ -38,6 +38,7 @@ import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, us
 import { PageTabPanel, PageTabs } from "../components/PageTabs";
 import { RolloutsSection } from "../components/WorkspaceAdminSections";
 import { ScheduledChanges, scheduledChanges } from "../components/ScheduledChanges";
+import { OpenWaterPanel } from "../components/OpenWater";
 import { CHANGE_REQUEST_TABS_PREFIX } from "../lib/changeRequestTabs";
 import { DEPLOYMENT_STARTED_EVENT } from "../lib/deploymentEvents";
 import { readRememberedTab, writeRememberedTab } from "../lib/rememberedTab";
@@ -458,6 +459,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
   // The Runs count is what is running right now (not the history length), with a gentle pulse while above zero.
   const runningCount = executions.filter(isRunningRun).length;
   const scheduledCount = scheduledChanges(requests, Date.now()).length;
+  const bookedMarks = useMemo(() => scheduledChanges(requests, Date.now()).flatMap(c => { const environment = c.request.releaseContext.scope.targetEnvironment; return environment ? [{ environment, at: new Date(c.start).toISOString(), label: c.request.title }] : []; }), [requests]);
   const pageTabs = useMemo(() => [
     ...(deployArea ? [{ id: "deploy" as const, label: "Deploy", hint: "Start a deployment, decide approvals and roll out by ring" }] : []),
     { id: "runs" as const, label: "Runs", count: runningCount || undefined, live: runningCount > 0,
@@ -994,6 +996,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
         </PageTabPanel>
       </PageTabPanel>
       <PageTabPanel tabsPrefix={pageTabsId} id="scheduled" current={shownTab}>
+        {shownTab === "scheduled" && <OpenWaterPanel booked={bookedMarks} />}
         {shownTab === "scheduled" && <ScheduledChanges requests={requests} loading={loading} loadError={Boolean(loadError)}
           onDeploy={deployArea && !deployBlockedReason ? request => { setPageTab("deploy"); openDeployForChange({requestId: request.id, requestTitle: request.title, environment: request.releaseContext.scope.targetEnvironment}); } : undefined} onOpenChanges={() => openChangeRequests("all")} />}
       </PageTabPanel>

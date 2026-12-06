@@ -9,6 +9,8 @@ import { changeFailureRate } from "@/lib/releaseops/changeFailureRate";
 import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabilityWarning";
 import { summarizeGateRefusals } from "@/lib/releaseops/gateRefusalSummary";
 import { summarizeFreezeHistory } from "@/lib/releaseops/freezeHistory";
+import { readOpenWater } from "@/lib/releaseops/openWaterRead";
+import { OpenWater } from "@/components/cockpit/OpenWater";
 import { DailyOutcomeBars } from "@/components/cockpit/DailyOutcomeBars";
 import { summarizeAiCostByTask } from "@/lib/billing/aiCostByTask";
 import { summarizeAgentActivity } from "@/lib/agentGateway/agentActivitySummary";
@@ -74,6 +76,8 @@ export default async function InsightsPage() {
   const agents = await (async () => summarizeAgentActivity(await prisma.agentGatewayRequest.findMany({ where: { organizationId, createdAt: { gte: since } }, take: 5000, select: { status: true, reviewTriage: true, agentName: true } })))().catch(() => null);
   // Release-gate refusals recorded in the audit trail; optional, so a read failure hides only this section.
   const refusals = await (async () => summarizeGateRefusals(await prisma.auditEvent.findMany({ where: { organizationId, kind: "release.gate_refused", createdAt: { gte: since } }, take: 5000, select: { detailJson: true } })))().catch(() => null);
+  // Change windows, freezes, deploys and refusals around now, for the Open water picture; optional.
+  const openWater = await readOpenWater(organizationId, now).catch(() => null);
   // Deployment freezes started or ended early; optional, so a read failure hides only this section.
   const freezes = await (async () => summarizeFreezeHistory(await prisma.auditEvent.findMany({ where: { organizationId, kind: { in: ["environment.freeze", "environment.freeze_end"] }, createdAt: { gte: since } }, orderBy: { createdAt: "desc" }, take: 500, select: { kind: true, createdAt: true, detailJson: true } })))().catch(() => null);
   // Measured AI cost per task from recorded usage; optional, so a read failure hides only this section.
@@ -204,6 +208,13 @@ export default async function InsightsPage() {
             </dl>
             {agents.byLane.length > 0 && <p className="mt-3 text-xs text-zinc-400">By review lane: {agents.byLane.map((l) => `${l.label} ${l.count}`).join(" · ")}</p>}</>}
       </section>
+
+      {openWater && openWater.environments.length > 0 && (
+        <section aria-labelledby="insights-open-water" className="mt-8">
+          <h2 id="insights-open-water" className="text-base font-medium">When changes can go out · this week</h2>
+          <div className="mt-4"><OpenWater environments={openWater.environments} deploys={openWater.deploys} refusals={openWater.refusals} readAt={openWater.readAt} /></div>
+        </section>
+      )}
 
       <section aria-labelledby="insights-gate-refusals" className="mt-8">
         <h2 id="insights-gate-refusals" className="text-base font-medium">Deployments refused by release gates · last {OUTCOME_WINDOW_DAYS} days</h2>
