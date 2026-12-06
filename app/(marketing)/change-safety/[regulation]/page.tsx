@@ -73,8 +73,8 @@ export default async function RegulationPage({ params }: Params) {
           <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">
             These are the seven controls in V19&apos;s regulator evidence pack, with the {p.short} reference each is mapped to.
           </p>
+          <p className="mt-4 text-[13px] text-zinc-500 md:hidden">Swipe through all {rows.length} controls.</p>
           <div className="mt-6 overflow-x-auto">
-            <PhoneCollapse total={rows.length} noun="controls" limit={3}>
             <table className="phone-stack w-full min-w-[720px] border-collapse text-left text-sm leading-6">
               <caption className="sr-only">V19 change controls mapped to {p.short}</caption>
               <thead>
@@ -85,9 +85,9 @@ export default async function RegulationPage({ params }: Params) {
                   <th scope="col" className="w-1/4 py-2 font-normal">Evidence in the pack</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody tabIndex={0} aria-label={`${p.short} controls, one card each`} className="phone-swipe">
                 {rows.map((r) => (
-                  <tr key={r.key} className="border-b border-white/5 align-top">
+                  <tr key={r.key} className="border-b border-white/5 align-top max-md:rounded-2xl max-md:border max-md:border-white/10 max-md:bg-[#111111] max-md:!px-4 max-md:!py-4">
                     <th scope="row" className="py-3 pr-4 font-medium text-zinc-200">{r.name}</th>
                     <td data-label={`${p.short} reference`} className="whitespace-nowrap py-3 pr-4 font-mono text-xs text-zinc-300">{r.reference}</td>
                     <td data-label="What V19 does" className="py-3 pr-4 text-zinc-300">{r.v19}</td>
@@ -96,7 +96,6 @@ export default async function RegulationPage({ params }: Params) {
                 ))}
               </tbody>
             </table>
-            </PhoneCollapse>
           </div>
           <p className="mt-4 max-w-3xl text-xs leading-5 text-zinc-500">{p.referenceNote}</p>
         </div>

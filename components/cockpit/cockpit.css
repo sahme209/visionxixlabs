@@ -270,5 +270,6 @@ p.cockpit-empty-line::before {
 /* A summary card that opens the list behind its number. */
 a.cockpit-card-link { display: block; transition: border-color .12s ease, transform .12s ease; }
 a.cockpit-card-link:hover { border-color: rgb(255 255 255 / .18); transform: translateY(-1px); }
+a.cockpit-card-link[aria-current="true"] { border-color: rgb(255 255 255 / .28); background: rgb(255 255 255 / .05); }
 a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { a.cockpit-card-link { transition: none; } a.cockpit-card-link:hover { transform: none; } }

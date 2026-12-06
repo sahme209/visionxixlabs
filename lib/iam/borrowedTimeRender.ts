@@ -4,13 +4,20 @@
  * wrappers own the clock and the width.
  */
 import type { BtScene } from "./borrowedTime";
+import type { CloseUp } from "../closeUp/closeUp";
+import { closeUpPick, renderCloseUp } from "../closeUp/closeUpRender";
+
+export interface BtRenderOptions {
+  /** The loan whose close-up is open, and how to open another; without `onSelect` the picture is a still image. */
+  selectedId?: string | null; onSelect?: (id: string | null) => void; closeUp?: CloseUp | null;
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type BtH = (type: string, props: Record<string, unknown> | null, ...children: any[]) => any;
 
 const n = (v: number) => v.toFixed(1);
 
-export function renderBorrowedTime(h: BtH, scene: BtScene) {
+export function renderBorrowedTime(h: BtH, scene: BtScene, opts: BtRenderOptions = {}) {
   const { railX0, railX1, nowX } = scene;
   const bottom = scene.height - 8;
   const svg: unknown[] = [];
@@ -44,7 +51,8 @@ export function renderBorrowedTime(h: BtH, scene: BtScene) {
       line.push(h("path", { key: "u", className: "bt-used", "data-tone": row.tone, d: `M${n(startX)} ${n(y)}H${n(row.x1)}` }));
     }
     if (row.kind !== "pending") line.push(h("path", { key: "e", className: "bt-stop", "data-tone": row.tone, "data-open": row.kind === "open" ? "true" : undefined, d: `M${n(row.x1)} ${n(y - 7)}V${n(y + 7)}` }));
-    svg.push(h("g", { key: `l${k}`, className: "bt-loan" }, ...line));
+    line.unshift(h("rect", { key: "hit", className: "cu-hit", x: n(Math.min(startX, row.x0) - 8), y: n(y - 16), width: n(Math.max(24, row.x1 - Math.min(startX, row.x0) + 16)), height: 32, rx: 6 }));
+    svg.push(h("g", { key: `l${k}`, className: "bt-loan", ...closeUpPick(row.id, opts.selectedId, opts.onSelect, `${row.who}, ${row.role}: ${row.note}. Open the close-up.`) }, ...line));
     svg.push(h("text", { key: `n${k}`, className: "bt-note", "data-tone": row.tone, "data-open": row.kind === "open" ? "true" : undefined, x: n(row.x1 + 10), y: n(y + 4) }, row.note));
   }
   if (scene.standing !== null) {
@@ -68,6 +76,8 @@ export function renderBorrowedTime(h: BtH, scene: BtScene) {
         h("p", { className: "bt-sub" }, scene.sub)),
       h("div", { className: "bt-keys" }, key("bt-key-left", "time left"), key("bt-key-used", "time used"), key("bt-key-given", "given back early"))),
     h("div", { className: "bt-scroll" },
-      h("svg", { className: "bt-svg", width: scene.width, height: scene.height, viewBox: `0 0 ${scene.width} ${scene.height}`, role: "img", "aria-label": `${scene.headline}. ${scene.sub}` }, ...svg)),
+      h("svg", { className: "bt-svg", width: scene.width, height: scene.height, viewBox: `0 0 ${scene.width} ${scene.height}`, role: opts.onSelect ? "group" : "img", "aria-label": `${scene.headline}. ${scene.sub}` }, ...svg)),
+    opts.onSelect && scene.rows.length > 0 && !opts.closeUp ? h("p", { className: "cu-hint" }, "Click a loan to see it to the second.") : null,
+    opts.closeUp ? renderCloseUp(h, opts.closeUp, { onClose: () => opts.onSelect?.(null) }) : null,
     scene.hidden > 0 ? h("p", { className: "bt-more" }, `${scene.hidden} earlier ${scene.hidden === 1 ? "loan is" : "loans are"} in History.`) : null);
 }

@@ -4,11 +4,14 @@
  * stops where the role is taken back. Pure layout: no I/O, no clock of its own. Drawn by
  * borrowedTimeRender.ts, shared by the cockpit and the desktop app.
  */
+import { buildCloseUp, closeUpSpan, type CloseUp, type CloseUpStepInput } from "../closeUp/closeUp";
 
 /** The fields this picture reads from a grant (a subset of the privileged access service's view). */
 export interface BtGrant {
   id: string; userId?: string; userLabel: string; role: string; reason?: string; ticket?: string | null; minutes: number; status: string; breakGlass: boolean;
   requestedAt: string; activatedAt?: string | null; expiresAt: string | null; endedAt?: string | null; needsReview: boolean;
+  /** Read only by the close-up of one loan. */
+  decidedByUserId?: string | null; decisionNote?: string | null; endReason?: string | null; reviewedAt?: string | null; reviewNote?: string | null;
 }
 
 export type BtKind = "open" | "pending" | "ran_out" | "ended_early" ;
@@ -111,7 +114,7 @@ export function buildBorrowedTime(input: BtInput): BtScene {
     const role = btRoleLabel(g.role);
     const base = { id: g.id, who: g.userLabel, role, breakGlass: g.breakGlass, needsReview: g.needsReview, y: TOP + i * ROW_H + ROW_H / 2, x0: tx(l.start), x1: tx(l.end), clippedStart: l.start < from };
     const why = [g.reason, g.ticket].filter(Boolean).join(" · ");
-    if (l.kind === "pending") return { ...base, kind: l.kind, tone: "wait", xNow: null, xCut: null, note: "Waiting for an approver", detail: `Asks for ${role}, ${btSpan(l.end - l.start)}${why ? `. ${why}` : ""}` };
+    if (l.kind === "pending") return { ...base, kind: l.kind, tone: "wait", xNow: null, xCut: null, note: "Needs an approver", detail: `Asks for ${role}, ${btSpan(l.end - l.start)}${why ? `. ${why}` : ""}` };
     if (l.kind === "open") return { ...base, kind: l.kind, tone: g.breakGlass ? "bad" : "ok", xNow: tx(now), xCut: null, note: `${btSpan(l.end - now)} left`, detail: `${role} until ${clock(new Date(l.end), input.timeZone)}${g.breakGlass ? ", break-glass" : ""}${why ? `. ${why}` : ""}` };
     const review = g.needsReview ? "Needs a review" : null;
     if (l.kind === "ended_early") return { ...base, kind: l.kind, tone: review ? "bad" : "none", xNow: null, xCut: tx(l.cut as number), note: review ?? `Given back after ${btSpan((l.cut as number) - l.start)}`, detail: `${role}, ended ${btSpan(l.end - (l.cut as number))} early${why ? `. ${why}` : ""}` };
@@ -128,4 +131,42 @@ export function buildBorrowedTime(input: BtInput): BtScene {
   const headline = open === 0 ? "Nobody is holding a higher role right now" : open === 1 ? "1 person is on a borrowed role" : `${open} people are on borrowed roles`;
   const sub = soonest ? `The next one ends by itself in ${btSpan(soonest.end - now)}.` : pending > 0 ? `${pending} ${pending === 1 ? "request is" : "requests are"} waiting for an approver.` : "Higher roles are lent for a limited time and taken back automatically.";
   return { width, height, railX0, railX1, nowX: tx(now), nowLabel: clock(input.now, input.timeZone), ticks, rows, hidden: shown.length - rowsIn.length, open, pending, toReview, standing, standingY, headline, sub };
+}
+
+/**
+ * The close-up of one loan: every recorded moment of it to the second (asked, approved, ended, reviewed)
+ * and the one step still to come when it is open. Names come from the grants the viewer can already see;
+ * an approver who is not among them is "An approver". Null for a grant that never became a loan.
+ */
+export function btCloseUp(grants: readonly BtGrant[], id: string, now: Date, timeZone?: string): CloseUp | null {
+  const g = grants.find((x) => x.id === id);
+  if (!g) return null;
+  const loan = toLoan(g, now.getTime());
+  if (!loan) return null;
+  const role = btRoleLabel(g.role);
+  const nameOf = (userId: string | null | undefined) => (userId ? grants.find((x) => x.userId === userId)?.userLabel ?? null : null);
+  const steps: CloseUpStepInput[] = [{ at: g.requestedAt, label: g.breakGlass ? `Took ${role} by break-glass` : `Asked for ${role}`, by: g.userLabel, note: g.reason || undefined, tone: g.breakGlass ? "bad" : "none" }];
+  if (loan.kind === "pending") {
+    steps.push({ label: "Waiting for an approver", note: "Nothing is lent until someone else approves.", tone: "wait", planned: true });
+  } else {
+    if (!g.breakGlass) steps.push({ at: g.activatedAt ?? null, label: "Approved, role lent", by: nameOf(g.decidedByUserId) ?? (g.decidedByUserId && g.decidedByUserId === g.userId ? g.userLabel : "An approver"), note: g.decisionNote || undefined, tone: "ok" });
+    if (loan.kind === "open") steps.push({ at: g.expiresAt, label: "V19 takes the role back", by: "V19, by itself", planned: true });
+    else if (loan.kind === "ended_early") steps.push({ at: g.endedAt ?? null, label: "Role given back early", note: g.endReason && g.endReason !== "ended early" && g.endReason !== "revoked" ? g.endReason : g.endReason === "revoked" ? "Ended by an admin." : undefined });
+    else steps.push({ at: g.expiresAt, label: "V19 took the role back", by: "V19, by itself" });
+    if (g.reviewedAt) steps.push({ at: g.reviewedAt, label: "Reviewed", note: g.reviewNote || undefined, tone: "ok" });
+    else if (g.needsReview) steps.push({ label: "Review still owed", note: "A break-glass loan is closed only when someone reviews it.", tone: "bad", planned: true });
+  }
+  const used = loan.kind === "pending" ? null : Math.max(0, Math.min(now.getTime(), loan.cut ?? loan.end) - loan.start);
+  return buildCloseUp({
+    id: g.id, kicker: "One loan", title: `${g.userLabel} · ${role}`, tone: g.needsReview ? "bad" : loan.kind === "open" ? (g.breakGlass ? "bad" : "ok") : loan.kind === "pending" ? "wait" : "none",
+    steps, now, timeZone,
+    facts: [
+      { label: "Lent for", value: closeUpSpan(Math.max(1, g.minutes) * 60_000) },
+      used !== null && { label: loan.kind === "open" ? "Used so far" : "Held for", value: closeUpSpan(used) },
+      loan.kind === "open" && { label: "Left", value: closeUpSpan(Math.max(0, loan.end - now.getTime())) },
+      loan.kind === "ended_early" && { label: "Given back", value: `${closeUpSpan(loan.end - (loan.cut as number))} early` },
+      !!g.ticket && { label: "Ticket", value: g.ticket as string },
+      { label: "Record", value: g.id, mono: true },
+    ],
+  });
 }
