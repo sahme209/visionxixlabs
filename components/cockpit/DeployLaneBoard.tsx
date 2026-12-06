@@ -80,11 +80,15 @@ function LaneRow({ env, canManage, expanded, onToggle, act }: { env: BoardEnviro
   const panelId = `lane-${env.environmentId}`;
   return (
     <li className="py-4">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-2 text-sm text-zinc-100">{env.name}<span className="rounded-full bg-white/5 px-2 py-0.5 text-[12px] text-zinc-400">{env.tier}</span><StatusDot tone={tone} label={laneStatusWord(env)} /><LaneTrack env={env} /></p>
-          <p className="mt-1 text-[13px] leading-5 text-zinc-300">{env.sentence}</p>
+      {/* Balance: every lane uses the same three columns (who it is, what is happening, the action), so rows line up and none trails off half empty. */}
+      <div className="grid items-center gap-x-6 gap-y-2 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]">
+        <div className="min-w-0">
+          <p className="flex flex-wrap items-center gap-2 text-sm text-zinc-100">{env.name}<span className="rounded-full bg-white/5 px-2 py-0.5 text-[12px] text-zinc-400">{env.tier}</span><StatusDot tone={tone} label={laneStatusWord(env)} /></p>
           <p className="mt-1 text-[12px] text-zinc-500">{laneModeWord(env)}{env.mode === "one_at_a_time" && env.needsApproval ? " · GitHub runs wait for an approver on their turn" : ""}</p>
+        </div>
+        <div className="min-w-0">
+          <LaneTrack env={env} />
+          <p className="text-[13px] leading-5 text-zinc-300">{env.sentence}</p>
         </div>
         <button type="button" className="cockpit-btn cockpit-btn-sm" aria-expanded={expanded} aria-controls={panelId} onClick={onToggle}>{expanded ? "Close" : env.queue.length ? `Line (${env.queue.length}) and timeline` : "Timeline and settings"}</button>
       </div>

@@ -749,3 +749,20 @@ html[data-theme="light"] #studio-workspace-content :is(:is(input, select, textar
   #studio-workspace-content .studio-ticket-pulse .delivery-pulse-card > .delivery-pulse-columns { justify-content: flex-end; }
   #studio-workspace-content .delivery-pulse > .delivery-pulse-runs .run-grid { flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
 }
+
+/* Round 36, balance: Home summary cards are the same low strip as Deployments (number left, picture right, last line on one shared bottom edge), so no card is half empty. */
+@media (min-width: 1201px) {
+  #studio-workspace-content .studio-home-pulse > .delivery-pulse-card { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; align-items: center; gap: 4px 20px; padding: 12px 14px; }
+  #studio-workspace-content .studio-home-pulse > .delivery-pulse-card > dt { grid-column: 1 / -1; grid-row: 1; margin-bottom: 4px; }
+  #studio-workspace-content .studio-home-pulse > .delivery-pulse-card > .delivery-pulse-value { grid-column: 1; grid-row: 2; margin: 0; white-space: nowrap; }
+  #studio-workspace-content .studio-home-pulse > .delivery-pulse-card > .delivery-pulse-window { grid-column: 1; grid-row: 3; margin: 0; white-space: nowrap; }
+  #studio-workspace-content .studio-home-pulse > .delivery-pulse-card > :is(.delivery-pulse-visual, .delivery-pulse-columns, .delivery-pulse-list) { grid-column: 2; grid-row: 2 / span 2; min-width: 0; margin: 0; }
+  #studio-workspace-content .studio-home-pulse > .delivery-pulse-card > .delivery-pulse-columns { align-self: stretch; height: auto; min-height: 44px; }
+  #studio-workspace-content .studio-home-pulse > .delivery-pulse-card > .delivery-pulse-foot { grid-column: 1 / -1; grid-row: 4; align-self: end; margin: 4px 0 0; }
+}
+#studio-workspace-content .connector-head p { max-width: none; }
+@media (min-width: 1201px) {
+  #studio-workspace-content .studio-app-connections thead th:nth-child(4) { width: 30%; }
+  #studio-workspace-content .studio-app-connections :is(th, td):last-child:not(:first-child) { text-align: end; }
+  #studio-workspace-content .studio-app-connections td:last-child .studio-capability-actions { justify-content: flex-end; }
+}

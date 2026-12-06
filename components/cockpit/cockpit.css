@@ -469,7 +469,7 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
 .cockpit-meter > i[data-held] { background: repeating-linear-gradient(135deg, #a1a1aa 0 3px, transparent 3px 6px); }
 
 /* Round 34: Runs. A lane is a picture of who holds the environment and who is in line; pipeline speed is one bar split into waiting and running. */
-.cockpit-lane-track { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-inline-start: 8px; }
+.cockpit-lane-track { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-bottom: 6px; }
 .cockpit-lane-track > span { --tone: #71717a; position: relative; display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border: 1px solid rgb(255 255 255 / .1); border-radius: 6px; background: rgb(255 255 255 / .03); font-size: 12px; color: #a1a1aa; white-space: nowrap; }
 .cockpit-lane-track > span > b { font-weight: 500; color: #f4f4f5; }
 .cockpit-lane-track > span::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--tone); }
