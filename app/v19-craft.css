@@ -750,3 +750,35 @@ body:has(.site-navigation) .craft-borrowed-time .bt-eyebrow { font-size: 12px; l
 body:has(.site-navigation) .craft-switchboard .sb { --sb-ink: var(--craft-ink); --sb-ink2: var(--craft-body); --sb-ink3: var(--craft-muted); --sb-surface: #100f0e; --sb-raised: #171614; --sb-ok: #e8e5de; --sb-bad: #8f8c85; --sb-wait: #8f8c85; border-color: var(--craft-line); }
 body:has(.site-navigation) .craft-switchboard .sb-eyebrow,
 body:has(.site-navigation) .craft-switchboard .sb-side-label { font-size: 12px; letter-spacing: 0; text-transform: none; }
+
+/* Balance (Samir, 2026-12-06: no empty spaces, everything balanced).
+   1. A grid whose last row is short lets its last item fill the row, so no cell is left empty.
+      Lists only: other grids may hold hidden children, which would throw the count off. */
+@media (min-width: 768px) {
+  body:has(.site-navigation) main :is(ul, ol, .phone-collapse-items, div.mt-6)[class~="md:grid-cols-2"]:not([class*="lg:grid-cols-"]):not([class*="xl:grid-cols-"]):not(:has(> [class*="col-span"])) > :last-child:nth-child(odd),
+  body:has(.site-navigation) main :is(ul, ol, .phone-collapse-items, div.mt-6)[class~="md:grid-cols-3"]:not([class*="lg:grid-cols-"]):not([class*="xl:grid-cols-"]):not(:has(> [class*="col-span"])) > :last-child:nth-child(3n+1) { grid-column: 1 / -1; }
+  body:has(.site-navigation) main :is(ul, ol, .phone-collapse-items, div.mt-6)[class~="md:grid-cols-3"]:not([class*="lg:grid-cols-"]):not([class*="xl:grid-cols-"]):not(:has(> [class*="col-span"])) > :last-child:nth-child(3n+2) { grid-column: span 2; }
+}
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  body:has(.site-navigation) main :is(ul, ol, .phone-collapse-items, div.mt-6)[class~="md:grid-cols-2"][class~="lg:grid-cols-3"]:not(:has(> [class*="col-span"])) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (min-width: 1024px) {
+  body:has(.site-navigation) main :is(ul, ol, .phone-collapse-items, div.mt-6)[class~="lg:grid-cols-2"]:not([class*="xl:grid-cols-"]):not(:has(> [class*="col-span"])) > :last-child:nth-child(odd),
+  body:has(.site-navigation) main :is(ul, ol, .phone-collapse-items, div.mt-6)[class~="lg:grid-cols-3"]:not([class*="xl:grid-cols-"]):not(:has(> [class*="col-span"])) > :last-child:nth-child(3n+1) { grid-column: 1 / -1; }
+  body:has(.site-navigation) main :is(ul, ol, .phone-collapse-items, div.mt-6)[class~="lg:grid-cols-3"]:not([class*="xl:grid-cols-"]):not(:has(> [class*="col-span"])) > :last-child:nth-child(3n+2) { grid-column: span 2; }
+}
+body:has(.site-navigation) .integration-catalog-grid > :last-child:nth-child(3n+1) { grid-column: 1 / -1; }
+body:has(.site-navigation) .integration-catalog-grid > :last-child:nth-child(3n+2) { grid-column: span 2; }
+@media (max-width: 1000px) {
+  body:has(.site-navigation) .integration-catalog-grid > :last-child:nth-child(n) { grid-column: auto; }
+  body:has(.site-navigation) .integration-catalog-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+/* 2. A short heading column beside a long list stays in view while the list scrolls, so the column is never bare. */
+@media (min-width: 1024px) {
+  body:has(.site-navigation) main [class*="lg:grid-cols-[0.72fr_1.28fr]"] > :first-child { position: sticky; top: 112px; align-self: start; }
+  /* 3. The control explorer: its tabs share the panel's full height. */
+  body:has(.site-navigation) .v19-ctl-list button { flex: 1 1 0; }
+}
+/* 4. Agent connector groups differ a lot in length: pack them into balanced columns instead of equal-height rows. */
+body:has(.site-navigation) .agent-connectors-grid { display: block; columns: 4 260px; column-gap: 14px; }
+body:has(.site-navigation) .agent-connectors-grid > * { break-inside: avoid; margin-bottom: 14px; }
