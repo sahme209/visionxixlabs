@@ -19,6 +19,7 @@ import { adviseFromRuns, withFlakyTests, workflowPathsToRead, type AdvisorFindin
 import { tailOf } from "./githubRunReader";
 import { failingTestNames } from "./logTail";
 import type { ProviderJob, ProviderRun } from "./runGraph";
+import { summarizeRunnerSpeed, type RunnerSpeedSummary } from "@/lib/ci/ciKernel";
 
 export const SPEED_WINDOW_DAYS = 7;
 const RUN_PAGES = 3;
@@ -37,6 +38,8 @@ export interface PipelineSpeedReport {
   cancelledByV19: number;
   /** What to change in the workflow files, each with its measured cost (empty when nothing stands out). */
   advice: AdvisorFinding[];
+  /** The same repository's tests on the workspace's own V19 runners in this window; null when none passed yet. */
+  v19Runner?: RunnerSpeedSummary | null;
 }
 
 const cache = new Map<string, { at: number; report: PipelineSpeedReport }>();
@@ -148,7 +151,8 @@ export async function readPipelineSpeed(organizationId: string, repository: stri
     return withFlakyTests(f, tests);
   }));
 
-  const [approvals, cancelled] = await Promise.all([
+  const [owner, name] = repository.split("/");
+  const [approvals, cancelled, runnerJobs] = await Promise.all([
     prisma.agentGatewayRequest.findMany({
       where: { organizationId, target: { startsWith: `${repository}@`, mode: "insensitive" }, createdAt: { gte: since }, decidedAt: { not: null } },
       take: 2000,
@@ -157,6 +161,11 @@ export async function readPipelineSpeed(organizationId: string, repository: stri
     prisma.auditEvent.count({
       where: { organizationId, kind: "pipeline_run.cancel", subjectId: { startsWith: `${repository}#`, mode: "insensitive" }, summary: { contains: "a newer run replaced it" }, createdAt: { gte: since } },
     }).catch(() => 0),
+    Promise.resolve().then(() => prisma.ciJob.findMany({
+      where: { organizationId, owner: { equals: owner, mode: "insensitive" }, name: { equals: name, mode: "insensitive" }, status: "succeeded", finishedAt: { gte: since } },
+      orderBy: { finishedAt: "desc" }, take: 500,
+      select: { status: true, createdAt: true, claimedAt: true, finishedAt: true, durationMs: true, githubDurationMs: true },
+    })).catch(() => []),
   ]);
 
   const report: PipelineSpeedReport = {
@@ -167,6 +176,7 @@ export async function readPipelineSpeed(organizationId: string, repository: stri
     approvalWait: approvalWait(approvals),
     cancelledByV19: cancelled,
     advice,
+    v19Runner: summarizeRunnerSpeed(runnerJobs),
   };
   if (cache.size > 200) cache.delete(cache.keys().next().value as string);
   cache.set(key, { at: now.getTime(), report });

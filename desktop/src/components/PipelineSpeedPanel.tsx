@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { formatDuration } from "../../../lib/ci/ciKernel";
 import { ExternalLink } from "./Primitives";
 import { desktopClient, type PipelineSpeedData, type PipelineSpeedStat } from "../lib/desktopClient";
 import "./PipelineRunMap.css";
@@ -108,6 +109,15 @@ export function PipelineSpeedPanel({ onConnectGithub }: { onConnectGithub?: () =
             <div><dt>Running</dt><dd>{minutes(s.running?.median)}</dd><dd className="sub">{statLine(s.running)}</dd></div>
             <div><dt>Waiting on V19 approvals</dt><dd>{minutes(report.approvalWait?.median)}</dd><dd className="sub">{report.approvalWait ? `${report.approvalWait.count} decided` : "No decided approvals"}</dd></div>
           </dl>
+          {report.v19Runner && (
+            <div className="run-map-gate" aria-label="Tests on your V19 runner">
+              <div>
+                <p className="lead">Tests on your V19 runner: {formatDuration(report.v19Runner.toResultMs)} from push to result</p>
+                <p className="sub">Median of {report.v19Runner.jobs} passing run{report.v19Runner.jobs === 1 ? "" : "s"}: {formatDuration(report.v19Runner.waitMs)} waiting for a runner, {formatDuration(report.v19Runner.runMs)} running.</p>
+                <p className="sub">{report.v19Runner.paired ? `${report.v19Runner.paired.label} on the same ${report.v19Runner.paired.jobs} commit${report.v19Runner.paired.jobs === 1 ? "" : "s"} (${formatDuration(report.v19Runner.paired.v19Ms)} on V19).` : "GitHub's time for the same commits isn't in yet."}</p>
+              </div>
+            </div>
+          )}
           <div className="run-map-gate run-map-saving">
             <div>
               <p className="lead">Runner time V19 can give back: {giveBack(s)}</p>

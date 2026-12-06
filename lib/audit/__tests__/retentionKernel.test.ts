@@ -62,6 +62,13 @@ describe("planning removals", () => {
     expect(r).toMatchObject({ purge: [1, 2], stoppedBy: "not_streamed" });
     expect(planRetention({ policy: policy(365, { requireStreamed: true }), seals: [seal(1, 540, 500)], holds: [], streamCoverage: [], now }).stoppedBy).toBe("not_streamed");
   });
+  it("counts a window kept in the sealed archive as a copy outside V19", () => {
+    const coverage = [{ from: ago(550), through: ago(510) }];
+    const args = { policy: policy(365, { requireStreamed: true }), seals: [seal(1, 540, 500), seal(2, 500, 430), seal(3, 430, 400)], holds: [], streamCoverage: coverage, now };
+    expect(planRetention(args)).toMatchObject({ purge: [], stoppedBy: "not_streamed" });
+    expect(planRetention({ ...args, archived: new Set([1, 2]) })).toMatchObject({ purge: [1, 2], stoppedBy: "not_streamed" });
+    expect(planRetention({ ...args, archived: new Set([1, 2, 3]) })).toMatchObject({ purge: [1, 2, 3] });
+  });
   it("uses the workspace's creation as the first window's start", () => {
     const first = { sequence: 1, fromCreatedAt: new Date(0), toCreatedAt: ago(500), purgedAt: null };
     expect(windowStreamed(first, [{ from: ago(600), through: ago(400) }])).toBe(false);

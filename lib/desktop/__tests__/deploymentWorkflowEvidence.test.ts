@@ -8,7 +8,7 @@ it("renders workflow success and old rollback outcome only as reported evidence"
   render(createElement(DeploymentWorkflowEvidence, { execution: { status: "completed", conclusion: "success", rollbackStatus: "succeeded" } }));
   // A run that didn't record what was requested says nothing about it, instead of an unexplained "not recorded" (DP02d).
   expect(screen.queryByText(/Requested operation/)).toBeNull();
-  expect(screen.getByText("GitHub workflow: completed · success")).not.toBeNull();
+  expect(screen.getByText("GitHub workflow: Succeeded")).not.toBeNull();
   expect(screen.getByText("Rollback step: reported succeeded. V19 can't confirm what is live after it, so check the environment.")).not.toBeNull();
   expect(screen.getByText("V19 records what GitHub reports about the run. It doesn't independently check the running application.")).not.toBeNull();
   expect(screen.queryByText(/Deployment stabilized|rollback succeeded/)).toBeNull();

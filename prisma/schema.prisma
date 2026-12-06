@@ -6546,6 +6546,27 @@ model AuditRetentionPolicy {
   lastRunStoppedBy     String?
 }
 
+/// One sealed audit window in V19's sealed archive (paid add-on): a write-once bundle in V19's S3
+/// bucket, locked in Object Lock compliance mode until retainUntil. Rows are never updated or deleted.
+model SealedArchiveObject {
+  id             String   @id @default(cuid())
+  organizationId String
+  sequence       Int
+  sealHash       String
+  objectKey      String
+  /// SHA-256 of the uncompressed bundle (what verifyArchiveBundle reads).
+  bundleSha256   String
+  sizeBytes      Int
+  eventCount     Int
+  recordCount    Int
+  retainUntil    DateTime
+  versionId      String?
+  archivedAt     DateTime @default(now())
+
+  @@unique([organizationId, sequence])
+  @@index([organizationId, archivedAt])
+}
+
 /// A legal hold: audit history in its date range (open ends = everything) is never removed by
 /// retention while the hold is active (releasedAt null).
 model AuditLegalHold {

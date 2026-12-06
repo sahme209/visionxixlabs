@@ -59,6 +59,9 @@ export const DOC_SECTIONS: DocSection[] = [
     items: [
       { href: "/docs/approval-workflow", label: "Approval workflow", icon: LockClosedIcon },
       { href: "/docs/governance-approvals", label: "Governance approvals", icon: BookOpenIcon },
+      { href: "/docs/change-requests", label: "Change requests", icon: BookOpenIcon },
+      { href: "/docs/pull-requests", label: "Pull requests and merge check", icon: ShieldCheckIcon },
+      { href: "/docs/changes", label: "Changes nobody approved", icon: ShieldCheckIcon },
       { href: "/docs/execution-plans", label: "Execution plans", icon: RocketLaunchIcon },
       { href: "/docs/rollback", label: "AWS ECS rollback", icon: WrenchScrewdriverIcon },
       { href: "/docs/break-glass", label: "Break-glass runbook", icon: WrenchScrewdriverIcon },
@@ -70,6 +73,7 @@ export const DOC_SECTIONS: DocSection[] = [
       { href: "/docs/aws-setup", label: "AWS ECS setup", icon: CloudIcon },
       { href: "/docs/azure-setup", label: "Azure setup", icon: CloudIcon },
       { href: "/docs/gcp-setup", label: "GCP setup", icon: CloudIcon },
+      { href: "/docs/hosting", label: "V19 Hosting", icon: CloudIcon },
       { href: "/docs/runners", label: "V19 Runner", icon: CommandLineIcon },
     ],
   },
@@ -100,6 +104,7 @@ export const DOC_SECTIONS: DocSection[] = [
   {
     title: "Extend V19",
     items: [
+      { href: "/docs/v19-code", label: "V19 Code", icon: CommandLineIcon },
       { href: "/docs/plugins", label: "Apps and skills", icon: PuzzlePieceIcon },
       { href: "/docs/mcp-tools", label: "Connectors and MCP tools", icon: BookOpenIcon },
       { href: "/docs/plugin-manifest", label: "Plugin manifest", icon: BookOpenIcon },
