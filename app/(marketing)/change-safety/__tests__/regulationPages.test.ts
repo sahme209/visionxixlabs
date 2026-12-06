@@ -12,7 +12,7 @@ const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&ap
 
 describe("per-regulation change safety pages", () => {
   it("builds one static page per regulation", () => {
-    expect(generateStaticParams()).toEqual(["sox", "pci-dss", "hipaa", "dora", "soc-2"].map((regulation) => ({ regulation })));
+    expect(generateStaticParams()).toEqual(["sox", "pci-dss", "hipaa", "dora", "soc-2", "iso-27001", "hitrust"].map((regulation) => ({ regulation })));
     for (const p of REGULATION_PAGES) expect(REGULATOR_FRAMEWORKS).toContain(p.framework);
   });
 
@@ -39,7 +39,7 @@ describe("per-regulation change safety pages", () => {
   it("never claims compliance or a certification for V19", async () => {
     for (const p of REGULATION_PAGES) {
       const t = text(await render(p.slug));
-      expect(t).not.toMatch(/V19 (is|makes you) (SOC ?2|PCI|HIPAA|DORA|SOX)[- ]?(compliant|certified)/i);
+      expect(t).not.toMatch(/V19 (is|makes you) (SOC ?2|PCI|HIPAA|DORA|SOX|ISO ?27001|HITRUST)[- ]?(compliant|certified)/i);
       expect(t).not.toMatch(/\b(guarantee|fully compliant|audit-ready|certified by)\b/i);
       expect(t).not.toMatch(/#1|number one|best-in-class/i);
     }
@@ -49,6 +49,8 @@ describe("per-regulation change safety pages", () => {
     expect(text(await render("soc-2"))).toMatch(/holds no SOC 2 report/);
     expect(text(await render("hipaa"))).toMatch(/does not sign business associate agreements/);
     expect(text(await render("pci-dss"))).toMatch(/not designed to store cardholder data/);
+    expect(text(await render("iso-27001"))).toMatch(/not ISO 27001 certified/);
+    expect(text(await render("hitrust"))).toMatch(/holds no HITRUST certification/);
   });
 
   it("cites DORA Article 17 points as the delegated regulation letters them", () => {
@@ -103,7 +105,7 @@ describe("per-regulation change safety pages", () => {
     it("never claims compliance or a certification for V19", async () => {
       for (const p of REGULATION_PAGES) {
         const t = text(await renderBrief(p.slug));
-        expect(t).not.toMatch(/V19 (is|makes you) (SOC ?2|PCI|HIPAA|DORA|SOX)[- ]?(compliant|certified)/i);
+        expect(t).not.toMatch(/V19 (is|makes you) (SOC ?2|PCI|HIPAA|DORA|SOX|ISO ?27001|HITRUST)[- ]?(compliant|certified)/i);
         expect(t).not.toMatch(/\b(guarantee|fully compliant|audit-ready|certified by)\b/i);
       }
     });
