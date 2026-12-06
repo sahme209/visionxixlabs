@@ -7,6 +7,8 @@ import { VENDOR_PROFILE } from "@/lib/trust/vendorProfile";
 import { REGULATION_PAGES } from "@/lib/marketing/regulationPages";
 import { SHARED_RESPONSIBILITY, SHARED_RESPONSIBILITY_PATH } from "@/lib/trust/sharedResponsibility";
 import { TRUST_CHANGES_FEED_PATH, TRUST_CHANGES_PATH } from "@/lib/trust/trustChanges";
+import { CUSTOMER_NOTICE_HOURS } from "@/lib/trust/trustProfile";
+import { INCIDENT_REGISTER_CSV_PATH, INCIDENT_REGISTER_DAYS } from "@/lib/status/incidentRegisterCsv";
 import { PrintSummaryButton } from "./PrintSummaryButton";
 
 export const metadata: Metadata = {
@@ -33,6 +35,8 @@ export default function TrustSummaryPage() {
   const gaps = TRUST_CONTROLS.filter((c) => c.status === "not_yet");
   const downloads = TRUST_DOCUMENTS.filter((d) => d.access === "download");
   const onRequest = TRUST_DOCUMENTS.filter((d) => d.access === "on_request");
+  const incidentPlan = TRUST_CONTROLS.find((c) => c.id === "ENG-07");
+  const planTested = incidentPlan?.status === "in_place";
   return (
     <div className="trust-summary relative z-10 mx-auto max-w-4xl px-6 md:px-10 pt-14 pb-16 text-[13px] text-zinc-300">
       <style>{PRINT_CSS}</style>
@@ -78,6 +82,15 @@ export default function TrustSummaryPage() {
         <h3 className="mt-4 text-[13px] font-semibold text-white">Known gaps</h3>
         <ul className="mt-1 list-disc space-y-1 pl-5">
           {gaps.map((c) => <li key={c.id}><span className="font-mono text-[11px] text-zinc-500">{c.id}</span> {c.title}: {c.detail}</li>)}
+        </ul>
+      </section>
+
+      <section aria-labelledby="summary-incidents" className="mt-8">
+        <h2 id="summary-incidents" className="text-[15px] font-semibold text-white">Incident response</h2>
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          <li>Customer notice within {CUSTOMER_NOTICE_HOURS} hours of confirming a security incident affecting your data (DPA section 7): {SITE}/trust/dpa#incidents.</li>
+          <li>Written response plan POL-04 with severity levels: {SITE}/trust/policies/pol-04. {planTested ? "It has been tested in a tabletop exercise." : "It has not been tested in a tabletop exercise yet, so we list it as partly in place (ENG-07)."}</li>
+          <li>Every incident from the last {Math.round(INCIDENT_REGISTER_DAYS / 30.4)} months, with who opened it and how long it lasted: {SITE}{INCIDENT_REGISTER_CSV_PATH}.</li>
         </ul>
       </section>
 
