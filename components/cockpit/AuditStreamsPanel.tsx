@@ -46,7 +46,7 @@ export function AuditStreamsPanel() {
   if (!listing.ok) return <section className="mt-6 rounded-xl border border-white/8 bg-[#111111] p-4"><h2 className="text-sm font-medium">Audit streams (SIEM)</h2><p role="alert" className="mt-2 text-xs text-rose-300">{streamErrorText(listing.error, listing.detail)}</p></section>;
   const kinds = listing.kinds;
 
-  return <section aria-labelledby="audit-streams-heading" className="mt-6 rounded-xl border border-white/8 bg-[#111111] p-4">
+  return <section id="audit-streams" aria-labelledby="audit-streams-heading" className="mt-6 rounded-xl border border-white/8 bg-[#111111] p-4">
     <h2 id="audit-streams-heading" className="text-sm font-medium">Audit streams (SIEM)</h2>
     <p className="mt-1 max-w-3xl text-xs leading-5 text-zinc-400">Send every audit event to your security tools as it happens, in order: gate refusals, approvals, freezes, deployments, sign-ins and settings changes. Each stream resumes from the last event the destination accepted, so an outage never skips or duplicates events. Destinations marked Preview follow the vendor&apos;s published API but V19 has not yet delivered to a live account of that product; send a test event to confirm yours receives them.</p>
 
