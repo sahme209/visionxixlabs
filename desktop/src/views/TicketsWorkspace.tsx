@@ -1,6 +1,7 @@
 /**
- * Tickets with three sub-tabs: recorded tickets (incidents and change tickets), On-call (who is paged
- * for deployment incidents; OnCallView) and change requests
+ * Tickets with four sub-tabs: recorded tickets (incidents and change tickets), On-call (who is paged
+ * for deployment incidents; OnCallView), Recovery (how long each incident hurt, as one picture;
+ * RecoveryView) and change requests
  * (planned releases: window, scope, validation and rollback). Change requests are the release
  * planner, which the app shows here because raising a planned change is a ticket; its approved,
  * scheduled changes are deployed from Deployments → Scheduled. Production changes nobody approved
@@ -10,9 +11,10 @@ import { useCallback, useEffect, useRef, useState, type ComponentProps } from "r
 import { PageTabs, PageTabPanel, pageTabId } from "../components/PageTabs";
 import { TicketsDirectoryView } from "./TicketsDirectoryView";
 import { OnCallView } from "./OnCallView";
+import { RecoveryView } from "./RecoveryView";
 import { peekNavigationIntent, subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigationIntent";
 
-export type TicketsSection = "tickets" | "on-call" | "change-requests";
+export type TicketsSection = "tickets" | "on-call" | "recovery" | "change-requests";
 const PREFIX = "tickets-section";
 
 /** The Tickets sub-tab row, shared with the change-request screen so both show the same tabs. */
@@ -20,6 +22,7 @@ export function ticketsSectionTabs() {
   return [
     { id: "tickets" as const, label: "Tickets", hint: "Recorded deployment incidents and change tickets" },
     { id: "on-call" as const, label: "On-call", hint: "Who is on call, and pages for deployment incidents" },
+    { id: "recovery" as const, label: "Recovery", hint: "How long each deployment incident hurt, and which one still does" },
     { id: "change-requests" as const, label: "Change requests", hint: "Plan a change with a window, scope, validation and rollback" },
   ];
 }
@@ -61,6 +64,9 @@ export function TicketsWorkspace({ onOpenChangeRequests, requestedSection, ...pr
     tabs={ticketsSectionTabs().filter(tab => tab.id !== "change-requests" || onOpenChangeRequests)} />;
   if (section === "on-call") return <PageTabPanel tabsPrefix={PREFIX} id="on-call" current={section} className="flex min-h-0 flex-1 flex-col">
     <OnCallView active={active} revision={props.revision} subTabs={tabs} />
+  </PageTabPanel>;
+  if (section === "recovery") return <PageTabPanel tabsPrefix={PREFIX} id="recovery" current={section} className="flex min-h-0 flex-1 flex-col">
+    <RecoveryView active={active} revision={props.revision} subTabs={tabs} onShowTickets={showTickets} />
   </PageTabPanel>;
   return <PageTabPanel tabsPrefix={PREFIX} id="tickets" current={section} className="flex min-h-0 flex-1 flex-col">
     <TicketsDirectoryView {...props} onShowTickets={showTickets} active={active} subTabs={tabs} />

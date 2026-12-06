@@ -324,7 +324,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
   const [settingsDestination, setSettingsDestination] = useState<SettingsSection | undefined>();
   // The release screen has two faces: Deployments (operate) and Tickets → Change requests (changes).
   const [releaseMode, setReleaseMode] = useState<"operate" | "changes">("operate");
-  const [ticketsSectionRequest, setTicketsSectionRequest] = useState<{ section: "tickets" | "on-call"; nonce: number }>();
+  const [ticketsSectionRequest, setTicketsSectionRequest] = useState<{ section: "tickets" | "on-call" | "recovery"; nonce: number }>();
   const performNavigate = useCallback((view: CustomerView, planner?: AgentDraftRequest, planRelease?: SavedReleaseLink, usageOpener?: HTMLButtonElement) => {
     if (planner) setPlannerRequest(planner);
     setTicketPlanReturn(undefined);

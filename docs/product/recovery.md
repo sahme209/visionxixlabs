@@ -33,11 +33,12 @@ its text, mitigated, resolved, and the step still to come when it is open. See `
 ## Where it lives
 
 - **Cockpit, Tickets** (`/control/tickets`), above the filters. Hidden when there is nothing to draw.
-- Desktop Tickets is a fixed-height list and detail view, so the picture needs its own sub-tab there;
-  that is the next step.
+- **Desktop, Tickets, Recovery** (its own sub-tab beside Tickets and On-call; route
+  `GET /api/desktop/recovery`). A failed read says so with Try again.
 
 ## Code
 
 `lib/releaseops/recovery.ts` (layout and close-up, pure), `recoveryRender.ts`, `recovery.css` (`.rc-*`),
-`recoveryRead.ts` (server read), `components/cockpit/Recovery.tsx`. Tests
+`recoveryRead.ts` (server read), `components/cockpit/Recovery.tsx`, `desktop/src/components/Recovery.tsx`,
+`desktop/src/views/RecoveryView.tsx`. Tests
 `lib/releaseops/__tests__/recovery.test.ts`.
