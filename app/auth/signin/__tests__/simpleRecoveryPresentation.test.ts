@@ -72,7 +72,7 @@ it('keeps VXIX branding and the Google/email sequence while providers remain dis
  expect(google.textContent).toContain('Continue with Google');
  expect(screen.getByPlaceholderText('Enter your work email…')).toBe(screen.getByLabelText('Email'));
  expect(screen.queryByLabelText('Password')).toBeNull();
- expect(screen.getByRole('link',{name:'vxix home'}).querySelector('img')?.getAttribute('src')).toBe('/brand/vxix-mark.svg');
+ expect(screen.getByRole('link',{name:'V19 home'}).querySelector('img')?.getAttribute('src')).toBe('/brand/v19-mark.svg');
  const submit=screen.getByRole('button',{name:'Continue'});
  for(const name of ['GitHub','Cognito','GitLab']){
   const button=screen.getByRole('button',{name:`Sign in with ${name}`});
