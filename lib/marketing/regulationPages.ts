@@ -265,6 +265,34 @@ export const REGULATION_PAGES: RegulationPage[] = [
       { label: "HITRUST Alliance, HITRUST CSF", href: "https://hitrustalliance.net/hitrust-framework" },
     ],
   },
+  {
+    slug: "nist-800-53",
+    framework: "nist80053",
+    short: "NIST 800-53",
+    title: "NIST SP 800-53 configuration change control evidence",
+    description: "How V19 records evidence for NIST SP 800-53 Rev. 5 configuration change control (CM-3), separation of duties (AC-5) and system recovery (CP-10) for your own assessment. V19 itself holds no FedRAMP authorization.",
+    eyebrow: "NIST SP 800-53 Rev. 5 · CM-3, AC-5 and CP-10",
+    lead: "NIST SP 800-53 CM-3 asks you to review, approve and document changes to your systems, keep records of them and check for changes nobody approved. V19 enforces those steps on every production change it governs and records changes made around it, so your assessor sees evidence rather than a policy document alone.",
+    appliesTo: "Federal information systems, cloud services pursuing FedRAMP authorization, and organizations that adopt NIST SP 800-53 baselines, for the systems in the assessment's scope.",
+    asks: [
+      { cite: "CM-3b, c, e", text: "Configuration change control: review proposed changes and approve or disapprove them, document the decisions, and keep records of the changes." },
+      { cite: "CM-3(2)", text: "Testing, validation and documentation: test and validate changes before putting them into the system." },
+      { cite: "CM-3(7)", text: "Review system changes: check for changes that were not authorized and find out what happened." },
+      { cite: "AC-5", text: "Separation of duties: split duties so one person cannot make and approve the same change alone." },
+      { cite: "CP-10", text: "System recovery and reconstitution: be able to return the system to a known good state." },
+    ],
+    referenceNote: "References are NIST SP 800-53 Rev. 5 control identifiers, paraphrased. CM-3 has no separate emergency-change clause; V19 maps emergency changes to the documentation of change decisions in CM-3c. That mapping is ours. Which controls and enhancements apply depends on your baseline, so confirm the mapping with your assessor.",
+    limits: [
+      ...COMMON_LIMITS,
+      "This is about your own assessment. Vision XIX Labs holds no FedRAMP authorization, and the hosted V19 service is not FedRAMP authorized or listed on the FedRAMP Marketplace.",
+      "Your system security plan, baseline selection and control implementation statements stay your responsibility.",
+    ],
+    alsoHelps: [CHANGE_REPORT, AUDIT_EXPORT, ACCESS_REVIEW],
+    sources: [
+      { label: "NIST, SP 800-53 Rev. 5", href: "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final" },
+      { label: "FedRAMP", href: "https://www.fedramp.gov" },
+    ],
+  },
 ];
 
 export function regulationPage(slug: string): RegulationPage | undefined {

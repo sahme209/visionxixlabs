@@ -18,7 +18,7 @@ export default function CrosswalkPage() {
         <p className="text-sm text-zinc-400">
           <Link href="/change-safety" className="hover:text-zinc-200">Change safety</Link> · Framework crosswalk
         </p>
-        <h1 className="mt-5 max-w-3xl text-[clamp(2rem,4.5vw,3.5rem)] font-medium leading-[1.08] tracking-tighter text-zinc-100">One set of change controls, seven frameworks.</h1>
+        <h1 className="mt-5 max-w-3xl text-[clamp(2rem,4.5vw,3.5rem)] font-medium leading-[1.08] tracking-tighter text-zinc-100">One set of change controls, eight frameworks.</h1>
         <p className="mt-6 max-w-2xl text-base leading-7 text-zinc-400">
           Most regulated companies answer to more than one framework. V19 measures the same seven change controls once
           and maps them to each framework&apos;s own reference, so one evidence pack serves your SOX auditor, your SOC 2

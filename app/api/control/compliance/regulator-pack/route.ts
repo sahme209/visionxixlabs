@@ -12,7 +12,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 const noStore = { "Cache-Control": "private, no-store" };
 
-/** GET ?framework=dora|sox|soc2|pci|iso27001|hipaa|hitrust&from=&to=&format=csv|json — regulator evidence pack for workspace members. */
+/** GET ?framework=dora|sox|soc2|pci|iso27001|hipaa|hitrust|nist80053&from=&to=&format=csv|json — regulator evidence pack for workspace members. */
 export async function GET(req: NextRequest) {
   const c = await currentContext();
   if (!c.isAuthenticated || !c.organizationId || !c.userId || !c.roles.length) return NextResponse.json({ ok: false, error: "workspace_membership_required" }, { status: 403, headers: noStore });

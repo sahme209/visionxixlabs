@@ -14,7 +14,7 @@ type Room = { id: string; framework: string; from: string; to: string; auditorLa
 type Listing = { ok: true; live: boolean; rooms: Room[] } | { ok: false; error: string };
 const ENDPOINT = "/api/control/auditor-rooms";
 const input = "mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100 focus-visible:outline-2 focus-visible:outline-zinc-300";
-const FRAMEWORKS = [["dora", "DORA (EU)"], ["sox", "SOX ITGC"], ["soc2", "SOC 2 CC8.1"], ["pci", "PCI DSS 6.5"], ["iso27001", "ISO 27001 A.8.32"], ["hipaa", "HIPAA Security Rule"], ["hitrust", "HITRUST CSF"]] as const;
+const FRAMEWORKS = [["dora", "DORA (EU)"], ["sox", "SOX ITGC"], ["soc2", "SOC 2 CC8.1"], ["pci", "PCI DSS 6.5"], ["iso27001", "ISO 27001 A.8.32"], ["hipaa", "HIPAA Security Rule"], ["hitrust", "HITRUST CSF"], ["nist80053", "NIST SP 800-53 CM-3"]] as const;
 const ERRORS: Record<string, string> = {
   framework_invalid: "Choose a framework.",
   period_invalid: "Choose a period that has started, with From before To.",
