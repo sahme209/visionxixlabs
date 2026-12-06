@@ -119,6 +119,14 @@ export function subprocessorChangeTiming(change: SubprocessorChange): string | n
     : `In use from ${change.inUseFrom}. Object by ${deadline} if you have data protection grounds.`;
 }
 
+/**
+ * Subprocessors announced but not yet handling customer data on `today` (YYYY-MM-DD, UTC),
+ * soonest first: what a reviewer can still object to.
+ */
+export function upcomingSubprocessorAdditions(today: string, changes: ReadonlyArray<SubprocessorChange> = SUBPROCESSOR_CHANGES): SubprocessorChange[] {
+  return changes.filter((c) => c.kind === "added" && !!c.inUseFrom && c.inUseFrom > today).sort((a, b) => (a.inUseFrom! < b.inUseFrom! ? -1 : 1));
+}
+
 /** Newest first. Add an entry at least 14 days before a new subprocessor receives customer data (DPA section 5). */
 export const SUBPROCESSOR_CHANGES: ReadonlyArray<SubprocessorChange> = [
   {
