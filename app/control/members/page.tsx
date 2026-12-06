@@ -49,6 +49,15 @@ function isAdminRole(r: string | null | undefined): boolean {
   return r === "owner" || r === "admin";
 }
 
+const SIGN_OUT_ERRORS: Record<string, string> = {
+  owner_required_for_owner: "Only an owner can sign another owner out. Nothing was changed.",
+  owner_required_for_everyone: "Only an owner can sign everyone out. Nothing was changed.",
+  cannot_sign_out_yourself: "To end your own sessions, use Sign out. Nothing was changed.",
+  member_not_found: "That person isn't a member of this workspace any more. Nothing was changed.",
+  invalid_member: "That member couldn't be read. Nothing was changed.",
+  sign_out_unavailable: "Signing out couldn't be confirmed. It may have partly completed; try again to make sure.",
+};
+
 interface MemberRow {
   id: string;
   userId: string;
@@ -212,6 +221,13 @@ export default async function TeamPage({
           <p className="text-[13px] text-zinc-300 ">Member removed from workspace.</p>
         </section>
       )}
+      {(noticeRaw === "signed_out" || noticeRaw === "signed_out_all") && (
+        <section role="status" aria-live="polite" className="mb-6 rounded-md border border-zinc-500/30 bg-zinc-500/6 p-4">
+          <p className="text-[13px] text-zinc-300 ">{noticeRaw === "signed_out_all"
+            ? "Everyone else is signed out of this workspace. Their browsers ask them to sign in again on the next click, and their paired desktop apps were disconnected. Owners and admins got a security alert."
+            : "Signed out everywhere. Their browsers ask them to sign in again on the next click, and their paired desktop apps were disconnected. Owners and admins got a security alert."}</p>
+        </section>
+      )}
       {errorRaw === "invite_pending" && (
         <section role="alert" aria-live="assertive" className="mb-6 rounded-md border border-white/10 bg-white/4 p-4">
           <p className="text-[13px] text-amber-100">{pendingRefusal ? <>An invitation to <span className="break-all font-medium">{pendingRefusal.email}</span> is already pending. No second link was created.</> : "An invitation to that email is already pending. No second link was created."} Resend to issue a fresh link, or cancel the pending invite.</p>
@@ -225,7 +241,7 @@ export default async function TeamPage({
       )}
       {errorRaw && errorRaw !== "invite_pending" && (
         <section role="alert" aria-live="assertive" className="mb-6 rounded-md border border-rose-500/30 bg-rose-500/6 p-4">
-          <p className="text-[13px] text-rose-200 ">{errorRaw === "audit_unconfirmed" ? "The request may already have completed, but its audit record was not confirmed. Review current workspace state before retrying. Invitation links are shown only after audit confirmation." : errorRaw === "governance_enrolled_privilege_increase" ? "This workspace is enrolled in Governance, so promotions and new invitations wait until membership changes have reviewed Governance coverage. Demoting or removing members still works. Nothing was changed." : INVITE_ERRORS[errorRaw] ?? "The invitation couldn't be created. Try again; if it keeps happening, contact support."}</p>
+          <p className="text-[13px] text-rose-200 ">{errorRaw === "audit_unconfirmed" ? "The request may already have completed, but its audit record was not confirmed. Review current workspace state before retrying. Invitation links are shown only after audit confirmation." : SIGN_OUT_ERRORS[errorRaw] ? SIGN_OUT_ERRORS[errorRaw] : errorRaw === "governance_enrolled_privilege_increase" ? "This workspace is enrolled in Governance, so promotions and new invitations wait until membership changes have reviewed Governance coverage. Demoting or removing members still works. Nothing was changed." : INVITE_ERRORS[errorRaw] ?? "The invitation couldn't be created. Try again; if it keeps happening, contact support."}</p>
         </section>
       )}
 
@@ -354,12 +370,37 @@ export default async function TeamPage({
                       </details>
                     </div>
                   )}
+                  {canManage && !m.isSelf && m.acceptedAt && (m.role !== "owner" || currentRole === "owner") && (
+                    <details className="relative w-full sm:w-auto">
+                      <summary className="flex h-8 cursor-pointer list-none items-center rounded-lg border border-white/10 px-3 text-xs text-zinc-300 hover:bg-white/5 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-400">Sign out everywhere</summary>
+                      <form action="/api/control/members/sign-out" method="POST" className="mt-2 rounded-lg border border-white/10 bg-white/4 p-3">
+                        <input type="hidden" name="userId" value={m.userId} />
+                        <p className="mb-2 max-w-60 break-all text-xs text-zinc-300">Sign {m.email} out of this workspace on every browser and paired desktop app? They stay a member and can sign in again. Use this for a lost laptop or a suspected stolen session.</p>
+                        <button type="submit" className="cockpit-btn">Sign them out</button>
+                      </form>
+                    </details>
+                  )}
                 </div>
               </li>
             ))
           )}
         </ul>
       </section>
+
+      {currentRole === "owner" && members.length > 1 && (
+        <section id="sign-everyone-out" aria-labelledby="sign-everyone-out-heading" className="mb-8 rounded-lg border border-white/10 bg-white/3 p-4">
+          <h2 id="sign-everyone-out-heading" className="text-[13px] font-medium text-zinc-100">Sign everyone else out</h2>
+          <p className="mt-1 max-w-2xl text-xs text-zinc-400">For a suspected breach: ends every other person&apos;s sessions in this workspace on every browser and paired desktop app. You stay signed in. Nobody loses their membership, and everyone can sign in again (with your company sign-in, if it&apos;s required). Owners only; recorded in the audit log and sent to owners and admins as a high security alert.</p>
+          <details className="mt-3">
+            <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-lg border border-white/10 px-3 text-xs text-zinc-200 hover:bg-white/5 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-400">Sign everyone else out…</summary>
+            <form action="/api/control/members/sign-out" method="POST" className="mt-2 rounded-lg border border-white/10 bg-white/4 p-3">
+              <input type="hidden" name="everyone" value="1" />
+              <p className="mb-2 text-xs text-zinc-300">Everyone except you is signed out right away. Continue?</p>
+              <button type="submit" className="cockpit-btn">Sign everyone else out</button>
+            </form>
+          </details>
+        </section>
+      )}
 
       {/* Invite */}
       {canManage && (

@@ -24,7 +24,7 @@ export async function GithubPullRequests({ organizationId }: { organizationId: s
           <section key={repo.repository} aria-label={repo.repository} className="rounded-xl border border-white/10">
             <h3 className="border-b border-white/8 px-4 py-3 font-mono text-sm text-zinc-200">{repo.repository}</h3>
             {!repo.ok && <p className="px-4 py-3 text-sm text-zinc-400">{repo.error === "github_not_connected" ? "The V19 GitHub App isn't installed on this repository." : "GitHub couldn't be read for this repository."}</p>}
-            {repo.ok && repo.pulls.length === 0 && <p className="px-4 py-3 text-sm text-zinc-500">No open pull requests.</p>}
+            {repo.ok && repo.pulls.length === 0 && <p className="cockpit-empty-line px-4 py-3">No open pull requests.</p>}
             <ul>
               {repo.pulls.map((pull) => {
                 const [owner, name] = repo.repository.split("/") as [string, string];

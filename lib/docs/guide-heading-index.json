@@ -85,11 +85,12 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "d4e2bd38723dd0a580bc7e2b5762066af292630282ea52a0965f138a524fba31",
+      "sourceSha256": "787ec998958945bad10542434916476ba8131a82b1cac49e549771322e9d3c40",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
         "About the pictures",
+        "What shipped in release 3",
         "Evidence for auditors in one place, and menus in the order you use them",
         "Pictures for changes nobody approved, release records and staged rollouts",
         "Connectors for the Agent, security alerts and tests on your own server",
@@ -364,7 +365,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "b73529e64876d2791ec31117ce65a624bcfc71c6025d60c9beb447e4ebd45e50",
+      "sourceSha256": "ebf6f018593b05972a9ef567b7f41726343f15e7ff158dbebb2a7785fc57303d",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -489,7 +490,7 @@
     {
       "href": "/docs/mcp-tools",
       "source": "app/docs/mcp-tools/page.tsx",
-      "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b",
+      "sourceSha256": "4623c8ad910b756451799fd6fca4b739e13896eb83fbf4b2ddbea35aaded625b",
       "fields": [
         "Connect your team's services, on your terms.",
         "Connectors let the V19 Agent use services such as Jira, Linear, Notion, Sentry or Stripe. Admins connect each one once and decide what the Agent may do with it; every call is recorded.",
@@ -582,7 +583,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "dda74f413f94632648bdfd42af920b0167394805311541ae4ed4148118356f57",
+      "sourceSha256": "601e957c7f46de692adfc1fa87742e14301d92770bc7268cc99449fbc1fde487",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",

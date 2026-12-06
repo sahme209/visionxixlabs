@@ -107,12 +107,12 @@ export default async function GithubPullPage({ params }: { params: Promise<{ own
             </Card>
           )}
           <Card title="Checks" icon={<CheckCircle2 className="h-4 w-4" aria-hidden />}>
-            {pull.checks.filter((check) => check.name !== "v19/merge-check").length === 0 ? <p className="text-sm text-zinc-400">No checks on the latest commit yet.</p> : (
+            {pull.checks.filter((check) => check.name !== "v19/merge-check").length === 0 ? <p className="cockpit-empty-line">No checks on the latest commit yet.</p> : (
               <ul className="space-y-1.5">{pull.checks.filter((check) => check.name !== "v19/merge-check").map((check) => <li key={check.name} className="flex gap-2 text-sm"><StateIcon state={checkTone(check.state)} /><span className="text-zinc-300">{check.name}</span></li>)}</ul>
             )}
           </Card>
           <Card title="Reviews" icon={<Users className="h-4 w-4" aria-hidden />}>
-            {pull.reviews.length === 0 ? <p className="text-sm text-zinc-400">No reviews on GitHub. Approving in V19 counts too.</p> : (
+            {pull.reviews.length === 0 ? <p className="cockpit-empty-line">No reviews on GitHub. Approving in V19 counts too.</p> : (
               <ul className="space-y-1 text-sm">{pull.reviews.map((review, index) => <li key={`${review.reviewer}-${index}`} className="text-zinc-300">{review.reviewer}: {review.state === "APPROVED" ? "approved" : review.state === "REQUEST_CHANGES" ? "asked for changes" : review.state.toLowerCase()}{review.onLatestCommit ? "" : " (earlier commit)"}</li>)}</ul>
             )}
           </Card>

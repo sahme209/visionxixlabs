@@ -51,6 +51,8 @@ const ALWAYS: Record<string, SecurityAlertRule> = {
   "identity.sso_enforced": { id: "sso_enforced", title: "Company sign-in is now required", severity: "medium" },
   "identity.sso_enforcement_removed": { id: "sso_not_required", title: "Company sign-in is no longer required", severity: "high" },
   "member.removed": { id: "member_removed", title: "A member was removed", severity: "medium" },
+  "workspace.member_signed_out": { id: "member_signed_out", title: "A member was signed out everywhere", severity: "medium" },
+  "workspace.everyone_signed_out": { id: "everyone_signed_out", title: "Everyone was signed out of the workspace", severity: "high" },
   "audit.retention_policy_changed": { id: "audit_retention_changed", title: "Audit log retention was changed", severity: "high" },
   "audit.legal_hold_released": { id: "legal_hold_released", title: "A legal hold on the audit log was released", severity: "high" },
   "audit_stream.disabled": { id: "audit_stream_off", title: "An audit stream was switched off", severity: "high" },
