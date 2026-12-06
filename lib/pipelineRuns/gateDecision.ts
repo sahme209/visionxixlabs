@@ -19,10 +19,11 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { resolveTenantScopedToken, parseRepositoryFullName } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { listWorkspaceGithubRepositories } from "./githubRunReader";
 import { gatewayRequestRunId } from "./runGraph";
+import { laneAllowsRunApproval, markRunApproved } from "@/lib/deployLanes/laneStore";
 
 export type GateDecisionError =
   | "invalid_decision" | "invalid_gate" | "invalid_repository" | "repository_not_in_workspace" | "note_required"
-  | "gate_not_in_run" | "github_not_connected" | "github_token_unavailable" | "v19_not_protection_rule" | "github_unavailable"
+  | "gate_not_in_run" | "github_not_connected" | "github_token_unavailable" | "v19_not_protection_rule" | "github_unavailable" | "environment_busy"
   | string;
 
 export interface GateDecisionInput {
@@ -36,7 +37,7 @@ export interface GateDecisionInput {
   note: unknown;
 }
 
-export type GateDecisionResult = { ok: true; state: "approved" | "rejected" | "first_approval_recorded" } | { ok: false; error: GateDecisionError; status: number; settingsUrl?: string };
+export type GateDecisionResult = { ok: true; state: "approved" | "rejected" | "first_approval_recorded" } | { ok: false; error: GateDecisionError; status: number; settingsUrl?: string; message?: string };
 
 async function audit(organizationId: string, kind: string, subjectId: string, summary: string, actorUserId: string) {
   try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind, subjectKind: "pipeline_run", subjectId, summary, actorUserId }); } catch { /* best-effort */ }
@@ -66,6 +67,9 @@ export async function decidePipelineGate(input: GateDecisionInput): Promise<Gate
   }
 
   if (gate?.kind === "github_environment" && typeof gate.environment === "string" && /^[^\n\r]{1,255}$/.test(gate.environment)) {
+    // Deploy lane: with one deploy at a time on, only the run whose turn it is may be approved.
+    const lane = input.decision === "approve" ? await laneAllowsRunApproval(input.organizationId, input.repository, input.runId, gate.environment) : { ok: true as const, claimId: null };
+    if (!lane.ok) return { ok: false, error: "environment_busy", status: 409, message: lane.message };
     const token = await resolveTenantScopedToken(input.organizationId, parsed);
     if (!token.ok) return { ok: false, error: token.error, status: 409 };
     const settingsUrl = `https://github.com/${parsed.owner}/${parsed.repo}/settings/environments`;
@@ -82,6 +86,7 @@ export async function decidePipelineGate(input: GateDecisionInput): Promise<Gate
       return { ok: false, error: "github_unavailable", status: 503 };
     }
     if (res.status === 204 || res.ok) {
+      if (input.decision === "approve") await markRunApproved(input.organizationId, lane.claimId, input.userId).catch(() => undefined);
       await audit(input.organizationId, `pipeline_run.environment_${input.decision === "approve" ? "approved" : "rejected"}`, subject, `${input.decision === "approve" ? "Approved" : "Rejected"} GitHub environment ${gate.environment} on run ${input.runId} from the run map${note ? `: ${note}` : ""}`, input.userId);
       return { ok: true, state: input.decision === "approve" ? "approved" : "rejected" };
     }

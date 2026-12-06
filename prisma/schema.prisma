@@ -3355,6 +3355,11 @@ model Environment {
   /// Optional change-ticket rule: { provider: "jira" | "servicenow", keyPattern?: string }. Deploys
   /// then name a ticket whose latest recorded state is approved. Validated in application code.
   changeTicketRule Json?
+  /// Deploy lane: "off" (several deploys may run at once) or "one_at_a_time" (deploys wait their
+  /// turn, in order, across every repository and pipeline that deploys here).
+  laneMode        String          @default("off")
+  /// Longest a deploy may hold the lane before V19 lets the next one go and raises a conflict (5–720).
+  laneMaxHoldMinutes Int          @default(60)
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
@@ -7957,6 +7962,65 @@ model AgentIdentity {
   @@index([organizationId])
 }
 
+/// One deploy's place in an environment's deploy lane (lib/deployLanes). Holding states are "turn"
+/// (it is this deploy's turn; nobody else may start) and "active" (deploying). Ended rows are kept as history.
+model DeployLaneClaim {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  /// v19_deploy (desktop/cockpit/agent deploy through V19) | github_run (a GitHub Actions run held by
+  /// the V19 App's deployment protection rule)
+  source             String
+  /// waiting | turn | active | finished | expired | released | cancelled
+  state              String    @default("waiting")
+  repositoryFullName String
+  ref                String?
+  commitSha          String?
+  /// GitHub Actions run id (github_run) — finished when that run completes.
+  runId              String?
+  /// The GitHub environment name the run asked for (github_run).
+  githubEnvironment  String?
+  /// DeploymentExecution this claim became (v19_deploy).
+  executionId        String?
+  actorUserId        String?
+  /// Who, as people read it: a V19 member's name or email, or a GitHub login as @login.
+  actorLabel         String
+  /// Rollbacks queue ahead of ordinary deploys (still behind the deploy that is running).
+  isRollback         Boolean   @default(false)
+  requestedAt        DateTime  @default(now())
+  turnAt             DateTime?
+  startedAt          DateTime?
+  endedAt            DateTime?
+  /// Why it ended: run_completed | deploy_completed | hold_expired | turn_expired | released_by_admin | cancelled_by_requester | run_cancelled
+  endReason          String?
+  endedByUserId      String?
+
+  @@index([organizationId, environmentId, state])
+  @@index([organizationId, runId])
+  @@index([organizationId, requestedAt])
+}
+
+/// Append-only "who did what, when" log for deploy lanes, per environment.
+model DeployLaneEvent {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  claimId            String?
+  /// queued | turn | cleared | started | finished | expired | released | cancelled | conflict | setting_changed
+  kind               String
+  actorLabel         String
+  repositoryFullName String?
+  ref                String?
+  runId              String?
+  detail             String
+  /// Set on alerts that must be raised once (for example overlap:<execution>:<execution>).
+  dedupeKey          String?
+  at                 DateTime @default(now())
+
+  @@unique([organizationId, dedupeKey])
+  @@index([organizationId, environmentId, at])
+  @@index([organizationId, at])
+}
 /// V19 Batch (docs/product/v19-batch.md): one governed DAG of container tasks that runs on a V19 Hosting server.
 /// `definition` is always the last APPROVED version (lib/batch/batchKernel.ts BatchDefinition); null until the
 /// first change is approved.

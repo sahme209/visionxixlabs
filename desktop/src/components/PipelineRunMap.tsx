@@ -1,3 +1,4 @@
+import { humanError } from "../lib/errorMessages";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ExternalLink } from "./Primitives";
 import { desktopClient, type DeploymentExecution, type PipelineAnnotation, type PipelineGate, type PipelineJob, type PipelineJobLog, type PipelineNode, type PipelineEvidence, type PipelineEvidenceKind, type PipelineNodeStatus, type PipelineRunAction, type PipelineRunGraph, type PipelineRunList, type PipelineStep } from "../lib/desktopClient";
@@ -46,6 +47,7 @@ const ERRORS: Record<string, string> = {
   not_pending: "This gate was already decided. The map has been refreshed.",
   expired: "This approval request expired. The run will need to ask again.",
   v19_not_protection_rule: "GitHub only accepts V19's answer once the V19 App is a deployment protection rule on this environment.",
+  environment_busy: "Another deploy holds this environment. Approve this run when it's its turn (Runs → Who's deploying).",
   run_still_running: "The run is still going. Cancel it first, or wait for it to finish.",
   run_already_finished: "The run already finished. The map has been refreshed.",
   v19_cannot_control_runs: "GitHub refused. The V19 GitHub App needs Actions read and write access on this repository.",
@@ -647,7 +649,7 @@ function GateCard({ gate, stage, runId, repository, onDecided }: { gate: Pipelin
     setBusy(decision); setMessage(null);
     const result = await desktopClient.decidePipelineGate(runId, { repository, decision, note, gate: gate.kind === "v19_approval" ? { kind: "v19_approval", requestId: gate.requestId ?? "" } : { kind: "github_environment", environment: gate.environment } });
     setBusy(null);
-    if (!result.ok) { setMessage({ text: ERRORS[result.error] ?? "The decision was not recorded.", link: result.error === "v19_not_protection_rule" ? `https://github.com/${repository}/settings/environments` : undefined }); return; }
+    if (!result.ok) { setMessage({ text: ERRORS[result.error] ?? humanError(result.error, "The decision was not recorded."), link: result.error === "v19_not_protection_rule" ? `https://github.com/${repository}/settings/environments` : undefined }); return; }
     setMessage({ text: result.data.state === "first_approval_recorded" ? "First approval recorded. A second owner or admin must approve." : decision === "approve" ? "Approved. The run continues." : "Rejected. The run stops at this stage." });
     onDecided();
   };
