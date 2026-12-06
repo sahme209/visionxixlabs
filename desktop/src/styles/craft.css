@@ -685,3 +685,19 @@ html[data-theme="light"] #studio-workspace-content .change-path[data-tone="red"]
 html[data-theme="light"] #studio-workspace-content .approval-path-kind[data-danger] { border-color: color-mix(in srgb, #dc2626 45%, transparent); }
 html[data-theme="light"] #studio-workspace-content .approval-path[data-state="open"] .approval-path-env { border-color: color-mix(in srgb, #16a34a 55%, transparent); }
 html[data-theme="light"] #studio-workspace-content .incident-lifecycle-step[data-state="current"] { --tone: #2563eb; }
+
+/* Round 31: Tickets reaches its list sooner. Filters, search and actions share one row; the recovery cards are
+   one line tall (number left, picture right) instead of a tall block. */
+@media (min-width: 1201px) {
+  #studio-workspace-content .studio-tickets-controls { flex-wrap: nowrap; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--craft-line); }
+  #studio-workspace-content .studio-tickets-controls > [role="group"] { flex: none; flex-wrap: nowrap; width: auto; margin-inline-end: 8px; border-bottom: 0; }
+  #studio-workspace-content .studio-tickets-controls > .studio-ticket-search { flex: 0 1 320px; }
+  #studio-workspace-content .studio-tickets-controls > .studio-ticket-filter-actions { margin-inline-start: auto; }
+  #studio-workspace-content .studio-ticket-pulse .delivery-pulse-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 20px; padding-block: 12px; }
+  #studio-workspace-content .studio-ticket-pulse .delivery-pulse-card > dt { grid-column: 1 / -1; }
+  #studio-workspace-content .studio-ticket-pulse .delivery-pulse-card > dd { grid-column: 1; margin: 0; white-space: nowrap; }
+  #studio-workspace-content .studio-ticket-pulse .delivery-pulse-card > :is(.studio-ticket-severity-mix, .delivery-pulse-columns, .delivery-pulse-list) { grid-column: 2; grid-row: 2; min-width: 0; margin: 0; }
+  #studio-workspace-content .studio-ticket-pulse .delivery-pulse-card > .delivery-pulse-list { justify-self: end; text-align: end; }
+  #studio-workspace-content .studio-ticket-pulse .delivery-pulse-card > .delivery-pulse-columns { justify-self: end; width: 72px; height: 28px; }
+  #studio-workspace-content .studio-ticket-pulse .delivery-pulse-foot { display: none; }
+}
