@@ -11,6 +11,7 @@ import { resolveTenantScopedToken } from "./resolveTenantScopedToken";
 import { purgeInstallationTokenCache } from "./githubAppAuth";
 import { createGithubMergeCheckClient, type GithubPullRequest } from "./githubMergeCheckClient";
 import { mergeCheckTarget } from "./githubMergeCheckWebhook";
+import { ensureGithubMergeApprovalRequests } from "./githubMergeApprovalRequests";
 
 /**
  * Runs the V19 merge check on GitHub-hosted repositories: every open pull request into a branch
@@ -72,6 +73,12 @@ async function freshToken(organizationId: string, owner: string, name: string): 
   return token?.ok ? token.token : null;
 }
 
+/** Puts a pull request waiting only for approval in the approvers' queue. Best-effort: never blocks the check. */
+async function askForApproval(organizationId: string, repositoryId: string, owner: string, name: string, pull: { number: number; title: string; authorLogin: string; headSha: string; targetBranch: string; open: boolean; draft?: boolean } | undefined, verdict: MergeCheckVerdict) {
+  if (!pull) return;
+  await ensureGithubMergeApprovalRequests({ organizationId, repositoryId, owner, name, subject: githubMergeSubject(owner, name), pull, verdict }).catch(() => undefined);
+}
+
 async function registered(organizationId: string, owner: string, name: string) {
   return prisma.repository.findFirst({ where: { organizationId, provider: "github", remoteOwner: owner, remoteName: name }, select: { id: true, remoteOwner: true, remoteName: true } });
 }
@@ -105,6 +112,7 @@ export async function runGithubMergeChecksForOrganization(organizationId: string
       }
       results.push({ repository: full, ok: true, outcomes });
       for (const outcome of outcomes.filter((item) => item.result === "posted")) await audit(organizationId, repository.id, full, outcome, opts.actorUserId ?? null);
+      for (const outcome of outcomes) await askForApproval(organizationId, repository.id, owner, name, outcome.pull, outcome.verdict);
     } catch (error) {
       results.push({ repository: full, ok: false, error: errorCode(error) });
     }
@@ -158,6 +166,7 @@ export async function checkGithubPullRequest(input: { organizationId: string; ow
         posted = "not_posted";
       }
     }
+    if (input.post !== false) await askForApproval(input.organizationId, repository.id, input.owner, input.name, pull, verdict);
     return { ok: true, check: { pull, rules, verdict, statuses, contributorEmails: [...(contributors?.emails ?? [])], posted } };
   } catch (error) {
     return { ok: false, error: errorCode(error) };
