@@ -7,7 +7,7 @@
  * The mapping is V19's reading of each framework, for the customer's auditor to confirm. It never
  * says a control is met or that anyone is compliant.
  */
-import { REGULATOR_CONTROLS, REGULATOR_FRAMEWORKS, type RegulatorFramework } from "@/lib/compliance/regulatorPack";
+import { REGULATOR_CONTROLS, REGULATOR_FRAMEWORKS, type RegulatorFramework } from "@/lib/compliance/regulatorFrameworks";
 import { CONTROL_FEATURES, CONTROL_ORDER, REGULATION_PAGES } from "./regulationPages";
 
 export const CROSSWALK_LAST_REVIEWED = "2026-12-06";

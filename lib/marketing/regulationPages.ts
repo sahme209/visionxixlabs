@@ -8,7 +8,7 @@
  * and a link to the official text, never say V19 makes anyone compliant, never claim V19 holds a
  * certification, and never give legal advice.
  */
-import { REGULATOR_CONTROLS, type ControlKey, type RegulatorFramework } from "@/lib/compliance/regulatorPack";
+import { REGULATOR_CONTROLS, type ControlKey, type RegulatorFramework } from "@/lib/compliance/regulatorFrameworks";
 
 export const REGULATION_PAGES_LAST_REVIEWED = "6 December 2026";
 
