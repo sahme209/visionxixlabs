@@ -3156,6 +3156,8 @@ export interface PipelineAdvice {
   workflowName: string; workflowPath: string | null; title: string; measured: string; fix: string; snippet: string | null; minutes: number;
   /** flaky_job: tests the failed attempts' logs named (older servers omit it). */
   flakyTests?: Array<{ name: string; failures: number }>;
+  /** Cockpit page where the fix is made, when it is not a workflow file. */
+  link?: { label: string; href: string };
 }
 export interface PipelineSpeedData { repositories: string[]; repository: string | null; report: PipelineSpeedReport | null; autoCancel?: boolean }
 
