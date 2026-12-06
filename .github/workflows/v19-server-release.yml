@@ -32,7 +32,7 @@ on:
         required: true
         type: string
       digest:
-        description: Image digest V19 checked (sha256:...; production refuses any other image)
+        description: Digest V19 checked (sha256:...; the commit's signed source archive or its image; any other digest is refused)
         required: false
         type: string
         default: ""
@@ -67,6 +67,7 @@ jobs:
       slot: ${{ steps.inputs.outputs.slot }}
       published: ${{ steps.image.outputs.published }}
       digest: ${{ steps.image.outputs.digest }}
+      source: ${{ steps.source.outputs.digest }}
     steps:
       - name: Inputs
         id: inputs
@@ -111,6 +112,18 @@ jobs:
             echo "Waiting for $pending CI run(s) on $COMMIT..."; sleep 30
           done
           echo "CI on $COMMIT passed."
+      # V19 checks the build-once digest CI reported for the commit: the source archive from test.yml
+      # (git archive of the commit). Recompute it here so the deploy can tell it apart from the image digest.
+      - name: Check out the commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ inputs.commit }}", persist-credentials: false, fetch-depth: 1 }
+      - name: Source-archive digest of the commit
+        id: source
+        run: |
+          set -euo pipefail
+          digest="sha256:$(git archive --format=tar "$COMMIT" | sha256sum | cut -d' ' -f1)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Source archive of $COMMIT is $digest."
       - name: Is the image already published?
         id: image
         run: |
@@ -151,6 +164,7 @@ jobs:
       PUBLIC_URL: ${{ needs.preflight.outputs.slot == 'production' && (vars.V19_SERVER_PRODUCTION_URL || 'https://next.visionxixlabs.com') || (vars.V19_SERVER_STAGING_URL || 'https://staging.visionxixlabs.com') }}
       CRON_ENABLED: ${{ needs.preflight.outputs.slot == 'production' && vars.V19_SERVER_CRON_ENABLED == 'true' && 'true' || 'false' }}
       BUILT: ${{ needs.image.outputs.digest || needs.preflight.outputs.digest }}
+      SOURCE: ${{ needs.preflight.outputs.source }}
       HOST: ${{ secrets.V19_SERVER_HOST }}
       USER_NAME: ${{ vars.V19_SERVER_USER || 'deploy' }}
     steps:
@@ -158,8 +172,9 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$BUILT" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::No image digest for $COMMIT."; exit 1; }
-          if [ -n "$DIGEST" ] && [ "$DIGEST" != "$BUILT" ]; then
-            echo "::error::V19 checked $DIGEST but $IMAGE:$COMMIT is $BUILT. Nothing was deployed."; exit 1
+          # V19 sends the digest it checked: the commit's source archive (what CI reports) or the image itself.
+          if [ -n "$DIGEST" ] && [ "$DIGEST" != "$BUILT" ] && [ "$DIGEST" != "${SOURCE:-}" ]; then
+            echo "::error::V19 checked $DIGEST, but $COMMIT's source archive is ${SOURCE:-unknown} and $IMAGE:$COMMIT is $BUILT. Nothing was deployed."; exit 1
           fi
           echo "Deploying $IMAGE:$COMMIT@$BUILT to $SLOT."
       - name: Connect to the server
