@@ -46,6 +46,8 @@ const FRAMEWORKS = [
   { name: "SOC 2", ref: "CC8.1 change management", href: "/change-safety/soc-2" },
   { name: "PCI DSS v4.0.1", ref: "6.5.1 change procedures and 6.5.4 separation of duties", href: "/change-safety/pci-dss" },
   { name: "HIPAA Security Rule", ref: "Audit controls and activity review, 45 CFR 164.308 and 164.312", href: "/change-safety/hipaa" },
+  { name: "ISO/IEC 27001:2022", ref: "Annex A 8.32 change management", href: "/change-safety/iso-27001" },
+  { name: "HITRUST CSF", ref: "10.k change control and 09.aa audit logging", href: "/change-safety/hitrust" },
 ];
 
 const SOURCES = [
@@ -127,9 +129,9 @@ export default function ChangeSafetyPage() {
         <h2 id="cs-audit" className="text-xl font-medium tracking-tight text-zinc-100">What your auditor gets</h2>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">
           The regulator pack lists, for a date range, how many changes met each control and which did not, mapped to
-          the frameworks below (plus ISO 27001 A.8.32 and HITRUST). Open one to see the mapping control by control:
+          the seven frameworks below. Open one to see the mapping control by control:
         </p>
-        <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+        <ul tabIndex={0} aria-label="Frameworks" className="phone-swipe mt-6 gap-3 md:grid md:grid-cols-2">
           {FRAMEWORKS.map((f) => (
             <li key={f.name}>
               <Link href={f.href} className="block h-full rounded-2xl border border-white/8 p-4 hover:bg-white/5 sm:p-5">
@@ -139,6 +141,7 @@ export default function ChangeSafetyPage() {
             </li>
           ))}
         </ul>
+        <p className="mt-2 text-xs text-zinc-500 md:hidden">Swipe for all {FRAMEWORKS.length}.</p>
         <p className="mt-4 text-sm text-zinc-400">
           <Link href="/change-safety/crosswalk" className="underline underline-offset-4 hover:text-zinc-200">See all seven frameworks side by side</Link> in the crosswalk, or download it as a spreadsheet.
         </p>
