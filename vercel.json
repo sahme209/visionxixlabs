@@ -158,6 +158,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/watch",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/evidence-schedules",
       "schedule": "20 * * * *"
     },
