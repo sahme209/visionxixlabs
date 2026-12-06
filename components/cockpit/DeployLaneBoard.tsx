@@ -128,7 +128,7 @@ function LaneSettings({ env, act }: { env: BoardEnvironment; act: (path: string,
   const changed = mode !== env.mode || hold !== env.maxHoldMinutes;
   const holds = HOLD_CHOICES.includes(env.maxHoldMinutes) ? HOLD_CHOICES : [...HOLD_CHOICES, env.maxHoldMinutes].sort((a, b) => a - b);
   return (
-    <form className="mt-5 rounded-xl border border-white/8 p-4" onSubmit={(e) => { e.preventDefault(); void act("/api/control/deploy-lanes/settings", { environmentId: env.environmentId, mode, maxHoldMinutes: hold }, mode === "one_at_a_time" ? `${env.name} now runs one deploy at a time.` : `${env.name} allows several deploys at once.`); }}>
+    <form className="mt-4 rounded-xl border border-white/8 p-4" onSubmit={(e) => { e.preventDefault(); void act("/api/control/deploy-lanes/settings", { environmentId: env.environmentId, mode, maxHoldMinutes: hold }, mode === "one_at_a_time" ? `${env.name} now runs one deploy at a time.` : `${env.name} allows several deploys at once.`); }}>
       <fieldset>
         <legend className="text-[13px] font-medium text-zinc-200">Deploys to {env.name}</legend>
         <label className="mt-3 flex items-start gap-2 text-[12px] text-zinc-300"><input type="radio" name={`mode-${env.environmentId}`} checked={mode === "one_at_a_time"} onChange={() => setMode("one_at_a_time")} className="mt-0.5" /><span><span className="text-zinc-100">One at a time.</span> Others wait their turn in the order they asked; rollbacks go first in line. GitHub runs join the line when the V19 App is this environment&apos;s deployment protection rule.</span></label>
