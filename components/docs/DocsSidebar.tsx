@@ -75,6 +75,8 @@ export const DOC_SECTIONS: DocSection[] = [
       { href: "/docs/gcp-setup", label: "GCP setup", icon: CloudIcon },
       { href: "/docs/hosting", label: "V19 Hosting", icon: CloudIcon },
       { href: "/docs/runners", label: "V19 Runner", icon: CommandLineIcon },
+      { href: "/docs/watch", label: "V19 Watch", icon: ShieldCheckIcon },
+      { href: "/docs/v19-batch", label: "V19 Batch", icon: CommandLineIcon },
     ],
   },
   {
