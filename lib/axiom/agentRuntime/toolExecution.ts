@@ -33,6 +33,7 @@ import { getFile, getLatestWorkflowRun, listRepositoryFiles, readChecksForRef } 
 import { AWS_ECS_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsDeployWorkflowTemplate";
 import { buildScimLifecyclePreviewResponse } from "@/lib/iam/scimLifecyclePreviewResponder";
 import { visibleTenantConnectionStatus } from "@/lib/integrations/tenantConnectionState";
+import { sliceFileLines } from "@/lib/axiom/agentRuntime/fileEdits";
 
 const GITHUB_VALIDATION_FRESH_FOR_MS = 24 * 60 * 60 * 1000;
 const REPOSITORY_EVIDENCE_FILE_LIMIT = 5;
@@ -340,7 +341,14 @@ export async function executeReadOnlyTool(
     const tokenResult = await resolveTenantScopedToken(organizationId, parsed);
     if (!tokenResult.ok) return { ok: false, error: tokenResult.error };
     const fileResult = await getFile({ owner: parsed.owner, repo: parsed.repo, branch, path, installationToken: tokenResult.token });
-    return fileResult.ok ? { ok: true, result: fileResult.data } : { ok: false, error: fileResult.error };
+    if (!fileResult.ok) return { ok: false, error: fileResult.error };
+    const startLine = typeof args.startLine === "number" && Number.isFinite(args.startLine) ? args.startLine : undefined;
+    const endLine = typeof args.endLine === "number" && Number.isFinite(args.endLine) ? args.endLine : undefined;
+    const totalLines = fileResult.data.content.split("\n").length;
+    if (startLine === undefined && endLine === undefined) return { ok: true, result: { ...fileResult.data, totalLines } };
+    // Partial read: only the requested lines enter the conversation, so large files stay affordable.
+    const part = sliceFileLines(fileResult.data.content, startLine ?? 1, endLine ?? totalLines);
+    return { ok: true, result: { path: fileResult.data.path, sha: fileResult.data.sha, htmlUrl: fileResult.data.htmlUrl, content: part.text, startLine: part.startLine, endLine: part.endLine, totalLines: part.totalLines, partial: true } };
   }
 
   if (toolName === "list_github_files") {
