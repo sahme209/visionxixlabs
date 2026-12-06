@@ -5,15 +5,20 @@
  * One preview at a time. The list of registered hosts comes from the V19 server with every open and is
  * handed to the native window, which refuses everything else (desktop/src-tauri/src/preview.rs). Pages are
  * recorded by path only. A visit with no loaded page is not recorded: nothing was seen.
+ *
+ * When the workspace keeps pictures, the window is asked for one picture of each page once it has settled
+ * (the first time each path is seen, up to the limit). Pictures are shrunk here and filed with the visit
+ * after it is recorded. A picture that cannot be taken or saved never stops the visit being recorded.
  */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { AppControlStep } from "../../../lib/axiom/agentRuntime/appControl";
 import {
-  PREVIEW_MAX_PAGES, PREVIEW_MAX_REFUSALS, PREVIEW_REFUSAL_LABEL, cleanPreviewPath, decidePreviewNavigation,
-  type PreviewActor, type PreviewPage, type PreviewProbe, type PreviewRefused, type PreviewTarget, type PreviewVisitView,
+  PREVIEW_MAX_PAGES, PREVIEW_MAX_REFUSALS, PREVIEW_MAX_SCREENSHOTS, PREVIEW_REFUSAL_LABEL, cleanPreviewPath, decidePreviewNavigation, picturesWords,
+  type PreviewActor, type PreviewPage, type PreviewProbe, type PreviewRefused, type PreviewScreenshotView, type PreviewTarget, type PreviewVisitView,
 } from "../../../lib/preview/previewKernel";
 import { desktopClient } from "./desktopClient";
+import { shrinkToJpeg } from "./previewShot";
 
 export interface PreviewSession {
   sessionId: string;
@@ -28,10 +33,20 @@ export interface PreviewSession {
   refused: PreviewRefused[];
   loaded: boolean;
   probe: PreviewProbe | null;
+  /** The workspace keeps a picture of each page looked at. */
+  keepPictures: boolean;
+  /** Pictures taken so far in this visit. */
+  pictures: number;
 }
 
+/** A picture waiting to be filed with the visit. */
+interface PendingPicture { path: string; takenAt: string; width: number; height: number; dataBase64: string }
+
+/** How long a page is left to settle before its picture is taken. */
+export const PICTURE_SETTLE_MS = 1200;
+
 export type PreviewOutcome =
-  | { kind: "recorded"; visit: PreviewVisitView }
+  | { kind: "recorded"; visit: PreviewVisitView; /** Pictures taken that could not be saved. */ picturesLost: number }
   | { kind: "nothing_seen" }
   | { kind: "not_recorded"; error: string };
 
@@ -43,6 +58,9 @@ let session: PreviewSession | null = null;
 let lastOutcome: PreviewOutcome | null = null;
 let unlisten: (() => void) | null = null;
 let finishing: Promise<PreviewOutcome> | null = null;
+let pending: PendingPicture[] = [];
+let pictureTimer: ReturnType<typeof setTimeout> | null = null;
+let picturing: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 const loadWaiters = new Set<() => void>();
 const changed = () => { for (const listener of listeners) listener(); };
@@ -80,24 +98,71 @@ export function applyPreviewEvent(current: PreviewSession, event: NativeEvent, a
   return current;
 }
 
-async function record(ended: PreviewSession): Promise<PreviewOutcome> {
+const lastPath = (current: PreviewSession | null) => current?.pages[current.pages.length - 1]?.path ?? null;
+
+/** Takes one picture of the page the window shows now, unless that path already has one. */
+async function takePicture(sessionId: string): Promise<void> {
+  const path = lastPath(session);
+  if (!session || session.sessionId !== sessionId || !session.keepPictures || !session.loaded || !path) return;
+  if (pending.length >= PREVIEW_MAX_SCREENSHOTS || pending.some((picture) => picture.path === path)) return;
+  const png = await invoke<ArrayBuffer | Uint8Array | number[]>("preview_capture", { input: { sessionId } }).catch(() => null);
+  const takenAt = nowIso();
+  // The page moved on while the picture was being taken: it could show either page, so it is not kept.
+  if (!png || session?.sessionId !== sessionId || lastPath(session) !== path) return;
+  const small = await shrinkToJpeg(Array.isArray(png) ? new Uint8Array(png) : png);
+  if (!small || session?.sessionId !== sessionId || pending.length >= PREVIEW_MAX_SCREENSHOTS || pending.some((picture) => picture.path === path)) return;
+  pending.push({ path, takenAt, ...small });
+  session = { ...session, pictures: pending.length };
+  changed();
+}
+
+function runPicture(sessionId: string): Promise<void> {
+  const run = (picturing ?? Promise.resolve()).then(() => takePicture(sessionId)).catch(() => undefined);
+  picturing = run;
+  void run.then(() => { if (picturing === run) picturing = null; });
+  return run;
+}
+
+function schedulePicture(sessionId: string) {
+  if (pictureTimer) clearTimeout(pictureTimer);
+  pictureTimer = setTimeout(() => { pictureTimer = null; void runPicture(sessionId); }, PICTURE_SETTLE_MS);
+}
+
+/** Takes the picture of the current page now if it is still owed, and waits for it. Used before the Agent closes the window. */
+async function settlePictures(sessionId: string): Promise<void> {
+  if (!session || session.sessionId !== sessionId || !session.keepPictures) return;
+  if (pictureTimer) { clearTimeout(pictureTimer); pictureTimer = null; }
+  await runPicture(sessionId);
+}
+
+async function record(ended: PreviewSession, pictures: PendingPicture[]): Promise<PreviewOutcome> {
   if (!ended.loaded || ended.pages.length === 0) return { kind: "nothing_seen" };
   const result = await desktopClient.recordPreviewVisit({
     host: ended.host, actor: ended.actor, approvalId: ended.approvalId, agentRunId: ended.agentRunId, startedAt: ended.startedAt, endedAt: nowIso(),
     seenCommitSha: ended.seenCommitSha, pages: ended.pages, refused: ended.refused, probe: ended.probe,
   }).catch(() => ({ ok: false as const, error: "preview_history_unavailable" }));
-  return result.ok ? { kind: "recorded", visit: result.data.visit } : { kind: "not_recorded", error: result.error };
+  if (!result.ok) return { kind: "not_recorded", error: result.error };
+  // Pictures are filed one at a time after the visit exists. One that fails is counted, never retried blindly.
+  const kept: PreviewScreenshotView[] = [];
+  for (const picture of pictures) {
+    const saved = await desktopClient.recordPreviewScreenshot(result.data.visit.id, picture).catch(() => ({ ok: false as const, error: "preview_history_unavailable" }));
+    if (saved.ok) kept.push(saved.data.screenshot);
+  }
+  return { kind: "recorded", visit: { ...result.data.visit, screenshots: kept }, picturesLost: pictures.length - kept.length };
 }
 
 /** Ends the session (the window is already closed or about to be) and records the visit once. */
 function finish(sessionId: string): Promise<PreviewOutcome> {
   if (!session || session.sessionId !== sessionId) return finishing ?? Promise.resolve(lastOutcome ?? { kind: "nothing_seen" });
   const ended = session;
+  const pictures = pending;
   session = null;
+  pending = [];
+  if (pictureTimer) { clearTimeout(pictureTimer); pictureTimer = null; }
   if (unlisten) { unlisten(); unlisten = null; }
   for (const waiter of loadWaiters) waiter();
   changed();
-  finishing = record(ended).then((outcome) => { lastOutcome = outcome; finishing = null; changed(); return outcome; });
+  finishing = record(ended, pictures).then((outcome) => { lastOutcome = outcome; finishing = null; changed(); return outcome; });
   return finishing;
 }
 
@@ -109,6 +174,8 @@ export interface OpenPreviewInput {
   actor?: PreviewActor;
   approvalId?: string | null;
   agentRunId?: string | null;
+  /** The workspace keeps a picture of each page looked at (from the server's answer, never a local choice). */
+  keepPictures?: boolean;
 }
 
 /** Opens the preview window. Returns a plain-English reason when it cannot. */
@@ -122,6 +189,7 @@ export async function openPreview(input: OpenPreviewInput): Promise<{ ok: true; 
   const next: PreviewSession = {
     sessionId, host: decision.host, label: input.target.label, actor: input.actor ?? "person", approvalId: input.approvalId ?? null, agentRunId: input.agentRunId ?? null,
     seenCommitSha: input.target.liveCommitSha, startedAt: nowIso(), pages: [], refused: [], loaded: false, probe: null,
+    keepPictures: input.keepPictures === true, pictures: 0,
   };
   try {
     const stop = await listen<NativeEvent>("v19-preview", (event) => {
@@ -130,9 +198,11 @@ export async function openPreview(input: OpenPreviewInput): Promise<{ ok: true; 
       if (payload.kind === "closed") { void finish(payload.sessionId); return; }
       session = applyPreviewEvent(session, payload);
       if (payload.kind === "loaded") for (const waiter of loadWaiters) waiter();
+      if (session.keepPictures && session.loaded && (payload.kind === "loaded" || payload.kind === "page")) schedulePicture(session.sessionId);
       changed();
     });
     session = next;
+    pending = [];
     lastOutcome = null;
     unlisten = stop;
     changed();
@@ -177,7 +247,7 @@ export async function runAgentPreviewStep(step: Extract<AppControlStep, { action
   if (!preview.data.enabled) return { ok: false, reason: "the preview window is switched off for this workspace" };
   const target = preview.data.targets.find((candidate) => candidate.host === step.host);
   if (!target) return { ok: false, reason: `${step.host} is not a registered preview address` };
-  const opened = await openPreview({ target, allowedHosts: preview.data.targets.map((t) => t.host), path: step.path, actor: "agent", agentRunId: runId });
+  const opened = await openPreview({ target, allowedHosts: preview.data.targets.map((t) => t.host), path: step.path, actor: "agent", agentRunId: runId, keepPictures: preview.data.screenshots === true });
   if (!opened.ok) return { ok: false, reason: opened.reason };
   const loaded = await waitForLoad(opened.sessionId, 0, 20_000);
   let probe: PreviewProbe | null = null;
@@ -185,7 +255,11 @@ export async function runAgentPreviewStep(step: Extract<AppControlStep, { action
     probe = await invoke<PreviewProbe>("preview_probe", { input: { sessionId: opened.sessionId, url: `https://${step.host}${step.path}`, ...(step.expect ? { expect: step.expect } : {}) } }).catch(() => null);
     if (session?.sessionId === opened.sessionId) session = { ...session, probe };
   }
-  // Leave the page up briefly so the person watching can see what the Agent saw.
+  // Leave the page up briefly so the person watching can see what the Agent saw; the picture is taken once it has settled.
+  if (loaded && session?.sessionId === opened.sessionId && session.keepPictures) {
+    await sleep(PICTURE_SETTLE_MS);
+    await settlePictures(opened.sessionId);
+  }
   for (let waited = 0; waited < 2_000 && !shouldStop() && session?.sessionId === opened.sessionId; waited += 250) await sleep(250);
   const outcome = await endPreview();
   const where = `${step.host}${step.path === "/" ? "" : step.path}`;
@@ -193,7 +267,8 @@ export async function runAgentPreviewStep(step: Extract<AppControlStep, { action
   const answered = probe ? `answered ${probe.status} in ${probe.ms} ms` : "gave no answer to a direct request";
   const text = step.expect ? (probe?.textFound ? `, contains “${step.expect}”` : `, does NOT contain “${step.expect}”`) : "";
   const build = target.liveCommitSha ? `, serving ${target.liveCommitSha.slice(0, 7)}` : ", build not known to V19";
-  const evidence = outcome.kind === "recorded" ? " Visit recorded." : " The visit could not be recorded.";
+  const kept = outcome.kind === "recorded" ? outcome.visit.screenshots.length : 0;
+  const evidence = outcome.kind === "recorded" ? ` Visit recorded${kept ? ` with ${picturesWords(kept)}` : ""}.` : " The visit could not be recorded.";
   const detail = `Preview ${where}: loaded, ${answered}${text}${build}.${evidence}`;
   if (probe && (probe.status >= 400 || probe.status === 0)) return { ok: false, reason: detail };
   if (step.expect && !probe?.textFound) return { ok: false, reason: detail };

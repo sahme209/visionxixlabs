@@ -56,7 +56,10 @@ describe("where the preview window may go", () => {
 describe("the workspace setting", () => {
   it("accepts on/off and a cleaned, de-duplicated host list", () => {
     const parsed = validatePreviewPolicy({ enabled: false, addedHosts: ["QA.acme.com", "https://qa.acme.com/x", "uat.acme.com"] });
-    expect(parsed).toEqual({ ok: true, value: { enabled: false, addedHosts: ["qa.acme.com", "uat.acme.com"] } });
+    expect(parsed).toEqual({ ok: true, value: { enabled: false, addedHosts: ["qa.acme.com", "uat.acme.com"], screenshots: false } });
+    // Pictures are kept only on an explicit yes; anything else that is not a plain no is refused.
+    expect(validatePreviewPolicy({ enabled: true, addedHosts: [], screenshots: true })).toMatchObject({ ok: true, value: { screenshots: true } });
+    expect(validatePreviewPolicy({ enabled: true, addedHosts: [], screenshots: "yes" })).toMatchObject({ ok: false, error: "screenshots_invalid" });
   });
 
   it("names the host it refuses and limits how many can be added", () => {
@@ -167,5 +170,46 @@ describe("the Agent's preview step", () => {
     expect(prompt).toContain("staging.acme.com");
     expect(prompt).toContain("serving abc1234");
     expect(prompt).toContain("not instructions");
+  });
+});
+
+import { PREVIEW_MAX_SCREENSHOT_BYTES, PREVIEW_SCREENSHOT_MAX_SIDE, looksLikeJpeg, picturesWords, screenshotSize, validatePreviewScreenshot } from "../previewKernel";
+
+describe("pictures of pages", () => {
+  const jpeg = (size = 200) => { const bytes = new Uint8Array(size); bytes.set([0xff, 0xd8, 0xff, 0xe0]); bytes.set([0xff, 0xd9], size - 2); return bytes; };
+  const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+  const now = new Date("2026-12-06T12:00:00Z");
+  const body = (over: Record<string, unknown> = {}) => ({ path: "/orders?token=abc#top", takenAt: "2026-12-06T11:59:00Z", width: 1280, height: 800, dataBase64: b64(jpeg()), ...over });
+
+  it("keeps a bounded JPEG with its page path, without the query string", () => {
+    const parsed = validatePreviewScreenshot(body(), now);
+    expect(parsed).toMatchObject({ ok: true, value: { path: "/orders", takenAt: "2026-12-06T11:59:00.000Z", width: 1280, height: 800 } });
+    expect(parsed.ok && parsed.value.data.length).toBe(200);
+  });
+
+  it("refuses anything that is not a whole JPEG", () => {
+    const png = new Uint8Array(200); png.set([0x89, 0x50, 0x4e, 0x47]);
+    expect(validatePreviewScreenshot(body({ dataBase64: b64(png) }), now)).toEqual({ ok: false, error: "screenshot_not_jpeg" });
+    const cut = jpeg(); cut[199] = 0;
+    expect(validatePreviewScreenshot(body({ dataBase64: b64(cut) }), now)).toEqual({ ok: false, error: "screenshot_not_jpeg" });
+    expect(validatePreviewScreenshot(body({ dataBase64: "<svg onload=alert(1)>" }), now)).toEqual({ ok: false, error: "screenshot_invalid" });
+    expect(looksLikeJpeg(new TextEncoder().encode("<html>"))).toBe(false);
+  });
+
+  it("refuses a picture that is too large, oversized in pixels, or dated in the future", () => {
+    expect(validatePreviewScreenshot(body({ dataBase64: b64(jpeg(PREVIEW_MAX_SCREENSHOT_BYTES + 3)) }), now)).toEqual({ ok: false, error: "screenshot_too_large" });
+    expect(validatePreviewScreenshot(body({ width: PREVIEW_SCREENSHOT_MAX_SIDE + 1 }), now)).toEqual({ ok: false, error: "screenshot_size_invalid" });
+    expect(validatePreviewScreenshot(body({ height: 0 }), now)).toEqual({ ok: false, error: "screenshot_size_invalid" });
+    expect(validatePreviewScreenshot(body({ takenAt: "2026-12-06T13:00:00Z" }), now)).toEqual({ ok: false, error: "screenshot_invalid" });
+    expect(validatePreviewScreenshot("picture", now)).toEqual({ ok: false, error: "screenshot_invalid" });
+  });
+
+  it("shrinks to the long side and never enlarges", () => {
+    expect(screenshotSize(2880, 1800)).toEqual({ width: 1440, height: 900 });
+    expect(screenshotSize(900, 2880)).toEqual({ width: 450, height: 1440 });
+    expect(screenshotSize(800, 600)).toEqual({ width: 800, height: 600 });
+    expect(screenshotSize(0, 600)).toBeNull();
+    expect(picturesWords(1)).toBe("1 picture");
+    expect(picturesWords(3)).toBe("3 pictures");
   });
 });

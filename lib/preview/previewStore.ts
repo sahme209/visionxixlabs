@@ -4,20 +4,25 @@ import "server-only";
  * Decisions live in previewKernel.ts. Reads fall back to the default setting and an empty history while the
  * tables are not there yet, so the window works with V19's own addresses before the migration is applied.
  */
+import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { cleanFacts } from "@/lib/hosting/hostingKernel";
 import { defaultHost } from "@/lib/hosting/hostingPlatform";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import type { Prisma } from "@/lib/prismaClient";
 import {
-  DEFAULT_PREVIEW_POLICY, buildMatch, buildPreviewTargets, validatePreviewPolicy, validatePreviewVisit, visitSeconds, visitSentence,
-  type BuildMatch, type PreviewActor, type PreviewPage, type PreviewPolicy, type PreviewPolicyError, type PreviewProbe, type PreviewTarget, type PreviewTargetInput, type PreviewVisitError, type PreviewVisitView,
+  DEFAULT_PREVIEW_POLICY, PREVIEW_MAX_SCREENSHOTS, PREVIEW_SCREENSHOT_WINDOW_MS, buildMatch, buildPreviewTargets, validatePreviewPolicy, validatePreviewScreenshot, validatePreviewVisit, visitSeconds, visitSentence,
+  type BuildMatch, type PreviewActor, type PreviewPage, type PreviewPolicy, type PreviewPolicyError, type PreviewProbe, type PreviewScreenshotError, type PreviewScreenshotView, type PreviewTarget, type PreviewTargetInput, type PreviewVisitError, type PreviewVisitView,
 } from "./previewKernel";
 
 export async function readPreviewPolicy(organizationId: string): Promise<PreviewPolicy> {
   try {
+    const row = await prisma.workspacePreviewPolicy.findUnique({ where: { organizationId }, select: { enabled: true, addedHosts: true, screenshots: true } });
+    return row ? { enabled: row.enabled, addedHosts: row.addedHosts, screenshots: row.screenshots === true } : DEFAULT_PREVIEW_POLICY;
+  } catch { /* the pictures column may not be there yet: read the setting without it */ }
+  try {
     const row = await prisma.workspacePreviewPolicy.findUnique({ where: { organizationId }, select: { enabled: true, addedHosts: true } });
-    return row ? { enabled: row.enabled, addedHosts: row.addedHosts } : DEFAULT_PREVIEW_POLICY;
+    return row ? { enabled: row.enabled, addedHosts: row.addedHosts, screenshots: false } : DEFAULT_PREVIEW_POLICY;
   } catch { return DEFAULT_PREVIEW_POLICY; }
 }
 
@@ -85,15 +90,15 @@ export async function listPreviewTargets(organizationId: string, policy?: Previe
 }
 
 export async function savePreviewPolicy(input: { organizationId: string; userId: string; body: unknown }): Promise<{ ok: true; policy: PreviewPolicy } | { ok: false; status: number; error: PreviewPolicyError | "preview_setting_unavailable"; host?: string }> {
-  const parsed = validatePreviewPolicy(input.body);
-  if (!parsed.ok) return { ok: false, status: 400, error: parsed.error, ...(parsed.host !== undefined ? { host: parsed.host } : {}) };
   const before = await readPreviewPolicy(input.organizationId);
+  // A page that does not send the pictures choice (an older tab) leaves it as it was.
+  const body = input.body && typeof input.body === "object" && !Array.isArray(input.body) && (input.body as Record<string, unknown>).screenshots === undefined
+    ? { ...(input.body as Record<string, unknown>), screenshots: before.screenshots } : input.body;
+  const parsed = validatePreviewPolicy(body);
+  if (!parsed.ok) return { ok: false, status: 400, error: parsed.error, ...(parsed.host !== undefined ? { host: parsed.host } : {}) };
+  const values = { enabled: parsed.value.enabled, addedHosts: parsed.value.addedHosts, screenshots: parsed.value.screenshots, updatedBy: input.userId };
   try {
-    await prisma.workspacePreviewPolicy.upsert({
-      where: { organizationId: input.organizationId },
-      create: { organizationId: input.organizationId, enabled: parsed.value.enabled, addedHosts: parsed.value.addedHosts, updatedBy: input.userId },
-      update: { enabled: parsed.value.enabled, addedHosts: parsed.value.addedHosts, updatedBy: input.userId },
-    });
+    await prisma.workspacePreviewPolicy.upsert({ where: { organizationId: input.organizationId }, create: { organizationId: input.organizationId, ...values }, update: values });
   } catch { return { ok: false, status: 503, error: "preview_setting_unavailable" }; }
   const added = parsed.value.addedHosts.filter((h) => !before.addedHosts.includes(h));
   const removed = before.addedHosts.filter((h) => !parsed.value.addedHosts.includes(h));
@@ -101,11 +106,12 @@ export async function savePreviewPolicy(input: { organizationId: string; userId:
     ...(before.enabled !== parsed.value.enabled ? [parsed.value.enabled ? "switched on" : "switched off"] : []),
     ...(added.length ? [`added ${added.join(", ")}`] : []),
     ...(removed.length ? [`removed ${removed.join(", ")}`] : []),
+    ...(before.screenshots !== parsed.value.screenshots ? [parsed.value.screenshots ? "pictures of pages switched on" : "pictures of pages switched off"] : []),
   ];
   if (changes.length) {
     await appendAuditEvent(prisma as unknown as AuditEventRepo, {
       organizationId: input.organizationId, actorUserId: input.userId, kind: "preview.setting_changed", subjectKind: "workspace", subjectId: input.organizationId,
-      summary: `Preview window ${changes.join("; ")}`.slice(0, 300), detailJson: { enabled: parsed.value.enabled, added, removed },
+      summary: `Preview window ${changes.join("; ")}`.slice(0, 300), detailJson: { enabled: parsed.value.enabled, added, removed, screenshots: parsed.value.screenshots },
     }).catch(() => undefined);
   }
   return { ok: true, policy: parsed.value };
@@ -118,14 +124,30 @@ type VisitRow = {
 
 const VISIT_SELECT = { id: true, userId: true, actor: true, host: true, approvalId: true, repositoryFullName: true, commitSha: true, liveCommitSha: true, buildMatch: true, buildChanged: true, startedAt: true, seconds: true, pages: true, refused: true, probe: true } as const;
 
-function visitView(row: VisitRow, names: Map<string, string>, viewerId: string | null): PreviewVisitView {
+function visitView(row: VisitRow, names: Map<string, string>, viewerId: string | null, screenshots: PreviewScreenshotView[] = []): PreviewVisitView {
   const match: BuildMatch = row.buildMatch === "same" || row.buildMatch === "different" ? row.buildMatch : "unknown";
   return {
     id: row.id, host: row.host, actor: (row.actor === "agent" ? "agent" : "person") as PreviewActor, byName: names.get(row.userId) ?? "A former member", byYou: viewerId === row.userId,
     approvalId: row.approvalId, repositoryFullName: row.repositoryFullName, commitSha: row.commitSha, liveCommitSha: row.liveCommitSha, match, buildChanged: row.buildChanged,
     startedAt: row.startedAt.toISOString(), seconds: row.seconds, pages: Array.isArray(row.pages) ? row.pages as PreviewPage[] : [], refusedCount: Array.isArray(row.refused) ? row.refused.length : 0,
     probe: row.probe && typeof row.probe === "object" ? row.probe as PreviewProbe : null,
+    screenshots,
   };
+}
+
+const SHOT_SELECT = { visitId: true, position: true, path: true, takenAt: true, width: true, height: true, bytes: true, sha256: true } as const;
+
+/** Pictures (without their bytes) for a set of visits, by visit. Empty while the table is not there yet. */
+async function screenshotsOf(organizationId: string, visitIds: string[]): Promise<Map<string, PreviewScreenshotView[]>> {
+  const byVisit = new Map<string, PreviewScreenshotView[]>();
+  if (visitIds.length === 0) return byVisit;
+  const rows = await prisma.previewScreenshot.findMany({ where: { organizationId, visitId: { in: visitIds } }, orderBy: [{ visitId: "asc" }, { position: "asc" }], select: SHOT_SELECT }).catch(() => []);
+  for (const row of rows) {
+    const list = byVisit.get(row.visitId) ?? [];
+    list.push({ position: row.position, path: row.path, takenAt: row.takenAt.toISOString(), width: row.width, height: row.height, bytes: row.bytes, sha256: row.sha256 });
+    byVisit.set(row.visitId, list);
+  }
+  return byVisit;
 }
 
 async function namesOf(userIds: string[]): Promise<Map<string, string>> {
@@ -140,8 +162,73 @@ export async function listPreviewVisits(organizationId: string, viewerId: string
   try {
     rows = await prisma.previewVisit.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take, select: VISIT_SELECT });
   } catch { return []; }
-  const names = await namesOf(rows.map((r) => r.userId));
-  return rows.map((row) => visitView(row, names, viewerId));
+  const [names, shots] = await Promise.all([namesOf(rows.map((r) => r.userId)), screenshotsOf(organizationId, rows.map((r) => r.id))]);
+  return rows.map((row) => visitView(row, names, viewerId, shots.get(row.id) ?? []));
+}
+
+/** Every visit recorded for one repository commit, oldest first, for the release evidence pack. */
+export async function listPreviewVisitsForCommit(organizationId: string, repositoryFullName: string, commitShas: string[]): Promise<Array<PreviewVisitView & { byEmail: string | null; endedAt: string; refused: Array<{ host: string; reason: string; at: string }> }>> {
+  let rows: Array<VisitRow & { endedAt: Date }>;
+  try {
+    rows = await prisma.previewVisit.findMany({ where: { organizationId, repositoryFullName, commitSha: { in: commitShas } }, orderBy: { createdAt: "asc" }, take: 200, select: { ...VISIT_SELECT, endedAt: true } });
+  } catch { return []; }
+  if (rows.length === 0) return [];
+  const users = await prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.userId))] } }, select: { id: true, name: true, email: true } }).catch(() => []);
+  const names = new Map(users.map((u) => [u.id, u.name?.trim() || u.email]));
+  const shots = await screenshotsOf(organizationId, rows.map((r) => r.id));
+  return rows.map((row) => ({
+    ...visitView(row, names, null, shots.get(row.id) ?? []), byEmail: users.find((u) => u.id === row.userId)?.email ?? null, endedAt: row.endedAt.toISOString(),
+    refused: Array.isArray(row.refused) ? (row.refused as Array<{ host: string; reason: string; at: string }>) : [],
+  }));
+}
+
+export type RecordScreenshotError = PreviewScreenshotError | "screenshots_off" | "visit_not_found" | "visit_closed" | "too_many_screenshots" | "preview_history_unavailable";
+
+/**
+ * Files one picture for a visit the same person just recorded. Only while the workspace keeps pictures, only
+ * for a few minutes after the visit, and only up to the limit. The server computes the SHA-256 it stores.
+ */
+export async function recordPreviewScreenshot(input: { organizationId: string; userId: string; visitId: string; body: unknown; now?: Date }): Promise<{ ok: true; screenshot: PreviewScreenshotView } | { ok: false; status: number; error: RecordScreenshotError }> {
+  const now = input.now ?? new Date();
+  const parsed = validatePreviewScreenshot(input.body, now);
+  if (!parsed.ok) return { ok: false, status: parsed.error === "screenshot_too_large" ? 413 : 400, error: parsed.error };
+  const policy = await readPreviewPolicy(input.organizationId);
+  if (!policy.enabled || !policy.screenshots) return { ok: false, status: 403, error: "screenshots_off" };
+  const visit = await prisma.previewVisit.findFirst({ where: { id: input.visitId, organizationId: input.organizationId, userId: input.userId }, select: { id: true, host: true, approvalId: true, environmentId: true, createdAt: true, pages: true } }).catch(() => null);
+  if (!visit) return { ok: false, status: 404, error: "visit_not_found" };
+  if (now.getTime() - visit.createdAt.getTime() > PREVIEW_SCREENSHOT_WINDOW_MS) return { ok: false, status: 409, error: "visit_closed" };
+  // A picture must be of a page the visit recorded.
+  const paths = Array.isArray(visit.pages) ? (visit.pages as unknown as PreviewPage[]).map((page) => page?.path) : [];
+  if (!paths.includes(parsed.value.path)) return { ok: false, status: 400, error: "screenshot_invalid" };
+  const sha256 = createHash("sha256").update(parsed.value.data).digest("hex");
+  let position: number;
+  try {
+    const count = await prisma.previewScreenshot.count({ where: { visitId: visit.id } });
+    if (count >= PREVIEW_MAX_SCREENSHOTS) return { ok: false, status: 409, error: "too_many_screenshots" };
+    position = count + 1;
+    // Two uploads racing for one position: the unique index lets one through.
+    await prisma.previewScreenshot.create({
+      data: { organizationId: input.organizationId, visitId: visit.id, position, path: parsed.value.path, takenAt: new Date(parsed.value.takenAt), width: parsed.value.width, height: parsed.value.height, bytes: parsed.value.data.length, sha256, data: Buffer.from(parsed.value.data) },
+      select: { id: true },
+    });
+  } catch {
+    return { ok: false, status: 503, error: "preview_history_unavailable" };
+  }
+  const screenshot: PreviewScreenshotView = { position, path: parsed.value.path, takenAt: parsed.value.takenAt, width: parsed.value.width, height: parsed.value.height, bytes: parsed.value.data.length, sha256 };
+  await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+    organizationId: input.organizationId, actorUserId: input.userId, correlationId: `preview_${visit.id}`, kind: "preview.screenshot_recorded",
+    subjectKind: visit.approvalId && visit.environmentId ? "environment" : "workspace", subjectId: visit.approvalId && visit.environmentId ? visit.environmentId : input.organizationId,
+    summary: `Picture ${position} of ${visit.host}${parsed.value.path} kept with the preview visit (sha256 ${sha256.slice(0, 12)}…).`.slice(0, 400),
+    detailJson: { visitId: visit.id, approvalId: visit.approvalId, host: visit.host, position, path: parsed.value.path, sha256, bytes: screenshot.bytes, width: screenshot.width, height: screenshot.height },
+  }).catch(() => undefined);
+  return { ok: true, screenshot };
+}
+
+/** The bytes of one picture, for a member of the workspace it belongs to. */
+export async function readPreviewScreenshot(organizationId: string, visitId: string, position: number): Promise<{ data: Uint8Array; sha256: string; path: string } | null> {
+  if (!Number.isInteger(position) || position < 1 || position > PREVIEW_MAX_SCREENSHOTS) return null;
+  const row = await prisma.previewScreenshot.findFirst({ where: { organizationId, visitId, position }, select: { data: true, sha256: true, path: true } }).catch(() => null);
+  return row ? { data: new Uint8Array(row.data), sha256: row.sha256, path: row.path } : null;
 }
 
 export type RecordVisitError = PreviewVisitError | "preview_off" | "host_not_registered" | "approval_not_found" | "agent_run_not_found" | "preview_history_unavailable";

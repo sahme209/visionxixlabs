@@ -8416,6 +8416,8 @@ model WorkspacePreviewPolicy {
   enabled        Boolean  @default(true)
   /// Plain host names (no scheme, port or wildcard), at most 25.
   addedHosts     String[] @default([])
+  /// Keep a picture of each page looked at. Off until an owner or admin switches it on: pages can show customer data.
+  screenshots    Boolean  @default(false)
   updatedBy      String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -8458,6 +8460,30 @@ model PreviewVisit {
   @@index([organizationId, createdAt])
   @@index([organizationId, approvalId])
   @@index([organizationId, repositoryFullName, commitSha], map: "PreviewVisit_commit_idx")
+}
+
+/// A picture of one page seen during a preview visit, taken by the preview window itself and shrunk to a
+/// JPEG by the desktop app. Kept only when the workspace switched pictures on. `sha256` is computed by the
+/// server over `data` and repeated in the audit entry, so a picture cannot be swapped later unnoticed.
+model PreviewScreenshot {
+  id             String   @id @default(cuid())
+  organizationId String
+  /// PreviewVisit.id (soft reference).
+  visitId        String
+  /// 1-based order within the visit, at most 6.
+  position       Int
+  /// Page path, no query string.
+  path           String
+  takenAt        DateTime
+  width          Int
+  height         Int
+  bytes          Int
+  sha256         String
+  data           Bytes
+  createdAt      DateTime @default(now())
+
+  @@unique([visitId, position])
+  @@index([organizationId, createdAt])
 }
 
 /// V19 On-call: a rotation of workspace members who take turns being paged.

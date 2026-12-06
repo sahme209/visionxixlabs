@@ -6,9 +6,12 @@
 //! `preview` label is in no capability file, so a page shown here cannot call into the app.
 //! Everything that happens is sent to the main window as a `v19-preview` event so the app can
 //! record the visit as evidence. The host rule here repeats lib/preview/previewKernel.ts.
+//! When the workspace keeps pictures, the app asks for one per page with `preview_capture`; the picture
+//! is taken by the webview itself (preview_capture.rs) and only while the window is on a registered host.
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use crate::preview_capture;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent};
@@ -20,6 +23,8 @@ const MAX_HOSTS: usize = 240;
 const MAX_PATH_CHARS: usize = 200;
 const MAX_TITLE_CHARS: usize = 120;
 const MAX_PROBE_BYTES: usize = 1024 * 1024;
+const MAX_CAPTURE_BYTES: usize = 32 * 1024 * 1024;
+const PNG_MAGIC: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 
 struct Session {
     id: String,
@@ -184,6 +189,12 @@ pub struct ProbeInput {
     session_id: String,
     url: String,
     expect: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CaptureInput {
+    session_id: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -402,6 +413,45 @@ pub async fn preview_probe(input: ProbeInput) -> Result<ProbeResult, String> {
     Ok(ProbeResult { status, sha256, bytes: body.len(), ms, text_found })
 }
 
+fn usable_png(bytes: &[u8]) -> bool {
+    bytes.len() > PNG_MAGIC.len() && bytes.len() <= MAX_CAPTURE_BYTES && bytes.starts_with(&PNG_MAGIC)
+}
+
+/// One picture (PNG) of the page the preview window is showing right now. Refused unless the window is
+/// open for this session and on a registered address. The app shrinks it and files it with the visit.
+#[tauri::command]
+pub async fn preview_capture(app: AppHandle, input: CaptureInput) -> Result<tauri::ipc::Response, String> {
+    let hosts = session_hosts(&input.session_id).ok_or_else(|| "preview_not_open".to_string())?;
+    let window = app.get_webview_window(WINDOW).ok_or_else(|| "preview_not_open".to_string())?;
+    let current = window.url().map_err(|_| "preview_unavailable".to_string())?;
+    decide(&current, &hosts).map_err(|r| format!("preview_{}", r.code()))?;
+    let (tx, rx) = tokio::sync::oneshot::channel::<Option<Vec<u8>>>();
+    window
+        .with_webview(move |webview| {
+            let done: preview_capture::Done = Box::new(move |png| {
+                let _ = tx.send(png);
+            });
+            #[cfg(target_os = "windows")]
+            preview_capture::capture(webview.controller(), done);
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            preview_capture::capture(webview.inner(), done);
+            #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+            {
+                let _ = webview;
+                preview_capture::capture((), done);
+            }
+        })
+        .map_err(|_| "preview_unavailable".to_string())?;
+    let png = tokio::time::timeout(Duration::from_secs(8), rx)
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .flatten()
+        .filter(|bytes| usable_png(bytes))
+        .ok_or_else(|| "preview_capture_failed".to_string())?;
+    Ok(tauri::ipc::Response::new(png))
+}
+
 fn hex(bytes: &[u8]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(bytes.len() * 2);
@@ -463,6 +513,16 @@ mod tests {
         assert_eq!(bounded("a\u{0}b\nc", 10), "abc");
         assert_eq!(bounded(&"é".repeat(300), MAX_PATH_CHARS).chars().count(), MAX_PATH_CHARS);
         assert_eq!(hex(&[0x00, 0xab, 0xff]), "00abff");
+    }
+
+    #[test]
+    fn only_a_bounded_png_counts_as_a_picture() {
+        let mut png = PNG_MAGIC.to_vec();
+        png.extend_from_slice(&[0, 0, 0, 13]);
+        assert!(usable_png(&png));
+        assert!(!usable_png(&PNG_MAGIC));
+        assert!(!usable_png(b"\xff\xd8\xff\xe0 not a png"));
+        assert!(!usable_png(b"<html>"));
     }
 
     #[test]

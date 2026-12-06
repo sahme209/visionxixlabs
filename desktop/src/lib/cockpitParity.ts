@@ -13,7 +13,7 @@ export type CockpitPlacement =
 
 export const COCKPIT_PAGE_PLACEMENT = {
   "/control": { placement: "both", desktop: "Home" },
-  "/control/governance": { placement: "both", desktop: "Deployments → Approvals", cockpitOnly: "Approval policy proposals, approver groups, and the preview window setting (on/off, added hosts)" },
+  "/control/governance": { placement: "both", desktop: "Deployments → Approvals", cockpitOnly: "Approval policy proposals, approver groups, and the preview window setting (on/off, keep pictures, added hosts)" },
   "/control/runs": { placement: "both", desktop: "Deployments → Runs" },
   "/control/tickets": { placement: "both", desktop: "Tickets" },
   "/control/on-call": { placement: "both", desktop: "Tickets → On-call", title: "On-call", cockpitOnly: "Setting up schedules, overrides and escalation policies" },

@@ -179,6 +179,8 @@ const MESSAGES: Record<string, string> = {
   host_not_registered: "That address is no longer registered for this workspace, so the visit was not recorded.",
   approval_not_found: "That approval request no longer exists, so the visit was not recorded.",
   no_page_loaded: "No page finished loading, so no visit was recorded.",
+  screenshots_off: "This workspace does not keep pictures of pages.",
+  screenshot_not_found: "That picture is no longer available.",
   preview_history_unavailable: "The visit couldn't be saved. Your look still happened; only the record is missing.",
   governance_enrolled_connection_increase: "Governance is active for this workspace, so new connections wait for a reviewed admission.",
   // Batch schedulers (Control-M, Databricks, Kubernetes CronJobs, Prefect, Dagster, Argo)

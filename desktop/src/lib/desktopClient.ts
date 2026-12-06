@@ -1,6 +1,6 @@
 import type { SecretsOverview } from "../../../lib/secrets/secretsViews";
 import type { AppControlPlan, AppControlStep, AppPlaybook, AppRunReport, AppSnapshot } from "../../../lib/axiom/agentRuntime/appControl";
-import type { PreviewTarget, PreviewVisitView } from "../../../lib/preview/previewKernel";
+import type { PreviewScreenshotView, PreviewTarget, PreviewVisitView } from "../../../lib/preview/previewKernel";
 import type { RetentionViewData } from "../../../lib/audit/retentionShared";
 import type { EvidenceDeliveryView, EvidenceScheduleView } from "../../../lib/compliance/evidenceScheduleShared";
 import { batchHistoryPageSchema, type BatchHistoryCursor, type BatchHistoryPage } from "../../../lib/desktop/batchHistoryContract";
@@ -2012,13 +2012,23 @@ export class DesktopClient {
   }
 
   /** The preview window's registered addresses for this workspace, with the commit live on each, and recent visits. */
-  getPreview(): Promise<ApiResult<{ enabled: boolean; canManage: boolean; targets: PreviewTarget[]; visits: PreviewVisitView[] }>> {
+  getPreview(): Promise<ApiResult<{ enabled: boolean; screenshots?: boolean; canManage: boolean; targets: PreviewTarget[]; visits: PreviewVisitView[] }>> {
     return this.get("/api/desktop/preview");
   }
 
   /** Records one finished look in the preview window as evidence. Grants nothing. */
   recordPreviewVisit(visit: unknown): Promise<ApiResult<{ visit: PreviewVisitView }>> {
     return this.post("/api/desktop/preview/visits", visit);
+  }
+
+  /** Files one picture of a page for a visit this person just recorded (only when the workspace keeps pictures). */
+  recordPreviewScreenshot(visitId: string, picture: { path: string; takenAt: string; width: number; height: number; dataBase64: string }): Promise<ApiResult<{ screenshot: PreviewScreenshotView }>> {
+    return this.post(`/api/desktop/preview/visits/${encodeURIComponent(visitId)}/screenshots`, picture);
+  }
+
+  /** One picture kept with a preview visit. */
+  getPreviewScreenshot(visitId: string, position: number): Promise<ApiResult<{ dataBase64: string; sha256: string; path: string }>> {
+    return this.get(`/api/desktop/preview/visits/${encodeURIComponent(visitId)}/screenshots/${position}`);
   }
 
   /** What the person asked the Agent to remember across chats (their own only). */

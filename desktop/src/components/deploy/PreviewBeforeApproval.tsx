@@ -6,13 +6,14 @@
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
-  BUILD_MATCH_LABEL, PREVIEW_SOURCE_LABEL, buildMatch, buildMatchSentence, visitSentence,
+  BUILD_MATCH_LABEL, PREVIEW_SOURCE_LABEL, buildMatch, buildMatchSentence, picturesWords, visitSentence,
   type BuildMatch, type PreviewTarget, type PreviewVisitView,
 } from "../../../../lib/preview/previewKernel";
+import { desktopClient } from "../../lib/desktopClient";
 import { humanError } from "../../lib/errorMessages";
 import { clearPreviewOutcome, currentPreview, endPreview, lastPreviewOutcome, openPreview, subscribePreview } from "../../lib/previewWindow";
 
-export interface PreviewData { enabled: boolean; canManage: boolean; targets: PreviewTarget[]; visits: PreviewVisitView[] }
+export interface PreviewData { enabled: boolean; /** The workspace keeps a picture of each page looked at. */ screenshots?: boolean; canManage: boolean; targets: PreviewTarget[]; visits: PreviewVisitView[] }
 
 const DOT: Record<BuildMatch, string> = { same: "bg-emerald-400", different: "bg-amber-400", unknown: "bg-zinc-500" };
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -29,6 +30,47 @@ export function previewCandidates(targets: readonly PreviewTarget[], repositoryF
   return targets.filter((target) => rank(target) < 4).sort((a, b) => rank(a) - rank(b));
 }
 
+/** The pictures kept with one visit, fetched only when someone asks to see them. */
+export function VisitPictures({ visit }: { visit: Pick<PreviewVisitView, "id" | "host" | "screenshots"> }) {
+  const [open, setOpen] = useState(false);
+  const [pictures, setPictures] = useState<Record<number, string | null>>({});
+  const [large, setLarge] = useState<number | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    for (const shot of visit.screenshots) {
+      void desktopClient.getPreviewScreenshot(visit.id, shot.position).then(
+        (result) => { if (!cancelled) setPictures((current) => ({ ...current, [shot.position]: result.ok ? `data:image/jpeg;base64,${result.data.dataBase64}` : null })); },
+        () => { if (!cancelled) setPictures((current) => ({ ...current, [shot.position]: null })); });
+    }
+    return () => { cancelled = true; };
+  }, [open, visit.id, visit.screenshots]);
+  if (visit.screenshots.length === 0) return null;
+  return (
+    <div className="mt-1">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="text-[12px] text-zinc-300 underline decoration-white/20 underline-offset-2 hover:text-zinc-100">
+        {open ? "Hide" : "Show"} {picturesWords(visit.screenshots.length)}
+      </button>
+      {open && (
+        <ul aria-label={`Pictures from the visit to ${visit.host}`} className="mt-2 flex flex-wrap gap-2">
+          {visit.screenshots.map((shot) => {
+            const src = pictures[shot.position];
+            const wide = large === shot.position;
+            return (
+              <li key={shot.position} className={wide ? "basis-full" : ""}>
+                {src ? (
+                  <button type="button" aria-label={`${wide ? "Shrink" : "Enlarge"} the picture of ${shot.path}`} onClick={() => setLarge(wide ? null : shot.position)} className="block overflow-hidden rounded-md border border-white/10">
+                    <img src={src} alt={`${visit.host}${shot.path} as it looked during the visit`} className={wide ? "block h-auto w-full" : "block h-auto w-40"} />
+                  </button>
+                ) : (
+                  <p className="flex h-24 w-40 items-center justify-center rounded-md border border-white/10 px-2 text-center text-[12px] text-zinc-500">{src === null ? "This picture could not be loaded." : "Loading…"}</p>)}
+                <p className="mt-1 max-w-40 truncate font-mono text-[12px] text-zinc-500" title={`sha256 ${shot.sha256}`}>{shot.path}</p>
+              </li>);
+          })}
+        </ul>)}
+    </div>);
+}
+
 export function PreviewEvidence({ visits }: { visits: readonly PreviewVisitView[] }) {
   if (visits.length === 0) return null;
   return (
@@ -36,7 +78,10 @@ export function PreviewEvidence({ visits }: { visits: readonly PreviewVisitView[
       {visits.slice(0, 4).map((visit) => (
         <li key={visit.id} className="flex items-start gap-2 text-[12px] leading-5 text-zinc-400">
           <span aria-hidden="true" className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${visit.buildChanged ? DOT.different : DOT[visit.match]}`} />
-          <span>{visitSentence(visit)}{visit.refusedCount > 0 ? ` The window refused ${visit.refusedCount} attempt${visit.refusedCount === 1 ? "" : "s"} to leave the registered addresses.` : ""}</span>
+          <div className="min-w-0 flex-1">
+            <span>{visitSentence(visit)}{visit.refusedCount > 0 ? ` The window refused ${visit.refusedCount} attempt${visit.refusedCount === 1 ? "" : "s"} to leave the registered addresses.` : ""}</span>
+            <VisitPictures visit={visit} />
+          </div>
         </li>))}
       {visits.length > 4 && <li className="pl-3.5 text-[12px] text-zinc-500">and {visits.length - 4} more</li>}
     </ul>);
@@ -72,7 +117,7 @@ export function PreviewBeforeApproval({ approval, data, onRecorded }: {
 
   async function open(target: PreviewTarget) {
     setBusy(true); setProblem(null); clearPreviewOutcome();
-    const result = await openPreview({ target, allowedHosts: data.targets.map((t) => t.host), approvalId: approval.id });
+    const result = await openPreview({ target, allowedHosts: data.targets.map((t) => t.host), approvalId: approval.id, keepPictures: data.screenshots === true });
     if (!result.ok) setProblem(result.reason); else setChoosing(false);
     setBusy(false);
   }
@@ -88,6 +133,7 @@ export function PreviewBeforeApproval({ approval, data, onRecorded }: {
           <p className="min-w-0 flex-1 text-[12px] leading-5 text-zinc-300">
             Preview window open on <span className="font-mono">{mine.host}</span> · {clock(elapsed)} · {mine.loaded ? `${pageCount} page${pageCount === 1 ? "" : "s"}` : "loading"}
             {mine.refused.length > 0 ? ` · ${mine.refused.length} refused` : ""}
+            {mine.keepPictures ? ` · ${mine.pictures === 0 ? "a picture of each page is kept" : `${picturesWords(mine.pictures)} kept`}` : ""}
           </p>
           <button type="button" data-help-id="deployments.approvals.preview-done" disabled={busy} onClick={() => { setBusy(true); void endPreview().finally(() => setBusy(false)); }} className="btn-secondary btn-sm">Done looking</button>
         </div>
@@ -110,9 +156,11 @@ export function PreviewBeforeApproval({ approval, data, onRecorded }: {
                   </li>);
               })}
             </ul>)}
+          {data.screenshots && <p className="mt-1 text-[12px] leading-5 text-zinc-500">Your workspace keeps a picture of each page you open here, with your visit.</p>}
         </div>
       ) : null}
       {problem && <p role="alert" className="mt-1 text-[12px] text-zinc-300">{problem}</p>}
+      {ownOutcome && !mine && outcome?.kind === "recorded" && outcome.picturesLost > 0 && <p role="status" className="mt-1 text-[12px] text-zinc-400">Your visit was recorded, but {picturesWords(outcome.picturesLost)} could not be saved.</p>}
       {ownOutcome && !mine && outcome?.kind === "nothing_seen" && <p role="status" className="mt-1 text-[12px] text-zinc-400">No page finished loading, so no visit was recorded.</p>}
       {ownOutcome && !mine && outcome?.kind === "not_recorded" && <p role="alert" className="mt-1 text-[12px] text-zinc-300">{humanError(outcome.error, "The visit could not be recorded. Your look still happened; the record did not save.")}</p>}
     </div>);

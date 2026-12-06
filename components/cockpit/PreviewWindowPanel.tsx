@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  PREVIEW_MAX_ADDED_HOSTS, PREVIEW_POLICY_ERROR_LABEL, PREVIEW_SOURCE_LABEL, cleanPreviewHost, visitSentence,
+  PREVIEW_MAX_ADDED_HOSTS, PREVIEW_MAX_SCREENSHOTS, PREVIEW_POLICY_ERROR_LABEL, PREVIEW_SOURCE_LABEL, cleanPreviewHost, picturesWords, visitSentence,
   type PreviewPolicy, type PreviewPolicyError, type PreviewTarget, type PreviewVisitView,
 } from "@/lib/preview/previewKernel";
 
@@ -36,9 +36,10 @@ export function PreviewWindowPanel({ organizationId }: { organizationId: string 
   }, [organizationId]);
   useEffect(() => { void load(); }, [load]);
 
-  async function save(next: PreviewPolicy) {
+  async function save(change: Partial<PreviewPolicy>) {
+    if (!board) return;
     setBusy(true);
-    const res = await fetch("/api/control/preview", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ organizationId, ...next }) }).catch(() => null);
+    const res = await fetch("/api/control/preview", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ organizationId, ...board.policy, ...change }) }).catch(() => null);
     const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
     setBusy(false);
     if (res?.ok && body?.ok) { setMessage(undefined); setHost(""); await load(); return; }
@@ -60,8 +61,19 @@ export function PreviewWindowPanel({ organizationId }: { organizationId: string 
             ? "People with the desktop app can open the addresses below before they decide an approval. Each look is recorded on that approval."
             : "Nobody can open the preview window, and the Agent cannot use it. Visits already recorded stay in the audit log."}</p>
         </div>
-        {canManage && <button type="button" disabled={busy} onClick={() => void save({ enabled: !policy.enabled, addedHosts: policy.addedHosts })} className="cockpit-btn cockpit-btn-sm">{policy.enabled ? "Switch off" : "Switch on"}</button>}
+        {canManage && <button type="button" disabled={busy} onClick={() => void save({ enabled: !policy.enabled })} className="cockpit-btn cockpit-btn-sm">{policy.enabled ? "Switch off" : "Switch on"}</button>}
       </div>
+
+      {policy.enabled && (
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.07] pb-4">
+          <div className="min-w-0">
+            <p className="text-sm">Pictures of pages: {policy.screenshots ? "kept" : "not kept"}</p>
+            <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">{policy.screenshots
+              ? `The window keeps a picture of each page looked at (up to ${PREVIEW_MAX_SCREENSHOTS} a visit) with the visit, and the person looking is told. Each picture's fingerprint goes in the audit log, and pictures are included in the release evidence pack.`
+              : "A visit records who looked, where, for how long and at which build, without a picture. Switch pictures on to keep what the page looked like as evidence. Leave it off if these pages can show customer data you do not want stored in V19."}</p>
+          </div>
+          {canManage && <button type="button" disabled={busy} onClick={() => void save({ screenshots: !policy.screenshots })} className="cockpit-btn cockpit-btn-sm">{policy.screenshots ? "Stop keeping pictures" : "Keep pictures"}</button>}
+        </div>)}
 
       <div>
         <h3 className="text-sm font-medium">Addresses the window may open</h3>
@@ -76,12 +88,12 @@ export function PreviewWindowPanel({ organizationId }: { organizationId: string 
                 </div>
                 <div className="flex items-center gap-3 text-xs text-zinc-400">
                   <span>{PREVIEW_SOURCE_LABEL[target.source]}{target.liveCommitSha ? <> · serving <span className="font-mono">{target.liveCommitSha.slice(0, 7)}</span></> : ""}</span>
-                  {canManage && target.source === "added" && <button type="button" disabled={busy} onClick={() => void save({ enabled: policy.enabled, addedHosts: policy.addedHosts.filter((h) => h !== target.host) })} className="cockpit-btn cockpit-btn-sm" aria-label={`Remove ${target.host}`}>Remove</button>}
+                  {canManage && target.source === "added" && <button type="button" disabled={busy} onClick={() => void save({ addedHosts: policy.addedHosts.filter((h) => h !== target.host) })} className="cockpit-btn cockpit-btn-sm" aria-label={`Remove ${target.host}`}>Remove</button>}
                 </div>
               </li>))}
           </ul>)}
         {canManage && (
-          <form className="mt-3 flex flex-wrap items-start gap-2" onSubmit={(event) => { event.preventDefault(); if (cleaned && !addProblem) void save({ enabled: policy.enabled, addedHosts: [...policy.addedHosts, cleaned] }); }}>
+          <form className="mt-3 flex flex-wrap items-start gap-2" onSubmit={(event) => { event.preventDefault(); if (cleaned && !addProblem) void save({ addedHosts: [...policy.addedHosts, cleaned] }); }}>
             <label className="min-w-0 flex-1 basis-64">
               <span className="sr-only">Host to add</span>
               <input value={host} onChange={(event) => { setHost(event.target.value); setMessage(undefined); }} placeholder="staging.example.com" autoComplete="off" spellCheck={false} className="w-full rounded-md border border-white/10 bg-black/30 px-3 py-1.5 text-sm text-zinc-100" />
@@ -95,7 +107,7 @@ export function PreviewWindowPanel({ organizationId }: { organizationId: string 
 
       <div>
         <h3 className="text-sm font-medium">Recent visits</h3>
-        <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">Who looked at which address, for how long, and whether it was serving the commit under review. Pages are kept by path only. The Agent can look too when App control allows it (AI agents); its visits are marked.</p>
+        <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">Who looked at which address, for how long, and whether it was serving the commit under review. Pages are kept by path only, with a picture when pictures are kept. The Agent can look too when App control allows it (AI agents); its visits are marked.</p>
         {visits.length === 0 ? <p className="cockpit-empty mt-3">No visit is recorded yet. In the desktop app, open Deployments, then Approvals, and choose See it running on a waiting approval.</p> : (
           <ul className="mt-3 divide-y divide-white/[0.07] border-y border-white/[0.07]">
             {visits.slice(0, 20).map((visit) => (
@@ -103,7 +115,20 @@ export function PreviewWindowPanel({ organizationId }: { organizationId: string 
                 <span aria-hidden="true" className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${visit.buildChanged ? DOT.different : DOT[visit.match]}`} />
                 <div className="min-w-0">
                   <p className="text-sm leading-5">{visitSentence(visit)}</p>
-                  <p className="mt-0.5 text-xs text-zinc-400">{when(visit.startedAt)}{visit.repositoryFullName && visit.commitSha ? <> · for {visit.repositoryFullName} <span className="font-mono">@{visit.commitSha.slice(0, 12)}</span></> : ""}{visit.refusedCount ? ` · ${visit.refusedCount} refused` : ""} · {[...new Set(visit.pages.map((page) => page.path))].slice(0, 5).join(", ")}</p>
+                  <p className="mt-0.5 text-xs text-zinc-400">{when(visit.startedAt)}{visit.repositoryFullName && visit.commitSha ? <> · for {visit.repositoryFullName} <span className="font-mono">@{visit.commitSha.slice(0, 12)}</span></> : ""}{visit.refusedCount ? ` · ${visit.refusedCount} refused` : ""} · {[...new Set(visit.pages.map((page) => page.path))].slice(0, 5).join(", ")}{visit.screenshots.length ? ` · ${picturesWords(visit.screenshots.length)}` : ""}</p>
+                  {visit.screenshots.length > 0 && (
+                    <ul aria-label={`Pictures from this visit to ${visit.host}`} className="mt-2 flex flex-wrap gap-2">
+                      {visit.screenshots.map((shot) => {
+                        const src = `/api/control/preview/screenshot?organizationId=${encodeURIComponent(organizationId)}&visit=${encodeURIComponent(visit.id)}&position=${shot.position}`;
+                        return (
+                          <li key={shot.position}>
+                            <a href={src} target="_blank" rel="noreferrer" title={`${shot.path} · sha256 ${shot.sha256.slice(0, 12)}…`} className="block overflow-hidden rounded-md border border-white/10">
+                              {/* eslint-disable-next-line @next/next/no-img-element -- a private, never-cached picture behind the session */}
+                              <img src={src} alt={`${visit.host}${shot.path} as it looked during the visit`} width={144} height={Math.max(1, Math.round(144 * shot.height / shot.width))} loading="lazy" className="block h-auto w-36" />
+                            </a>
+                          </li>);
+                      })}
+                    </ul>)}
                 </div>
               </li>))}
           </ul>)}

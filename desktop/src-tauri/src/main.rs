@@ -16,6 +16,7 @@ mod http;
 mod local_model;
 mod menu;
 mod preview;
+mod preview_capture;
 mod secure;
 mod credential_backend;
 mod tray;
@@ -124,6 +125,7 @@ fn main() {
             preview::preview_navigate,
             preview::preview_close,
             preview::preview_probe,
+            preview::preview_capture,
         ])
         .setup(|app| {
             // Opt-in crash reporter: a local note only; the web side decides whether it is sent.
