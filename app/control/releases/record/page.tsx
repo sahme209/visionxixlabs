@@ -14,7 +14,7 @@ function Notice({ title, message }: { title: string; message: string }) {
   return <section className="max-w-2xl rounded-xl border border-white/10 p-4">
     <h1 className="text-2xl font-semibold">{title}</h1>
     <p className="mt-2 text-sm text-zinc-300">{message}</p>
-    <p className="mt-4"><a href="/control/insights#insights-evidence-pack" className="cockpit-btn">Choose a repository and commit</a></p>
+    <p className="mt-4"><a href="/control/audit-security#evidence-release" className="cockpit-btn">Choose a repository and commit</a></p>
   </section>;
 }
 

@@ -290,7 +290,7 @@ export default function WhatsNewDocsPage() {
     <p>Keep everything (the default) or 1 to 10 years. Shortening waits 7 days so one compromised owner can&apos;t remove history the same day. Removals go in whole sealed windows, are signed, and never touch anything under an active legal hold. Details: <Link href="/docs/audit-logs#retention">Retention and legal holds</Link>.</p>
     <DocFigure src={`${M}/desktop-retention.webp`} width={1600} height={578} alt="Retention set to 7 years with one active legal hold" caption="Seven-year retention with one active legal hold for a regulator inquiry." />
    </Item>
-   <Item title="Evidence packs delivered on a schedule" where="Cockpit → Insights and desktop → Settings → Audit · owners and admins">
+   <Item title="Evidence packs delivered on a schedule" where="Cockpit → Audit & security → Evidence for auditors and desktop → Settings → Audit · owners and admins">
     <p>Pick DORA, SOX, SOC 2, PCI DSS, ISO 27001, HIPAA or HITRUST and monthly, quarterly or yearly. One hour into each new period V19 builds the pack for the one that ended, signs its digest, keeps a copy and can write it to your own S3, Azure Blob or Google Cloud Storage bucket. Details: <Link href="/docs/audit-logs#evidence-schedules">Deliver evidence packs on a schedule</Link>.</p>
     <DocFigure src={`${M}/desktop-evidence-schedules.webp`} width={1600} height={489} alt="Two evidence schedules, quarterly DORA and monthly SOX" caption="A quarterly DORA pack written to the compliance bucket and a monthly SOX pack kept in V19." />
    </Item>
