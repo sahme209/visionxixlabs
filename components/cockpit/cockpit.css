@@ -434,3 +434,36 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
 .cockpit-fleet-slot[data-state="rolling"] { --tone: #60a5fa; }
 .cockpit-fleet-slot[data-state="trouble"] { --tone: var(--red); border-color: color-mix(in srgb, var(--red) 40%, transparent); }
 @media (max-width: 720px) { .cockpit-fleet-lanes > li { grid-template-columns: 1fr 96px; } .cockpit-fleet-slots { grid-column: 1 / -1; } }
+
+/* Round 29: Overview opens with one brief of what needs the person; each line opens the place where it is decided. */
+.cockpit-needs { display: block; }
+.cockpit-needs-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.cockpit-needs-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 8px; margin-top: 14px; }
+.cockpit-needs-rows > li { position: relative; display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 10px 14px; border: 1px solid rgb(255 255 255 / .1); border-radius: 12px; background: #111; font-size: 13px; line-height: 1.5; color: #d4d4d8; transition: border-color .12s ease; }
+.cockpit-needs-rows > li::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 999px; background: #71717a; transform: translateY(-1px); }
+.cockpit-needs-rows > li[data-tone="amber"]::before { background: var(--amber); }
+.cockpit-needs-rows > li[data-tone="red"]::before { background: var(--red); }
+.cockpit-needs-rows > li[data-tone="green"]::before { background: var(--green); }
+.cockpit-needs-rows > li[data-tone="blue"]::before { background: #60a5fa; }
+.cockpit-needs-rows > li:has(> a):hover { border-color: rgb(255 255 255 / .22); }
+.cockpit-needs-rows > li > a { flex: 1; color: #f4f4f5; }
+.cockpit-needs-rows > li > a::before { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.cockpit-needs-rows > li > a::after { content: "→"; float: right; color: #71717a; }
+.cockpit-needs-rows > li > a:focus-visible { outline: none; }
+.cockpit-needs-rows > li:has(> a:focus-visible) { outline: 2px solid #a1a1aa; outline-offset: 2px; }
+.cockpit-needs-rows > li > span a { color: #f4f4f5; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgb(255 255 255 / .3); }
+
+/* Round 30: Overview run list in aligned columns with a status dot; allowance as a meter. */
+.cockpit-run-rows { margin-top: 12px; font-size: 13px; }
+.cockpit-run-rows > li { display: grid; grid-template-columns: minmax(120px, 160px) minmax(100px, 150px) minmax(0, 1fr) auto minmax(96px, auto); align-items: baseline; gap: 4px 16px; padding: 8px 8px; border-top: 1px solid rgb(255 255 255 / .06); border-radius: 6px; }
+.cockpit-run-rows > li:first-child { border-top: 0; }
+.cockpit-run-rows > li[data-selected] { background: rgb(255 255 255 / .04); }
+.cockpit-run-rows > li > :last-child { justify-self: end; }
+@media (max-width: 900px) { .cockpit-run-rows > li { grid-template-columns: 1fr 1fr; } }
+.cockpit-run-outcome { display: inline-flex; align-items: baseline; gap: 8px; color: #e4e4e7; }
+.cockpit-run-outcome::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 999px; background: #71717a; transform: translateY(-1px); }
+.cockpit-run-outcome[data-tone="ok"]::before { background: #4ade80; }
+.cockpit-run-outcome[data-tone="bad"]::before { background: #f87171; }
+.cockpit-meter { display: flex; height: 6px; margin-top: 10px; overflow: hidden; border-radius: 999px; background: rgb(255 255 255 / .08); }
+.cockpit-meter > i { display: block; height: 100%; background: #4ade80; }
+.cockpit-meter > i[data-held] { background: repeating-linear-gradient(135deg, #a1a1aa 0 3px, transparent 3px 6px); }

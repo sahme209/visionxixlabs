@@ -13,7 +13,7 @@ import { desktopClient } from "../lib/desktopClient";
 const DAYS_BACK = 3;
 const DAYS = 7;
 
-export function OpenWater({ environments, deploys, refusals, booked, readAt }: { environments: readonly OwEnvironment[]; deploys?: readonly OwDeploy[] | null; refusals?: readonly OwRefusal[] | null; booked?: readonly OwBooked[]; readAt?: string }) {
+export function OpenWater({ environments, deploys, refusals, booked, readAt, daysBack = DAYS_BACK, days = DAYS }: { environments: readonly OwEnvironment[]; deploys?: readonly OwDeploy[] | null; refusals?: readonly OwRefusal[] | null; booked?: readonly OwBooked[]; readAt?: string; daysBack?: number; days?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(960);
   // Null until mounted: day boundaries are the viewer's, which the server can't know.
@@ -33,9 +33,9 @@ export function OpenWater({ environments, deploys, refusals, booked, readAt }: {
   }, [readAt]);
   const scene = useMemo(() => {
     if (!now) return null;
-    const from = new Date(now); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - DAYS_BACK);
-    return buildOpenWater({ environments, deploys: deploys ?? [], refusals: refusals ?? [], booked, now, from, days: DAYS, width: width - 34 });
-  }, [environments, deploys, refusals, booked, now, width]);
+    const from = new Date(now); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - daysBack);
+    return buildOpenWater({ environments, deploys: deploys ?? [], refusals: refusals ?? [], booked, now, from, days, width: width - 34 });
+  }, [environments, deploys, refusals, booked, now, width, daysBack, days]);
   const closeUp = useMemo(() => (scene && now && selectedId ? owCloseUp(scene, selectedId, now) : null), [scene, now, selectedId]);
   if (environments.length === 0) return null;
   return (
@@ -51,18 +51,18 @@ export function OpenWater({ environments, deploys, refusals, booked, readAt }: {
  * marks at the start of their windows. Draws nothing while loading or when the read fails; the list of
  * scheduled changes below it keeps working on its own.
  */
-export function OpenWaterPanel({ booked }: { booked: ReadonlyArray<{ environment: string; at: string; label: string }> }) {
+export function OpenWaterPanel({ booked, slots = [], daysBack, days, refreshKey }: { booked: ReadonlyArray<{ environment: string; at: string; label: string }>; slots?: readonly OwBooked[]; daysBack?: number; days?: number; refreshKey?: number }) {
   const [data, setData] = useState<OpenWaterData | null>(null);
   useEffect(() => {
     let live = true;
     void desktopClient.openWater().then((r) => { if (live && r.ok) setData(r.data); }).catch(() => undefined);
     return () => { live = false; };
-  }, []);
+  }, [refreshKey]);
   const marks = useMemo(() => {
     if (!data) return [];
     const idByName = new Map(data.environments.map((e) => [e.name.toLowerCase(), e.id]));
-    return booked.flatMap((b): OwBooked[] => { const id = idByName.get(b.environment.toLowerCase()); return id ? [{ environmentId: id, at: b.at, label: b.label }] : []; });
-  }, [data, booked]);
+    return booked.flatMap((b): OwBooked[] => { const id = idByName.get(b.environment.toLowerCase()); return id ? [{ environmentId: id, at: b.at, label: b.label }] : []; }).concat(slots);
+  }, [data, booked, slots]);
   if (!data) return null;
-  return <div className="mb-4"><OpenWater environments={data.environments} deploys={data.deploys} refusals={data.refusals} booked={marks} readAt={data.readAt} /></div>;
+  return <div className="mb-4"><OpenWater environments={data.environments} deploys={data.deploys} refusals={data.refusals} booked={marks} readAt={data.readAt} daysBack={daysBack} days={days} /></div>;
 }

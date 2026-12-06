@@ -1,20 +1,19 @@
 /**
- * V19 change tickets and the change calendar: HTTP handlers shared by the cockpit (/api/control/...)
- * and the desktop app (/api/desktop/...). Any member raises a ticket and reads the calendar; the
- * environment's approvers (its approver group, or owners and admins) decide; the requester or an admin
- * withdraws; owners and admins create or revoke the calendar subscription link. Everything is audited.
+ * V19 change tickets: HTTP handlers shared by the cockpit (/api/control/...) and the desktop app
+ * (/api/desktop/...). Any member raises a ticket and asks for free slots; the environment's approvers
+ * (its approver group, or owners and admins) decide; the requester or an admin withdraws. Each ticket
+ * books a slot on the deploy calendar (lib/deployCalendar) so there is one calendar; the slot is
+ * cancelled when the ticket is withdrawn or rejected. Everything is audited.
  */
 import "server-only";
 
-import { createHash, randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
-import { decidingRecord } from "@/lib/releaseops/changeTickets";
 import {
   assessRisk, canCancel, closureJson, decideTicket, parseApprovals, parseClosure, ticketKey, ticketProgress, validateTicketInput,
   type Closure, type Progress, type TicketDeployFact,
 } from "./ticketKernel";
-import { bookingFacts, buildCalendar, environmentSpans, findSlots, MAX_CALENDAR_DAYS, OPEN_STATES, renderIcs, type FeedEvent } from "./calendarKernel";
+import { bookingFacts, environmentSpans, findSlots, OPEN_STATES } from "./calendarKernel";
 
 export interface TicketCaller { organizationId: string; userId: string; isAdmin: boolean }
 export interface TicketHttpOut { status: number; body: Record<string, unknown> }
@@ -22,7 +21,6 @@ export interface TicketHttpOut { status: number; body: Record<string, unknown> }
 const DAY = 86_400_000;
 const fail = (status: number, error: string): TicketHttpOut => ({ status, body: { ok: false, error } });
 const done = (data: Record<string, unknown> = {}): TicketHttpOut => ({ status: 200, body: { ok: true, data } });
-const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 
 function isMissingTable(err: unknown): boolean {
   const code = (err as { code?: string } | null)?.code;
@@ -107,7 +105,7 @@ export async function readTickets(c: TicketCaller): Promise<TicketHttpOut> {
       };
     });
     return done({
-      now: now.toISOString(), me: c.userId, canManageFeed: c.isAdmin,
+      now: now.toISOString(), me: c.userId,
       environments: environments.map((e) => ({ id: e.id, name: e.name, slug: e.slug, production: e.tier === "prod", requiresV19Ticket: (e.changeTicketRule as { provider?: string } | null)?.provider === "v19" })),
       tickets, needsYou: tickets.filter((t) => t.canDecide).length,
     });
@@ -116,11 +114,47 @@ export async function readTickets(c: TicketCaller): Promise<TicketHttpOut> {
   }
 }
 
-async function openBookings(organizationId: string, environmentId: string, excludeId?: string) {
-  return prisma.v19ChangeTicket.findMany({
-    where: { organizationId, environmentId, state: { in: [...OPEN_STATES] }, windowEnd: { gt: new Date() }, ...(excludeId ? { id: { not: excludeId } } : {}) },
-    select: { id: true, number: true, windowStart: true, windowEnd: true }, take: 200,
+/** What is already booked on an environment: open V19 tickets and other deploy-calendar slots. */
+async function openBookings(organizationId: string, environmentId: string, excludeId?: string): Promise<Array<{ start: number; end: number; key: string }>> {
+  const now = new Date();
+  const tickets = await prisma.v19ChangeTicket.findMany({
+    where: { organizationId, environmentId, state: { in: [...OPEN_STATES] }, windowEnd: { gt: now }, ...(excludeId ? { id: { not: excludeId } } : {}) },
+    select: { id: true, number: true, windowStart: true, windowEnd: true, deploySlotId: true }, take: 200,
   });
+  const ticketSlots = new Set(tickets.flatMap((t) => (t.deploySlotId ? [t.deploySlotId] : [])));
+  const slots = await prisma.deploySlot.findMany({
+    where: { organizationId, environmentId, status: "booked", endsAt: { gt: now } },
+    select: { id: true, title: true, startsAt: true, endsAt: true }, take: 200,
+  }).catch(() => []);
+  return [
+    ...tickets.map((t) => ({ start: t.windowStart.getTime(), end: t.windowEnd.getTime(), key: ticketKey(t.number) })),
+    ...slots.filter((sl) => !ticketSlots.has(sl.id)).map((sl) => ({ start: sl.startsAt.getTime(), end: sl.endsAt.getTime(), key: `"${sl.title}"` })),
+  ];
+}
+
+/** Books the ticket's window on the deploy calendar. Best effort: a ticket never fails because of it. */
+async function bookCalendarSlot(c: TicketCaller, t: { id: string; key: string; title: string; environmentId: string; windowStart: Date; windowEnd: Date; repositoryFullName: string | null; commitSha: string | null }) {
+  try {
+    const label = (await memberNames(c.organizationId)).get(c.userId) ?? "A workspace member";
+    const slot = await prisma.deploySlot.create({
+      data: {
+        organizationId: c.organizationId, environmentId: t.environmentId, title: `${t.key} ${t.title}`.slice(0, 120),
+        repositoryFullName: t.repositoryFullName, ref: t.commitSha, note: `V19 change ticket ${t.key}. Open it in Tickets → Change requests.`,
+        startsAt: t.windowStart, endsAt: t.windowEnd, bookedByUserId: c.userId, bookedByLabel: label,
+      },
+      select: { id: true },
+    });
+    await prisma.v19ChangeTicket.update({ where: { id: t.id }, data: { deploySlotId: slot.id } });
+  } catch { /* best-effort: the deploy calendar may not be migrated yet */ }
+}
+
+/** Cancels the ticket's deploy-calendar slot when the ticket is withdrawn or rejected. */
+async function cancelCalendarSlot(c: TicketCaller, slotId: string | null) {
+  if (!slotId) return;
+  try {
+    const label = (await memberNames(c.organizationId)).get(c.userId) ?? "A workspace member";
+    await prisma.deploySlot.updateMany({ where: { id: slotId, organizationId: c.organizationId, status: "booked" }, data: { status: "cancelled", cancelledAt: new Date(), cancelledByUserId: c.userId, cancelledByLabel: label } });
+  } catch { /* best-effort */ }
 }
 
 async function recentHistory(organizationId: string, environmentId: string, days: number) {
@@ -142,7 +176,7 @@ export async function createTicket(c: TicketCaller, body: Record<string, unknown
     const s = { start: input.windowStart.getTime(), end: input.windowEnd.getTime() };
     const [booked, history] = await Promise.all([openBookings(c.organizationId, env.id), recentHistory(c.organizationId, env.id, 30)]);
     const spans = environmentSpans(env.changeWindowRuleJson, s.start - DAY, Math.ceil((s.end - s.start) / DAY) + 2);
-    const facts = bookingFacts(s, spans, booked.map((b) => ({ start: b.windowStart.getTime(), end: b.windowEnd.getTime(), key: ticketKey(b.number) })));
+    const facts = bookingFacts(s, spans, booked);
     const risk = assessRisk({
       production: env.tier === "prod", freeze: facts.freeze, outsideWindows: facts.outsideWindows, overlapping: facts.overlapping.length,
       recentDeploys: history.length, recentFailures: history.filter((h) => h.conclusion !== "success").length,
@@ -169,6 +203,7 @@ export async function createTicket(c: TicketCaller, body: Record<string, unknown
     }
     if (!created) return fail(409, "ticket_changed");
     const key = ticketKey(created.number);
+    await bookCalendarSlot(c, { id: created.id, key, title: input.title, environmentId: env.id, windowStart: input.windowStart, windowEnd: input.windowEnd, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha });
     await audit(c, "change_ticket.raised", created.id, `Raised ${key} "${input.title}" for ${env.name} (${risk.risk} risk, ${risk.requiredApprovals} approval${risk.requiredApprovals === 1 ? "" : "s"} needed)`);
     return done({ id: created.id, key, risk: risk.risk, riskReasons: risk.reasons, requiredApprovals: risk.requiredApprovals, conflicts: { freeze: facts.freeze, outsideWindows: facts.outsideWindows, overlapping: facts.overlapping.map((o) => o.key) } });
   } catch (err) {
@@ -190,6 +225,7 @@ export async function decide(c: TicketCaller, body: Record<string, unknown> | nu
       if (!canCancel(t, c) || t.closedAt) return fail(403, "cannot_cancel");
       const r = await prisma.v19ChangeTicket.updateMany({ where: { id, organizationId: c.organizationId, updatedAt: t.updatedAt }, data: { state: "cancelled", decidedBy: c.userId, decisionNote: note?.trim().slice(0, 1000) || null } });
       if (r.count !== 1) return fail(409, "ticket_changed");
+      await cancelCalendarSlot(c, t.deploySlotId);
       await audit(c, "change_ticket.cancelled", t.id, `Withdrew ${key} "${t.title}"`);
       return done({ state: "cancelled" });
     }
@@ -201,40 +237,10 @@ export async function decide(c: TicketCaller, body: Record<string, unknown> | nu
       data: { state: result.state, approvals: result.approvals as unknown as object[], ...(result.state !== "awaiting_approval" ? { decidedBy: c.userId, decisionNote: note?.trim() || null } : {}) },
     });
     if (r.count !== 1) return fail(409, "ticket_changed");
+    if (result.state === "rejected") await cancelCalendarSlot(c, t.deploySlotId);
     const summary = action === "reject" ? `Rejected ${key} "${t.title}"` : result.state === "approved" ? `Approved ${key} "${t.title}"; it is ready to deploy in its window` : `Approved ${key} "${t.title}" (${result.approvals.length} of ${t.requiredApprovals})`;
     await audit(c, action === "reject" ? "change_ticket.rejected" : "change_ticket.approved", t.id, summary);
     return done({ state: result.state, approvals: result.approvals.length });
-  } catch (err) {
-    return unavailable(err);
-  }
-}
-
-/** The change calendar for [from, from + days). */
-export async function readCalendar(c: TicketCaller, q: { from?: string | null; days?: string | null }): Promise<TicketHttpOut> {
-  const now = Date.now();
-  const parsedFrom = q.from ? Date.parse(q.from) : NaN;
-  const from = new Date(Number.isFinite(parsedFrom) ? parsedFrom : Math.floor(now / DAY) * DAY);
-  const days = Math.max(1, Math.min(MAX_CALENDAR_DAYS, Number(q.days) || 7));
-  const to = new Date(from.getTime() + days * DAY);
-  try {
-    const [environments, tickets, records, deploys] = await Promise.all([
-      prisma.environment.findMany({ where: { organizationId: c.organizationId }, select: { id: true, name: true, slug: true, tier: true, changeWindowRuleJson: true }, orderBy: [{ displayOrder: "asc" }, { name: "asc" }] }),
-      prisma.v19ChangeTicket.findMany({ where: { organizationId: c.organizationId, windowStart: { lt: to }, windowEnd: { gt: from } }, take: 500 }),
-      prisma.changeTicketRecord.findMany({ where: { organizationId: c.organizationId, windowStart: { not: null, lt: to }, windowEnd: { not: null, gt: from } }, orderBy: { createdAt: "desc" }, take: 500 }),
-      prisma.deploymentExecution.findMany({ where: { organizationId: c.organizationId, createdAt: { lt: to, gt: new Date(from.getTime() - DAY) } }, select: { id: true, environmentId: true, repositoryFullName: true, createdAt: true, completedAt: true, status: true, conclusion: true, changeTicket: true }, orderBy: { createdAt: "desc" }, take: 1000 }),
-    ]);
-    // Jira/ServiceNow: one entry per ticket, from the record that decides its state.
-    const byKey = new Map<string, typeof records>();
-    for (const r of records) byKey.set(`${r.provider}:${r.ticketKey}`, [...(byKey.get(`${r.provider}:${r.ticketKey}`) ?? []), r]);
-    const external = [...byKey.values()].flatMap((rs) => { const r = decidingRecord(rs); return r && r.windowStart && r.windowEnd ? [{ key: r.ticketKey, provider: r.provider, environmentSlug: r.environmentSlug, state: r.state, windowStart: r.windowStart, windowEnd: r.windowEnd }] : []; });
-    const calendar = buildCalendar({
-      environments: environments.map((e) => ({ id: e.id, slug: e.slug, name: e.name, production: e.tier === "prod", changeWindowRule: e.changeWindowRuleJson })),
-      tickets: tickets.map((t) => ({ id: t.id, key: ticketKey(t.number), title: t.title, environmentId: t.environmentId, state: t.closedAt ? "closed" : t.state, risk: t.risk, windowStart: t.windowStart, windowEnd: t.windowEnd, requestedBy: t.requestedBy })),
-      external,
-      deploys: deploys.map((d) => ({ id: d.id, environmentId: d.environmentId, repositoryFullName: d.repositoryFullName, startedAt: d.createdAt, finishedAt: d.completedAt, status: d.status, conclusion: d.conclusion, changeTicket: d.changeTicket })),
-      from, days,
-    });
-    return done({ ...calendar, now: new Date(now).toISOString() });
   } catch (err) {
     return unavailable(err);
   }
@@ -248,83 +254,13 @@ export async function suggestSlots(c: TicketCaller, q: { environmentId?: string 
     const [booked, history] = await Promise.all([openBookings(c.organizationId, env.id), recentHistory(c.organizationId, env.id, 90)]);
     const result = findSlots({
       changeWindowRule: env.changeWindowRuleJson, minutes: Number(q.minutes) || 60, from: new Date(), days: Number(q.days) || 14,
-      booked: booked.map((b) => ({ start: b.windowStart.getTime(), end: b.windowEnd.getTime() })),
+      booked: booked.map((b) => ({ start: b.start, end: b.end })),
       history: history.map((h) => ({ at: h.createdAt, failed: h.conclusion !== "success" })),
     });
     return done({ environment: { id: env.id, name: env.name }, ...result, historyDeploys: history.length });
   } catch (err) {
     return unavailable(err);
   }
-}
-
-/* ---------- Calendar subscription link ---------- */
-
-const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
-
-export async function readFeedState(c: TicketCaller): Promise<TicketHttpOut> {
-  try {
-    const live = await prisma.changeCalendarFeed.findFirst({ where: { organizationId: c.organizationId, revokedAt: null }, select: { createdAt: true } });
-    return done({ active: !!live, createdAt: iso(live?.createdAt), canManage: c.isAdmin });
-  } catch (err) {
-    return unavailable(err);
-  }
-}
-
-/** A new link replaces any earlier one (old links stop working). The token is shown once. */
-export async function createFeed(c: TicketCaller, origin: string): Promise<TicketHttpOut> {
-  if (!c.isAdmin) return fail(403, "workspace_admin_required");
-  try {
-    const token = randomBytes(24).toString("base64url");
-    await prisma.$transaction([
-      prisma.changeCalendarFeed.updateMany({ where: { organizationId: c.organizationId, revokedAt: null }, data: { revokedAt: new Date() } }),
-      prisma.changeCalendarFeed.create({ data: { organizationId: c.organizationId, tokenHash: hashToken(token), createdBy: c.userId } }),
-    ]);
-    await audit(c, "change_calendar.feed_created", c.organizationId, "Created a change-calendar subscription link (earlier links stop working)");
-    return done({ url: `${origin}/api/calendar/${token}/changes.ics` });
-  } catch (err) {
-    return unavailable(err);
-  }
-}
-
-export async function revokeFeed(c: TicketCaller): Promise<TicketHttpOut> {
-  if (!c.isAdmin) return fail(403, "workspace_admin_required");
-  try {
-    const r = await prisma.changeCalendarFeed.updateMany({ where: { organizationId: c.organizationId, revokedAt: null }, data: { revokedAt: new Date() } });
-    if (r.count) await audit(c, "change_calendar.feed_revoked", c.organizationId, "Turned off the change-calendar subscription link");
-    return done({ revoked: r.count });
-  } catch (err) {
-    return unavailable(err);
-  }
-}
-
-/**
- * The feed body for a valid token, or null. It carries booked changes and freezes for 14 days back and
- * 60 days ahead: titles, environments, windows and states only (no plans, commits or people).
- */
-export async function feedIcs(token: string): Promise<string | null> {
-  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
-  const feed = await prisma.changeCalendarFeed.findUnique({ where: { tokenHash: hashToken(token) }, select: { organizationId: true, revokedAt: true } });
-  if (!feed || feed.revokedAt) return null;
-  const now = new Date();
-  const from = new Date(now.getTime() - 14 * DAY), to = new Date(now.getTime() + 60 * DAY);
-  const [environments, tickets] = await Promise.all([
-    prisma.environment.findMany({ where: { organizationId: feed.organizationId }, select: { id: true, name: true, changeWindowRuleJson: true } }),
-    prisma.v19ChangeTicket.findMany({ where: { organizationId: feed.organizationId, state: { in: ["awaiting_approval", "approved", "closed"] }, windowStart: { lt: to }, windowEnd: { gt: from } }, take: 500 }),
-  ]);
-  const envName = new Map(environments.map((e) => [e.id, e.name]));
-  const events: FeedEvent[] = tickets.map((t) => {
-    const key = ticketKey(t.number);
-    const closure = parseClosure(t.closure);
-    const status = closure ? `closed: ${closure.outcome.replaceAll("_", " ")}` : t.state === "approved" ? "approved" : "waiting for approval";
-    return { uid: `${t.id}@change-tickets.v19`, start: t.windowStart, end: t.windowEnd, tentative: t.state === "awaiting_approval",
-      summary: `${key} ${t.title} (${envName.get(t.environmentId) ?? t.environmentSlug})`, description: `${t.risk} risk, ${status}. Open it in V19: Tickets → Change requests.` };
-  });
-  for (const e of environments) {
-    for (const f of environmentSpans(e.changeWindowRuleJson, from.getTime(), 74).freezes) {
-      events.push({ uid: `freeze-${e.id}-${f.start}@change-calendar.v19`, start: new Date(f.start), end: new Date(f.end), summary: `Freeze: ${e.name}`, description: `${f.reason}. Deploys to ${e.name} are refused while it lasts.` });
-    }
-  }
-  return renderIcs("V19 changes", events, now);
 }
 
 /* ---------- Hourly sweep: record closures ---------- */

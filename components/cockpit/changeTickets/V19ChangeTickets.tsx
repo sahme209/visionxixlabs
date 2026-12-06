@@ -34,14 +34,14 @@ export function V19ChangeTickets({ prefill, focusKey }: { prefill?: { environmen
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="v19-change-tickets" className="text-lg font-semibold text-zinc-100">Change tickets</h2>
-          <p className="mt-1 max-w-2xl text-sm text-zinc-400">V19&apos;s own change requests. Each one names an environment and a window, is approved here by someone other than you, can be required for every deploy under Governance, and closes itself from what the deploy did. They sit beside Jira and ServiceNow, not instead of them. See them on the <Link href="/control/calendar" className="underline underline-offset-2">change calendar</Link>.</p>
+          <p className="mt-1 max-w-2xl text-sm text-zinc-400">V19&apos;s own change requests. Each one names an environment and a window, is approved here by someone other than you, can be required for every deploy under Governance, and closes itself from what the deploy did. They sit beside Jira and ServiceNow, not instead of them. Each one is booked on the deploy calendar (desktop Deployments → Calendar, rules under <Link href="/control/governance?tab=calendar" className="underline underline-offset-2">Governance → Deploy calendar</Link>).</p>
         </div>
         {!open && <button type="button" className="cockpit-btn" onClick={() => setOpen(true)} disabled={!list}>New change ticket</button>}
       </div>
       {error && <p role="status" className="mt-3 text-sm text-zinc-300">{error}</p>}
       {open && list && <NewTicketForm list={list} prefill={prefill ?? null} onDone={(key) => { setOpen(false); if (key) { void load(); setExpanded(key); } }} />}
       {list && (list.tickets.length === 0
-        ? <p className="cockpit-empty-line mt-4">No change tickets yet. Raise one for the next change to production, or book it from the change calendar.</p>
+        ? <p className="cockpit-empty-line mt-4">No change tickets yet. Raise one for the next change to production.</p>
         : <ul aria-label="Change tickets" className="mt-4 divide-y divide-white/[0.06] rounded-lg border border-white/10">
           {list.tickets.map((t) => <TicketItem key={t.id} t={t} expanded={expanded === t.key} onToggle={() => setExpanded(expanded === t.key ? null : t.key)} onChanged={load} />)}
         </ul>)}
@@ -117,7 +117,7 @@ function NewTicketForm({ list, prefill, onDone }: { list: TicketList; prefill: {
   const set = (patch: Partial<typeof f>) => setF((v) => ({ ...v, ...patch }));
   async function suggest() {
     setSlots(null); setError(undefined);
-    const r = await call<SlotData>("GET", `/api/control/change-calendar?slots=1&environmentId=${encodeURIComponent(f.environmentId)}&minutes=${f.minutes}&days=14`);
+    const r = await call<SlotData>("GET", `/api/control/change-tickets?slots=1&environmentId=${encodeURIComponent(f.environmentId)}&minutes=${f.minutes}&days=14`);
     if (r.ok) setSlots(r.data); else setError(ticketError(r.error, "Free slots couldn't be worked out. Try again."));
   }
   async function submit(event: React.FormEvent) {

@@ -1,0 +1,95 @@
+# Reach: what a change touches, before anyone approves it
+
+Owner request, 6 December 2026: show a change's blast radius on every approval, before the decision,
+and keep it as evidence. Same pattern as V19's other pictures: a pure kernel (`lib/reach/reach.ts`), a
+renderer (`reachRender.ts`, `reach.css`, classes `.rh-*`), a server read (`reachRead.ts`) and thin
+wrappers in the cockpit (`components/cockpit/Reach.tsx`) and the desktop app
+(`desktop/src/components/deploy/ReachBeforeApproval.tsx`).
+
+## Why a regulated firm wants it
+
+An approver in a bank, an insurer or a health company signs off a change they usually cannot see the
+edges of. The approval screen shows a repository, a commit and a reason. What the approver actually needs
+to know is different: which running services it replaces, which customers those serve, which secrets it
+will be handed, which flags are live where it lands, what the diff touches (a migration? sign-in code?),
+and what happened the last times this repository went to this environment. Today they piece that
+together from four tools, or they do not, and the auditor later asks "what did the approver know?"
+with nothing to show.
+
+Why only V19 can draw it: the facts live in different products, and V19 runs all of them for the
+same workspace. Approvals, V19 Hosting rollouts, V19 Secrets versions and uses, V19 Flags states,
+V19 Runner test jobs, V19 Watch triggers and incidents filed on releases are rows in one database,
+joined by environment, repository and commit.
+
+Competitor rows are our reading of each product; check them before quoting publicly.
+
+| | What the approver sees before deciding |
+|---|---|
+| GitHub environments | The commit and the required reviewers. No running services, secrets in use, incident history. |
+| Harness | Pipeline, stage, service and infrastructure. Change impact, secrets and feature flags are separate modules with their own screens, not one picture on the approval. |
+| Octopus Deploy | Release, environment, the tenants it targets and earlier deployments with their status. Not incidents filed afterwards, which secret versions the app will receive, or which flags are live there. |
+| V19 | Apps and their live commit, customers (environment labels), secrets by name and version, live flags, runners and test results, code areas from the diff, and the last ten releases there with incidents, rollbacks and failed health checks. Recorded with the decision. |
+
+## What it shows
+
+"What this touches" sits on every waiting approval: desktop Deployments → Approvals (deploy, merge,
+emergency bypass and Agent gateway requests) and cockpit Governance → Approvals and Agent gateway. It is
+closed by default, so a list of approvals stays a list.
+
+| Part | Meaning | Data |
+|---|---|---|
+| The change (left) | Repository, kind and commit; "Agent request" for an agent | `DeployApprovalRequest`, `AgentGatewayRequest` |
+| Apps | V19 Hosting apps this repository runs as in the environment, with the live commit and server | `HostingTarget`, `HostingApp`, the newest healthy `HostingRollout` |
+| Customers | The environment's `tenant:`, `customer:`, `region:` and `ring:` labels | `Environment.tags` |
+| Secrets | Names the apps receive, with the version in use (the environment's own value before a shared one), rotation and last use | `HostingApp.secretNames`, `ReleaseSecret`, `SecretUse` |
+| Flags | V19 flags on in this environment now | `V19FlagState`, `V19Flag` |
+| Runs on | The servers the apps run on, and the V19 Runner test result for this commit | `HostingServer`, `CiJob` |
+| Code | Areas the diff from the live commit touches (migration, pipelines, sign-in, infrastructure, ...) | GitHub's changed file names, read through `lib/impact/impactKernel.ts` |
+| Last times | One bead per earlier release of this repository there, newest on the right: green went out cleanly, red had an incident, was rolled back, failed or failed its Watch check | `HostingRollout`, `Release` + `DeploymentIncident`, `WatchTrigger` |
+
+For an Agent gateway request the apps are the ones its target names (or every app in the environment it
+names, when the target is not a repository), and the last times are earlier approved requests for the same
+target with what the agent reported, labelled as its own report.
+
+## Honest by construction
+
+Every node says where it comes from:
+
+- **Recorded** (solid outline): a fact V19 stored.
+- **From an environment label** (outline, no fill): `tenant:acme` says who the environment serves, not a list of accounts.
+- **Inferred** (dashed outline): the code lane only, a guess from file names. V19 does not read or run the code.
+
+An empty lane says it found nothing on record ("No V19 secret is handed to it here"), never that nothing
+is affected. When the diff cannot be read the code lane says why (GitHub not connected, no live commit yet,
+V19 Code repositories not compared here yet). A flag is shown because it is live where the change lands;
+whether the change reads it is not known, and its close-up says so. Secret values are never read: names,
+versions and fingerprints only.
+
+## Close-up
+
+Click any node or bead ([close-up](close-up.md)). An app: what runs now, since when, from which commit to
+which. A secret: version, when it was set, when it was last handed to a workload and by which one, whether
+rotation is overdue. A past release: when it shipped and who shipped it, then each incident reported and
+resolved, a rollback, a failed health check, to the second.
+
+## Recorded with the decision
+
+When someone approves or rejects, V19 reads the reach again right after saving the decision and stores it
+(`ApprovalReach`): the snapshot, its SHA-256 digest, and whether the person opened the picture. The screen
+sends the digest it showed; the record says **same** (they saw exactly this), **changed** (something moved
+after they looked; the newer one is kept) or **not opened**. Audit entry `reach.recorded` carries the digest,
+the code areas and the secrets as `name@version`. Recording never blocks or changes a decision: it runs after
+the response, and a records outage loses only the record. The picture then shows "Reach recorded with an
+approval · time · digest".
+
+## Limits
+
+- Hosting, secrets, flags and runners are V19's own products. A workspace that deploys elsewhere sees those
+  lanes empty with a reason; customers, code and history still come from approvals, environments and GitHub.
+- Merge approvals on V19 Code show everything except the code lane.
+- History covers the last ten V19 Hosting releases of the repository in that environment. Releases made
+  outside V19 Hosting are not counted.
+
+## Migration
+
+`20261206200000_approval_reach` (table `ApprovalReach`) must be applied to production after merge.

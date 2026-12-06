@@ -8491,6 +8491,31 @@ model PreviewScreenshot {
   @@index([organizationId, createdAt])
 }
 
+/// Reach recorded on a decision: what one approval's change touched (apps, customers, secrets, flags, runners,
+/// code areas, the last times it shipped) at the moment someone approved or rejected it. `snapshot` is the
+/// ReachData (lib/reach/reach.ts) minus nothing secret: names, versions and commits only. `digest` is its
+/// SHA-256; `seenDigest` is the one the person's screen showed, when they opened the picture.
+model ApprovalReach {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  /// deploy_approval (deploy, merge or bypass) | gateway_request
+  subjectKind        String
+  subjectId          String
+  userId             String
+  /// approve | reject
+  decision           String
+  digest             String
+  /// The digest the person was shown, or null when they did not open the picture.
+  seenDigest         String?
+  /// same | changed | not_opened
+  seen               String
+  snapshot           Json
+  createdAt          DateTime @default(now())
+
+  @@index([organizationId, subjectKind, subjectId])
+  @@index([organizationId, createdAt])
+}
+
 /// V19 On-call: a rotation of workspace members who take turns being paged.
 /// Shifts are `shiftHours` long, starting at `rotationStartAt`, in participant order.
 model OnCallSchedule {
@@ -8611,6 +8636,8 @@ model V19ChangeTicket {
   approvals          Json      @default("[]")
   decidedBy          String?
   decisionNote       String?   @db.Text
+  /// The deploy-calendar slot (DeploySlot) booked for this ticket's window, so it shows on the calendar.
+  deploySlotId       String?
   /// The desktop release plan (TauriDeploymentRequest) it was raised from, when any. Soft reference.
   releaseRequestId   String?
   /// { outcome, closedAt, deploymentId, incidentIds, summary } once closed.
@@ -8624,15 +8651,60 @@ model V19ChangeTicket {
   @@index([organizationId, environmentId, windowStart])
 }
 
-/// A secret calendar-subscription link (iCalendar) for a workspace's change calendar, so Google
-/// Calendar or Outlook shows booked changes and freezes. Only the SHA-256 of the token is stored.
-model ChangeCalendarFeed {
-  id             String    @id @default(cuid())
-  organizationId String
-  tokenHash      String    @unique
-  createdBy      String
-  createdAt      DateTime  @default(now())
-  revokedAt      DateTime?
+/// Deploy calendar (docs/product/deploy-calendar.md): a slot a person books to deploy to one environment.
+/// Checked against the release gate's own change window rule when booked and every time it is read, and
+/// reconciled against the deploys that really went out (on time, late, didn't happen). Never deleted:
+/// a cancelled slot keeps who cancelled it and when.
+model DeploySlot {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  title              String
+  repositoryFullName String?
+  ref                String?
+  note               String?
+  startsAt           DateTime
+  endsAt             DateTime
+  bookedByUserId     String?
+  /// Who booked it, as people read it (name or email) at the time.
+  bookedByLabel      String
+  /// booked | cancelled
+  status             String    @default("booked")
+  cancelledAt        DateTime?
+  cancelledByUserId  String?
+  cancelledByLabel   String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
-  @@index([organizationId])
+  @@index([organizationId, startsAt])
+  @@index([organizationId, environmentId, startsAt])
+}
+
+/// One person's calendar subscription link (an iCalendar feed of the workspace's deploy calendar).
+/// Only the SHA-256 of the secret link is kept. A link stops working when it is revoked, when its owner
+/// leaves the workspace, or when an owner or admin turns feeds off.
+model DeployCalendarFeed {
+  id              String    @id @default(cuid())
+  organizationId  String
+  userId          String
+  tokenHash       String    @unique
+  createdAt       DateTime  @default(now())
+  lastReadAt      DateTime?
+  revokedAt       DateTime?
+  revokedByUserId String?
+
+  @@index([organizationId, userId])
+}
+
+/// Workspace rules for the deploy calendar, set by owners and admins in cockpit Governance → Deploy calendar.
+model DeployCalendarPolicy {
+  organizationId  String   @id
+  /// on | off — calendar subscription links
+  feeds           String   @default("on")
+  /// full | busy — busy hides titles, repositories and names in subscribed calendars
+  feedDetail      String   @default("full")
+  /// warn | refuse — a slot that overlaps another booked slot on the same environment
+  overlap         String   @default("warn")
+  updatedAt       DateTime @updatedAt
+  updatedByUserId String?
 }

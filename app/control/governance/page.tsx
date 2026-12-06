@@ -4,6 +4,7 @@ import { restartWorkflowSourceFromArgs } from "@/lib/tauri/agentRestartWorkflowS
 import { StatusDot } from "@/components/cockpit/StatusDot";
 import { EnvironmentApprovalSelect } from "@/components/cockpit/EnvironmentApprovalSelect";
 import { DeployApprovalButtons } from "@/components/cockpit/DeployApprovalButtons";
+import { Reach } from "@/components/cockpit/Reach";
 import { ApproverGroupsPanel } from "@/components/cockpit/ApproverGroupsPanel";
 import { ChangeTicketRuleSelect } from "@/components/cockpit/ChangeTicketRuleSelect";
 import { githubPullRequestReviewFromArgs } from "@/lib/tauri/agentGithubPullRequestReview";
@@ -23,6 +24,7 @@ import { RuleCover } from "@/components/cockpit/RuleCover";
 import { readRuleCover } from "@/lib/releaseops/ruleCoverRead";
 import { AgentIdentitiesPanel } from "@/components/cockpit/AgentIdentitiesPanel";
 import { PreviewWindowPanel } from "@/components/cockpit/PreviewWindowPanel";
+import { DeployCalendarPanel } from "@/components/cockpit/DeployCalendarPanel";
 import { listPreviewVisits } from "@/lib/preview/previewStore";
 import { visitSentence } from "@/lib/preview/previewKernel";
 import { buildLifecycles, describeFinding } from "@/lib/releaseops/promotionLifecycle";
@@ -102,12 +104,13 @@ export default async function GovernancePage() {
           <div className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">
             {deployApprovals.map((a) => (
               <div key={a.id} className="flex flex-wrap items-start justify-between gap-3 py-4">
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   {a.kind === "bypass" && <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.12em] text-amber-300">Emergency bypass: skips policy, checks, rings and windows</p>}
                   {a.kind === "merge" && <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.12em] text-sky-300">{a.repositoryFullName.startsWith("github:") ? "Merge on GitHub" : "Merge on V19 Code"}: approves merging this exact commit, not deploying it</p>}
                   <p className="break-all text-sm">{a.repositoryFullName} <span className="font-mono text-xs text-zinc-400">@{a.commitSha.slice(0, 12)}</span> → {envName(a.environmentId)}</p>
                   <p className="mt-1 text-xs text-zinc-400">&ldquo;{a.reason}&rdquo; · {Array.isArray(a.approvals) ? a.approvals.length : 0} of {a.requiredApprovals} approvals · asked {a.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC</p>
                   {previewVisits.filter((v) => v.approvalId === a.id).slice(0, 3).map((v) => <p key={v.id} className="mt-1 text-xs text-zinc-400">{visitSentence(v)}</p>)}
+                  <Reach subject={{ approval: a.id }} />
                 </div>
                 {(a.approverGroupId ? groupById(a.approverGroupId)?.memberUserIds.includes(userId) : canManage)
                   ? <DeployApprovalButtons id={a.id} isRequester={a.requestedBy === userId} kind={a.kind} />
@@ -227,6 +230,10 @@ export default async function GovernancePage() {
         <h2 id="preview-window-heading" className="scroll-mt-28 text-base font-medium">Preview window</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">A window in the desktop app that shows a release running before someone approves it. It opens only this workspace&apos;s registered addresses, keeps no sign-ins, downloads nothing, and records each look on the approval. It is not a browser.</p>
         <PreviewWindowPanel organizationId={organizationId} />
+      </section> }, { id: "calendar", label: "Deploy calendar", content: <section aria-labelledby="deploy-calendar-heading" className="border-t border-white/8 py-6">
+        <h2 id="deploy-calendar-heading" className="scroll-mt-28 text-base font-medium">Deploy calendar</h2>
+        <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">People book when they plan to deploy in the desktop app, Deployments → Calendar. V19 checks every slot against the release gate&apos;s change windows and freezes and against the other slots, and afterwards records whether the deploy went out on time, late or not at all. A slot never lets a deploy past the gate.</p>
+        <DeployCalendarPanel />
       </section> }, { id: "policy", label: "Policy as code", content: canManage ? <PolicyAsCodePanel ownersAndAdmins={ownersAndAdmins} /> : <section aria-labelledby="policy-as-code-heading" className="border-t border-white/8 py-6"><h2 id="policy-as-code-heading" className="text-base font-medium">Policy as code</h2><p className="cockpit-empty mt-3">Owners and admins can download the workspace policy file and review change requests here.</p></section> }]} />
     </div>
   );

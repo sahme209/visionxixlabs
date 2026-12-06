@@ -1,4 +1,4 @@
--- V19 change tickets and the change-calendar subscription feed.
+-- V19 change tickets (each shown on the deploy calendar through its DeploySlot).
 CREATE TABLE "V19ChangeTicket" (
     "id" TEXT NOT NULL,
     "organizationId" TEXT NOT NULL,
@@ -21,6 +21,7 @@ CREATE TABLE "V19ChangeTicket" (
     "approvals" JSONB NOT NULL DEFAULT '[]',
     "decidedBy" TEXT,
     "decisionNote" TEXT,
+    "deploySlotId" TEXT,
     "releaseRequestId" TEXT,
     "closure" JSONB,
     "closedAt" TIMESTAMP(3),
@@ -31,15 +32,3 @@ CREATE TABLE "V19ChangeTicket" (
 CREATE UNIQUE INDEX "V19ChangeTicket_organizationId_number_key" ON "V19ChangeTicket"("organizationId", "number");
 CREATE INDEX "V19ChangeTicket_organizationId_state_windowStart_idx" ON "V19ChangeTicket"("organizationId", "state", "windowStart");
 CREATE INDEX "V19ChangeTicket_organizationId_environmentId_windowStart_idx" ON "V19ChangeTicket"("organizationId", "environmentId", "windowStart");
-
-CREATE TABLE "ChangeCalendarFeed" (
-    "id" TEXT NOT NULL,
-    "organizationId" TEXT NOT NULL,
-    "tokenHash" TEXT NOT NULL,
-    "createdBy" TEXT NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "revokedAt" TIMESTAMP(3),
-    CONSTRAINT "ChangeCalendarFeed_pkey" PRIMARY KEY ("id")
-);
-CREATE UNIQUE INDEX "ChangeCalendarFeed_tokenHash_key" ON "ChangeCalendarFeed"("tokenHash");
-CREATE INDEX "ChangeCalendarFeed_organizationId_idx" ON "ChangeCalendarFeed"("organizationId");

@@ -3,8 +3,8 @@ import Link from "next/link";
 import { DocFigure, DocFooterNav, DocHeader, DocSection, DocVideo } from "@/components/docs/DocPrimitives";
 
 export const metadata: Metadata = {
- title: "Change tickets, change requests and the change calendar — V19 Documentation",
- description: "Raise a V19 change ticket or a full change request, book it on the change calendar against windows and freezes, and deploy it while its window is open. Tickets close themselves from what the deploy did.",
+ title: "Change tickets, change requests and scheduled deploys — V19 Documentation",
+ description: "Raise a V19 change ticket or a full change request in Tickets → Change requests, see it on the deploy calendar, and deploy it while its window is open. V19 change tickets close themselves from what the deploy did.",
  alternates: { canonical: "/docs/change-requests" },
 };
 
@@ -12,7 +12,7 @@ const M = "/docs/whats-new/2026-12-05";
 
 export default function ChangeRequestsDocsPage() {
  return <>
-  <DocHeader kicker="Ship changes" title="Change tickets, change requests and the calendar."
+  <DocHeader kicker="Ship changes" title="Change requests and scheduled deploys."
    summary="When a change needs a change window, named owners and a way back, raise a change request in the desktop app under Tickets → Change requests. Once it is submitted, it waits in Deployments → Calendar and can be deployed while its window is open." />
 
   <DocSection id="raise" kicker="01" title="Raise a change request">
@@ -34,8 +34,8 @@ export default function ChangeRequestsDocsPage() {
   </DocSection>
 
   <DocSection id="scheduled" kicker="03" title="Calendar: changes waiting for their window">
-   <p><strong>Deployments</strong> has three tabs: <strong>Deploy</strong> to start a change, <strong>Runs</strong> to follow it, and <strong>Calendar</strong>. Calendar shows the change calendar (below) and, under it, <strong>Scheduled changes</strong>: submitted change requests whose window hasn&apos;t ended, soonest first. Each row shows the environment, the window and its readiness: <strong>Ready for approval</strong>, or what still needs attention, such as a second approver.</p>
-   <DocFigure src={`${M}/desktop-scheduled.webp`} width={1600} height={1000} alt="Scheduled changes with one release in its window and one waiting" caption="The checkout fix&apos;s window is open, so Deploy in window is available. The ledger batch opens in 20 hours and still needs a second approver." />
+   <p><strong>Deployments</strong> has three tabs: <strong>Deploy</strong> to start a change, <strong>Runs</strong> to follow it, and <strong>Calendar</strong>. Calendar holds the team&apos;s deploy calendar (booked deploy slots, change windows and freezes) and, below it, the submitted change requests whose window hasn&apos;t ended, soonest first. Each row shows the environment, the window and its readiness: <strong>Ready for approval</strong>, or what still needs attention, such as a second approver.</p>
+   <DocFigure src={`${M}/desktop-scheduled.webp`} width={1600} height={1000} alt="Deployments Calendar tab list of change requests, with one release in its window and one waiting" caption="The checkout fix&apos;s window is open, so Deploy in window is available. The ledger batch opens in 20 hours and still needs a second approver." />
   </DocSection>
 
   <DocSection id="deploy-in-window" kicker="04" title="Deploy in window">
@@ -45,23 +45,17 @@ export default function ChangeRequestsDocsPage() {
   </DocSection>
 
   <DocSection id="v19-change-tickets" kicker="05" title="V19 change tickets">
-   <p>Not every change needs a five-step release plan. A <strong>V19 change ticket</strong> is the light version: a title, a summary, the environment, a window, a rollback plan and, if you know it, the commit. Raise one from <strong>Tickets → Change requests</strong> (New change ticket), from the cockpit <strong>Tickets</strong> page, or by clicking a free stretch on the change calendar. Each ticket gets a key such as <strong>V19-12</strong>.</p>
+   <p>Not every change needs a five-step release plan. A <strong>V19 change ticket</strong> is the light version: a title, a summary, the environment, a window, a rollback plan and, if you know it, the commit. Raise one with <strong>New change ticket</strong> at the top of <strong>Tickets → Change requests</strong>, or from the cockpit <strong>Tickets</strong> page. Each ticket gets a key such as <strong>V19-12</strong> and is booked on the deploy calendar, so the team sees it beside everyone else&apos;s slots. <strong>Find a free slot</strong> suggests the next open stretches of the length you need, inside the change windows and clear of freezes and other bookings, and marks the hour of day this environment has failed least (from at least five past deploys; hours in UTC).</p>
    <ul className="list-disc space-y-2 pl-5 text-zinc-300">
-    <li><strong>Risk you can read.</strong> V19 scores each ticket from facts it already has and lists the reasons: production, a freeze, outside the change windows, overlapping another change, a recent failure rate of 20% or more on that environment, or no rollback plan. Low and medium risk need one approver; high risk needs two.</li>
+    <li><strong>Risk you can read.</strong> V19 scores each ticket from facts it already has and lists the reasons: production, a freeze, outside the change windows, overlapping another booking, a recent failure rate of 20% or more on that environment, or no rollback plan. Low and medium risk need one approver; high risk needs two.</li>
     <li><strong>Separation of duties.</strong> The person who raised a ticket can&apos;t approve it, each approver counts once, and someone who approved it can&apos;t be the one who deploys with it.</li>
     <li><strong>One ticket, one deploy.</strong> Set an environment&apos;s change-ticket rule to <strong>Approved V19 change ticket</strong> in cockpit Governance. Deploys to it then need an approved V19 ticket for that environment whose window is open, and each ticket is used once.</li>
-    <li><strong>It closes itself.</strong> A failed deploy closes the ticket as failed straight away. A good deploy is watched for 24 hours, then closes as successful, or successful with issues if incidents were raised in that time. A window that ends with nothing shipped closes as not implemented.</li>
+    <li><strong>It closes itself.</strong> A failed deploy closes the ticket as failed straight away. A good deploy is watched for 24 hours, then closes as successful, or successful with issues if incidents were raised in that time. A window that ends with nothing shipped closes as not implemented. Withdrawing or rejecting a ticket cancels its calendar slot.</li>
    </ul>
-   <p>Jira and ServiceNow stay fully supported: keep them as the rule for environments where your change process already lives there, and their tickets still show on the calendar.</p>
+   <p>Jira and ServiceNow stay fully supported: keep them as the rule for environments where your change process already lives there.</p>
   </DocSection>
 
-  <DocSection id="change-calendar" kicker="06" title="The change calendar">
-   <p>Open <strong>Deployments → Calendar</strong> in the desktop app, or <strong>Change calendar</strong> in the cockpit. Each environment is one lane: its change windows, freezes (striped), booked V19 tickets, Jira and ServiceNow tickets and the deploys that actually happened, with a line for now. The windows and freezes come from the same rules the deploy gates check, so the calendar can&apos;t disagree with the gate.</p>
-   <p>Under the lanes, V19 lists conflicts for open tickets: booked into a freeze, outside the change windows, or overlapping another change on the same environment. <strong>Find a free slot</strong> suggests the next open stretches of the length you need and marks the hour of day when this environment has failed least (from at least five past deploys; hours are in UTC).</p>
-   <p>An owner or admin can create a private feed link under <strong>Add to your calendar app</strong> so Google Calendar, Outlook or Apple Calendar show the tickets and freezes. Your calendar app decides how often it refreshes. Creating a new link turns the old one off, and the link can be turned off at any time.</p>
-  </DocSection>
-
-  <DocSection id="related" kicker="07" title="Related">
+  <DocSection id="related" kicker="06" title="Related">
    <ul className="list-disc space-y-1 pl-5 text-zinc-300">
     <li>Who approves and how: <Link href="/docs/approval-workflow">Approval workflow</Link>.</li>
     <li>Environment rules and deployment checks in desktop Settings: <Link href="/docs/settings#desktop-workspace-admin">Settings guide</Link>.</li>

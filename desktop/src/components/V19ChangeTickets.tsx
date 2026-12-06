@@ -155,13 +155,3 @@ function NewTicket({ list, prefill, onDone }: { list: TicketList; prefill: { env
     </form>
   );
 }
-
-/** Book a change from the calendar: the same form, opened at a chosen environment and start. */
-export function BookChangeForm({ environmentId, start, onDone }: { environmentId: string; start: string; onDone: (key: string | null) => void }) {
-  const [list, setList] = useState<TicketList | null>(null);
-  const [error, setError] = useState<string>();
-  useEffect(() => { void desktopClient.getChangeTickets().then((r) => { if (r.ok) setList(r.data); else setError(ticketError(r.error, "Change tickets couldn't be read. Try again.")); }); }, []);
-  if (error) return <p role="status" className="text-xs text-zinc-300">{error}</p>;
-  if (!list) return <p className="text-xs text-zinc-500">Loading…</p>;
-  return <NewTicket list={list} prefill={{ environmentId, start }} onDone={onDone} />;
-}

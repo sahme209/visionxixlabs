@@ -1,5 +1,5 @@
 /**
- * Words and shapes shared by the cockpit and desktop change-ticket and calendar screens. Browser-safe.
+ * Words and shapes shared by the cockpit and desktop change-ticket screens. Browser-safe.
  */
 import { TICKET_ERROR_TEXT } from "./ticketKernel";
 
@@ -15,20 +15,8 @@ export interface TicketRow {
   canDecide: boolean; canCancel: boolean;
 }
 export interface TicketEnvironment { id: string; name: string; slug: string; production: boolean; requiresV19Ticket: boolean }
-export interface TicketList { now: string; me: string; canManageFeed: boolean; environments: TicketEnvironment[]; tickets: TicketRow[]; needsYou: number }
+export interface TicketList { now: string; me: string; environments: TicketEnvironment[]; tickets: TicketRow[]; needsYou: number }
 
-export interface CalendarData {
-  from: string; to: string; days: number; now: string;
-  environments: Array<{
-    id: string; slug: string; name: string; production: boolean; ruleUnreadable: boolean;
-    windows: Array<{ start: string; end: string }> | null;
-    freezes: Array<{ start: string; end: string; reason: string }>;
-    tickets: Array<{ id: string; key: string; title: string; state: string; risk: string; start: string; end: string }>;
-    external: Array<{ key: string; provider: string; state: string; start: string; end: string }>;
-    deploys: Array<{ id: string; repository: string; start: string; end: string | null; status: string; conclusion: string | null; changeTicket: string | null }>;
-  }>;
-  conflicts: Array<{ kind: string; ticketKey: string; environmentId: string; otherKey?: string; text: string }>;
-}
 export interface SlotData { environment: { id: string; name: string }; slots: Array<{ start: string; end: string; failureNote: string | null }>; quietest: { start: string; end: string; failureNote: string | null } | null; ruleUnreadable: boolean; historyDeploys: number }
 
 /** Where a ticket is, in one short phrase, and the dot colour that keys it. */
@@ -79,11 +67,3 @@ export function ticketError(code: string | undefined, fallback: string): string 
   return (code && TICKET_ERROR_TEXT[code]) || fallback;
 }
 
-/** Position of [start, end) inside [from, to) as left/width percentages, clipped. */
-export function placeSpan(start: string, end: string | null, from: string, to: string): { left: number; width: number } | null {
-  const a = Date.parse(from), b = Date.parse(to), s = Date.parse(start), e = end ? Date.parse(end) : s + 20 * 60_000;
-  if (!(e > a && s < b)) return null;
-  const left = Math.max(0, (s - a) / (b - a)) * 100;
-  const right = Math.min(1, (e - a) / (b - a)) * 100;
-  return { left, width: Math.max(0.6, right - left) };
-}

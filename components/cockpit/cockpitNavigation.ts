@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows, Ticket, Server, Code2, KeyRound, GitPullRequest, Cpu, HeartPulse, ToggleRight, Siren, LockKeyhole, CalendarDays } from "lucide-react";
+import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows, Ticket, Server, Code2, KeyRound, Cpu, HeartPulse, ToggleRight, Siren, LockKeyhole } from "lucide-react";
 
 /**
  * Single source of truth for the V19 cockpit navigation. The sidebar, the
@@ -20,7 +20,6 @@ export const COCKPIT_NAV_GROUPS: CockpitNavGroup[] = [
     { href: "/control/runs", label: "Runs", icon: Activity, goKey: "r", keywords: "pipeline deployments history run map who is deploying lane queue lock one at a time concurrent timeline" },
     { href: "/control/governance", label: "Governance", icon: ShieldCheck, goKey: "g", keywords: "approvals policy environments freeze" },
     { href: "/control/tickets", label: "Tickets", icon: Ticket, goKey: "t", keywords: "issues jira linear release draft change tickets change requests v19 approve" },
-    { href: "/control/calendar", label: "Change calendar", icon: CalendarDays, keywords: "calendar schedule change windows freeze blackout booked changes forward schedule of change ics outlook google" },
     { href: "/control/on-call", label: "On-call", icon: Siren, keywords: "pager paging rotation schedule escalation incident opsgenie pagerduty acknowledge override" },
     { href: "/control/changes", label: "Changes", icon: GitCompareArrows, goKey: "c", keywords: "change tickets diff" },
     { href: "/control/flags", label: "Flags", icon: ToggleRight, keywords: "feature flags openfeature ofrep toggles rollout launchdarkly unleash" },

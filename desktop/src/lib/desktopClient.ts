@@ -1,4 +1,4 @@
-import type { CalendarData, SlotData, TicketList } from "../../../lib/changeTickets/v19/ticketPresentation";
+import type { SlotData, TicketList } from "../../../lib/changeTickets/v19/ticketPresentation";
 import type { SecretsOverview } from "../../../lib/secrets/secretsViews";
 import type { AppControlPlan, AppControlStep, AppPlaybook, AppRunReport, AppSnapshot } from "../../../lib/axiom/agentRuntime/appControl";
 import type { GatewayLookPhase, PreviewScreenshotView, PreviewTarget, PreviewVisitView } from "../../../lib/preview/previewKernel";
@@ -1891,8 +1891,8 @@ export class DesktopClient {
   }
 
   /** Owners and admins decide an Agent gateway request; the same rules as the web Agent gateway apply. */
-  decideGatewayRequest(id: string, decision: "approve" | "reject", note: string): Promise<ApiResult<{ status: string; awaitingSecondApprover: boolean }>> {
-    return this.post(`/api/desktop/gateway-requests/${encodeURIComponent(id)}/decide`, { decision, note });
+  decideGatewayRequest(id: string, decision: "approve" | "reject", note: string, reachDigest?: string): Promise<ApiResult<{ status: string; awaitingSecondApprover: boolean }>> {
+    return this.post(`/api/desktop/gateway-requests/${encodeURIComponent(id)}/decide`, { decision, note, ...(reachDigest ? { reachDigest } : {}) });
   }
 
   /** The approval requests you made, newest first, with how many approvals each has. */
@@ -1900,8 +1900,9 @@ export class DesktopClient {
     return this.get("/api/desktop/deploy-approvals");
   }
 
-  decideDeployApproval(id: string, decision: "approve" | "reject", note?: string): Promise<ApiResult<{ status: string; approvals: number; requiredApprovals: number }>> {
-    return this.post(`/api/desktop/deploy-approvals/${encodeURIComponent(id)}/decide`, { decision, ...(note ? { note } : {}) });
+  /** reachDigest: the Reach picture the person opened, recorded with the decision (lib/reach). */
+  decideDeployApproval(id: string, decision: "approve" | "reject", note?: string, reachDigest?: string): Promise<ApiResult<{ status: string; approvals: number; requiredApprovals: number }>> {
+    return this.post(`/api/desktop/deploy-approvals/${encodeURIComponent(id)}/decide`, { decision, ...(note ? { note } : {}), ...(reachDigest ? { reachDigest } : {}) });
   }
 
   requestDeployApproval(input: { environmentId: string; repositoryFullName: string; commitSha: string; reason: string; kind?: "deploy" | "bypass" }): Promise<ApiResult<{ request: { id: string; status: string; requiredApprovals: number; approvals: number; expiresAt: string }; existing: boolean }>> {
@@ -2275,14 +2276,9 @@ export class DesktopClient {
     return this.post("/api/desktop/change-tickets", body);
   }
 
-  /** The change calendar for [from, from + days). */
-  getChangeCalendar(from: string, days: number): Promise<ApiResult<CalendarData>> {
-    return this.get(`/api/desktop/change-calendar?from=${encodeURIComponent(from)}&days=${days}`);
-  }
-
   /** Free slots of `minutes` on one environment over the next `days`. */
   getChangeSlots(environmentId: string, minutes: number, days = 14): Promise<ApiResult<SlotData>> {
-    return this.get(`/api/desktop/change-calendar?slots=1&environmentId=${encodeURIComponent(environmentId)}&minutes=${minutes}&days=${days}`);
+    return this.get(`/api/desktop/change-tickets?slots=1&environmentId=${encodeURIComponent(environmentId)}&minutes=${minutes}&days=${days}`);
   }
 
   /** Just-in-time privileged access: the policy, your own requests, and (owners and admins) everyone's. */
@@ -2383,6 +2379,31 @@ export class DesktopClient {
     return this.post("/api/desktop/deploy-lanes/release", { claimId });
   }
 
+  /** The deploy calendar: environments, booked slots, last week's deploys, the workspace rules and your own subscription link. */
+  deployCalendar(): Promise<ApiResult<import("../../../lib/deployCalendar/calendarPresentation").DeployCalendarData>> {
+    return this.get("/api/desktop/deploy-calendar");
+  }
+
+  /** Book a deploy slot on one environment. Checked against the change window and other slots; audited. */
+  bookDeploySlot(input: { environmentId: string; title: string; startsAt: string; endsAt: string; repositoryFullName?: string; ref?: string; note?: string }): Promise<ApiResult<{ slot: import("../../../lib/deployCalendar/calendarKernel").CalendarSlot; verdict: "clear" | "warn" }>> {
+    return this.post("/api/desktop/deploy-calendar/slots", input);
+  }
+
+  /** Cancel a slot you booked (owners and admins: anyone's). Kept on the record; audited. */
+  cancelDeploySlot(slotId: string): Promise<ApiResult<{ cancelled: true }>> {
+    return this.post("/api/desktop/deploy-calendar/slots/cancel", { slotId });
+  }
+
+  /** Make your calendar subscription link (replaces your earlier one). The link is shown only this once. */
+  createDeployCalendarFeed(): Promise<ApiResult<{ url: string; webcalUrl: string }>> {
+    return this.post("/api/desktop/deploy-calendar/feed", {});
+  }
+
+  /** Stop your calendar subscription link. */
+  stopDeployCalendarFeed(): Promise<ApiResult<{ revoked: true }>> {
+    return this.post("/api/desktop/deploy-calendar/feed/stop", {});
+  }
+
   /** What the Open water picture draws: environments with their change windows, and recent deploys and refusals. */
   openWater(): Promise<ApiResult<import("../../../lib/releaseops/openWater").OpenWaterData>> {
     return this.get("/api/desktop/open-water");
@@ -2391,6 +2412,11 @@ export class DesktopClient {
   /** What the Recovery picture draws: deployment incidents that are open or were reported in the last 30 days. */
   recovery(): Promise<ApiResult<import("../../../lib/releaseops/recovery").RecoveryData>> {
     return this.get("/api/desktop/recovery");
+  }
+
+  /** What a change on an approval touches, and the reach already recorded on its decisions (lib/reach). */
+  reach(subject: { approval: string } | { gateway: string }): Promise<ApiResult<{ reach: import("../../../lib/reach/reach").ReachData; records: Array<{ subjectKind: string; subjectId: string; userId: string; decision: string; digest: string; seen: "same" | "changed" | "not_opened"; recordedAt: string }> }>> {
+    return this.get("approval" in subject ? `/api/desktop/reach?approval=${encodeURIComponent(subject.approval)}` : `/api/desktop/reach?gateway=${encodeURIComponent(subject.gateway)}`);
   }
 
   /** What the Cover picture draws: every repository, environment and branch deploy rule between them. */
