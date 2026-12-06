@@ -39,3 +39,7 @@ The picture never replaces the lists; it is hidden when there is nothing at all 
 silent as a line or dot, never a tinted surface), 12 px text and up, 6 and 12 px corners, .12s and .18s
 motion, and the two looping cues stop under reduced motion. The API returns the newest 50 changes; when
 the period had more, the legend says so.
+
+## Close-up
+
+Click any point to open its close-up: when V19 was asked, when it applied or refused, when the change was seen in the cloud and by which identity, and when it was reviewed, each to the second with the record id. A change nobody approved keeps its Review this change button there. See [close-up](close-up.md).

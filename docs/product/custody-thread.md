@@ -40,3 +40,7 @@ are shown under the picture as "What this record does not show".
 - `components/cockpit/CustodyThread.tsx`, `desktop/src/components/CustodyThread.tsx`,
   `desktop/src/components/ReleaseRecord.tsx`.
 - Tests: `lib/releaseops/__tests__/custodyThread.test.ts`, `app/api/desktop/releases/record/__tests__`.
+
+## Close-up
+
+Click any step to open its close-up: check results one by one, a gate key by key, each deploy attempt from start to end, and the seal with its full hash and signing key, each to the second. See [close-up](close-up.md).
