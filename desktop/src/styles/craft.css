@@ -671,3 +671,17 @@ html[data-theme="light"] #studio-workspace-content .changes-brief-facts > div[da
 #studio-workspace-content .incident-lifecycle-step[data-state="todo"] { border-top-style: dashed; }
 html[data-theme="light"] #studio-workspace-content .incident-lifecycle-step[data-state="done"] { --tone: #16a34a; }
 html[data-theme="light"] #studio-workspace-content .incident-lifecycle-step[data-state="done"]::before { background: #16a34a; }
+
+/* Round 28: decision inputs on Approvals and Changes are one control in both themes; light theme reds for the new pictures. */
+#studio-workspace-content #deploy-approvals input[aria-label="Reason for your decision"],
+#studio-workspace-content .studio-production-changes input[id^="production-change-note-"] { height: 28px; padding: 0 10px; border: 1px solid var(--craft-line-strong); border-radius: 6px; background: var(--craft-surface); font-size: 12px; color: var(--craft-ink); transition: border-color .12s ease; }
+#studio-workspace-content .studio-production-changes input[id^="production-change-note-"] { height: 32px; font-size: 13px; }
+#studio-workspace-content #deploy-approvals input[aria-label="Reason for your decision"] { width: 200px; }
+#studio-workspace-content #deploy-approvals input[aria-label="Reason for your decision"]:focus-visible,
+#studio-workspace-content .studio-production-changes input[id^="production-change-note-"]:focus-visible { border-color: var(--craft-ink-2); outline: 2px solid color-mix(in srgb, var(--craft-ink) 24%, transparent); outline-offset: 1px; }
+html[data-theme="light"] #studio-workspace-content .changes-brief-headline[data-tone="red"] { --tone: #dc2626; }
+html[data-theme="light"] #studio-workspace-content .changes-brief-headline[data-tone="green"] { --tone: #16a34a; }
+html[data-theme="light"] #studio-workspace-content .change-path[data-tone="red"] > span:last-child { border-color: color-mix(in srgb, #dc2626 50%, transparent); }
+html[data-theme="light"] #studio-workspace-content .approval-path-kind[data-danger] { border-color: color-mix(in srgb, #dc2626 45%, transparent); }
+html[data-theme="light"] #studio-workspace-content .approval-path[data-state="open"] .approval-path-env { border-color: color-mix(in srgb, #16a34a 55%, transparent); }
+html[data-theme="light"] #studio-workspace-content .incident-lifecycle-step[data-state="current"] { --tone: #2563eb; }
