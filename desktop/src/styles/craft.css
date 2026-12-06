@@ -701,3 +701,15 @@ html[data-theme="light"] #studio-workspace-content .incident-lifecycle-step[data
   #studio-workspace-content .studio-ticket-pulse .delivery-pulse-card > .delivery-pulse-columns { justify-self: end; width: 72px; height: 28px; }
   #studio-workspace-content .studio-ticket-pulse .delivery-pulse-foot { display: none; }
 }
+
+/* Round 32: Repositories opens with one brief (headline, one pip per repository, four facts that filter) instead of four tall cards. */
+#studio-workspace-content .repo-brief { margin-bottom: 12px; }
+#studio-workspace-content .repo-brief .changes-brief-facts dt { order: 2; }
+#studio-workspace-content .repo-brief .changes-brief-facts > div[data-active] { border-color: var(--craft-ink-2); }
+#studio-workspace-content .repo-brief-pips { display: flex; flex: 1 1 120px; flex-wrap: wrap; gap: 4px; min-width: 0; }
+#studio-workspace-content .repo-brief-pips > i { width: 10px; height: 18px; border-radius: 6px; background: var(--craft-line-strong); }
+#studio-workspace-content .repo-brief-pips > i[data-tone="green"] { background: #4ade80; }
+#studio-workspace-content .repo-brief-pips > i[data-tone="red"] { background: #f87171; }
+html[data-theme="light"] #studio-workspace-content .repo-brief-pips > i[data-tone="green"] { background: #16a34a; }
+html[data-theme="light"] #studio-workspace-content .repo-brief-pips > i[data-tone="red"] { background: #dc2626; }
+#studio-workspace-content .repo-brief ~ .studio-repository-filters { display: none; }
