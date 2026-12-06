@@ -20,7 +20,7 @@ export default function PullRequestsDocsPage() {
     <li>Desktop app: <strong>Repositories → Pull requests</strong>.</li>
     <li>Cockpit: <Link href="/control/pulls">Pull requests</Link>.</li>
    </ul>
-   <p>The list shows the open pull requests of every GitHub repository registered in V19, with the author, the checks and the V19 merge check of each. A repository needs at least one enabled deploy rule (Cockpit → Governance → Branch deploy rules) for the merge check to apply.</p>
+   <p>The list shows the open pull requests of every GitHub repository registered in V19, with the author, the V19 merge check of each and, when a V19 Runner tested the latest commit, its test result (Tests passed, Tests failed, Tests running and so on). A repository needs at least one enabled deploy rule (Cockpit → Governance → Branch deploy rules) for the merge check to apply.</p>
    <DocFigure src={`${M}/desktop-pull-requests.webp`} width={1600} height={678} alt="Repositories, Pull requests tab listing four open pull requests with check and merge-check states" caption="Open pull requests across payments-api and ledger-sync, with checks and the V19 merge check for each. Sample data." />
   </DocSection>
 

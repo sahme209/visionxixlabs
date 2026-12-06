@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BT_MAX_ROWS, btSpan, buildBorrowedTime, type BtGrant } from "../borrowedTime";
+import { BT_MAX_ROWS, btCloseUp, btSpan, buildBorrowedTime, type BtGrant } from "../borrowedTime";
 
 const NOW = new Date("2026-12-06T14:40:00Z");
 const at = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 6, h, m)).toISOString();
@@ -101,5 +101,35 @@ describe("borrowed time", () => {
     expect(btSpan(22 * 60_000)).toBe("22 min");
     expect(btSpan(110 * 60_000)).toBe("1 h 50 min");
     expect(btSpan(180 * 60_000)).toBe("3 h");
+  });
+
+  it("opens one loan to the second: asked, approved, and the step V19 still takes by itself", () => {
+    const grants = [
+      grant({ id: "a", userId: "u1", status: "active", requestedAt: "2026-12-06T13:58:07Z", activatedAt: "2026-12-06T14:02:19Z", expiresAt: "2026-12-06T15:02:19Z", decidedByUserId: "u2", decisionNote: "Covers the rollback", reason: "Roll back payments", ticket: "INC-510" }),
+      grant({ id: "b", userId: "u2", userLabel: "Dana P." }),
+    ];
+    const cu = btCloseUp(grants, "a", NOW, "UTC");
+    expect(cu?.steps.map((s) => [s.time, s.label, s.state, s.gap])).toEqual([
+      ["13:58:07", "Asked for Admin", "done", null],
+      ["14:02:19", "Approved, role lent", "now", "+4 min 12 s"],
+      ["15:02:19", "V19 takes the role back", "next", "+1 h"],
+    ]);
+    expect(cu?.steps[1].by).toBe("Dana P.");
+    expect(cu?.steps[1].note).toBe("Covers the rollback");
+    expect(cu?.facts).toEqual(expect.arrayContaining([{ label: "Used so far", value: "37 min 41 s" }, { label: "Left", value: "22 min 19 s" }, { label: "Ticket", value: "INC-510" }, { label: "Record", value: "a", mono: true }]));
+  });
+
+  it("never invents a time or a name the grant does not carry", () => {
+    const early = grant({ id: "c", status: "revoked", activatedAt: at(9), expiresAt: at(10), endedAt: "2026-12-06T09:20:30Z", endReason: "ended early", decidedByUserId: "nobody-visible" });
+    const cu = btCloseUp([early], "c", NOW, "UTC");
+    expect(cu?.steps.map((s) => s.label)).toEqual(["Asked for Admin", "Approved, role lent", "Role given back early"]);
+    expect(cu?.steps[1].by).toBe("An approver");
+    expect(cu?.facts).toEqual(expect.arrayContaining([{ label: "Held for", value: "20 min 30 s" }, { label: "Given back", value: "39 min 30 s early" }]));
+    const glass = grant({ id: "d", status: "expired", breakGlass: true, needsReview: true, requestedAt: at(11), activatedAt: at(11), expiresAt: at(11, 30) });
+    const owed = btCloseUp([glass], "d", NOW, "UTC");
+    expect(owed?.tone).toBe("bad");
+    expect(owed?.steps.at(-1)).toMatchObject({ label: "Review still owed", state: "next", time: null });
+    expect(btCloseUp([glass], "nope", NOW)).toBeNull();
+    expect(btCloseUp([grant({ id: "e", status: "denied" })], "e", NOW)).toBeNull();
   });
 });

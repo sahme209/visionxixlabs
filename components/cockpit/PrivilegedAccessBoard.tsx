@@ -40,8 +40,10 @@ function Status({ g }: { g: Grant }) {
  */
 type TabId = "mine" | "decide" | "history" | "policy" | "reviews";
 
-export function PrivilegedAccessBoard({ reviews, standing }: { reviews?: ReactNode; standing?: number | null } = {}) {
-  const [tab, setTab] = useState<TabId>("mine");
+const TAB_IDS: readonly TabId[] = ["mine", "decide", "history", "policy", "reviews"];
+
+export function PrivilegedAccessBoard({ reviews, standing, initialTab }: { reviews?: ReactNode; standing?: number | null; initialTab?: string } = {}) {
+  const [tab, setTab] = useState<TabId>(TAB_IDS.includes(initialTab as TabId) ? initialTab as TabId : "mine");
   const tabButtons = useRef<Array<HTMLButtonElement | null>>([]);
   const [data, setData] = useState<Data | "error" | null>(null);
   const [form, setForm] = useState({ role: "operator", minutes: 60, reason: "", ticket: "", breakGlass: false });

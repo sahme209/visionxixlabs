@@ -50,3 +50,17 @@ it('shows a shaped loading placeholder, then a guided empty state when no reposi
   await waitFor(() => expect(screen.getByText('No repositories connected yet')).toBeTruthy());
   expect(screen.getByRole('link', { name: 'Connect GitHub in Integrations' }).getAttribute('href')).toBe('/control/integrations');
 });
+
+it('asks the server to choose from context with the remembered repository, and retries a failed load', async () => {
+  localStorage.setItem('v19.runs.repository', 'acme/api');
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce({ json: async () => ({ ok: false, error: 'github_unavailable' }) })
+    .mockResolvedValueOnce({ json: async () => ({ ok: true, data: { repositories: ['acme/web'], repository: 'acme/web', runs: [] } }) });
+  vi.stubGlobal('fetch', fetchMock);
+  render(createElement(PipelineRunMap, { canDecide: false }));
+  expect(String(fetchMock.mock.calls[0][0])).toBe('/api/control/pipeline-runs?preferred=acme%2Fapi');
+  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+  await waitFor(() => expect(screen.getByText('acme/web')).toBeTruthy());
+  expect(screen.queryByRole('combobox')).toBeNull();
+  localStorage.removeItem('v19.runs.repository');
+});
