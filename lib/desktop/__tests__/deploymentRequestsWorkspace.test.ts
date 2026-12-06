@@ -712,7 +712,7 @@ it("shows request ledger times as machine-readable UTC and never guesses an inva
   ]});
   fireEvent.click(screen.getByRole("button",{name:"Review execution controls"}));
   const evidence = screen.getByRole("region",{name:"Release evidence"});
-  const entry = await within(evidence).findByText(/dispatch workflow · succeeded/);
+  const entry = await within(evidence).findByText(/Run deployment workflow · Succeeded/);
   const detail = entry.nextElementSibling!;
   expect(detail.querySelector('time[datetime="2026-11-24T08:05:09.000Z"]')?.textContent).toMatch(/8:05:09.*UTC/);
   expect(detail.textContent).toContain("reconciled time unavailable");

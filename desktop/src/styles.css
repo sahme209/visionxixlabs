@@ -2452,6 +2452,8 @@ html[data-theme="light"] .delivery-pulse-meter { background: rgb(0 0 0 / .07); }
 .agent-mention-list li[aria-selected="true"] { background:rgb(var(--neutral-white) / 0.08); color:rgb(var(--neutral-zinc-100)); }
 .agent-mention-name { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; }
 .agent-mention-path { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:rgb(var(--neutral-zinc-500)); }
+.agent-slash-list .agent-mention-name { flex:none; min-width:84px; color:rgb(var(--neutral-zinc-100)); }
+.agent-slash-hint { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; color:rgb(var(--neutral-zinc-400)); }
 /* The Agent's to-do list, like Claude Code's and Codex's plan. */
 .agent-plan-steps { display:grid; gap:5px; }
 .agent-plan-step { display:flex; align-items:flex-start; gap:8px; color:rgb(var(--neutral-zinc-300)); line-height:1.5; }

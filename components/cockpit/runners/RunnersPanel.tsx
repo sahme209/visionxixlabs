@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { formatDuration, speedComparison } from "@/lib/ci/ciKernel";
+import { ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "@/lib/ci/ciKernel";
 
 type Server = { id: string; name: string; health: string; facts: { architecture?: string; memoryMb?: number }; ciEnabled: boolean; ciCpus: number; ciMemoryMb: number };
-type Job = { id: string; owner: string; name: string; commitSha: string; ref: string; prNumber: number | null; event: string; status: string; createdAt: string; finishedAt: string | null; durationMs: number | null; reason: string | null; statusPosted: string | null; githubDurationMs: number | null; githubWorkflow: string | null };
+type Job = { id: string; owner: string; name: string; commitSha: string; ref: string; prNumber: number | null; event: string; status: string; createdAt: string; claimedAt: string | null; finishedAt: string | null; durationMs: number | null; reason: string | null; statusPosted: string | null; githubDurationMs: number | null; githubWorkflow: string | null };
 type Data = { canManage: boolean; canCancel: boolean; servers: Server[]; jobs: Job[] };
 
 const STATUS: Record<string, { label: string; className: string }> = {
@@ -101,11 +101,14 @@ export function RunnersPanel() {
           {data.jobs.map((job) => {
             const status = STATUS[job.status] ?? STATUS.queued!;
             const speed = speedComparison(job.durationMs, job.githubDurationMs);
+            const split = waitAndRunLabel(waitAndRun(job.createdAt, job.claimedAt, job.finishedAt), job.status);
+            const reason = job.status === "cancelled" || job.status === "timed_out" ? ciReasonLabel(job.reason) : null;
             return (
               <li key={job.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-white/5 px-4 py-3 first:border-t-0">
                 <Link href={`/control/runners/${job.id}`} className="min-w-0 hover:text-white">
                   <p className="text-sm text-zinc-100"><span className="font-mono">{job.owner}/{job.name}</span> {job.prNumber ? `#${job.prNumber}` : job.ref} <span className="font-mono text-xs text-zinc-400">{job.commitSha.slice(0, 7)}</span></p>
-                  <p className="text-xs text-zinc-400"><span className={status.className}>{status.label}</span>{job.durationMs ? ` in ${formatDuration(job.durationMs)}` : ""}{speed ? ` · ${speed.label}` : ""}{job.statusPosted === "not_posted" ? " · not shown on GitHub yet" : ""}</p>
+                  <p className="text-xs text-zinc-400"><span className={status.className}>{status.label}</span>{job.durationMs ? ` in ${formatDuration(job.durationMs)}` : ""}{reason ? `, ${reason}` : ""}{speed ? ` · ${speed.label}` : ""}{job.statusPosted === "not_posted" ? " · not shown on GitHub yet" : ""}</p>
+                  {split && <p className="text-xs text-zinc-500">{split}</p>}
                 </Link>
                 {data.canCancel && (job.status === "queued" || job.status === "running") && <button type="button" onClick={() => void cancel(job.id)} className="cockpit-btn cockpit-btn-sm">Cancel</button>}
               </li>

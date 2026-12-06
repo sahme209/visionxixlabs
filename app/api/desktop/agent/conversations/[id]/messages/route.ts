@@ -33,6 +33,7 @@ import type { EnrollmentRepo } from "@/lib/cloud/aws/enrollment/service";
 import { executeReadOnlyTool, isProdEnvironmentTarget, type ToolExecutionRepo, type ProdEnvironmentCheckRepo } from "@/lib/axiom/agentRuntime/toolExecution";
 import { id as idFactory } from "@/lib/domain/ids";
 import { loadWorkspaceMemory, rememberToolContext, workspaceMemoryPrompt, type WorkspaceMemoryRepo } from "@/lib/axiom/agentRuntime/workspaceMemory";
+import { loadProjectInstructions, projectInstructionsPrompt } from "@/lib/axiom/agentRuntime/projectInstructions";
 import { prepareProposalArgsForReview } from "@/lib/axiom/agentRuntime/proposalReview";
 import { parseSkillInvocation, resolveInstalledSkillContext, type AgentSkillRepo } from "@/lib/axiom/agentRuntime/skillCatalog";
 import { parseRepositoryFullName } from "@/lib/connectors/github/resolveTenantScopedToken";
@@ -285,6 +286,19 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         ? "The user selected Edit repository file mode. Read the selected file first. Read every affected existing file before proposing changes. If a change is needed, use commit_github_file for one file or commit_github_files for one coherent multi-file change, with complete updated contents and a clear commit message. Preserve the selected repository and branch. Proposals still require trustworthy review snapshots and separate approval; never claim a write completed before approval. The current operation mode and Agent profile remain permission ceilings."
         : "Use these selections for this request. Do not ask the user to repeat identifiers already selected.";
       currentRequestContext = `${selectedContext.join("\n")}\n${instruction}`;
+    }
+    // AGENTS.md (or .v19/AGENTS.md, CLAUDE.md) in the selected repository, like Codex and Claude Code.
+    if (repositoryFullName && branch && currentRequestContext) {
+      const found = await loadProjectInstructions({ organizationId, repositoryFullName, branch }, async path => {
+        const read = await executeReadOnlyTool(prisma as unknown as ToolExecutionRepo, organizationId, "read_github_file", { repositoryFullName, branch, path }, {
+          principal: { organizationId, userId: String(actor.userId), sessionId: actor.id },
+          repo: prisma as unknown as EnrollmentRepo,
+        });
+        const content = read.ok ? (read.result as { content?: unknown } | null)?.content : undefined;
+        return read.ok ? (typeof content === "string" ? { ok: true, content } : { ok: false, error: "unreadable" }) : { ok: false, error: read.error };
+      }).catch(() => null);
+      if (found) currentRequestContext += `\n\n${projectInstructionsPrompt(found, repositoryFullName, branch)}`;
+      streaming?.abortSignal.throwIfAborted();
     }
 
 

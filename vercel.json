@@ -158,6 +158,10 @@
       "schedule": "20 * * * *"
     },
     {
+      "path": "/api/cron/sealed-archive",
+      "schedule": "50 * * * *"
+    },
+    {
       "path": "/api/cron/managed-servers",
       "schedule": "*/10 * * * *"
     },

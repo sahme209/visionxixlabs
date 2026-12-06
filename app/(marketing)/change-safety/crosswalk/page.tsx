@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import { CROSSWALK_FRAMEWORKS, CROSSWALK_LAST_REVIEWED, crosswalkRows } from "@/lib/marketing/regulationCrosswalk";
 
 export const metadata: Metadata = {
@@ -63,7 +64,8 @@ export default function CrosswalkPage() {
       <section aria-labelledby="cw-detail" className="border-y border-white/8 bg-[var(--public-surface)]">
         <div className="mx-auto max-w-[1080px] px-5 py-16 sm:px-8">
           <h2 id="cw-detail" className="text-xl font-medium tracking-tight text-zinc-100">What each control means in V19</h2>
-          <ol className="mt-6 grid gap-4 md:grid-cols-2">
+          <PhoneCollapse total={rows.length} noun="controls" limit={3}>
+          <ol className="phone-collapse-items mt-6 grid gap-4 md:grid-cols-2">
             {rows.map((r) => (
               <li key={r.key} id={`control-${r.key}`} className="rounded-2xl border border-white/8 bg-[#111111] p-6">
                 <h3 className="text-base text-zinc-100">{r.control}</h3>
@@ -73,6 +75,7 @@ export default function CrosswalkPage() {
               </li>
             ))}
           </ol>
+          </PhoneCollapse>
         </div>
       </section>
 

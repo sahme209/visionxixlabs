@@ -20,6 +20,7 @@ import type { PricingPlan, PlanTier } from "./planRegistry";
 import { AI_RATE_CARD, deliveredCreditCentsForPrice, providerCostBudgetCentsForPrice } from "./aiRateCard";
 import { MANAGED_SERVER, MANAGED_SERVER_SIZES } from "@/lib/hosting/managedServers";
 import { AUDITOR_ROOM } from "./paidAddOns";
+import { SEALED_ARCHIVE } from "@/lib/audit/sealedArchive";
 
 /** "services": a one-time paid add-on such as the Auditor Room. It delivers no AI credit. */
 export type AddOnCategory = "ai_credits" | "seats" | "connectors" | "services";
@@ -125,7 +126,7 @@ const CONNECTOR_ADDON: AddOnPackageDef = {
 };
 
 /**
- * Auditor Room (paid add-on, memo 2026-12-05). Bought from Insights only, and only when
+ * Auditor Room (paid add-on, memo 2026-12-05). Bought from Audit & security only, and only when
  * V19_PAID_ADDONS=on. It is never offered as a credit pack and delivers no credit, so it never
  * changes the prepaid balance; a refund closes the room.
  */
@@ -159,6 +160,23 @@ const MANAGED_SERVER_ADDONS: AddOnPackageDef[] = MANAGED_SERVER_SIZES.map((s) =>
   allowedTiers: ["starter", "growth", "business"],
 }));
 
+/**
+ * Sealed 7-year archive: one purchase buys 12 months of archiving new sealed audit windows into
+ * V19's write-once storage. Like the other services it delivers no credit and never renews itself.
+ */
+const SEALED_ARCHIVE_ADDON: AddOnPackageDef = {
+  sku: SEALED_ARCHIVE.sku,
+  displayName: "Sealed 7-year archive",
+  category: "services",
+  tagline: `Every sealed audit window kept write-once for ${SEALED_ARCHIVE.retainYears} years in V19's locked storage, archiving for 12 months. No automatic renewal.`,
+  priceCents: SEALED_ARCHIVE.priceCents,
+  deliveredAICreditsCents: 0,
+  deliveredSeats: 0,
+  deliveredConnectors: 0,
+  validFor: "permanent",
+  allowedTiers: ["starter", "growth", "business"],
+};
+
 export const ADD_ON_CATALOG: ReadonlyArray<AddOnPackageDef> = [
   AI_CREDITS_SMALL,
   AI_CREDITS_MEDIUM,
@@ -177,6 +195,7 @@ export const ADD_ON_CATALOG: ReadonlyArray<AddOnPackageDef> = [
   SEAT_ADDON,
   CONNECTOR_ADDON,
   AUDITOR_ROOM_ADDON,
+  SEALED_ARCHIVE_ADDON,
   ...MANAGED_SERVER_ADDONS,
 ];
 

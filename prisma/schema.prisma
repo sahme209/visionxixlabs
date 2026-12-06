@@ -2711,6 +2711,19 @@ model SecurityAlertSetting {
   updatedAt      DateTime @updatedAt
 }
 
+/// Admin sign-out: sessions that started before notBefore are ended in this workspace. userId "*" means everyone except exemptUserId.
+model WorkspaceSignOut {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  notBefore      DateTime
+  exemptUserId   String?
+  updatedBy      String
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, userId])
+}
+
 /// Workspace IP allow list: which networks may open the workspace (cockpit, desktop app, optionally API keys).
 model WorkspaceNetworkPolicy {
   organizationId String   @id
@@ -6531,6 +6544,27 @@ model AuditRetentionPolicy {
   lastRunAt            DateTime?
   lastRunPurged        Int       @default(0)
   lastRunStoppedBy     String?
+}
+
+/// One sealed audit window in V19's sealed archive (paid add-on): a write-once bundle in V19's S3
+/// bucket, locked in Object Lock compliance mode until retainUntil. Rows are never updated or deleted.
+model SealedArchiveObject {
+  id             String   @id @default(cuid())
+  organizationId String
+  sequence       Int
+  sealHash       String
+  objectKey      String
+  /// SHA-256 of the uncompressed bundle (what verifyArchiveBundle reads).
+  bundleSha256   String
+  sizeBytes      Int
+  eventCount     Int
+  recordCount    Int
+  retainUntil    DateTime
+  versionId      String?
+  archivedAt     DateTime @default(now())
+
+  @@unique([organizationId, sequence])
+  @@index([organizationId, archivedAt])
 }
 
 /// A legal hold: audit history in its date range (open ends = everything) is never removed by

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendTail, ciStatusFor, ciTarget, cleanStepReports, formatDuration, parsePipeline, speedComparison, validRunnerLimits } from "../ciKernel";
+import { appendTail, CI_SUPERSEDED_REASON, ciReasonLabel, ciStatusFor, supersededJobs, waitAndRun, waitAndRunLabel, ciTarget, cleanStepReports, formatDuration, parsePipeline, speedComparison, validRunnerLimits } from "../ciKernel";
 
 const repo = { full_name: "acme/web", name: "web", owner: { login: "acme" }, default_branch: "main" };
 const sha = "a".repeat(40);
@@ -83,5 +83,48 @@ describe("status, speed and logs", () => {
     expect(validRunnerLimits(3, 14_336)).toEqual({ cpus: 3, memoryMb: 14_336 });
     expect(validRunnerLimits(0, 4096)).toBeNull();
     expect(validRunnerLimits(2, 1024)).toBeNull();
+  });
+});
+
+describe("supersededJobs", () => {
+  const old = "b".repeat(40);
+  const open = [
+    { id: "q", prNumber: 7, event: "pull_request", commitSha: old, status: "queued" },
+    { id: "r", prNumber: 7, event: "pull_request", commitSha: "d".repeat(40), status: "running" },
+    { id: "same", prNumber: 7, event: "pull_request", commitSha: sha, status: "queued" },
+    { id: "other", prNumber: 8, event: "pull_request", commitSha: old, status: "queued" },
+    { id: "done", prNumber: 7, event: "pull_request", commitSha: old, status: "succeeded" },
+    { id: "main", prNumber: null, event: "push", commitSha: old, status: "queued" },
+  ];
+  it("picks only unfinished jobs of the same pull request on an older commit", () => {
+    expect(supersededJobs({ event: "pull_request", prNumber: 7, commitSha: sha }, open).map((j) => j.id)).toEqual(["q", "r"]);
+  });
+  it("never supersedes anything for a push to the default branch", () => {
+    expect(supersededJobs({ event: "push", prNumber: null, commitSha: sha }, open)).toEqual([]);
+  });
+});
+
+describe("waitAndRun", () => {
+  const t = (m: number) => new Date(Date.UTC(2026, 11, 6, 10, m));
+  it("splits a finished job into runner wait and run time", () => {
+    const split = waitAndRun(t(0), t(4), t(15));
+    expect(split).toEqual({ waitMs: 240_000, runMs: 660_000 });
+    expect(waitAndRunLabel(split, "succeeded")).toBe("Waited 4m for a runner · ran 11m");
+  });
+  it("counts a queued job's wait up to now, and a job cancelled in the queue has no run", () => {
+    expect(waitAndRunLabel(waitAndRun(t(0).toISOString(), null, null, t(3)), "queued")).toBe("Waiting 3m for a runner");
+    expect(waitAndRunLabel(waitAndRun(t(0), null, t(2)), "cancelled")).toBe("Waited 2m for a runner");
+    expect(waitAndRunLabel(waitAndRun(t(0), t(1), null, t(6)), "running")).toBe("Waited 1m for a runner · running 5m");
+  });
+  it("says nothing for a date it can't read", () => {
+    expect(waitAndRunLabel(waitAndRun("nonsense", null, null), "queued")).toBeNull();
+  });
+});
+
+describe("ciReasonLabel", () => {
+  it("puts stored reasons in plain words", () => {
+    expect(ciReasonLabel(CI_SUPERSEDED_REASON)).toBe("stopped because a newer commit was pushed");
+    expect(ciReasonLabel("pipeline_no_steps")).toBe("pipeline no steps");
+    expect(ciReasonLabel(null)).toBeNull();
   });
 });

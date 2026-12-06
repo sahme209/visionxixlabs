@@ -12,8 +12,13 @@ describe("connector catalog", () => {
     for (const e of CONNECTOR_CATALOG) {
       expect(cats.has(e.category)).toBe(true);
       expect(e.summary.length).toBeGreaterThan(10);
-      // Only V19's own live-tested connections may say "Tested".
-      if (e.status === "tested") expect(e.connection.kind).toBe("native");
+      // "Tested" only for V19's own live-tested connections, or a hosted server V19's live check passed.
+      if (e.status === "tested" && e.connection.kind !== "native") {
+        expect(e.connection.kind).toBe("remote");
+        expect(e.verified?.at).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(e.verified?.how.length).toBeGreaterThan(20);
+      }
+      if (e.verified) expect(e.status).toBe("tested");
       // Code that runs on the user's computer is never presented as vendor-run.
       if (e.connection.kind === "local") expect(e.status).toBe("community");
     }

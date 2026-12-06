@@ -50,6 +50,8 @@ export default function RunnersDocsPage() {
 
   <DocSection id="runners-page" kicker="03" title="Jobs, logs, cancel and speed against GitHub">
    <p><strong>Runners</strong> lists every job with its result and time. Open a job to see its steps and the last 200 KB of its log. People who may apply changes can <strong>Cancel</strong> a job: a queued job stops at once, a running one within about 3 seconds.</p>
+   <p>Each job shows where its time went: how long it <strong>waited for a runner</strong> and how long it <strong>ran</strong>. If the wait is the bigger number, add a second server or raise the limits; if the run is, look at the steps.</p>
+   <p>When a pull request gets a new commit, V19 stops testing the older one by itself: a queued job is cancelled and a running one stops within about 3 seconds, marked &quot;stopped because a newer commit was pushed&quot;. Pushes to the default branch are never stopped this way and are picked up before pull requests, so a release isn&apos;t held up behind a queue of branches.</p>
    <p>After a job finishes, V19 looks up the GitHub Actions runs for the same commit and shows the two times side by side, both measured from the push so both include waiting for a machine. The box at the top compares the median of recent passing runs. When V19 is slower, the page says so.</p>
    <DocFigure src={`${M}/cockpit-runners.webp`} width={1600} height={894} alt="Cockpit Runners page with one server running test jobs, a speed comparison against GitHub Actions and five test jobs" caption="Runners with Northwind Bank's sample data: one server switched on, the speed against GitHub, and test jobs that passed, failed and are still running." />
   </DocSection>
