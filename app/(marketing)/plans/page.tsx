@@ -17,6 +17,7 @@ import { parsePublicPlanSelection } from "@/lib/billing/planSelection";
 import type { PublicCheckoutWorkspace, OwnedCheckoutIntentState } from "@/components/billing/PublicPlansCatalog";
 import { PublicPlansCatalog } from "@/components/billing/PublicPlansCatalog";
 import { PlanScreens } from "@/components/marketing/ProductBento";
+import { PageSectionNav } from "@/components/marketing/PageSectionNav";
 
 export const metadata: Metadata = {
   title: "Get started with V19",
@@ -88,6 +89,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
           </p>
         </div>
       </section>
+      <PageSectionNav items={[{href:"#services",label:"Service pricing"},{href:"#ai-rates",label:"AI rates and refunds"},{href:"#plan-screens-title",label:"What is included"},{href:"#plans-faq-title",label:"Pricing questions"}]} />
 
       <section aria-label="How V19 is offered" className="mx-auto grid max-w-[1280px] gap-4 px-5 pb-12 sm:px-8 lg:grid-cols-3 lg:px-10 lg:pb-16">
         <article className="flex flex-col rounded-xl border border-white/9 bg-[#181818] p-6">
@@ -267,6 +269,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
         </section>
       )}
 
+      <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-10"><PlanScreens /></div>
       <section aria-labelledby="plans-faq-title" className="public-faq mx-auto max-w-[1200px] px-5 py-20 sm:px-8 lg:px-10">
         <div className="public-faq-intro">
           <h2 id="plans-faq-title" className="text-3xl font-semibold tracking-[-0.03em] text-white">Pricing questions</h2>
@@ -294,7 +297,6 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
           Explore the interactive demo
         </Link>
       </section>
-      <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-10"><PlanScreens /></div>
     </main>
   );
 }

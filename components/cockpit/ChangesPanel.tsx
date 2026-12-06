@@ -1,9 +1,10 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { BlastField } from "@/components/cockpit/BlastField";
 import { GroundTruth } from "@/components/cockpit/GroundTruth";
 import { SectionTabs } from "./SectionTabs";
-import { CHANGE_PROVIDER_LABEL, GOVERNED_CHANGE_STATUS_LABEL, changesErrorText } from "@/lib/changes/changesShared";
+import { CHANGE_PROVIDER_LABEL, GOVERNED_CHANGE_STATUS_LABEL, changesErrorText, needsReview } from "@/lib/changes/changesShared";
 
 interface Governed { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; riskReasons: unknown; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string; appliedAt?: string | null; rollout?: string | null; stagePolicy?: { staged: boolean; firstStageMaxPercent: number; bakeMinutes: number } | null }
 interface Observed { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; explainedById?: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
@@ -14,7 +15,16 @@ const PROVIDER = CHANGE_PROVIDER_LABEL;
 const STATUS = GOVERNED_CHANGE_STATUS_LABEL;
 const RISK_DOT: Record<string, "amber" | "red" | undefined> = { high: "amber", critical: "red" };
 
+/** Scrolls to an observed change and puts the cursor in its review note. */
+function focusObserved(id: string, smooth = true) {
+  const row = document.getElementById(`observed-${id}`);
+  row?.scrollIntoView?.({ behavior: smooth ? "smooth" : "auto", block: "center" });
+  row?.querySelector("input")?.focus({ preventScroll: true });
+}
+
 export function ChangesPanel() {
+  const router = useRouter();
+  const landed = useRef(false);
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string>();
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -24,23 +34,33 @@ export function ChangesPanel() {
     if (body?.ok && body.data) { setData(body.data); setError(undefined); } else setError("Changes could not be read.");
   }, []);
   useEffect(() => { void load(); }, [load]);
+  // Opened from the bell, a tab count or ⌘K ("#review"): land on the first change still waiting for a review.
+  useEffect(() => {
+    if (!data || landed.current || window.location.hash !== "#review") return;
+    landed.current = true;
+    const first = data.observed.find(needsReview);
+    if (first) focusObserved(first.id, false);
+    else document.getElementById("seen-in-audit-logs-heading")?.scrollIntoView?.({ block: "start" });
+  }, [data]);
 
   async function acknowledge(id: string) {
     const res = await fetch("/api/control/changes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ observedChangeId: id, note: notes[id] ?? "" }) }).catch(() => null);
     const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
     setError(body?.ok ? undefined : body?.error === "note_required" || body?.error === "observed_change_not_open" ? changesErrorText(body.error) : "The review could not be saved.");
     await load();
+    // The bell and the Changes tab count are read by the cockpit layout, so refresh it after a review.
+    if (body?.ok) router.refresh();
   }
 
   if (error && !data) return <p className="mt-6 text-sm text-red-300">{error}</p>;
   if (!data) return <p role="status" className="cockpit-loading mt-6">Loading…</p>;
   const c = data.counts;
-  const review = data.observed.filter((o) => !o.explained && !o.acknowledgedAt);
+  const review = data.observed.filter(needsReview);
   const waiting = data.changes.filter((g) => g.status === "awaiting_approval").length;
   const silent = (data.watches ?? []).filter((w) => w.state !== "receiving").length;
   const cards: Array<{ label: string; value: number; tone?: "red" | "amber"; href: string }> = [
-    { label: "Unexplained production changes", value: c.unexplained30d, tone: "red", href: "#changes-audit" },
-    { label: "Changes seen in audit logs", value: c.observed30d, href: "#changes-audit" },
+    { label: "Unexplained production changes", value: c.unexplained30d, tone: "red", href: "#seen-in-audit-logs-heading" },
+    { label: "Changes seen in audit logs", value: c.observed30d, href: "#seen-in-audit-logs-heading" },
     { label: "Changes refused at a gate", value: c.blocked30d, tone: "amber", href: "#changes-governed" },
     { label: "Changes halted by a health check", value: c.halted30d, tone: "amber", href: "#changes-governed" },
   ];
@@ -58,14 +78,14 @@ export function ChangesPanel() {
       <div className="mt-6">
       {(data.observed.length > 0 || data.changes.length > 0 || (data.watches?.length ?? 0) > 0) && (
         <GroundTruth observed={data.observed} changes={data.changes} watches={data.watches} observed30d={c.observed30d}
-          onReview={(id) => { window.location.hash = `observed-${id}`; const row = document.getElementById(`observed-${id}`); row?.scrollIntoView({ behavior: "smooth", block: "center" }); row?.querySelector("input")?.focus({ preventScroll: true }); }} />
+          onReview={(id) => focusObserved(id)} />
       )}
       </div>
       <div className="mt-6">
       <SectionTabs label="Changes sections" keepMounted items={[
         { id: "audit", label: "Seen in audit logs", count: review.length, tone: "red", content: <>
       <div>
-        <h2 id="changes-audit" className="sr-only">Seen in audit logs</h2>
+        <h2 id="seen-in-audit-logs-heading" className="sr-only">Seen in audit logs</h2>
         {data.observed.length === 0 ? <p className="cockpit-empty-line mt-2">Nothing yet.</p> : (
           <ul className="mt-3 space-y-2">
             {review.concat(data.observed.filter((o) => !review.includes(o))).map((o) => (
