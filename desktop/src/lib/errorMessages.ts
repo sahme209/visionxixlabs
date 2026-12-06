@@ -21,6 +21,13 @@ const MESSAGES: Record<string, string> = {
   app_control_too_many_steps: "A playbook can have up to 12 steps. Record a shorter task.",
   app_control_plan_invalid: "This recording couldn't be saved as a playbook. Record the task again.",
   // Billing
+  credit_sales_closed: "Credit purchases are not open yet. Nothing was charged.",
+  billing_disabled: "Credit purchases are not open yet. Nothing was charged.",
+  billing_email_required: "Your account needs a verified email before it can buy credit. Nothing was charged.",
+  stripe_checkout_unavailable: "Stripe didn't answer, so checkout did not open. Check Usage & billing in the cockpit before trying again.",
+  checkout_reconciliation_required: "An earlier purchase is still being checked. Look at Usage & billing in the cockpit before starting another.",
+  purchase_already_finalized: "That purchase is already complete. Check for the credit, then choose an amount again if you need more.",
+  billing_storage_unavailable: "The billing records couldn't be reached. Nothing was charged; try again in a moment.",
   billing_portal_unavailable: "The billing portal isn't available for this workspace yet. Manage billing in the web cockpit under Usage & billing.",
   // Members and roles
   owner_role_is_protected: "The owner's role can't be changed here. Ownership moves through a separate handoff.",
