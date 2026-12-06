@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OW_MAX_BANDS, buildOpenWater, type OwEnvironment } from "../openWater";
+import { OW_MAX_BANDS, OW_MAX_STEPS, buildOpenWater, owCloseUp, type OwEnvironment } from "../openWater";
 
 // Wed 9 Dec 2026, 14:40 UTC; the rail starts Sun 6 Dec 00:00 UTC and runs 7 days.
 const NOW = new Date("2026-12-09T14:40:00Z");
@@ -91,5 +91,44 @@ describe("open water", () => {
     expect(scene.days[3].today).toBe(true);
     expect(scene.nowX).toBeGreaterThan(scene.x0);
     expect(scene.nowX).toBeLessThan(scene.x1);
+  });
+
+  it("opens one deploy to the second, with who started it and what the gate said then", () => {
+    const scene = build([prod], { deploys: [{ environmentId: "prod", at: "2026-12-08T15:10:42Z", label: "acme/api", id: "dep_1", startedAt: "2026-12-08T15:06:05Z", by: "Dana Park", via: "desktop", ref: "main", commit: "0123456789abcdef0123", ticket: "CR-142" }] });
+    const [mark] = scene.bands[0].marks;
+    expect(mark.id).toBe("out:dep_1");
+    const cu = owCloseUp(scene, mark.id, NOW, "UTC");
+    expect(cu?.steps.map((s) => [s.time, s.label, s.gap])).toEqual([["15:06:05", "Deploy started", null], ["15:10:42", "Finished, change is live", "+4 min 37 s"]]);
+    expect(cu?.steps[0].by).toBe("Dana Park, from the desktop app");
+    expect(cu?.facts).toEqual([{ label: "Environment", value: "Production" }, { label: "Source", value: "main" }, { label: "Commit", value: "0123456789ab", mono: true }, { label: "Ticket", value: "CR-142" }, { label: "Gate then", value: "Open window" }, { label: "Record", value: "dep_1", mono: true }]);
+  });
+
+  it("opens a refusal with its reason, and a deploy with nothing but its time stays honest", () => {
+    const scene = build([prod], { deploys: [{ environmentId: "prod", at: "2026-12-07T10:30:00Z" }], refusals: [{ environmentId: "prod", at: "2026-12-08T21:30:11Z", reason: "outside_change_window", label: "acme/web", id: "evt_9" }] });
+    const refused = owCloseUp(scene, "ref:evt_9", NOW, "UTC");
+    expect(refused?.tone).toBe("bad");
+    expect(refused?.steps).toHaveLength(1);
+    expect(refused?.steps[0]).toMatchObject({ time: "21:30:11", label: "Refused at the release gate", note: "Outside the change window. Nothing was changed.", by: null });
+    expect(refused?.facts).toContainEqual({ label: "Gate then", value: "Closed" });
+    const bare = owCloseUp(scene, "out:prod:0", NOW, "UTC");
+    expect(bare?.steps.map((s) => s.label)).toEqual(["Finished, change is live"]);
+    expect(bare?.facts.map((f) => f.label)).toEqual(["Environment", "Gate then"]);
+    expect(owCloseUp(scene, "out:missing", NOW)).toBeNull();
+  });
+
+  it("opens a window as everything that happened inside it, in order", () => {
+    const deploys = Array.from({ length: OW_MAX_STEPS + 3 }, (_, i) => ({ environmentId: "prod", at: `2026-12-08T10:${String(i * 2).padStart(2, "0")}:05Z`, label: `acme/s${i}` }));
+    const scene = build([prod], { deploys, refusals: [{ environmentId: "prod", at: "2026-12-09T11:00:00Z", reason: "deployment_checks_blocking" }] });
+    const tuesday = scene.bands[0].segments.find((s) => s.state === "open" && s.from === "2026-12-08T10:00:00.000Z");
+    const cu = owCloseUp(scene, tuesday?.id as string, NOW, "UTC");
+    expect(cu?.kicker).toBe("One open window");
+    expect(cu?.steps[0]).toMatchObject({ time: "10:00:00", label: "Production opened" });
+    expect(cu?.steps.at(-1)).toMatchObject({ time: "18:00:00", label: "Production closes", state: "done" });
+    expect(cu?.steps).toHaveLength(OW_MAX_STEPS + 2);
+    expect(cu?.facts).toEqual(expect.arrayContaining([{ label: "Length", value: "8 h" }, { label: "Went out", value: String(OW_MAX_STEPS + 3) }, { label: "Refused", value: "0" }, { label: "Shown", value: `The last ${OW_MAX_STEPS} of ${OW_MAX_STEPS + 3} actions` }]));
+    const today = scene.bands[0].segments.find((s) => s.state === "open" && s.from === "2026-12-09T10:00:00.000Z");
+    const live = owCloseUp(scene, today?.id as string, NOW, "UTC");
+    expect(live?.steps.map((s) => s.state)).toEqual(["done", "now", "next"]);
+    expect(live?.facts).toContainEqual({ label: "Open for", value: "3 h 20 min" });
   });
 });

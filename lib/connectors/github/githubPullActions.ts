@@ -211,9 +211,9 @@ export async function mergeGithubPullFromV19(input: { organizationId: string; us
 }
 
 /** Open pull requests across the workspace's GitHub repositories, newest first. */
-export async function listGithubPullsForV19(organizationId: string): Promise<{ repositories: Array<{ repository: string; ok: boolean; error?: string; pulls: Array<{ number: number; title: string; author: string; targetBranch: string; headSha: string; draft: boolean; mergeCheck: string | null }> }> }> {
+export async function listGithubPullsForV19(organizationId: string): Promise<{ repositories: Array<{ repository: string; ok: boolean; error?: string; pulls: Array<{ number: number; title: string; author: string; targetBranch: string; headSha: string; draft: boolean; mergeCheck: string | null; tests: string | null }> }> }> {
   const repositories = await prisma.repository.findMany({ where: { organizationId, provider: "github" }, orderBy: [{ remoteOwner: "asc" }, { remoteName: "asc" }], select: { remoteOwner: true, remoteName: true }, take: 25 });
-  const out: Array<{ repository: string; ok: boolean; error?: string; pulls: Array<{ number: number; title: string; author: string; targetBranch: string; headSha: string; draft: boolean; mergeCheck: string | null }> }> = [];
+  const out: Array<{ repository: string; ok: boolean; error?: string; pulls: Array<{ number: number; title: string; author: string; targetBranch: string; headSha: string; draft: boolean; mergeCheck: string | null; tests: string | null }> }> = [];
   for (const { remoteOwner: owner, remoteName: name } of repositories) {
     const repository = `${owner}/${name}`;
     const token = await resolveTenantScopedToken(organizationId, { owner, repo: name }).catch(() => null);
@@ -224,12 +224,19 @@ export async function listGithubPullsForV19(organizationId: string): Promise<{ r
       const withStatus = await Promise.all(pulls.slice(0, 20).map(async (pull) => {
         const statuses = await client.readStatuses(pull.headSha).catch(() => []);
         const mine = statuses.find((status) => status.context === "v19/merge-check");
-        return { number: pull.number, title: pull.title, author: pull.authorLogin, targetBranch: pull.targetBranch, headSha: pull.headSha, draft: pull.draft, mergeCheck: mine?.state ?? null };
+        return { number: pull.number, title: pull.title, author: pull.authorLogin, targetBranch: pull.targetBranch, headSha: pull.headSha, draft: pull.draft, mergeCheck: mine?.state ?? null, tests: null as string | null };
       }));
       out.push({ repository, ok: true, pulls: withStatus });
     } catch (error) {
       out.push({ repository, ok: false, error: error instanceof Error && error.message === "github_auth_failed" ? "github_auth_failed" : "github_api_failed", pulls: [] });
     }
+  }
+  // V19 Runner's test state for each head commit, in one read (null when the runner didn't test it).
+  const shas = out.flatMap((repo) => repo.pulls.map((pull) => pull.headSha));
+  if (shas.length) {
+    const jobs = await prisma.ciJob.findMany({ where: { organizationId, commitSha: { in: shas } }, orderBy: { createdAt: "asc" }, select: { owner: true, name: true, commitSha: true, status: true } }).catch(() => []);
+    const byKey = new Map(jobs.map((job) => [`${job.owner}/${job.name}@${job.commitSha}`.toLowerCase(), job.status]));
+    for (const repo of out) for (const pull of repo.pulls) pull.tests = byKey.get(`${repo.repository}@${pull.headSha}`.toLowerCase()) ?? null;
   }
   return { repositories: out };
 }

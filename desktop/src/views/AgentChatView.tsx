@@ -12,7 +12,7 @@ import { AgentAttachButton } from "../components/AgentAttachButton";
 import { type ComposerImage, prepareComposerImage, selectImageFiles, splitImageNotes } from "../lib/agentImageAttachments";
 import { AgentModeMenu } from "../components/AgentModeMenu";
 import { AgentPlanCard, isPlanAction, latestAgentPlan } from "../components/AgentPlanCard";
-import { AgentBuildWorkspace, BuildWriteCard, buildWriteEvents, interleaveWrites, isBuildWorkspaceAction } from "../components/AgentBuildWorkspace";
+import { AgentBuildWorkspace, BuildWriteCard, buildWriteEvents, interleaveWrites, isBuildWorkspaceAction, rewindTargetAfter } from "../components/AgentBuildWorkspace";
 import { applyMention, mentionAt, rankMentionFiles, type MentionQuery } from "../lib/fileMentions";
 import { MODE_COMMANDS, matchModel, parseSlashCommand, slashSuggestions, type SlashSuggestion } from "../lib/slashCommands";
 import {useDismissibleDetails} from "../lib/useDismissibleDetails";
@@ -33,7 +33,7 @@ import { AgentGithubReceipts, isGithubReceiptAction } from "../components/AgentG
 import { AgentWebSources, isWebResearchAction } from "../components/AgentWebSources";
 import { AgentRestartReceipts } from "../components/AgentRestartReceipts";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Check, Copy, Image as ImageIcon, Loader2, PanelRightClose, PanelRightOpen, Pencil, RotateCcw, X } from "lucide-react";
+import { ArrowUp, Check, Copy, History as HistoryIcon, Image as ImageIcon, Loader2, PanelRightClose, PanelRightOpen, Pencil, RotateCcw, X } from "lucide-react";
 import { Badge, riskToneFor } from "../components/Primitives";
 import { desktopClient, type AgentSkillCatalogItem, type DeploymentWindowNow, type VerifiedDesktopIdentity } from "../lib/desktopClient";
 import { normalizeAiProviderStatus } from "../lib/aiProviderStatus";
@@ -89,6 +89,18 @@ interface ChatTurn {
 }
 
 const IMAGE_ONLY_INSTRUCTION = "Take a look at the attached image.";
+
+const REWIND_ERRORS: Record<string, string> = {
+  agent_branch_writes_off: "Rewinding needs Agent branch writes, which an owner or admin turns on in V19 Control → AI agents.",
+  github_write_not_allowed: "Your role can't change code on GitHub, so the code was not rewound.",
+  rewind_nothing_to_undo: "Nothing to rewind: the branch hasn't changed since that message.",
+  rewind_no_earlier_commit: "The branch didn't exist yet before that message, so there is nothing to go back to. Close the pull request or delete the branch instead.",
+  rewind_point_not_on_branch: "The branch history changed since that message, so V19 won't guess where to go back to.",
+  rewind_touches_protected_path: "Rewinding would change CI/CD or other protected automation files, which always need a reviewed pull request. Ask the Agent to propose the change instead.",
+  rewind_too_large: "That would change more than 300 files at once. Rewind to a later message, or ask the Agent to revert it in steps.",
+  rewind_agent_branch_only: "Only the Agent's own v19/ branches can be rewound.",
+  action_outcome_unknown: "GitHub didn't confirm the rewind. Check the branch before trying again.",
+};
 
 interface Proposal {
   id: string;
@@ -1188,7 +1200,21 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     requestAnimationFrame(() => { const field = composerRef.current; if (field) { field.focus(); field.setSelectionRange(suggestion.insert.length, suggestion.insert.length); } });
   }
   const latestPlan = useMemo(() => latestAgentPlan(planActions), [planActions]);
-  const chatTimeline = useMemo(() => interleaveWrites(turns, buildWriteEvents(buildActions)), [turns, buildActions]);
+  const buildEvents = useMemo(() => buildWriteEvents(buildActions), [buildActions]);
+  const chatTimeline = useMemo(() => interleaveWrites(turns, buildEvents), [turns, buildEvents]);
+  const [rewindNotice, setRewindNotice] = useState<{ tone: "done" | "refused"; text: string } | null>(null);
+  const [rewinding, setRewinding] = useState(false);
+  async function rewindCode(target: { repository: string; branch: string; before: string }) {
+    if (rewinding) return;
+    setRewinding(true); setRewindNotice(null);
+    try {
+      const result = await desktopClient.rewindAgentBranch({ repositoryFullName: target.repository, branch: target.branch, before: target.before });
+      if (result.ok) {
+        const count = result.data.files.length;
+        setRewindNotice({ tone: "done", text: `Rewound ${target.branch} to ${result.data.toSha.slice(0, 7)}: ${count} ${count === 1 ? "file is" : "files are"} back to how ${count === 1 ? "it was" : "they were"} before that message. The later work stays in the branch history as commit ${result.data.fromSha.slice(0, 7)}.` });
+      } else setRewindNotice({ tone: "refused", text: REWIND_ERRORS[result.error] ?? "The code could not be rewound. Nothing was changed if GitHub refused it; check the branch before trying again." });
+    } finally { setRewinding(false); }
+  }
   const showBuildWorkspace = operationMode === "build" && !compact && !buildWorkspaceHidden && (buildFileCount > 0 || (sending && buildActions.length > 0));
   const evidenceUsed = evidenceActions.filter(action => !isPlanAction(action) && !isWebResearchAction(action)).slice(-8);
   const webDetail = evidenceActions.some(isWebResearchAction) ? 1 : 0;
@@ -1688,7 +1714,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           )}
           {chatTimeline.map((entry) => entry.kind === "write"
             ? <BuildWriteCard key={`write-${entry.event.actionId}`} event={entry.event} onOpenFile={path => { setBuildWorkspaceHidden(false); setBuildFocus(current => ({ path, nonce: (current?.nonce ?? 0) + 1 })); }} />
-            : <ChatBubble key={entry.turn.id} actionsDisabled={sending || loadingConversation || Boolean(pendingProposal) || renamingBusy} onEdit={text => void editFrom(entry.turn.id, text)} onRetry={entry.turn.id === lastAssistantTurnId && lastUserTurn ? () => void editFrom(lastUserTurn.id, splitImageNotes(lastUserTurn.content).text || IMAGE_ONLY_INSTRUCTION) : undefined} workSummary={entry.turn.id === lastAssistantTurnId && workSummary && workSummary.conversationId === conversationId && workSummary.reply === entry.turn.content ? workSummary : undefined} turn={entry.turn.role === "tool_result" && restartActions.some(action => action.id === entry.turn.actionProposalId && action.status === "executed") ? { ...entry.turn, content: "ECS restart workflow request recorded. Service outcome and application health remain unverified." } : entry.turn} />)}
+            : <ChatBubble key={entry.turn.id} rewindTarget={entry.turn.role === "user" && !entry.turn.id.startsWith("local_") ? rewindTargetAfter(entry.turn.createdAt, buildEvents) : null} onRewind={target => void rewindCode(target)} rewinding={rewinding} actionsDisabled={sending || loadingConversation || Boolean(pendingProposal) || renamingBusy} onEdit={text => void editFrom(entry.turn.id, text)} onRetry={entry.turn.id === lastAssistantTurnId && lastUserTurn ? () => void editFrom(lastUserTurn.id, splitImageNotes(lastUserTurn.content).text || IMAGE_ONLY_INSTRUCTION) : undefined} workSummary={entry.turn.id === lastAssistantTurnId && workSummary && workSummary.conversationId === conversationId && workSummary.reply === entry.turn.content ? workSummary : undefined} turn={entry.turn.role === "tool_result" && restartActions.some(action => action.id === entry.turn.actionProposalId && action.status === "executed") ? { ...entry.turn, content: "ECS restart workflow request recorded. Service outcome and application health remain unverified." } : entry.turn} />)}
           {latestPlan && <AgentPlanCard steps={latestPlan} live={sending} />}
           {!sending && planSignOff && planSignOff.conversationId === conversationId && [...turns].reverse().find(turn => turn.role === "assistant")?.content === planSignOff.reply && <section aria-label="Plan sign-off" className="agent-plan-signoff">
             <p className="agent-plan-signoff-title">Ready to build this plan?</p>
@@ -1795,6 +1821,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             <span>{input.trim() ? "The new request is ready once you finish or clear this draft." : "The new request will load when the Agent composer is ready."}</span>
             <button data-help-id="agent.workspace.dismiss-incoming-draft" type="button" className="shrink-0 text-zinc-300 hover:text-white" onClick={() => onDraftLoaded?.(requestedDraft)}>Dismiss</button>
           </div>}
+          {rewindNotice && <p role="status" className={`agent-rewind-notice agent-rewind-notice-${rewindNotice.tone}`}>{rewindNotice.text}<button data-help-id="agent.workspace.rewind-dismiss" type="button" aria-label="Dismiss" onClick={() => setRewindNotice(null)}><X size={12} aria-hidden="true" /></button></p>}
           <div className={`agent-prompt-row agent-composer-box mb-2 ${draggingImage ? "agent-composer-dragging" : ""}`}
             onDragOver={event => { if (Array.from(event.dataTransfer.types).includes("Files")) { event.preventDefault(); setDraggingImage(true); } }}
             onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDraggingImage(false); }}
@@ -2025,8 +2052,9 @@ export function workedForText(seconds: number, steps: number): string {
   return `Worked for ${time}${steps > 0 ? ` · ${steps} step${steps === 1 ? "" : "s"}` : ""}`;
 }
 
-function ChatBubble({ turn, onEdit, onRetry, workSummary, actionsDisabled = false }: { turn: ChatTurn; onEdit?: (text: string) => void; onRetry?: () => void; workSummary?: { seconds: number; steps: number }; actionsDisabled?: boolean }) {
+function ChatBubble({ turn, onEdit, onRetry, workSummary, actionsDisabled = false, rewindTarget = null, onRewind, rewinding = false }: { turn: ChatTurn; onEdit?: (text: string) => void; onRetry?: () => void; workSummary?: { seconds: number; steps: number }; actionsDisabled?: boolean; rewindTarget?: { repository: string; branch: string; before: string; files: number } | null; onRewind?: (target: { repository: string; branch: string; before: string }) => void; rewinding?: boolean }) {
   const [editing, setEditing] = useState(false);
+  const [confirmRewind, setConfirmRewind] = useState(false);
   // Saved turns carry "[Attached image: name]" lines; show them as chips instead.
   const { text: messageText, imageNames } = turn.role === "user" ? splitImageNotes(turn.content) : { text: turn.content, imageNames: [] as string[] };
   const [draft, setDraft] = useState(messageText);
@@ -2090,8 +2118,16 @@ function ChatBubble({ turn, onEdit, onRetry, workSummary, actionsDisabled = fals
         <div className={`agent-message-actions ${isUser ? "agent-message-actions-user" : ""} ${!isUser && onRetry ? "agent-message-actions-latest" : ""}`} role="toolbar" aria-label={isUser ? "Message actions" : "Response actions"}>
           <button data-help-id="agent.message.copy" type="button" onClick={() => void copy()} aria-label={copied ? "Copied" : isUser ? "Copy message" : "Copy response"} title={copied ? "Copied" : "Copy"}>{copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}</button>
           {canEdit && <button data-help-id="agent.message.edit" type="button" disabled={actionsDisabled} onClick={() => { setDraft(messageText); setEditing(true); }} aria-label="Edit message" title="Edit"><Pencil size={13} aria-hidden="true" /></button>}
+          {isUser && rewindTarget && onRewind && <button data-help-id="agent.message.rewind" type="button" disabled={actionsDisabled || rewinding} onClick={() => setConfirmRewind(open => !open)} aria-expanded={confirmRewind} aria-label="Rewind code to before this message" title="Rewind code"><HistoryIcon size={13} aria-hidden="true" /></button>}
           {!isUser && onRetry && <button data-help-id="agent.message.retry" type="button" disabled={actionsDisabled} onClick={onRetry} aria-label="Retry response" title="Retry"><RotateCcw size={13} aria-hidden="true" /></button>}
         </div>
+        {isUser && confirmRewind && rewindTarget && onRewind && <div className="agent-rewind-confirm" role="group" aria-label="Rewind code">
+          <p>Put {rewindTarget.branch} back to how it was before this message? {rewindTarget.files} {rewindTarget.files === 1 ? "file the Agent changed goes" : "files the Agent changed go"} back. This adds a new commit; the later work stays in the branch history.</p>
+          <div>
+            <button data-help-id="agent.message.rewind-cancel" type="button" onClick={() => setConfirmRewind(false)}>Cancel</button>
+            <button data-help-id="agent.message.rewind-confirm" type="button" disabled={actionsDisabled || rewinding} onClick={() => { setConfirmRewind(false); onRewind(rewindTarget); }} className="agent-rewind-confirm-go">Rewind code</button>
+          </div>
+        </div>}
       </div>
     </div>
   );

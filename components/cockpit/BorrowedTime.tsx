@@ -6,13 +6,15 @@
  */
 import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import "@/lib/iam/borrowedTime.css";
-import { buildBorrowedTime, type BtGrant } from "@/lib/iam/borrowedTime";
+import "@/lib/closeUp/closeUp.css";
+import { btCloseUp, buildBorrowedTime, type BtGrant } from "@/lib/iam/borrowedTime";
 import { renderBorrowedTime, type BtH } from "@/lib/iam/borrowedTimeRender";
 
 export function BorrowedTime({ grants, standing }: { grants: readonly BtGrant[]; standing?: number | null }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(960);
   const [now, setNow] = useState(() => new Date());
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   useEffect(() => {
     const node = box.current;
     if (!node || typeof ResizeObserver === "undefined") return;
@@ -26,6 +28,7 @@ export function BorrowedTime({ grants, standing }: { grants: readonly BtGrant[];
   }, []);
   // The card has 16px of padding and a 1px border on each side.
   const scene = useMemo(() => buildBorrowedTime({ grants, now, width: width - 34, standing }), [grants, now, width, standing]);
+  const closeUp = useMemo(() => (selectedId ? btCloseUp(grants, selectedId, now) : null), [grants, selectedId, now]);
   if (grants.length === 0 && (standing === undefined || standing === null)) return null;
-  return <div ref={box}>{renderBorrowedTime(createElement as unknown as BtH, scene)}</div>;
+  return <div ref={box}>{renderBorrowedTime(createElement as unknown as BtH, scene, { selectedId: closeUp ? selectedId : null, onSelect: setSelectedId, closeUp })}</div>;
 }

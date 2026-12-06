@@ -1,3 +1,4 @@
+import { CraftEmpty } from "../components/CraftEmpty";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { SkeletonRows } from "../components/SkeletonRows";
 import { ArrowLeft, ArrowRight, ChevronDown, CircleCheck, Clock, Columns3, GitBranch, LayoutGrid, List, RefreshCw, Search, ShieldCheck, TriangleAlert } from "lucide-react";
@@ -243,6 +244,8 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
   }, [active, canRead, refresh]);
 
   const rows = canRead && directory.state === "ready" ? directory.rows : [];
+  // A workspace with no repository at all shows only the empty state: counts, filters and search have nothing to act on.
+  const nothingRegistered = canRead && directory.state === "ready" && directory.rows.length === 0;
   const counts = workflowFilters.map(({id}) => rows.filter(row => matchesWorkflow(row, id)).length);
   const needle = query.trim().toLocaleLowerCase();
   const matching = rows.filter(row => (!provider || provider === row.provider)
@@ -291,7 +294,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
       <div className="mt-4 flex justify-end"><button type="button" className="btn-secondary" onClick={() => setCloneOpen(false)}>Close</button></div>
     </DesktopDialog>}
     {canRead ? <>
-      {directory.state === "ready" && <>
+      {directory.state === "ready" && !nothingRegistered && <>
         <dl className="delivery-pulse-cards studio-repository-pulse" aria-label="Loaded repository summary">
           {workflowFilters.map(({id, summary, tone, label}, index) => <div key={id} className="delivery-pulse-card" data-tone={counts[index] ? tone : "muted"} data-active={workflowFilter === id || undefined}>
             <dt>{summary.charAt(0).toUpperCase() + summary.slice(1)}</dt>
@@ -316,7 +319,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
           </button>)}
         </div>
       </>}
-      <div className="studio-repository-toolbar">
+      {!nothingRegistered && <div className="studio-repository-toolbar">
         <label><Search aria-hidden="true" size={16}/><input ref={searchField} type="search" placeholder="Search repositories, branches, or commits" aria-label="Search repositories" aria-keyshortcuts="/" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }}/><kbd aria-hidden="true">/</kbd></label>
         <div className="studio-repository-select">
           <ChevronDown size={14} aria-hidden="true"/>
@@ -366,7 +369,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
             </select>
           </div>
         </div>
-      </div>
+      </div>}
       {reviewNoteVisible && <div ref={reviewNoteRef} tabIndex={-1} role="status" className="studio-repository-access-note">
         <span>Looking for pull requests waiting for your review: showing repositories with open pull requests. This directory records only how many are open, so open a repository's pull requests in V19 Code to see which ones request you.</span>
         <button type="button" className="btn-secondary" onClick={() => { setReviewNote(false); setOpenPrsOnly(false); setPage(0); }}>Show all repositories</button>
@@ -392,7 +395,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
             setInspectedId(row.id);
           }}>Inspect</button>
         </li>)}</ul>}
-        {layout === "list" && <div className="studio-repository-table" role="region" aria-label="Loaded repository rows" tabIndex={0}>
+        {layout === "list" && rows.length > 0 && <div className="studio-repository-table" role="region" aria-label="Loaded repository rows" tabIndex={0}>
           <table style={{minWidth: 320 + visibleColumns.length * 80}}>
             <thead><tr>
               <th scope="col">Repository</th>
@@ -413,7 +416,8 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
             </tr>)}</tbody>
           </table>
         </div>}
-        {!visible.length && <p role="status">{rows.length ? "No matching repositories." : `No repositories registered yet. Connecting GitHub lets V19 read your repositories; register each one V19 should govern${onRegister ? " with Register a repository" : " (an owner or admin does this in Settings → Git & PRs)"}. If GitHub isn't connected yet, connect it first.`}</p>}
+        {!visible.length && rows.length > 0 && <p role="status" className="craft-empty-line">No matching repositories.</p>}
+        {!rows.length && <CraftEmpty figure="repositories" title="No repositories registered yet" action={onRegister ? <button type="button" className="btn-secondary" onClick={onRegister}>Register a repository</button> : undefined}>{`Connecting GitHub lets V19 read your repositories; register each one V19 should govern${onRegister ? "" : " (an owner or admin does this in Settings → Git & PRs)"}. If GitHub isn't connected yet, connect it first.`}</CraftEmpty>}
         {!!visible.length && <div className="studio-repository-page-row">
           <p aria-live="polite">Showing {start + 1}–{start + visible.length} of {matching.length} matching repositories</p>
           {pageCount > 1 && <nav aria-label="Repository pages" className="studio-repository-pages">

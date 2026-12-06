@@ -1,3 +1,4 @@
+import { Notice } from "../components/Notice";
 import { BatchProviderConnections } from "../components/BatchProviderConnections";
 import {OutlookIntegrationCard} from '../components/OutlookIntegrationCard';
 import {SlackNotificationPanel} from '../components/SlackNotificationPanel';
@@ -376,7 +377,8 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
           <button type="button" onClick={onOpenSettings} className="btn-primary">Manage connections</button>
         </div>
 
-        <dl className="delivery-pulse-cards studio-catalog-pulse" aria-label="Catalogue summary">
+        {/* With nothing readable the four cards would only repeat "unavailable"; the notices below say it once. */}
+        {[connectionCount, enabledSkillCount, readOnlyCloudCount, validationOverdue].some(value => value !== null && value !== undefined) && <dl className="delivery-pulse-cards studio-catalog-pulse" aria-label="Catalogue summary">
           {([
             ["Connected catalogue apps", connectionCount, "blue", "Show installed apps", () => setFilter("installed"), connectionCount ? "Apps V19 can reach now" : "Connect an app to start"],
             ["Enabled skills", enabledSkillCount, "green", "Show enabled skills", () => setFilter("enabled"), skills && enabledSkillCount !== null ? `${enabledSkillCount} of ${skills.length} saved skills on` : "Skills could not be read"],
@@ -388,14 +390,14 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
             <p className="delivery-pulse-foot">{value === null || value === undefined ? "Status unavailable, retry to verify" : foot}</p>
             {value !== null && value !== undefined && <button type="button" className="delivery-pulse-open" aria-label={action} onClick={open}><span aria-hidden="true">→</span></button>}
           </div>)}
-        </dl>
+        </dl>}
 
         <p className="studio-catalog-access mt-3 text-xs text-zinc-500" aria-label="Active access">
           {roleLabel ? <>Role: <span className="text-zinc-300">{roleLabel}</span> · {canManage ? "manages skills and consent" : "inspection only"}</> : "Role unavailable"}
           {" · "}{activeAccess === null ? "connection access unavailable" : activeAccess.length ? activeAccess.join(" · ") : "no active provider access"}
         </p>
         {!canManage && <p role="status" className="mt-4 text-xs text-zinc-400">A workspace administrator manages skill installation and provider consent. You can inspect available capabilities.</p>}
-        {integrationIssue && <p role="status" className="mt-4 text-xs text-amber-300">{integrationIssue}</p>}
+        {integrationIssue && <Notice tone="warning" className="mt-4">{integrationIssue}</Notice>}
         <div role="group" aria-label="Choose catalogue view" aria-describedby="catalogue-view-help" className="studio-catalog-filters">
           <div className="flex flex-wrap items-center gap-x-6">
             <div role="group" aria-label="Browse capabilities" className="flex flex-wrap items-center gap-1">{(["all", "plugins", "skills", "mcp"] as const).map(item =>
@@ -414,7 +416,7 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
           </label>
           <button ref={refreshCapabilitiesButton} type="button" onClick={() => void load()} className="btn-secondary btn-quiet">Refresh capabilities</button>
         </div>
-        {catalogIssue && <div role="status" className="mt-4 flex items-center justify-between gap-4 rounded-xl border border-white/8 bg-white/3 px-4 py-3"><p className="text-xs text-zinc-300">{catalogIssue}</p><button type="button" onClick={() => void load()} className="btn-secondary btn-sm shrink-0">Retry</button></div>}
+        {catalogIssue && <Notice tone="warning" className="mt-4" retryLabel="Retry" onRetry={() => void load()}>{catalogIssue}</Notice>}
         {notice && <div role="status" className="mt-4 rounded-xl border border-white/8 bg-white/3 px-4 py-3 text-xs text-zinc-300">{notice}</div>}
 
         {slackReviews&&<SlackNotificationPanel reviewOnly/>}

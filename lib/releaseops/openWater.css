@@ -53,3 +53,6 @@ html[data-theme="light"] .ow {
 .ow-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ow-ok); transform: translateY(-1px); }
 .ow-dot[data-state="closed"] { background: transparent; border: 1px solid var(--ow-ink2); }
 .ow-dot[data-state="frozen"] { background: var(--ow-bad); }
+/* Marks open a close-up: an invisible wider target, and a ring on the one that is open. */
+.ow-hit { fill: transparent; }
+.ow-mark[data-selected="true"] .ow-hit { fill: none; stroke: var(--ow-ink); stroke-width: 1.5; }
