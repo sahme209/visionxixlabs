@@ -93,7 +93,8 @@ export function ControlBoard() {
   return (
     <div>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-[1.2fr_2fr]">
-        <div className="surface-glass rounded-2xl p-5">
+        {/* The ring above already gives this count on phones, so the card shows from tablet up. */}
+        <div className="surface-glass hidden rounded-2xl p-5 md:block">
           <p className="text-[12px] text-zinc-400">Controls in place</p>
           <p className="mt-1 text-4xl font-semibold text-white tabular-nums">{counts.in_place}<span className="text-xl text-zinc-500"> / {counts.total}</span></p>
           <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-white/8" role="img" aria-label={`${counts.in_place} in place, ${counts.partial} partly in place, ${counts.not_yet} not yet`}>
@@ -104,7 +105,7 @@ export function ControlBoard() {
           <p className="mt-2 text-[12px] text-zinc-400 tabular-nums">{inPlacePercent}% in place · {counts.partial} partly · {counts.not_yet} not yet</p>
           <p className="mt-3 text-[11.5px] leading-relaxed text-zinc-500">Self-assessed {CONTROL_LIBRARY_LAST_REVIEWED}. Not audited. The gaps are listed on purpose.</p>
         </div>
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <ul tabIndex={0} aria-label="Filter by area" className="phone-swipe gap-3 max-md:[&>li]:!basis-[46%] md:grid md:grid-cols-3 lg:grid-cols-5">
           {CONTROL_CATEGORIES.map((c) => {
             const list = TRUST_CONTROLS.filter((t) => t.category === c.id);
             const done = list.filter((t) => t.status === "in_place").length;
