@@ -364,7 +364,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "b73529e64876d2791ec31117ce65a624bcfc71c6025d60c9beb447e4ebd45e50",
+      "sourceSha256": "3d1888e0d975b2c963c76cf623cb3ef75f0414120254cc8ee39e0e0e111401e5",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -582,7 +582,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "601e957c7f46de692adfc1fa87742e14301d92770bc7268cc99449fbc1fde487",
+      "sourceSha256": "a2f41be6d07d5e136abbd6e2f36d61399d1ed22758c322ab02f30b353a7f22e3",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",

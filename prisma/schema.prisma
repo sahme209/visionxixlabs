@@ -1615,6 +1615,8 @@ model OrgMembership {
   customRoleId   String?
   invitedBy      String?
   acceptedAt     DateTime?
+  /// When the member last used this workspace in the browser (written at most every 15 minutes).
+  lastActiveAt   DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
