@@ -38,6 +38,8 @@ export type WebhookEventKind =
   // API key lifecycle
   | "api_key.created"
   | "api_key.revoked"
+  | "api_key.rotated"
+  | "api_key.expiring"
   // Billing + entitlements
   | "billing.threshold_crossed"
   | "billing.quota_exhausted"
@@ -125,6 +127,8 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "airflow.automation_failed",
   "api_key.created",
   "api_key.revoked",
+  "api_key.rotated",
+  "api_key.expiring",
   "billing.threshold_crossed",
   "billing.quota_exhausted",
   "agent_gateway.request_pending",

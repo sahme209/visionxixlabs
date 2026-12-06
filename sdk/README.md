@@ -1192,6 +1192,7 @@ coding.lint_failed                 coding.test_failed          airflow.action_pr
 airflow.automation_succeeded       airflow.automation_failed
 agent_gateway.request_pending      agent_gateway.request_decided
 agent_gateway.outcome_recorded     audit.integrity_failed
+api_key.rotated                    api_key.expiring
 workspace.access_requested         deployment.blocked          webhook.ping
 deployment.freeze_started          deployment.freeze_ended     deployment.rolled_back
 change.blocked                     change.halted               change.bypass_detected

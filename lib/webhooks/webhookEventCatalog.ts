@@ -45,6 +45,8 @@ export const WEBHOOK_EVENT_CATALOG: readonly WebhookEventEntry[] = [
   { kind: "connector.health_changed", group: "Workspace", description: "A connection became healthy or unhealthy." },
   { kind: "api_key.created", group: "Workspace", description: "An API key was created." },
   { kind: "api_key.revoked", group: "Workspace", description: "An API key was revoked." },
+  { kind: "api_key.rotated", group: "Workspace", description: "An API key was replaced by a new one; the old key works until the overlap ends." },
+  { kind: "api_key.expiring", group: "Workspace", description: "An API key expires within 14 days and hasn't been rotated (sent once per key)." },
   { kind: "audit.integrity_failed", group: "Workspace", description: "Audit verification found an edited, missing or reordered record." },
   { kind: "workspace.access_requested", group: "Workspace", description: "Someone asked to join the workspace." },
   { kind: "access.elevation_requested", group: "Workspace", description: "A member asked for time-limited higher access." },

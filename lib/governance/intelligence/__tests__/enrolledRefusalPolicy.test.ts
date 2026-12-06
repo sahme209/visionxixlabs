@@ -15,7 +15,7 @@ describe("enrolled refusal policy", () => {
   });
 
   it("always delivers security webhooks, refuses the rest", () => {
-    for (const k of ["audit.integrity_failed", "api_key.created", "api_key.revoked"]) expect(isSafetyWebhook(k)).toBe(true);
+    for (const k of ["audit.integrity_failed", "api_key.created", "api_key.revoked", "api_key.rotated", "api_key.expiring"]) expect(isSafetyWebhook(k)).toBe(true);
     for (const k of ["pipeline.run_completed", "agent_gateway.request_pending", "workspace.access_requested", "", null]) expect(isSafetyWebhook(k)).toBe(false);
   });
 

@@ -20,6 +20,15 @@ const request = (id: string, title: string, status: string, target: string, win:
     recovery: { rollbackAvailability: "previous_version", backupRequired: false, evidenceCount: 3 }, observation: { status: "not_connected", recordedMonitoringPlan: true } },
   latestPlaybook: null });
 export const DATA: Record<string, unknown> = {
+  openWater: { environments: [
+    { id: "env_prod", name: "Production", tier: "prod", changeWindowRuleJson: { weekdays: ["Mon", "Tue", "Wed", "Thu"], utcWindows: [{ start: "14:00", end: "21:00" }], freezes: [{ startUtc: at(60 * 24 * 3 + 60), endUtc: at(60 * 24 * 4 + 120), reason: "Quarter-end close" }] } },
+    { id: "env_stage", name: "Staging", tier: "stage", changeWindowRuleJson: { weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri"], utcWindows: [{ start: "12:00", end: "23:00" }], freezes: [] } },
+    { id: "env_dev", name: "Development", tier: "dev", changeWindowRuleJson: null },
+  ], deploys: [
+    { environmentId: "env_prod", at: at(-60 * 24 * 3 - 300), label: "payments-api v2.14.0" }, { environmentId: "env_prod", at: at(-60 * 24 * 2 - 240), label: "ledger-sync v1.9.2" },
+    { environmentId: "env_stage", at: at(-60 * 24 * 3 - 420), label: "payments-api v2.14.0" }, { environmentId: "env_stage", at: at(-60 * 24 - 360), label: "card-portal v3.2.0" },
+    { environmentId: "env_dev", at: at(-60 * 20), label: "payments-api main" }, { environmentId: "env_dev", at: at(-60 * 30), label: "card-portal main" }, { environmentId: "env_dev", at: at(-60 * 50), label: "ledger-sync main" },
+  ], refusals: [{ environmentId: "env_prod", at: at(-60 * 24 - 120), reason: "outside_change_window", label: "card-portal v3.2.0" }], readAt: at(0) },
   listConnectors: {
     canManage: true,
     custom: [],
@@ -189,9 +198,10 @@ export const DATA: Record<string, unknown> = {
     mine: [grant({ id: "g9", userId: "u_alex", userLabel: "Alex Rivera", role: "admin", reason: "Add the new auditor to the security reviewer group", ticket: "CHG-2280", minutes: 30, status: "ended", requestedAt: ago(2900), decidedByUserId: "u_priya", decisionNote: "OK", endReason: "expired" })],
     active: null,
     grants: [
-      grant({ id: "g1", userId: "u_sam", userLabel: "Sam Okafor", role: "admin", reason: "Rotate the payments-api database credentials after the vendor notice", ticket: "CHG-2291", minutes: 60, status: "pending", requestedAt: ago(6) }),
-      grant({ id: "g2", userId: "u_jordan", userLabel: "Jordan Lee", role: "operator", reason: "Re-run the failed ledger-sync deploy in staging", ticket: "CHG-2287", minutes: 120, status: "active", requestedAt: ago(40), decidedByUserId: "u_priya", decisionNote: "Approved for the staging retry only", expiresAt: ago(-85), minutesLeft: 85 }),
-      grant({ id: "g3", userId: "u_sam", userLabel: "Sam Okafor", role: "admin", reason: "Production incident INC-114: card authorizations failing", ticket: "INC-114", minutes: 30, status: "ended", breakGlass: true, requestedAt: ago(1440), endReason: "ended_by_requester", needsReview: true }),
+      grant({ id: "g1", userId: "u_sam", userLabel: "Sam Okafor", role: "admin", reason: "Rotate the payments-api database credentials after the vendor notice", ticket: "CHG-2291", minutes: 60, status: "pending", requestedAt: at(-6) }),
+      grant({ id: "g2", userId: "u_jordan", userLabel: "Jordan Lee", role: "operator", reason: "Re-run the failed ledger-sync deploy in staging", ticket: "CHG-2287", minutes: 120, status: "active", requestedAt: at(-40), activatedAt: at(-35), decidedByUserId: "u_priya", decisionNote: "Approved for the staging retry only", expiresAt: at(85), minutesLeft: 85 }),
+      grant({ id: "g3", userId: "u_sam", userLabel: "Sam Okafor", role: "admin", reason: "Production incident INC-114: card authorizations failing", ticket: "INC-114", minutes: 30, status: "ended", breakGlass: true, requestedAt: at(-300), activatedAt: at(-300), expiresAt: at(-270), endedAt: at(-282), endReason: "ended_by_requester", needsReview: true }),
+      grant({ id: "g4", userId: "u_priya", userLabel: "Priya Shah", role: "operator", reason: "Restart the card-portal workers after the config change", ticket: "CHG-2289", minutes: 120, status: "ended", requestedAt: at(-520), activatedAt: at(-515), decidedByUserId: "u_alex", expiresAt: at(-395), endedAt: at(-470), endReason: "ended_by_requester" }),
     ],
     counts: { pending: 1, active: 1, needsReview: 1 }, me: { userId: "u_alex", isAdmin: true },
   },

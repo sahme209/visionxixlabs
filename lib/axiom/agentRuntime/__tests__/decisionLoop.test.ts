@@ -907,6 +907,24 @@ describe("runDecisionLoop Build mode", () => {
     expect(Math.max(...onActivity.mock.calls.map(([activity]) => (activity as { step: number }).step))).toBe(8);
   });
 
+  it("turns exact-text edits into a full-file commit, and lets the model retry a bad edit", async () => {
+    const steps = [
+      { action: "call_tool", toolName: "commit_github_file", args: { repositoryFullName: "o/r", branch: "v19/fix", path: "src/a.ts", edits: [{ oldText: "nope", newText: "x" }], message: "Fix" }, message: "Commit" },
+      { action: "call_tool", toolName: "commit_github_file", args: { repositoryFullName: "o/r", branch: "v19/fix", path: "src/a.ts", edits: [{ oldText: "old()", newText: "fixed()" }], message: "Fix" }, message: "Commit again" },
+      { action: "respond", message: "Committed." },
+    ];
+    const prompts: string[] = [];
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return steps.shift(); }));
+    const executeReadOnlyTool = vi.fn(async () => ({ ok: true as const, result: { content: "const a = old();\n" } }));
+    const executeDevWrite = vi.fn(async () => ({ ok: true as const, result: { ok: true } }));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "Fix it" }], operationMode: "build", executeReadOnlyTool, isProdEnvironmentTarget: noopProdCheck, executeDevWrite });
+    expect(result).toMatchObject({ kind: "final", message: "Committed." });
+    expect(executeDevWrite).toHaveBeenCalledOnce();
+    expect(executeDevWrite).toHaveBeenCalledWith("commit_github_file", { repositoryFullName: "o/r", branch: "v19/fix", path: "src/a.ts", content: "const a = fixed();\n", message: "Fix" });
+    expect(executeReadOnlyTool).toHaveBeenCalledWith("read_github_file", { repositoryFullName: "o/r", branch: "v19/fix", path: "src/a.ts" });
+    expect(prompts[1]).toContain("not found in src/a.ts");
+  });
+
   it("turns a workflow-file change into a proposal even on a v19/ branch", async () => {
     mocks.resolveGovernedAiCall.mockResolvedValue(governed(async () => ({ action: "call_tool", toolName: "commit_github_file", args: { repositoryFullName: "o/r", branch: "v19/ci", path: ".github/workflows/deploy.yml", content: "x", message: "CI" }, message: "Change CI" })));
     const executeDevWrite = vi.fn();

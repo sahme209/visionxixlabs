@@ -10,6 +10,11 @@ import { readStarterBalance } from "@/lib/billing/starterActionStore";
 import { readCommitmentActiveUntil } from "@/lib/billing/companyCommitment";
 import { withIsolatedWorkspaceScope } from "@/lib/billing/isolatedApplication/scope";
 import Link from "next/link";
+import { PaidServicesList } from "@/components/billing/PaidServicesList";
+import { paidServicesSummary, type PaidServiceRow } from "@/lib/billing/paidServicesSummary";
+import { listAuditorRooms } from "@/lib/compliance/auditorRoomStore";
+import { listManagedServers } from "@/lib/hosting/managedServerStore";
+import { listArchivedWindows, sealedArchiveStatus } from "@/lib/audit/sealedArchiveStore";
 import { redirect } from "next/navigation";
 
 import { UsageRecords } from "@/components/cockpit/UsageRecords";
@@ -117,6 +122,16 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
     const earned = await prisma.addOnPurchase.count({ where: { organizationId, sku: REFERRAL.sku, NOT: { idempotencyKey: "referral_joined" } } });
     return { link: `https://visionxixlabs.com/r/${code}`, earned };
   })().catch(() => null);
+  // Paid add-ons in one list for owners/admins. Each source is optional: one that can't be read is left out.
+  const paidServices: PaidServiceRow[] = isolated || !canManage ? [] : paidServicesSummary({
+    rooms: await listAuditorRooms(organizationId, null, now).catch(() => []),
+    servers: await listManagedServers(organizationId, now).catch(() => []),
+    archive: await (async () => {
+      const status = await sealedArchiveStatus(organizationId, now);
+      const listed = status.state === "not_started" ? { total: 0 } : await listArchivedWindows(organizationId, 1);
+      return { state: status.state, activeUntil: status.activeUntil?.toISOString() ?? null, windows: listed.total };
+    })().catch(() => null),
+  }, now);
   const allowance = await withIsolatedWorkspaceScope(context, "read", () => readCurrentAIAllowance(prisma, organizationId, now));
   // Spend per day for the Reservoir picture; optional, and not read for isolated test accounts.
   const reservoir = isolated || !allowance.available ? null : await readReservoirDays(organizationId, now);
@@ -194,6 +209,7 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
   {services && <p className="mt-3 text-xs leading-5 text-zinc-400">{services.freeServices} free{services.freeServices > 10 ? " for life (early sign-up)" : ""}. {services.reason === "within_free" ? "Nothing to pay." : services.reason === "before_charging_starts" ? `At list price this month would be ${money(services.listCents)}; charging starts 1 July 2027, so nothing is charged now.` : services.reason === "import_grace" ? `List price ${money(services.listCents)}, waived during your import period.` : `${money(services.chargedCents)} from your prepaid balance.`} <a href="/plans#services" className="underline underline-offset-4">Service prices</a></p>}
   {services && serviceSavingsCents(services) > 0 && <p className="mt-2 text-xs leading-5 text-zinc-300">Free this month: {money(serviceSavingsCents(services))} of production services at list price, not charged.</p>}
 </section>
+<PaidServicesList rows={paidServices} />
 {starter && <section aria-labelledby="starter-heading" className="mt-4 rounded-xl border border-white/8 bg-[#171717] p-4">
   <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end"><div><h2 id="starter-heading" className="text-base font-medium">Free starter actions</h2><p className="mt-1 text-xs text-zinc-500">{STARTER.bankActions} once plus {STARTER.monthlyActions} every month, used only when you have no credit. They run on {STARTER_LABEL}, not on the model you chose.</p></div><span className="text-2xl tabular-nums">{starter.total}</span></div>
   <p className="mt-3 text-xs text-zinc-400">{starter.monthlyRemaining} left this month · {starter.bankRemaining} left of the one-time {STARTER.bankActions}</p>

@@ -41,6 +41,10 @@ html[data-theme="light"] .sb {
 .sb-gate { stroke: var(--sb-ink); stroke-width: 2; stroke-linecap: round; }
 .sb-chip { fill: var(--sb-raised); stroke: var(--sb-line); stroke-width: 1.25; }
 .sb-plug[data-tone="bad"] .sb-chip { stroke: var(--sb-bad); stroke-opacity: .6; }
+.sb-plug[data-pick="true"] .sb-chip { transition: stroke .12s cubic-bezier(.2, 0, 0, 1); }
+.sb-plug[data-pick="true"]:hover .sb-chip, .sb-plug[data-pick="true"]:focus-visible .sb-chip, .sb-plug[data-selected="true"] .sb-chip { stroke: var(--sb-ink); stroke-opacity: 1; }
+.sb-plug[data-pick="true"]:focus-visible { outline: none; }
+@media (prefers-reduced-motion: reduce) { .sb-plug[data-pick="true"] .sb-chip { transition: none; } }
 .sb-dot { fill: var(--sb-ok); }
 .sb-plug[data-tone="attention"] .sb-dot { fill: var(--sb-wait); }
 .sb-plug[data-tone="bad"] .sb-dot { fill: var(--sb-bad); }

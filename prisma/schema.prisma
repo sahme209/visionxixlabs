@@ -2739,6 +2739,15 @@ model WorkspaceNetworkPolicy {
   updatedAt      DateTime @updatedAt
 }
 
+/// Email domains a workspace may invite from. Empty list = any address (the default). Owners change it.
+model WorkspaceEmailDomainPolicy {
+  organizationId String   @id
+  domains        String[] @default([])
+  updatedBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
 /// A request from outside the workspace allow list (monitored or blocked), one row per person/key, address and surface.
 model NetworkPolicyObservation {
   id             String   @id @default(cuid())
@@ -2910,10 +2919,17 @@ model ApiKey {
   revokedAt        DateTime?
   /// Revocation reason for the audit trail.
   revokedReason    String?
+  /// When an owner or admin rotated this key (it is replaced at most once).
+  rotatedAt        DateTime?
+  /// The key that replaced this one.
+  replacedById     String?
+  /// When owners and admins were told this key expires within 14 days (once per key).
+  expiryNoticeAt   DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
   @@index([prefix])
+  @@index([expiresAt])
   @@index([organizationId, createdAt])
   @@index([revokedAt])
 }
@@ -3753,6 +3769,8 @@ model HostingServer {
   ciEnabled           Boolean   @default(false)
   ciCpus              Int       @default(2)
   ciMemoryMb          Int       @default(10240)
+  /// all | newest_main (lib/ci/ciKernel.ts CiScope): which commits this runner tests.
+  ciScope             String    @default("all")
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
