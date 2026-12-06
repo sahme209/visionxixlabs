@@ -17,7 +17,7 @@ export interface QuestionnaireItem {
   readonly reference: string;
 }
 
-export const QUESTIONNAIRE_LAST_REVIEWED = "2026-12-05";
+export const QUESTIONNAIRE_LAST_REVIEWED = "2026-12-06";
 
 export const SECURITY_QUESTIONNAIRE: ReadonlyArray<QuestionnaireItem> = [
   // Company and assurance
