@@ -718,3 +718,10 @@ body:has(.site-navigation) .craft-seal-compact { display: none; }
    640px minimum and scrolls sideways inside its frame on phones. */
 body:has(.site-navigation) .craft-ground-truth { overflow-x: auto; border: 1px solid var(--craft-line); border-radius: 12px; background: #100f0e; }
 body:has(.site-navigation) .craft-ground-truth .gt { --gt-ink: var(--craft-ink); --gt-ink2: var(--craft-body); --gt-ink3: var(--craft-muted); --gt-surface: #100f0e; min-width: 640px; border: 0; border-radius: 0; background: transparent; }
+
+/* Round 20: "On this page" on /why and /integrations. The catalog page keeps
+   its content in a padded column, so the bar is contained like the reading
+   pages, and its headings sit under an eyebrow that needs more room. */
+body:has(.site-navigation) .public-catalog-page > .craft-page-nav { border: 1px solid var(--craft-line); border-top: 0; border-radius: 0 0 12px 12px; background: rgb(10 9 8 / .94); }
+body:has(.site-navigation) .public-catalog-page > .craft-page-nav ul { max-width: none; padding: 5px; }
+body:has(.site-navigation) .public-catalog-page:has(> .craft-page-nav) :is(section, h2, details)[id] { scroll-margin-top: 168px; }
