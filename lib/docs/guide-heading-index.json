@@ -1,7 +1,7 @@
 {
   "format": "axiom.public-guide-headings/1",
   "scope": "Literal summaries and headings only; no body, private knowledge or answers",
-  "navigationSha256": "2eea676e0ef88cdd5a1a3f3a7a955f484983d6eb0a1a3ded1e2ea25eb6c69994",
+  "navigationSha256": "7b6485e5b0fbcf0367e535137bac484e45aaa4c2a84842d440e22b03ef04b04b",
   "guides": [
     {
       "href": "/docs",
@@ -17,11 +17,12 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "03909325e7fb83f3e828815c50cb0ced09869f67e77b5677bc39b334f94a5333",
+      "sourceSha256": "cc1c7fe98ea65d35733221810d98f7d4de097677290a320e25e3c06922e01a83",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
         "About the pictures",
+        "Pull requests inside V19, Plan mode, routines and a network allow list",
         "Several agents at once, deploy gating in other CI/CD tools and an honest way out",
         "Run the plan, recurring access reviews and honest pipeline numbers",
         "Plans that run, change requests in Tickets, App control and cleaner screens",
@@ -195,7 +196,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08",
+      "sourceSha256": "89cc188450d547865c20d3a4034eeea2de5e40d9aace75e47357a1f1f2bbf923",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -506,16 +507,20 @@
     {
       "href": "/docs/mcp-tools",
       "source": "app/docs/mcp-tools/page.tsx",
-      "sourceSha256": "91b03d9b9a934609cff9c73adc3da03860b14560cbfd3b18203122a4e9689404",
+      "sourceSha256": "79df8a13822bdc56e527519910f1d24b83c8e40fd5b45993ed0266d2f6d658b0",
       "fields": [
-        "Search official documentation, within a fixed boundary.",
-        "Control → MCP tools offers Microsoft Learn documentation search. It does not inspect your Azure account or connect arbitrary MCP servers.",
+        "Connect your team's services, on your terms.",
+        "Connectors let the V19 Agent use services such as Jira, Linear, Notion, Sentry or Stripe. Admins connect each one once and decide what the Agent may do with it; every call is recorded.",
+        "Connect a service from Apps & Skills",
+        "Decide what the Agent may do with each connector",
+        "The Agent suggests connectors when it needs one",
+        "Connector history",
         "Prepare Microsoft Learn documentation search",
         "Search with a public technical topic",
         "Two different MCP directions",
         "If a request is unavailable",
         "Browse the public MCP server registry",
-        "Add hosted servers to your workspace"
+        "Add servers from the registry in the cockpit"
       ]
     },
     {
@@ -589,7 +594,7 @@
     {
       "href": "/docs/governance-approvals",
       "source": "app/docs/governance-approvals/page.tsx",
-      "sourceSha256": "35ee7fc40b7763ca364b3bf5b3a4c0a267ee0c995299581240652a6733269899",
+      "sourceSha256": "921ceacbae4d8d3ce1ad9dbb9fac3c5517dce6371cab48d66ad6b7213c495880",
       "fields": [
         "Decide pending Agent actions.",
         "Control → Governance lists Agent actions waiting for a decision, your workspace's roles and each environment's approval policy.",
@@ -638,7 +643,7 @@
     {
       "href": "/docs/troubleshooting",
       "source": "app/docs/troubleshooting/page.tsx",
-      "sourceSha256": "dc4f0ab98412b1bf46f581a9a5f902b8000fcc0ea7ce2f90ee69af0e105cf9d2",
+      "sourceSha256": "a17cc12acf8966a41821244682a8f07e4517f0c3162680a643df2845929ccb0c",
       "fields": [
         "Troubleshooting",
         "Start with the visible problem. Installation, connection readiness, approval, and execution are separate checks.",
@@ -653,7 +658,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "e0a30e56beb8a0e32585c69fd49cfec444d35fcd3811654c78bc13b0970a48b5",
+      "sourceSha256": "a784721a60ab65d5ce5a9f1df1d646d5d48c7b5c1e300b88d70fe9a941cef89d",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",

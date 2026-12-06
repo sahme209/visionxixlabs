@@ -576,3 +576,19 @@ body:has(.site-navigation) .site-footer-cta-panel h2{font-size:clamp(30px,3.4vw,
 @media(prefers-reduced-motion:no-preference){
   .public-contact-header::before,.public-support-page>section:first-child::before{animation:site-mobile-fade 1.2s ease both}
 }
+/* Agent connectors on /integrations */
+.agent-connectors-key{display:flex;flex-wrap:wrap;gap:10px 28px;margin:0 0 28px;padding:0;list-style:none;font-size:13px;line-height:1.6;color:#8a8a8a}
+.agent-connectors-key li{display:flex;align-items:baseline;gap:8px;max-width:420px}
+.agent-connectors-badge{flex-shrink:0;padding:1px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.14);font-size:12px;color:#d4d4d4}
+.agent-connectors-badge[data-status="tested"]{color:#9cc4ff;border-color:rgba(96,150,255,.4);background:rgba(96,150,255,.08)}
+.agent-connectors-badge[data-status="community"]{border-style:dashed;color:#a3a3a3}
+.agent-connectors-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.agent-connectors-group{padding:18px 18px 16px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:rgba(255,255,255,.018)}
+.agent-connectors-group h3{display:flex;justify-content:space-between;font-size:14px;font-weight:600;color:#ededed}
+.agent-connectors-group h3 span{font-weight:400;color:#737373;font-variant-numeric:tabular-nums}
+.agent-connectors-group ul{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0;padding:0;list-style:none}
+.agent-connectors-group li{padding:3px 9px;border-radius:7px;font-size:12.5px;color:#cfcfcf;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06)}
+.agent-connectors-group li[data-status="tested"]{color:#cfe0ff;border-color:rgba(96,150,255,.35)}
+.agent-connectors-group li[data-status="community"]{color:#a3a3a3;border-style:dashed}
+.agent-connectors-note{margin-top:22px;max-width:760px;font-size:13px;line-height:1.7;color:#7a7a7a}
+.agent-connectors-note a{color:#d4d4d4;text-decoration:underline;text-underline-offset:3px}

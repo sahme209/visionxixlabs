@@ -35,6 +35,12 @@ const base: Record<string, unknown> = {
     { id: "google/gemini-3-pro", label: "Gemini 3 Pro", tier: "standard" } ] }],
     policy: { enabled: true, allowedProviders: ["vercel_gateway"], modelSelections: { vercel_gateway: "anthropic/claude-sonnet-5.5" }, fallbackOrder: ["vercel_gateway"] } }),
   listAgentSkills: () => ok({ skills: [] }),
+  listAgentRoutines: () => ok({ routines: [
+    { id: "rt1", kind: "schedule", name: "Morning deploy summary", instruction: "Summarise last night's failed deploys", when: "Weekdays at 9:00 AM (America/New_York)", status: "active", nextRunAt: "2026-12-07T14:00:00Z", lastRunAt: "2026-12-05T14:00:00Z", lastResult: "ok", lastSummary: "No failed deploys overnight. 4 deploys to staging, 1 to production, all succeeded.", runs: 6, conversationId: "c-rt1", createdByUserId: "u_alex" },
+    { id: "rt2", kind: "watch", name: "Production error rate", instruction: "Tell me if production's error rate goes above 2%", when: "Every 15 minutes", status: "active", nextRunAt: "2026-12-05T23:15:00Z", lastRunAt: "2026-12-05T23:00:00Z", lastResult: "ok", lastSummary: "Error rate 0.4% over the last 15 minutes.", runs: 52, conversationId: "c-rt2", createdByUserId: "u_alex" },
+    { id: "rt3", kind: "schedule", name: "Weekly dependency check", instruction: "Check payments-api for outdated dependencies and propose updates", when: "Mondays at 8:00 AM (America/New_York)", status: "paused", nextRunAt: null, lastRunAt: "2026-11-30T13:00:00Z", lastResult: "proposal", lastSummary: "Proposed updating 3 dependencies; waiting for your approval.", runs: 1, conversationId: "c-rt3", createdByUserId: "u_alex" },
+  ] }),
+  manageAgentRoutine: () => ok({}),
   listGithubRepositories: () => ok({ repositories: [{ id: "r1", fullName: repo, defaultBranch: "main", visibility: "private" }] }),
   listGithubBranches: () => ok({ branches: [{ name: "main", protected: true }, { name: "v19/rate-limit-token-bucket", protected: false }] }),
   listGithubFiles: () => ok({ files: [], truncated: false }),

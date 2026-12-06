@@ -19,6 +19,30 @@ const request = (id: string, title: string, status: string, target: string, win:
     recovery: { rollbackAvailability: "previous_version", backupRequired: false, evidenceCount: 3 }, observation: { status: "not_connected", recordedMonitoringPlan: true } },
   latestPlaybook: null });
 export const DATA: Record<string, unknown> = {
+  listGithubPulls: { repositories: [
+    { repository: "northwind-bank/payments-api", ok: true, pulls: [
+      { number: 412, title: "Add token bucket rate limiting", author: "v19-agent", targetBranch: "main", headSha: "4f1c2b9e8d7a6c5b4a3f2e1d0c9b8a7f6e5d4c3b", draft: false, mergeCheck: "pending" },
+      { number: 409, title: "Checkout fix: retry card authorisation once", author: "priya-shah", targetBranch: "main", headSha: "9b3e5d1a2c4f6e8d0b1a3c5e7f9d2b4a6c8e0f1d", draft: false, mergeCheck: "success" },
+      { number: 405, title: "Upgrade Postgres driver", author: "sam-okafor", targetBranch: "main", headSha: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b", draft: true, mergeCheck: "failure" } ] },
+    { repository: "northwind-bank/ledger-sync", ok: true, pulls: [
+      { number: 88, title: "Nightly batch: skip empty ledgers", author: "jordan-lee", targetBranch: "main", headSha: "5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f", draft: false, mergeCheck: "pending" } ] } ] },
+  readGithubPull: { repository: "northwind-bank/payments-api", number: 412, title: "Add token bucket rate limiting", body: "Implements the rate limit spec: 100 requests/sec per API key, burst 200, 429 with Retry-After, /health exempt.", author: "v19-agent", htmlUrl: "https://github.com/northwind-bank/payments-api/pull/412", open: true, merged: false, draft: false, fork: false, headRef: "v19/rate-limit-token-bucket", headSha: "4f1c2b9e8d7a6c5b4a3f2e1d0c9b8a7f6e5d4c3b", targetBranch: "main",
+    verdict: { state: "pending", description: "Waiting for 1 approval from someone who didn't write the change", reasons: ["Production needs 1 approval of this commit", "An AI coding agent (V19 Agent) wrote this change, so the approver must not have directed or written it"], environments: ["Production"] },
+    requirements: [
+      { label: "Tests", state: "ok", detail: "3 of 3 checks passed on 4f1c2b9" },
+      { label: "Code owners", state: "ok", detail: "No code owner rule for these files" },
+      { label: "Approval", state: "waiting", detail: "0 of 1 approvals for Production" },
+      { label: "Independent approver", state: "waiting", detail: "Alex Rivera asked the Agent for this change, so Priya Shah, Sam Okafor or Jordan Lee can approve" } ],
+    statusPosted: "posted",
+    checks: [ { name: "build", state: "success", description: "Build passed" }, { name: "test", state: "success", description: "42 tests passed" }, { name: "lint", state: "success", description: "No problems" }, { name: "v19/merge-check", state: "pending", description: "Waiting for 1 approval" } ],
+    reviews: [],
+    commits: [ { sha: "4f1c2b9e8d7a6c5b4a3f2e1d0c9b8a7f6e5d4c3b", message: "Add token bucket rate limiting", author: "v19-agent", date: "2026-12-05T09:06:00Z" } ],
+    files: [
+      { path: "src/middleware/rateLimit.ts", status: "added", additions: 48, deletions: 0, patch: "@@ -0,0 +1,6 @@\n+import { Redis } from \"ioredis\";\n+\n+const RATE = 100; // requests per second per API key\n+const BURST = 200;\n+\n+export function rateLimit(redis: Redis) {", previousPath: null },
+      { path: "src/app.ts", status: "modified", additions: 3, deletions: 0, patch: "@@ -12,6 +12,9 @@\n app.use(json());\n+app.use(rateLimit(redis));", previousPath: null },
+      { path: "test/rateLimit.test.ts", status: "added", additions: 61, deletions: 0, patch: null, previousPath: null } ],
+    filesComplete: true,
+    approvals: [ { id: "ap1", environment: "Production", status: "pending", approvals: 0, required: 1 } ] },
   listGithubRepositories: { totalCount: 3, truncated: false, repositories: ["payments-api", "ledger-sync", "card-portal"].map((n, i) => ({ id: String(i + 1), name: n, fullName: `northwind-bank/${n}`, owner: "northwind-bank", defaultBranch: "main", visibility: "private" })) },
   createReleaseResolutionDraft: () => new Promise(r => setTimeout(() => r({ ok: true, data: { id: "cr4", version: 1, title: "Ship the checkout fix to production from main in northwind-bank/payments-api" } }), 600)),
   preflightAwsDeploy: () => new Promise(r => setTimeout(() => r({ ok: true, data: { sourceCommitSha: "9b3e5d1a7c2f4e6b8d0a1c3e5f7a9b1d3c5e7f90", risk: { level: "low", reasons: ["Small change to one service", "Tests passed on this commit"] }, provenance: { slsa: true }, blockers: [{ error: "deploy_approval_required", message: "Production needs a second person to approve this commit." }] } }), 800)),

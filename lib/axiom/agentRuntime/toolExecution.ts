@@ -11,6 +11,8 @@ import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
 import "server-only";
 import {searchInstalledMicrosoftLearn} from "@/lib/integrations/mcp/microsoftLearn";
 import {callWorkspaceMcpTool, listAgentMcpTools, type WorkspaceMcpRepo} from "@/lib/integrations/mcp/workspaceMcpCall";
+import {findConnectorForAgent, type FinderRepo} from "@/lib/integrations/connectorMarketplace/agentConnectorFinder";
+import {connectorCallAudit} from "@/lib/integrations/connectorMarketplace/connectorAudit";
 import {CHECK_WORKFLOW_PATH, generateCheckWorkflow, type GeneratableCheck} from "@/lib/releaseops/deploymentCheckWorkflow";
 import {MAX_CHECKS_PER_WORKSPACE} from "@/lib/releaseops/deploymentChecks";
 import type {AgentSkillRepo} from "./skillCatalog";
@@ -84,6 +86,7 @@ interface TenantIntegrationConnectionRow {
 export interface ToolExecutionRepo {
   agentSkillInstallation?: AgentSkillRepo["agentSkillInstallation"];
   workspaceMcpServer?: WorkspaceMcpRepo["workspaceMcpServer"];
+  workspaceConnectorPolicy?: WorkspaceMcpRepo["workspaceConnectorPolicy"];
   deploymentCheck?: { findMany(args: { where: { organizationId: string }; take: number; select: Record<string, true> }): Promise<unknown[]> };
   workspaceRunbook?: { findMany(args: { where: { organizationId: string; enabled: true; trigger?: string }; orderBy: { key: "asc" }; take: number; select: Record<string, true> }): Promise<Array<{ key: string; title: string; trigger: string; steps: unknown; version: number }>> };
   environment: {
@@ -189,11 +192,15 @@ export async function executeReadOnlyTool(
   }
   if (toolName === "list_workspace_mcp_tools") {
     if (!repo.workspaceMcpServer) return {ok:false,error:"mcp_servers_unavailable"};
-    return listAgentMcpTools({workspaceMcpServer:repo.workspaceMcpServer},organizationId);
+    return listAgentMcpTools({workspaceMcpServer:repo.workspaceMcpServer,workspaceConnectorPolicy:repo.workspaceConnectorPolicy},organizationId);
   }
   if (toolName === "call_workspace_mcp_tool") {
     if (!repo.workspaceMcpServer) return {ok:false,error:"mcp_servers_unavailable"};
-    return callWorkspaceMcpTool({workspaceMcpServer:repo.workspaceMcpServer},organizationId,args);
+    return callWorkspaceMcpTool({workspaceMcpServer:repo.workspaceMcpServer,workspaceConnectorPolicy:repo.workspaceConnectorPolicy},organizationId,args,{audit:connectorCallAudit(organizationId)});
+  }
+  if (toolName === "find_connector") {
+    if (!repo.workspaceMcpServer) return {ok:false,error:"connectors_unavailable"};
+    return findConnectorForAgent({workspaceMcpServer:repo.workspaceMcpServer as unknown as FinderRepo["workspaceMcpServer"],workspaceConnectorPolicy:repo.workspaceConnectorPolicy},organizationId,args);
   }
   if (toolName === "list_airflow_dags" || toolName === "read_airflow_runs" || toolName === "read_airflow_tasks") return executeAirflowObservationTool(organizationId, toolName, args, cloudContext);
   if (toolName === "read_release_health") return executeReleaseHealthTool(organizationId, args, cloudContext);
