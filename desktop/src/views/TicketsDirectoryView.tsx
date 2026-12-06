@@ -608,7 +608,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
         return <div key={key} className="delivery-pulse-card" data-tone={tone}>
           <dt><span aria-hidden="true" className="delivery-pulse-dot" data-tone={tone}/>{label}</dt>
           <dd className="delivery-pulse-value">{metric.medianSeconds === null ? "—" : formatRunElapsed(new Date(0), new Date(metric.medianSeconds * 1000))}<small>{metric.count} {verb}</small></dd>
-          {times.length > 1 && <div className="delivery-pulse-columns delivery-pulse-durations" aria-hidden="true">
+          {times.length > 0 && <div className="delivery-pulse-columns delivery-pulse-durations" aria-hidden="true">
             {times.map((entry, index) => <span key={entry.id} style={{"--h": `${Math.max(8, (entry.span / longest) * 100)}%`, "--i": index} as CSSProperties}/>)}
           </div>}
           <p className="delivery-pulse-foot" title={`From reported to ${verb}, across loaded incidents only`}>Reported → {verb} · loaded incidents</p>

@@ -35,8 +35,8 @@ export function RecentDeploymentsPanel({ deployments, environments }: { deployme
             <span aria-hidden className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-[3px] ${latest ? TONE_DOT[toneFor(latest.state)] : "border border-white/20"}`} />
             <span className="min-w-0"><span className="block truncate text-sm text-zinc-100">{env.name}</span><span className="block truncate text-[12px] text-zinc-400">{latest ? `${latest.repositoryFullName} · ${stateLabel(latest.state)}` : "No recorded run"}</span></span>
           </>;
-          const box = "flex min-h-12 min-w-[10rem] max-w-[16rem] items-start gap-2 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2 text-left";
-          return <li key={env.id} className="flex items-center gap-2">
+          const box = "flex min-h-12 min-w-[10rem] flex-1 items-start gap-2 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2 text-left";
+          return <li key={env.id} className="flex min-w-0 flex-1 items-center gap-2">
             {index > 0 && <span aria-hidden className="text-zinc-500">→</span>}
             {latest
               ? <button type="button" className={`${box} hover:bg-white/5 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-300`} aria-pressed={selectedId === latest.id} aria-label={`${env.name}: ${latest.repositoryFullName}, ${stateLabel(latest.state)}. Open this run`} onClick={() => setSelectedId(latest.id)}>{body}</button>

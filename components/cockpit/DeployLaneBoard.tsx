@@ -56,7 +56,7 @@ export function DeployLaneBoard() {
         <h2 id="deploy-lanes-heading" className="text-base font-medium">Who&apos;s deploying</h2>
         {state.kind === "ready" && <p className="text-[12px] text-zinc-400">{boardSummary(state.data)}</p>}
       </div>
-      <p className="mt-1 max-w-3xl text-xs leading-5 text-zinc-400">Turn on one deploy at a time for an environment and V19 makes everyone take turns, across every repository and pipeline that deploys there: V19 deploys, and GitHub Actions runs once the V19 App is that environment&apos;s deployment protection rule. Everyone sees who holds it and who is next.</p>
+      <p className="mt-1 text-xs leading-5 text-zinc-400">Turn on one deploy at a time for an environment and V19 makes everyone take turns, across every repository and pipeline that deploys there: V19 deploys, and GitHub Actions runs once the V19 App is that environment&apos;s deployment protection rule. Everyone sees who holds it and who is next.</p>
       {notice && <p role="status" className="mt-3 text-[12px] text-zinc-300">{notice}</p>}
       {state.kind === "loading" && <p role="status" className="cockpit-loading mt-4">Reading who is deploying…</p>}
       {state.kind === "error" && <div role="alert" className="cockpit-notice mt-4"><p>{LANE_ERRORS[state.error] ?? LANE_ERRORS.deploy_lanes_unavailable}</p><button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => { setState({ kind: "loading" }); void load(); }}>Try again</button></div>}
