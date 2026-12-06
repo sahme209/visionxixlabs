@@ -240,4 +240,13 @@ describe("one-page trust summary", () => {
     expect(screen.getByRole("button", { name: "Print or save as PDF" })).toBeTruthy();
     expect(trustDocument("summary")?.href).toBe("/trust/summary");
   });
+
+  it("points to the framework evidence, shared responsibility and change feed, claiming none of the certifications", () => {
+    render(createElement(TrustSummaryPage));
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("holds none of these certifications or authorizations");
+    expect(text).toContain("NIST 800-53");
+    expect(text).toContain("https://visionxixlabs.com/trust/responsibility");
+    expect(text).toContain("https://visionxixlabs.com/trust/changes.xml");
+  });
 });
