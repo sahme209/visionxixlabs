@@ -31,14 +31,12 @@ export function V19ChangeTickets({ prefill, focusKey }: { prefill?: { environmen
 
   return (
     <section aria-labelledby="v19-change-tickets" className="mt-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 id="v19-change-tickets" className="text-lg font-semibold text-zinc-100">Change tickets</h2>
-          <p className="mt-1 max-w-2xl text-sm text-zinc-400">V19&apos;s own change requests. Each one names an environment and a window, is approved here by someone other than you, can be required for every deploy under Governance, and closes itself from what the deploy did. They sit beside Jira and ServiceNow, not instead of them. Each one is booked on the deploy calendar (desktop Deployments → Calendar, rules under <Link href="/control/governance?tab=calendar" className="underline underline-offset-2">Governance → Deploy calendar</Link>).</p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="v19-change-tickets" className="text-lg font-semibold text-zinc-100">Change tickets</h2>
         {!open && <button type="button" className="cockpit-btn" onClick={() => setOpen(true)} disabled={!list}>New change ticket</button>}
       </div>
-      {error && <p role="status" className="mt-3 text-sm text-zinc-300">{error}</p>}
+      <p className="mt-1 max-w-2xl text-sm text-zinc-400">V19&apos;s own change requests. Each one names an environment and a window, is approved here by someone other than you, can be required for every deploy under Governance, and closes itself from what the deploy did. They sit beside Jira and ServiceNow, not instead of them. Each one is booked on the deploy calendar (desktop Deployments → Calendar, rules under <Link href="/control/governance?tab=calendar" className="underline underline-offset-2">Governance → Deploy calendar</Link>).</p>
+      {error && <div role="alert" className="cockpit-notice mt-3"><p>{error}</p><button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => void load()}>Try again</button></div>}
       {open && list && <NewTicketForm list={list} prefill={prefill ?? null} onDone={(key) => { setOpen(false); if (key) { void load(); setExpanded(key); } }} />}
       {list && (list.tickets.length === 0
         ? <p className="cockpit-empty-line mt-4">No change tickets yet. Raise one for the next change to production.</p>
