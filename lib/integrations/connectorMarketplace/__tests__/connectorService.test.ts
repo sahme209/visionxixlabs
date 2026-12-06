@@ -107,9 +107,24 @@ describe("connector service", () => {
     // One use only.
     expect(await completeOAuthCallback(repo, { state: "s".repeat(43), code: "code" }, { check, finishOAuth, audit })).toEqual({ ok: false, error: "oauth_state_unknown" });
   });
+  it("never calls an account service connected when it only lists its tools without an account", async () => {
+    // Found by the live check: some hosted servers (Google Cloud, Clerk, Hugging Face) list tools to
+    // anyone but refuse every call without sign-in.
+    const { repo, servers } = memoryRepo(); const check = vi.fn(async () => ok());
+    const startOAuth = vi.fn(async () => ({ ok: false as const, error: "oauth_not_offered" }));
+    const r = await connectCatalogConnector(repo, admin, { connectorId: "linear" }, { audit: async () => {}, check, startOAuth });
+    expect(r).toMatchObject({ ok: true, status: "token_required" });
+    expect(servers[0]).toMatchObject({ enabled: false, lastCheckOutcome: "needs_credentials" });
+    expect(startOAuth).toHaveBeenCalledOnce();
+    // A keyless service still connects straight away.
+    const keyless = await connectCatalogConnector(repo, admin, { connectorId: "context7" }, { audit: async () => {}, check, startOAuth });
+    expect(keyless).toMatchObject({ ok: true, status: "connected" });
+    expect(startOAuth).toHaveBeenCalledOnce();
+  });
   it("blocked connectors can't be connected and switch off an existing connection", async () => {
     const { repo, servers } = memoryRepo(); const audit = vi.fn(async () => {});
-    await connectCatalogConnector(repo, admin, { connectorId: "linear" }, { audit, check: async () => ok() });
+    await connectCatalogConnector(repo, admin, { connectorId: "linear", token: "lin_api_1234567890" }, { audit, check: async () => ok() });
+    expect(servers[0].enabled).toBe(true);
     expect(await setConnectorMode(repo, member, { key: "linear", mode: "blocked" }, { audit })).toEqual({ ok: false, error: "workspace_admin_required" });
     expect(await setConnectorMode(repo, admin, { key: "linear", mode: "blocked" }, { audit })).toEqual({ ok: true, mode: "blocked" });
     expect(servers[0].enabled).toBe(false);
@@ -135,7 +150,7 @@ describe("connector service", () => {
     const { repo } = memoryRepo();
     const r1 = await findConnectorForAgent(repo as never, "org_1", { query: "jira ticket" });
     expect(r1.ok && r1.result.connectors[0]).toMatchObject({ id: "atlassian", state: "not_connected", whereToConnect: expect.stringContaining("Apps & Skills") });
-    await connectCatalogConnector(repo, admin, { connectorId: "atlassian" }, { audit: async () => {}, check: async () => ok() });
+    await connectCatalogConnector(repo, admin, { connectorId: "atlassian", token: "atl_token_1234567890" }, { audit: async () => {}, check: async () => ok() });
     const r2 = await findConnectorForAgent(repo as never, "org_1", { query: "jira" });
     expect(r2.ok && r2.result.connectors[0]).toMatchObject({ id: "atlassian", state: "connected", server: "catalog/atlassian" });
     expect(await findConnectorForAgent(repo as never, "org_1", { query: "" })).toEqual({ ok: false, error: "invalid_connector_query" });
