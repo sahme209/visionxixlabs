@@ -4,6 +4,8 @@
 .run-map-head p, .run-map-note, .run-map .sub { font-size: .75rem; color: var(--text-muted, #a1a1aa); }
 .run-map-pickers { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .run-map-pickers select, .run-map-gate input { min-height: 2.1rem; max-width: 22rem; border-radius: 6px; border: 1px solid rgb(var(--axiom-border)); background: rgba(0,0,0,.25); color: inherit; padding: 0 .5rem; font-size: .8rem; }
+.run-map-repo { font-family: var(--font-mono, ui-monospace, monospace); font-size: .8rem; color: var(--text-muted, #a1a1aa); padding: 0 .25rem; }
+.run-map-note .link { font-size: inherit; }
 .run-map-body { display: grid; gap: .9rem; min-width: 0; }
 .run-map-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 1px; border: 1px solid rgb(var(--axiom-border-soft, var(--axiom-border))); border-radius: 12px; overflow: hidden; background: rgb(var(--axiom-border-soft, var(--axiom-border))); }
 .run-map-stats > div { background: rgb(var(--axiom-bg-elev)); padding: .65rem .85rem; min-width: 0; }

@@ -4,6 +4,8 @@
  * the two thin wrappers own the state (measured width, which change is selected).
  */
 import { tetherPath, type GtDot, type GtRailNode, type GtScene } from "./groundTruth";
+import type { CloseUp } from "../closeUp/closeUp";
+import { renderCloseUp } from "../closeUp/closeUpRender";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type GtH = (type: string, props: Record<string, unknown> | null, ...children: any[]) => any;
@@ -15,6 +17,9 @@ export interface GtRenderOptions {
   onReview?: (observedChangeId: string) => void;
   /** More changes exist in the period than the picture holds (the API returns the newest 50). */
   truncatedOf?: number;
+  /** The close-up of the mark the person clicked; it takes the place of the one-line summary. */
+  closeUp?: CloseUp | null;
+  onClose?: () => void;
 }
 
 const key = (event: { key: string; preventDefault(): void }, act: () => void) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); act(); } };
@@ -93,7 +98,9 @@ export function renderGroundTruth(h: GtH, scene: GtScene, opts: GtRenderOptions)
 
   return h("div", { className: "gt" },
     h("svg", { className: "gt-svg", viewBox: `0 0 ${scene.width} ${scene.height}`, width: scene.width, height: scene.height, role: "group", "aria-label": `Production changes, last 30 days: ${c.tied} tied to an approval, ${c.loose + c.reviewed} nobody approved, ${c.refused} refused at the gate` }, ...svg),
-    detail(h, selectedDot, selectedRail, opts),
+    opts.closeUp
+      ? renderCloseUp(h, opts.closeUp, { onClose: opts.onClose, action: selectedDot?.kind === "loose" && opts.onReview ? { label: "Review this change", onClick: () => opts.onReview?.(selectedDot.id) } : null })
+      : detail(h, selectedDot, selectedRail, opts),
     legend);
 }
 

@@ -1497,8 +1497,9 @@ export class DesktopClient {
   }
 
   // ── Pipeline run map (GitHub Actions runs read through the V19 GitHub App) ──
-  pipelineRuns(repository?: string | null): Promise<ApiResult<PipelineRunList>> {
-    return this.get(`/api/desktop/pipeline-runs${repository ? `?repository=${encodeURIComponent(repository)}` : ""}`);
+  /** Without a repository the server opens the one in context (a running run, then `preferred`, then the newest activity). */
+  pipelineRuns(repository?: string | null, preferred?: string | null): Promise<ApiResult<PipelineRunList>> {
+    return this.get(`/api/desktop/pipeline-runs${repositoryQuery(repository, preferred)}`);
   }
 
   pipelineRun(repository: string, runId: number): Promise<ApiResult<PipelineRunGraph>> {
@@ -1521,8 +1522,8 @@ export class DesktopClient {
   }
 
   /** Measured CI speed for one repository over the last 7 days (GitHub's own timestamps). */
-  pipelineSpeed(repository?: string | null): Promise<ApiResult<PipelineSpeedData>> {
-    return this.get(`/api/desktop/pipeline-speed${repository ? `?repository=${encodeURIComponent(repository)}` : ""}`);
+  pipelineSpeed(repository?: string | null, preferred?: string | null): Promise<ApiResult<PipelineSpeedData>> {
+    return this.get(`/api/desktop/pipeline-speed${repositoryQuery(repository, preferred)}`);
   }
 
   /** Cancels runs a newer run of the same workflow and branch already replaced. Owners and admins; audited per run. */
@@ -3164,6 +3165,8 @@ export interface ReleaseSignalsDto {
   newIssues: Array<{ title: string; level: string | null; count: number | null; url: string | null }> | null;
   monitors: { alerting: number; warning: number; ok: number; noData: number } | null;
   staleFlags: string[] | null;
+  /** V19 Watch verdicts for the services this commit is live on (V19's own checks; older servers omit it). */
+  watch?: Array<{ serviceId: string; service: string; verdict: "healthy" | "degraded" | "failing" | "unknown"; reasons: string[]; probes: { runs: number; failed: number; p95Ms: number | null }; traffic: { requests: number; errors: number; p95Ms: number | null } | null }> | null;
   unavailable: string[];
   verification: { verdict: "healthy" | "investigate" | "unhealthy" | "no_signals"; reasons: string[]; missing: string[] };
 }
@@ -3217,12 +3220,13 @@ export interface PipelineAdvice {
   /** Cockpit page where the fix is made, when it is not a workflow file. */
   link?: { label: string; href: string };
 }
-export interface PipelineSpeedData { repositories: string[]; repository: string | null; report: PipelineSpeedReport | null; autoCancel?: boolean }
+export type RepositoryChoiceReason = "requested" | "only" | "running" | "preferred" | "recent" | "newest";
+export interface PipelineSpeedData { repositories: string[]; repository: string | null; chosenBecause?: RepositoryChoiceReason | null; report: PipelineSpeedReport | null; autoCancel?: boolean }
 
 /** Mirrors lib/pipelineRuns/runGraph.ts (server). Rendered as-is; the server lays out the map. */
 export type PipelineNodeStatus = "pending" | "queued" | "running" | "waiting" | "success" | "failed" | "cancelled" | "skipped";
 export interface PipelineRunListItem { id: number; title: string; workflowName: string; runNumber: number | null; status: PipelineNodeStatus; branch: string | null; event: string | null; createdAt: string | null; url: string | null }
-export interface PipelineRunList { repositories: string[]; repository: string | null; runs: PipelineRunListItem[] }
+export interface PipelineRunList { repositories: string[]; repository: string | null; chosenBecause?: RepositoryChoiceReason | null; runs: PipelineRunListItem[] }
 export interface PipelineGate { kind: "v19_approval" | "github_environment"; environment: string; state: "pending" | "approved" | "rejected" | "expired" | "other"; requestId?: string; summary?: string; awaitingSecondApprover?: boolean; reviewers?: string[]; waitingSince?: string | null; decidedAt?: string | null; note?: string | null }
 export type PipelineRunAction = "rerun_failed" | "rerun" | "cancel";
 export type PipelineEvidenceKind = "tests" | "scan" | "sbom" | "signature" | "provenance";
@@ -3238,4 +3242,9 @@ export interface PipelineRunGraph {
   run: { id: number; title: string; workflowName: string; workflowPath: string | null; runNumber: number | null; attempt: number | null; event: string | null; status: PipelineNodeStatus; branch: string | null; commit: string | null; actor: string | null; url: string | null; createdAt: string | null; startedAt: string | null; durationMs: number | null; artifacts: number | null; baselineMs: number | null; actions: PipelineRunAction[]; artifactList: Array<{ name: string; sizeBytes: number | null; expired: boolean }>; evidence: PipelineEvidence[]; canRerunJobs?: boolean };
   nodes: PipelineNode[]; edges: Array<{ from: string; to: string }>; runGates: PipelineGate[];
   insights: { criticalPath: string[]; criticalPathMs: number; slowestNodeId: string | null; approvalWaitMs: number; pendingGates: number; failedNodes: string[]; longestQueueMs: number; regressions: Array<{ nodeId: string; durationMs: number; baselineMs: number; deltaMs: number }>; baselineRuns: number; annotations?: { failure: number; warning: number; notice: number } };
+}
+
+function repositoryQuery(repository?: string | null, preferred?: string | null): string {
+  if (repository) return `?repository=${encodeURIComponent(repository)}`;
+  return preferred ? `?preferred=${encodeURIComponent(preferred)}` : "";
 }

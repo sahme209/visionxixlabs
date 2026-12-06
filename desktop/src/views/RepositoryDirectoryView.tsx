@@ -244,6 +244,8 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
   }, [active, canRead, refresh]);
 
   const rows = canRead && directory.state === "ready" ? directory.rows : [];
+  // A workspace with no repository at all shows only the empty state: counts, filters and search have nothing to act on.
+  const nothingRegistered = canRead && directory.state === "ready" && directory.rows.length === 0;
   const counts = workflowFilters.map(({id}) => rows.filter(row => matchesWorkflow(row, id)).length);
   const needle = query.trim().toLocaleLowerCase();
   const matching = rows.filter(row => (!provider || provider === row.provider)
@@ -292,7 +294,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
       <div className="mt-4 flex justify-end"><button type="button" className="btn-secondary" onClick={() => setCloneOpen(false)}>Close</button></div>
     </DesktopDialog>}
     {canRead ? <>
-      {directory.state === "ready" && <>
+      {directory.state === "ready" && !nothingRegistered && <>
         <dl className="delivery-pulse-cards studio-repository-pulse" aria-label="Loaded repository summary">
           {workflowFilters.map(({id, summary, tone, label}, index) => <div key={id} className="delivery-pulse-card" data-tone={counts[index] ? tone : "muted"} data-active={workflowFilter === id || undefined}>
             <dt>{summary.charAt(0).toUpperCase() + summary.slice(1)}</dt>
@@ -317,7 +319,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
           </button>)}
         </div>
       </>}
-      <div className="studio-repository-toolbar">
+      {!nothingRegistered && <div className="studio-repository-toolbar">
         <label><Search aria-hidden="true" size={16}/><input ref={searchField} type="search" placeholder="Search repositories, branches, or commits" aria-label="Search repositories" aria-keyshortcuts="/" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }}/><kbd aria-hidden="true">/</kbd></label>
         <div className="studio-repository-select">
           <ChevronDown size={14} aria-hidden="true"/>
@@ -367,7 +369,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
             </select>
           </div>
         </div>
-      </div>
+      </div>}
       {reviewNoteVisible && <div ref={reviewNoteRef} tabIndex={-1} role="status" className="studio-repository-access-note">
         <span>Looking for pull requests waiting for your review: showing repositories with open pull requests. This directory records only how many are open, so open a repository's pull requests in V19 Code to see which ones request you.</span>
         <button type="button" className="btn-secondary" onClick={() => { setReviewNote(false); setOpenPrsOnly(false); setPage(0); }}>Show all repositories</button>

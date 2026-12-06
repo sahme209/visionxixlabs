@@ -68,3 +68,7 @@ next-env.d.ts
 # Vitest 5's shared report/attachment output; never source or release evidence.
 /.vitest/
 __pycache__/
+
+# Generated from the docs pages by scripts/ensure-docs-index.mjs (install, type check, test and build run it).
+/lib/docs/guide-heading-index.json
+/lib/support/docsCorpus.json
