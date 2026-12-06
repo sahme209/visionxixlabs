@@ -2,6 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { ExternalLink } from "./Primitives";
 import { desktopClient, type PipelineAnnotation, type PipelineGate, type PipelineJob, type PipelineJobLog, type PipelineNode, type PipelineEvidence, type PipelineEvidenceKind, type PipelineNodeStatus, type PipelineRunAction, type PipelineRunGraph, type PipelineRunList, type PipelineStep } from "../lib/desktopClient";
 import "./PipelineRunMap.css";
+import { PipelineFlight } from "./PipelineFlight";
+import { layersAvailable } from "../../../lib/pipelineRuns/layersScene";
+
+type RunViewMode = "flight" | "layers" | "map" | "timeline";
+const RUN_VIEW_MODES: RunViewMode[] = ["flight", "layers", "map", "timeline"];
+const RUN_VIEW_LABEL: Record<RunViewMode, string> = { flight: "Flight path", layers: "Layers", map: "Stage map", timeline: "Timeline" };
+const RUN_VIEW_HINT: Record<RunViewMode, string> = { flight: "The run as one track at true time scale", layers: "The run as one floor per environment", map: "Every stage as a card, with its jobs", timeline: "When each stage ran" };
 
 /**
  * Live pipeline run map. The build runs on GitHub Actions; the desktop app shows every
@@ -187,7 +194,8 @@ export function PipelineRunMap({ onConnectGithub }: { onConnectGithub?: () => vo
 
 function RunView({ graph, repository, selected, onSelect, onDecided, onRunChanged }: { graph: PipelineRunGraph; repository: string; selected: string | null; onSelect: (id: string | null) => void; onDecided: () => void; onRunChanged: () => void }) {
   const run = graph.run;
-  const [mode, setMode] = useState<"map" | "timeline">("map");
+  const [mode, setMode] = useState<RunViewMode>("flight");
+  const modes = RUN_VIEW_MODES.filter(m => m !== "layers" || layersAvailable(graph));
   const [focusJob, setFocusJob] = useState<number | null>(null);
   const selectNode = (id: string | null) => { setFocusJob(null); onSelect(id); };
   const selectJob = (nodeId: string, jobId: number) => { setFocusJob(jobId); onSelect(nodeId); };
@@ -226,14 +234,14 @@ function RunView({ graph, repository, selected, onSelect, onDecided, onRunChange
         <p className="run-map-legend">
           <code>{run.workflowPath?.split("/").pop() ?? run.workflowName}</code>
           {run.event && <span>on: {run.event}</span>}
-          {graph.insights.criticalPath.length > 1 && <span><span className="run-map-critical-key" aria-hidden="true" />Critical path</span>}
+          {mode === "map" && graph.insights.criticalPath.length > 1 && <span><span className="run-map-critical-key" aria-hidden="true" />Critical path</span>}
           {!graph.layoutFromWorkflow && <span>Workflow file unavailable; stages shown in start order.</span>}
           {LIVE.has(run.status) && <span className="live">Live · updates every 5s</span>}
           <span role="group" aria-label="View" className="run-map-toggle">
-            {(["map", "timeline"] as const).map(m => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>{m === "map" ? "Stage map" : "Timeline"}</button>)}
+            {modes.map(m => <button key={m} type="button" aria-pressed={mode === m} title={RUN_VIEW_HINT[m]} onClick={() => setMode(m)}>{RUN_VIEW_LABEL[m]}</button>)}
           </span>
         </p>
-        {mode === "map" ? <Canvas graph={graph} selected={selected} onSelect={selectNode} onSelectJob={selectJob} /> : <div className="run-map-scroll"><Timeline graph={graph} selected={selected} onSelect={selectNode} /></div>}
+        {mode === "flight" || (mode === "layers" && modes.includes("layers")) ? <PipelineFlight graph={graph} view={mode} selected={selected} onSelect={selectNode} /> : mode === "timeline" ? <div className="run-map-scroll"><Timeline graph={graph} selected={selected} onSelect={selectNode} /></div> : <Canvas graph={graph} selected={selected} onSelect={selectNode} onSelectJob={selectJob} />}
       </div>
       </div>
       {node && <NodeDetail node={node} focusJob={focusJob} runId={run.id} repository={repository} canRerun={Boolean(run.canRerunJobs)} onClose={() => selectNode(null)} onRunChanged={onRunChanged} />}
