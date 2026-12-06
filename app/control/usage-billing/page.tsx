@@ -216,7 +216,7 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
 
     <dl className="ub-card ub-facts" aria-label="Activity this month">
       <div><dt>Members</dt><dd>{unavailable ? "Unavailable" : members}</dd><dd>No per-member charge</dd></div>
-      <div><dt>Deployment records this month</dt><dd>{deploymentUnavailable ? "Unavailable" : deployment.used}</dd>{isolated && <p>Unavailable in this isolated test environment.</p>}</div>
+      <div><dt>Deployment records this month</dt><dd>{deploymentUnavailable ? "Unavailable" : deployment.used}</dd>{isolated && <p>Deployment activity is unavailable in this isolated test environment.</p>}</div>
       <div><dt>Gateway calls</dt><dd>{unavailable ? "Unavailable" : usage.calls}</dd>{!unavailable && <dd>{usage.pendingCalls} awaiting cost settlement</dd>}</div>
       <div><dt>Input tokens</dt><dd>{unavailable ? "Unavailable" : usage.inputTokens.toLocaleString()}</dd></div>
       <div><dt>Output tokens</dt><dd>{unavailable ? "Unavailable" : usage.outputTokens.toLocaleString()}</dd></div>
