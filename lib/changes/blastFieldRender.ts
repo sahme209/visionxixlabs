@@ -39,7 +39,7 @@ export function renderBlastField(h: BfH, scene: BfScene, rollout: BfRollout, opt
   return h("div", { className: "bf" },
     h("div", { className: "bf-head" },
       h("div", { className: "bf-head-text" },
-        h("span", { className: "bf-eyebrow" }, "HOW FAR IT HAS REACHED"),
+        h("span", { className: "bf-eyebrow" }, "How far it has reached"),
         h("span", { className: "bf-title" }, `${rollout.kind.replaceAll("_", " ")} · ${rollout.target}`),
         h("span", { className: "bf-sub" }, `${rollout.environment} · ${rollout.summary}`)),
       picker),

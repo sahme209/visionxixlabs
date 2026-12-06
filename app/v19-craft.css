@@ -725,3 +725,9 @@ body:has(.site-navigation) .craft-ground-truth .gt { --gt-ink: var(--craft-ink);
 body:has(.site-navigation) .public-catalog-page > .craft-page-nav { border: 1px solid var(--craft-line); border-top: 0; border-radius: 0 0 12px 12px; background: rgb(10 9 8 / .94); }
 body:has(.site-navigation) .public-catalog-page > .craft-page-nav ul { max-width: none; padding: 5px; }
 body:has(.site-navigation) .public-catalog-page:has(> .craft-page-nav) :is(section, h2, details)[id] { scroll-margin-top: 168px; }
+
+/* Round 21: Blast field sample on /change-safety. Public pages carry no status
+   colour, so the stages read by brightness: bright = running, mid = still
+   being watched, hollow = not reached. */
+body:has(.site-navigation) .craft-blast-field .bf { --bf-ink: var(--craft-ink); --bf-ink2: var(--craft-body); --bf-ink3: var(--craft-muted); --bf-surface: #100f0e; --bf-ok: #e8e5de; --bf-run: #8f8c85; --bf-bad: #8f8c85; --bf-wait: #8f8c85; --bf-glow: transparent; border-color: var(--craft-line); }
+body:has(.site-navigation) .craft-blast-field .bf-eyebrow { font-size: 13px; letter-spacing: 0; text-transform: none; }
