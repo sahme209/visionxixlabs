@@ -2,7 +2,7 @@ import type { BatchProviderId } from "./desktopClient";
 
 /**
  * The batch schedulers V19 connects to beside Airflow. One list for the
- * connection cards (Apps & Skills) and the Schedulers tab in Batches, so labels,
+ * connection cards (Apps & Skills) and the Other schedulers view in Batches, so labels,
  * hints and the pause wording never drift apart.
  */
 export interface BatchSchedulerInfo {

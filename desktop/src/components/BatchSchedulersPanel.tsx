@@ -6,7 +6,7 @@ import { humanError } from "../lib/errorMessages";
 import { DesktopDialog } from "./DesktopDialog";
 
 /**
- * Batches → Schedulers: jobs and runs on every connected scheduler beside
+ * Batches → Other schedulers: jobs and runs on every connected scheduler beside
  * Airflow, with governed run now / pause / resume and the evidence of who did
  * what and why. Connecting happens in Apps & Skills → Batch schedulers.
  */

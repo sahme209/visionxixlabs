@@ -27,7 +27,7 @@ export default function BatchProvidersDocsPage() {
    <p>Every address must be public HTTPS. In-cluster and private addresses are refused, including ones that only resolve to a private address.</p>
   </DocSection>
   <DocSection id="run" kicker="03" title="Run, pause and resume">
-   <p>Open <strong>Batches → Schedulers</strong> and pick a connected scheduler. Each job shows its recent runs. <strong>Run now</strong> starts one run; pause and resume use the scheduler’s own words (Hold and Free on Control-M, Suspend and Resume on Kubernetes and Argo cron workflows, Stop and Start schedule on Dagster).</p>
+   <p>Open <strong>Batches → Other schedulers</strong> and pick a connected scheduler. Each job shows its recent runs. <strong>Run now</strong> starts one run; pause and resume use the scheduler’s own words (Hold and Free on Control-M, Suspend and Resume on Kubernetes and Argo cron workflows, Stop and Start schedule on Dagster).</p>
    <p>Each action asks for a reason and needs run permission on your desktop session. V19 writes the request to the audit trail first; if that record can’t be written, nothing is sent. The outcome (done, refused, failed or unknown) is added to the same record under <strong>Recent actions</strong>. Workspaces enrolled in Governance refuse these actions until execution coverage is available.</p>
   </DocSection>
   <DocSection id="agent" kicker="04" title="What the Agent can read">

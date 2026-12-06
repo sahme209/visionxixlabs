@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCustodyThread } from "@/lib/releaseops/custodyThread";
+import { buildCustodyThread, ctCloseUp } from "@/lib/releaseops/custodyThread";
 import { chainLinks, renderCustodyThread, type CtH } from "@/lib/releaseops/custodyThreadRender";
 import { CT_PACK, CT_SOLO_PACK, CT_WAITING_PACK } from "./custodyThreadFixtures";
 
@@ -85,5 +85,58 @@ describe("custody thread drawing", () => {
     const svg = nodes.find((n) => n.type === "svg")!;
     expect(svg.props["aria-label"]).toBe("Release record: 3 people, nobody approved their own request, sealed in the audit chain");
     expect(nodes.some((n) => n.props.className === "ct-detail-state")).toBe(true);
+  });
+});
+
+describe("custody thread close-up", () => {
+  const NOW = new Date("2026-12-06T12:00:00Z");
+  const open = (id: string, pack = CT_PACK) => ctCloseUp(build(pack), id, NOW, "UTC");
+
+  it("has a close-up for every step on the thread", () => {
+    const scene = build();
+    for (const step of scene.steps) expect(ctCloseUp(scene, step.id, NOW, "UTC"), step.id).not.toBeNull();
+    expect(ctCloseUp(scene, "nope", NOW)).toBeNull();
+  });
+
+  it("opens a gate key by key: who asked, who turned each key and when, to the second", () => {
+    const c = open("gate:Production");
+    expect(c?.title).toBe("Production gate · 2 of 2 keys");
+    expect(c?.steps.map((s) => [s.time, s.gap, s.label, s.by])).toEqual([
+      ["15:30:00", null, "Approval asked for", "maya.chen"],
+      ["15:41:00", "+11 min", "Turned a key: approved", "omar.haddad"],
+      ["15:58:00", "+17 min", "Turned a key: approved", "priya.nair"],
+      ["16:02:00", "+4 min", "Approval used to deploy", null],
+    ]);
+    expect(c?.facts).toEqual([{ label: "Keys needed", value: "2" }, { label: "Who may approve", value: "release managers" }, { label: "State", value: "approved" }]);
+  });
+
+  it("names a self-approval for what it is", () => {
+    const gate = build(CT_SOLO_PACK).steps.find((s) => s.kind === "gate");
+    const c = open(gate?.id as string, CT_SOLO_PACK);
+    expect(c?.steps.some((s) => s.label === "Approved their own request" && s.tone === "bad")).toBe(true);
+  });
+
+  it("opens checks one by one, the deploy from start to end, and the seal with its full hash", () => {
+    expect(open("checked")?.steps.map((s) => [s.time, s.label])).toEqual([["14:03:00", "lint: passed"], ["14:05:00", "unit-tests: passed"], ["14:09:00", "integration-tests: passed"]]);
+    expect(open("deployed:Production")?.steps.map((s) => [s.time, s.gap, s.label])).toEqual([["16:02:00", null, "Deploy started"], ["16:11:00", "+9 min", "Ended: deployed"]]);
+    expect(open("deployed:Production")?.facts).toContainEqual({ label: "Ticket", value: "CHG-2291" });
+    const seal = open("sealed");
+    expect(seal?.facts.find((f) => f.label === "Seal hash")?.value).toHaveLength(64);
+    expect(open("asked")?.facts).toContainEqual({ label: "Commit", value: CT_PACK.subject.commitSha, mono: true });
+  });
+
+  it("a gate still waiting says how many keys are missing, without a time", () => {
+    const scene = build(CT_WAITING_PACK);
+    const waiting = scene.steps.find((s) => s.kind === "gate" && s.tone === "wait");
+    const c = ctCloseUp(scene, waiting?.id as string, NOW, "UTC");
+    expect(c?.steps.at(-1)).toMatchObject({ state: "next", time: null });
+    expect(c?.steps.at(-1)?.label).toMatch(/^Waiting for \d+ more keys?$/);
+  });
+
+  it("draws the close-up in place of the one-line summary", () => {
+    const scene = build();
+    const all = flat(renderCustodyThread(h, scene, { selectedId: "sealed", onSelect: () => undefined, closeUp: ctCloseUp(scene, "sealed", NOW, "UTC") }));
+    expect(all.some((n) => n.props.className === "cu")).toBe(true);
+    expect(all.some((n) => n.props.className === "ct-detail")).toBe(false);
   });
 });

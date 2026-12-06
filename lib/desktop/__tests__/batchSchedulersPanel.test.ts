@@ -17,7 +17,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("Batches → Schedulers", () => {
+describe("Batches → Other schedulers", () => {
   it("shows only connected schedulers, their jobs, runs and recent actions", async () => {
     render(createElement(BatchSchedulersPanel));
     expect(await screen.findByText("nightly-settlement")).toBeTruthy();

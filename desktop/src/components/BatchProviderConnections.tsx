@@ -9,7 +9,7 @@ import { humanError } from "../lib/errorMessages";
  * Kubernetes CronJobs, Prefect, Dagster and Argo Workflows.
  * Connecting validates with one bounded read on the server. A connection is
  * read-only unless "Allow run now, pause and resume" is ticked; even then every
- * action is taken in Batches → Schedulers with a reason and an evidence record.
+ * action is taken in Batches → Other schedulers with a reason and an evidence record.
  * The token field is never pre-filled and is cleared after every attempt.
  */
 export function BatchProviderConnections() {
@@ -19,7 +19,7 @@ export function BatchProviderConnections() {
         <CalendarClock className="h-5 w-5 text-zinc-200" aria-hidden="true" />
         <div>
           <h2 id="batch-providers-title" className="text-base font-medium">Batch schedulers</h2>
-          <p className="mt-1 text-sm text-zinc-400">Connect the schedulers your batch jobs run on. Jobs and runs appear in Batches → Schedulers. Connections are read-only unless you allow run now, pause and resume.</p>
+          <p className="mt-1 text-sm text-zinc-400">Connect the schedulers your batch jobs run on. Jobs and runs appear in Batches → Other schedulers. Connections are read-only unless you allow run now, pause and resume.</p>
         </div>
       </div>
       <div className="mt-4 grid gap-3 lg:grid-cols-3">{BATCH_SCHEDULERS.map((p) => <ProviderCard key={p.id} provider={p} />)}</div>
