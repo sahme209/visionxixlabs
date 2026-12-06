@@ -30,7 +30,7 @@ export interface WorkspaceAgentIdentityPolicy {
 const IDENTITY_COLUMNS = { organizationId: true, displayName: true, enabled: true, allowedTools: true, updatedAt: true, updatedBy: true } as const;
 
 /** Read separately so the Agent keeps working before the column's migration runs. */
-async function readDevBranchWrites(organizationId: string): Promise<boolean> {
+export async function readDevBranchWrites(organizationId: string): Promise<boolean> {
   try {
     const row = await prisma.workspaceAgentIdentity.findUnique({ where: { organizationId }, select: { devBranchWrites: true } });
     return row?.devBranchWrites === true;

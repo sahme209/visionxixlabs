@@ -6,7 +6,8 @@
  */
 import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import "@/lib/releaseops/custodyThread.css";
-import { buildCustodyThread, type CustodyRecord } from "@/lib/releaseops/custodyThread";
+import "@/lib/closeUp/closeUp.css";
+import { buildCustodyThread, ctCloseUp, type CustodyRecord } from "@/lib/releaseops/custodyThread";
 import { renderCustodyThread, type CtH } from "@/lib/releaseops/custodyThreadRender";
 
 export function CustodyThread({ record }: { record: CustodyRecord }) {
@@ -22,5 +23,6 @@ export function CustodyThread({ record }: { record: CustodyRecord }) {
   }, []);
   const scene = useMemo(() => buildCustodyThread({ pack: record, width }), [record, width]);
   const selectedId = picked && scene.steps.some((s) => s.id === picked) ? picked : null;
-  return <div ref={box}>{renderCustodyThread(createElement as unknown as CtH, scene, { selectedId, onSelect: (id) => setPicked((p) => (p === id ? null : id)) })}</div>;
+  const closeUp = useMemo(() => (selectedId ? ctCloseUp(scene, selectedId, new Date()) : null), [scene, selectedId]);
+  return <div ref={box}>{renderCustodyThread(createElement as unknown as CtH, scene, { selectedId, onSelect: (id) => setPicked((p) => (p === id ? null : id)), closeUp })}</div>;
 }

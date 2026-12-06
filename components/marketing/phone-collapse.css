@@ -29,3 +29,14 @@
   .phone-swipe > * { flex: 0 0 86%; scroll-snap-align: start; }
   .phone-swipe:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.6); outline-offset: 4px; border-radius: 16px; }
 }
+
+/* A stacked table whose rows swipe sideways: one row card at a time. */
+@media screen and (max-width: 767px) {
+  table.phone-stack tbody.phone-swipe { display: flex; gap: 12px; }
+  table.phone-stack tbody.phone-swipe > tr { flex: 0 0 86%; }
+}
+
+/* Phones only: the estimate form shows one group of figures at a time (chosen with the buttons above it). */
+@media screen and (max-width: 767px) {
+  .roi-groups > fieldset[data-current="false"] { display: none; }
+}

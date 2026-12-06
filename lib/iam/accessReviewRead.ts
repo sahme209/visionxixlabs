@@ -5,16 +5,16 @@ import { buildAccessReviewExport, type AccessReviewExport, type AccessReviewMemb
 export const ACCESS_REVIEW_MEMBER_LIMIT = 5_000;
 
 /**
- * Reads one workspace's members and their latest recorded activity. Activity is the newest audit
- * event the person took in this workspace or the newest desktop session check-in for it; web page
- * views are not recorded, so a member who only reads in the browser shows no activity.
+ * Reads one workspace's members and their latest recorded activity: the newest audit event the
+ * person took in this workspace, the newest desktop session check-in for it, or their last browser
+ * visit (recorded since 2026-12-06, at most every 15 minutes).
  */
 export async function readAccessReview(organizationId: string, now = new Date(), unusedRevokeDays = 90): Promise<AccessReviewExport & { truncated: boolean }> {
   const memberships = await prisma.orgMembership.findMany({
     where: { organizationId },
     orderBy: { createdAt: "asc" },
     take: ACCESS_REVIEW_MEMBER_LIMIT + 1,
-    select: { userId: true, role: true, customRoleId: true, acceptedAt: true, createdAt: true },
+    select: { userId: true, role: true, customRoleId: true, acceptedAt: true, createdAt: true, lastActiveAt: true },
   });
   const truncated = memberships.length > ACCESS_REVIEW_MEMBER_LIMIT;
   const list = memberships.slice(0, ACCESS_REVIEW_MEMBER_LIMIT);
@@ -29,6 +29,7 @@ export async function readAccessReview(organizationId: string, now = new Date(),
   const bump = (id: string | null, at: Date | null | undefined) => { if (id && at && (!latest.has(id) || at > latest.get(id)!)) latest.set(id, at); };
   for (const a of audit) bump(a.actorUserId, a._max.createdAt);
   for (const d of desktop) bump(d.userId, d._max.lastSeenAt);
+  for (const m of list) bump(m.userId, m.lastActiveAt);
   const members: AccessReviewMember[] = list.map((m) => ({
     userId: m.userId,
     email: userById.get(m.userId)?.email ?? "(unknown user)",

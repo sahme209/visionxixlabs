@@ -4,6 +4,8 @@
  * the two thin wrappers own the state (measured width, which step is selected).
  */
 import type { CtKey, CtScene, CtStep } from "./custodyThread";
+import type { CloseUp } from "../closeUp/closeUp";
+import { renderCloseUp } from "../closeUp/closeUpRender";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type CtH = (type: string, props: Record<string, unknown> | null, ...children: any[]) => any;
@@ -11,6 +13,8 @@ export type CtH = (type: string, props: Record<string, unknown> | null, ...child
 export interface CtRenderOptions {
   selectedId: string | null;
   onSelect: (id: string) => void;
+  /** The close-up of the selected step; it takes the place of the one-line summary. */
+  closeUp?: CloseUp | null;
 }
 
 const LINK_W = 96;
@@ -98,7 +102,7 @@ export function renderCustodyThread(h: CtH, scene: CtScene, opts: CtRenderOption
   const label = `Release record: ${v.people} ${v.people === 1 ? "person" : "people"}, ${v.selfApproved ? "includes a self-approval" : v.lockedSlots > 0 ? "nobody approved their own request" : "no approval gate recorded"}, ${v.sealed ? "sealed in the audit chain" : "not sealed yet"}`;
   return h("div", { className: "ct" },
     h("div", { className: "ct-scroll" }, h("svg", { className: "ct-svg", viewBox: `0 0 ${scene.width} ${scene.height}`, width: scene.width, height: scene.height, role: "group", "aria-label": label }, ...svg)),
-    detail(h, selected, scene),
+    opts.closeUp && selected ? renderCloseUp(h, opts.closeUp, { onClose: () => opts.onSelect(selected.id) }) : detail(h, selected, scene),
     legend);
 }
 

@@ -1,3 +1,4 @@
+import { CraftEmpty } from "../components/CraftEmpty";
 import { cockpitOrigin } from "../lib/cockpitOrigin";
 import {SkeletonRows} from "../components/SkeletonRows";
 import { incidentRecoveryMetrics } from "../../../lib/desktop/incidentRecoveryMetrics";
@@ -578,7 +579,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
         : source.limited ? <p key={name} role="status">Only the latest loaded {label.toLowerCase()} are shown.</p> : null;
     })}
     {selectionUnavailable && <p role="status">The selected ticket could not be verified in the loaded records. Refresh or select another ticket.</p>}
-    {showNoRows && !selectionUnavailable && <p role="status" className="craft-state">{data.records.length ? "No loaded tickets match." : "No tickets yet. Deployment incidents and change tickets your team records appear here."}</p>}
+    {showNoRows && !selectionUnavailable && (data.records.length ? <p role="status" className="craft-empty-line">No loaded tickets match.</p> : <CraftEmpty figure="tickets" title="No tickets yet">Deployment incidents and change tickets your team records appear here.</CraftEmpty>)}
     {(recovery || severityMix.length > 0) && <dl className="delivery-pulse-cards studio-ticket-pulse" aria-label="Recovery from loaded incidents">
       {recovery && <div className="delivery-pulse-card" data-tone={recovery.open ? "red" : "green"}>
         <dt><span aria-hidden="true" className="delivery-pulse-dot" data-tone={recovery.open ? "red" : "green"}/>Open incidents</dt>

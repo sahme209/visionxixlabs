@@ -13,6 +13,7 @@ export const WEBHOOK_EVENT_CATALOG: readonly WebhookEventEntry[] = [
   { kind: "deployment.rolled_back", group: "Releases", description: "Someone rolled an environment back to an earlier successful deployment." },
   { kind: "change.blocked", group: "Releases", description: "A config, flag, policy, database or access change was refused at a gate (freeze, window, ticket, approvals or staged rollout)." },
   { kind: "change.halted", group: "Releases", description: "A change's health check regressed after it was applied; later stages are blocked. Roll it back." },
+  { kind: "deployment.watch_failing", group: "Releases", description: "V19 Watch found a new release failing (checks down or server errors up) and told you, or started the governed rollback." },
   { kind: "deployment.cancelled", group: "Releases", description: "Someone cancelled a running deployment." },
   { kind: "deployment.retried", group: "Releases", description: "The failed jobs of a failed deployment were run again (same commit), by someone or automatically (auto-retry:N)." },
   { kind: "deployment.succeeded", group: "Releases", description: "A deployment finished successfully. Lists the environments that promote from it, so a pipeline can promote the same commit." },

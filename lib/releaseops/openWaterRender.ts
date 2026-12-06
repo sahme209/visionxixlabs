@@ -3,12 +3,20 @@
  * their own copy of React, so this takes the caller's `createElement` as `h` and uses no hooks.
  */
 import type { OwScene } from "./openWater";
+import type { CloseUp } from "../closeUp/closeUp";
+import { closeUpPick, renderCloseUp } from "../closeUp/closeUpRender";
+
+export interface OwRenderOptions {
+  /** The mark or stretch whose close-up is open, and how to open another; without `onSelect` the picture is a still image. */
+  selectedId?: string | null; onSelect?: (id: string | null) => void; closeUp?: CloseUp | null;
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type OwH = (type: string, props: Record<string, unknown> | null, ...children: any[]) => any;
 const n = (v: number) => v.toFixed(1);
 
-export function renderOpenWater(h: OwH, scene: OwScene) {
+export function renderOpenWater(h: OwH, scene: OwScene, opts: OwRenderOptions = {}) {
+  const pick = (id: string, label: string) => closeUpPick(id, opts.selectedId, opts.onSelect, `${label}. Open the close-up.`);
   const svg: unknown[] = [];
   const bottom = scene.height - 22;
   for (const [i, day] of scene.days.entries()) {
@@ -32,6 +40,11 @@ export function renderOpenWater(h: OwH, scene: OwScene) {
     inner.push(h("rect", { key: "past", className: "ow-past", x: n(scene.x0), y: n(band.y), width: n(Math.max(0, scene.nowX - scene.x0)), height: band.h }));
     svg.push(h("g", { key: `g${k}`, clipPath: `url(#${clip})` }, ...inner));
     svg.push(h("rect", { key: `b${k}`, className: "ow-band", "data-unreadable": band.unreadable ? "true" : undefined, x: n(scene.x0), y: n(band.y), width: n(scene.x1 - scene.x0), height: band.h, rx: 6 }));
+    // Each stretch is a mark of its own: it opens everything that happened inside it.
+    if (opts.onSelect) for (const seg of band.segments) {
+      const word = seg.state === "open" ? "open window" : seg.state === "frozen" ? "freeze" : "closed stretch";
+      svg.push(h("g", { key: `p${seg.id}`, clipPath: `url(#${clip})`, ...pick(seg.id, `${band.name}, ${word}`) }, h("rect", { className: "cu-hit", x: n(seg.x0), y: n(band.y), width: n(Math.max(1, seg.x1 - seg.x0)), height: band.h })));
+    }
     for (const [i, seg] of band.segments.entries()) {
       if (seg.state === "frozen" && seg.reason && seg.x1 - seg.x0 > 8) {
         // The label steps aside when the now line runs through its freeze, so the line never crosses the words.
@@ -42,10 +55,13 @@ export function renderOpenWater(h: OwH, scene: OwScene) {
       }
     }
     for (const [i, mark] of band.marks.entries()) {
-      const title = h("title", null, mark.title);
-      if (mark.kind === "out") svg.push(h("circle", { key: `m${k}${i}`, className: "ow-out", cx: n(mark.x), cy: n(mark.y), r: 3.5 }, title));
-      else if (mark.kind === "refused") svg.push(h("path", { key: `m${k}${i}`, className: "ow-refused", d: `M${n(mark.x)} ${n(mark.y - 6)}V${n(mark.y + 6)}` }, title));
-      else svg.push(h("rect", { key: `m${k}${i}`, className: "ow-booked", x: n(mark.x - 8), y: n(mark.y - 5), width: 16, height: 10, rx: 5 }, title));
+      const title = h("title", { key: "t" }, mark.title);
+      // A wider invisible target under each small mark, so a single dot is easy to hit.
+      const hit = h("circle", { key: "h", className: "ow-hit", cx: n(mark.x), cy: n(mark.y), r: 9 });
+      const shape = mark.kind === "out" ? h("circle", { key: "s", className: "ow-out", cx: n(mark.x), cy: n(mark.y), r: 3.5 })
+        : mark.kind === "refused" ? h("path", { key: "s", className: "ow-refused", d: `M${n(mark.x)} ${n(mark.y - 6)}V${n(mark.y + 6)}` })
+        : h("rect", { key: "s", className: "ow-booked", x: n(mark.x - 8), y: n(mark.y - 5), width: 16, height: 10, rx: 5 });
+      svg.push(h("g", { key: `m${k}${i}`, className: "ow-mark", ...pick(mark.id, mark.title) }, title, hit, shape));
     }
   }
   svg.push(h("path", { key: "now", className: "ow-now", d: `M${n(scene.nowX)} 22V${n(bottom)}` }));
@@ -61,7 +77,9 @@ export function renderOpenWater(h: OwH, scene: OwScene) {
         h("p", { className: "ow-sub" }, scene.sub)),
       h("div", { className: "ow-keys" }, key("ow-key-open", "open"), key("ow-key-closed", "closed"), key("ow-key-frozen", "frozen"), key("ow-key-out", "went out"), key("ow-key-refused", "refused"), scene.bands.some((b) => b.marks.some((m) => m.kind === "booked")) ? key("ow-key-booked", "booked") : null)),
     h("div", { className: "ow-scroll" },
-      h("svg", { className: "ow-svg", width: scene.width, height: scene.height, viewBox: `0 0 ${scene.width} ${scene.height}`, role: "img", "aria-label": `${scene.headline}. ${scene.sub}` }, ...svg)),
+      h("svg", { className: "ow-svg", width: scene.width, height: scene.height, viewBox: `0 0 ${scene.width} ${scene.height}`, role: opts.onSelect ? "group" : "img", "aria-label": `${scene.headline}. ${scene.sub}` }, ...svg)),
+    opts.onSelect && scene.bands.length > 0 && !opts.closeUp ? h("p", { className: "cu-hint" }, "Click a dot, a tick or a stretch to see it to the second.") : null,
+    opts.closeUp ? renderCloseUp(h, opts.closeUp, { onClose: () => opts.onSelect?.(null) }) : null,
     h("ul", { className: "ow-now-list" }, ...scene.bands.map((band) => h("li", { key: band.id }, h("i", { className: "ow-dot", "data-state": band.nowState }), h("b", null, band.name), h("span", null, band.now)))),
     scene.refusals.length > 0 ? h("p", { className: "ow-more" }, `Turned away: ${scene.refusals.map((r) => `${r.label.toLowerCase()} ${r.count}`).join(" · ")}`) : null,
     scene.hidden > 0 ? h("p", { className: "ow-more" }, `${scene.hidden} more ${scene.hidden === 1 ? "environment is" : "environments are"} not drawn.`) : null);
