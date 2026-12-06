@@ -26,6 +26,25 @@ function lookTiming(visits: readonly GatewayLookView[]): string | null {
   return `Looked at ${[...counts].map(([phase, count]) => `${count === 1 ? "once" : `${count} times`} ${phase}`).join(", ")}.`;
 }
 
+/**
+ * One request drawn as its path: what is asked, the gate it waits at (one pip per approval needed, filled as they
+ * arrive), and the environment behind the gate.
+ */
+function ApprovalPath({ kind, danger, source, commit, gate, state, to }: { kind: string | null; danger?: boolean; source: string; commit?: string; gate?: { have: number; need: number }; state?: "open" | "closed"; to: string }) {
+  const need = gate ? Math.max(1, Math.min(gate.need, 6)) : 0;
+  const have = gate ? Math.min(gate.have, need) : 0;
+  const resolved = state ?? (gate && have >= need ? "open" : "waiting");
+  return (
+    <p className="approval-path" data-state={resolved}>
+      {kind && <span className="approval-path-kind" data-danger={danger ? "true" : undefined}>{kind}</span>}
+      <span className="approval-path-source">{source}{commit && <> @ <span className="font-mono">{commit.slice(0, 12)}</span></>}</span>
+      <span className="approval-path-gate" role="img" aria-label={gate ? `${gate.have} of ${gate.need} approval${gate.need === 1 ? "" : "s"}, then ${to}` : `then ${to}`}>
+        {Array.from({ length: need }, (_, i) => <i key={i} data-on={i < have ? "true" : undefined} />)}
+      </span>
+      <span className="approval-path-env">{to}</span>
+    </p>);
+}
+
 export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environments: EnvironmentListItem[]; refreshKey?: number }) {
   const [toDecide, setToDecide] = useState<DeployApprovalRequestView[]>([]);
   const [mine, setMine] = useState<DeployApprovalRequestView[]>([]);
@@ -96,7 +115,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
           return (
             <div key={q.id} className="flex flex-wrap items-center gap-3 border-b border-white/4.5 px-4 py-3 last:border-b-0">
               <div className="min-w-0 flex-1">
-                <p className="text-sm text-zinc-200">{q.kind === "bypass" ? "Emergency bypass: " : q.kind === "merge" ? (q.repositoryFullName.startsWith("forgejo:") ? "Merge on V19 Code: " : "Merge: ") : ""}{q.repositoryFullName} @ <span className="font-mono">{q.commitSha.slice(0, 12)}</span> → {envName(q.environmentId)}</p>
+                <ApprovalPath kind={q.kind === "bypass" ? "Emergency bypass" : q.kind === "merge" ? (q.repositoryFullName.startsWith("forgejo:") ? "Merge on V19 Code" : "Merge") : null} danger={q.kind === "bypass"} source={q.repositoryFullName} commit={q.commitSha} gate={{ have: q.approvals, need: q.requiredApprovals }} to={envName(q.environmentId)} />
                 <p className="mt-1 text-xs leading-5 text-zinc-500">{q.kind === "bypass" ? "Skips policy, checks, rings, windows and change tickets. " : q.kind === "merge" ? "Approves merging this exact commit, not deploying it. " : ""}{q.reason ? `"${q.reason}" · ` : ""}{progress(q)} · expires {when(q.expiresAt)}</p>
                 {q.yours && <p className="mt-1 text-xs leading-5 text-zinc-400">Your own request. You're the only member of this workspace, so you approve it yourself. It's recorded as self-approved, and it needs a sign-in from the last 12 hours.</p>}
                 {message && <p aria-live="polite" className={`mt-1 text-[12px] ${message.error ? "text-amber-300" : "text-zinc-300"}`}>{message.text}</p>}
@@ -120,7 +139,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
           return (
             <div key={q.id} className="flex flex-wrap items-center gap-3 border-b border-white/4.5 px-4 py-3 last:border-b-0">
               <div className="min-w-0 flex-1">
-                <p className="text-sm text-zinc-200">{q.agentName === "v19-desktop-release" ? "Desktop release: " : `${q.agentName}: `}{q.target} → {q.environment}</p>
+                <ApprovalPath kind={q.agentName === "v19-desktop-release" ? "Desktop release" : q.agentName} source={q.target} gate={q.awaitingSecondApprover ? { have: 1, need: 2 } : undefined} to={q.environment} />
                 <p className="mt-1 text-xs leading-5 text-zinc-500">{q.summary}</p>
                 <p className="mt-1 text-xs text-zinc-500">{q.awaitingSecondApprover ? "Approved once, needs a second owner or admin · " : ""}expires {when(q.expiresAt)}</p>
                 {message && <p aria-live="polite" className={`mt-1 text-[12px] ${message.error ? "text-amber-300" : "text-zinc-300"}`}>{message.text}</p>}
@@ -137,7 +156,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
       {checkable.length > 0 && <DeployGroup label="Agent changes to check">
         {checkable.map((q) => (
           <div key={q.id} className="border-b border-white/4.5 px-4 py-3 last:border-b-0">
-            <p className="text-sm text-zinc-200">{q.agentName}: {q.target} → {q.environment}</p>
+            <ApprovalPath kind={q.agentName} source={q.target} state="open" to={q.environment} />
             <p className="mt-1 text-xs leading-5 text-zinc-500">
               {q.outcome === "succeeded" ? `The agent reported it succeeded ${ago(q.outcomeAt ?? q.decidedAt)}. That is its own report.` : q.outcome ? `The agent reported it ${q.outcome} ${ago(q.outcomeAt ?? q.decidedAt)}.` : `Approved ${ago(q.decidedAt)}. The agent has not reported a result yet.`}
               {lookTiming(q.visits) ? ` ${lookTiming(q.visits)}` : " Nobody has looked yet."}
@@ -148,7 +167,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
       {recentMine.length > 0 && <DeployGroup label="Your approval requests">
         {recentMine.map((q) => (
           <div key={q.id} className="border-b border-white/4.5 px-4 py-3 last:border-b-0">
-            <p className="text-sm text-zinc-200">{q.kind === "bypass" ? "Emergency bypass: " : q.kind === "merge" ? "Merge on V19 Code: " : ""}{q.repositoryFullName} @ <span className="font-mono">{q.commitSha.slice(0, 12)}</span> → {envName(q.environmentId)}</p>
+            <ApprovalPath kind={q.kind === "bypass" ? "Emergency bypass" : q.kind === "merge" ? "Merge on V19 Code" : null} danger={q.kind === "bypass"} source={q.repositoryFullName} commit={q.commitSha} gate={{ have: q.approvals, need: q.requiredApprovals }} state={q.status === "approved" || q.status === "used" ? "open" : q.status === "pending" ? undefined : "closed"} to={envName(q.environmentId)} />
             <p className="mt-1 text-xs text-zinc-500"><span className={q.status === "approved" ? "text-emerald-300" : q.status === "rejected" ? "text-amber-300" : "text-zinc-300"}>{q.status === "pending" ? `${progress(q)}` : STATUS[q.status] ?? q.status}</span>{q.status === "pending" ? ` · expires ${when(q.expiresAt)}` : ""}{q.decidedNote ? ` · "${q.decidedNote}"` : ""}</p>
             {preview && <PreviewEvidence visits={preview.visits.filter((visit) => visit.approvalId === q.id)} />}
           </div>))}
