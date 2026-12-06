@@ -38,8 +38,8 @@ it("shows a promotion flow and opens the exact run from a flow node or board cel
   render(createElement(EnvironmentBoard, { executions: [exec("run-s", "s", "success"), exec("run-p", "p", "failure")], onSelectRun }));
   const flow = await screen.findByRole("list", { name: /Promotion flow/ });
   expect(within(flow).getAllByRole("listitem").map(item => item.textContent?.split("org/api")[0].replace("→", ""))).toEqual(["Staging", "Production"]);
-  within(flow).getByRole("button", { name: "Production: org/api, failure. Open this run" }).click();
+  within(flow).getByRole("button", { name: "Production: org/api, failed. Open this run" }).click();
   expect(onSelectRun).toHaveBeenLastCalledWith("run-p");
-  screen.getByRole("button", { name: "Open org/api run in Staging: success" }).click();
+  screen.getByRole("button", { name: "Open org/api run in Staging: succeeded" }).click();
   expect(onSelectRun).toHaveBeenLastCalledWith("run-s");
 });

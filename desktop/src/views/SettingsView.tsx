@@ -1363,7 +1363,7 @@ export function modelProviderLabel(provider: string, modelId: string): string {
     const name = vendor ? GATEWAY_VENDOR_LABELS[vendor] ?? vendor.charAt(0).toUpperCase() + vendor.slice(1) : undefined;
     return name ? `${name} · via V19 model gateway` : "V19 model gateway";
   }
-  return PROVIDER_LABELS[provider] ?? provider.replaceAll("_", " ");
+  return PROVIDER_LABELS[provider] ?? sentenceCase(provider);
 }
 const PROVIDER_LABELS: Record<string, string> = {
   customer_hosted: "Customer-hosted · offline",
@@ -2658,7 +2658,7 @@ function ScimPreviewPanel() {
               <ul className="space-y-1">
                 {plan.actions.map((a, i) => (
                   <li key={i} className="text-[12px] text-zinc-300">
-                    <span className="text-zinc-500">{({ grant_role: "Grant role", revoke_role: "Remove role", swap_role: "Change role", deactivate_user: "Deactivate" } as Record<string, string>)[a.kind] ?? a.kind.replaceAll("_", " ")}</span> — {a.userId}{a.role ? ` (${a.role})` : ""}: <span className="text-zinc-500">{a.reason}</span>
+                    <span className="text-zinc-500">{({ grant_role: "Grant role", revoke_role: "Remove role", swap_role: "Change role", deactivate_user: "Deactivate" } as Record<string, string>)[a.kind] ?? sentenceCase(a.kind)}</span> — {a.userId}{a.role ? ` (${roleName(a.role)})` : ""}: <span className="text-zinc-500">{a.reason}</span>
                   </li>
                 ))}
               </ul>
@@ -3045,7 +3045,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     ? [connectedCloudCount ? `${connectedCloudCount} verified` : "", readOnlyCloudCount ? `${readOnlyCloudCount} read-only connected` : ""].filter(Boolean).join(" · ") || (cloudConnections.some(connection => connection.status === "unavailable") ? "Status unavailable" : "Not connected")
     : unknownState;
   const cloudDetail = cloudConnections
-    ? cloudConnections.map((connection) => `${connection.provider.toUpperCase()} ${connection.status.replaceAll("_", " ")}`).join(" · ")
+    ? cloudConnections.map((connection) => `${connection.provider.toUpperCase()} ${sentenceCase(connection.status).toLowerCase()}`).join(" · ")
     : unreachable ? unknownDetail : "Loading the service-verified state for AWS, Azure, and Google Cloud.";
   const githubState = github
     ? github.status === "installation_recorded" ? "Needs attention · press Finish connection" : formatConnectorState(github.status)
@@ -3175,7 +3175,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     <Disclosure className="mt-3 rounded-xl border border-white/[0.07] bg-white/2.5 p-4" buttonClassName="text-sm text-zinc-200" label="Connection diagnostics">
       <p className="mt-1 text-xs leading-5 text-zinc-500">
         {health
-          ? `${health.status.replaceAll("_", " ")} · ${health.summary.healthy} healthy · ${health.summary.degraded} needs attention · ${health.summary.preview} not yet live.`
+          ? `${sentenceCase(health.status)} · ${health.summary.healthy} healthy · ${health.summary.degraded} needs attention · ${health.summary.preview} not yet live.`
           : statusChecked && !refreshing ? "Connection health couldn't be checked. Try again with Refresh verified status." : "Checking the read-only health of connected-system foundations."}
       </p>
       <p className="mt-2 text-[12px] text-zinc-400">This is integration health only. Production release observation remains unavailable until an observability connection is verified.</p>

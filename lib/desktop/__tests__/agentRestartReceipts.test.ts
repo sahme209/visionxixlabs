@@ -11,14 +11,14 @@ beforeEach(() => { mock.client.config = { sessionToken: "paired" }; vi.resetAllM
 afterEach(cleanup);
 it("restores a persisted queued receipt without claiming ECS completion or polling", () => {
   render(createElement(AgentRestartReceipts, { conversationId: "conversation-1", actions: [action] }));
-  expect(screen.getByText(/GitHub workflow: queued/)).toBeTruthy(); expect(screen.getByText(/doesn't independently check the running application/)).toBeTruthy();
+  expect(screen.getByText(/GitHub workflow: Queued/)).toBeTruthy(); expect(screen.getByText(/doesn't independently check the running application/)).toBeTruthy();
   expect(screen.queryByText(/never-render-this/)).toBeNull(); expect(mock.client.observeDeploymentExecution).not.toHaveBeenCalled();
 });
 it("manually reads the canonical receipt and keeps workflow success distinct from health", async () => {
   mock.client.observeDeploymentExecution.mockResolvedValue({ ok: true, data: { ...execution, status: "completed", conclusion: "success" } });
   render(createElement(AgentRestartReceipts, { conversationId: "conversation-1", actions: [action] }));
   fireEvent.click(screen.getByRole("button", { name: "Refresh workflow receipt" }));
-  await screen.findByText(/GitHub workflow: completed · success/); expect(mock.client.observeDeploymentExecution).toHaveBeenCalledExactlyOnceWith("receipt-1");
+  await screen.findByText(/GitHub workflow: Succeeded/); expect(mock.client.observeDeploymentExecution).toHaveBeenCalledExactlyOnceWith("receipt-1");
   expect(screen.getByText(/doesn't independently check the running application/)).toBeTruthy();
 });
 it("refuses a receipt from another environment instead of rendering raw results", () => {
@@ -28,13 +28,13 @@ it("refuses a receipt from another environment instead of rendering raw results"
 it("keeps the recorded receipt on a failed observation", async () => {
   mock.client.observeDeploymentExecution.mockResolvedValue({ ok: false, error: "not_authorized" });
   render(createElement(AgentRestartReceipts, { conversationId: "conversation-1", actions: [action] })); fireEvent.click(screen.getByRole("button", { name: "Refresh workflow receipt" }));
-  await screen.findByRole("alert"); expect(screen.getByText(/GitHub workflow: queued/)).toBeTruthy();
+  await screen.findByRole("alert"); expect(screen.getByText(/GitHub workflow: Queued/)).toBeTruthy();
 });
 it("drops a late result after conversation switch or credential change", async () => {
   let resolve!: (value: unknown) => void; mock.client.observeDeploymentExecution.mockReturnValue(new Promise(done => { resolve = done; }));
   const view = render(createElement(AgentRestartReceipts, { conversationId: "conversation-1", actions: [action] })); fireEvent.click(screen.getByRole("button", { name: "Refresh workflow receipt" }));
   view.rerender(createElement(AgentRestartReceipts, { conversationId: "conversation-2", actions: [] })); await act(async () => { resolve({ ok: true, data: { ...execution, status: "completed", conclusion: "success" } }); });
-  expect(screen.queryByText(/GitHub workflow: completed/)).toBeNull();
+  expect(screen.queryByText(/GitHub workflow: Succeeded/)).toBeNull();
   view.rerender(createElement(AgentRestartReceipts, { conversationId: "conversation-2", actions: [action] }));
   mock.client.config = { sessionToken: "changed" }; view.rerender(createElement(AgentRestartReceipts, { conversationId: "conversation-2", actions: [action] }));
   expect(screen.queryByText(/GitHub workflow:/)).toBeNull();
