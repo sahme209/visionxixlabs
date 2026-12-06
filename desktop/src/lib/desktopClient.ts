@@ -395,6 +395,31 @@ export interface GithubPullDetail {
   approvals: Array<{ id: string; environment: string; status: string; approvals: number; required: number }>;
 }
 
+/** A V19 Runner test job (lib/ci/ciJobHttp.ts). */
+export interface RunnerTestJob {
+  id: string;
+  owner: string;
+  name: string;
+  commitSha: string;
+  ref: string;
+  prNumber: number | null;
+  event: string;
+  status: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "timed_out";
+  pipelineSteps: string[];
+  steps: Array<{ name: string; status: string; durationMs: number | null }> | null;
+  logTail: string | null;
+  createdAt: string;
+  claimedAt: string | null;
+  finishedAt: string | null;
+  durationMs: number | null;
+  exitCode: number | null;
+  reason: string | null;
+  statusPosted: string | null;
+  githubDurationMs: number | null;
+  githubWorkflow: string | null;
+  cancelRequested: boolean;
+}
+
 export function legacyApiError(body: LegacyApiErrorBody, status: number): string {
   const issues = body.issues
     ?.filter((issue) => typeof issue.message === "string")
@@ -1566,6 +1591,15 @@ export class DesktopClient {
   readGithubPull(repository: string, number: number): Promise<ApiResult<GithubPullDetail>> {
     const [owner, repo] = repository.split("/");
     return this.get(`/api/desktop/github/pulls/${encodeURIComponent(owner ?? "")}/${encodeURIComponent(repo ?? "")}/${number}`);
+  }
+
+  /** The V19 Runner test job for one commit, or null when V19 Runner hasn't tested it. */
+  readRunnerTestJob(repository: string, commitSha: string): Promise<ApiResult<RunnerTestJob | null>> {
+    return this.get(`/api/desktop/runner-jobs?repository=${encodeURIComponent(repository)}&commit=${encodeURIComponent(commitSha)}`);
+  }
+
+  cancelRunnerTestJob(jobId: string): Promise<ApiResult<Record<string, never>>> {
+    return this.post(`/api/desktop/runner-jobs/${encodeURIComponent(jobId)}/cancel`, {});
   }
 
   requestGithubMergeApproval(repository: string, number: number): Promise<ApiResult<{ requests: Array<{ id: string; environment: string; status: string; created: boolean }> }>> {

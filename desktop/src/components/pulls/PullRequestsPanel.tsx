@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, CircleCheck, CircleDashed, CircleX, GitPullRequest, RefreshCw } from "lucide-react";
 import { desktopClient, type GithubPullDetail, type GithubPullRepository } from "../../lib/desktopClient";
+import { RUNNER_TESTS_ANCHOR, RunnerTestResult } from "./RunnerTestResult";
 
 const MESSAGES: Record<string, string> = {
   merge_check_not_passing: "V19's merge check isn't passing yet. The checklist says what's missing.",
@@ -15,6 +16,13 @@ const MESSAGES: Record<string, string> = {
   desktop_session_required: "Your role can't do that here. Ask an owner, admin or operator.",
 };
 const message = (error: string) => MESSAGES[error] ?? "That didn't go through. Try again.";
+
+/** Bring V19 Runner's results into view (the v19/tests check row points here). */
+function showRunnerTests() {
+  const section = document.getElementById(RUNNER_TESTS_ANCHOR);
+  section?.scrollIntoView({ behavior: "smooth", block: "start" });
+  section?.focus({ preventScroll: true });
+}
 
 function StateIcon({ state }: { state: "ok" | "waiting" | "failed" }) {
   if (state === "ok") return <CircleCheck size={15} className="text-emerald-300" aria-label="Done" />;
@@ -87,6 +95,7 @@ function PullDetail({ repository, number, onBack }: { repository: string; number
       <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
         <div className="min-w-0 space-y-3">
           {pull.body.trim() && <p className="whitespace-pre-wrap rounded-lg border border-white/10 p-3 text-sm text-zinc-300">{pull.body.slice(0, 10_000)}</p>}
+          <RunnerTestResult repository={pull.repository} commitSha={pull.headSha} />
           <h3 className="text-sm font-medium">Files changed ({pull.files.length})</h3>
           {pull.files.map((file) => (
             <section key={file.path} className="overflow-hidden rounded-lg border border-white/10" aria-label={file.path}>
@@ -116,7 +125,7 @@ function PullDetail({ repository, number, onBack }: { repository: string; number
           </section>
           <section aria-label="Checks" className="rounded-lg border border-white/10 p-3">
             <h3 className="text-sm font-medium">Checks</h3>
-            {checks.length === 0 ? <p className="craft-empty-line mt-2">No checks on the latest commit yet.</p> : <ul className="mt-2 space-y-1">{checks.map((check) => <li key={check.name} className="flex gap-2 text-xs"><StateIcon state={checkState(check.state)} />{check.name}</li>)}</ul>}
+            {checks.length === 0 ? <p className="craft-empty-line mt-2">No checks on the latest commit yet.</p> : <ul className="mt-2 space-y-1">{checks.map((check) => <li key={check.name} className="flex gap-2 text-xs"><StateIcon state={checkState(check.state)} />{check.name === "v19/tests" ? <button type="button" className="text-left underline decoration-white/30 underline-offset-2 hover:decoration-white" onClick={() => showRunnerTests()}>{check.name}<span className="sr-only"> (show test results)</span></button> : check.name}</li>)}</ul>}
           </section>
           <section aria-label="Commits" className="rounded-lg border border-white/10 p-3">
             <h3 className="text-sm font-medium">Commits ({pull.commits.length})</h3>
