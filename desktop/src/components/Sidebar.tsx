@@ -30,7 +30,7 @@ export const MENU_ADMIN: readonly { section: SettingsSection; label: string; det
 
 export const MENU_COCKPIT: readonly { path: string; label: string; detail: string }[] = [
   { path: "/control/governance", label: "Governance", detail: "Approval policies and approver groups" },
-  { path: "/control/insights", label: "Insights", detail: "Delivery metrics and evidence packs" },
+  { path: "/control/insights", label: "Insights", detail: "Delivery metrics and error budgets" },
   { path: "/control/services", label: "Services", detail: "Secrets, promotion and service settings" },
   { path: "/control/hosting", label: "Hosting", detail: "Apps on your own cloud servers" },
   { path: "/control/import", label: "Import pipelines", detail: "From Harness, Octopus, Actions, GitLab, Jenkins" },

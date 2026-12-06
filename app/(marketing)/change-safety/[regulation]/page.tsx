@@ -43,7 +43,7 @@ export default async function RegulationPage({ params }: Params) {
         <h1 className="mt-5 max-w-3xl text-[clamp(2rem,4.5vw,3.5rem)] font-medium leading-[1.08] tracking-tighter text-zinc-100">{p.title}</h1>
         <p className="mt-6 max-w-2xl text-base leading-7 text-zinc-400">{p.lead}</p>
         <div className="mt-8 flex flex-wrap gap-3">
-          <Link href={signInTo("/control/insights")} className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 hover:bg-white">Start free</Link>
+          <Link href={signInTo("/control")} className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 hover:bg-white">Start free</Link>
           <a href="#controls" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">See the control mapping</a>
           <a href="#readiness" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">Check your readiness</a>
           <Link href={`/change-safety/${p.slug}/brief`} className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">One-page brief for your auditor</Link>
@@ -136,7 +136,7 @@ export default async function RegulationPage({ params }: Params) {
         <h2 id="reg-pack" className="text-xl font-medium tracking-tight text-zinc-100">Getting the pack for your auditor</h2>
         <ol className="mt-6 grid gap-4 text-sm leading-6 text-zinc-400 md:grid-cols-3">
           <li className="rounded-2xl border border-white/8 p-5"><span className="block text-zinc-200">1. Govern your changes</span>Deploy through V19 and send non-code changes to its API. Optionally send your cloud audit logs so changes made around V19 are caught.</li>
-          <li className="rounded-2xl border border-white/8 p-5"><span className="block text-zinc-200">2. Download the pack</span>In the web cockpit open Insights, choose {p.short}, a date range of up to 366 days, and JSON or CSV. GRC tools can pull it with an <code className="text-zinc-300">audit:read</code> API key.</li>
+          <li className="rounded-2xl border border-white/8 p-5"><span className="block text-zinc-200">2. Download the pack</span>In the web cockpit open Audit &amp; security → Evidence for auditors, choose {p.short}, a date range of up to 366 days, and JSON or CSV. GRC tools can pull it with an <code className="text-zinc-300">audit:read</code> API key.</li>
           <li className="rounded-2xl border border-white/8 p-5"><span className="block text-zinc-200">3. Hand it over</span>Each control shows its coverage and the exact changes that are exceptions. The file carries a SHA-256 digest so the auditor can confirm it was not edited.</li>
         </ol>
         {p.alsoHelps.length > 0 && (

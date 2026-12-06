@@ -8,6 +8,7 @@ import { OrganizationSessionsPanel } from "./OrganizationSessionsPanel";
 import { AuditEvidencePanel } from "@/components/cockpit/AuditEvidencePanel";
 import { AuditStreamsPanel } from "@/components/cockpit/AuditStreamsPanel";
 import { AuditRetentionPanel } from "@/components/cockpit/AuditRetentionPanel";
+import { AuditorEvidenceSections } from "@/components/cockpit/AuditorEvidenceSections";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +48,7 @@ export default async function AuditSecurityPage() {
     <div className="w-full min-w-0">
 
       <h1 className="text-2xl font-medium">Audit &amp; security</h1>
-      <p className="mt-1 max-w-2xl text-sm leading-6 text-zinc-400">{canManage ? "Review organization activity, policy decisions, and active desktop sessions." : "Review organization activity and policy decisions, and download the audit log. Your role can read this evidence but not change anything; desktop sessions are managed by owners and admins."}</p>
+      <p className="mt-1 max-w-2xl text-sm leading-6 text-zinc-400">{canManage ? "Review organization activity and policy decisions, download the evidence your auditor asks for, and manage desktop sessions." : "Review organization activity and policy decisions, and download the audit log and the evidence your auditor asks for. Your role can read this evidence but not change anything; desktop sessions are managed by owners and admins."}</p>
 
       <dl className="mt-6 grid gap-px overflow-hidden rounded-xl border border-white/8 bg-white/8 sm:grid-cols-3">
         {[["Active desktop sessions", activeSessions], ["Blocked · last 24h", blockedLastDay], ["Failures · last 24h", failuresLastDay]].map(([label, value]) => (
@@ -75,6 +76,7 @@ export default async function AuditSecurityPage() {
       </form>
 
         </> },
+        { id: "evidence", label: "Evidence for auditors", content: <AuditorEvidenceSections canReviewAccess={canManage} /> },
         { id: "retention", label: "Streams & retention", content: <>
       {(context.roles.includes("owner") || context.roles.includes("admin")) && <AuditStreamsPanel />}
 
