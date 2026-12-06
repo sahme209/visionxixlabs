@@ -2,7 +2,8 @@
  * POST /api/desktop/agent/dictation
  *
  * Turns one recorded dictation clip into text for the Agent message box. The person reviews the
- * text before sending; nothing is sent to the Agent from here. Each clip is one AI Gateway call on
+ * text before sending; nothing is sent to the Agent from here. An optional `context` (the end of the
+ * draft) helps a segment of live voice typing continue the draft with the right words and punctuation. Each clip is one AI Gateway call on
  * its own AI-credit hold, under the workspace's live AI policy. The audio is not stored.
  */
 import { randomUUID } from "node:crypto";
@@ -34,7 +35,10 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!governed.transcribe) return NextResponse.json({ ok: false, error: NEEDS_HOSTED }, { status: 402 });
 
   try {
-    const text = await governed.transcribe(parsed.clip.audio, parsed.clip.mediaType, DICTATION_MODEL, `dictation:${randomUUID()}`);
+    const correlationId = `dictation:${randomUUID()}`;
+    const text = parsed.clip.context
+      ? await governed.transcribe(parsed.clip.audio, parsed.clip.mediaType, DICTATION_MODEL, correlationId, parsed.clip.context)
+      : await governed.transcribe(parsed.clip.audio, parsed.clip.mediaType, DICTATION_MODEL, correlationId);
     return NextResponse.json({ ok: true, data: { text: cleanTranscript(text) } });
   } catch (error) {
     if (error instanceof GovernedAiCallRefusal) return NextResponse.json({ ok: false, error: error.code }, { status: 402 });
