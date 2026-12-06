@@ -50,7 +50,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/sahme209/visionxixlabs
+  # Same registry setting as v19-server-image.yml (GitHub's by default, or V19 Code's own).
+  REGISTRY: ${{ vars.V19_IMAGE_REGISTRY || 'ghcr.io' }}
+  IMAGE: ${{ vars.V19_IMAGE_REGISTRY || 'ghcr.io' }}/${{ vars.V19_IMAGE_PATH || 'sahme209/visionxixlabs' }}
+  REGISTRY_USER: ${{ vars.V19_REGISTRY_USER || github.actor }}
   STAGE: ${{ inputs.environment }}
   COMMIT: ${{ inputs.commit }}
   DIGEST: ${{ inputs.digest }}
@@ -72,6 +75,8 @@ jobs:
           HAS_SERVER: ${{ secrets.V19_SERVER_HOST != '' && secrets.V19_SERVER_SSH_KEY != '' && secrets.V19_SERVER_KNOWN_HOSTS != '' }}
         run: |
           set -euo pipefail
+          [[ "$REGISTRY" =~ ^[a-z0-9.-]+(:[0-9]+)?$ && "$IMAGE" =~ ^[a-z0-9.:-]+/[a-z0-9._/-]+$ && "$REGISTRY_USER" =~ ^[A-Za-z0-9._-]+$ ]] \
+            || { echo "::error::V19_IMAGE_REGISTRY, V19_IMAGE_PATH or V19_REGISTRY_USER is not a plain registry host, image path or user name."; exit 1; }
           case "$STAGE" in
             server-image) slot="" ;;
             server-staging) slot=staging ;;
@@ -110,7 +115,7 @@ jobs:
         id: image
         run: |
           set -euo pipefail
-          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
+          echo "${{ secrets.V19_REGISTRY_TOKEN || github.token }}" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin >/dev/null
           if digest=$(docker buildx imagetools inspect "$IMAGE:$COMMIT" --format '{{json .Manifest}}' 2>/dev/null | jq -r .digest) && [[ "$digest" =~ ^sha256: ]]; then
             echo "published=true" >> "$GITHUB_OUTPUT"; echo "digest=$digest" >> "$GITHUB_OUTPUT"
             echo "$IMAGE:$COMMIT is published ($digest)."
@@ -198,7 +203,7 @@ jobs:
           ssh v19-server "umask 077 && cat > /opt/v19/$SLOT.env.new && mv /opt/v19/$SLOT.env.new /opt/v19/$SLOT.env" < "$RUNNER_TEMP/slot.env"
           rm -f "$RUNNER_TEMP/settings.env" "$RUNNER_TEMP/slot.env"
       - name: Registry login for this deploy only
-        run: echo "${{ github.token }}" | ssh v19-server 'docker login ghcr.io -u v19-deploy --password-stdin >/dev/null'
+        run: echo "${{ secrets.V19_REGISTRY_TOKEN || github.token }}" | ssh v19-server "docker login '$REGISTRY' -u '$REGISTRY_USER' --password-stdin >/dev/null"
       - name: Production runs only what staging ran
         if: needs.preflight.outputs.slot == 'production'
         run: |
@@ -206,9 +211,9 @@ jobs:
           staged=$(ssh v19-server /opt/v19/deploy.sh current staging)
           [ "$staged" = "$COMMIT" ] || { echo "::error::Staging on the server runs '${staged:-nothing}', not $COMMIT. Release $COMMIT to server-staging first."; exit 1; }
       - name: Deploy (waits for health; on failure the server goes back to the previous image)
-        run: ssh v19-server /opt/v19/deploy.sh "$SLOT" "$COMMIT" "$BUILT"
+        run: ssh v19-server "V19_IMAGE='$IMAGE' /opt/v19/deploy.sh '$SLOT' '$COMMIT' '$BUILT'"
       - name: Status
         if: always()
         run: |
-          ssh v19-server 'docker logout ghcr.io >/dev/null 2>&1 || true'
+          ssh v19-server "docker logout '$REGISTRY' >/dev/null 2>&1 || true"
           ssh v19-server /opt/v19/deploy.sh status || true
