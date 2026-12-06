@@ -10,8 +10,9 @@ import { cleanFacts } from "@/lib/hosting/hostingKernel";
 import { defaultHost } from "@/lib/hosting/hostingPlatform";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import type { Prisma } from "@/lib/prismaClient";
+import type { readPullHead } from "./previewPullHead";
 import {
-  DEFAULT_PREVIEW_POLICY, PREVIEW_MAX_SCREENSHOTS, PREVIEW_SCREENSHOT_WINDOW_MS, buildMatch, buildPreviewTargets, validatePreviewPolicy, validatePreviewScreenshot, validatePreviewVisit, visitSeconds, visitSentence,
+  DEFAULT_PREVIEW_POLICY, GATEWAY_LOOK_PHASE_LABEL, PREVIEW_MAX_SCREENSHOTS, gatewayLookPhase, sameRepository, PREVIEW_SCREENSHOT_WINDOW_MS, buildMatch, buildPreviewTargets, validatePreviewPolicy, validatePreviewScreenshot, validatePreviewVisit, visitSeconds, visitSentence,
   type BuildMatch, type PreviewActor, type PreviewPage, type PreviewPolicy, type PreviewPolicyError, type PreviewProbe, type PreviewScreenshotError, type PreviewScreenshotView, type PreviewTarget, type PreviewTargetInput, type PreviewVisitError, type PreviewVisitView,
 } from "./previewKernel";
 
@@ -118,17 +119,19 @@ export async function savePreviewPolicy(input: { organizationId: string; userId:
 }
 
 type VisitRow = {
-  id: string; userId: string; actor: string; host: string; approvalId: string | null; repositoryFullName: string | null; commitSha: string | null; liveCommitSha: string | null;
+  id: string; userId: string; actor: string; host: string; approvalId: string | null; pullRequestNumber?: number | null; gatewayRequestId?: string | null; repositoryFullName: string | null; commitSha: string | null; liveCommitSha: string | null;
   buildMatch: string; buildChanged: boolean; startedAt: Date; seconds: number; pages: unknown; refused: unknown; probe: unknown;
 };
 
-const VISIT_SELECT = { id: true, userId: true, actor: true, host: true, approvalId: true, repositoryFullName: true, commitSha: true, liveCommitSha: true, buildMatch: true, buildChanged: true, startedAt: true, seconds: true, pages: true, refused: true, probe: true } as const;
+const VISIT_SELECT = { id: true, userId: true, actor: true, host: true, approvalId: true, pullRequestNumber: true, gatewayRequestId: true, repositoryFullName: true, commitSha: true, liveCommitSha: true, buildMatch: true, buildChanged: true, startedAt: true, seconds: true, pages: true, refused: true, probe: true } as const;
+const { pullRequestNumber: _pr, gatewayRequestId: _gw, ...LEGACY_VISIT_SELECT } = VISIT_SELECT;
+void _pr; void _gw;
 
 function visitView(row: VisitRow, names: Map<string, string>, viewerId: string | null, screenshots: PreviewScreenshotView[] = []): PreviewVisitView {
   const match: BuildMatch = row.buildMatch === "same" || row.buildMatch === "different" ? row.buildMatch : "unknown";
   return {
     id: row.id, host: row.host, actor: (row.actor === "agent" ? "agent" : "person") as PreviewActor, byName: names.get(row.userId) ?? "A former member", byYou: viewerId === row.userId,
-    approvalId: row.approvalId, repositoryFullName: row.repositoryFullName, commitSha: row.commitSha, liveCommitSha: row.liveCommitSha, match, buildChanged: row.buildChanged,
+    approvalId: row.approvalId, pullRequestNumber: row.pullRequestNumber ?? null, gatewayRequestId: row.gatewayRequestId ?? null, repositoryFullName: row.repositoryFullName, commitSha: row.commitSha, liveCommitSha: row.liveCommitSha, match, buildChanged: row.buildChanged,
     startedAt: row.startedAt.toISOString(), seconds: row.seconds, pages: Array.isArray(row.pages) ? row.pages as PreviewPage[] : [], refusedCount: Array.isArray(row.refused) ? row.refused.length : 0,
     probe: row.probe && typeof row.probe === "object" ? row.probe as PreviewProbe : null,
     screenshots,
@@ -160,7 +163,9 @@ async function namesOf(userIds: string[]): Promise<Map<string, string>> {
 export async function listPreviewVisits(organizationId: string, viewerId: string | null, take = 60): Promise<PreviewVisitView[]> {
   let rows: VisitRow[];
   try {
-    rows = await prisma.previewVisit.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take, select: VISIT_SELECT });
+    rows = await prisma.previewVisit.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take, select: VISIT_SELECT })
+      // Before the round 3 columns are there, the same visits are read without them.
+      .catch(() => prisma.previewVisit.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take, select: LEGACY_VISIT_SELECT }));
   } catch { return []; }
   const [names, shots] = await Promise.all([namesOf(rows.map((r) => r.userId)), screenshotsOf(organizationId, rows.map((r) => r.id))]);
   return rows.map((row) => visitView(row, names, viewerId, shots.get(row.id) ?? []));
@@ -170,7 +175,9 @@ export async function listPreviewVisits(organizationId: string, viewerId: string
 export async function listPreviewVisitsForCommit(organizationId: string, repositoryFullName: string, commitShas: string[]): Promise<Array<PreviewVisitView & { byEmail: string | null; endedAt: string; refused: Array<{ host: string; reason: string; at: string }> }>> {
   let rows: Array<VisitRow & { endedAt: Date }>;
   try {
-    rows = await prisma.previewVisit.findMany({ where: { organizationId, repositoryFullName, commitSha: { in: commitShas } }, orderBy: { createdAt: "asc" }, take: 200, select: { ...VISIT_SELECT, endedAt: true } });
+    const where = { organizationId, repositoryFullName, commitSha: { in: commitShas } };
+    rows = await prisma.previewVisit.findMany({ where, orderBy: { createdAt: "asc" }, take: 200, select: { ...VISIT_SELECT, endedAt: true } })
+      .catch(() => prisma.previewVisit.findMany({ where, orderBy: { createdAt: "asc" }, take: 200, select: { ...LEGACY_VISIT_SELECT, endedAt: true } }));
   } catch { return []; }
   if (rows.length === 0) return [];
   const users = await prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.userId))] } }, select: { id: true, name: true, email: true } }).catch(() => []);
@@ -224,6 +231,41 @@ export async function recordPreviewScreenshot(input: { organizationId: string; u
   return { ok: true, screenshot };
 }
 
+/**
+ * The looks made for one pull request: those opened from it, and those made on a merge approval of its
+ * current commit. Oldest first. Empty while the table or its round 3 columns are not there yet.
+ */
+export async function listPreviewVisitsForPull(organizationId: string, repository: string, number: number, headSha: string | null, viewerId: string | null): Promise<PreviewVisitView[]> {
+  const names = [repository, `github:${repository}`, `forgejo:${repository}`];
+  let rows: VisitRow[];
+  try {
+    rows = await prisma.previewVisit.findMany({
+      where: { organizationId, repositoryFullName: { in: names, mode: "insensitive" }, OR: [{ pullRequestNumber: number }, ...(headSha ? [{ commitSha: headSha, approvalId: { not: null } }] : [])] },
+      orderBy: { createdAt: "asc" }, take: 40, select: VISIT_SELECT,
+    });
+  } catch { return []; }
+  const [people, shots] = await Promise.all([namesOf(rows.map((r) => r.userId)), screenshotsOf(organizationId, rows.map((r) => r.id))]);
+  return rows.map((row) => visitView(row, people, viewerId, shots.get(row.id) ?? []));
+}
+
+/** The looks made for a set of Agent gateway requests, by request, oldest first. */
+export async function listPreviewVisitsForGatewayRequests(organizationId: string, requestIds: string[], viewerId: string | null): Promise<Map<string, PreviewVisitView[]>> {
+  const byRequest = new Map<string, PreviewVisitView[]>();
+  if (requestIds.length === 0) return byRequest;
+  let rows: VisitRow[];
+  try {
+    rows = await prisma.previewVisit.findMany({ where: { organizationId, gatewayRequestId: { in: requestIds } }, orderBy: { createdAt: "asc" }, take: 200, select: VISIT_SELECT });
+  } catch { return byRequest; }
+  const [people, shots] = await Promise.all([namesOf(rows.map((r) => r.userId)), screenshotsOf(organizationId, rows.map((r) => r.id))]);
+  for (const row of rows) {
+    if (!row.gatewayRequestId) continue;
+    const list = byRequest.get(row.gatewayRequestId) ?? [];
+    list.push(visitView(row, people, viewerId, shots.get(row.id) ?? []));
+    byRequest.set(row.gatewayRequestId, list);
+  }
+  return byRequest;
+}
+
 /** The bytes of one picture, for a member of the workspace it belongs to. */
 export async function readPreviewScreenshot(organizationId: string, visitId: string, position: number): Promise<{ data: Uint8Array; sha256: string; path: string } | null> {
   if (!Number.isInteger(position) || position < 1 || position > PREVIEW_MAX_SCREENSHOTS) return null;
@@ -231,10 +273,10 @@ export async function readPreviewScreenshot(organizationId: string, visitId: str
   return row ? { data: new Uint8Array(row.data), sha256: row.sha256, path: row.path } : null;
 }
 
-export type RecordVisitError = PreviewVisitError | "preview_off" | "host_not_registered" | "approval_not_found" | "agent_run_not_found" | "preview_history_unavailable";
+export type RecordVisitError = PreviewVisitError | "preview_off" | "host_not_registered" | "approval_not_found" | "pull_request_not_found" | "gateway_request_not_found" | "host_not_for_subject" | "agent_run_not_found" | "preview_history_unavailable";
 
 /** Records one visit the desktop reports. The host must be registered now; the approval must be the workspace's. */
-export async function recordPreviewVisit(input: { organizationId: string; userId: string; body: unknown; correlationId?: string | null }): Promise<{ ok: true; visit: PreviewVisitView } | { ok: false; status: number; error: RecordVisitError }> {
+export async function recordPreviewVisit(input: { organizationId: string; userId: string; body: unknown; correlationId?: string | null; pullHead?: typeof readPullHead }): Promise<{ ok: true; visit: PreviewVisitView } | { ok: false; status: number; error: RecordVisitError }> {
   const parsed = validatePreviewVisit(input.body);
   if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };
   const visit = parsed.value;
@@ -246,6 +288,22 @@ export async function recordPreviewVisit(input: { organizationId: string; userId
     ? await prisma.deployApprovalRequest.findFirst({ where: { id: visit.approvalId, organizationId: input.organizationId }, select: { id: true, environmentId: true, repositoryFullName: true, commitSha: true } }).catch(() => null)
     : null;
   if (visit.approvalId && !approval) return { ok: false, status: 404, error: "approval_not_found" };
+  // A look made for a pull request must be at an address of that repository, and the commit under review
+  // is the pull request's head as GitHub reports it now (unknown when GitHub cannot be asked, never a guess).
+  let pullHeadSha: string | null = null;
+  if (visit.pullRequest) {
+    if (!sameRepository(target.repositoryFullName, visit.pullRequest.repository)) return { ok: false, status: 403, error: "host_not_for_subject" };
+    // Loaded only here: pages that merely list visits do not need the GitHub connection.
+    const head = await (input.pullHead ?? (await import("./previewPullHead")).readPullHead)(input.organizationId, visit.pullRequest.repository, visit.pullRequest.number);
+    if (head.state === "not_found") return { ok: false, status: 404, error: "pull_request_not_found" };
+    pullHeadSha = head.state === "found" ? head.headSha : null;
+  }
+  // A look made for an Agent gateway request must be at an address of the environment the request names.
+  const gatewayRequest = visit.gatewayRequestId
+    ? await prisma.agentGatewayRequest.findFirst({ where: { id: visit.gatewayRequestId, organizationId: input.organizationId }, select: { id: true, environmentId: true, agentName: true, target: true, environment: true, decidedAt: true, outcomeAt: true } }).catch(() => null)
+    : null;
+  if (visit.gatewayRequestId && !gatewayRequest) return { ok: false, status: 404, error: "gateway_request_not_found" };
+  if (gatewayRequest && (!gatewayRequest.environmentId || target.environmentId !== gatewayRequest.environmentId)) return { ok: false, status: 403, error: "host_not_for_subject" };
   if (visit.actor === "agent") {
     // An Agent visit must belong to an app run this person started; nobody can file one for the Agent by hand.
     const run = visit.agentRunId
@@ -253,7 +311,7 @@ export async function recordPreviewVisit(input: { organizationId: string; userId
       : null;
     if (!run) return { ok: false, status: 404, error: "agent_run_not_found" };
   }
-  const expected = approval?.commitSha ?? null;
+  const expected = approval?.commitSha ?? pullHeadSha;
   const match = buildMatch(target.liveCommitSha, expected);
   const buildChanged = Boolean(visit.seenCommitSha && target.liveCommitSha && buildMatch(target.liveCommitSha, visit.seenCommitSha) === "different");
   const seconds = visitSeconds(visit.startedAt, visit.endedAt);
@@ -263,6 +321,7 @@ export async function recordPreviewVisit(input: { organizationId: string; userId
       data: {
         organizationId: input.organizationId, userId: input.userId, actor: visit.actor, agentRunId: visit.actor === "agent" ? visit.agentRunId : null, host: visit.host,
         approvalId: approval?.id ?? null, environmentId: approval?.environmentId ?? target.environmentId, repositoryFullName: approval?.repositoryFullName ?? target.repositoryFullName, commitSha: expected,
+        ...(visit.pullRequest ? { pullRequestNumber: visit.pullRequest.number } : {}), ...(gatewayRequest ? { gatewayRequestId: gatewayRequest.id } : {}),
         liveCommitSha: target.liveCommitSha, buildMatch: match, buildChanged, startedAt: new Date(visit.startedAt), endedAt: new Date(visit.endedAt), seconds,
         pages: visit.pages as unknown as Prisma.InputJsonValue, refused: visit.refused as unknown as Prisma.InputJsonValue, ...(visit.probe ? { probe: visit.probe as unknown as Prisma.InputJsonValue } : {}),
       },
@@ -272,12 +331,19 @@ export async function recordPreviewVisit(input: { organizationId: string; userId
     return { ok: false, status: 503, error: "preview_history_unavailable" };
   }
   const view = visitView(row, await namesOf([input.userId]), null);
+  const forWhat = approval
+    ? ` Before deciding ${approval.repositoryFullName}@${approval.commitSha.slice(0, 12)}.`
+    : visit.pullRequest
+      ? ` On pull request ${visit.pullRequest.repository}#${visit.pullRequest.number}${pullHeadSha ? ` at ${pullHeadSha.slice(0, 12)}` : ""}.`
+      : gatewayRequest
+        ? ` On the request from ${gatewayRequest.agentName} for ${gatewayRequest.environment}, ${GATEWAY_LOOK_PHASE_LABEL[gatewayLookPhase(visit.startedAt, gatewayRequest)]}.`
+        : "";
   await appendAuditEvent(prisma as unknown as AuditEventRepo, {
     organizationId: input.organizationId, actorUserId: input.userId, correlationId: input.correlationId ?? `preview_${row.id}`,
     kind: visit.actor === "agent" ? "preview.agent_visit_recorded" : "preview.visit_recorded",
-    subjectKind: approval ? "environment" : "workspace", subjectId: approval ? approval.environmentId : input.organizationId,
-    summary: `${visitSentence(view)}${approval ? ` Before deciding ${approval.repositoryFullName}@${approval.commitSha.slice(0, 12)}.` : ""}`.slice(0, 400),
-    detailJson: { visitId: row.id, host: visit.host, approvalId: approval?.id ?? null, commitSha: expected, liveCommitSha: target.liveCommitSha, buildMatch: match, buildChanged, seconds, pages: visit.pages.map((p) => p.path), refused: visit.refused, probe: visit.probe },
+    subjectKind: approval || gatewayRequest?.environmentId ? "environment" : "workspace", subjectId: approval?.environmentId ?? gatewayRequest?.environmentId ?? input.organizationId,
+    summary: `${visitSentence(view)}${forWhat}`.slice(0, 400),
+    detailJson: { visitId: row.id, host: visit.host, approvalId: approval?.id ?? null, pullRequest: visit.pullRequest, gatewayRequestId: gatewayRequest?.id ?? null, commitSha: expected, liveCommitSha: target.liveCommitSha, buildMatch: match, buildChanged, seconds, pages: visit.pages.map((p) => p.path), refused: visit.refused, probe: visit.probe },
   }).catch(() => undefined);
   return { ok: true, visit: { ...view, byYou: true } };
 }

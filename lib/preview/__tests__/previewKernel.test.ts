@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   PREVIEW_MAX_ADDED_HOSTS, PREVIEW_MAX_PAGES, agentPreviewPrompt, buildMatch, buildMatchSentence, buildPreviewTargets, cleanPreviewHost, cleanPreviewPath,
   decidePreviewNavigation, durationWords, parseAgentPreviewStep, validatePreviewPolicy, validatePreviewVisit, visitSentence, type PreviewTargetInput,
+  GATEWAY_LOOK_PHASE_LABEL, cleanPreviewRepository, gatewayLookPhase, sameRepository,
 } from "../previewKernel";
 
 const input = (over: Partial<PreviewTargetInput>): PreviewTargetInput => ({ host: "staging.acme.com", label: "Web · Staging", source: "hosting", environmentId: "env1", environmentName: "Staging", repositoryFullName: "acme/web", pullRequestNumber: null, liveCommitSha: null, liveSince: null, ...over });
@@ -211,5 +212,47 @@ describe("pictures of pages", () => {
     expect(screenshotSize(0, 600)).toBeNull();
     expect(picturesWords(1)).toBe("1 picture");
     expect(picturesWords(3)).toBe("3 pictures");
+  });
+});
+
+describe("what a look is for", () => {
+  const now = new Date("2026-12-06T12:10:00Z");
+  const base = { host: "staging.acme.com", actor: "person", startedAt: "2026-12-06T12:00:00Z", endedAt: "2026-12-06T12:05:00Z", pages: [{ path: "/", title: "Home", at: "2026-12-06T12:00:05Z" }], refused: [] };
+
+  it("can be a pull request, named by repository and number", () => {
+    const parsed = validatePreviewVisit({ ...base, pullRequest: { repository: "github:Acme/Web", number: 42 } }, now);
+    expect(parsed).toMatchObject({ ok: true, value: { approvalId: null, gatewayRequestId: null, pullRequest: { repository: "Acme/Web", number: 42 } } });
+  });
+
+  it("can be an Agent gateway request", () => {
+    expect(validatePreviewVisit({ ...base, gatewayRequestId: "gw_1" }, now)).toMatchObject({ ok: true, value: { gatewayRequestId: "gw_1", pullRequest: null } });
+  });
+
+  it.each([
+    [{ pullRequest: { repository: "acme/web", number: 0 } }],
+    [{ pullRequest: { repository: "acme/web", number: 1.5 } }],
+    [{ pullRequest: { repository: "../etc", number: 3 } }],
+    [{ pullRequest: "acme/web#3" }],
+    [{ approvalId: "apr1", gatewayRequestId: "gw_1" }],
+    [{ approvalId: "apr1", pullRequest: { repository: "acme/web", number: 3 } }],
+  ])("is refused when it is malformed or names two things: %j", (over) => {
+    expect(validatePreviewVisit({ ...base, ...over }, now)).toEqual({ ok: false, error: "subject_invalid" });
+  });
+
+  it("treats a merge approval's repository name as the same repository", () => {
+    expect(cleanPreviewRepository("forgejo:acme/web")).toBe("acme/web");
+    expect(cleanPreviewRepository("acme")).toBeNull();
+    expect(sameRepository("github:Acme/Web", "acme/web")).toBe(true);
+    expect(sameRepository("acme/web", "acme/api")).toBe(false);
+    expect(sameRepository(null, "acme/web")).toBe(false);
+  });
+
+  it("says when a look at an agent's request happened", () => {
+    const request = { decidedAt: "2026-12-06T12:00:00Z", outcomeAt: "2026-12-06T12:30:00Z" };
+    expect(gatewayLookPhase("2026-12-06T11:59:00Z", request)).toBe("before_decision");
+    expect(gatewayLookPhase("2026-12-06T12:10:00Z", request)).toBe("after_decision");
+    expect(gatewayLookPhase("2026-12-06T12:31:00Z", request)).toBe("after_outcome");
+    expect(gatewayLookPhase("2026-12-06T12:31:00Z", { decidedAt: null, outcomeAt: null })).toBe("before_decision");
+    expect(GATEWAY_LOOK_PHASE_LABEL.after_outcome).toBe("after the agent reported its result");
   });
 });

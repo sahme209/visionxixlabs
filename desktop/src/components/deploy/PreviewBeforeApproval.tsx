@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
-  BUILD_MATCH_LABEL, PREVIEW_SOURCE_LABEL, buildMatch, buildMatchSentence, picturesWords, visitSentence,
+  BUILD_MATCH_LABEL, PREVIEW_SOURCE_LABEL, buildMatch, buildMatchSentence, picturesWords, sameRepository, visitSentence,
   type BuildMatch, type PreviewTarget, type PreviewVisitView,
 } from "../../../../lib/preview/previewKernel";
 import { desktopClient } from "../../lib/desktopClient";
@@ -22,9 +22,10 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds
 export function previewCandidates(targets: readonly PreviewTarget[], repositoryFullName: string, commitSha: string): PreviewTarget[] {
   const rank = (target: PreviewTarget) => {
     const match = buildMatch(target.liveCommitSha, commitSha);
-    const sameRepository = target.repositoryFullName?.toLowerCase() === repositoryFullName.toLowerCase();
-    if (target.repositoryFullName && !sameRepository) return 4;
-    return match === "same" ? 0 : sameRepository ? (match === "different" ? 2 : 1) : 3;
+    // A merge approval names its repository as github:owner/name; the addresses say owner/name.
+    const same = sameRepository(target.repositoryFullName, repositoryFullName);
+    if (target.repositoryFullName && !same) return 4;
+    return match === "same" ? 0 : same ? (match === "different" ? 2 : 1) : 3;
   };
   // Another repository's address says nothing about this change, so it is left out.
   return targets.filter((target) => rank(target) < 4).sort((a, b) => rank(a) - rank(b));
@@ -87,10 +88,47 @@ export function PreviewEvidence({ visits }: { visits: readonly PreviewVisitView[
     </ul>);
 }
 
+/** What a look is for. Exactly one of a deploy approval, a pull request or an Agent gateway request. */
+export type PreviewSubject =
+  | { kind: "approval"; id: string; repositoryFullName: string; commitSha: string }
+  | { kind: "pull_request"; repository: string; number: number; headSha: string }
+  | { kind: "agent_request"; id: string; environmentId: string };
+
+/** The registered addresses that say something about one subject, most useful first. */
+export function subjectCandidates(targets: readonly PreviewTarget[], subject: PreviewSubject): PreviewTarget[] {
+  // An agent's request names an environment, not a commit: only that environment's own addresses apply.
+  if (subject.kind === "agent_request") return targets.filter((target) => target.environmentId === subject.environmentId);
+  if (subject.kind === "approval") return previewCandidates(targets, subject.repositoryFullName, subject.commitSha);
+  // For a pull request: its own preview first, then the repository's other addresses. Never another repository's.
+  const own = (target: PreviewTarget) => (target.pullRequestNumber === subject.number ? 0 : 1);
+  return previewCandidates(targets, subject.repository, subject.headSha).filter((target) => sameRepository(target.repositoryFullName, subject.repository)).sort((a, b) => own(a) - own(b));
+}
+
+const subjectKey = (subject: PreviewSubject) => subject.kind === "pull_request" ? `pr:${subject.repository.toLowerCase()}#${subject.number}` : `${subject.kind}:${subject.id}`;
+const sessionKey = (session: { approvalId: string | null; pullRequest: { repository: string; number: number } | null; gatewayRequestId: string | null }) =>
+  session.approvalId ? `approval:${session.approvalId}` : session.pullRequest ? `pr:${session.pullRequest.repository.toLowerCase()}#${session.pullRequest.number}` : session.gatewayRequestId ? `agent_request:${session.gatewayRequestId}` : "";
+
 export function PreviewBeforeApproval({ approval, data, onRecorded }: {
   approval: { id: string; repositoryFullName: string; commitSha: string };
   data: PreviewData;
   onRecorded: () => void;
+}) {
+  const subject = useMemo<PreviewSubject>(() => ({ kind: "approval", id: approval.id, repositoryFullName: approval.repositoryFullName, commitSha: approval.commitSha }), [approval.id, approval.repositoryFullName, approval.commitSha]);
+  const visits = useMemo(() => data.visits.filter((visit) => visit.approvalId === approval.id), [data.visits, approval.id]);
+  return <PreviewLook subject={subject} data={data} visits={visits} onRecorded={onRecorded} />;
+}
+
+/**
+ * "See it running" for one subject, with the looks already recorded on it. `visits` is the caller's list
+ * for this subject, because each kind of subject is listed by its own route.
+ */
+export function PreviewLook({ subject, data, visits, onRecorded, emptyNote }: {
+  subject: PreviewSubject;
+  data: PreviewData;
+  visits: readonly PreviewVisitView[];
+  onRecorded: () => void;
+  /** Said once, in place of the button, when no registered address belongs to this subject. */
+  emptyNote?: string;
 }) {
   const session = useSyncExternalStore(subscribePreview, currentPreview, currentPreview);
   const outcome = useSyncExternalStore(subscribePreview, lastPreviewOutcome, lastPreviewOutcome);
@@ -98,9 +136,10 @@ export function PreviewBeforeApproval({ approval, data, onRecorded }: {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [, setTick] = useState(0);
-  const mine = session?.approvalId === approval.id ? session : null;
-  const candidates = useMemo(() => previewCandidates(data.targets, approval.repositoryFullName, approval.commitSha), [data.targets, approval.repositoryFullName, approval.commitSha]);
-  const visits = useMemo(() => data.visits.filter((visit) => visit.approvalId === approval.id), [data.visits, approval.id]);
+  const key = subjectKey(subject);
+  const mine = session && sessionKey(session) === key ? session : null;
+  const candidates = useMemo(() => subjectCandidates(data.targets, subject), [data.targets, subject]);
+  const expectedSha = subject.kind === "approval" ? subject.commitSha : subject.kind === "pull_request" ? subject.headSha : null;
 
   useEffect(() => {
     if (!mine) return;
@@ -117,7 +156,10 @@ export function PreviewBeforeApproval({ approval, data, onRecorded }: {
 
   async function open(target: PreviewTarget) {
     setBusy(true); setProblem(null); clearPreviewOutcome();
-    const result = await openPreview({ target, allowedHosts: data.targets.map((t) => t.host), approvalId: approval.id, keepPictures: data.screenshots === true });
+    const result = await openPreview({
+      target, allowedHosts: data.targets.map((t) => t.host), keepPictures: data.screenshots === true,
+      ...(subject.kind === "approval" ? { approvalId: subject.id } : subject.kind === "pull_request" ? { pullRequest: { repository: subject.repository, number: subject.number } } : { gatewayRequestId: subject.id }),
+    });
     if (!result.ok) setProblem(result.reason); else setChoosing(false);
     setBusy(false);
   }
@@ -143,14 +185,14 @@ export function PreviewBeforeApproval({ approval, data, onRecorded }: {
           {choosing && (
             <ul aria-label="Registered addresses for this change" className="mt-2 divide-y divide-white/6 rounded-md bg-white/4">
               {candidates.slice(0, 8).map((target) => {
-                const match = buildMatch(target.liveCommitSha, approval.commitSha);
+                const match = buildMatch(target.liveCommitSha, expectedSha);
                 return (
                   <li key={target.host} className="flex flex-wrap items-center gap-3 px-3 py-2">
                     <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[match]}`} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13px] text-zinc-200">{target.label} <span className="text-zinc-500">· {PREVIEW_SOURCE_LABEL[target.source]}</span></p>
                       <p className="truncate font-mono text-[12px] text-zinc-500">{target.host}</p>
-                      <p className="text-[12px] leading-5 text-zinc-400"><span className="text-zinc-300">{BUILD_MATCH_LABEL[match]}.</span> {buildMatchSentence(target, approval.commitSha)}</p>
+                      <p className="text-[12px] leading-5 text-zinc-400">{expectedSha && <span className="text-zinc-300">{BUILD_MATCH_LABEL[match]}. </span>}{buildMatchSentence(target, expectedSha)}</p>
                     </div>
                     <button type="button" disabled={busy} onClick={() => void open(target)} className="btn-secondary btn-sm">Open</button>
                   </li>);
@@ -158,7 +200,7 @@ export function PreviewBeforeApproval({ approval, data, onRecorded }: {
             </ul>)}
           {data.screenshots && <p className="mt-1 text-[12px] leading-5 text-zinc-500">Your workspace keeps a picture of each page you open here, with your visit.</p>}
         </div>
-      ) : null}
+      ) : emptyNote ? <p className="mt-2 text-[12px] leading-5 text-zinc-500">{emptyNote}</p> : null}
       {problem && <p role="alert" className="mt-1 text-[12px] text-zinc-300">{problem}</p>}
       {ownOutcome && !mine && outcome?.kind === "recorded" && outcome.picturesLost > 0 && <p role="status" className="mt-1 text-[12px] text-zinc-400">Your visit was recorded, but {picturesWords(outcome.picturesLost)} could not be saved.</p>}
       {ownOutcome && !mine && outcome?.kind === "nothing_seen" && <p role="status" className="mt-1 text-[12px] text-zinc-400">No page finished loading, so no visit was recorded.</p>}

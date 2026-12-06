@@ -1,6 +1,6 @@
 import type { SecretsOverview } from "../../../lib/secrets/secretsViews";
 import type { AppControlPlan, AppControlStep, AppPlaybook, AppRunReport, AppSnapshot } from "../../../lib/axiom/agentRuntime/appControl";
-import type { PreviewScreenshotView, PreviewTarget, PreviewVisitView } from "../../../lib/preview/previewKernel";
+import type { GatewayLookPhase, PreviewScreenshotView, PreviewTarget, PreviewVisitView } from "../../../lib/preview/previewKernel";
 import type { RetentionViewData } from "../../../lib/audit/retentionShared";
 import type { EvidenceDeliveryView, EvidenceScheduleView } from "../../../lib/compliance/evidenceScheduleShared";
 import { batchHistoryPageSchema, type BatchHistoryCursor, type BatchHistoryPage } from "../../../lib/desktop/batchHistoryContract";
@@ -278,6 +278,16 @@ export type DatabaseChangeEvidence =
 export interface GatewayApprovalRequestView {
   id: string; agentName: string; actionKind: string; environment: string; target: string; summary: string;
   riskLevel: string; awaitingSecondApprover: boolean; createdAt: string; expiresAt: string;
+  /** The workspace environment the request names, when it names one. */
+  environmentId?: string | null;
+  /** Looks recorded on this request in the preview window. */
+  visits?: GatewayLookView[];
+}
+export type GatewayLookView = PreviewVisitView & { phase: GatewayLookPhase };
+/** A request approved in the last day that names an environment: the agent's result is its own report. */
+export interface GatewayRequestToCheckView {
+  id: string; agentName: string; environment: string; environmentId: string; target: string; summary: string;
+  decidedAt: string; outcome: string | null; outcomeAt: string | null; visits: GatewayLookView[];
 }
 
 export interface DeployApprovalRequestView {
@@ -429,6 +439,8 @@ export interface GithubPullDetail {
   files: Array<{ path: string; status: string; additions: number; deletions: number; patch: string | null; previousPath: string | null }>;
   filesComplete: boolean;
   approvals: Array<{ id: string; environment: string; status: string; approvals: number; required: number }>;
+  /** Looks people took at this pull request in the preview window. */
+  previewVisits?: PreviewVisitView[];
 }
 
 /** A V19 Runner test job (lib/ci/ciJobHttp.ts). */
@@ -1873,7 +1885,7 @@ export class DesktopClient {
   }
 
   /** Agent gateway requests waiting for a decision (V19 release gates, AI agents). */
-  listGatewayRequestsToDecide(): Promise<ApiResult<{ requests: GatewayApprovalRequestView[] }>> {
+  listGatewayRequestsToDecide(): Promise<ApiResult<{ requests: GatewayApprovalRequestView[]; toCheck?: GatewayRequestToCheckView[] }>> {
     return this.get("/api/desktop/gateway-requests");
   }
 

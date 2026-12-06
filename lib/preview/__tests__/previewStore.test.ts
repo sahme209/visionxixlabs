@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   policy: vi.fn(), upsert: vi.fn(), targets: vi.fn(), servers: vi.fn(), rollouts: vi.fn(), checks: vi.fn(), services: vi.fn(),
   approval: vi.fn(), run: vi.fn(), create: vi.fn(), visits: vi.fn(), audit: vi.fn(),
-  visit: vi.fn(), shots: vi.fn(), shotCount: vi.fn(), shotCreate: vi.fn(), shot: vi.fn(),
+  visit: vi.fn(), shots: vi.fn(), shotCount: vi.fn(), shotCreate: vi.fn(), shot: vi.fn(), gateway: vi.fn(), head: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: {
@@ -12,14 +12,15 @@ vi.mock("@/lib/db", () => ({ prisma: {
   hostingTarget: { findMany: m.targets }, hostingServer: { findMany: m.servers }, hostingApp: { findMany: async () => [{ id: "app1", name: "Web" }] },
   environment: { findMany: async () => [{ id: "env_stg", name: "Staging" }] }, hostingRollout: { findMany: m.rollouts },
   watchCheck: { findMany: m.checks }, watchService: { findMany: m.services },
-  deployApprovalRequest: { findFirst: m.approval }, agentActionProposal: { findFirst: m.run },
+  deployApprovalRequest: { findFirst: m.approval }, agentGatewayRequest: { findFirst: m.gateway }, agentActionProposal: { findFirst: m.run },
   previewVisit: { create: m.create, findMany: m.visits, findFirst: m.visit },
   previewScreenshot: { findMany: m.shots, count: m.shotCount, create: m.shotCreate, findFirst: m.shot }, user: { findMany: async () => [{ id: "u1", name: "Dana", email: "dana@acme.com" }] },
 } }));
+vi.mock("../previewPullHead", () => ({ readPullHead: m.head }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 
 import { createHash } from "node:crypto";
-import { listPreviewTargets, listPreviewVisits, listPreviewVisitsForCommit, readPreviewPolicy, readPreviewScreenshot, recordPreviewScreenshot, recordPreviewVisit, savePreviewPolicy } from "../previewStore";
+import { listPreviewTargets, listPreviewVisits, listPreviewVisitsForCommit, listPreviewVisitsForGatewayRequests, listPreviewVisitsForPull, readPreviewPolicy, readPreviewScreenshot, recordPreviewScreenshot, recordPreviewVisit, savePreviewPolicy } from "../previewStore";
 
 const SHA = "a".repeat(40); const OTHER = "b".repeat(40);
 const recent = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
@@ -213,5 +214,86 @@ describe("pictures of pages", () => {
   it("stay off while the setting's pictures column is not there yet, without losing the rest of the setting", async () => {
     m.policy.mockRejectedValueOnce(new Error("column does not exist")).mockResolvedValueOnce({ enabled: false, addedHosts: ["qa.acme.com"] });
     expect(await readPreviewPolicy("org1")).toEqual({ enabled: false, addedHosts: ["qa.acme.com"], screenshots: false });
+  });
+});
+
+describe("a look at a pull request", () => {
+  const pr = (over: Record<string, unknown> = {}) => body({ approvalId: null, pullRequest: { repository: "acme/web", number: 42 }, ...over });
+
+  it("records the pull request's head as GitHub reports it, never the desktop's claim", async () => {
+    m.head.mockResolvedValue({ state: "found", headSha: OTHER });
+    const result = await recordPreviewVisit({ organizationId: "org1", userId: "u1", body: pr({ seenCommitSha: SHA }) });
+    expect(m.head).toHaveBeenCalledWith("org1", "acme/web", 42);
+    expect(result).toMatchObject({ ok: true, visit: { pullRequestNumber: 42, approvalId: null, commitSha: OTHER, match: "different" } });
+    expect(m.create.mock.calls[0]![0].data).toMatchObject({ pullRequestNumber: 42, commitSha: OTHER, repositoryFullName: "acme/web", approvalId: null });
+    expect(m.audit.mock.calls[0]![1].summary).toContain(`On pull request acme/web#42 at ${OTHER.slice(0, 12)}.`);
+    expect(m.audit.mock.calls[0]![1].detailJson).toMatchObject({ pullRequest: { repository: "acme/web", number: 42 }, gatewayRequestId: null });
+  });
+
+  it("says the build is not known when GitHub cannot be asked", async () => {
+    m.head.mockResolvedValue({ state: "unknown" });
+    expect(await recordPreviewVisit({ organizationId: "org1", userId: "u1", body: pr() })).toMatchObject({ ok: true, visit: { commitSha: null, match: "unknown" } });
+  });
+
+  it("refuses a pull request that does not exist, and an address of another repository", async () => {
+    m.head.mockResolvedValue({ state: "not_found" });
+    expect(await recordPreviewVisit({ organizationId: "org1", userId: "u1", body: pr() })).toEqual({ ok: false, status: 404, error: "pull_request_not_found" });
+    m.head.mockResolvedValue({ state: "found", headSha: SHA });
+    expect(await recordPreviewVisit({ organizationId: "org1", userId: "u1", body: pr({ pullRequest: { repository: "acme/api", number: 42 } }) })).toEqual({ ok: false, status: 403, error: "host_not_for_subject" });
+    // An address V19 knows no repository for (a V19 Watch check) cannot stand for a pull request either.
+    expect(await recordPreviewVisit({ organizationId: "org1", userId: "u1", body: pr({ host: "status.acme.com" }) })).toEqual({ ok: false, status: 403, error: "host_not_for_subject" });
+    expect(m.create).not.toHaveBeenCalled();
+  });
+
+  it("lists the looks opened from it and those made on a merge approval of its current commit", async () => {
+    m.visits.mockResolvedValue([]);
+    await listPreviewVisitsForPull("org1", "acme/web", 42, SHA, "u1");
+    expect(m.visits.mock.calls[0]![0].where).toEqual({ organizationId: "org1", repositoryFullName: { in: ["acme/web", "github:acme/web", "forgejo:acme/web"], mode: "insensitive" }, OR: [{ pullRequestNumber: 42 }, { commitSha: SHA, approvalId: { not: null } }] });
+    m.visits.mockRejectedValue(new Error("column does not exist"));
+    expect(await listPreviewVisitsForPull("org1", "acme/web", 42, SHA, "u1")).toEqual([]);
+  });
+});
+
+describe("a look at an Agent gateway request", () => {
+  const gw = (over: Record<string, unknown> = {}) => body({ approvalId: null, gatewayRequestId: "gw1", ...over });
+  const request = (over: Record<string, unknown> = {}) => ({ id: "gw1", environmentId: "env_stg", agentName: "release-bot", target: "acme/web", environment: "staging", decidedAt: null, outcomeAt: null, ...over });
+
+  it("is recorded on the request, with when it happened in the audit entry", async () => {
+    m.gateway.mockResolvedValue(request({ decidedAt: new Date(Date.now() - 60 * 60_000), outcomeAt: new Date(Date.now() - 30 * 60_000) }));
+    const result = await recordPreviewVisit({ organizationId: "org1", userId: "u1", body: gw() });
+    expect(m.gateway).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "gw1", organizationId: "org1" } }));
+    expect(result).toMatchObject({ ok: true, visit: { gatewayRequestId: "gw1", commitSha: null, match: "unknown" } });
+    expect(m.create.mock.calls[0]![0].data).toMatchObject({ gatewayRequestId: "gw1", environmentId: "env_stg", approvalId: null });
+    expect(m.audit.mock.calls[0]![1]).toMatchObject({ subjectKind: "environment", subjectId: "env_stg" });
+    expect(m.audit.mock.calls[0]![1].summary).toContain("On the request from release-bot for staging, after the agent reported its result.");
+  });
+
+  it("refuses another workspace's request, a request that names no environment, and an address of another environment", async () => {
+    m.gateway.mockResolvedValue(null);
+    expect(await recordPreviewVisit({ organizationId: "org1", userId: "u1", body: gw() })).toEqual({ ok: false, status: 404, error: "gateway_request_not_found" });
+    m.gateway.mockResolvedValue(request({ environmentId: null }));
+    expect(await recordPreviewVisit({ organizationId: "org1", userId: "u1", body: gw() })).toEqual({ ok: false, status: 403, error: "host_not_for_subject" });
+    m.gateway.mockResolvedValue(request({ environmentId: "env_prod" }));
+    expect(await recordPreviewVisit({ organizationId: "org1", userId: "u1", body: gw() })).toEqual({ ok: false, status: 403, error: "host_not_for_subject" });
+    expect(m.create).not.toHaveBeenCalled();
+  });
+
+  it("is listed by request, and nothing is asked when no request names an environment", async () => {
+    expect((await listPreviewVisitsForGatewayRequests("org1", [], "u1")).size).toBe(0);
+    expect(m.visits).not.toHaveBeenCalled();
+    const row = { id: "pv1", userId: "u1", actor: "person", host: "staging.acme.com", approvalId: null, pullRequestNumber: null, gatewayRequestId: "gw1", repositoryFullName: "acme/web", commitSha: null, liveCommitSha: SHA, buildMatch: "unknown", buildChanged: false, startedAt: new Date("2026-12-06T12:00:00Z"), seconds: 60, pages: [{ path: "/", title: "", at: "" }], refused: [], probe: null };
+    m.visits.mockResolvedValue([row, { ...row, id: "pv2" }]);
+    const map = await listPreviewVisitsForGatewayRequests("org1", ["gw1", "gw2"], "u1");
+    expect(map.get("gw1")!.map((v) => v.id)).toEqual(["pv1", "pv2"]);
+    expect(map.has("gw2")).toBe(false);
+  });
+});
+
+describe("before the round 3 columns are applied", () => {
+  it("still lists earlier visits", async () => {
+    const row = { id: "pv1", userId: "u1", actor: "person", host: "staging.acme.com", approvalId: "apr1", repositoryFullName: "acme/web", commitSha: SHA, liveCommitSha: SHA, buildMatch: "same", buildChanged: false, startedAt: new Date("2026-12-06T12:00:00Z"), seconds: 60, pages: [{ path: "/", title: "", at: "" }], refused: [], probe: null };
+    m.visits.mockRejectedValueOnce(new Error("column PreviewVisit.pullRequestNumber does not exist")).mockResolvedValueOnce([row]);
+    expect(await listPreviewVisits("org1", "u1")).toMatchObject([{ id: "pv1", approvalId: "apr1", pullRequestNumber: null, gatewayRequestId: null }]);
+    expect(m.visits.mock.calls[1]![0].select).not.toHaveProperty("pullRequestNumber");
   });
 });

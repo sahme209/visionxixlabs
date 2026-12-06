@@ -8437,6 +8437,10 @@ model PreviewVisit {
   host               String
   /// The deploy approval this visit was made for (soft reference), with its repository and commit.
   approvalId         String?
+  /// The pull request this visit was made for (with repositoryFullName), when it was opened from one.
+  pullRequestNumber  Int?
+  /// The Agent gateway request this visit was made for (soft reference).
+  gatewayRequestId   String?
   environmentId      String?
   repositoryFullName String?
   commitSha          String?
@@ -8460,6 +8464,7 @@ model PreviewVisit {
   @@index([organizationId, createdAt])
   @@index([organizationId, approvalId])
   @@index([organizationId, repositoryFullName, commitSha], map: "PreviewVisit_commit_idx")
+  @@index([organizationId, gatewayRequestId], map: "PreviewVisit_gateway_idx")
 }
 
 /// A picture of one page seen during a preview visit, taken by the preview window itself and shrunk to a

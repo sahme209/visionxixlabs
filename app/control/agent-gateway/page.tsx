@@ -17,6 +17,8 @@ import { prisma } from "@/lib/db";
 import { ALWAYS_ENFORCED, firewallPosture, type FirewallFinding } from "@/lib/agentGateway/agentFirewallPosture";
 import { passportLine } from "@/lib/agentGateway/changePassport";
 import { LANE_LABEL } from "@/lib/agentGateway/reviewTriage";
+import { listPreviewVisitsForGatewayRequests } from "@/lib/preview/previewStore";
+import { GATEWAY_LOOK_PHASE_LABEL, gatewayLookPhase, visitSentence } from "@/lib/preview/previewKernel";
 import { listFallbackRules } from "@/lib/governance/outageFallbackService";
 import { EmergencyChangeReview, OutageFallbackPanel } from "@/components/governance/OutageFallbackPanel";
 import { listExternalGates, listGateConnections } from "@/lib/externalGates/externalGateService";
@@ -53,6 +55,8 @@ export default async function AgentGatewayPage() {
   const appUrl = loadAppEnv().appUrl.replace(/\/$/, "");
   const gateEndpoint = `${appUrl}/api/v1/gates/azure-devops`;
   const requests = requests0;
+  // Preview-window looks people recorded on these requests (desktop Deployments → Approvals). None is normal.
+  const looks = await listPreviewVisitsForGatewayRequests(organizationId, (requests ?? []).filter((r) => r.environmentId).map((r) => r.id), ctx.userId ? String(ctx.userId) : null).catch(() => new Map<string, never[]>());
   // Names for passport owners and approvers; a lookup failure only shows a generic label.
   const userIds = [...new Set((requests ?? []).flatMap((r) => [r.passport?.ownerUserId, r.decidedByUserId]).filter((v): v is string => typeof v === "string"))];
   const users = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } }).catch(() => []) : [];
@@ -101,6 +105,11 @@ export default async function AgentGatewayPage() {
             {r.status === "emergency_unreviewed" && <EmergencyChangeReview organizationId={organizationId} requestId={r.id} />}
             {r.status === "emergency_reviewed" && r.decisionNote && <p className="mt-2 text-xs text-zinc-500">Reviewed afterwards: {r.decisionNote}</p>}
             {r.outcome && <p className="mt-2 text-xs text-zinc-500">Reported outcome: {r.outcome}</p>}
+            {(looks.get(r.id) ?? []).length > 0 && (
+              <ul aria-label="Seen running" className="mt-2 space-y-0.5 text-xs text-zinc-400">
+                {(looks.get(r.id) ?? []).map((visit) => <li key={visit.id}>Seen running {GATEWAY_LOOK_PHASE_LABEL[gatewayLookPhase(visit.startedAt, r)]}: {visitSentence(visit)}</li>)}
+              </ul>
+            )}
           </li>))}</ul>}
     </div>
   );
