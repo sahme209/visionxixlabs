@@ -1,9 +1,10 @@
 /**
  * Embeddable status badge (pure). A small SVG customers can put in a README, wiki or runbook that
- * shows V19's current overall status and links back to /status. Text is fixed per verdict, so no
+ * shows V19's current overall status, or one component's with ?component=<id>, and links back to /status. Text is fixed per verdict, so no
  * component detail or incident text is ever rendered into the image.
  */
-import type { StatusVerdict } from "./publicStatusBuilder";
+import type { PublicStatusReport, StatusVerdict } from "./publicStatusBuilder";
+import { STATUS_COMPONENTS, type StatusComponentId } from "./statusComponents";
 
 const BADGE: Record<StatusVerdict, { text: string; color: string }> = {
   operational: { text: "operational", color: "#2ea44f" },
@@ -30,4 +31,19 @@ export function statusBadgeSvg(verdict: StatusVerdict, label = "V19 status"): st
   </g>
 </svg>
 `;
+}
+
+export const STATUS_BADGE_PATH = "/status/badge.svg";
+
+/**
+ * Which badge to draw for a request. No component: the overall status. A known component id: that
+ * component's own verdict, labelled with its public name. Anything else is null (the route answers
+ * 404), so a typo never shows a reassuring "operational".
+ */
+export function badgeFor(report: Pick<PublicStatusReport, "overall" | "components"> | null, component: string | null): { verdict: StatusVerdict; label: string } | null {
+  if (!component) return { verdict: report?.overall ?? "unknown", label: "V19 status" };
+  if (!Object.prototype.hasOwnProperty.call(STATUS_COMPONENTS, component)) return null;
+  const id = component as StatusComponentId;
+  const found = report?.components.find((c) => c.id === id);
+  return { verdict: found?.verdict ?? "unknown", label: `V19 ${STATUS_COMPONENTS[id]}` };
 }

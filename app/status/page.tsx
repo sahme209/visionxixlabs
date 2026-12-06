@@ -16,7 +16,7 @@ import { buildPublicStatus, statusHeadline, type StatusVerdict } from "@/lib/sta
 import { prisma } from "@/lib/db";
 import { componentDailyBars, DAY_STATE_LABEL, dayElapsedHours, incidentDuration, uptimeSummary, windowUptime, type DayBar, type DayState } from "@/lib/status/statusHistory";
 import { loadStatusHistory } from "@/lib/status/statusHistory.server";
-import { incidentImpactText, incidentStatusText } from "@/lib/status/statusComponents";
+import { componentLabel, incidentImpactText, incidentStatusText, STATUS_COMPONENT_IDS } from "@/lib/status/statusComponents";
 import { STATUSPAGE_PATHS, STATUSPAGE_SUMMARY_PATH } from "@/lib/status/statuspageFormat";
 import { MAINTENANCE_CALENDAR_PATH } from "@/lib/status/maintenanceCalendar";
 import {
@@ -280,10 +280,19 @@ export default async function StatusPage() {
             </div>
             <div className="min-w-0 rounded-2xl border border-white/8 p-5">
               <h3 className="text-[15px] font-medium text-white">Status badge</h3>
-              <p className="mt-1 text-sm leading-6 text-zinc-400">Put the live status in a runbook, wiki or README. It refreshes every minute.</p>
+              <p className="mt-1 text-sm leading-6 text-zinc-400">Put the live status in a runbook, wiki or README, overall or for one component. It refreshes every minute.</p>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/status/badge.svg" alt="V19 status badge" width={160} height={20} className="mt-3 h-5 w-auto" />
               <pre className="mt-3 overflow-x-auto rounded-lg border border-white/8 bg-black/30 p-2 text-[11px] text-zinc-300"><code>{"[![V19 status](https://visionxixlabs.com/status/badge.svg)](https://visionxixlabs.com/status)"}</code></pre>
+              <p className="mt-2 text-xs leading-5 text-zinc-400">
+                Only care about one part? Add <code className="text-zinc-300">?component=</code> with{" "}
+                {STATUS_COMPONENT_IDS.map((id, i, list) => (
+                  <span key={id}>
+                    <a href={`/status/badge.svg?component=${id}`} className="underline underline-offset-4 hover:text-white" title={componentLabel(id)}>{id}</a>
+                    {i < list.length - 1 ? ", " : "."}
+                  </span>
+                ))}
+              </p>
             </div>
           </div>
           <p className="mt-3 text-xs text-zinc-400">There is no uptime commitment or SLA. The figures above are measured, not promised. Security and data handling are on the <Link href="/trust" className="underline underline-offset-4 hover:text-white">Trust Center</Link>.</p>
