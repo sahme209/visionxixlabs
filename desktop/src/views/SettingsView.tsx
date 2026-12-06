@@ -80,6 +80,7 @@ import { EvidencePackForm } from "../components/EvidencePackDownload";
 import { branchPolicyBlockers, deployTargetProblems, identityProviderProblems, planSummary } from "../lib/settingsForms";
 import { normalizeAiProviderStatus, toggleApprovedModel, setApprovedGatewayDefault, removeUnavailableGatewayApprovals, isModelApproved, isConcreteGatewayModelId, type ModelPolicy, type ProviderModels } from "../lib/aiProviderStatus";
 import { readNeedsYouAlertsEnabled, writeNeedsYouAlertsEnabled } from "../lib/needsYouAlerts";
+import { playbookRoleLabel, sentenceCase } from "../lib/releaseLabels";
 import { markNotificationPrefDirty, notifyResult, openExternal, type NotificationRequestResult } from "../lib/notifications";
 import {
   readDesktopPreferences,
@@ -837,6 +838,7 @@ function WorkspaceAccessOverview({ access, onOpenPermissions }: {
 }
 
 const ROLE_NAMES: Record<NonNullable<VerifiedDesktopIdentity["role"]>, string> = { owner: "Owner", admin: "Admin", operator: "Operator", security_reviewer: "Security reviewer", finance_viewer: "Finance viewer", read_only: "Read only" };
+const roleName = (role: string) => ROLE_NAMES[role as keyof typeof ROLE_NAMES] ?? playbookRoleLabel(role);
 
 function ProfileSection({ identity, prefs, onSave, preferencesLocked, onRequestSignOut }: PreferenceSectionProps & { identity: VerifiedDesktopIdentity; onRequestSignOut: () => void }) {
   const email = identity.email ?? (identity.kind === "api_key" ? "Administrator key, no email" : "Not on your account");
@@ -919,7 +921,7 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
         <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message||(access.allowed?"Confirmed when this computer signed in":"")}/>
       </> : legacy ? <>
         <SummaryCard label="Access model" value={accessModel} detail={access.title} />
-        <SummaryCard label="Access state" value={isNoPlan ? "No plan" : isNoChargeAccess ? "Active" : access.billingStatus.replaceAll("_", " ")} detail={isNoPlan ? "Being signed in doesn't mean you have a trial or paid plan" : isNoChargeAccess ? "Provisioned for this workspace; no billing setup is required" : access.currentPeriodEndsAt ? `Period ends ${new Date(access.currentPeriodEndsAt).toLocaleDateString()}` : "Managed by your workspace agreement"} />
+        <SummaryCard label="Access state" value={isNoPlan ? "No plan" : isNoChargeAccess ? "Active" : sentenceCase(access.billingStatus)} detail={isNoPlan ? "Being signed in doesn't mean you have a trial or paid plan" : isNoChargeAccess ? "Provisioned for this workspace; no billing setup is required" : access.currentPeriodEndsAt ? `Period ends ${new Date(access.currentPeriodEndsAt).toLocaleDateString()}` : "Managed by your workspace agreement"} />
       </> : <>
         <SummaryCard label="Workspace plan" value={usageError?"Couldn't check":"Checking…"} detail={usageError?"The billing service didn't answer, so no plan is assumed":"Shown once the billing service answers"}/>
         <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message||(access.allowed?"Confirmed when this computer signed in":"")}/>
@@ -1249,7 +1251,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       setSaving(null);
       // Keep the member list visible; show why the change was refused next to it.
       if (!result.ok) { setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "Workspace role could not be updated. Refresh before trying again.") })); return; }
-      setRoleSaved(`Saved: ${who?.displayName || who?.email || "the member"} is now ${customRoleId ? `${customRoleName(customRoleId)} (custom role narrowing ${role.replaceAll("_", " ")})` : role.replaceAll("_", " ")}.`);
+      setRoleSaved(`Saved: ${who?.displayName || who?.email || "the member"} is now ${customRoleId ? `${customRoleName(customRoleId)} (custom role narrowing ${roleName(role).toLowerCase()})` : roleName(role).toLowerCase()}.`);
       load();
     } catch {
       if (activeScope.current === scope && desktopClient.config === context && desktopClient.getContextRevision() === revision) {
@@ -1260,7 +1262,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
 
   return <div>
     <SectionHeading title="Permissions" detail="Give people only the authority they need. Every write, approval, deployment, and emergency bypass is checked by the service." />
-    <Notice title={`Your role: ${current?.data?.currentRole ? ROLE_NAMES[current.data.currentRole as keyof typeof ROLE_NAMES] ?? current.data.currentRole.replaceAll("_", " ") : error ? "couldn't check" : "checking…"}`} detail="Permissions are evaluated from current workspace membership on every request. Removing or changing a role takes effect immediately." />
+    <Notice title={`Your role: ${current?.data?.currentRole ? roleName(current.data.currentRole) : error ? "couldn't check" : "checking…"}`} detail="Permissions are evaluated from current workspace membership on every request. Removing or changing a role takes effect immediately." />
     <PageTabs idPrefix="settings-permissions" label="Permissions pages" tabs={permissionPages} current={permissionPage} onChange={setPermissionPage} className="studio-settings-page-tabs" />
     <PageTabPanel tabsPrefix="settings-permissions" id="people" current={permissionPage} className="studio-settings-section-panel">
     <button data-help-id="settings.workspace.members-refresh" type="button" onClick={load} disabled={Boolean(savingUserId)} className="btn-secondary mb-4 disabled:opacity-50">Refresh members</button>
@@ -1292,7 +1294,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
                 <optgroup label="Built-in roles">
                   {ROLE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </optgroup>
-                {customRoles.length > 0 && <optgroup label={CUSTOM_ROLE_BASES.has(member.role) ? `Custom roles (narrow ${member.role.replaceAll("_", " ")})` : "Custom roles (not for admins)"}>
+                {customRoles.length > 0 && <optgroup label={CUSTOM_ROLE_BASES.has(member.role) ? `Custom roles (narrow ${roleName(member.role).toLowerCase()})` : "Custom roles (not for admins)"}>
                   {customRoles.map((r) => <option key={r.id} value={`custom:${r.id}`} disabled={!CUSTOM_ROLE_BASES.has(member.role)}>{r.name}</option>)}
                 </optgroup>}
               </select>}
@@ -1304,7 +1306,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
         const who = members?.find((m) => m.userId === pendingRole.userId);
         if (!who) return null;
         return <div role="group" aria-label="Confirm role change" className="flex flex-wrap items-center gap-2 px-4 py-3 text-[12px] text-zinc-200">
-          <span>Change {who.displayName || who.email} from {who.customRoleId ? `${customRoleName(who.customRoleId)} (custom)` : who.role.replaceAll("_", " ")} to {pendingRole.customRoleId ? `${customRoleName(pendingRole.customRoleId)} (custom role narrowing ${pendingRole.role.replaceAll("_", " ")})` : pendingRole.role.replaceAll("_", " ")}? This takes effect on their next action.</span>
+          <span>Change {who.displayName || who.email} from {who.customRoleId ? `${customRoleName(who.customRoleId)} (custom)` : roleName(who.role).toLowerCase()} to {pendingRole.customRoleId ? `${customRoleName(pendingRole.customRoleId)} (custom role narrowing ${roleName(pendingRole.role).toLowerCase()})` : roleName(pendingRole.role).toLowerCase()}? This takes effect on their next action.</span>
           <button type="button" onClick={() => void changeRole(pendingRole.userId, pendingRole.role, pendingRole.customRoleId)} disabled={Boolean(savingUserId)} className="btn-secondary btn-sm">Change role</button>
           <button type="button" onClick={() => setPendingRole(null)} className="px-2.5 py-1 text-[12px] text-zinc-400">Cancel</button>
         </div>;
@@ -1326,7 +1328,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       {pendingInvites === null && <ActionRow title="Invitations couldn't be read" detail="Refresh members to try again." action={null} />}
       {pendingInvites !== undefined && pendingInvites !== null && pendingInvites.length === 0 && <ActionRow title="No pending invitations" detail="Invitations appear here until they're accepted, cancelled or expire after 7 days." action={null} />}
       {(pendingInvites ?? []).map((invite) => { const expiry = inviteExpiryLabel(new Date(invite.expiresAt), new Date()); return <ActionRow key={invite.email} title={invite.email}
-        detail={`Invited as ${invite.role.replaceAll("_", " ")} · ${inviteSentLabel(new Date(invite.sentAt), new Date())} · link ${expiry.text}.${expiry.soon ? " Resend to give them another 7 days." : ""}`}
+        detail={`Invited as ${roleName(invite.role).toLowerCase()} · ${inviteSentLabel(new Date(invite.sentAt), new Date())} · link ${expiry.text}.${expiry.soon ? " Resend to give them another 7 days." : ""}`}
         action={busyInvite === invite.email
           ? <span role="status" className="text-[12px] text-zinc-400">{inviteAction === "resend" ? "Resending…" : "Cancelling…"}</span>
           : pendingCancel === invite.email
@@ -1584,7 +1586,7 @@ const ADMIN_ONLY = "Only workspace owners and admins can change this.";
 function RoleLimitsNotice({ identity }: { identity: VerifiedDesktopIdentity }) {
   const a = authorityFor(identity);
   if (a.canAdminister) return null;
-  const role = (identity.role ?? "member").replaceAll("_", " ");
+  const role = identity.role ? roleName(identity.role).toLowerCase() : "member";
   return <p role="note" className="mb-4 rounded-md border border-white/10 px-3 py-2 text-[12px] text-zinc-300">You're signed in as {role}. You can see environments{a.canDeploy ? " and deploy to them" : ""}. Only owners and admins can change environments, approvals, tags or change windows{a.canDeploy ? "" : ", and your role can't deploy"}.</p>;
 }
 
@@ -2221,7 +2223,7 @@ function identityProviderStatus(p: IdentityProviderListItem): { label: string; c
   if (p.status === "active") return { label: "Active", className: "bg-emerald-500/15 text-emerald-300" };
   if (p.status === "needs_attention") return { label: "Needs attention", className: "bg-rose-500/15 text-rose-300" };
   if (p.status === "pending") return { label: "Setup not finished", className: "bg-white/4 text-amber-300" };
-  return { label: p.status.replaceAll("_", " "), className: "bg-sky-500/15 text-sky-300" };
+  return { label: sentenceCase(p.status), className: "bg-white/6 text-zinc-300" };
 }
 
 function IdentitySection({ identity }: { identity?: VerifiedDesktopIdentity }) {
