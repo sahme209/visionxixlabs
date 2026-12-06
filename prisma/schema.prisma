@@ -3352,7 +3352,7 @@ model Environment {
   tags            String[]        @default([])
   /// Optional ApproverGroup: only its members may approve deploys here (soft reference).
   approverGroupId String?
-  /// Optional change-ticket rule: { provider: "jira" | "servicenow", keyPattern?: string }. Deploys
+  /// Optional change-ticket rule: { provider: "v19" | "jira" | "servicenow", keyPattern?: string }. Deploys
   /// then name a ticket whose latest recorded state is approved. Validated in application code.
   changeTicketRule Json?
   /// Deploy lane: "off" (several deploys may run at once) or "one_at_a_time" (deploys wait their
@@ -8578,4 +8578,61 @@ model OnCallPageEvent {
   createdAt      DateTime @default(now())
 
   @@index([organizationId, pageId, createdAt])
+}
+
+/// V19's own change ticket (V19-<number>), beside Jira and ServiceNow. Raised for one environment and
+/// window, approved inside V19 by people other than the requester, accepted by the change-ticket gate
+/// when an environment's rule names provider "v19", and closed by V19 from the deploy made under it
+/// and the incidents raised against that deploy (lib/changeTickets/v19).
+model V19ChangeTicket {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  /// Per-workspace number; the key is "V19-" + number.
+  number             Int
+  title              String
+  summary            String?   @db.Text
+  environmentId      String
+  /// The environment's slug when the ticket was raised (the gate compares it).
+  environmentSlug    String
+  windowStart        DateTime
+  windowEnd          DateTime
+  repositoryFullName String?
+  commitSha          String?
+  rollbackPlan       String?   @db.Text
+  testPlan           String?   @db.Text
+  /// low | medium | high, with the sentences that explain it.
+  risk               String
+  riskReasons        Json      @default("[]")
+  requiredApprovals  Int       @default(1)
+  /// awaiting_approval | approved | rejected | cancelled | closed
+  state              String    @default("awaiting_approval")
+  requestedBy        String
+  /// [{ userId, at, note? }]
+  approvals          Json      @default("[]")
+  decidedBy          String?
+  decisionNote       String?   @db.Text
+  /// The desktop release plan (TauriDeploymentRequest) it was raised from, when any. Soft reference.
+  releaseRequestId   String?
+  /// { outcome, closedAt, deploymentId, incidentIds, summary } once closed.
+  closure            Json?
+  closedAt           DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([organizationId, number])
+  @@index([organizationId, state, windowStart])
+  @@index([organizationId, environmentId, windowStart])
+}
+
+/// A secret calendar-subscription link (iCalendar) for a workspace's change calendar, so Google
+/// Calendar or Outlook shows booked changes and freezes. Only the SHA-256 of the token is stored.
+model ChangeCalendarFeed {
+  id             String    @id @default(cuid())
+  organizationId String
+  tokenHash      String    @unique
+  createdBy      String
+  createdAt      DateTime  @default(now())
+  revokedAt      DateTime?
+
+  @@index([organizationId])
 }

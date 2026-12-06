@@ -38,6 +38,8 @@ import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, us
 import { PageTabPanel, PageTabs } from "../components/PageTabs";
 import { RolloutsSection } from "../components/WorkspaceAdminSections";
 import { ScheduledChanges, scheduledChanges } from "../components/ScheduledChanges";
+import { ChangeCalendarPanel } from "../components/ChangeCalendarPanel";
+import { V19ChangeTickets } from "../components/V19ChangeTickets";
 import { OpenWaterPanel } from "../components/OpenWater";
 import { CHANGE_REQUEST_TABS_PREFIX } from "../lib/changeRequestTabs";
 import { DEPLOYMENT_STARTED_EVENT } from "../lib/deploymentEvents";
@@ -467,7 +469,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
     ...(deployArea ? [{ id: "deploy" as const, label: "Deploy", hint: "Start a deployment, decide approvals and roll out by ring" }] : []),
     { id: "runs" as const, label: "Runs", count: runningCount || undefined, live: runningCount > 0,
       countLabel: runningCount ? `${runningCount} running now` : undefined, hint: runningCount ? `${runningCount} running now · follow running and recent deployments` : "Follow running and recent deployments" },
-    { id: "scheduled" as const, label: "Scheduled", count: scheduledCount || undefined, hint: "Approved change requests waiting for their change window" },
+    { id: "scheduled" as const, label: "Calendar", count: scheduledCount || undefined, hint: "Change windows, freezes, booked changes and deploys per environment, and changes waiting for their window" },
   ], [deployArea, runningCount, scheduledCount]);
   // Runs splits into its own sub-tabs so the page never turns into one long scroll.
   type RunsSection = "pipeline" | "lanes" | "speed" | "environments" | "rollouts" | "history";
@@ -912,7 +914,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
           <h1 className="text-2xl font-semibold tracking-tight">{mode === "changes" ? "Change requests" : "Deployments"}</h1>
           <p className="text-sm text-zinc-500 mt-0.5">
             {mode === "changes"
-              ? "Plan a change with a window, scope, validation and rollback. Approved ones wait in Deployments → Scheduled."
+              ? "Plan a change with a window, scope, validation and rollback. Approved ones wait in Deployments → Calendar."
               : "Deploy a change now, follow its run, and deploy scheduled changes when their window opens."}
           </p>
         </div>
@@ -1016,11 +1018,13 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
         </PageTabPanel>
       </PageTabPanel>
       <PageTabPanel tabsPrefix={pageTabsId} id="scheduled" current={shownTab}>
+        {shownTab === "scheduled" && <ChangeCalendarPanel active />}
         {shownTab === "scheduled" && <OpenWaterPanel booked={bookedMarks} />}
         {shownTab === "scheduled" && <ScheduledChanges requests={requests} loading={loading} loadError={Boolean(loadError)}
           onDeploy={deployArea && !deployBlockedReason ? request => { setPageTab("deploy"); openDeployForChange({requestId: request.id, requestTitle: request.title, environment: request.releaseContext.scope.targetEnvironment}); } : undefined} onOpenChanges={() => openChangeRequests("all")} />}
       </PageTabPanel>
       <PageTabPanel tabsPrefix={mode === "changes" ? CHANGE_REQUEST_TABS_PREFIX : pageTabsId} id={mode === "changes" ? "change-requests" : "releases"} current={mode === "changes" ? "change-requests" : shownTab}>
+        {mode === "changes" && !showForm && <V19ChangeTickets active />}
         {resumeIntake && <p role="status" className="glass-card p-3 text-sm text-zinc-300">Your release plan is still in progress. Finish or leave it before opening another saved release.</p>}
         {savedRelease && !entryResolved && <StateCard>Checking the saved release version…</StateCard>}
         {exactUnavailable && <div ref={unavailableEntry} tabIndex={-1} role="region" aria-label="Saved release unavailable">

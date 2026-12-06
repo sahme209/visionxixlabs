@@ -27,7 +27,7 @@ refusals could not be read, a line says so and they are left out instead of bein
 ## Where it lives
 
 - **Cockpit, Insights** (`/control/insights`), above "Deployments refused by release gates".
-- **Desktop, Deployments, Scheduled**, above the list of scheduled changes (route
+- **Desktop, Deployments, Calendar**, above the list of scheduled changes (route
   `GET /api/desktop/open-water`, any workspace member, read-only).
 
 ## Close-up

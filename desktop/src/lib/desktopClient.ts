@@ -1,3 +1,4 @@
+import type { CalendarData, SlotData, TicketList } from "../../../lib/changeTickets/v19/ticketPresentation";
 import type { SecretsOverview } from "../../../lib/secrets/secretsViews";
 import type { AppControlPlan, AppControlStep, AppPlaybook, AppRunReport, AppSnapshot } from "../../../lib/axiom/agentRuntime/appControl";
 import type { GatewayLookPhase, PreviewScreenshotView, PreviewTarget, PreviewVisitView } from "../../../lib/preview/previewKernel";
@@ -2262,6 +2263,26 @@ export class DesktopClient {
   /** Acknowledge a page sent to you (owners and admins may acknowledge any page): it stops escalating. */
   acknowledgeOnCallPage(pageId: string): Promise<ApiResult<unknown>> {
     return this.post("/api/desktop/on-call", { action: "acknowledge", pageId });
+  }
+
+  /** V19 change tickets (V19-<n>): list, with progress and whether you can decide each one. */
+  getChangeTickets(): Promise<ApiResult<TicketList>> {
+    return this.get("/api/desktop/change-tickets");
+  }
+
+  /** Raise (action "create"), approve, reject or withdraw a V19 change ticket. */
+  changeTicketAction(body: Record<string, unknown>): Promise<ApiResult<{ key?: string; risk?: string; riskReasons?: string[]; state?: string }>> {
+    return this.post("/api/desktop/change-tickets", body);
+  }
+
+  /** The change calendar for [from, from + days). */
+  getChangeCalendar(from: string, days: number): Promise<ApiResult<CalendarData>> {
+    return this.get(`/api/desktop/change-calendar?from=${encodeURIComponent(from)}&days=${days}`);
+  }
+
+  /** Free slots of `minutes` on one environment over the next `days`. */
+  getChangeSlots(environmentId: string, minutes: number, days = 14): Promise<ApiResult<SlotData>> {
+    return this.get(`/api/desktop/change-calendar?slots=1&environmentId=${encodeURIComponent(environmentId)}&minutes=${minutes}&days=${days}`);
   }
 
   /** Just-in-time privileged access: the policy, your own requests, and (owners and admins) everyone's. */

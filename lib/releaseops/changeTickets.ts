@@ -8,8 +8,11 @@
  * now is inside the ticket's implementation window when it has one. V19 never trusts the deployer's word
  * that a ticket is approved.
  */
+/** Providers whose state is pushed to V19 (POST /api/v1/change-tickets). */
 export const CHANGE_PROVIDERS = ["jira", "servicenow"] as const;
-export type ChangeProvider = (typeof CHANGE_PROVIDERS)[number];
+/** Providers an environment rule may require: the pushed ones, plus V19's own change tickets. */
+export const RULE_PROVIDERS = [...CHANGE_PROVIDERS, "v19"] as const;
+export type ChangeProvider = (typeof RULE_PROVIDERS)[number];
 export const CHANGE_STATES = ["approved", "rejected", "cancelled", "closed"] as const;
 export type ChangeState = (typeof CHANGE_STATES)[number];
 
@@ -29,6 +32,7 @@ export interface ChangeTicketRecordView {
 const KEY: Record<ChangeProvider, RegExp> = {
   jira: /^[A-Z][A-Z0-9_]{1,19}-[1-9]\d{0,9}$/,
   servicenow: /^CHG\d{5,12}$/,
+  v19: /^V19-[1-9]\d{0,8}$/,
 };
 
 /**
@@ -46,11 +50,11 @@ export function ticketRuleTightens(before: ChangeTicketRule | null, after: Chang
 }
 
 export function isChangeProvider(v: unknown): v is ChangeProvider {
-  return typeof v === "string" && (CHANGE_PROVIDERS as readonly string[]).includes(v);
+  return typeof v === "string" && (RULE_PROVIDERS as readonly string[]).includes(v);
 }
 
 export function validTicketKey(provider: ChangeProvider, key: string): boolean {
-  return KEY[provider].test(key);
+  return KEY[provider].test(provider === "v19" ? key.toUpperCase() : key);
 }
 
 /** Stored rule → rule, null (no rule) or "unreadable" (fail closed). */
@@ -72,7 +76,7 @@ export function parseChangeTicketRule(json: unknown): ChangeTicketRule | null | 
 
 export type ChangeTicketGate =
   | { ok: true; ticketKey: string | null }
-  | { ok: false; error: "change_ticket_rule_unreadable" | "change_ticket_required" | "change_ticket_invalid" | "change_ticket_not_recorded" | "change_ticket_not_approved" | "change_ticket_wrong_environment" | "change_ticket_wrong_commit" | "change_ticket_outside_window" | "change_ticket_already_used" | "change_ticket_recorded_by_deployer" | "servicenow_change_not_found" | "servicenow_change_not_approved" | "servicenow_verification_unavailable"; ticketKey?: string; state?: string };
+  | { ok: false; error: "change_ticket_rule_unreadable" | "change_ticket_required" | "change_ticket_invalid" | "change_ticket_not_recorded" | "change_ticket_not_approved" | "change_ticket_wrong_environment" | "change_ticket_wrong_commit" | "change_ticket_outside_window" | "change_ticket_already_used" | "change_ticket_recorded_by_deployer" | "change_ticket_approved_by_deployer" | "servicenow_change_not_found" | "servicenow_change_not_approved" | "servicenow_verification_unavailable"; ticketKey?: string; state?: string };
 
 /**
  * The record that decides a ticket's state: ordered by when it changed in the source system (then by

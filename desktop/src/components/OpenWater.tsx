@@ -47,7 +47,7 @@ export function OpenWater({ environments, deploys, refusals, booked, readAt }: {
 }
 
 /**
- * Deployments → Scheduled: loads the picture's data and adds the submitted change requests as booked
+ * Deployments → Calendar: loads the picture's data and adds the submitted change requests as booked
  * marks at the start of their windows. Draws nothing while loading or when the read fails; the list of
  * scheduled changes below it keeps working on its own.
  */

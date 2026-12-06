@@ -3,7 +3,7 @@ import type { DeploymentRequestSummary } from "../../../lib/tauri/deploymentRequ
 import { SkeletonRows } from "./SkeletonRows";
 
 /**
- * Deployments → Scheduled: submitted change requests whose change window hasn't ended, soonest
+ * Deployments → Calendar: submitted change requests whose change window hasn't ended, soonest
  * first. This is the Deployments side of a change request (the request itself lives in
  * Tickets → Change requests): when the window is open, Deploy in window goes straight to Deploy.
  * Only recorded facts are shown; a window outside its time is never offered as deployable.

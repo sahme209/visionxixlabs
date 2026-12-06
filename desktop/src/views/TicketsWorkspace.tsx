@@ -4,7 +4,7 @@
  * RecoveryView) and change requests
  * (planned releases: window, scope, validation and rollback). Change requests are the release
  * planner, which the app shows here because raising a planned change is a ticket; its approved,
- * scheduled changes are deployed from Deployments → Scheduled. Production changes nobody approved
+ * scheduled changes are deployed from Deployments → Calendar. Production changes nobody approved
  * have their own Changes tab beside this one, as in the cockpit.
  */
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
