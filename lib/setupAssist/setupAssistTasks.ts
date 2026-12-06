@@ -1,3 +1,5 @@
+import { CI_EDITOR_IMAGES } from "../ci/ciPipelineDraft";
+
 /**
  * "Let the Agent set this up": the setup forms the Agent can fill (pure, no IO).
  *
@@ -66,6 +68,7 @@ export const SETUP_TASK_IDS = [
   "runbook",
   "member_invite",
   "environment_variable",
+  "ci_pipeline",
 ] as const;
 export type SetupTaskId = (typeof SETUP_TASK_IDS)[number];
 
@@ -80,6 +83,7 @@ const ROUTE_PATH = /^\/[\w./~%*-]{0,300}$/;
 const HEADER_NAME = /^[A-Za-z0-9-]{1,80}$/;
 const REPO = /^[\w.-]{1,100}\/[\w.-]{1,100}$/;
 const KEY = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const CI_PACKAGE = /^[a-z0-9][a-z0-9+.-]{1,62}$/;
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[A-Za-z]{2,24}$/;
 
 export const SETUP_TASKS: Readonly<Record<SetupTaskId, SetupTask>> = {
@@ -340,6 +344,23 @@ export const SETUP_TASKS: Readonly<Record<SetupTaskId, SetupTask>> = {
       { name: "value", label: "Value", kind: "text", maxLength: 2000, required: true },
       { name: "scope", label: "Applies to", kind: "select", dynamic: true, hint: "workspace default, one environment, or a variable set; only on forms that offer it" },
       { name: "description", label: "Description", kind: "text", maxLength: 200 },
+    ],
+  },
+  ci_pipeline: {
+    id: "ci_pipeline",
+    budget: { inputTokens: 3500, outputTokens: 1500 },
+    title: "Test steps",
+    surface: "cockpit",
+    purpose: "Add test steps to a repository's V19 Runner pipeline (.v19/ci.json). Each step is a shell command run in the repository's folder inside a Debian Node.js container as the node user, one after another; a failing step fails the run. Write commands that fit the repository the person names (for a Node project: npm ci first if it isn't there yet, then npm test, npx tsc --noEmit, npm run lint, npm run build). Debian packages a step needs (for example jq, python3, postgresql-client) go in packages, not in a step, because steps can't use apt. Keep step names short and plain (Install, Type check, Unit tests). Never put keys, tokens or passwords in a command. Steps are added to the existing ones; a step with the same name replaces the old one. Nothing changes until the person saves, which opens a pull request.",
+    example: "Add a type check and a lint step, and make the tests stop after 20 minutes",
+    fields: [
+      { name: "image", label: "Image", kind: "select", options: CI_EDITOR_IMAGES, hint: "only when the person asks for a different Node.js version" },
+      { name: "packages", label: "Debian packages", kind: "list", maxItems: 20, pattern: CI_PACKAGE },
+      { name: "steps", label: "Steps", kind: "rows", maxItems: 20, columns: [
+        { name: "name", label: "Name", kind: "text", required: true, maxLength: 80 },
+        { name: "run", label: "Command", kind: "text", required: true, maxLength: 4000 },
+        { name: "timeoutMinutes", label: "Limit (minutes)", kind: "number", min: 1, max: 60 },
+      ] },
     ],
   },
 };
