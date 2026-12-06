@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { desktopClient } from "../lib/desktopClient";
+import { Notice } from "./Notice";
 import {
   fromLocalInput, phaseLabel, RISK_LABEL, shortTime, ticketError, toLocalInput, windowText,
   type SlotData, type TicketList, type TicketRow,
@@ -28,14 +29,14 @@ export function V19ChangeTickets({ active, prefill }: { active: boolean; prefill
 
   return (
     <section aria-labelledby="v19-change-tickets-title" className="glass-card space-y-3 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="v19-change-tickets-title" className="text-sm font-semibold text-zinc-100">Change tickets{list && list.needsYou > 0 && <span className="ml-2 text-xs font-normal text-zinc-400">{list.needsYou} need{list.needsYou === 1 ? "s" : ""} your decision</span>}</h2>
           <p className="mt-1 text-xs text-zinc-400">Short V19 tickets for one environment and window. Someone other than you approves; deploy under it by entering its number. It closes itself from what the deploy did. Release plans below hold the full plan when you need one.</p>
         </div>
         {!open && <button type="button" className="btn-secondary btn-sm" disabled={!list} onClick={() => setOpen(true)}>New change ticket</button>}
       </div>
-      {error && <p role="status" className="text-xs text-zinc-300">{error}</p>}
+      {error && <Notice onRetry={() => void load()}>{error}</Notice>}
       {open && list && <NewTicket key={prefill?.nonce ?? 0} list={list} prefill={prefill ?? null} onDone={(key) => { setOpen(false); if (key) { void load(); setExpanded(key); } }} />}
       {list && (list.tickets.length === 0
         ? <p className="craft-empty-line">No change tickets yet.</p>

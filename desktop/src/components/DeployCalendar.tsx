@@ -18,6 +18,7 @@ import { desktopClient } from "../lib/desktopClient";
 import { humanError } from "../lib/errorMessages";
 import { openExternal } from "../lib/notifications";
 import { OpenWaterPanel } from "./OpenWater";
+import { Notice } from "./Notice";
 import type { ReactNode } from "react";
 
 type State = { kind: "loading" } | { kind: "error"; error: string } | { kind: "ready"; data: DeployCalendarData };
@@ -81,7 +82,7 @@ export function DeployCalendar({ footer, changeRequests = [] }: { footer?: React
       <p className="dl-intro">Book when you plan to deploy, so the team sees who deploys where and when. Each slot is checked against the release gate&apos;s own change window and freezes, and against the other slots on that environment, and checked again every time this page reads. A slot is a plan: the release gate still decides when the deploy goes out.</p>
       {notice && <p role="status" className="dl-notice">{notice}</p>}
       {state.kind === "loading" && <p className="dl-empty">Reading the calendar…</p>}
-      {state.kind === "error" && <p role="alert" className="dl-empty">{CALENDAR_ERRORS[state.error] ?? humanError(state.error, CALENDAR_ERRORS.deploy_calendar_unavailable)}</p>}
+      {state.kind === "error" && <Notice onRetry={() => void load()}>{CALENDAR_ERRORS[state.error] ?? humanError(state.error, CALENDAR_ERRORS.deploy_calendar_unavailable)}</Notice>}
       {data && data.environments.length === 0 && <p className="dl-empty">No environments yet. Add them under Settings → Environments; each one gets its own row on the calendar.</p>}
       {data && booking && data.environments.length > 0 && <BookSlot data={data} onBooked={async (message) => { setNotice(message); setBooking(false); await load(); setRefreshKey((k) => k + 1); }} />}
 

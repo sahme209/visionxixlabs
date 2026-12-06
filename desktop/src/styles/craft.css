@@ -789,3 +789,10 @@ html[data-theme="light"] #studio-workspace-content :is(:is(input, select, textar
   #studio-workspace-content p:is(.max-w-xl, .max-w-2xl, .max-w-3xl):not(.mx-auto, .text-center, .craft-empty *) { max-width: none; }
   body #studio-workspace-content .studio-settings-window-layer .studio-settings-content .settings-section-heading p { max-width: none; }
 }
+
+/* Round 42: the deploy calendar and lane intros use the page width; the change tickets
+   card keeps its action on the title row. */
+@media (min-width: 1100px) {
+  #studio-workspace-content .dl-intro { max-width: none; }
+}
+#studio-workspace-content [aria-labelledby="v19-change-tickets-title"] > div:first-child > button { flex: none; }
