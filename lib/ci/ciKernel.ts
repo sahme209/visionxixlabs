@@ -176,6 +176,27 @@ export function supersededJobs<T extends { prNumber: number | null; event: strin
 }
 
 /**
+ * What a runner takes. "all": every pull request head and every push to the default branch. "newest_main": only
+ * pushes to the default branch, and only the newest one still waiting. That is the setting for a machine that is
+ * rented by the hour and starts on demand, where testing every pull request would spend its hours in a day.
+ */
+export type CiScope = "all" | "newest_main";
+export const CI_SCOPES: readonly CiScope[] = ["all", "newest_main"];
+export function ciScopeOf(value: unknown): CiScope { return value === "newest_main" ? "newest_main" : "all"; }
+export function runnerTakes(scope: CiScope, event: string): boolean { return scope === "all" || event === "push"; }
+/** Queue a job only when some switched-on runner would take it; otherwise it would wait six hours and be cancelled. */
+export function someRunnerTakes(scopes: readonly CiScope[], event: string): boolean { return scopes.some((scope) => runnerTakes(scope, event)); }
+
+/**
+ * When every runner is "newest_main", a new push replaces older pushes to the same branch that are still waiting.
+ * The newer commit contains the older ones, so its result answers for the branch. A job that already runs finishes.
+ */
+export function supersededMainJobs<T extends { event: string; ref: string; commitSha: string; status: string }>(target: Pick<CiTarget, "event" | "ref" | "commitSha">, scopes: readonly CiScope[], open: readonly T[]): T[] {
+  if (target.event !== "push" || !scopes.length || scopes.some((scope) => scope === "all")) return [];
+  return open.filter((job) => job.event === "push" && job.ref === target.ref && job.commitSha !== target.commitSha && job.status === "queued");
+}
+
+/**
  * Split a job's time into waiting for a runner and running. Both are null until the part has happened;
  * a job cancelled while queued has a wait and no run.
  */
