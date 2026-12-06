@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, CircleCheck, CircleDashed, CircleX, GitPullRequest, RefreshCw } from "lucide-react";
 import { desktopClient, type GithubPullDetail, type GithubPullRepository } from "../../lib/desktopClient";
 import { RUNNER_TESTS_ANCHOR, RunnerTestResult } from "./RunnerTestResult";
+import { runnerTestsBadge } from "../../../../lib/ci/ciKernel";
 
 const MESSAGES: Record<string, string> = {
   merge_check_not_passing: "V19's merge check isn't passing yet. The checklist says what's missing.",
@@ -36,6 +37,14 @@ function MergeCheckBadge({ state }: { state: string | null }) {
   if (state === "failure") return <span className="text-xs text-rose-300">Blocked</span>;
   if (state === "pending") return <span className="text-xs text-zinc-300">Waiting</span>;
   return <span className="text-xs text-zinc-500">No V19 rule</span>;
+}
+
+/** V19 Runner's tests on the head commit; nothing when the runner didn't test it. */
+function TestsBadge({ status }: { status?: string | null }) {
+  const badge = runnerTestsBadge(status);
+  if (!badge) return null;
+  const colour = badge.tone === "green" ? "text-emerald-300" : badge.tone === "red" ? "text-rose-300" : badge.tone === "blue" ? "text-sky-300" : "text-zinc-400";
+  return <span className={`text-xs ${colour}`}>{badge.label}</span>;
 }
 
 /** One file's diff, coloured by line. */
@@ -169,7 +178,7 @@ export function PullRequestsPanel({ active }: { active: boolean }) {
             <li key={pull.number} className="border-t border-white/5 first:border-t-0">
               <button type="button" onClick={() => setOpen({ repository: repo.repository, number: pull.number })} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-white/[0.03]">
                 <span className="flex min-w-0 items-start gap-2"><GitPullRequest size={15} className="mt-0.5 shrink-0 text-zinc-400" aria-hidden="true" /><span className="min-w-0"><span className="block truncate text-sm">{pull.title}</span><span className="text-xs text-zinc-500">#{pull.number} by {pull.author || "unknown"} into {pull.targetBranch}{pull.draft ? " · draft" : ""}</span></span></span>
-                <MergeCheckBadge state={pull.mergeCheck} />
+                <span className="flex shrink-0 items-center gap-3"><TestsBadge status={pull.tests} /><MergeCheckBadge state={pull.mergeCheck} /></span>
               </button>
             </li>
           ))}</ul>

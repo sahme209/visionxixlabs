@@ -67,3 +67,12 @@ it("stops running tests, and says plainly when the role can't", async () => {
   expect(m.cancel).toHaveBeenCalledWith("job1");
   await waitFor(() => expect(m.read).toHaveBeenCalledTimes(2));
 });
+
+it("names the runner's tests in plain words for pull request lists, nothing when untested", async () => {
+  const { runnerTestsBadge } = await import("../../ci/ciKernel");
+  expect(runnerTestsBadge("failed")).toEqual({ label: "Tests failed", tone: "red" });
+  expect(runnerTestsBadge("succeeded")).toEqual({ label: "Tests passed", tone: "green" });
+  expect(runnerTestsBadge("running")?.tone).toBe("blue");
+  expect(runnerTestsBadge(null)).toBeNull();
+  expect(runnerTestsBadge("something_new")).toBeNull();
+});

@@ -29,6 +29,7 @@ import { SectionTabs } from "@/components/cockpit/SectionTabs";
 import { CustomRolesPanel } from "@/components/cockpit/CustomRolesPanel";
 import { RoleTemplatesPanel } from "@/components/cockpit/RoleTemplatesPanel";
 import { findRoleTemplate, templateForRole } from "@/lib/members/roleTemplates";
+import { activityLabel, INACTIVE_AFTER_DAYS, latestActivity, memberActivity, type MemberActivity } from "@/lib/iam/memberActivity";
 import { capabilitiesForRole, DESKTOP_CAPABILITIES, type DesktopCapability } from "@/lib/desktop/desktopAuthorization";
 
 const CAPABILITY_LABEL: Record<DesktopCapability, string> = {
@@ -67,6 +68,7 @@ interface MemberRow {
   acceptedAt: Date | null;
   invitedBy: string | null;
   providerScopes: string[];
+  activity: MemberActivity;
 }
 
 const INVITE_ERRORS: Record<string, string> = {
@@ -152,6 +154,9 @@ export default async function TeamPage({
         })
       : [];
     const emailByUserId = new Map(users.map((u) => [u.id, u.email]));
+    // Last use: browser visits plus paired desktop check-ins in this workspace.
+    const desktopSeen = new Map((userIds.length ? await Promise.resolve().then(() => prisma.desktopSessionRecord.groupBy({ by: ["userId"], where: { organizationId: String(ctx.organizationId), userId: { in: userIds } }, _max: { lastSeenAt: true } })).catch(() => []) : []).map((d) => [d.userId, d._max.lastSeenAt] as const));
+    const now = new Date();
     members = rows.map((r) => ({
       id: r.id,
       userId: String(r.userId),
@@ -161,6 +166,7 @@ export default async function TeamPage({
       acceptedAt: r.acceptedAt,
       invitedBy: r.invitedBy,
       providerScopes: r.providerScopes,
+      activity: memberActivity({ lastActiveAt: latestActivity(r.lastActiveAt, desktopSeen.get(r.userId)), acceptedAt: r.acceptedAt }, now),
     }));
   } catch {
     membersUnavailable = true;
@@ -245,6 +251,19 @@ export default async function TeamPage({
         </section>
       )}
 
+      {canManage && (() => {
+        const inactive = members.filter((m) => !m.isSelf && m.activity.state === "inactive");
+        if (!inactive.length) return null;
+        return (
+          <section id="inactive-members" aria-labelledby="inactive-members-heading" className="mb-6 rounded-lg border border-white/10 bg-white/3 p-4">
+            <h2 id="inactive-members-heading" className="text-[13px] font-medium text-zinc-100">{inactive.length === 1 ? "1 member hasn't used this workspace" : `${inactive.length} members haven't used this workspace`} in {INACTIVE_AFTER_DAYS}+ days</h2>
+            <p className="mt-1 max-w-2xl text-xs text-zinc-400">Accounts nobody uses are a common audit finding and an easy way in for an attacker. Remove the ones that are no longer needed below, or start an access review, which recommends removing them.</p>
+            <p className="mt-2 break-all text-xs text-zinc-300">{inactive.slice(0, 10).map((m) => m.email).join(", ")}{inactive.length > 10 ? ` and ${inactive.length - 10} more` : ""}</p>
+            <a href="/control/access?tab=reviews" className="mt-3 inline-flex h-8 items-center rounded-lg border border-white/10 px-3 text-xs text-zinc-200 hover:bg-white/5 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-400">Start an access review</a>
+          </section>
+        );
+      })()}
+
       <SectionTabs label="Members sections" keepMounted items={[{ id: "people", label: "People", count: canManage ? invites.length : 0, content: <>
       {canManage && (() => {
         const prompt = { ...secondAdminPrompt(members), pendingAdminInvites: pendingAdminInvites(invites) };
@@ -321,6 +340,12 @@ export default async function TeamPage({
                         <>
                           <span className="text-zinc-700 mx-1.5">·</span>
                           <span>joined {m.acceptedAt.toISOString().slice(0, 10)}</span>
+                          {canManage && (
+                            <>
+                              <span className="text-zinc-700 mx-1.5">·</span>
+                              <span className={m.activity.state === "inactive" ? "text-zinc-200 font-medium" : undefined}>{activityLabel(m.activity)}</span>
+                            </>
+                          )}
                         </>
                       ) : (
                         <>
