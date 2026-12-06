@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { regulationPage } from "@/lib/marketing/regulationPages";
 import { createElement } from "react";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -16,6 +17,10 @@ describe("security review pack", () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const q of SECURITY_QUESTIONNAIRE) {
       const path = q.reference.split("#")[0];
+      if (path.startsWith("/change-safety/")) {
+        expect(regulationPage(path.slice("/change-safety/".length)), `${q.id} → ${q.reference}`).toBeDefined();
+        continue;
+      }
       const page = path.startsWith("/trust") ? `app/(marketing)${path}/page.tsx` : path === "/status" ? null : `app${path}/page.tsx`;
       if (page) expect(existsSync(page), `${q.id} → ${q.reference}`).toBe(true);
     }
@@ -25,6 +30,7 @@ describe("security review pack", () => {
     const answer = (id: string) => SECURITY_QUESTIONNAIRE.find((q) => q.id === id)?.answer;
     expect(answer("GOV-01")).toBe("No"); // no SOC 2 / ISO
     expect(answer("GOV-02")).toBe("No"); // no third-party pen test
+    expect(answer("GOV-09")).toBe("No"); // no FedRAMP authorization
     expect(answer("DAT-03")).toBe("No"); // no customer-managed keys
     expect(answer("BCP-02")).toBe("No"); // no SLA
     expect(answer("SDL-04")).toBe("Partial"); // direct Windows installers are not Authenticode-signed
