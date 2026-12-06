@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { INCIDENT_AUTOPILOT_ACTOR } from "../incidentAutopilot";
-import { INCIDENT_REGISTER_CSV_PATH, firstUpdateMinutes, incidentOpenedBy, incidentRegisterCsv, type IncidentRegisterInput } from "../incidentRegisterCsv";
+import { INCIDENT_REGISTER_CSV_PATH, firstPublicUpdateText, firstUpdateMinutes, incidentOpenedBy, incidentRegisterCsv, type IncidentRegisterInput } from "../incidentRegisterCsv";
 import { trustProfile } from "@/lib/trust/trustProfile";
 
 const now = new Date("2026-12-06T12:00:00Z");
@@ -59,6 +59,14 @@ describe("incident register CSV", () => {
     expect(rows(silent)[1]).toContain('"0","No update yet"');
     expect(firstUpdateMinutes(base.startedAt, new Date("2026-12-01T09:00:00Z"))).toBe(0);
     expect(firstUpdateMinutes(base.startedAt, null)).toBeNull();
+  });
+
+  it("says the first update in words, from the earliest update in any order", () => {
+    const start = base.startedAt;
+    expect(firstPublicUpdateText(start, [])).toBe("No public update yet");
+    expect(firstPublicUpdateText(start, [{ createdAt: new Date("2026-12-01T11:30:00Z") }, { createdAt: new Date("2026-12-01T10:12:00Z") }])).toBe("First public update 12 min after it started");
+    expect(firstPublicUpdateText(start, [{ createdAt: new Date("2026-12-01T12:05:00Z") }])).toBe("First public update 2 h 5 min after it started");
+    expect(firstPublicUpdateText(start, [{ createdAt: start }])).toBe("First public update at the start");
   });
 
   it("is linked from the trust profile", () => {

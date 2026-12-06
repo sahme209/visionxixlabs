@@ -6,6 +6,7 @@
  */
 import { INCIDENT_AUTOPILOT_ACTOR } from "./incidentAutopilot";
 import { componentLabel, incidentImpactText, incidentStatusText } from "./statusComponents";
+import { incidentDuration } from "./statusHistory";
 
 export const INCIDENT_REGISTER_CSV_PATH = "/status/incidents.csv";
 /** How far back the register reaches. */
@@ -45,6 +46,16 @@ export function incidentOpenedBy(createdByUserId: string): "Automatic check" | "
 export function firstUpdateMinutes(startedAt: Date, firstUpdateAt: Date | null | undefined): number | null {
   if (!firstUpdateAt) return null;
   return Math.max(0, Math.round((firstUpdateAt.getTime() - startedAt.getTime()) / 60000));
+}
+
+/**
+ * The same first-update fact in words, as /status and each incident page show it. Takes the
+ * incident's updates in any order and uses the earliest one.
+ */
+export function firstPublicUpdateText(startedAt: Date, updates: readonly { readonly createdAt: Date }[]): string {
+  if (!updates.length) return "No public update yet";
+  const first = updates.reduce((a, b) => (b.createdAt.getTime() < a.createdAt.getTime() ? b : a)).createdAt;
+  return firstUpdateMinutes(startedAt, first) === 0 ? "First public update at the start" : `First public update ${incidentDuration(startedAt, first, first)} after it started`;
 }
 
 const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
