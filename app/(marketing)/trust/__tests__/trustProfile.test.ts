@@ -105,3 +105,19 @@ describe("trust profile", () => {
     expect(reviewPackFiles()["trust-profile.json"]).toBe(trustProfileJson());
   });
 });
+
+describe("trust profile incident response", () => {
+  it("matches the DPA, the plan's control status and the incident list", async () => {
+    const { trustProfile, CUSTOMER_NOTICE_HOURS } = await import("@/lib/trust/trustProfile");
+    const { DPA_SECTIONS } = await import("@/lib/trust/dpaTemplate");
+    const { TRUST_CONTROLS } = await import("@/lib/trust/controlLibrary");
+    const ir = trustProfile("https://visionxixlabs.com").incidentResponse;
+    const incidents = DPA_SECTIONS.find((s) => s.id === "incidents");
+    expect(incidents?.paragraphs.join(" ")).toContain(`within ${CUSTOMER_NOTICE_HOURS} hours`);
+    const eng07 = TRUST_CONTROLS.find((c) => c.id === "ENG-07");
+    expect(ir.planControlStatus).toBe(eng07?.status);
+    expect(ir.tabletopTested).toBe(eng07?.status === "in_place");
+    expect(ir.tabletopTested).toBe(false);
+    expect(ir.incidentList).toBe("https://visionxixlabs.com/status/incidents.csv");
+  });
+});
