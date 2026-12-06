@@ -7,7 +7,7 @@ import { orderActionFirst } from "@/lib/ui/actionFirst";
 export function FirstDeployChecklist({ steps, sampleDone = null }: { steps: readonly FirstDeployStep[]; sampleDone?: boolean | null }) {
   const done = steps.filter((s) => s.done).length;
   return (
-    <section aria-labelledby="first-deploy-heading" className="mt-6 rounded-2xl bg-[#111111] p-4">
+    <section aria-labelledby="first-deploy-heading" className="cockpit-card mt-6">
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="first-deploy-heading" className="text-sm font-medium">Get set up</h2>
         <span className="flex items-baseline gap-3 text-xs text-zinc-400"><span className="tabular-nums">{done} of {steps.length} done</span><Link href="/control/setup" className="text-zinc-200 underline underline-offset-4">Open the setup guide</Link></span>
