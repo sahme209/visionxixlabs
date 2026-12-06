@@ -47,6 +47,11 @@ const DOC_PAGES = [
   "trust-center",
   "status-notifications",
   "runners",
+  "changes",
+  "pull-requests",
+  "v19-code",
+  "hosting",
+  "change-requests",
 ] as const;
 
 export default function sitemap(): MetadataRoute.Sitemap {
