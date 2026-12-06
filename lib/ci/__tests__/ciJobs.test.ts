@@ -178,7 +178,7 @@ describe("claimCiJob", () => {
     m.jobFindFirst.mockResolvedValue({ id: "job1", owner: "acme", name: "web", commitSha: sha, pipeline });
     m.jobUpdateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
     const claimed = await claimCiJob(server);
-    expect(claimed).toEqual({ jobId: "job1", commitSha: sha, repository: "acme/web", pipeline });
+    expect(claimed).toEqual({ jobId: "job1", commitSha: sha, repository: "acme/web", pipeline, secrets: [] });
     expect(m.jobUpdateMany).toHaveBeenCalledTimes(2);
     expect(m.jobUpdateMany.mock.calls[1]![0].where).toEqual({ id: "job1", status: "queued" });
   });

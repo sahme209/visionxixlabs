@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { MAX_RELEASE_SECRETS, MAX_SECRET_VALUE_BYTES } from "@/lib/releaseops/releaseSecrets";
+import { secretsEnabled } from "@/lib/secrets/secretsKernel";
 
 const RESULT: Record<string, string> = {
   saved: "Secret saved. Point a variable at it as secret://v19/<name>, with the name in lowercase as listed below.",
@@ -12,11 +13,22 @@ const RESULT: Record<string, string> = {
   invalid: "That request couldn't be read. Nothing was changed.",
   not_found: "That secret or environment no longer exists.",
   unavailable: "The secret could not be saved right now. Nothing was changed.",
+  moved: "Secrets are changed on the Secrets page now, so each change is versioned and passes your approvals. Nothing was changed here.",
 };
 const input = "mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100";
 
 /** The built-in secrets store. Names and dates only: values are never shown again once saved. */
 export async function SecretsSection({ organizationId, canManage, result }: { organizationId: string; canManage: boolean; result: string | null }) {
+  if (secretsEnabled()) {
+    return (
+      <section id="secrets" aria-labelledby="secrets-heading" className="mt-8 rounded-xl border border-white/8 p-4">
+        <h2 id="secrets-heading" className="text-base font-medium">Secrets</h2>
+        <p className="mt-1 max-w-2xl text-sm text-zinc-400">Built-in secrets live on their own page now: each change is a numbered version, production changes pass your approvals, and you can see which deployments and apps still run an old value. Secrets saved here before keep working unchanged.</p>
+        {result === "moved" && <p role="status" className="mt-2 text-sm text-zinc-300">{RESULT.moved}</p>}
+        <a href="/control/secrets" className="cockpit-btn mt-3 inline-flex">Open Secrets</a>
+      </section>
+    );
+  }
   const [rows, environments] = await Promise.all([
     prisma.releaseSecret.findMany({ where: { organizationId }, orderBy: [{ name: "asc" }, { environmentId: "asc" }], take: MAX_RELEASE_SECRETS, select: { id: true, name: true, environmentId: true, updatedAt: true, lastReadAt: true } }).catch(() => null),
     prisma.environment.findMany({ where: { organizationId }, orderBy: { displayOrder: "asc" }, take: 200, select: { id: true, name: true } }).catch(() => []),

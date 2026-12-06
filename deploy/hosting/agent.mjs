@@ -52,7 +52,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.7.0";
+const VERSION = "0.7.1";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -1163,6 +1163,16 @@ async function ensureCiNetwork() {
   if (made.status !== 201 && made.status !== 409) throw new Error(`could not create the ${CI_NETWORK} network (${made.status})`);
 }
 
+// V19 Secrets arrive as [ENV_KEY, value] pairs. They go into the container's environment and are masked in every
+// log line sent back to V19, so a step that prints one shows *** instead.
+function secretPairs(list) {
+  return (Array.isArray(list) ? list : []).filter((p) => Array.isArray(p) && /^[A-Z_][A-Z0-9_]{0,63}$/.test(p[0]) && typeof p[1] === "string").slice(0, 50);
+}
+function masker(pairs) {
+  const values = pairs.map((p) => p[1]).filter((v) => v.length >= 4).sort((a, b) => b.length - a.length);
+  return (line) => { let out = line; for (const v of values) out = out.split(v).join("***"); return out; };
+}
+
 async function runCiJob(job) {
   const id = job.jobId;
   const pipeline = job.pipeline;
@@ -1170,7 +1180,9 @@ async function runCiJob(job) {
   let pending = "";
   let cancelled = false, timedOut = false;
   let stepIndex = -1, stepStartedAt = 0;
-  const say = (line) => { pending += `${line}\n`; };
+  const secrets = secretPairs(job.secrets);
+  const mask = masker(secrets);
+  const say = (line) => { pending += `${mask(line)}\n`; };
   const send = async (done) => {
     const text = pending; pending = "";
     const answer = await v19("POST", "/api/hosting/agent/ci/report", { jobId: id, log: text, steps: steps.slice(0, Math.max(0, stepIndex + 1)), ...(done ? { done } : {}) }, CRED).catch((e) => { pending = text + pending; log(`test job ${id}: report failed (${e.message})`); return { error: e.message }; });
@@ -1204,6 +1216,8 @@ async function runCiJob(job) {
     say(`##v19 commit ${job.commitSha.slice(0, 12)} downloaded (${Math.round(gz.length / 1048576)} MB) in ${Math.round((Date.now() - downloadedAt) / 1000)}s`);
     const env = ["CI=true", "SHLVL=1", `V19_JOB=${id}`, "HOME=/home/node", "NPM_CONFIG_CACHE=/cache/npm", "NPM_CONFIG_UPDATE_NOTIFIER=false", `STEP_COUNT=${pipeline.steps.length}`];
     for (const [k, v] of Object.entries(pipeline.env ?? {})) if (/^[A-Z][A-Z0-9_]{0,63}$/.test(k) && typeof v === "string") env.push(`${k}=${v}`);
+    for (const [k, v] of secrets) env.push(`${k}=${v}`);
+    if (Array.isArray(pipeline.secrets) && pipeline.secrets.length) say(`##v19 V19 Secrets: ${secrets.length ? secrets.map((p) => p[0]).join(", ") : "none given"}${secrets.length < pipeline.secrets.length ? " (pull requests and missing secrets get none)" : ""}`);
     const packages = Array.isArray(pipeline.packages) ? pipeline.packages.filter((p) => typeof p === "string" && CI_PACKAGE_RE.test(p)).slice(0, 20) : [];
     if (packages.length) env.push(`PACKAGES=${packages.join(" ")}`);
     pipeline.steps.forEach((step, i) => { env.push(`STEP_${i}=${step.run}`); env.push(`STEP_TIMEOUT_${i}=${Math.max(1, Math.min(60, Number(step.timeoutMinutes) || 40))}`); });
@@ -1297,7 +1311,9 @@ async function runBatchTask(task) {
   const id = task.taskRunId;
   let pending = "";
   let cancelled = false, timedOut = false, containerId = null;
-  const say = (line) => { pending += `${line}\n`; if (pending.length > 512 * 1024) pending = pending.slice(-512 * 1024); };
+  const secrets = secretPairs(task.secrets);
+  const mask = masker(secrets);
+  const say = (line) => { pending += `${mask(line)}\n`; if (pending.length > 512 * 1024) pending = pending.slice(-512 * 1024); };
   const send = async (done) => {
     const text = pending; pending = "";
     return v19("POST", "/api/hosting/agent/batch/report", { taskRunId: id, log: text, ...(done ? { done } : {}) }, CRED).catch((e) => { pending = text + pending; return { error: e.message }; });
@@ -1318,6 +1334,8 @@ async function runBatchTask(task) {
     await pull(task.image);
     const env = [];
     for (const [k, v] of Object.entries(task.env ?? {})) if (/^[A-Z][A-Z0-9_]{0,63}$/.test(k) && typeof v === "string") env.push(`${k}=${v}`);
+    for (const [k, v] of secrets) env.push(`${k}=${v}`);
+    if (secrets.length) say(`##v19 V19 Secrets: ${secrets.map((p) => p[0]).join(", ")}`);
     const name = `v19-batch-${id.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40)}-${task.attempt}`;
     await docker("DELETE", `/containers/${name}?force=1&v=1`).catch(() => undefined);
     const created = await docker("POST", `/containers/create?name=${name}`, {

@@ -24,11 +24,12 @@ export const BATCH_LOG_TAIL_CHARS = 100_000;
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const ENV_KEY_RE = /^[A-Z][A-Z0-9_]{0,63}$/;
 const RESERVED_ENV = new Set(["HOME", "PATH", "USER", "HOSTNAME", "V19_RUN_ID", "V19_TASK", "V19_ATTEMPT", "V19_LOGICAL_DATE", "V19_FLOW"]);
-/** Secrets are a later round: refuse keys that look like credentials instead of storing them in plain text. */
+/** Credentials never go in plain env: refuse keys that look like credentials and point at V19 Secrets by name instead. */
 const CREDENTIAL_KEY_RE = /(PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|CREDENTIAL|ACCESS_?KEY)/;
 /** A Docker image reference: [registry/]repo[:tag][@sha256:digest]. */
 const IMAGE_RE = /^(?:[a-z0-9]+(?:[._-][a-z0-9]+)*(?::\d{1,5})?\/)?[a-z0-9]+(?:[._-][a-z0-9]+)*(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)*(?::[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(?:@sha256:[0-9a-f]{64})?$/;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const SECRET_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,62}$/;
 
 export interface BatchTask {
   name: string;
@@ -49,6 +50,11 @@ export interface BatchDefinition {
   slaMinutes: number | null;
   maxActiveRuns: number;
   env: Record<string, string>;
+  /**
+   * V19 Secrets the tasks receive as environment variables (secret name → upper-case key, as for hosting apps),
+   * resolved for the flow's environment when a task starts. Omitted when empty, so older definitions keep their digest.
+   */
+  secrets?: string[];
   tasks: BatchTask[];
 }
 
@@ -57,7 +63,7 @@ export type BatchDefinitionError =
   | "image_invalid" | "sla_invalid" | "max_active_runs_invalid" | "env_invalid" | "env_credential_named"
   | "tasks_required" | "too_many_tasks" | "task_name_invalid" | "task_name_duplicate" | "task_command_invalid"
   | "task_retries_invalid" | "task_retry_delay_invalid" | "task_timeout_invalid" | "dependency_unknown"
-  | "dependency_self" | "dependency_cycle";
+  | "dependency_self" | "dependency_cycle" | "secrets_invalid";
 
 function int(value: unknown, fallback: number, lo: number, hi: number): number | null {
   if (value === undefined || value === null) return fallback;
@@ -103,6 +109,15 @@ export function parseDefinition(raw: unknown): Parsed {
       env[key] = value;
     }
   }
+  const secrets: string[] = [];
+  if (input.secrets !== undefined && input.secrets !== null) {
+    if (!Array.isArray(input.secrets) || input.secrets.length > BATCH_MAX_ENV) return { ok: false, error: "secrets_invalid" };
+    for (const raw of input.secrets) {
+      const secretName = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+      if (!SECRET_NAME_RE.test(secretName)) return { ok: false, error: "secrets_invalid", detail: String(raw).slice(0, 64) };
+      if (!secrets.includes(secretName)) secrets.push(secretName);
+    }
+  }
   if (!Array.isArray(input.tasks) || input.tasks.length === 0) return { ok: false, error: "tasks_required" };
   if (input.tasks.length > BATCH_MAX_TASKS) return { ok: false, error: "too_many_tasks" };
   const tasks: BatchTask[] = [];
@@ -130,7 +145,7 @@ export function parseDefinition(raw: unknown): Parsed {
   }
   for (const task of tasks) for (const dep of task.dependsOn) if (!names.has(dep)) return { ok: false, error: "dependency_unknown", detail: `${task.name} → ${dep}` };
   if (!topologicalLevels(tasks)) return { ok: false, error: "dependency_cycle" };
-  return { ok: true, definition: { name, serverId: input.serverId, environmentId, schedule, image, slaMinutes, maxActiveRuns, env, tasks } };
+  return { ok: true, definition: { name, serverId: input.serverId, environmentId, schedule, image, slaMinutes, maxActiveRuns, env, ...(secrets.length ? { secrets: secrets.sort() } : {}), tasks } };
 }
 
 /** Tasks grouped into levels (each level only depends on earlier ones), or null when there is a cycle. */
@@ -159,7 +174,7 @@ export function canonicalJson(value: unknown): string {
 export function sha256(text: string): string { return createHash("sha256").update(text).digest("hex"); }
 export function definitionDigest(definition: BatchDefinition): string { return sha256(canonicalJson(definition)); }
 
-export interface ChangeLine { kind: "created" | "task_added" | "task_removed" | "task_changed" | "schedule" | "image" | "server" | "environment" | "sla" | "env" | "max_active_runs"; detail: string }
+export interface ChangeLine { kind: "created" | "task_added" | "task_removed" | "task_changed" | "schedule" | "image" | "server" | "environment" | "sla" | "env" | "secrets" | "max_active_runs"; detail: string }
 
 /** What a change does against the current approved definition, for the reviewer. */
 export function summarizeChange(before: BatchDefinition | null, after: BatchDefinition): ChangeLine[] {
@@ -184,6 +199,9 @@ export function summarizeChange(before: BatchDefinition | null, after: BatchDefi
   const envKeys = new Set([...Object.keys(before.env), ...Object.keys(after.env)]);
   const changedEnv = [...envKeys].filter((k) => before.env[k] !== after.env[k]).sort();
   if (changedEnv.length) lines.push({ kind: "env", detail: changedEnv.join(", ") });
+  const beforeSecrets = before.secrets ?? [], afterSecrets = after.secrets ?? [];
+  const secretChanges = [...afterSecrets.filter((n) => !beforeSecrets.includes(n)).map((n) => `+${n}`), ...beforeSecrets.filter((n) => !afterSecrets.includes(n)).map((n) => `-${n}`)];
+  if (secretChanges.length) lines.push({ kind: "secrets", detail: `V19 Secrets ${secretChanges.join(", ")}` });
   return lines;
 }
 

@@ -39,9 +39,16 @@ export type CiJobStatus = "queued" | "running" | "succeeded" | "failed" | "cance
 export const CI_FINAL: readonly CiJobStatus[] = ["succeeded", "failed", "cancelled", "timed_out"];
 
 export interface CiStep { name: string; run: string; timeoutMinutes: number }
-export interface CiPipeline { image: string; timeoutMinutes: number; env: Record<string, string>; packages: string[]; steps: CiStep[] }
+export interface CiPipeline {
+  image: string; timeoutMinutes: number; env: Record<string, string>; packages: string[]; steps: CiStep[];
+  /**
+   * V19 Secrets the job needs, by name. Given only to default-branch pushes (never to pull requests, whose code
+   * isn't reviewed yet) and only secrets shared by every environment: tests never receive production values.
+   */
+  secrets?: string[];
+}
 
-export type CiPipelineError = "pipeline_not_json" | "pipeline_invalid_image" | "pipeline_no_steps" | "pipeline_too_many_steps" | "pipeline_invalid_step" | "pipeline_invalid_env" | "pipeline_invalid_timeout" | "pipeline_invalid_packages";
+export type CiPipelineError = "pipeline_not_json" | "pipeline_invalid_image" | "pipeline_no_steps" | "pipeline_too_many_steps" | "pipeline_invalid_step" | "pipeline_invalid_env" | "pipeline_invalid_timeout" | "pipeline_invalid_packages" | "pipeline_invalid_secrets";
 
 function minutes(value: unknown, fallback: number): number | null {
   if (value === undefined) return fallback;
@@ -88,7 +95,16 @@ export function parsePipeline(text: string): { ok: true; pipeline: CiPipeline } 
     }
     steps.push({ name: step.name, run: step.run, timeoutMinutes: Math.min(stepTimeout, timeoutMinutes) });
   }
-  return { ok: true, pipeline: { image, timeoutMinutes, env, packages, steps } };
+  const secrets: string[] = [];
+  if (input.secrets !== undefined) {
+    if (!Array.isArray(input.secrets) || input.secrets.length > 20) return { ok: false, error: "pipeline_invalid_secrets" };
+    for (const raw of input.secrets) {
+      const secretName = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+      if (!/^[a-z0-9][a-z0-9._-]{0,62}$/.test(secretName)) return { ok: false, error: "pipeline_invalid_secrets" };
+      if (!secrets.includes(secretName)) secrets.push(secretName);
+    }
+  }
+  return { ok: true, pipeline: { image, timeoutMinutes, env, packages, steps, ...(secrets.length ? { secrets } : {}) } };
 }
 
 export interface CiTarget { owner: string; name: string; commitSha: string; ref: string; prNumber: number | null; event: "pull_request" | "push" }

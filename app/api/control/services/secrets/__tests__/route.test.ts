@@ -16,6 +16,8 @@ const post = (fields: Record<string, string>) => new NextRequest("https://vision
 const result = (res: Response) => new URL(res.headers.get("location")!).searchParams.get("secret");
 
 beforeEach(() => {
+  // The direct form is the V19_SECRETS=off path; with V19 Secrets on, changes go through the Secrets page.
+  process.env.V19_SECRETS = "off";
   m.ctx.roles = ["owner"];
   m.env.mockResolvedValue({ id: "prod" });
   m.find.mockResolvedValue(null);
@@ -25,9 +27,16 @@ beforeEach(() => {
   m.audit.mockResolvedValue(undefined);
   m.encrypt.mockImplementation((v: string, ctx: string) => `enc(${v.length})@${ctx}`);
 });
-afterEach(() => vi.resetAllMocks());
+afterEach(() => { vi.resetAllMocks(); delete process.env.V19_SECRETS; });
 
 describe("POST /api/control/services/secrets", () => {
+  it("changes nothing while V19 Secrets is on and points at the Secrets page", async () => {
+    delete process.env.V19_SECRETS;
+    const { POST } = await import("../route");
+    expect(result(await POST(post({ action: "set", name: "db-password", value: "hunter2" })))).toBe("moved");
+    expect(m.encrypt).not.toHaveBeenCalled();
+    expect(m.upsert).not.toHaveBeenCalled();
+  });
   it("encrypts the value bound to workspace, name and environment, and never audits it", async () => {
     const { POST } = await import("../route");
     const res = await POST(post({ action: "set", name: "db-password", environmentId: "prod", value: "hunter2" }));

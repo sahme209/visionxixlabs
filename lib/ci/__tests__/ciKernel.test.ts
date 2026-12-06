@@ -191,3 +191,13 @@ describe("runner scope", () => {
     expect(supersededMainJobs({ ...target, event: "pull_request" }, ["newest_main"], open)).toEqual([]);
   });
 });
+
+describe("V19 Secrets names in pipelines", () => {
+  it("keeps valid unique names", () => {
+    const r = parsePipeline(JSON.stringify({ secrets: ["npm_token", "npm_token"], steps: [{ name: "a", run: "b" }] }));
+    expect(r.ok && r.pipeline.secrets).toEqual(["npm_token"]);
+  });
+  it("refuses invalid names", () => {
+    expect(parsePipeline(JSON.stringify({ secrets: ["NPM TOKEN"], steps: [{ name: "a", run: "b" }] }))).toEqual({ ok: false, error: "pipeline_invalid_secrets" });
+  });
+});
