@@ -92,6 +92,8 @@ export type WebhookEventKind =
   | "identity.scim_deprovisioned"
   | "identity.scim_reactivated"
   | "security.network_access_blocked"
+  // A sensitive change was made (new owner/admin, company sign-in removed, break-glass, new API key...)
+  | "security.alert_raised"
   // V19's own public status page: an incident opened/updated/resolved, or a maintenance notice
   | "status.incident_updated"
   | "status.maintenance_updated"
@@ -156,6 +158,7 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "identity.scim_deprovisioned",
   "identity.scim_reactivated",
   "security.network_access_blocked",
+  "security.alert_raised",
   "status.incident_updated",
   "status.maintenance_updated",
   "webhook.ping",

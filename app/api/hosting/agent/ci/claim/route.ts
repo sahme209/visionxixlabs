@@ -1,0 +1,23 @@
+/**
+ * POST /api/hosting/agent/ci/claim   Authorization: Bearer <server credential>
+ * A V19 Runner asks for the next test job of its workspace. 200 { job } or 200 { job: null } when there is none
+ * or the server isn't switched on for test jobs (cockpit → Runners).
+ */
+import { NextResponse, type NextRequest } from "next/server";
+import { authenticateAgent } from "@/lib/hosting/hostingStore";
+import { claimCiJob } from "@/lib/ci/ciJobs";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+const noStore = { "Cache-Control": "no-store" };
+
+export async function POST(request: NextRequest): Promise<Response> {
+  const server = await authenticateAgent(request);
+  if (!server) return NextResponse.json({ ok: false, error: "agent_credential_invalid" }, { status: 401, headers: noStore });
+  try {
+    const job = await claimCiJob(server);
+    return NextResponse.json({ ok: true, data: { job } }, { headers: noStore });
+  } catch {
+    return NextResponse.json({ ok: false, error: "ci_unavailable" }, { status: 503, headers: noStore });
+  }
+}

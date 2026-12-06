@@ -93,7 +93,7 @@ export const DOC_SECTIONS: DocSection[] = [
       { href: "/docs/batch-providers", label: "Batch providers", icon: BookOpenIcon },
       { href: "/docs/ask-v19", label: "Ask V19", icon: BookOpenIcon },
       { href: "/docs/plugins", label: "Apps and skills", icon: PuzzlePieceIcon },
-      { href: "/docs/mcp-tools", label: "MCP documentation tools", icon: BookOpenIcon },
+      { href: "/docs/mcp-tools", label: "Connectors and MCP tools", icon: BookOpenIcon },
       { href: "/docs/plugin-manifest", label: "Plugin manifest", icon: BookOpenIcon },
     ],
   },

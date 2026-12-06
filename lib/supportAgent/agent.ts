@@ -18,6 +18,7 @@ import {
 } from "./kernel";
 import { autoRefundCapCents, autoRefundsEnabled, decideRefund, missingDmcaElements, type EscalationReason, type RefundFacts } from "./policy";
 import { composeReply, formatUsd, type SupportOutcome } from "./replies";
+import { describeBilling, type SupportBillingFacts } from "./billingSummary";
 
 export interface SupportAccount {
   userId: string;
@@ -46,6 +47,8 @@ export interface SupportDeps {
   recordBug(input: { leadId: string; text: string }): Promise<void>;
   /** Email a copy of the account's personal data to the address on the account (never anyone else). */
   sendDataExport(account: SupportAccount): Promise<"sent" | "recently_sent" | "failed">;
+  /** Billing plan facts for workspaces the account owns or administers (never card or invoice details). */
+  billingFacts?(account: SupportAccount): Promise<SupportBillingFacts[] | null>;
   notifyFounder(input: { reason: EscalationReason; leadId: string; customerEmail: string; channel: SupportChannel; subject: string; text: string; detail?: string }): Promise<void>;
   polish?(prompt: { system: string; user: string }): Promise<string | null>;
 }
@@ -188,12 +191,16 @@ export async function runSupportTurn(input: SupportTurnInput, deps: SupportDeps)
         return { kind: "access_role_steps", signedIn: Boolean(input.sessionEmail) };
       case "refund_request":
         return refund();
-      case "cancel_subscription":
+      case "cancel_subscription": {
+        const summary = await billingSummary();
         actions.push("Explained how to cancel in the billing portal.");
-        return { kind: "cancel_steps", portalUrl: null };
-      case "billing_question":
+        return { kind: "cancel_steps", portalUrl: null, summary };
+      }
+      case "billing_question": {
+        const summary = await billingSummary();
         actions.push("Explained where invoices, receipts and card details are.");
-        return { kind: "billing_steps", portalUrl: null, summary: null };
+        return { kind: "billing_steps", portalUrl: null, summary };
+      }
       case "incident_status": {
         const s = await deps.statusProblems();
         actions.push("Checked live service status.");
@@ -229,6 +236,25 @@ export async function runSupportTurn(input: SupportTurnInput, deps: SupportDeps)
         actions.push("Asked for the exact screen, action and error.");
         return { kind: "needs_detail" };
       }
+    }
+  }
+
+  /**
+   * The account's own billing state, read only where the answer reaches the account holder:
+   * an email or contact-form reply goes to the address on the account, and a chat must be signed in.
+   * An anonymous chat could be anyone typing someone else's address, so it gets no account facts.
+   */
+  async function billingSummary(): Promise<string | null> {
+    if (!account || !deps.billingFacts) return null;
+    if (input.channel === "chat" && !verifiedSession) return null;
+    if (!account.memberships.some((m) => m.role === "owner" || m.role === "admin")) return null;
+    try {
+      const facts = await deps.billingFacts(account);
+      const summary = facts ? describeBilling(facts, deps.now()) : null;
+      if (summary) actions.push("Read the plan and payment status of the requester's workspaces.");
+      return summary;
+    } catch {
+      return null;
     }
   }
 

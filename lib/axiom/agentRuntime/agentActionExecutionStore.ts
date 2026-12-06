@@ -28,7 +28,9 @@ function capability(tool:string):DesktopCapability|'workspace_admin'{
  if(['create_github_branch','commit_github_file','commit_github_files','open_github_pull_request'].includes(tool))return'github:write';
  if(tool==='trigger_aws_deploy')return'deploy:execute';
  if(['create_environment','configure_deployment_target'].includes(tool))return'policy:manage';
- if(tool==='connect_identity_provider')return'workspace_admin';return deny();
+ if(tool==='connect_identity_provider')return'workspace_admin';
+ // Changes in a connected service: the same people who may write to connected repositories.
+ if(tool==='request_connector_action')return'github:write';return deny();
 }
 /** Local storage only. No provider adapter, automatic retry or enrollment issuer.
  * Unknown/dispatched history remains consumed even after lease expiry. */
