@@ -24,6 +24,7 @@ export const COCKPIT_PAGE_PLACEMENT = {
   "/control/code": { placement: "both", title: "Code", desktop: "Repositories → Pull requests (with V19 Runner test results)", cockpitOnly: "Repositories on your own V19 Code server: code browser, issues, CI runs and change records" },
   "/control/runners": { placement: "cockpit", title: "Runners", detail: "Run tests on your own server instead of GitHub Actions and post v19/tests; an admin sets it up once." },
   "/control/hosting": { placement: "cockpit", title: "Hosting", detail: "Run apps on your own rented cloud servers through your environments (early version)." },
+  "/control/watch": { placement: "both", title: "Watch", desktop: "Deployments → environment → Release health (V19 Watch line)", cockpitOnly: "Set up checks, rollback mode and public status pages" },
   "/control/checks": { placement: "both", desktop: "Settings → Checks" },
   "/control/runbooks": { placement: "both", desktop: "Runbooks" },
   "/control/tenants": { placement: "both", desktop: "Settings → Tenants" },

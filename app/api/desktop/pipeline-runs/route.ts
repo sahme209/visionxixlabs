@@ -12,5 +12,5 @@ export const runtime = "nodejs";
 export async function GET(request: NextRequest) {
   const session = await resolveRequestDesktopSession(request, { requiredScope: "pipeline:read", requiredCapability: "github:read", route: "GET /api/desktop/pipeline-runs" });
   if (!session) return fail("desktop_session_required", 401);
-  return handleRunList(String(session.organizationId), request.nextUrl.searchParams.get("repository"));
+  return handleRunList(String(session.organizationId), request.nextUrl.searchParams.get("repository"), request.nextUrl.searchParams.get("preferred"));
 }

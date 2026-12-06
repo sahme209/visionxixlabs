@@ -53,7 +53,7 @@ import { RollbackControl, RunControl } from "../components/deploy/RunControls";
 import { EvidencePackButton } from "../components/EvidencePackDownload";
 import { StatusIconChip, runResultTone } from "../components/StatusBadge";
 import { RunGrid } from "../components/RunGrid";
-import { PipelineRunMap } from "../components/PipelineRunMap";
+import { PipelineRunMap, type PipelineRunFocus } from "../components/PipelineRunMap";
 import { PipelineSpeedPanel } from "../components/PipelineSpeedPanel";
 import { createReleaseClosureDrafts, type ReleaseClosureDraft } from "../lib/releaseClosureDrafts";
 import { plainError } from "../lib/errorMessages";
@@ -443,6 +443,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
   const [openedRunId, setOpenedRunId] = useState<string>();
   const [runEvidenceOpen, setRunEvidenceOpen] = useState(true);
   const [runFocusRequest, setRunFocusRequest] = useState(0);
+  const [pipelineFocus, setPipelineFocus] = useState<PipelineRunFocus | null>(null);
   type DeploymentPageTab = "deploy" | "runs" | "scheduled";
   // Tabs keep the page to one stage at a time: Deploy (start a change), Runs (follow it), Scheduled (approved changes waiting for their window).
   const pageTabsId = useId();
@@ -484,6 +485,14 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
       if (approvals) { approvals.tabIndex = -1; approvals.focus({ preventScroll: true }); }
     });
   }, [deployArea, setPageTab]);
+  /** Jump from a recorded run to the same GitHub run in Live pipeline, already selected. */
+  const openLivePipeline = useCallback((repository: string, workflowRunId: string) => {
+    const runId = Number(workflowRunId);
+    if (!Number.isSafeInteger(runId) || runId <= 0) return;
+    setPipelineFocus({ repository, runId, nonce: Date.now() });
+    setPageTab("runs");
+    setRunsSection("pipeline");
+  }, [setPageTab, setRunsSection]);
   const openRun = useCallback((executionId: string) => { setPageTab("runs"); setRunsSection("history"); setOpenedRunId(executionId); setRunEvidenceOpen(true); setRunFocusRequest(n => n + 1); }, [setPageTab, setRunsSection]);
   // Sidebar counts and the command menu can open a specific part of this page.
   useEffect(() => {
@@ -941,7 +950,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
           { id: "history", label: "Run history", hint: "What GitHub reported for recent deploy runs, with rollback and evidence" },
         ]} />
         <PageTabPanel tabsPrefix={runsSectionsId} id="pipeline" current={runsSection}>
-          {!showForm && <PipelineRunMap onConnectGithub={onConnectGithub} />}
+          {!showForm && <PipelineRunMap onConnectGithub={onConnectGithub} focus={pipelineFocus} records={executions} onOpenRecord={openRun} />}
         </PageTabPanel>
         <PageTabPanel tabsPrefix={runsSectionsId} id="speed" current={runsSection}>
           {!showForm && runsSection === "speed" && <PipelineSpeedPanel onConnectGithub={onConnectGithub} />}
@@ -980,9 +989,14 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                     <p className="mt-1 text-[12px] text-zinc-500">{new Date(execution.createdAt).toLocaleString()}</p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1.5">
+                    {execution.workflowRunId && /^[1-9]\d*$/.test(execution.workflowRunId) && (
+                      <button type="button" className="btn-secondary btn-sm" onClick={() => openLivePipeline(execution.repositoryFullName, execution.workflowRunId!)}>
+                        Open live pipeline
+                      </button>
+                    )}
                     {execution.workflowUrl && (
                       <ExternalLink href={execution.workflowUrl} className="text-[12px] font-medium text-zinc-300 hover:text-white">
-                        Open workflow run ↗
+                        Open on GitHub ↗
                       </ExternalLink>
                     )}
                     {canRollBackTo(execution, executions) && <RollbackControl execution={execution} onDone={() => { void loadExecutions(); }} />}

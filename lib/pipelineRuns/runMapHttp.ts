@@ -11,6 +11,7 @@ import { listRecentRuns, listWorkspaceGithubRepositories, readJobLog, readRunGra
 import { decidePipelineGate } from "./gateDecision";
 import { controlRun, rerunJob } from "./runControl";
 import { cancelSupersededRuns, readAutoCancel, readPipelineSpeed, setAutoCancel } from "./pipelineSpeedReader";
+import { CONTEXT_SAMPLE_LIMIT, chooseContextRepository } from "./contextRepository";
 
 const noStore = { "Cache-Control": "private, no-store" };
 
@@ -33,17 +34,36 @@ export function fail(error: string, status: number, extra: Record<string, unknow
   return NextResponse.json({ ok: false, error, ...extra }, { status, headers: noStore });
 }
 
+/**
+ * The repository the Runs views open on. An explicit request wins; otherwise the repository with a
+ * run in flight, then the caller's remembered choice, then the newest activity (contextRepository.ts).
+ * Run lists already read while sampling are handed back so the chosen one is not read twice.
+ */
+async function resolveRepository(organizationId: string, repositories: { fullName: string }[], requested: string | null, preferred: string | null) {
+  if (requested) {
+    const fullName = repositories.find((r) => r.fullName.toLowerCase() === requested.toLowerCase())?.fullName ?? null;
+    return fullName ? { fullName, reason: "requested" as const, runs: null } : null;
+  }
+  if (repositories.length === 1) return { fullName: repositories[0].fullName, reason: "only" as const, runs: null };
+  const sample = repositories.slice(0, CONTEXT_SAMPLE_LIMIT);
+  const read = await Promise.all(sample.map(async (r) => {
+    const runs = await listRecentRuns(organizationId, r.fullName).catch(() => null);
+    return { fullName: r.fullName, runs: runs && runs.ok ? runs.runs : null };
+  }));
+  const choice = chooseContextRepository(read, preferred)!;
+  return { ...choice, runs: read.find((r) => r.fullName === choice.fullName)?.runs ?? null };
+}
+
 /** GET list: the workspace's GitHub repositories and recent runs for the chosen one. */
-export async function handleRunList(organizationId: string, requestedRepository: string | null) {
+export async function handleRunList(organizationId: string, requestedRepository: string | null, preferredRepository: string | null = null) {
   const repositories = await listWorkspaceGithubRepositories(organizationId);
-  if (!repositories.length) return NextResponse.json({ ok: true, data: { repositories: [], repository: null, runs: [] } }, { headers: noStore });
-  const repository = requestedRepository
-    ? repositories.find((r) => r.fullName.toLowerCase() === requestedRepository.toLowerCase())?.fullName ?? null
-    : repositories[0].fullName;
-  if (!repository) return fail("repository_not_in_workspace", 404);
-  const runs = await listRecentRuns(organizationId, repository);
+  if (!repositories.length) return NextResponse.json({ ok: true, data: { repositories: [], repository: null, chosenBecause: null, runs: [] } }, { headers: noStore });
+  const choice = await resolveRepository(organizationId, repositories, requestedRepository, preferredRepository);
+  if (!choice) return fail("repository_not_in_workspace", 404);
+  const repository = choice.fullName;
+  const runs = choice.runs ? { ok: true as const, runs: choice.runs } : await listRecentRuns(organizationId, repository);
   if (!runs.ok) return fail(runs.error, READ_STATUS[runs.error], { repositories: repositories.map((r) => r.fullName), repository });
-  return NextResponse.json({ ok: true, data: { repositories: repositories.map((r) => r.fullName), repository, runs: runs.runs } }, { headers: noStore });
+  return NextResponse.json({ ok: true, data: { repositories: repositories.map((r) => r.fullName), repository, chosenBecause: choice.reason, runs: runs.runs } }, { headers: noStore });
 }
 
 export async function handleRunGraph(organizationId: string, repository: string | null, runIdParam: string) {
@@ -106,17 +126,16 @@ export async function handleRunAction(input: { organizationId: string; userId: s
   return NextResponse.json({ ok: true, data: { action: result.action } }, { headers: noStore });
 }
 
-/** GET pipeline speed for one of the workspace's GitHub repositories (defaults to the newest). */
-export async function handlePipelineSpeed(organizationId: string, requestedRepository: string | null) {
+/** GET pipeline speed for one of the workspace's GitHub repositories (defaults to the one in context). */
+export async function handlePipelineSpeed(organizationId: string, requestedRepository: string | null, preferredRepository: string | null = null) {
   const repositories = await listWorkspaceGithubRepositories(organizationId);
   if (!repositories.length) return NextResponse.json({ ok: true, data: { repositories: [], repository: null, report: null } }, { headers: noStore });
-  const repository = requestedRepository
-    ? repositories.find((r) => r.fullName.toLowerCase() === requestedRepository.toLowerCase())?.fullName ?? null
-    : repositories[0].fullName;
-  if (!repository) return fail("repository_not_in_workspace", 404);
+  const choice = await resolveRepository(organizationId, repositories, requestedRepository, preferredRepository);
+  if (!choice) return fail("repository_not_in_workspace", 404);
+  const repository = choice.fullName;
   const result = await readPipelineSpeed(organizationId, repository);
   if (!result.ok) return fail(result.error, READ_STATUS[result.error], { repositories: repositories.map((r) => r.fullName), repository });
-  return NextResponse.json({ ok: true, data: { repositories: repositories.map((r) => r.fullName), repository, report: result.report, autoCancel: await readAutoCancel(organizationId, repository) } }, { headers: noStore });
+  return NextResponse.json({ ok: true, data: { repositories: repositories.map((r) => r.fullName), repository, chosenBecause: choice.reason, report: result.report, autoCancel: await readAutoCancel(organizationId, repository) } }, { headers: noStore });
 }
 
 /** POST cancel the runs a newer run of the same workflow and branch already replaced. */
