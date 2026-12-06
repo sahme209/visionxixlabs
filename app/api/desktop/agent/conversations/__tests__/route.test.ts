@@ -80,7 +80,24 @@ it("paginates with a stable bounded cursor while retaining caller ownership", as
   expect(first.data.conversations).toHaveLength(50);
   expect(first.data.nextCursor).toEqual(expect.any(String));
   await GET(new NextRequest(historyUrl+"?q=Airflow&cursor="+first.data.nextCursor));
-  expect(mocks.findMany).toHaveBeenLastCalledWith(expect.objectContaining({where:{organizationId:"org-1",userId:"user-1",title:{contains:"Airflow",mode:"insensitive"},OR:[{updatedAt:{lt:date}},{updatedAt:date,id:{lt:"conv_51"}}]},take:51}));
+  const turnMatch={role:{in:["user","assistant"]},content:{contains:"Airflow",mode:"insensitive"}};
+  expect(mocks.findMany).toHaveBeenLastCalledWith(expect.objectContaining({where:{organizationId:"org-1",userId:"user-1",AND:[{OR:[{title:{contains:"Airflow",mode:"insensitive"}},{turns:{some:turnMatch}}]},{OR:[{updatedAt:{lt:date}},{updatedAt:date,id:{lt:"conv_51"}}]}]},take:51}));
+});
+
+it("finds chats by what was said in them and shows where", async () => {
+  mocks.resolveRequestDesktopSession.mockResolvedValue(session);
+  mocks.consumeToken.mockReturnValue({allowed:true});
+  const date = new Date("2026-01-02T00:00:00Z");
+  mocks.findMany.mockResolvedValue([
+    {id:"conv_a",title:"Release prep",_count:{turns:4},createdAt:date,updatedAt:date,turns:[{role:"assistant",content:"The staging deploy failed because the Airflow DAG import timed out after 30 seconds."}]},
+    {id:"conv_b",title:"Airflow upgrade",_count:{turns:2},createdAt:date,updatedAt:date,turns:[]},
+  ]);
+  const {GET}=await import("../route");
+  const body=await (await GET(new NextRequest(historyUrl+"?q=airflow"))).json();
+  expect(body.data.searchesMessages).toBe(true);
+  expect(body.data.conversations[0]).toMatchObject({id:"conv_a",match:{role:"assistant",excerpt:"The staging deploy failed because the Airflow DAG import timed out after 30 seconds."}});
+  expect(body.data.conversations[1].match).toBeUndefined();
+  expect(mocks.findMany).toHaveBeenLastCalledWith(expect.objectContaining({select:expect.objectContaining({turns:{where:{role:{in:["user","assistant"]},content:{contains:"airflow",mode:"insensitive"}},orderBy:{createdAt:"asc"},take:1,select:{role:true,content:true}}})}));
 });
 it.each(["?cursor=bad","?q="+"a".repeat(201),"?q=a%00b","?cursor="+Buffer.from(JSON.stringify(["not-date","foreign"])).toString("base64url")])("rejects malformed history query before database access: %s",async suffix=>{
   mocks.resolveRequestDesktopSession.mockResolvedValue(session);mocks.findMany.mockClear();

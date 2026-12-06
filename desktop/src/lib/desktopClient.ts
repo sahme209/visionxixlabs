@@ -1919,9 +1919,11 @@ export class DesktopClient {
   }
 
   listAgentConversations(options?: { query?: string; cursor?: string }): Promise<ApiResult<{
-    conversations: Array<{ id: string; title: string | null; turnCount: number; createdAt: string; updatedAt: string }>;
+    conversations: Array<{ id: string; title: string | null; turnCount: number; createdAt: string; updatedAt: string; match?: { role: "user" | "assistant"; excerpt: string } }>;
     nextCursor?: string | null;
     historyQueryVersion?: number;
+    /** Newer services also search what was said in each chat, not only titles. */
+    searchesMessages?: boolean;
   }>> {
     const query = new URLSearchParams();
     if (options?.query) query.set("q", options.query);
