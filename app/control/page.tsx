@@ -121,6 +121,32 @@ export default async function ControlOverviewPage() {
       {onboarding && showFirstDeploySteps(onboarding) && <FirstDeployChecklist steps={onboarding} sampleDone={sampleDone} />}
       {showFirstReceipt(firstDeploy, new Date()) && <div className="mt-6"><FirstReceiptCard deploy={firstDeploy} /></div>}
       <CustomerJourneyEntry/>
+      {overview && (() => {
+        const failing = attention?.checksFailingLatest ?? 0;
+        const needs = (overview.pendingActions > 0 ? 1 : 0) + (attention ? (attention.pendingPolicyChanges > 0 ? 1 : 0) + (failing > 0 ? 1 : 0) + (attention.firewallWarnings > 0 ? 1 : 0) : 0) + (stability?.level === "elevated" ? 1 : 0);
+        const rows = attention && (attention.pendingPolicyChanges > 0 || attention.blockingChecks > 0 || attention.frozen.length > 0 || attention.firewallWarnings > 0);
+        return (
+          <section aria-labelledby="decision-heading" className="cockpit-brief cockpit-needs">
+            <div className="cockpit-needs-head">
+              <div className="min-w-0">
+                <h2 id="decision-heading" className="cockpit-gates-headline" data-tone={failing > 0 ? "red" : needs > 0 ? "amber" : "green"}>{needs > 0 ? `${needs} ${needs === 1 ? "thing needs" : "things need"} you` : "Nothing needs you"}</h2>
+                <p className="mt-1 text-[13px] text-zinc-400">{needs > 0 ? "Each line opens the exact place where it is decided." : "No approval, failed check or warning is waiting. Every action follows your workspace policy and approval rules."}</p>
+              </div>
+              {overview.pendingActions > 0 && <Link href="/control/governance#pending-approvals-heading" className="cockpit-btn" data-variant="primary">Review approvals</Link>}
+            </div>
+            {(overview.pendingActions > 0 || rows || stability?.level === "elevated") && (
+              <ul id="release-governance-heading" aria-label="Release governance" className="cockpit-needs-rows">
+                {overview.pendingActions > 0 && <li data-tone="amber"><Link href="/control/governance#pending-approvals-heading">{overview.pendingActions} agent {overview.pendingActions === 1 ? "action awaits" : "actions await"} review</Link></li>}
+                {attention && attention.pendingPolicyChanges > 0 && <li data-tone="amber"><Link href="/control/governance#policy-as-code-heading">{attention.pendingPolicyChanges} policy change {attention.pendingPolicyChanges === 1 ? "request awaits" : "requests await"} a second approver</Link></li>}
+                {attention && attention.blockingChecks > 0 && <li data-tone={failing > 0 ? "red" : "green"}><span>{attention.blockingChecks} blocking deployment {attention.blockingChecks === 1 ? "check" : "checks"}{failing > 0 ? <>; <Link href="/control/checks">{failing} failed on {failing === 1 ? "its" : "their"} latest reported run</Link></> : <> · <Link href="/control/checks">Review checks</Link></>}</span></li>}
+                {attention && attention.firewallWarnings > 0 && <li data-tone="amber"><Link href="/control/agent-gateway#agent-firewall-heading">{attention.firewallWarnings} agent firewall {attention.firewallWarnings === 1 ? "warning" : "warnings"} to review</Link></li>}
+                {stability?.level === "elevated" && <li data-tone="amber" role="status"><span><b className="font-medium text-zinc-200">Stability warning.</b> {stability.message} Production deployments ask for a reason while this warning is active. <Link href="/control/insights#insights-stability">See Insights</Link></span></li>}
+                {attention?.frozen.map((f) => <li key={f.name} data-tone="blue"><span><a href="#deployment-freeze-heading">{f.name} is frozen</a>: {f.reason}, until {new Date(f.until).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}. Deployments there are refused.</span></li>)}
+              </ul>
+            )}
+          </section>
+        );
+      })()}
       <OverviewPulse
         runs={deployments ? deployments.rows : null}
         review={overview && attention ? { agentActions: overview.pendingActions, policyChanges: attention.pendingPolicyChanges, firewallWarnings: attention.firewallWarnings } : null}
@@ -128,41 +154,10 @@ export default async function ControlOverviewPage() {
         workspace={overview ? { members: overview.members, activeIntegrations: overview.activeIntegrations, environments: overview.environments, alerts: overview.integrationsNeedingAttention } : null}
       />
       {waits && waits.items.length > 0 && <div className="mt-5"><Gravity items={waits.items} unread={waits.unread} readAt={new Date().toISOString()} /></div>}
-      {!overview ? (
-        <div role="alert" className="cockpit-card mt-5" data-tone="amber">
-          <p className="text-sm font-medium">Organization status is temporarily unavailable.</p>
-          <p className="mt-1 text-[13px] text-zinc-500">We don't show old or made-up numbers. Refresh once the connection is back.</p>
+      {!overview && (
+        <div role="alert" className="cockpit-notice mt-5">
+          <p><b className="font-medium text-zinc-200">Organization status is temporarily unavailable.</b> We don't show old or made-up numbers. Refresh once the connection is back.</p>
         </div>
-      ) : (
-        <section aria-labelledby="decision-heading" className="cockpit-card cockpit-next mt-5" data-tone={overview.pendingActions > 0 ? "amber" : "green"}>
-          <span aria-hidden="true" className="cockpit-next-dot" />
-          <div className="min-w-0 flex-1">
-            <p className="cockpit-card-title">Most important next action</p>
-            <h2 id="decision-heading" className="mt-1 text-[15px] font-medium tracking-tight">
-              {overview.pendingActions > 0 ? `${overview.pendingActions} agent ${overview.pendingActions === 1 ? "action awaits" : "actions await"} review` : "No agent actions await review"}
-            </h2>
-            <p className="mt-0.5 text-[13px] text-zinc-500">Every action follows your workspace policy and approval rules.</p>
-          </div>
-          {overview.pendingActions > 0 && <Link href="/control/governance#pending-approvals-heading" className="cockpit-btn" data-variant="primary">Review approvals</Link>}
-        </section>
-      )}
-      {stability?.level === "elevated" && (
-        <section aria-labelledby="stability-warning-heading" role="status" className="cockpit-card mt-4" data-tone="amber">
-          <h2 id="stability-warning-heading" className="text-sm font-medium text-amber-200">Stability warning</h2>
-          <p className="mt-2 text-sm text-amber-100/90">{stability.message}</p>
-          <p className="mt-2 text-xs text-zinc-400">Production deployments ask for a reason while this warning is active. <Link href="/control/insights#insights-stability" className="underline underline-offset-4">See Insights</Link></p>
-        </section>
-      )}
-      {attention && (attention.pendingPolicyChanges > 0 || attention.blockingChecks > 0 || attention.frozen.length > 0 || attention.firewallWarnings > 0) && (
-        <section aria-labelledby="release-governance-heading" className="cockpit-card mt-4">
-          <h2 id="release-governance-heading" className="cockpit-card-title">Release governance</h2>
-          <ul className="cockpit-rows mt-2 text-[13px]">
-            {attention.pendingPolicyChanges > 0 && <li data-tone="amber"><Link href="/control/governance#policy-as-code-heading" className="underline-offset-4 hover:underline">{attention.pendingPolicyChanges} policy change {attention.pendingPolicyChanges === 1 ? "request awaits" : "requests await"} a second approver</Link></li>}
-            {attention.blockingChecks > 0 && <li data-tone={attention.checksFailingLatest > 0 ? "red" : "green"} className="text-zinc-300">{attention.blockingChecks} blocking deployment {attention.blockingChecks === 1 ? "check" : "checks"}{attention.checksFailingLatest > 0 ? <>; <Link href="/control/checks" className="text-amber-300 underline underline-offset-4">{attention.checksFailingLatest} failed on {attention.checksFailingLatest === 1 ? "its" : "their"} latest reported run</Link></> : <> · <Link href="/control/checks" className="underline underline-offset-4">Review checks</Link></>}</li>}
-            {attention.firewallWarnings > 0 && <li data-tone="amber"><Link href="/control/agent-gateway#agent-firewall-heading" className="text-amber-300 underline-offset-4 hover:underline">{attention.firewallWarnings} agent firewall {attention.firewallWarnings === 1 ? "warning" : "warnings"} to review</Link></li>}
-            {attention.frozen.map((f) => <li key={f.name} data-tone="blue" className="text-zinc-300"><a href="#deployment-freeze-heading" className="underline-offset-4 hover:underline">{f.name} is frozen</a>: {f.reason}, until {new Date(f.until).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}. Deployments there are refused.</li>)}
-          </ul>
-        </section>
       )}
       {deployments && (
         <section aria-labelledby="recent-deployments-heading" className="cockpit-card mt-4">
