@@ -58,7 +58,7 @@ The revert reason names who decided ("V19 Watch: Checkout API: 2 checks have fai
 - Cockpit: Delivery → Flags (`/control/flags`, `components/cockpit/FlagsPanel.tsx`). Changes are also listed in Changes.
 - API: `GET /api/v1/flags` (`flags:read`), `POST /api/v1/flags/flips` and `POST /api/v1/flags/signals` (`flags:flip`), with SDK methods in TypeScript, Python, Go and Swift.
 - Data: `V19Flag`, `V19FlagState`, `V19FlagFlip` (migration `20261206130000_v19_flags`).
-- Desktop app: next round. It will use the shared `lib/flags/v19/flagsHttp.ts` through `/api/desktop/flags`.
+- Desktop app: Changes → Flags (`desktop/src/components/FlagsSection.tsx`, `GET/POST /api/desktop/flags`, the same `lib/flags/v19/flagsHttp.ts`). Turn on or off per environment, schedule, stop a rollout, see recent changes. The session must be able to deploy (`deploy:execute`) and the person must be an owner, admin or operator. Creating flags stays in the cockpit, linked from the tab.
 
 ## Limits in this version
 

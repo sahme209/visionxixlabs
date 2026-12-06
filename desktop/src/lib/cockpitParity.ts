@@ -25,7 +25,7 @@ export const COCKPIT_PAGE_PLACEMENT = {
   "/control/pulls": { placement: "both", title: "Pull requests", desktop: "Repositories → Pull requests (with V19 Runner test results)" },
   "/control/code": { placement: "cockpit", title: "Code", detail: "Browse repositories on your V19 Code server, review pull requests with risk and AI summaries, approve and merge." },
   "/control/runners": { placement: "cockpit", title: "Runners", detail: "Run tests on your own server instead of GitHub Actions and post v19/tests; an admin sets it up once." },
-  "/control/flags": { placement: "cockpit", title: "Flags", detail: "Feature flags served by V19 through OpenFeature; each production change passes your approvals and freezes. Desktop screen coming next." },
+  "/control/flags": { placement: "both", title: "Flags", desktop: "Changes → Flags (turn on or off per environment, stop a rollout)", cockpitOnly: "Creating flags" },
   "/control/hosting": { placement: "cockpit", title: "Hosting", detail: "Run apps on your own rented cloud servers through your environments (early version)." },
   "/control/watch": { placement: "both", title: "Watch", desktop: "Deployments → environment → Release health (V19 Watch line)", cockpitOnly: "Set up checks, rollback mode and public status pages" },
   "/control/checks": { placement: "both", desktop: "Settings → Checks" },
