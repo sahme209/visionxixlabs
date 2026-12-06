@@ -1,5 +1,5 @@
 /* Phones only: hide list items / table rows after the limit until "Show all" is pressed. */
-@media (max-width: 767px) {
+@media screen and (max-width: 767px) {
   .phone-collapse[data-open="false"][data-limit="3"] :is(.phone-collapse-items > *, tbody > tr):nth-child(n + 4),
   .phone-collapse[data-open="false"][data-limit="4"] :is(.phone-collapse-items > *, tbody > tr):nth-child(n + 5),
   .phone-collapse[data-open="false"][data-limit="5"] :is(.phone-collapse-items > *, tbody > tr):nth-child(n + 6),
@@ -12,9 +12,12 @@
 }
 
 /* Phones only: a table reads as stacked cards instead of narrow columns that grow very tall. */
-@media (max-width: 767px) {
+@media screen and (max-width: 767px) {
   table.phone-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  table.phone-stack, table.phone-stack tbody, table.phone-stack tr, table.phone-stack td { display: block; width: 100%; }
+  table.phone-stack, table.phone-stack tbody, table.phone-stack tr, table.phone-stack td, table.phone-stack tbody th { display: block; width: 100% !important; min-width: 0 !important; white-space: normal !important; }
+  table.phone-stack tbody th { padding-bottom: 2px !important; }
+  /* Column names come back as small labels, since the header row is hidden on phones. */
+  table.phone-stack td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; line-height: 16px; color: rgb(113 113 122); font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; }
   table.phone-stack tr { padding: 10px 0; }
-  table.phone-stack td { padding-top: 2px !important; padding-bottom: 2px !important; }
+  table.phone-stack td { padding-top: 2px !important; padding-bottom: 2px !important; font-size: 13px; line-height: 20px; }
 }

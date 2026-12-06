@@ -14,6 +14,12 @@ describe("security alert rules", () => {
     expect(securityAlertRule(ev("workspace.member_role_changed", "Changed workspace role from admin to admin"))).toBeNull();
   });
 
+  it("alerts when an admin signs someone out, high when everyone is signed out", () => {
+    expect(securityAlertRule(ev("workspace.member_signed_out"))).toMatchObject({ id: "member_signed_out", severity: "medium" });
+    expect(securityAlertRule(ev("workspace.everyone_signed_out"))).toMatchObject({ id: "everyone_signed_out", severity: "high" });
+    expect(ALERT_AUDIT_EVENT_KINDS).toEqual(expect.arrayContaining(["workspace.member_signed_out", "workspace.everyone_signed_out"]));
+  });
+
   it("treats weakening company sign-in and the audit trail as high", () => {
     for (const k of ["identity.sso_revoked", "identity.sso_enforcement_removed", "audit.retention_policy_changed", "audit.legal_hold_released", "audit_stream.disabled", "audit_stream.removed", "privileged_access.break_glass", "governance.outage_fallback_issued"]) {
       expect(securityAlertRule(ev(k))?.severity, k).toBe("high");

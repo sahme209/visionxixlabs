@@ -1,4 +1,5 @@
 import {localWorkspaceSelectionKey,readLocalWorkspaceSelection,resolveLocalWorkspaceSelection,writeLocalWorkspaceSelection} from "../lib/localWorkspaceSelection";
+import { Notice } from "../components/Notice";
 import { verificationReceipt, type VerificationReceipt } from "../lib/verificationReceipt";
 import { localEditBlocker, type LocalEditRequest, type LocalCreationProposal } from "../lib/localEditReview";
 import { localCodeContextPrompt, type LocalCodeSelection, type LocalRepairSelection } from "../lib/localCodeContext";
@@ -785,7 +786,7 @@ function RepositoryWorkspaceSession({ compact, revision, active, onAskAgent, edi
       {editRequest.edit.kind === "create" && !editRequest.edits?.length && <button type="button" disabled={Boolean(busy) || !selectedRepository} onClick={() => { if (editRequest.edit.kind === "create") createAgentFile(editRequest.edit); }} className="btn-secondary mt-2">Create {editRequest.edit.path} locally</button>}
       <button type="button" disabled={Boolean(busy) || !selectedFile || editRequest.context !== desktopClient.config || editRequest.workspace !== workspace} onClick={() => void loadAgentDraft()} className="btn-secondary mt-2 disabled:opacity-40">Load editor draft</button>
     </section>}
-    {(error || notice) && <div role={error ? "alert" : "status"} className={`border-b px-4 py-2 text-xs ${error ? "border-rose-500/20 bg-rose-500/5 text-rose-300" : "border-emerald-500/20 bg-emerald-500/5 text-emerald-300"}`}>{error ?? notice}</div>}
+    {error ? <div className="border-b border-white/6 px-4 py-2"><Notice>{error}</Notice></div> : notice ? <div role="status" className="border-b border-white/6 px-4 py-2 text-xs text-zinc-300">{notice}</div> : null}
     {selectedRepository && <div className="flex flex-wrap items-center gap-2 border-b border-white/6 bg-white/1.5 px-4 py-2">
       <span className="mr-1 text-[11px] font-mono uppercase tracking-wider text-zinc-400">Verify changes</span>
       {checks.length === 0 ? <span className="text-xs text-zinc-400">No supported checks detected.</span> : checks.map((check) => <button key={check.id} type="button" disabled={Boolean(busy)} onClick={() => verify(check)} title={`${check.description} Runs: ${check.command}`} className="btn-secondary btn-sm disabled:opacity-40">{busy === `verify:${check.id}` ? `Running ${check.label}…` : check.label}</button>)}

@@ -9,7 +9,7 @@ import { Bell, ChevronDown, CircleHelp, LogOut, Menu, Search, X } from "lucide-r
 import { COCKPIT_NAV_GROUPS as groups, COCKPIT_NAV_ITEMS, COCKPIT_TABS, cockpitPathActive } from "./cockpitNavigation";
 import { CockpitCommandMenu } from "./CockpitCommandMenu";
 import { useTabIndicator } from "./useTabIndicator";
-import { reviewQueueItems, type CockpitReviewQueue } from "@/lib/cockpit/reviewQueueItems";
+import { reviewCountsByHref, reviewQueueItems, type CockpitReviewQueue } from "@/lib/cockpit/reviewQueueItems";
 
 /** Closes an open <details> menu on outside click or Escape, returning focus to its summary. */
 function useMenu() {
@@ -49,6 +49,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
   const current = COCKPIT_NAV_ITEMS.find(item => active(item.href));
   const extraTab = current && !COCKPIT_TABS.some(tab => tab.href === current.href) ? current : undefined;
   const review = reviewQueueItems(reviewQueue);
+  const tabCounts = reviewCountsByHref(review);
   const reviewTotal = review.reduce((sum, item) => sum + item.count, 0);
   const reviewKnown = !!reviewQueue && Object.values(reviewQueue).some(value => value !== undefined);
   const reviewLabel = reviewTotal ? `Waiting for review: ${reviewTotal}` : "Nothing waiting for review";
@@ -73,12 +74,17 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
   };
 
-  const tab = (href: string, label: string, Icon: (typeof COCKPIT_TABS)[number]["icon"]) => (
-    <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
-      className={`relative my-1 flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2.5 text-[13px] transition hover:bg-white/5 hover:text-white ${active(href) ? "font-medium text-white" : "text-zinc-400"}`}>
-      <Icon aria-hidden size={15} strokeWidth={1.6} className={active(href) ? undefined : "opacity-70"} />{label}
-    </Link>
-  );
+  // A tab shows how many waiting items it settles, so the count leads straight to the page where they are decided.
+  const tab = (href: string, label: string, Icon: (typeof COCKPIT_TABS)[number]["icon"]) => {
+    const waiting = tabCounts[href] ?? 0;
+    return (
+      <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
+        className={`relative my-1 flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2.5 text-[13px] transition hover:bg-white/5 hover:text-white ${active(href) ? "font-medium text-white" : "text-zinc-400"}`}>
+        <Icon aria-hidden size={15} strokeWidth={1.6} className={active(href) ? undefined : "opacity-70"} />{label}
+        {waiting > 0 && <span className="cockpit-tab-count" data-tone={href === "/control/changes" ? "danger" : undefined}><span aria-hidden="true">{waiting > 99 ? "99+" : waiting}</span><span className="sr-only">, {waiting} waiting for review</span></span>}
+      </Link>
+    );
+  };
 
   return <div className="cockpit-shell min-h-screen bg-black text-zinc-100 selection:bg-white/20">
     <a href="#cockpit-content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3 focus:text-black">Skip to content</a>
@@ -115,7 +121,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
             </summary>
             <div className={menuPanel} role="group" aria-label="Waiting for review">
               <p className="mb-2 text-xs font-semibold text-white">Waiting for review</p>
-              {review.length === 0 ? <p className="text-xs leading-5 text-zinc-400">Nothing is waiting. Deploy approvals, agent actions and policy changes for this workspace show here.</p>
+              {review.length === 0 ? <p className="text-xs leading-5 text-zinc-400">Nothing is waiting. Production changes nobody approved, deploy approvals, agent actions and policy changes for this workspace show here.</p>
                 : <ul className="grid gap-1">{review.map(item => <li key={item.key}><Link href={item.href} className="cockpit-btn gap-2.5"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-amber-300" /><span className="flex-1">{item.label[0].toUpperCase() + item.label.slice(1)}</span><span className="text-[12px] text-zinc-400">Review</span></Link></li>)}</ul>}
             </div>
           </details>}

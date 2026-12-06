@@ -46,7 +46,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "b23036f3455053c8e4652a85b717f5ee9d422ba303dac2b24a6a102fa2a5ee36",
+      "sourceSha256": "6006e422a4c49bf9a86a010c61959a970aea5b3b750d4b0f4f4fcc2d7c16cfd1",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -85,11 +85,12 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "cd40500f6f4eee6124c7fd7abb998ebce1a7a4babe9ab2cfb0a4ade2586bffb7",
+      "sourceSha256": "6ea4d28e4e06d750b7c6cec55809be027daff28eda822966b965e97ac71ad25e",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
         "About the pictures",
+        "What shipped in release 3",
         "Evidence for auditors in one place, and menus in the order you use them",
         "Pictures for changes nobody approved, release records and staged rollouts",
         "Connectors for the Agent, security alerts and tests on your own server",
@@ -291,7 +292,7 @@
     {
       "href": "/docs/runners",
       "source": "app/docs/runners/page.tsx",
-      "sourceSha256": "c7021ffaa638ee2bab11901f910afddd30eddb8dbe4ed3cc88b7430e6af78a6e",
+      "sourceSha256": "e4b5b2a2e9a966c95808bce89a3b9e79b9a09f2f7280009ac4b4a08cfda0adea",
       "fields": [
         "Run tests on your own server.",
         "V19 Runner runs a repository's tests on a server you rent instead of GitHub Actions. GitHub keeps storing the code. V19 picks the commits to test, the runner tests them in a locked-down container, and V19 posts the result on GitHub as the commit status v19/tests. Nothing runs until an owner or admin switches a server on.",
@@ -364,7 +365,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "b73529e64876d2791ec31117ce65a624bcfc71c6025d60c9beb447e4ebd45e50",
+      "sourceSha256": "ebf6f018593b05972a9ef567b7f41726343f15e7ff158dbebb2a7785fc57303d",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -489,7 +490,7 @@
     {
       "href": "/docs/mcp-tools",
       "source": "app/docs/mcp-tools/page.tsx",
-      "sourceSha256": "c6048593b5b5425a57b25b58497de17ffb50107ef69559306bcb646412cbb06b",
+      "sourceSha256": "4623c8ad910b756451799fd6fca4b739e13896eb83fbf4b2ddbea35aaded625b",
       "fields": [
         "Connect your team's services, on your terms.",
         "Connectors let the V19 Agent use services such as Jira, Linear, Notion, Sentry or Stripe. Admins connect each one once and decide what the Agent may do with it; every call is recorded.",
@@ -582,7 +583,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "dda74f413f94632648bdfd42af920b0167394805311541ae4ed4148118356f57",
+      "sourceSha256": "601e957c7f46de692adfc1fa87742e14301d92770bc7268cc99449fbc1fde487",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",

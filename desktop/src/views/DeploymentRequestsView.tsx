@@ -57,6 +57,7 @@ import { PipelineRunMap } from "../components/PipelineRunMap";
 import { PipelineSpeedPanel } from "../components/PipelineSpeedPanel";
 import { createReleaseClosureDrafts, type ReleaseClosureDraft } from "../lib/releaseClosureDrafts";
 import { plainError } from "../lib/errorMessages";
+import { operationKindLabel, operationStatusLabel, playbookRoleLabel, rollbackLabel, sentenceCase, stepActivationLabel } from "../lib/releaseLabels";
 import { defaultIntakeWindow, intakeServerIssue, isV19ManagedWorkflowInput, pullRequestUrlIssue, repositoryUrlIssue, windowIssue } from "../lib/releaseIntakeValidation";
 
 interface GeneratedPlaybook {
@@ -1099,7 +1100,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                     <h3 className="release-focus-detail-title">{request.title}</h3>
                     <div className="studio-release-detail-metadata">
                       <span className="studio-release-detail-version">Version {request.version}</span>
-                      <span className="capitalize">{request.status.replaceAll("_", " ")}</span>
+                      <span>{sentenceCase(request.status)}</span>
                     </div>
                     <details className="mt-2 text-[12px] text-zinc-400">
                       <summary data-help-id="releases.workspace.request-identifiers" className="cursor-pointer hover:text-zinc-300">Request identifiers</summary>
@@ -1269,7 +1270,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                             {operationLedger[evidenceKey].map((operation, index) => (
                               <li key={`${request.id}-${operation.kind}-${operation.createdAt}-${index}`} className="rounded-md border border-white/5 bg-black/10 px-2.5 py-2">
                                 <p className="text-[12px] font-medium text-zinc-200">
-                                  {operation.kind.replaceAll("_", " ")} · {operation.status.replaceAll("_", " ")}
+                                  {operationKindLabel(operation.kind)} · {operationStatusLabel(operation.status)}
                                 </p>
                                 <p className="mt-1 text-[12px] leading-4 text-zinc-500">
                                   Recorded <RecordedUtcTime value={operation.createdAt}/> · {operation.attemptCount} attempt{operation.attemptCount === 1 ? "" : "s"}
@@ -1385,7 +1386,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                     <p className="text-xs text-zinc-100">
                       {request.latestPlaybook.status === "superseded"
                         ? `Previous playbook v${request.latestPlaybook.version} was superseded by a request revision.`
-                        : `Latest persisted playbook: v${request.latestPlaybook.version} · ${request.latestPlaybook.status.replaceAll("_", " ")}`}
+                        : `Latest persisted playbook: v${request.latestPlaybook.version} · ${sentenceCase(request.latestPlaybook.status).toLowerCase()}`}
                     </p>
                     <p className="text-[12px] font-mono text-zinc-500 mt-1 break-all">
                       SHA-256 {request.latestPlaybook.contentHash} · stored <RecordedUtcTime value={request.latestPlaybook.createdAt}/>
@@ -1430,8 +1431,8 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                         <li key={step.id} className="text-xs text-zinc-300 flex gap-2">
                           <span className="font-mono text-zinc-500">{step.order}.</span>
                           <span>
-                            {step.title} · {step.requiredRole.replaceAll("_", " ")}
-                            {step.activation !== "always" ? ` · ${step.activation.replaceAll("_", " ")}` : ""}
+                            {step.title} · {playbookRoleLabel(step.requiredRole)}
+                            {step.activation !== "always" ? ` · ${stepActivationLabel(step.activation)}` : ""}
                             {step.evidenceRequired ? " · evidence required" : ""}
                             {step.validationInstruction ? (
                               <span className="block text-zinc-500 mt-0.5">
@@ -1742,7 +1743,7 @@ function ReleaseContext({ request, journey, stale, workflow, recordedChange, pro
   const approval = recordedPrReview(context.approval);
   const showApprovalGuidance = !stale && request.status === "submitted" && prerequisitesMet
     && !prReviewNotRequired(context.approval) && !providerDecision;
-  const rollback = context.recovery.rollbackAvailability.replaceAll("_", " ");
+  const rollback = rollbackLabel(context.recovery.rollbackAvailability);
   const validationCount = context.readiness.validationStepCount;
   const plannedValidation = validationCount > 0
     ? `${validationCount} step${validationCount === 1 ? "" : "s"}`

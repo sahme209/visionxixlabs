@@ -1,3 +1,4 @@
+import { EmptyFigure } from "@/components/cockpit/EmptyFigure";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -20,6 +21,7 @@ export default async function TicketsPage({ searchParams }: { searchParams?: Pro
   const filter = parseTicketFilter((await searchParams)?.filter);
   const inbox: TicketInbox = await readTicketInbox(String(context.organizationId)).catch(() => ({ rows: [], changes: "unavailable", incidents: "unavailable" }));
   const visible = inbox.rows.filter((row) => inTicketFilter(row, filter));
+  const count = (f: (typeof TICKET_FILTERS)[number]) => inbox.rows.filter((row) => inTicketFilter(row, f)).length;
   const unavailable = [inbox.changes === "unavailable" && "change tickets", inbox.incidents === "unavailable" && "deployment incidents"].filter(Boolean);
   return (
     <div>
@@ -32,11 +34,18 @@ export default async function TicketsPage({ searchParams }: { searchParams?: Pro
       </div>
       <nav aria-label="Ticket filters" className="mt-6 flex flex-wrap gap-2 text-sm">
         {TICKET_FILTERS.map((f) => <Link key={f} href={f === "open" ? "/control/tickets" : `/control/tickets?filter=${f}`} aria-current={f === filter ? "page" : undefined}
-          className={`rounded-full border px-3 py-1 ${f === filter ? "border-white/30 bg-white/10 text-zinc-100" : "border-white/10 text-zinc-400 hover:text-zinc-200"}`}>{TICKET_FILTER_LABELS[f]} <span className="text-zinc-500">{inbox.rows.filter((row) => inTicketFilter(row, f)).length}</span></Link>)}
+          className={`rounded-full border px-3 py-1 ${f === filter ? "border-white/30 bg-white/10 text-zinc-100" : "border-white/10 text-zinc-400 hover:text-zinc-200"}`}>{TICKET_FILTER_LABELS[f]}{count(f) > 0 && <> <span className="text-zinc-500">{count(f)}</span></>}</Link>)}
       </nav>
       {unavailable.length > 0 && <p role="status" className="mt-4 text-sm text-amber-300">Couldn&apos;t read {unavailable.join(" or ")} right now. Reload to try again; the list below may be incomplete.</p>}
       {visible.length === 0
-        ? <p className="mt-6 text-sm text-zinc-400">{inbox.rows.length === 0 ? "No tickets yet. Connect Jira or ServiceNow under Integrations to bring in change tickets; deployment incidents appear when someone reports one." : "No tickets match this filter."}</p>
+        ? inbox.rows.length === 0
+          ? <div className="cockpit-empty mt-6">
+            <EmptyFigure kind="connection" />
+            <p className="cockpit-empty-title">No tickets yet</p>
+            <p className="cockpit-empty-text">Connect Jira or ServiceNow to bring in change tickets. Deployment incidents appear here when someone reports one.</p>
+            <Link className="cockpit-empty-action" href="/control/integrations">Connect Jira or ServiceNow</Link>
+          </div>
+          : <p className="cockpit-empty-line mt-6">No tickets match this filter.</p>
         : <ul aria-label={`${TICKET_FILTER_LABELS[filter]} tickets`} className="mt-6 divide-y divide-white/[0.06] rounded-lg border border-white/10">
           {visible.map((row) => <li key={`${row.kind}:${row.id}`} className="flex flex-wrap items-start gap-x-4 gap-y-2 p-4 text-sm">
             <div className="min-w-0 flex-1">

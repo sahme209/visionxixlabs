@@ -11,7 +11,7 @@ import Link from "next/link";
 import { TRUST_SEARCH_SUGGESTIONS, searchTrust, trustSearchKindLabel } from "@/lib/trust/trustSearch";
 import { SECURITY_UPDATES, securityUpdateKindLabel } from "@/lib/trust/securityUpdates";
 import { useEffect, useMemo, useState } from "react";
-import { PhoneCollapse } from "./PhoneCollapse";
+import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import {
   CONTROL_CATEGORIES,
   CONTROL_LIBRARY_LAST_REVIEWED,

@@ -33,14 +33,14 @@ export const COCKPIT_PAGE_PLACEMENT = {
   "/control/trust-tools": { placement: "cockpit", title: "Trust tools", detail: "Seal and verify the audit log, replay a draft rule against past deploys, and preview a change." },
   "/control/airflow": { placement: "both", desktop: "Batches" },
   "/control/integrations": { placement: "both", desktop: "Settings → Integrations" },
-  "/control/plugins": { placement: "both", desktop: "Apps & Skills" },
+  "/control/plugins": { placement: "both", desktop: "Apps & Skills (Connectors: Agent rules in both apps)" },
   "/control/members": { placement: "both", desktop: "Settings → Permissions" },
   "/control/access": { placement: "both", desktop: "Settings → Privileged access" },
   "/control/usage-billing": { placement: "both", title: "Usage & billing", desktop: "Settings → Plan & usage", cockpitOnly: "Buying credit packs, invoices and payment methods" },
-  "/control/audit-security": { placement: "both", desktop: "Settings → Audit", cockpitOnly: "Evidence for auditors: release evidence, change report, regulator pack, Auditor Room and schedules" },
+  "/control/audit-security": { placement: "both", title: "Audit & Security", desktop: "Settings → Audit", cockpitOnly: "Evidence for auditors: release evidence, change report, regulator pack, Auditor Room and schedules" },
   "/control/api-keys": { placement: "both", desktop: "Settings → API keys" },
   "/control/webhooks": { placement: "cockpit", title: "Webhooks", detail: "Send V19 events to your own endpoints, Slack, Discord or Google Chat." },
-  "/control/settings": { placement: "both", title: "Settings & sessions", desktop: "Settings → Profile and Identity", cockpitOnly: "Browser sessions and two-step sign-in" },
+  "/control/settings": { placement: "both", title: "Settings & sessions", desktop: "Settings → Profile and Identity", cockpitOnly: "Browser sessions, two-step sign-in and security alerts" },
   "/account/help": { placement: "both", desktop: "Documentation and Help (?)" },
 } as const satisfies Record<string, CockpitPlacement>;
 
