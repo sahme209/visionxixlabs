@@ -5,8 +5,8 @@ import { loadAppEnv } from "@/lib/config/env";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import {
-  appendTail, CI_CONTEXT, CI_FINAL, CI_LEASE_MS, CI_PIPELINE_PATH, CI_QUEUE_EXPIRY_MS, CI_SUPERSEDED_REASON, ciStatusFor, ciTarget, cleanStepReports,
-  parsePipeline, supersededJobs, type CiJobStatus, type CiPipeline, type CiTarget,
+  appendTail, CI_CONTEXT, CI_FINAL, CI_LEASE_MS, CI_PIPELINE_PATH, CI_QUEUE_EXPIRY_MS, CI_SUPERSEDED_REASON, ciScopeOf, ciStatusFor, ciTarget, cleanStepReports,
+  parsePipeline, someRunnerTakes, supersededJobs, supersededMainJobs, type CiJobStatus, type CiPipeline, type CiScope, type CiTarget,
 } from "./ciKernel";
 
 /**
@@ -18,7 +18,7 @@ import {
 const GITHUB = "https://api.github.com";
 const headers = (token: string) => ({ Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "v19-runner" });
 
-type Server = { id: string; organizationId: string; status: string; ciEnabled?: boolean };
+type Server = { id: string; organizationId: string; status: string; ciEnabled?: boolean; ciScope?: string | null };
 
 export function ciJobPath(jobId: string): string { return `/control/runners/${encodeURIComponent(jobId)}`; }
 
@@ -67,7 +67,18 @@ async function afterFinal(job: { id: string; organizationId: string; owner: stri
  * A pull request got a new head: stop testing its older ones. A queued job is cancelled at once; a running one is
  * told to stop at the runner's next report (about 3 seconds). Best-effort, and never touches default-branch jobs.
  */
-async function supersedeOlderJobs(organizationId: string, repositoryId: string, target: CiTarget, now: Date): Promise<number> {
+async function supersedeOlderJobs(organizationId: string, repositoryId: string, target: CiTarget, now: Date, scopes: readonly CiScope[] = []): Promise<number> {
+  if (target.event === "push") {
+    // Only when every runner is "newest commit on main": waiting older pushes to the branch give way to this one.
+    if (!scopes.length || scopes.some((scope) => scope === "all")) return 0;
+    const waiting = await prisma.ciJob.findMany({ where: { organizationId, repositoryId, event: "push", ref: target.ref, status: "queued" }, take: 50 });
+    let replaced = 0;
+    for (const job of supersededMainJobs(target, scopes, waiting)) {
+      const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: "queued" }, data: { status: "cancelled", reason: CI_SUPERSEDED_REASON, cancelRequested: true, finishedAt: now } });
+      if (done.count === 1) { replaced++; await afterFinal(job, "cancelled", null, "a newer commit landed on this branch and is tested instead"); }
+    }
+    return replaced;
+  }
   if (target.event !== "pull_request" || target.prNumber === null) return 0;
   const open = await prisma.ciJob.findMany({ where: { organizationId, repositoryId, prNumber: target.prNumber, event: "pull_request", status: { in: ["queued", "running"] } }, take: 20 });
   let stopped = 0;
@@ -92,8 +103,10 @@ export async function enqueueCiForDelivery(eventKind: string, payload: unknown, 
   const repositories = await prisma.repository.findMany({ where: { provider: "github", remoteOwner: target.owner, remoteName: target.name }, select: { id: true, organizationId: true }, take: 20 });
   let queued = 0;
   for (const repository of repositories) {
-    const runners = await prisma.hostingServer.count({ where: { organizationId: repository.organizationId, status: "active", ciEnabled: true } });
-    if (!runners) continue;
+    const runners = await prisma.hostingServer.findMany({ where: { organizationId: repository.organizationId, status: "active", ciEnabled: true }, select: { ciScope: true }, take: 40 });
+    const scopes = runners.map((runner) => ciScopeOf(runner.ciScope));
+    // No runner would take this event (for example a pull request when the only runner tests main): leave GitHub to it.
+    if (!someRunnerTakes(scopes, target.event)) continue;
     const token = await tokenFor(repository.organizationId, target.owner, target.name);
     if (!token) continue;
     const parsed = await readPipeline(token, target.owner, target.name, target.commitSha, fetchImpl);
@@ -108,7 +121,7 @@ export async function enqueueCiForDelivery(eventKind: string, payload: unknown, 
     }).catch(() => null);
     if (!job) continue; // a parallel delivery queued it first
     queued++;
-    await supersedeOlderJobs(repository.organizationId, repository.id, target, new Date()).catch(() => undefined);
+    await supersedeOlderJobs(repository.organizationId, repository.id, target, new Date(), scopes).catch(() => undefined);
     if (!parsed.ok) { await afterFinal(job, "failed", null, `${CI_PIPELINE_PATH} is invalid (${parsed.error})`); continue; }
     const posted = await postCiStatus(job, "queued", null, null, fetchImpl).catch(() => "not_posted" as const);
     await prisma.ciJob.update({ where: { id: job.id }, data: { statusPosted: posted } }).catch(() => undefined);
@@ -123,7 +136,7 @@ export async function enqueueCiForDelivery(eventKind: string, payload: unknown, 
 export async function claimCiJob(server: Server, now = new Date()): Promise<{ jobId: string; commitSha: string; repository: string; pipeline: CiPipeline } | null> {
   if (server.status !== "active" || !server.ciEnabled) return null;
   for (let attempt = 0; attempt < 3; attempt++) {
-    const job = await prisma.ciJob.findFirst({ where: { organizationId: server.organizationId, status: "queued", cancelRequested: false }, orderBy: [{ event: "desc" }, { createdAt: "asc" }], select: { id: true, owner: true, name: true, commitSha: true, pipeline: true } });
+    const job = await prisma.ciJob.findFirst({ where: claimable(server), orderBy: [{ event: "desc" }, { createdAt: "asc" }], select: { id: true, owner: true, name: true, commitSha: true, pipeline: true } });
     if (!job) return null;
     const won = await prisma.ciJob.updateMany({ where: { id: job.id, status: "queued" }, data: { status: "running", serverId: server.id, claimedAt: now, leaseExpiresAt: new Date(now.getTime() + CI_LEASE_MS) } });
     if (won.count !== 1) continue;
@@ -136,6 +149,20 @@ export async function claimCiJob(server: Server, now = new Date()): Promise<{ jo
     return { jobId: job.id, commitSha: job.commitSha, repository: `${job.owner}/${job.name}`, pipeline: parsed.pipeline };
   }
   return null;
+}
+
+/** The waiting jobs this runner may take: all of its workspace's, or only default-branch pushes. */
+function claimable(server: Server) {
+  return { organizationId: server.organizationId, status: "queued", cancelRequested: false, ...(ciScopeOf(server.ciScope) === "newest_main" ? { event: "push" } : {}) };
+}
+
+/**
+ * How many jobs wait for this runner. A machine that is rented by the hour asks this before it starts, so it
+ * only runs (and only costs) when there is work. 0 when the server isn't switched on for test jobs.
+ */
+export async function waitingCiJobs(server: Server): Promise<number> {
+  if (server.status !== "active" || !server.ciEnabled) return 0;
+  return prisma.ciJob.count({ where: claimable(server) });
 }
 
 async function runningJob(server: Server, jobId: string) {

@@ -22,6 +22,11 @@
 // the app keeps serving. Scheduled jobs run the app's current image with the job's command, on the minute
 // (UTC), at most one run of a job at a time, each capped at 15 minutes.
 //
+// V19 Batch (docs/product/v19-batch.md): every 10 seconds the agent asks V19 for a batch task assigned to this
+// server and runs it in a fresh container of the flow's image with the approved command, up to 3 at a time, each
+// with 1 CPU and 2 GB, no added capabilities, stopped at its timeout or when V19 says it was cancelled. Output
+// streams to V19 every 3 seconds; the exit code decides success. V19 handles retries, dependencies and SLAs.
+//
 // Folder deployments (`vxl host deploy`) build like previews from the uploaded folder V19 hands over.
 //
 // Gradual rollouts: a release V19 sends with `canaryPercent` starts beside the live version instead of replacing
@@ -47,7 +52,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.6.0";
+const VERSION = "0.7.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -1280,6 +1285,93 @@ async function ciTick() {
   }
 }
 setInterval(() => { ciTick().catch(() => undefined); }, 10_000).unref();
+
+// ---------- V19 Batch tasks ----------
+
+const BATCH_SLOTS = 3;
+const BATCH_TASK_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const BATCH_IMAGE_RE = /^(?:[a-z0-9]+(?:[._-][a-z0-9]+)*(?::\d{1,5})?\/)?[a-z0-9]+(?:[._-][a-z0-9]+)*(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)*(?::[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(?:@sha256:[0-9a-f]{64})?$/;
+const batchRunning = new Set();
+
+async function runBatchTask(task) {
+  const id = task.taskRunId;
+  let pending = "";
+  let cancelled = false, timedOut = false, containerId = null;
+  const say = (line) => { pending += `${line}\n`; if (pending.length > 512 * 1024) pending = pending.slice(-512 * 1024); };
+  const send = async (done) => {
+    const text = pending; pending = "";
+    return v19("POST", "/api/hosting/agent/batch/report", { taskRunId: id, log: text, ...(done ? { done } : {}) }, CRED).catch((e) => { pending = text + pending; return { error: e.message }; });
+  };
+  const finish = async (status, exitCode, reason) => {
+    if (containerId) await docker("DELETE", `/containers/${containerId}?force=1&v=1`).catch(() => undefined);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const answer = await send({ status, exitCode, reason });
+      if (!answer?.error || /task_not_found/.test(answer.error)) break;
+      await sleep(2000 * (attempt + 1));
+    }
+    log(`batch task ${task.flow}/${task.task} attempt ${task.attempt}: ${status}`);
+  };
+  try {
+    if (!BATCH_TASK_RE.test(id) || typeof task.command !== "string" || !task.command || !BATCH_IMAGE_RE.test(String(task.image))) return await finish("failed", null, "task_refused_by_agent");
+    const timeoutMinutes = Math.max(1, Math.min(360, Number(task.timeoutMinutes) || 30));
+    say(`##v19 V19 Batch ${VERSION} on ${os.arch()} · ${task.flow}/${task.task} attempt ${task.attempt} · ${task.image}`);
+    await pull(task.image);
+    const env = [];
+    for (const [k, v] of Object.entries(task.env ?? {})) if (/^[A-Z][A-Z0-9_]{0,63}$/.test(k) && typeof v === "string") env.push(`${k}=${v}`);
+    const name = `v19-batch-${id.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40)}-${task.attempt}`;
+    await docker("DELETE", `/containers/${name}?force=1&v=1`).catch(() => undefined);
+    const created = await docker("POST", `/containers/create?name=${name}`, {
+      Image: task.image, Cmd: ["sh", "-c", task.command], Env: env, Tty: true,
+      Labels: { "v19.batch.task": id },
+      HostConfig: {
+        NanoCpus: 1e9, Memory: 2048 * 1048576, MemorySwap: 2560 * 1048576, PidsLimit: 1024,
+        CapDrop: ["ALL"], SecurityOpt: ["no-new-privileges"],
+        LogConfig: { Type: "json-file", Config: { "max-size": "20m", "max-file": "1" } },
+      },
+    });
+    if (created.status !== 201) return await finish("failed", null, `container_create_failed_${created.status}`);
+    containerId = created.json.Id;
+    const started = await docker("POST", `/containers/${containerId}/start`);
+    if (started.status !== 204) return await finish("failed", null, "container_start_failed");
+    const deadline = setTimeout(() => { timedOut = true; say(`##v19 stopped after ${timeoutMinutes} minutes`); docker("POST", `/containers/${containerId}/kill`).catch(() => undefined); }, timeoutMinutes * 60_000);
+    const ticker = setInterval(async () => {
+      const answer = await send();
+      if (answer?.cancel && !cancelled) { cancelled = true; say("##v19 cancelled in V19"); docker("POST", `/containers/${containerId}/kill`).catch(() => undefined); }
+    }, 3000);
+    try {
+      await docker("GET", `/containers/${containerId}/logs?follow=1&stdout=1&stderr=1`, undefined, {
+        raw: true, timeoutMs: (timeoutMinutes + 5) * 60_000,
+        onLine: (raw) => { const line = raw.replace(ANSI_RE, "").replace(/\r$/, "").replace(/^.*\r/, ""); say(line.length > 4000 ? `${line.slice(0, 4000)}…` : line); },
+      });
+    } finally { clearInterval(ticker); clearTimeout(deadline); }
+    const waited = await docker("POST", `/containers/${containerId}/wait`, undefined, { timeoutMs: 120_000 });
+    const exitCode = Number(waited.json?.StatusCode ?? -1);
+    const status = cancelled ? "cancelled" : timedOut ? "timed_out" : exitCode === 0 ? "succeeded" : "failed";
+    return await finish(status, exitCode, null);
+  } catch (e) {
+    say(`##v19 agent error: ${String(e.message).slice(0, 300)}`);
+    return await finish("failed", null, "agent_error");
+  }
+}
+
+let batchOrphansRemoved = false;
+async function batchTick() {
+  if (!CRED || batchRunning.size >= BATCH_SLOTS) return;
+  if (!batchOrphansRemoved) {
+    // A task container left behind by an agent restart belongs to an attempt V19 has already given up on.
+    const filters = encodeURIComponent(JSON.stringify({ label: ["v19.batch.task"] }));
+    const list = await docker("GET", `/containers/json?all=1&filters=${filters}`).catch(() => null);
+    for (const c of Array.isArray(list?.json) ? list.json : []) await docker("DELETE", `/containers/${c.Id}?force=1&v=1`).catch(() => undefined);
+    batchOrphansRemoved = true;
+  }
+  while (batchRunning.size < BATCH_SLOTS) {
+    const { task } = await v19("POST", "/api/hosting/agent/batch/claim", {}, CRED);
+    if (!task) return;
+    batchRunning.add(task.taskRunId);
+    runBatchTask(task).catch(() => undefined).finally(() => batchRunning.delete(task.taskRunId));
+  }
+}
+setInterval(() => { batchTick().catch((e) => log(`batch tasks: ${e.message}`)); }, 10_000).unref();
 
 // ---------- main loop ----------
 

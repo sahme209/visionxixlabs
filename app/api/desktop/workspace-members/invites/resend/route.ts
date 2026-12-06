@@ -20,6 +20,7 @@ import { sendWorkspaceInvite } from "@/lib/auth/emailVerification";
 import { readWorkspaceNames } from "@/lib/workspace/workspaceNames";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
 import { id as ids, type CorrelationId } from "@/lib/domain/ids";
+import { checkInviteDomain } from "@/lib/iam/emailDomainPolicyServer";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -46,6 +47,10 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!invite) return fail("invite_not_pending", 404);
   const role = ASSIGNABLE_ROLES.includes(invite.role as InviteRole) ? invite.role as InviteRole : null;
   if (!role) return fail("invalid_role", 409);
+
+  // Allowed email domains: an address the owner has since excluded gets no fresh link.
+  const domainCheck = await checkInviteDomain(org, email);
+  if (!domainCheck.ok) return fail(domainCheck.error, domainCheck.error === "email_domain_not_allowed" ? 403 : 503);
 
   // Governance M01: a new invitation link adds privilege, so it waits while enrolled.
   if (!await workspaceUnenrolled(org)) return fail("governance_enrolled_privilege_increase", 409);

@@ -227,8 +227,8 @@ export const TOOL_REGISTRY: readonly ToolDefinition[] = [
   },
   {
     name: "read_github_file",
-    description: "Read one UTF-8 text file from a tenant-connected GitHub repository so you can inspect it before proposing an edit.",
-    argsSchemaHint: '{ "repositoryFullName": "owner/repo", "branch": "main", "path": "path/to/file.ts" }',
+    description: "Read one UTF-8 text file from a tenant-connected GitHub repository so you can inspect it before proposing an edit. For large files, pass startLine and endLine to read only part of it; the result always says how many lines the file has.",
+    argsSchemaHint: '{ "repositoryFullName": "owner/repo", "branch": "main", "path": "path/to/file.ts", "startLine": "optional, 1-based", "endLine": "optional, inclusive" }',
     riskLevel: "low",
   },
   {
@@ -263,14 +263,14 @@ export const TOOL_REGISTRY: readonly ToolDefinition[] = [
   },
   {
     name: "commit_github_file",
-    description: "Create or update a single file on an existing branch via a real commit.",
-    argsSchemaHint: '{ "repositoryFullName": "owner/repo", "branch": "v19/short-description", "path": "path/to/file.ts", "content": "full file contents", "message": "commit message" }',
+    description: "Create or update a single file on an existing branch via a real commit. For an existing file, send edits (exact text replacements) instead of the whole file.",
+    argsSchemaHint: '{ "repositoryFullName": "owner/repo", "branch": "v19/short-description", "path": "path/to/file.ts", "content": "full file contents (new or small files)", "edits": [{ "oldText": "exact text that appears once", "newText": "replacement" }], "message": "commit message" } — send content OR edits, not both',
     riskLevel: "medium",
   },
   {
     name: "commit_github_files",
-    description: "Create one atomic Git commit that creates or updates 2 to 20 files on an existing branch. Use this when a coherent change spans multiple files.",
-    argsSchemaHint: '{ "repositoryFullName": "owner/repo", "branch": "v19/short-description", "files": [{ "path": "path/to/file.ts", "content": "complete file contents" }], "message": "commit message" }',
+    description: "Create one atomic Git commit that creates or updates 2 to 20 files on an existing branch. Use this when a coherent change spans multiple files. Each existing file can use edits instead of complete contents.",
+    argsSchemaHint: '{ "repositoryFullName": "owner/repo", "branch": "v19/short-description", "files": [{ "path": "path/to/file.ts", "content": "complete contents (new or small files)" }, { "path": "path/to/existing.ts", "edits": [{ "oldText": "exact text that appears once", "newText": "replacement" }] }], "message": "commit message" }',
     riskLevel: "medium",
   },
   {

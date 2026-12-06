@@ -29,7 +29,7 @@ services:
       - caddy-config:/config
 
   production:
-    image: ghcr.io/sahme209/visionxixlabs:${PRODUCTION_TAG:-not-deployed}
+    image: ${V19_IMAGE:-ghcr.io/sahme209/visionxixlabs}:${PRODUCTION_TAG:-not-deployed}
     restart: unless-stopped
     env_file: production.env
     mem_limit: 2g
@@ -44,7 +44,7 @@ services:
       start_period: 30s
 
   staging:
-    image: ghcr.io/sahme209/visionxixlabs:${STAGING_TAG:-not-deployed}
+    image: ${V19_IMAGE:-ghcr.io/sahme209/visionxixlabs}:${STAGING_TAG:-not-deployed}
     restart: unless-stopped
     env_file: staging.env
     mem_limit: 1280m
@@ -61,7 +61,7 @@ services:
   # Runs the crons from vercel.json against production. Off unless V19_CRON_ENABLED=true in
   # production.env: only one host (this one OR Vercel) may run them, or top-ups and emails run twice.
   cron:
-    image: ghcr.io/sahme209/visionxixlabs:${PRODUCTION_TAG:-not-deployed}
+    image: ${V19_IMAGE:-ghcr.io/sahme209/visionxixlabs}:${PRODUCTION_TAG:-not-deployed}
     restart: unless-stopped
     env_file: production.env
     environment:
