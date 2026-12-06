@@ -17,7 +17,9 @@ type ResultGroup = "Needs you" | "Recent" | "Go to" | "Do" | "Settings" | "Web c
 
 /** Extra words people type for cockpit pages, so ⌘K finds admin features that live only there. */
 const COCKPIT_KEYWORDS: Record<string, string> = {
-  "/control/insights": "auditor room regulator audit evidence pack dora sox soc2 reports metrics dora four keys",
+  "/control/insights": "reports metrics dora four keys lead time",
+  "/control/audit-security": "auditor room regulator audit evidence pack sox soc2 change report",
+  "/control/runners": "runner runners tests own server github actions ci",
   "/control/hosting": "servers server v19-run managed docker domains tls apps host",
   "/control/code": "v19 code forge pull requests repositories review merge",
   "/control/webhooks": "webhook events endpoint slack discord google chat",
@@ -26,7 +28,7 @@ const COCKPIT_KEYWORDS: Record<string, string> = {
   "/control/import": "migrate harness octopus github actions gitlab jenkins pipelines",
   "/control/changes": "cloud change watch setup",
   "/control/usage-billing": "buy credits invoices payment card",
-  "/control/settings": "browser sessions two-step mfa",
+  "/control/settings": "browser sessions two-step mfa security alerts",
 };
 
 /** Things to do, not just places to go. Each opens the exact screen where the work starts. */
