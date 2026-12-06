@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { currentContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
-import { formatDuration, speedComparison } from "@/lib/ci/ciKernel";
+import { ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "@/lib/ci/ciKernel";
 
 export const dynamic = "force-dynamic";
 
@@ -19,11 +19,14 @@ export default async function RunnerJobPage({ params }: { params: Promise<{ id: 
   const steps = Array.isArray(job.steps) ? job.steps as Step[] : [];
   const pipelineSteps = Array.isArray((job.pipeline as { steps?: unknown })?.steps) ? (job.pipeline as { steps: Array<{ name: string }> }).steps : [];
   const speed = speedComparison(job.durationMs, job.githubDurationMs);
+  const split = waitAndRunLabel(waitAndRun(job.createdAt, job.claimedAt, job.finishedAt), job.status);
+  const reason = ciReasonLabel(job.reason);
   return (
     <div>
       <p className="text-sm"><Link href="/control/runners" className="text-zinc-400 underline">Runners</Link></p>
       <h1 className="mt-2 text-2xl font-semibold tracking-[-0.04em]"><span className="font-mono">{job.owner}/{job.name}</span> {job.prNumber ? `#${job.prNumber}` : job.ref}</h1>
-      <p className="mt-2 text-sm text-zinc-400">Commit <span className="font-mono text-zinc-300">{job.commitSha}</span> · {job.status.replace("_", " ")}{job.durationMs ? ` in ${formatDuration(job.durationMs)}` : ""}{job.reason ? ` · ${job.reason.replaceAll("_", " ")}` : ""}</p>
+      <p className="mt-2 text-sm text-zinc-400">Commit <span className="font-mono text-zinc-300">{job.commitSha}</span> · {job.status.replace("_", " ")}{job.durationMs ? ` in ${formatDuration(job.durationMs)}` : ""}{reason ? ` · ${reason}` : ""}</p>
+      {split && <p className="mt-1 text-sm text-zinc-400">{split}</p>}
       {speed && <p className={`mt-1 text-sm ${speed.faster ? "text-emerald-300" : "text-zinc-300"}`}>{speed.label}{job.githubWorkflow ? ` (GitHub workflow ${job.githubWorkflow})` : ""}</p>}
       {job.statusPosted === "not_posted" && <p className="mt-1 text-sm text-zinc-300">GitHub didn&apos;t accept the v19/tests status. Approve the V19 GitHub App&apos;s Commit statuses permission so the result shows on the pull request.</p>}
       <ol className="mt-6 space-y-1" aria-label="Steps">

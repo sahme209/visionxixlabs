@@ -58,6 +58,9 @@ You don't need to edit `.v19/ci.json` by hand. Under **Runners → Test steps**,
 
 - **Runners** lists every job with its time. Open a job to see its steps and the last 200 KB of its log.
 - People who may apply changes can **Cancel** a job. A queued job stops at once. A running job stops within about 3 seconds.
+- Each job shows how long it **waited for a runner** and how long it **ran**, so you can tell a busy runner from slow tests.
+- **Newer commit wins.** When a pull request gets a new head, V19 cancels that pull request's queued job for the older commit and asks a running one to stop (about 3 seconds). The job reads "stopped because a newer commit was pushed" and its `v19/tests` status says the same. Default-branch jobs are never stopped this way.
+- **Order.** A free runner takes pushes to the default branch first, then pull requests, oldest first. With one runner and a suite of about 12 minutes, plain first-in-first-out would leave a release waiting behind every open branch.
 - A runner that stops reporting for 3 minutes loses its job (`timed_out`). A job no runner picks up within 6 hours is cancelled. Either way the status on GitHub says why.
 - Audit events: `ci.runner_configured`, `ci.job_finished`, `ci.job_cancel_requested`, `ci.pipeline_change_proposed`.
 - If GitHub refuses the status because the V19 GitHub App hasn't been granted **Commit statuses: read and write**, the job still runs and shows in V19. It is marked "not shown on GitHub yet".

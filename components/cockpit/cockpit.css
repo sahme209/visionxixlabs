@@ -21,6 +21,8 @@
 .cockpit-drawer[hidden] { display: none; }
 /* Motion: short and light, only where it explains a change. Reduced motion turns it off. */
 .cockpit-tab-indicator { position: absolute; left: 0; bottom: 0; height: 2px; border-radius: 2px; background: #f4f4f5; pointer-events: none; }
+.cockpit-tab-count { min-width: 18px; padding: 0 5px; border-radius: 999px; background: rgba(255,255,255,.08); color: #d4d4d8; font-size: 12px; line-height: 18px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.cockpit-tab-count[data-tone="danger"] { background: color-mix(in srgb, #f87171 24%, transparent); color: #fecaca; }
 .cockpit-tab-indicator[data-animate] { transition: transform .24s cubic-bezier(.2,.8,.2,1), width .24s cubic-bezier(.2,.8,.2,1); }
 .cockpit-pop-in { animation: cockpit-pop-in .14s ease-out; transform-origin: top right; }
 @keyframes cockpit-pop-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }

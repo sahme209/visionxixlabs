@@ -162,6 +162,48 @@ export function speedComparison(v19Ms: number | null, githubMs: number | null): 
   return { faster: false, label: ratio >= 1.1 ? `${ratio.toFixed(1)}× slower than GitHub (${formatDuration(githubMs)})` : `About as fast as GitHub (${formatDuration(githubMs)})` };
 }
 
+/** Why V19 cancelled a job by itself when the pull request got a newer commit. */
+export const CI_SUPERSEDED_REASON = "superseded_by_newer_commit";
+
+/**
+ * Jobs a new pull request head makes pointless: unfinished jobs of the same pull request on an older commit.
+ * One runner takes one job at a time, so testing a head nobody can merge any more only makes the next result late.
+ * Pushes to the default branch are never superseded: every commit on it keeps its own result.
+ */
+export function supersededJobs<T extends { prNumber: number | null; event: string; commitSha: string; status: string }>(target: Pick<CiTarget, "event" | "prNumber" | "commitSha">, open: readonly T[]): T[] {
+  if (target.event !== "pull_request" || target.prNumber === null) return [];
+  return open.filter((job) => job.event === "pull_request" && job.prNumber === target.prNumber && job.commitSha !== target.commitSha && (job.status === "queued" || job.status === "running"));
+}
+
+/**
+ * Split a job's time into waiting for a runner and running. Both are null until the part has happened;
+ * a job cancelled while queued has a wait and no run.
+ */
+export function waitAndRun(createdAt: Date | string, claimedAt: Date | string | null, finishedAt: Date | string | null, now: Date = new Date()): { waitMs: number | null; runMs: number | null } {
+  const at = (v: Date | string | null) => { if (v === null) return null; const t = v instanceof Date ? v.getTime() : Date.parse(v); return Number.isFinite(t) ? t : null; };
+  const created = at(createdAt), claimed = at(claimedAt), finished = at(finishedAt);
+  if (created === null) return { waitMs: null, runMs: null };
+  if (claimed === null) return { waitMs: Math.max(0, (finished ?? now.getTime()) - created), runMs: null };
+  return { waitMs: Math.max(0, claimed - created), runMs: Math.max(0, (finished ?? now.getTime()) - claimed) };
+}
+
+/** "Waited 4m for a runner · ran 11m 20s": where a job's time went, in words. null while there is nothing to say. */
+export function waitAndRunLabel(split: { waitMs: number | null; runMs: number | null }, status: string): string | null {
+  if (split.waitMs === null) return null;
+  if (split.runMs === null) return status === "queued" ? `Waiting ${formatDuration(split.waitMs)} for a runner` : `Waited ${formatDuration(split.waitMs)} for a runner`;
+  return `Waited ${formatDuration(split.waitMs)} for a runner · ${status === "running" ? "running" : "ran"} ${formatDuration(split.runMs)}`;
+}
+
+/** A job's stored reason in plain words. */
+export function ciReasonLabel(reason: string | null | undefined): string | null {
+  if (!reason) return null;
+  if (reason === CI_SUPERSEDED_REASON) return "stopped because a newer commit was pushed";
+  if (reason === "no_runner_available") return "no runner picked it up within 6 hours";
+  if (reason === "cancelled_by_person") return "cancelled by a person";
+  if (reason === "runner_stopped_reporting") return "the runner stopped reporting";
+  return reason.replaceAll("_", " ");
+}
+
 /** Keep the end of a growing log: failures are at the bottom. */
 export function appendTail(current: string | null, chunk: string, max = CI_LOG_TAIL_CHARS): string {
   const next = (current ?? "") + chunk;
