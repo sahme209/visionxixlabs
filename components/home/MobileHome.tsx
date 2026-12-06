@@ -46,7 +46,7 @@ export function MobileHome() {
         />
         <div className="relative mx-auto max-w-md">
           <div className="mb-5 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-rose-200">
-            <span className="h-2 w-2 rounded-full bg-brand-coral" />
+            <span className="h-2 w-2 rounded-full bg-zinc-200" />
             Desktop deployment operations
           </div>
 
@@ -70,7 +70,7 @@ export function MobileHome() {
               href="/demo"
               className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/4 px-5 py-3 text-[15px] font-semibold text-white"
             >
-              <PlayCircleIcon className="h-5 w-5 text-brand-coral" />
+              <PlayCircleIcon className="h-5 w-5 text-zinc-200" />
               Explore the isolated demo
             </Link>
           </div>
@@ -94,7 +94,7 @@ export function MobileHome() {
 
       <section className="border-y border-white/6 bg-white/[0.018] px-4 py-12">
         <div className="mx-auto max-w-md">
-          <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-brand-coral">
+          <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-zinc-200">
             Request → playbook
           </p>
           <h2 className="mt-3 text-3xl font-bold tracking-[-0.04em] text-white">
@@ -138,7 +138,7 @@ export function MobileHome() {
 
       <section className="px-4 py-12">
         <div className="mx-auto max-w-md">
-          <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-brand-coral">
+          <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-zinc-200">
             Built for production reality
           </p>
           <h2 className="mt-3 text-3xl font-bold tracking-[-0.04em] text-white">
@@ -150,7 +150,7 @@ export function MobileHome() {
                 key={item.title}
                 className="rounded-2xl border border-white/8 bg-white/2.5 p-5"
               >
-                <item.icon className="h-6 w-6 text-brand-coral" />
+                <item.icon className="h-6 w-6 text-zinc-200" />
                 <h3 className="mt-4 text-lg font-semibold text-white">{item.title}</h3>
                 <p className="mt-2 text-sm leading-6 text-zinc-400">{item.body}</p>
               </article>
@@ -160,7 +160,7 @@ export function MobileHome() {
       </section>
 
       <section className="px-4 pb-14">
-        <div className="mx-auto max-w-md rounded-2xl border border-brand-coral/20 bg-linear-to-br from-brand-coral/9 to-brand-orange/8 p-6">
+        <div className="mx-auto max-w-md rounded-2xl border border-white/10 bg-linear-to-br from-white/4 to-white/4 p-6">
           <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-rose-200">
             Explore safely
           </p>

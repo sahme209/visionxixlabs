@@ -29,7 +29,7 @@ function Section({
           <ul className="space-y-1.5 text-sm text-zinc-400">
             {body.map((item) => (
               <li key={item} className="flex items-start gap-2">
-                <span className="text-brand-coral/80 mt-0.5">•</span>
+                <span className="text-zinc-200 mt-0.5">•</span>
                 <span className="leading-relaxed">{item}</span>
               </li>
             ))}
@@ -50,7 +50,7 @@ export function CaseStudyBlock({ study, index }: CaseStudyBlockProps) {
     >
       <div className="px-6 py-5 border-b border-white/6">
         <div className="flex items-baseline gap-3">
-          <span className="font-mono text-xs font-semibold text-brand-coral/85 tabular-nums">
+          <span className="font-mono text-xs font-semibold text-zinc-200 tabular-nums">
             {String(index).padStart(2, "0")}
           </span>
           <h2

@@ -89,10 +89,10 @@ export default function QuickstartChecklistPage() {
                 This checklist does not authorize production changes. Use dedicated test accounts and least-privilege credentials. The website sandbox is isolated sample data; the installed app must display actual connection and operation results.
             </Callout>
 
-            <ol className="relative space-y-3 mb-12 before:pointer-events-none before:absolute before:bottom-3 before:left-[26px] before:top-3 before:w-px before:bg-linear-to-b before:from-brand-coral/40 before:via-brand-orange/30 before:to-transparent">
+            <ol className="relative space-y-3 mb-12 before:pointer-events-none before:absolute before:bottom-3 before:left-[26px] before:top-3 before:w-px before:bg-linear-to-b before:from-white/20 before:via-white/15 before:to-transparent">
                 {STEPS.map((step) => (
-                    <li key={step.num} className="relative rounded-2xl border border-white/6 bg-white/1.5 p-5 pl-16 hover:border-brand-coral/25 hover:bg-brand-coral/2 transition-all">
-                        <span aria-hidden="true" className="absolute left-4 top-5 w-9 h-9 rounded-full bg-linear-to-br from-brand-coral/15 to-brand-orange/15 border border-brand-coral/30 flex items-center justify-center text-[11px] font-mono font-semibold text-brand-coral tabular-nums">
+                    <li key={step.num} className="relative rounded-2xl border border-white/6 bg-white/1.5 p-5 pl-16 hover:border-white/12 hover:bg-white/2 transition-all">
+                        <span aria-hidden="true" className="absolute left-4 top-5 w-9 h-9 rounded-full bg-linear-to-br from-white/8 to-white/8 border border-white/15 flex items-center justify-center text-[11px] font-mono font-semibold text-zinc-200 tabular-nums">
                             {step.num}
                         </span>
                         <div className="mb-2 flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
@@ -103,7 +103,7 @@ export default function QuickstartChecklistPage() {
                         {step.link && (
                             <Link
                                 href={step.link.href}
-                                className="inline-flex items-center gap-1 text-[12px] font-medium text-brand-coral/90 hover:text-brand-coral transition-colors"
+                                className="inline-flex items-center gap-1 text-[12px] font-medium text-zinc-200 hover:text-zinc-100 transition-colors"
                             >
                                 {step.link.label}
                                 <ArrowRightIcon aria-hidden="true" className="h-3 w-3" />
@@ -140,9 +140,9 @@ export default function QuickstartChecklistPage() {
                     ].map((card) => {
                         const Icon = card.icon;
                         return (
-                            <Link key={card.href} href={card.href} className="group rounded-xl border border-white/6 bg-white/1.5 p-4 hover:border-brand-coral/25 hover:bg-brand-coral/3 transition-all">
+                            <Link key={card.href} href={card.href} className="group rounded-xl border border-white/6 bg-white/1.5 p-4 hover:border-white/12 hover:bg-white/2 transition-all">
                                 <div className="flex items-center gap-2 mb-2">
-                                    <Icon aria-hidden="true" className="h-4 w-4 text-brand-coral/70 group-hover:text-brand-coral transition-colors" />
+                                    <Icon aria-hidden="true" className="h-4 w-4 text-zinc-200 group-hover:text-zinc-100 transition-colors" />
                                     <p className="text-[14px] font-semibold text-white">{card.title}</p>
                                 </div>
                                 <p className="text-[12.5px] text-zinc-400 leading-snug">{card.desc}</p>

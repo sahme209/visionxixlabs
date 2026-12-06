@@ -157,7 +157,7 @@ export function TrustClient() {
               viewport={{ once: true, amount: 0.3 }}
               transition={{ duration: 0.5, delay: Math.min(i * 0.05, 0.3) }}
               whileHover={{ y: -3, transition: { duration: 0.2 } }}
-              className="public-trust-reveal surface-glass rounded-2xl p-5 hover:border-brand-coral/25 transition-all"
+              className="public-trust-reveal surface-glass rounded-2xl p-5 hover:border-white/12 transition-all"
             >
               <div className="text-2xl text-emerald-300 mb-2 font-mono">{c.symbol}</div>
               <p className="text-[14px] font-semibold text-white">{c.title}</p>

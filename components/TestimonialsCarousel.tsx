@@ -150,7 +150,7 @@ export function TestimonialsCarousel() {
             <div className="p-8 flex flex-col justify-center bg-white/2 relative">
               {/* Decorative large quote mark */}
               <span
-                className="absolute top-4 left-6 text-7xl font-serif text-brand-coral/12 select-none pointer-events-none leading-none"
+                className="absolute top-4 left-6 text-7xl font-serif text-white/6 select-none pointer-events-none leading-none"
                 style={{ color: "rgba(244, 114, 182, 0.10)" }}
                 aria-hidden
               >
@@ -181,7 +181,7 @@ export function TestimonialsCarousel() {
             <button
               type="button"
               onClick={goPrev}
-              className="p-2 rounded-xl text-zinc-400 hover:bg-white/4 hover:text-brand-coral transition-colors"
+              className="p-2 rounded-xl text-zinc-400 hover:bg-white/4 hover:text-zinc-100 transition-colors"
               aria-label="Previous testimonial"
             >
               <ChevronLeftIcon className="h-6 w-6" />
@@ -194,7 +194,7 @@ export function TestimonialsCarousel() {
                   onClick={() => goTo(i)}
                   className={`rounded-full transition-all duration-300 ${
                     i === index
-                      ? "w-7 h-2 bg-linear-to-r from-brand-coral via-zinc-200 to-brand-orange"
+                      ? "w-7 h-2 bg-linear-to-r from-white/60 via-zinc-200 to-white/60"
                       : "w-2 h-2 bg-zinc-700 hover:bg-zinc-600"
                   }`}
                   aria-label={`Go to testimonial ${i + 1}`}
@@ -204,7 +204,7 @@ export function TestimonialsCarousel() {
             <button
               type="button"
               onClick={goNext}
-              className="p-2 rounded-xl text-zinc-400 hover:bg-white/4 hover:text-brand-coral transition-colors"
+              className="p-2 rounded-xl text-zinc-400 hover:bg-white/4 hover:text-zinc-100 transition-colors"
               aria-label="Next testimonial"
             >
               <ChevronRightIcon className="h-6 w-6" />
