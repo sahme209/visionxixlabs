@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import { EXPORT_EXCLUDED, EXPORT_TABLES } from "@/lib/compliance/workspaceExportTables";
 import { LEAVING_LAST_REVIEWED, LEAVING_STEPS, SOURCE_ESCROW } from "@/lib/trust/leaving";
 
@@ -41,17 +42,19 @@ export default function LeavingPage() {
         <p className="mt-2 text-zinc-400">
           One ZIP with a file per table in newline-delimited JSON, a README, a manifest with row counts and a SHA-256 checksum for every file. There is no row limit: rows are read in pages and streamed, so large workspaces export in full. Only a workspace owner can download it, and each download is written to the audit log.
         </p>
+        <PhoneCollapse total={EXPORT_TABLES.length} noun="files" limit={6}>
         <div className="mt-4 overflow-x-auto rounded-2xl border border-white/10">
-          <table className="w-full text-left text-[13px]">
+          <table className="phone-stack w-full text-left text-[13px]">
             <caption className="sr-only">Files in the full workspace export</caption>
             <thead><tr className="text-zinc-500"><th scope="col" className="px-4 py-2 font-normal">File</th><th scope="col" className="px-4 py-2 font-normal">What it holds</th></tr></thead>
             <tbody>
               {EXPORT_TABLES.map((t) => (
-                <tr key={t.name} className="border-t border-white/8"><th scope="row" className="px-4 py-1.5 font-mono text-[12px] font-normal text-zinc-200">tables/{t.name}.ndjson</th><td className="px-4 py-1.5">{t.what}</td></tr>
+                <tr key={t.name} className="border-t border-white/8"><th scope="row" className="px-4 py-1.5 font-mono text-[12px] font-normal text-zinc-200">tables/{t.name}.ndjson</th><td className="px-4 py-1.5 text-zinc-400">{t.what}</td></tr>
               ))}
             </tbody>
           </table>
         </div>
+        </PhoneCollapse>
         <h3 className="mt-6 text-[15px] font-semibold text-white">Never exported</h3>
         <p className="mt-1 text-zinc-400">Secrets stay behind on purpose, so a leaked export can&apos;t be used to act as you. Rotate or recreate them in your new tools: {EXPORT_EXCLUDED.join(", ")}.</p>
       </section>

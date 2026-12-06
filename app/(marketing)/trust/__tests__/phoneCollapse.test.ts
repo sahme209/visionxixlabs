@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { PhoneCollapse } from "../PhoneCollapse";
+import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 
 afterEach(() => { cleanup(); window.location.hash = ""; });
 
@@ -34,7 +34,7 @@ describe("PhoneCollapse", () => {
   });
 
   it("hides items only on phones, never in print or on desktop", () => {
-    const css = readFileSync("app/(marketing)/trust/phone-collapse.css", "utf8");
+    const css = readFileSync("components/marketing/phone-collapse.css", "utf8");
     const hideRules = css.split("@media").filter((b) => b.includes("display: none") && b.includes("nth-child"));
     expect(hideRules.length).toBe(1);
     expect(hideRules[0]).toContain("(max-width: 767px)");
