@@ -1,0 +1,29 @@
+import type { RwData } from "../runway";
+
+/** A busy afternoon on two runners, for the Runway tests and previews. Now = 2026-12-09T15:00:00Z. */
+export const RW_NOW = new Date("2026-12-09T15:00:00.000Z");
+const t = (hm: string, s = 0) => `2026-12-09T${hm}:${String(s).padStart(2, "0")}.000Z`;
+const steps = (...d: Array<[string, string, number | null]>) => d.map(([name, status, durationMs]) => ({ name, status, durationMs }));
+const PIPE = ["Install", "Type check", "Unit tests", "Build"];
+
+export const RW_DATA: RwData = {
+  runners: [
+    { id: "srv_a", name: "runner-ashburn-1", enabled: true, scope: "all" },
+    { id: "srv_b", name: "runner-ashburn-2", enabled: true, scope: "newest_main" },
+    { id: "srv_c", name: "web-prod-1", enabled: false },
+  ],
+  jobs: [
+    { id: "job_01", owner: "acme", name: "web", commitSha: "4f1c2aa9d0e1b7c3a5f60718293a4b5c6d7e8f90", ref: "feat/checkout", prNumber: 412, event: "pull_request", status: "succeeded", serverId: "srv_a", createdAt: t("09:20", 4), claimedAt: t("09:20", 9), finishedAt: t("09:31", 40), statusPosted: "posted", githubDurationMs: 1_260_000, steps: steps(["Install", "succeeded", 48_000], ["Type check", "succeeded", 131_000], ["Unit tests", "succeeded", 402_000], ["Build", "succeeded", 110_000]), pipelineSteps: PIPE },
+    { id: "job_02", owner: "acme", name: "web", commitSha: "a81b0c2d3e4f5061728394a5b6c7d8e9f0a1b2c3", ref: "main", prNumber: null, event: "push", status: "succeeded", serverId: "srv_b", createdAt: t("10:02", 11), claimedAt: t("10:02", 15), finishedAt: t("10:13", 2), statusPosted: "posted", steps: steps(["Install", "succeeded", 45_000], ["Type check", "succeeded", 128_000], ["Unit tests", "succeeded", 371_000], ["Build", "succeeded", 103_000]), pipelineSteps: PIPE },
+    { id: "job_03", owner: "acme", name: "web", commitSha: "b92c1d3e4f5061728394a5b6c7d8e9f0a1b2c3d4", ref: "fix/login-redirect", prNumber: 415, event: "pull_request", status: "failed", serverId: "srv_a", createdAt: t("11:40", 30), claimedAt: t("11:40", 36), finishedAt: t("11:46", 12), statusPosted: "posted", steps: steps(["Install", "succeeded", 47_000], ["Type check", "succeeded", 129_000], ["Unit tests", "failed", 160_000]), pipelineSteps: PIPE },
+    { id: "job_04", owner: "acme", name: "api", commitSha: "c03d2e4f5061728394a5b6c7d8e9f0a1b2c3d4e5", ref: "feat/rate-limits", prNumber: 88, event: "pull_request", status: "succeeded", serverId: "srv_a", createdAt: t("11:42", 5), claimedAt: t("11:46", 20), finishedAt: t("11:58", 1), statusPosted: "posted", steps: steps(["Install", "succeeded", 60_000], ["Type check", "succeeded", 95_000], ["Unit tests", "succeeded", 480_000], ["Build", "succeeded", 66_000]), pipelineSteps: PIPE },
+    { id: "job_05", owner: "acme", name: "web", commitSha: "d14e3f5061728394a5b6c7d8e9f0a1b2c3d4e5f6", ref: "fix/login-redirect", prNumber: 415, event: "pull_request", status: "cancelled", serverId: null, createdAt: t("11:50", 0), claimedAt: null, finishedAt: t("11:53", 44), reason: "superseded_by_newer_commit", pipelineSteps: PIPE },
+    { id: "job_06", owner: "acme", name: "web", commitSha: "e25f405061728394a5b6c7d8e9f0a1b2c3d4e5f6", ref: "fix/login-redirect", prNumber: 415, event: "pull_request", status: "succeeded", serverId: "srv_a", createdAt: t("11:53", 44), claimedAt: t("11:58", 6), finishedAt: t("12:09", 30), statusPosted: "posted", steps: steps(["Install", "succeeded", 46_000], ["Type check", "succeeded", 130_000], ["Unit tests", "succeeded", 398_000], ["Build", "succeeded", 108_000]), pipelineSteps: PIPE },
+    { id: "job_07", owner: "acme", name: "web", commitSha: "f36051728394a5b6c7d8e9f0a1b2c3d4e5f60718", ref: "main", prNumber: null, event: "push", status: "succeeded", serverId: "srv_b", createdAt: t("13:15", 20), claimedAt: t("13:15", 23), finishedAt: t("13:26", 50), statusPosted: "posted", steps: steps(["Install", "succeeded", 44_000], ["Type check", "succeeded", 127_000], ["Unit tests", "succeeded", 410_000], ["Build", "succeeded", 104_000]), pipelineSteps: PIPE },
+    { id: "job_08", owner: "acme", name: "api", commitSha: "0471628394a5b6c7d8e9f0a1b2c3d4e5f6071829", ref: "feat/rate-limits", prNumber: 88, event: "pull_request", status: "timed_out", serverId: "srv_a", createdAt: t("13:30", 2), claimedAt: t("13:30", 8), finishedAt: t("14:10", 8), statusPosted: "posted", steps: steps(["Install", "succeeded", 58_000], ["Type check", "succeeded", 96_000], ["Unit tests", "timed_out", 2_246_000]), pipelineSteps: PIPE },
+    { id: "job_09", owner: "acme", name: "web", commitSha: "15827394a5b6c7d8e9f0a1b2c3d4e5f60718293a", ref: "feat/checkout", prNumber: 412, event: "pull_request", status: "running", serverId: "srv_a", createdAt: t("14:41", 12), claimedAt: t("14:52", 3), finishedAt: null, steps: steps(["Install", "succeeded", 47_000], ["Type check", "succeeded", 126_000], ["Unit tests", "running", 301_000]), pipelineSteps: PIPE },
+    { id: "job_10", owner: "acme", name: "docs", commitSha: "269384a5b6c7d8e9f0a1b2c3d4e5f60718293a4b", ref: "typo/readme", prNumber: 31, event: "pull_request", status: "queued", serverId: null, createdAt: t("14:47", 55), claimedAt: null, finishedAt: null, pipelineSteps: ["Install", "Build"] },
+    { id: "job_11", owner: "acme", name: "api", commitSha: "37a495b6c7d8e9f0a1b2c3d4e5f60718293a4b5c", ref: "fix/timeouts", prNumber: 90, event: "pull_request", status: "queued", serverId: null, createdAt: t("14:55", 30), claimedAt: null, finishedAt: null, pipelineSteps: PIPE },
+    { id: "job_12", owner: "acme", name: "web", commitSha: "48b5a6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d", ref: "main", prNumber: null, event: "push", status: "running", serverId: "srv_b", createdAt: t("14:56", 1), claimedAt: t("14:56", 4), finishedAt: null, steps: steps(["Install", "succeeded", 45_000], ["Type check", "running", 130_000]), pipelineSteps: PIPE },
+  ],
+};
