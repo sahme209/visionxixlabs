@@ -4,6 +4,7 @@ import { restartWorkflowSourceFromArgs } from "@/lib/tauri/agentRestartWorkflowS
 import { StatusDot } from "@/components/cockpit/StatusDot";
 import { EnvironmentApprovalSelect } from "@/components/cockpit/EnvironmentApprovalSelect";
 import { DeployApprovalButtons } from "@/components/cockpit/DeployApprovalButtons";
+import { Reach } from "@/components/cockpit/Reach";
 import { ApproverGroupsPanel } from "@/components/cockpit/ApproverGroupsPanel";
 import { ChangeTicketRuleSelect } from "@/components/cockpit/ChangeTicketRuleSelect";
 import { githubPullRequestReviewFromArgs } from "@/lib/tauri/agentGithubPullRequestReview";
@@ -102,12 +103,13 @@ export default async function GovernancePage() {
           <div className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">
             {deployApprovals.map((a) => (
               <div key={a.id} className="flex flex-wrap items-start justify-between gap-3 py-4">
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   {a.kind === "bypass" && <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.12em] text-amber-300">Emergency bypass: skips policy, checks, rings and windows</p>}
                   {a.kind === "merge" && <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.12em] text-sky-300">{a.repositoryFullName.startsWith("github:") ? "Merge on GitHub" : "Merge on V19 Code"}: approves merging this exact commit, not deploying it</p>}
                   <p className="break-all text-sm">{a.repositoryFullName} <span className="font-mono text-xs text-zinc-400">@{a.commitSha.slice(0, 12)}</span> → {envName(a.environmentId)}</p>
                   <p className="mt-1 text-xs text-zinc-400">&ldquo;{a.reason}&rdquo; · {Array.isArray(a.approvals) ? a.approvals.length : 0} of {a.requiredApprovals} approvals · asked {a.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC</p>
                   {previewVisits.filter((v) => v.approvalId === a.id).slice(0, 3).map((v) => <p key={v.id} className="mt-1 text-xs text-zinc-400">{visitSentence(v)}</p>)}
+                  <Reach subject={{ approval: a.id }} />
                 </div>
                 {(a.approverGroupId ? groupById(a.approverGroupId)?.memberUserIds.includes(userId) : canManage)
                   ? <DeployApprovalButtons id={a.id} isRequester={a.requestedBy === userId} kind={a.kind} />

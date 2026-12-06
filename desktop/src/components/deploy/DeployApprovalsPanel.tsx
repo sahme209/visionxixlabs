@@ -12,6 +12,7 @@ import { DeployGroup, type EnvironmentListItem } from "./deployShared";
 import { deployApprovalStage, orderActionFirst } from "../../../../lib/ui/actionFirst";
 import { PreviewBeforeApproval, PreviewEvidence, PreviewLook, subjectCandidates, type PreviewData } from "./PreviewBeforeApproval";
 import { GATEWAY_LOOK_PHASE_LABEL } from "../../../../lib/preview/previewKernel";
+import { ReachBeforeApproval } from "./ReachBeforeApproval";
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 const progress = (q: Pick<DeployApprovalRequestView, "approvals" | "requiredApprovals">) => `${q.approvals} of ${q.requiredApprovals} approval${q.requiredApprovals === 1 ? "" : "s"}`;
@@ -53,6 +54,8 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
   const [busy, setBusy] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [messages, setMessages] = useState<Record<string, { text: string; error: boolean }>>({});
+  // The Reach picture each approver opened, by request: the decision records it (lib/reach).
+  const [reachSeen, setReachSeen] = useState<Record<string, string>>({});
   // The preview window's registered addresses and the visits recorded on these approvals.
   const [preview, setPreview] = useState<PreviewData | null>(null);
   const loadPreview = useCallback(() => {
@@ -71,7 +74,8 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
   async function decide(q: DeployApprovalRequestView, decision: "approve" | "reject") {
     setBusy(q.id);
     try {
-      const r = await desktopClient.decideDeployApproval(q.id, decision, notes[q.id]?.trim() || undefined).catch(() => ({ ok: false as const, error: "deploy_approvals_unavailable" }));
+      const seen = reachSeen[q.id];
+      const r = await (seen ? desktopClient.decideDeployApproval(q.id, decision, notes[q.id]?.trim() || undefined, seen) : desktopClient.decideDeployApproval(q.id, decision, notes[q.id]?.trim() || undefined)).catch(() => ({ ok: false as const, error: "deploy_approvals_unavailable" }));
       const bypass = q.kind === "bypass";
       const text = r.ok
         ? decision === "approve"
@@ -90,7 +94,8 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
     const key = `gw:${q.id}`;
     setBusy(key);
     try {
-      const r = await desktopClient.decideGatewayRequest(q.id, decision, (notes[key] ?? "").trim()).catch(() => ({ ok: false as const, error: "gateway_requests_unavailable" }));
+      const seen = reachSeen[key];
+      const r = await (seen ? desktopClient.decideGatewayRequest(q.id, decision, (notes[key] ?? "").trim(), seen) : desktopClient.decideGatewayRequest(q.id, decision, (notes[key] ?? "").trim())).catch(() => ({ ok: false as const, error: "gateway_requests_unavailable" }));
       const text = r.ok
         ? r.data.awaitingSecondApprover ? "You approved. A second owner or admin must approve too." : decision === "approve" ? "Approved. The waiting job continues." : "Rejected. The waiting job stops."
         : humanError(r.error, "The decision couldn't be saved. Try again.");
@@ -119,6 +124,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
                 <p className="mt-1 text-xs leading-5 text-zinc-500">{q.kind === "bypass" ? "Skips policy, checks, rings, windows and change tickets. " : q.kind === "merge" ? "Approves merging this exact commit, not deploying it. " : ""}{q.reason ? `"${q.reason}" · ` : ""}{progress(q)} · expires {when(q.expiresAt)}</p>
                 {q.yours && <p className="mt-1 text-xs leading-5 text-zinc-400">Your own request. You're the only member of this workspace, so you approve it yourself. It's recorded as self-approved, and it needs a sign-in from the last 12 hours.</p>}
                 {message && <p aria-live="polite" className={`mt-1 text-[12px] ${message.error ? "text-amber-300" : "text-zinc-300"}`}>{message.text}</p>}
+                {!done && <ReachBeforeApproval subject={{ approval: q.id }} onSeen={(digest) => setReachSeen((m) => ({ ...m, [q.id]: digest }))} />}
                 {preview && (done ? <PreviewEvidence visits={preview.visits.filter((visit) => visit.approvalId === q.id)} /> : <PreviewBeforeApproval approval={q} data={preview} onRecorded={loadPreview} />)}
               </div>
               {done
@@ -143,6 +149,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
                 <p className="mt-1 text-xs leading-5 text-zinc-500">{q.summary}</p>
                 <p className="mt-1 text-xs text-zinc-500">{q.awaitingSecondApprover ? "Approved once, needs a second owner or admin · " : ""}expires {when(q.expiresAt)}</p>
                 {message && <p aria-live="polite" className={`mt-1 text-[12px] ${message.error ? "text-amber-300" : "text-zinc-300"}`}>{message.text}</p>}
+                <ReachBeforeApproval subject={{ gateway: q.id }} onSeen={(digest) => setReachSeen((m) => ({ ...m, [key]: digest }))} />
                 {preview && q.environmentId && <PreviewLook subject={{ kind: "agent_request", id: q.id, environmentId: q.environmentId }} data={preview} visits={q.visits ?? []} onRecorded={load} />}
               </div>
               <span className="flex flex-wrap gap-2">

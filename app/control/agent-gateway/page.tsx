@@ -13,6 +13,7 @@ import { CockpitPageHeader } from "@/components/cockpit/CockpitPageHeader";
 import { StatusDot } from "@/components/cockpit/StatusDot";
 import type { StatusTone } from "@/lib/cockpit/statusTone";
 import { AgentGatewayDecision } from "@/components/agentGateway/AgentGatewayDecision";
+import { Reach } from "@/components/cockpit/Reach";
 import { prisma } from "@/lib/db";
 import { ALWAYS_ENFORCED, firewallPosture, type FirewallFinding } from "@/lib/agentGateway/agentFirewallPosture";
 import { passportLine } from "@/lib/agentGateway/changePassport";
@@ -101,6 +102,7 @@ export default async function AgentGatewayPage() {
             {r.triage && <p className="mt-2 text-xs"><span className={`rounded-full border px-2 py-0.5 ${r.triage.lane === "two_person" ? "border-white/10 text-amber-200" : r.triage.lane === "careful" ? "border-white/20 text-zinc-200" : "border-white/10 text-zinc-400"}`}>{LANE_LABEL[r.triage.lane]}</span> <span className="text-zinc-400">{r.triage.reason}</span>{r.awaitingSecondApprover && <span className="text-amber-200"> One admin has approved; a different admin must approve too.</span>}</p>}
             <p className="mt-2 text-sm leading-6 text-zinc-400">{r.summary}</p>
             <p className="mt-1 text-xs text-zinc-500">{r.passport ? <>Passport: {passportLine(r.passport, nameOf)}{r.decidedByUserId ? ` · decided by ${nameOf(r.decidedByUserId) ?? "a workspace admin"}` : ""}</> : "No change passport recorded (requested before passports)."}</p>
+            {r.status === "pending" && r.policyDecision === "require_approval" && <Reach subject={{ gateway: r.id }} />}
             {r.status === "pending" && r.policyDecision === "require_approval" && <AgentGatewayDecision organizationId={organizationId} requestId={r.id} />}
             {r.status === "emergency_unreviewed" && <EmergencyChangeReview organizationId={organizationId} requestId={r.id} />}
             {r.status === "emergency_reviewed" && r.decisionNote && <p className="mt-2 text-xs text-zinc-500">Reviewed afterwards: {r.decisionNote}</p>}

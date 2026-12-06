@@ -1890,8 +1890,8 @@ export class DesktopClient {
   }
 
   /** Owners and admins decide an Agent gateway request; the same rules as the web Agent gateway apply. */
-  decideGatewayRequest(id: string, decision: "approve" | "reject", note: string): Promise<ApiResult<{ status: string; awaitingSecondApprover: boolean }>> {
-    return this.post(`/api/desktop/gateway-requests/${encodeURIComponent(id)}/decide`, { decision, note });
+  decideGatewayRequest(id: string, decision: "approve" | "reject", note: string, reachDigest?: string): Promise<ApiResult<{ status: string; awaitingSecondApprover: boolean }>> {
+    return this.post(`/api/desktop/gateway-requests/${encodeURIComponent(id)}/decide`, { decision, note, ...(reachDigest ? { reachDigest } : {}) });
   }
 
   /** The approval requests you made, newest first, with how many approvals each has. */
@@ -1899,8 +1899,9 @@ export class DesktopClient {
     return this.get("/api/desktop/deploy-approvals");
   }
 
-  decideDeployApproval(id: string, decision: "approve" | "reject", note?: string): Promise<ApiResult<{ status: string; approvals: number; requiredApprovals: number }>> {
-    return this.post(`/api/desktop/deploy-approvals/${encodeURIComponent(id)}/decide`, { decision, ...(note ? { note } : {}) });
+  /** reachDigest: the Reach picture the person opened, recorded with the decision (lib/reach). */
+  decideDeployApproval(id: string, decision: "approve" | "reject", note?: string, reachDigest?: string): Promise<ApiResult<{ status: string; approvals: number; requiredApprovals: number }>> {
+    return this.post(`/api/desktop/deploy-approvals/${encodeURIComponent(id)}/decide`, { decision, ...(note ? { note } : {}), ...(reachDigest ? { reachDigest } : {}) });
   }
 
   requestDeployApproval(input: { environmentId: string; repositoryFullName: string; commitSha: string; reason: string; kind?: "deploy" | "bypass" }): Promise<ApiResult<{ request: { id: string; status: string; requiredApprovals: number; approvals: number; expiresAt: string }; existing: boolean }>> {
@@ -2370,6 +2371,11 @@ export class DesktopClient {
   /** What the Recovery picture draws: deployment incidents that are open or were reported in the last 30 days. */
   recovery(): Promise<ApiResult<import("../../../lib/releaseops/recovery").RecoveryData>> {
     return this.get("/api/desktop/recovery");
+  }
+
+  /** What a change on an approval touches, and the reach already recorded on its decisions (lib/reach). */
+  reach(subject: { approval: string } | { gateway: string }): Promise<ApiResult<{ reach: import("../../../lib/reach/reach").ReachData; records: Array<{ subjectKind: string; subjectId: string; userId: string; decision: string; digest: string; seen: "same" | "changed" | "not_opened"; recordedAt: string }> }>> {
+    return this.get("approval" in subject ? `/api/desktop/reach?approval=${encodeURIComponent(subject.approval)}` : `/api/desktop/reach?gateway=${encodeURIComponent(subject.gateway)}`);
   }
 
   /** What the Cover picture draws: every repository, environment and branch deploy rule between them. */
