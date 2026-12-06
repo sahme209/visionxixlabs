@@ -306,7 +306,7 @@ export interface ProductionChangesData {
 }
 export interface PrivilegedAccessGrantView {
   id: string; userId: string; userLabel: string; role: string; reason: string; ticket: string | null; minutes: number; status: string; breakGlass: boolean;
-  requestedAt: string; decidedByUserId: string | null; decisionNote: string | null; expiresAt: string | null; minutesLeft: number; endReason: string | null;
+  requestedAt: string; decidedByUserId: string | null; decisionNote: string | null; activatedAt?: string | null; expiresAt: string | null; endedAt?: string | null; minutesLeft: number; endReason: string | null;
   reviewedAt: string | null; reviewNote: string | null; needsReview: boolean;
 }
 export interface PrivilegedAccessData {
