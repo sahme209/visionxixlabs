@@ -1,5 +1,5 @@
 "use strict";
-const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto"),ts=require("typescript");
+const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto"),ts=(()=>{try{return require("typescript")}catch{return require(path.resolve(__dirname,"../desktop/node_modules/typescript"))}})();
 const hash=s=>crypto.createHash("sha256").update(s).digest("hex");
 function parse(source,name){if(Buffer.byteLength(source)>262144)throw Error("public source bound");const tree=ts.createSourceFile(name,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);if(tree.parseDiagnostics.length)throw Error("invalid public TSX");return tree;}
 function extractHeadings(source){

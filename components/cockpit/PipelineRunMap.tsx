@@ -6,6 +6,8 @@ import { StatusDot } from "./StatusDot";
 import { RunsPulse } from "./RunsPulse";
 import { PipelineFlight } from "./PipelineFlight";
 import { layersAvailable } from "@/lib/pipelineRuns/layersScene";
+import { rememberRepository, rememberedRepository, repositoryChoiceNote } from "@/lib/pipelineRuns/repositoryMemory";
+import type { RepositoryChoiceReason } from "@/lib/pipelineRuns/repositoryMemory";
 import type { StatusTone } from "@/lib/cockpit/statusTone";
 import type { EvidenceKind, RunAction, RunAnnotation, RunEvidence, RunGate, RunGraph, RunJob, RunListItem, RunNode, RunNodeStatus, RunStep } from "@/lib/pipelineRuns/runGraph";
 import type { JobLog } from "@/lib/pipelineRuns/logTail";
@@ -120,9 +122,14 @@ function StatusIcon({ status }: { status: RunNodeStatus }) {
 }
 
 type Load<T> = { kind: "loading" } | { kind: "error"; error: string } | { kind: "ready"; data: T };
-type RunList = { repositories: string[]; repository: string | null; runs: RunListItem[] };
+type RunList = { repositories: string[]; repository: string | null; chosenBecause?: RepositoryChoiceReason | null; runs: RunListItem[] };
 type Fetched<T> = { ok: true; data: T } | { ok: false; error: string };
-const listUrl = (repo: string | null) => `/api/control/pipeline-runs${repo ? `?repository=${encodeURIComponent(repo)}` : ""}`;
+/** An explicit repository wins; otherwise the server picks from context, told the one last chosen here. */
+const listUrl = (repo: string | null) => {
+  if (repo) return `/api/control/pipeline-runs?repository=${encodeURIComponent(repo)}`;
+  const preferred = rememberedRepository();
+  return `/api/control/pipeline-runs${preferred ? `?preferred=${encodeURIComponent(preferred)}` : ""}`;
+};
 const graphUrl = (repo: string, id: number) => `/api/control/pipeline-runs/${id}?repository=${encodeURIComponent(repo)}`;
 async function fetchJson<T>(url: string): Promise<Fetched<T>> {
   try {
@@ -192,7 +199,12 @@ export function PipelineRunMap({ canDecide }: { canDecide: boolean }) {
   }, [live, repository, runId, reloadGraph]);
 
   if (list.kind === "loading") return <RunsSkeleton />;
-  if (list.kind === "error") return <p role="alert" className="cockpit-empty mt-6" data-tone="amber">{ERRORS[list.error] ?? "Runs could not be loaded."}</p>;
+  if (list.kind === "error") return (
+    <div role="alert" className="cockpit-empty mt-6 flex flex-wrap items-center gap-3" data-tone="amber">
+      <span>{ERRORS[list.error] ?? "Runs could not be loaded."}</span>
+      <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => { setList({ kind: "loading" }); reloadList(linked.repository); }}>Try again</button>
+    </div>
+  );
   if (!list.data.repositories.length) return (
     <EmptyRuns title="No repositories connected yet" action={<Link className="cockpit-empty-action" href="/control/integrations">Connect GitHub in Integrations</Link>}>
       Connect the V19 GitHub App and every workflow run shows up here live, stage by stage.
@@ -202,23 +214,26 @@ export function PipelineRunMap({ canDecide }: { canDecide: boolean }) {
   return (
     <div className="mt-6 space-y-4">
       <div className="flex flex-wrap items-end gap-3">
-        <label className="grid gap-1 text-[12px] text-zinc-500">Repository
-          <select className="min-h-9 rounded-md border border-white/10 bg-[#111] px-2 text-sm text-zinc-100" value={repository ?? ""} onChange={(e) => { setRunId(null); reloadList(e.target.value); }}>
-            {list.data.repositories.map((r) => <option key={r} value={r}>{r}</option>)}
-          </select>
-        </label>
-        <label className="grid min-w-[18rem] flex-1 gap-1 text-[12px] text-zinc-500">Run
+        {list.data.repositories.length > 1
+          ? <label className="grid gap-1 text-[12px] text-zinc-500">Repository
+              <select className="min-h-9 rounded-md border border-white/10 bg-[#111] px-2 text-sm text-zinc-100" value={repository ?? ""} onChange={(e) => { rememberRepository(e.target.value); setRunId(null); reloadList(e.target.value); }}>
+                {list.data.repositories.map((r) => <option key={r} value={r}>{r}</option>)}
+              </select>
+              {repositoryChoiceNote(list.data.chosenBecause) && <span className="text-[12px] text-zinc-500">{repositoryChoiceNote(list.data.chosenBecause)}</span>}
+            </label>
+          : <div className="grid gap-1 text-[12px] text-zinc-500">Repository<span className="flex min-h-9 items-center font-mono text-sm text-zinc-200">{repository}</span></div>}
+        {(list.data.runs.length > 0 || runId) && <label className="grid min-w-[18rem] flex-1 gap-1 text-[12px] text-zinc-500">Run
           <select className="min-h-9 rounded-md border border-white/10 bg-[#111] px-2 text-sm text-zinc-100" value={runId ?? ""} onChange={(e) => setRunId(Number(e.target.value))}>
             {runId && !list.data.runs.some((r) => r.id === runId) && <option value={runId}>{`Run ${runId} (linked)`}</option>}
             {list.data.runs.map((r) => <option key={r.id} value={r.id}>{`${LABEL[r.status]} · ${r.workflowName}${r.runNumber ? ` #${r.runNumber}` : ""} · ${r.title} · ${ago(r.createdAt)}`}</option>)}
           </select>
-        </label>
+        </label>}
         <button type="button" className="cockpit-btn cockpit-btn-quiet" onClick={() => { reloadList(repository); if (repository && runId) reloadGraph(repository, runId); }}>Refresh</button>
       </div>
       {list.data.runs.length > 0 && <RunsPulse runs={list.data.runs} selectedId={runId} onOpen={setRunId} />}
       {!list.data.runs.length && <EmptyRuns title="No workflow runs yet">Push a commit or start a workflow in {repository ?? "this repository"} and the run appears here as it starts.</EmptyRuns>}
       {view?.kind === "loading" && <RunSkeleton />}
-      {view?.kind === "error" && <p role="alert" className="rounded-lg border border-white/10 p-4 text-sm text-zinc-300">{ERRORS[view.error] ?? "This run could not be read."}</p>}
+      {view?.kind === "error" && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-white/10 p-4 text-sm text-zinc-300"><span>{ERRORS[view.error] ?? "This run could not be read."}</span>{repository && runId && <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => reloadGraph(repository, runId)}>Try again</button>}</div>}
       {view?.kind === "ready" && repository && currentKey && <RunView graph={view.data} repository={repository} canDecide={canDecide} selected={selectedId} onSelect={(id) => setSelected(id ? { key: currentKey, id } : null)} onDecided={() => reloadGraph(repository, view.data.run.id)} onRunChanged={() => { reloadList(repository); reloadGraph(repository, view.data.run.id); }} />}
     </div>
   );

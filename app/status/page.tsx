@@ -6,6 +6,7 @@
  * and humans see identical state.
  */
 
+import "@/components/marketing/phone-collapse.css";
 import { StatusSubscribe } from "@/components/status/StatusSubscribe";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -240,7 +241,8 @@ export default async function StatusPage() {
 
         <section aria-labelledby="status-subscribe" className="mb-12">
           <h2 id="status-subscribe" className="scroll-mt-24 text-xl font-medium mb-4">Subscribe and embed</h2>
-          <div className="grid gap-3 md:grid-cols-2">
+          <p className="-mt-2 mb-3 text-[13px] text-zinc-500 md:hidden">Swipe for the feed, JSON, Statuspage format and badge.</p>
+          <div tabIndex={0} aria-label="Ways to follow V19 status" className="phone-swipe grid gap-3 md:grid-cols-2">
             <div className="min-w-0 rounded-2xl border border-white/8 p-5">
               <h3 className="text-[15px] font-medium text-white">Incident emails</h3>
               <p className="mt-1 text-sm leading-6 text-zinc-400">One email when an incident opens, when it&apos;s updated and when it&apos;s resolved. You confirm first, and every email has a one-click unsubscribe.</p>
