@@ -43,7 +43,7 @@ export function HostingOverview() {
     return r.data;
   }
 
-  if (loadError && !data) return <p className="mt-8 text-sm text-amber-200">Hosting couldn&apos;t be loaded. Refresh to try again.</p>;
+  if (loadError && !data) return <div role="alert" className="cockpit-notice mt-6"><p>Hosting couldn&apos;t be loaded.</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
   if (!data) return <div className="mt-8 grid gap-3 sm:grid-cols-2" aria-busy="true" aria-label="Loading hosting">{[0, 1, 2, 3].map((i) => <div key={i} className="hosting-card h-36 animate-pulse" />)}</div>;
 
   const servers = data.servers.filter((s) => s.status !== "revoked");

@@ -273,3 +273,20 @@ a.cockpit-card-link:hover { border-color: rgb(255 255 255 / .18); transform: tra
 a.cockpit-card-link[aria-current="true"] { border-color: rgb(255 255 255 / .28); background: rgb(255 255 255 / .05); }
 a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { a.cockpit-card-link { transition: none; } a.cockpit-card-link:hover { transform: none; } }
+
+/* Round 21: one calm failure row (neutral surface, small dot, action on the right) and one select
+   control (32px, own chevron) across the cockpit. Usage & billing keeps its own scoped styles. */
+.cockpit-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 48px; padding: 8px 12px 8px 16px; border: 1px solid rgb(255 255 255 / .1); border-radius: 12px; background: rgb(255 255 255 / .02); font-size: 13px; line-height: 20px; color: #e4e4e7; }
+.cockpit-notice::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 999px; background: #fbbf24; }
+.cockpit-notice > p { flex: 1 1 240px; margin: 0; }
+.cockpit-notice > :is(button, a) { margin-inline-start: auto; }
+.cockpit-content select:not([multiple], [size], [class*="ub-"]) {
+  appearance: none; -webkit-appearance: none; height: 32px; padding-block: 0; padding-inline: 12px 30px;
+  border: 1px solid rgb(255 255 255 / .1); border-radius: 6px; background-color: #111; color: #e4e4e7; font-size: 13px; line-height: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23a1a1aa' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center;
+  transition: border-color .12s cubic-bezier(.2,0,0,1);
+}
+.cockpit-content select:not([multiple], [size], [class*="ub-"]):hover { border-color: rgb(255 255 255 / .18); }
+.cockpit-content select:not([multiple], [size], [class*="ub-"]):disabled { opacity: .5; }
+@media (max-width: 639px) { .cockpit-content select:not([multiple], [size], [class*="ub-"]) { height: 40px; line-height: 38px; } }
