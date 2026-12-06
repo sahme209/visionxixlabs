@@ -41,8 +41,9 @@ it("searches actual capabilities and never invents MCP or installed state",()=>{
  expect(screen.getByText("AWS Scan")).toBeTruthy();
  fireEvent.change(screen.getByRole("textbox",{name:"Search catalog"}),{target:{value:"nonexistent"}});
  expect(screen.queryByText("AWS Scan")).toBeNull();
- fireEvent.click(screen.getByRole("button",{name:"Developer tools (MCP)"}));
- expect(screen.getByRole("status").textContent).toContain("No browser-managed MCP");
+ // MCP documentation tools moved to Connectors → Advanced; the catalog has Apps and Skills only.
+ expect(screen.queryByRole("button",{name:/MCP|Documentation tools/})).toBeNull();
+ expect(screen.getByRole("status").textContent).toContain("No catalog entries match");
  expect(screen.queryByRole("button",{name:/install|connect/i})).toBeNull();
 });
 it("offers explicit workspace switching without automatically submitting or changing role authority",()=>{

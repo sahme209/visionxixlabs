@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { formatDuration } from "@/lib/ci/ciKernel";
 import type { PipelineSpeedReport } from "@/lib/pipelineRuns/pipelineSpeedReader";
 import type { SpeedStat } from "@/lib/pipelineRuns/pipelineSpeed";
 import { CONCURRENCY_SNIPPET, formatGiveBack, formatRunnerMinutes as runnerMinutes, formatSpanNote, formatSpeedMinutes } from "@/lib/pipelineRuns/pipelineSpeedWording";
@@ -124,6 +125,15 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
                 : <span className="text-xs text-zinc-400">{s.cancelCandidates.length} replaced run{s.cancelCandidates.length === 1 ? "" : "s"} queued; an owner or admin can cancel</span>)
               : <span className="text-xs text-zinc-500">Nothing to cancel right now</span>}
           </div>
+          {report.v19Runner && (
+            <a href="/control/runners" aria-label="Tests on your V19 runner" className="block rounded-lg border border-white/10 p-3 hover:border-white/25">
+              <p className="text-sm font-medium text-zinc-100">Tests on your V19 runner: {formatDuration(report.v19Runner.toResultMs)} from push to result</p>
+              <p className="mt-1 text-xs text-zinc-400">Median of {report.v19Runner.jobs} passing run{report.v19Runner.jobs === 1 ? "" : "s"}: {formatDuration(report.v19Runner.waitMs)} waiting for a runner, {formatDuration(report.v19Runner.runMs)} running.</p>
+              {report.v19Runner.paired
+                ? <p className={`mt-1 text-xs ${report.v19Runner.paired.faster ? "text-emerald-300" : "text-zinc-300"}`}>{report.v19Runner.paired.label} on the same {report.v19Runner.paired.jobs} commit{report.v19Runner.paired.jobs === 1 ? "" : "s"} ({formatDuration(report.v19Runner.paired.v19Ms)} on V19).</p>
+                : <p className="mt-1 text-xs text-zinc-500">GitHub&apos;s time for the same commits isn&apos;t in yet.</p>}
+            </a>
+          )}
           {s.workflows.length > 0 && (
             <table className="w-full text-left text-xs">
               <caption className="sr-only">Median time per run by workflow</caption>

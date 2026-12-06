@@ -9,7 +9,7 @@ describe("AutomationLog", () => {
   it("shows totals per area and the latest lines", () => {
     render(createElement(AutomationLog, { summary: {
       entries: [{ at: "2026-12-01T09:00:00.000Z", area: "billing", text: "Emailed 2 owners of Workspace …123456 about the trial ending.", failed: false }],
-      byArea: { billing: { last7: 1, last30: 4, failed7: 0 }, support: { last7: 3, last30: 9, failed7: 1 }, status: { last7: 0, last30: 0, failed7: 0 }, onboarding: { last7: 0, last30: 2, failed7: 0 } },
+      byArea: { billing: { last7: 1, last30: 4, failed7: 0 }, support: { last7: 3, last30: 9, failed7: 1 }, status: { last7: 0, last30: 0, failed7: 0 }, onboarding: { last7: 0, last30: 2, failed7: 0 }, marketing: { last7: 0, last30: 0, failed7: 0 } },
       other30: 5,
     } }));
     const totals = screen.getByRole("region", { name: "By area" });

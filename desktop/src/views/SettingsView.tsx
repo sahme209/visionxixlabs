@@ -1199,6 +1199,33 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       if (activeScope.current === scope) { setSaving(null); setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: "The member could not be removed. Refresh before trying again." })); }
     }
   }
+  // Sign out everywhere: a member (lost laptop, stolen session) or, for owners, everyone else.
+  const iAmOwner = members?.find((m) => m.userId === currentUserId)?.role === "owner";
+  const [pendingSignOut, setPendingSignOut] = useState<string | null>(null);
+  async function signOutMember(target: string) {
+    setPendingSignOut(null); setPendingRemoval(null); setPendingRole(null); setMemberNote(null); setRoleSaved(null);
+    if (!canManage || savingUserId || target === currentUserId || desktopClient.config !== context || desktopClient.getContextRevision() !== revision) return;
+    const who = target === "*" ? null : members?.find((m) => m.userId === target);
+    const name = who?.displayName || who?.email || "the member";
+    setSaving({ scope, userId: `signout:${target}` });
+    try {
+      const result = await desktopClient.signOutWorkspaceMember(target === "*" ? { everyone: true } : { userId: target });
+      if (activeScope.current !== scope || desktopClient.config !== context || desktopClient.getContextRevision() !== revision) return;
+      setSaving(null);
+      if (!result.ok) {
+        // The service records the sign-out before the audit entry, so an unconfirmed audit still means it happened.
+        if (result.error === "audit_unconfirmed") { setMemberNote(`${target === "*" ? "Everyone else was signed out" : `${name} was signed out`}, but the audit entry couldn't be confirmed. Check the audit log.`); return; }
+        setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "The sign-out couldn't be made. Try again shortly.") })); return;
+      }
+      const ended = result.data.desktopSessionsEnded;
+      const desktop = `${ended} desktop session${ended === 1 ? "" : "s"} ended`;
+      setMemberNote(target === "*"
+        ? `Signed everyone else out of this workspace (${desktop}). They stay members and can sign in again.`
+        : `Signed ${name} out of this workspace everywhere (${desktop}). They stay a member and can sign in again.`);
+    } catch {
+      if (activeScope.current === scope) { setSaving(null); setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: "The sign-out couldn't be made. Try again shortly." })); }
+    }
+  }
   async function cancelInvite(email: string) {
     setPendingCancel(null); setInviteNote(null);
     if (!canManage || savingUserId) return;
@@ -1298,7 +1325,8 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
                   {customRoles.map((r) => <option key={r.id} value={`custom:${r.id}`} disabled={!CUSTOM_ROLE_BASES.has(member.role)}>{r.name}</option>)}
                 </optgroup>}
               </select>}
-            {canManage && member.role !== "owner" && !isCurrentUser && <button data-help-id="settings.workspace.member-remove" type="button" aria-label={`Remove ${member.email} from workspace`} disabled={Boolean(savingUserId)} onClick={() => { setPendingRole(null); setMemberNote(null); setPendingRemoval(member.userId); }} className="btn-secondary btn-sm btn-danger">Remove from workspace</button>}
+            {canManage && !isCurrentUser && (member.role !== "owner" || iAmOwner) && <button data-help-id="settings.workspace.member-sign-out" type="button" aria-label={`Sign ${member.email} out everywhere`} disabled={Boolean(savingUserId)} onClick={() => { setPendingRole(null); setPendingRemoval(null); setMemberNote(null); setPendingSignOut(member.userId); }} className="btn-secondary btn-sm">{savingUserId === `signout:${member.userId}` ? "Signing out…" : "Sign out everywhere"}</button>}
+            {canManage && member.role !== "owner" && !isCurrentUser && <button data-help-id="settings.workspace.member-remove" type="button" aria-label={`Remove ${member.email} from workspace`} disabled={Boolean(savingUserId)} onClick={() => { setPendingRole(null); setPendingSignOut(null); setMemberNote(null); setPendingRemoval(member.userId); }} className="btn-secondary btn-sm btn-danger">Remove from workspace</button>}
           </div>}
         />;
       })}
@@ -1309,6 +1337,17 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
           <span>Change {who.displayName || who.email} from {who.customRoleId ? `${customRoleName(who.customRoleId)} (custom)` : roleName(who.role).toLowerCase()} to {pendingRole.customRoleId ? `${customRoleName(pendingRole.customRoleId)} (custom role narrowing ${roleName(pendingRole.role).toLowerCase()})` : roleName(pendingRole.role).toLowerCase()}? This takes effect on their next action.</span>
           <button type="button" onClick={() => void changeRole(pendingRole.userId, pendingRole.role, pendingRole.customRoleId)} disabled={Boolean(savingUserId)} className="btn-secondary btn-sm">Change role</button>
           <button type="button" onClick={() => setPendingRole(null)} className="px-2.5 py-1 text-[12px] text-zinc-400">Cancel</button>
+        </div>;
+      })()}
+      {pendingSignOut && (() => {
+        const who = pendingSignOut === "*" ? null : members?.find((m) => m.userId === pendingSignOut);
+        if (pendingSignOut !== "*" && !who) return null;
+        return <div role="alertdialog" aria-label="Confirm sign-out" className="flex flex-wrap items-center gap-2 px-4 py-3 text-[12px] text-zinc-200">
+          <span>{who
+            ? `Sign ${who.displayName || who.email} out of this workspace everywhere? Every browser where they're signed in stops at their next click, and their paired desktop apps are disconnected now. They stay a member and can sign in again. Owners and admins get a security alert.`
+            : "Sign everyone except you out of this workspace? Every browser stops at the next click and every paired desktop app except yours is disconnected now. Everyone stays a member and can sign in again. Use this for a suspected breach."}</span>
+          <button type="button" onClick={() => void signOutMember(pendingSignOut)} disabled={Boolean(savingUserId)} className="btn-secondary btn-sm btn-danger">{who ? "Sign out everywhere" : "Sign everyone else out"}</button>
+          <button type="button" onClick={() => setPendingSignOut(null)} className="px-2.5 py-1 text-[12px] text-zinc-400">Cancel</button>
         </div>;
       })()}
       {pendingRemoval && (() => {
@@ -1323,6 +1362,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       {roleSaved && <p role="status" className="px-4 py-2 text-[12px] text-zinc-300">{roleSaved}</p>}
       {memberNote && <p role="status" className="px-4 py-2 text-[12px] text-zinc-300">{memberNote}</p>}
       {canManage && <p className="px-4 py-2 text-[12px] text-zinc-500">Owners can't be removed or changed here, and you can't remove yourself, so a workspace always keeps its owner.</p>}
+      {canManage && iAmOwner && (members?.length ?? 0) > 1 && <ActionRow title="Sign everyone else out" detail="For a suspected breach: ends every session in this workspace except yours. Nobody loses their membership." action={<button data-help-id="settings.workspace.sign-out-everyone" type="button" disabled={Boolean(savingUserId)} onClick={() => { setPendingRole(null); setPendingRemoval(null); setMemberNote(null); setPendingSignOut("*"); }} className="btn-secondary btn-sm btn-danger">{savingUserId === "signout:*" ? "Signing out…" : "Sign everyone else out"}</button>} />}
     </Group>
     {canManage && <Group label="Pending invitations">
       {pendingInvites === null && <ActionRow title="Invitations couldn't be read" detail="Refresh members to try again." action={null} />}
@@ -1363,7 +1403,7 @@ export function modelProviderLabel(provider: string, modelId: string): string {
     const name = vendor ? GATEWAY_VENDOR_LABELS[vendor] ?? vendor.charAt(0).toUpperCase() + vendor.slice(1) : undefined;
     return name ? `${name} · via V19 model gateway` : "V19 model gateway";
   }
-  return PROVIDER_LABELS[provider] ?? provider.replaceAll("_", " ");
+  return PROVIDER_LABELS[provider] ?? sentenceCase(provider);
 }
 const PROVIDER_LABELS: Record<string, string> = {
   customer_hosted: "Customer-hosted · offline",
@@ -2658,7 +2698,7 @@ function ScimPreviewPanel() {
               <ul className="space-y-1">
                 {plan.actions.map((a, i) => (
                   <li key={i} className="text-[12px] text-zinc-300">
-                    <span className="text-zinc-500">{({ grant_role: "Grant role", revoke_role: "Remove role", swap_role: "Change role", deactivate_user: "Deactivate" } as Record<string, string>)[a.kind] ?? a.kind.replaceAll("_", " ")}</span> — {a.userId}{a.role ? ` (${a.role})` : ""}: <span className="text-zinc-500">{a.reason}</span>
+                    <span className="text-zinc-500">{({ grant_role: "Grant role", revoke_role: "Remove role", swap_role: "Change role", deactivate_user: "Deactivate" } as Record<string, string>)[a.kind] ?? sentenceCase(a.kind)}</span> — {a.userId}{a.role ? ` (${roleName(a.role)})` : ""}: <span className="text-zinc-500">{a.reason}</span>
                   </li>
                 ))}
               </ul>
@@ -3045,7 +3085,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     ? [connectedCloudCount ? `${connectedCloudCount} verified` : "", readOnlyCloudCount ? `${readOnlyCloudCount} read-only connected` : ""].filter(Boolean).join(" · ") || (cloudConnections.some(connection => connection.status === "unavailable") ? "Status unavailable" : "Not connected")
     : unknownState;
   const cloudDetail = cloudConnections
-    ? cloudConnections.map((connection) => `${connection.provider.toUpperCase()} ${connection.status.replaceAll("_", " ")}`).join(" · ")
+    ? cloudConnections.map((connection) => `${connection.provider.toUpperCase()} ${sentenceCase(connection.status).toLowerCase()}`).join(" · ")
     : unreachable ? unknownDetail : "Loading the service-verified state for AWS, Azure, and Google Cloud.";
   const githubState = github
     ? github.status === "installation_recorded" ? "Needs attention · press Finish connection" : formatConnectorState(github.status)
@@ -3175,7 +3215,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     <Disclosure className="mt-3 rounded-xl border border-white/[0.07] bg-white/2.5 p-4" buttonClassName="text-sm text-zinc-200" label="Connection diagnostics">
       <p className="mt-1 text-xs leading-5 text-zinc-500">
         {health
-          ? `${health.status.replaceAll("_", " ")} · ${health.summary.healthy} healthy · ${health.summary.degraded} needs attention · ${health.summary.preview} not yet live.`
+          ? `${sentenceCase(health.status)} · ${health.summary.healthy} healthy · ${health.summary.degraded} needs attention · ${health.summary.preview} not yet live.`
           : statusChecked && !refreshing ? "Connection health couldn't be checked. Try again with Refresh verified status." : "Checking the read-only health of connected-system foundations."}
       </p>
       <p className="mt-2 text-[12px] text-zinc-400">This is integration health only. Production release observation remains unavailable until an observability connection is verified.</p>
