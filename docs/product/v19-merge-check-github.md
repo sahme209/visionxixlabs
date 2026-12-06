@@ -1,6 +1,6 @@
 # Review and merge GitHub pull requests in V19
 
-Last reviewed: 2026-12-05
+Last reviewed: 2026-12-06
 
 V19 can now run the whole review loop for repositories that live on GitHub, so nobody needs to open github.com to get a change into main. GitHub keeps storing the code and the pull request; V19 shows the change, decides whether it may merge, collects the approvals and merges it.
 
@@ -23,8 +23,13 @@ Each status write is audited as `github.merge_check.posted`.
 
 ## Ask for approval and merge
 
+- **Asked for you.** When the merge check finds a pull request (not a draft) that is waiting only for someone's approval, V19 puts it in the approvers' queue itself, on behalf of the pull request's author (`github:<login>`), the way GitHub asks code owners for a review. One request per environment and head commit; a new push retires the older head's pending request (status `expired`) so the queue only shows what can still merge. Audited as `github.merge_approval_requested` with `automatic: true`. Nobody is stopped from approving by having "asked"; whose approval counts is still decided by the environment's approver group and the author and commit emails.
 - **Ask for approval** creates one merge approval request per environment the rule covers (subject `github:owner/repo`), valid for 7 days, audited as `github.merge_approval_requested`. Approvers decide it under Governance → Approvals; V19 re-checks the pull request straight after.
 - **Merge** (owners and admins, or members with the apply permission) re-checks first and refuses when the pull request is closed, a draft, has new commits since you looked (`head_changed`) or the merge check isn't passing. The merge is pinned to the exact head commit you reviewed, so a push in between makes GitHub refuse it. Merges are audited as `github.pull_merged`.
+
+## Right after a permission change
+
+GitHub App tokens keep the permissions they had when they were issued, and V19 reuses a token for up to about 55 minutes. When an owner accepts a new permission (the `installation` webhook's `new_permissions_accepted`), V19 drops that installation's cached token at once. If GitHub still refuses a status write (403 or 404), V19 drops the token and tries once more with a fresh one before reporting `github_status_write_denied`. The 5-minute run logs one line per repository (`[merge-check] github`) with the pull requests checked and statuses posted, or the error.
 
 ## Make GitHub enforce it
 

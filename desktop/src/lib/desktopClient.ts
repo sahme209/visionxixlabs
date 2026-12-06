@@ -306,7 +306,7 @@ export interface ProductionChangesData {
 }
 export interface PrivilegedAccessGrantView {
   id: string; userId: string; userLabel: string; role: string; reason: string; ticket: string | null; minutes: number; status: string; breakGlass: boolean;
-  requestedAt: string; decidedByUserId: string | null; decisionNote: string | null; expiresAt: string | null; minutesLeft: number; endReason: string | null;
+  requestedAt: string; decidedByUserId: string | null; decisionNote: string | null; activatedAt?: string | null; expiresAt: string | null; endedAt?: string | null; minutesLeft: number; endReason: string | null;
   reviewedAt: string | null; reviewNote: string | null; needsReview: boolean;
 }
 export interface PrivilegedAccessData {
@@ -2157,6 +2157,16 @@ export class DesktopClient {
   /** What the release record picture reads for one commit (approvals, deployments, checks, the audit seal). */
   releaseRecord(repository: string, commit: string): Promise<ApiResult<{ record: import("../../../lib/releaseops/custodyThread").CustodyRecord; digest: string; signed: boolean }>> {
     return this.get(`/api/desktop/releases/record?repository=${encodeURIComponent(repository)}&commit=${encodeURIComponent(commit)}`);
+  }
+
+  /** This month's recorded AI spend per day, by task, for the Reservoir picture. */
+  reservoir(): Promise<ApiResult<{ days: import("../../../lib/billing/reservoir").RvDay[]; truncated: boolean; readAt: string }>> {
+    return this.get("/api/desktop/reservoir");
+  }
+
+  /** What the Open water picture draws: environments with their change windows, and recent deploys and refusals. */
+  openWater(): Promise<ApiResult<import("../../../lib/releaseops/openWater").OpenWaterData>> {
+    return this.get("/api/desktop/open-water");
   }
 
   /** The workspace audit log as CSV or NDJSON (owners and admins), the same export as the cockpit. */

@@ -30,6 +30,8 @@ import { readBillingPlanWithAvailability } from "@/lib/billing/tenantBillingStor
 import { prisma } from "@/lib/db";
 import { hasAppliedCreditPayment } from "@/lib/billing/creditPaymentEvidence";
 import { readCurrentAIAllowance } from "@/lib/billing/currentAIAllowance";
+import { readReservoirDays } from "@/lib/billing/reservoirRead";
+import { Reservoir } from "@/components/cockpit/Reservoir";
 import { workspaceAIUsageBudgetsEnabled } from "@/lib/billing/workspaceAIUsageBudget";
 
 export const dynamic = "force-dynamic";
@@ -116,6 +118,8 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
     return { link: `https://visionxixlabs.com/r/${code}`, earned };
   })().catch(() => null);
   const allowance = await withIsolatedWorkspaceScope(context, "read", () => readCurrentAIAllowance(prisma, organizationId, now));
+  // Spend per day for the Reservoir picture; optional, and not read for isolated test accounts.
+  const reservoir = isolated || !allowance.available ? null : await readReservoirDays(organizationId, now);
   try {
     const [memberCount, usageAggregate, settledAggregate, pendingCalls, recentTransactions] = await Promise.all([
       prisma.orgMembership.count({ where: { organizationId, acceptedAt: { not: null } } }),
@@ -178,6 +182,7 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
             <div><dt className="text-xs text-zinc-500">{billing.publicPlanId ? "AI allowance remaining" : "Included AI allowance remaining"}</dt><dd className="mt-2 text-2xl tabular-nums">{allowance.available ? money(allowance.includedRemainingCents) : "Unavailable"}</dd>{allowance.available && <dd><p className="mt-1 text-[12px] text-zinc-600">{money(allowance.poolCents)} current account allowance · {money(allowance.heldCents)} held for unresolved requests</p><details className="mt-2 text-[12px] leading-5 text-zinc-400"><summary className="cursor-pointer text-zinc-300">Allowance policy</summary><p className="mt-2">Current reservation policy: {allowance.overagePolicy.replaceAll("_", " ")}. This snapshot is not spend authorization; access, request limits and billing safeguards still apply. {isolatedRuntimeRequested() ? "This isolated account uses the versioned public TEST catalog; this is not a production entitlement." : billing.publicPlanId ? `Credits follow the verified ${billing.publicPlanId} contract${billing.creditPeriodStart && billing.creditPeriodEnd ? ` from ${billing.creditPeriodStart.slice(0,10)} to ${billing.creditPeriodEnd.slice(0,10)}` : ""}; purchased credits retain their original expiry.` : "Current account allowance is separate from new subscription catalog terms."}</p></details></dd>}</div>
 
           </dl>
+          {reservoir && allowance.available && <div className="mt-4"><Reservoir allowance={{ poolCents: allowance.poolCents, includedRemainingCents: allowance.includedRemainingCents, heldCents: allowance.heldCents }} days={reservoir.days} truncated={reservoir.truncated} readAt={now.toISOString()} /></div>}
         </section>
       </div>
 
