@@ -12,13 +12,14 @@ import { desktopClient, type ObservedChangeView, type ProductionChangesData } fr
 import { openCockpitPage } from "../lib/cockpitLinks";
 import { PageTabPanel, PageTabs } from "./PageTabs";
 import { BlastField } from "./BlastField";
+import { FlagsSection } from "./FlagsSection";
 import { GroundTruth } from "./GroundTruth";
 import { ACKNOWLEDGE_NOTE_MIN, CHANGE_PROVIDER_LABEL, GOVERNED_CHANGE_STATUS_LABEL, changesErrorText, needsReview } from "../../../lib/changes/changesShared";
 import { changeKindLabel } from "../lib/releaseLabels";
 import { refusalText } from "../../../lib/changes/blastField";
 
 export type ProductionChangesSection = Section;
-type Section = "review" | "seen" | "governed" | "watches";
+type Section = "review" | "seen" | "governed" | "flags" | "watches";
 const RISK_TONE: Record<string, "red" | "amber" | undefined> = { critical: "red", high: "amber" };
 const when = (iso: string) => new Date(iso).toLocaleString();
 
@@ -39,6 +40,7 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string>();
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string }>();
+  const [flagCount, setFlagCount] = useState<number>();
 
   const load = useCallback(async () => {
     const r = await desktopClient.getProductionChanges().catch(() => ({ ok: false as const, error: undefined }));
@@ -67,6 +69,7 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
     { id: "review", label: "To review", count: data ? toReview.length : undefined, hint: "Unexplained production changes nobody has reviewed yet" },
     { id: "seen", label: "Seen in audit logs", count: data?.observed.length, hint: "Every change V19 received from your cloud audit logs" },
     { id: "governed", label: "Governed changes", count: data?.changes.length, hint: "Config, flag, firewall and database changes your automation submitted" },
+    { id: "flags", label: "Flags", count: flagCount, hint: "Turn V19 flags on or off per environment through the same approvals and freezes" },
     { id: "watches", label: "Watched accounts", count: data?.watches?.length, hint: "Whether each watched cloud account is sending its audit log" },
   ];
 
@@ -134,6 +137,10 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
             <p className="mt-1 text-zinc-300">{g.summary}</p>
             <p className="mt-1"><span className="status-text" data-tone={RISK_TONE[g.risk]}>{g.risk} risk</span> · {g.blastRadiusPercent}% of the fleet · {GOVERNED_CHANGE_STATUS_LABEL[g.status] ?? g.status}{g.blockedReason ? ` (${refusalText(g.blockedReason)})` : ""}{g.emergency ? " · emergency" : ""}{g.agentId ? ` · AI agent ${g.agentId}` : ""}</p>
           </li>)}</ul></>}
+      </PageTabPanel>
+
+      <PageTabPanel tabsPrefix="production-changes" id="flags" current={section}>
+        <FlagsSection active={active && section === "flags"} onCount={setFlagCount} />
       </PageTabPanel>
 
       <PageTabPanel tabsPrefix="production-changes" id="watches" current={section}>
