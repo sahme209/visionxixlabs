@@ -226,6 +226,17 @@ describe("trust search and security updates", () => {
 });
 
 describe("one-page trust summary", () => {
+  it("states incident notice, the untested plan and the incident list", () => {
+    render(createElement(TrustSummaryPage));
+    const section = screen.getByRole("heading", { name: "Incident response" }).parentElement?.textContent ?? "";
+    expect(section).toContain("within 72 hours");
+    expect(section).toContain("https://visionxixlabs.com/trust/dpa#incidents");
+    expect(section).toContain("https://visionxixlabs.com/status/incidents.csv");
+    expect(section).toContain("last 12 months");
+    const eng07 = TRUST_CONTROLS.find((c) => c.id === "ENG-07");
+    expect(section).toContain(eng07?.status === "in_place" ? "has been tested" : "has not been tested in a tabletop exercise yet");
+  });
+
   it("summarises the same source with the gaps and no certification claims", () => {
     render(createElement(TrustSummaryPage));
     const text = document.body.textContent ?? "";
