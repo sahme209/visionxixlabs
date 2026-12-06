@@ -46,6 +46,7 @@ const DOC_PAGES = [
   "whats-new",
   "trust-center",
   "status-notifications",
+  "runners",
 ] as const;
 
 export default function sitemap(): MetadataRoute.Sitemap {
