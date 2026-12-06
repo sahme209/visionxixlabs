@@ -300,6 +300,24 @@ export interface FanOutStatusDto {
 export interface GovernedChangeView { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string; appliedAt: string | null; rollout?: string | null; stagePolicy?: { staged: boolean; firstStageMaxPercent: number; bakeMinutes: number } | null }
 export interface ObservedChangeView { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
 export interface ChangeWatchView { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
+/** V19 On-call, as GET /api/desktop/on-call returns it (same shape as the cockpit's On-call page). */
+export interface OnCallPageRead {
+  id: string; status: "triggered" | "acknowledged" | "resolved" | string; stepIndex: number; triggeredAt: string; nextEscalationAt: string | null;
+  currentUserIds: string[]; acknowledgedByUserId: string | null; acknowledgedAt: string | null; resolvedAt: string | null; canAcknowledge: boolean;
+  incident: { id: string; title: string; severity: string; status: string; summary: string | null; externalUrl: string | null } | null;
+  cause: { label: string; pullRequestUrl?: string | null; workflowUrl?: string | null } | null;
+  events: Array<{ kind: string; userIds: string[]; channel: string | null; detail: string | null; at: string }>;
+}
+export interface OnCallData {
+  canManage: boolean; me: string; pagingEnabled: boolean; now: string;
+  members: Array<{ id: string; name: string; email: string }>;
+  schedules: Array<{ id: string; name: string; timeZone: string; shiftHours: number; participantUserIds: string[];
+    now: { userId: string | null; source: string; from: string | null; until: string | null };
+    next: Array<{ userId: string; from: string; until: string }>; overrides: Array<{ id: string; userId: string; startsAt: string; endsAt: string }> }>;
+  policies: Array<{ id: string; name: string; severities: string[]; repeatTimes: number; steps: Array<{ afterMinutes: number; target: { kind: "schedule" | "user"; id: string } }> }>;
+  pages: OnCallPageRead[]; myPages: OnCallPageRead[];
+}
+
 export interface ProductionChangesData {
   canAcknowledge: boolean; workspaceId?: string;
   counts: { unexplained30d: number; observed30d: number; halted30d: number; blocked30d: number; watchedEnvironments: number };
@@ -2158,6 +2176,16 @@ export class DesktopClient {
   /** Owners and admins record that an unexplained change was reviewed; it stays unexplained in the record. */
   acknowledgeProductionChange(observedChangeId: string, note: string): Promise<ApiResult<unknown>> {
     return this.post("/api/desktop/changes", { observedChangeId, note });
+  }
+
+  /** V19 On-call: who is on call, pages sent to you and recent pages. Set up in the cockpit. */
+  getOnCall(): Promise<ApiResult<OnCallData>> {
+    return this.get("/api/desktop/on-call");
+  }
+
+  /** Acknowledge a page sent to you (owners and admins may acknowledge any page): it stops escalating. */
+  acknowledgeOnCallPage(pageId: string): Promise<ApiResult<unknown>> {
+    return this.post("/api/desktop/on-call", { action: "acknowledge", pageId });
   }
 
   /** Just-in-time privileged access: the policy, your own requests, and (owners and admins) everyone's. */
