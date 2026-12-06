@@ -38,7 +38,7 @@ export function V19ChangeTickets({ active, prefill }: { active: boolean; prefill
       {error && <p role="status" className="text-xs text-zinc-300">{error}</p>}
       {open && list && <NewTicket key={prefill?.nonce ?? 0} list={list} prefill={prefill ?? null} onDone={(key) => { setOpen(false); if (key) { void load(); setExpanded(key); } }} />}
       {list && (list.tickets.length === 0
-        ? <p className="text-xs text-zinc-500">No change tickets yet.</p>
+        ? <p className="craft-empty-line">No change tickets yet.</p>
         : <ul aria-label="Change tickets" className="divide-y divide-white/[0.06]">
           {list.tickets.slice(0, 25).map((t) => <Item key={t.id} t={t} expanded={expanded === t.key} onToggle={() => setExpanded(expanded === t.key ? null : t.key)} onChanged={load} />)}
         </ul>)}

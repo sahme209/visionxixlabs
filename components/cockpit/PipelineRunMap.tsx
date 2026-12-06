@@ -200,8 +200,8 @@ export function PipelineRunMap({ canDecide }: { canDecide: boolean }) {
 
   if (list.kind === "loading") return <RunsSkeleton />;
   if (list.kind === "error") return (
-    <div role="alert" className="cockpit-empty mt-6 flex flex-wrap items-center gap-3" data-tone="amber">
-      <span>{ERRORS[list.error] ?? "Runs could not be loaded."}</span>
+    <div role="alert" className="cockpit-notice mt-6">
+      <p>{ERRORS[list.error] ?? "Runs could not be loaded."}</p>
       <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => { setList({ kind: "loading" }); reloadList(linked.repository); }}>Try again</button>
     </div>
   );
@@ -233,7 +233,7 @@ export function PipelineRunMap({ canDecide }: { canDecide: boolean }) {
       {list.data.runs.length > 0 && <RunsPulse runs={list.data.runs} selectedId={runId} onOpen={setRunId} />}
       {!list.data.runs.length && <EmptyRuns title="No workflow runs yet">Push a commit or start a workflow in {repository ?? "this repository"} and the run appears here as it starts.</EmptyRuns>}
       {view?.kind === "loading" && <RunSkeleton />}
-      {view?.kind === "error" && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-white/10 p-4 text-sm text-zinc-300"><span>{ERRORS[view.error] ?? "This run could not be read."}</span>{repository && runId && <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => reloadGraph(repository, runId)}>Try again</button>}</div>}
+      {view?.kind === "error" && <div role="alert" className="cockpit-notice"><p>{ERRORS[view.error] ?? "This run could not be read."}</p>{repository && runId && <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => reloadGraph(repository, runId)}>Try again</button>}</div>}
       {view?.kind === "ready" && repository && currentKey && <RunView graph={view.data} repository={repository} canDecide={canDecide} selected={selectedId} onSelect={(id) => setSelected(id ? { key: currentKey, id } : null)} onDecided={() => reloadGraph(repository, view.data.run.id)} onRunChanged={() => { reloadList(repository); reloadGraph(repository, view.data.run.id); }} />}
     </div>
   );

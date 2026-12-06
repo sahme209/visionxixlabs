@@ -41,7 +41,7 @@ export default async function TicketsPage({ searchParams }: { searchParams?: Pro
       </div>
       {recovery ? <Recovery data={recovery} /> : null}
       <V19ChangeTickets prefill={prefill} focusKey={focusKey} />
-      <h2 className="mt-10 text-lg font-semibold text-zinc-100">Incidents, Jira and ServiceNow</h2>
+      <h2 className="mt-8 text-lg font-semibold text-zinc-100">Incidents, Jira and ServiceNow</h2>
       <nav aria-label="Ticket filters" className="mt-4 flex flex-wrap gap-2 text-sm">
         {TICKET_FILTERS.map((f) => <Link key={f} href={f === "open" ? "/control/tickets" : `/control/tickets?filter=${f}`} aria-current={f === filter ? "page" : undefined}
           className={`rounded-full border px-3 py-1 ${f === filter ? "border-white/30 bg-white/10 text-zinc-100" : "border-white/10 text-zinc-400 hover:text-zinc-200"}`}>{TICKET_FILTER_LABELS[f]}{count(f) > 0 && <> <span className="text-zinc-500">{count(f)}</span></>}</Link>)}

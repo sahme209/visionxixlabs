@@ -467,3 +467,32 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
 .cockpit-meter { display: flex; height: 6px; margin-top: 10px; overflow: hidden; border-radius: 999px; background: rgb(255 255 255 / .08); }
 .cockpit-meter > i { display: block; height: 100%; background: #4ade80; }
 .cockpit-meter > i[data-held] { background: repeating-linear-gradient(135deg, #a1a1aa 0 3px, transparent 3px 6px); }
+
+/* Round 34: Runs. A lane is a picture of who holds the environment and who is in line; pipeline speed is one bar split into waiting and running. */
+.cockpit-lane-track { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-inline-start: 8px; }
+.cockpit-lane-track > span { --tone: #71717a; position: relative; display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border: 1px solid rgb(255 255 255 / .1); border-radius: 6px; background: rgb(255 255 255 / .03); font-size: 12px; color: #a1a1aa; white-space: nowrap; }
+.cockpit-lane-track > span > b { font-weight: 500; color: #f4f4f5; }
+.cockpit-lane-track > span::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--tone); }
+.cockpit-lane-track > span + span::after { content: ""; position: absolute; left: -15px; top: 50%; width: 11px; height: 1px; background: rgb(255 255 255 / .2); }
+.cockpit-lane-track > span[data-state="deploying"] { --tone: #60a5fa; border-color: rgb(96 165 250 / .4); }
+.cockpit-lane-track > span[data-state="turn"] { --tone: #f4f4f5; border-color: rgb(255 255 255 / .28); }
+.cockpit-lane-track > span[data-state="overlap"] { --tone: #f87171; border-color: rgb(248 113 113 / .4); }
+.cockpit-lane-track > span[data-state="waiting"] { border-style: dashed; }
+.cockpit-lane-track > span[data-state="waiting"]::before { display: none; }
+.cockpit-lane-track > span[data-state="waiting"] > i { font-style: normal; font-variant-numeric: tabular-nums; color: #71717a; }
+
+.cockpit-speed { display: grid; grid-template-columns: minmax(180px, 240px) repeat(3, minmax(0, 1fr)); gap: 12px 24px; align-items: start; margin: 0; }
+.cockpit-speed > div { display: grid; gap: 2px; min-width: 0; }
+.cockpit-speed dt { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #a1a1aa; }
+.cockpit-speed dd { margin: 0; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; color: #f4f4f5; }
+.cockpit-speed dd + dd { font-size: 12px; font-weight: 400; color: #a1a1aa; }
+.cockpit-speed > div[data-part="total"] { grid-row: 1 / span 2; }
+.cockpit-speed > div[data-part="total"] dd:first-of-type { font-size: 28px; font-weight: 600; letter-spacing: -.02em; line-height: 36px; }
+.cockpit-speed-bar { grid-column: 2 / -1; display: flex !important; gap: 2px !important; height: 10px; margin-top: 6px; border-radius: 999px; overflow: hidden; }
+.cockpit-speed-bar > i { height: 100%; min-width: 4px; transform-origin: left; animation: cockpit-pulse-grow .6s cubic-bezier(.2,.8,.2,1) both; }
+.cockpit-speed-bar > i[data-part="wait"], .cockpit-speed > div[data-part="wait"] dt::before { background: repeating-linear-gradient(135deg, rgb(255 255 255 / .34) 0 2px, rgb(255 255 255 / .12) 2px 4px); }
+.cockpit-speed-bar > i[data-part="run"], .cockpit-speed > div[data-part="run"] dt::before { background: #60a5fa; }
+.cockpit-speed > div:is([data-part="wait"], [data-part="run"]) dt::before { content: ""; width: 10px; height: 10px; border-radius: 999px; }
+.cockpit-speed > div[data-part="approval"] { padding-inline-start: 24px; border-inline-start: 1px solid rgb(255 255 255 / .08); }
+@media (max-width: 900px) { .cockpit-speed { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cockpit-speed > div[data-part="total"] { grid-row: auto; } .cockpit-speed-bar { grid-column: 1 / -1; } .cockpit-speed > div[data-part="approval"] { padding-inline-start: 0; border: 0; } }
+@media (prefers-reduced-motion: reduce) { .cockpit-speed-bar > i { animation: none; } }

@@ -58,10 +58,10 @@ export function DeployLaneBoard() {
       </div>
       <p className="mt-1 max-w-3xl text-xs leading-5 text-zinc-400">Turn on one deploy at a time for an environment and V19 makes everyone take turns, across every repository and pipeline that deploys there: V19 deploys, and GitHub Actions runs once the V19 App is that environment&apos;s deployment protection rule. Everyone sees who holds it and who is next.</p>
       {notice && <p role="status" className="mt-3 text-[12px] text-zinc-300">{notice}</p>}
-      {state.kind === "loading" && <p className="cockpit-empty mt-4">Reading who is deploying…</p>}
-      {state.kind === "error" && <p role="alert" className="cockpit-empty mt-4" data-tone="amber">{LANE_ERRORS[state.error] ?? LANE_ERRORS.deploy_lanes_unavailable}</p>}
+      {state.kind === "loading" && <p role="status" className="cockpit-loading mt-4">Reading who is deploying…</p>}
+      {state.kind === "error" && <div role="alert" className="cockpit-notice mt-4"><p>{LANE_ERRORS[state.error] ?? LANE_ERRORS.deploy_lanes_unavailable}</p><button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => { setState({ kind: "loading" }); void load(); }}>Try again</button></div>}
       {state.kind === "ready" && state.data.conflicts.length > 0 && (
-        <div className="mt-4 rounded-xl border border-white/10 p-4" aria-label="Conflicts in the last 24 hours">
+        <div className="cockpit-card mt-4" aria-label="Conflicts in the last 24 hours">
           <StatusDot tone="failed" label={`${state.data.conflicts.length} ${state.data.conflicts.length === 1 ? "conflict" : "conflicts"} in the last 24 hours`} />
           <ul className="mt-2 space-y-1.5">{state.data.conflicts.slice(0, 5).map((c) => <li key={c.id} className="text-[12px] leading-5 text-zinc-300"><span className="text-zinc-500">{timelineTime(c.at, new Date())} · {c.environment} · </span>{c.detail}</li>)}</ul>
         </div>
@@ -82,7 +82,7 @@ function LaneRow({ env, canManage, expanded, onToggle, act }: { env: BoardEnviro
     <li className="py-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-2 text-sm text-zinc-100">{env.name}<span className="rounded-full bg-white/5 px-2 py-0.5 text-[12px] text-zinc-400">{env.tier}</span><StatusDot tone={tone} label={laneStatusWord(env)} /></p>
+          <p className="flex flex-wrap items-center gap-2 text-sm text-zinc-100">{env.name}<span className="rounded-full bg-white/5 px-2 py-0.5 text-[12px] text-zinc-400">{env.tier}</span><StatusDot tone={tone} label={laneStatusWord(env)} /><LaneTrack env={env} /></p>
           <p className="mt-1 text-[13px] leading-5 text-zinc-300">{env.sentence}</p>
           <p className="mt-1 text-[12px] text-zinc-500">{laneModeWord(env)}{env.mode === "one_at_a_time" && env.needsApproval ? " · GitHub runs wait for an approver on their turn" : ""}</p>
         </div>
@@ -103,6 +103,21 @@ function LaneRow({ env, canManage, expanded, onToggle, act }: { env: BoardEnviro
         <LaneTimeline environmentId={env.environmentId} name={env.name} />
       </div>}
     </li>
+  );
+}
+
+/** The lane as a picture: who holds it, then the line in order. The sentence under it says the same in words. */
+function LaneTrack({ env }: { env: BoardEnvironment }) {
+  const who = (label: string) => label.split("@")[0];
+  const repo = (name: string) => name.split("/").pop() ?? name;
+  const running = env.running.filter(() => !env.holder || env.holder.state !== "active" || env.running.length > 1);
+  if (!env.holder && !env.queue.length && !running.length) return null;
+  return (
+    <span className="cockpit-lane-track" aria-hidden="true">
+      {env.holder && <span data-state={env.holder.state === "active" ? "deploying" : "turn"}><b>{who(env.holder.actorLabel)}</b>{repo(env.holder.repositoryFullName)} · {env.holder.minutes} min</span>}
+      {running.map((r) => <span key={r.executionId} data-state={env.overlap ? "overlap" : "deploying"}><b>{who(r.actorLabel)}</b>{repo(r.repositoryFullName)} · {r.minutes} min</span>)}
+      {env.queue.map((q) => <span key={q.claimId} data-state="waiting"><i>{q.position}</i><b>{q.mine ? "You" : who(q.actorLabel)}</b>{repo(q.repositoryFullName)}</span>)}
+    </span>
   );
 }
 
@@ -163,7 +178,7 @@ function LaneTimeline({ environmentId, name }: { environmentId: string; name: st
         <div role="group" aria-label="Timeline range" className="flex gap-1">{[1, 7, 30].map((d) => <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)} className={`rounded-md px-2 py-0.5 text-[12px] ${days === d ? "bg-white/10 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>{d === 1 ? "24 h" : `${d} days`}</button>)}</div>
       </div>
       {data === null && <p className="mt-2 text-[12px] text-zinc-400">Reading the timeline…</p>}
-      {data === "error" && <p role="alert" className="mt-2 text-[12px] text-zinc-300">The timeline could not be read. Try again in a moment.</p>}
+      {data === "error" && <div role="alert" className="cockpit-notice mt-2"><p>The timeline could not be read. Try again in a moment.</p></div>}
       {data && data !== "error" && (data.entries.length === 0
         ? <p className="mt-2 text-[12px] text-zinc-400">Nothing happened on {name} in this period.</p>
         : <ol className="mt-2 max-h-96 space-y-1 overflow-y-auto pr-1">{data.entries.map((e) => (
