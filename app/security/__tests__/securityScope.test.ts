@@ -26,6 +26,6 @@ it("offers public evidence guides rather than granting access",()=>{
  render(createElement(Page));
  for(const href of ["/docs/security-model","/docs/permissions-model","/docs/approval-workflow","/docs/audit-logs","/contact"])expect(screen.getAllByRole("link").some(a=>a.getAttribute("href")===href)).toBe(true);
  expect(screen.getAllByRole("link").some(a=>a.getAttribute("href")?.startsWith("/api/"))).toBe(false);
- // The only buttons are the explanation's own stage and pause controls, the sample in-page demo, or the browser-only tamper test; nothing performs an action.
- for(const b of screen.queryAllByRole("button"))expect(b.closest("ol[aria-label='How to assess an action']")||b.closest(".v19demo")||b.closest(".v19-tamper")||/flow$/.test(b.textContent??"")).toBeTruthy();
+ // The only buttons are the explanation's own stage and pause controls, the sample in-page demo, the sample release picture (selecting a step only highlights it), or the browser-only tamper test; nothing performs an action.
+ for(const b of screen.queryAllByRole("button"))expect(b.closest("ol[aria-label='How to assess an action']")||b.closest(".v19demo")||b.closest(".v19-tamper")||b.closest(".craft-custody-thread")||/flow$/.test(b.textContent??"")).toBeTruthy();
 });
