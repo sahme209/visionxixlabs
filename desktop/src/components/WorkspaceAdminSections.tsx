@@ -1,4 +1,5 @@
-import { ALLOWED_IPS_HELP, ALLOWED_IPS_LABEL, ALLOWED_IPS_PLACEHOLDER, apiKeyErrorText } from "../../../lib/security/apiKeyCopy";
+import { ALLOWED_IPS_HELP, ALLOWED_IPS_LABEL, ALLOWED_IPS_PLACEHOLDER, ROTATE_HELP, ROTATION_OVERLAP_CHOICES, apiKeyErrorText, keyHealthText, rotateErrorText } from "../../../lib/security/apiKeyCopy";
+import { keyHealth } from "../../../lib/security/apiKeyRotation";
 import { useCallback, useEffect, useState } from "react";
 import { SkeletonRows } from "./SkeletonRows";
 import { API_KEY_SCOPE_LABELS } from "../../../lib/security/apiKeyScopeLabels";
@@ -49,7 +50,7 @@ type ScopeId = (typeof API_KEY_SCOPE_LABELS)[number]["id"];
 const GROUPED_SCOPES: ReadonlyArray<{ title: string; scopes: readonly ScopeId[] }> = [
   { title: "AI agents and approvals", scopes: ["governance:request", "governance:read", "runbook:request", "policy:propose"] },
   { title: "CI and deployments", scopes: ["deploy:request", "deploy:outputs", "deploy:annotate", "checks:report", "pipeline:read", "release_gate:read", "config:read", "secrets:read", "badge:manage"] },
-  { title: "Changes, incidents and reliability", scopes: ["change:submit", "change:record", "change:observe", "change:contracts", "freeze:start", "slo:report", "slo:manage", "cert:read", "cert:manage"] },
+  { title: "Changes, incidents and reliability", scopes: ["change:submit", "change:record", "change:observe", "change:contracts", "flags:flip", "flags:read", "freeze:start", "slo:report", "slo:manage", "cert:read", "cert:manage"] },
   { title: "Audit, identity, cost and webhooks", scopes: ["audit:read", "audit:streams", "scim:provision", "usage:read", "webhook:read"] },
 ];
 /** Any permission added later without a group still shows, under "Other", rather than silently disappearing. */
@@ -67,14 +68,14 @@ const SCOPE_PRESETS: ReadonlyArray<{ label: string; scopes: readonly ScopeId[] }
 const SCOPE_LABEL = new Map<string, string>(API_KEY_SCOPE_LABELS.map((s) => [s.id, s.label]));
 const DAY = 86_400_000;
 
-/** Expiry in words with a colour: amber inside a week, so a key about to stop working is noticed before CI breaks. */
+/** Expiry in words, emphasised inside a week, so a key about to stop working is noticed before CI breaks. */
 function expiryText(iso: string | null, now: number): { text: string; tone: string } {
   if (!iso) return { text: "no expiry", tone: "text-zinc-500" };
   const left = Date.parse(iso) - now;
   if (!Number.isFinite(left)) return { text: "expiry unknown", tone: "text-zinc-500" };
   const days = Math.ceil(left / DAY);
-  if (days <= 1) return { text: "expires within a day", tone: "text-amber-300" };
-  if (days <= 7) return { text: `expires in ${days} days`, tone: "text-amber-300" };
+  if (days <= 1) return { text: "expires within a day", tone: "font-medium text-zinc-100" };
+  if (days <= 7) return { text: `expires in ${days} days`, tone: "font-medium text-zinc-100" };
   return { text: `expires ${new Date(iso).toLocaleDateString()}`, tone: "text-zinc-500" };
 }
 
@@ -93,6 +94,9 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
   const [created, setCreated] = useState<{ name: string; plaintext: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
+  const [rotating, setRotating] = useState<string | null>(null);
+  const [overlap, setOverlap] = useState(24);
+  const [rotated, setRotated] = useState<{ name: string; plaintext: string; oldEndsAt: string } | null>(null);
   const reload = useCallback(() => setAttempt((a) => a + 1), []);
 
   if (!canManage) return <p className="text-sm text-zinc-400">Only workspace owners and admins can manage API keys.</p>;
@@ -116,9 +120,20 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
       reload();
     } finally { setBusy(false); }
   };
+  const rotate = async (key: WorkspaceApiKey) => {
+    setBusy(true); setError(null); setRotated(null); setCopied(false);
+    try {
+      const r = await desktopClient.rotateApiKey(key.id, overlap);
+      if (!r.ok) { setError(rotateErrorText(r.error)); return; }
+      setRotated({ name: key.name, plaintext: r.data.apiKey.plaintext, oldEndsAt: r.data.oldKeyEndsAt });
+      setRotating(null);
+      reload();
+    } finally { setBusy(false); }
+  };
   const copy = async () => {
-    if (!created) return;
-    try { await navigator.clipboard.writeText(created.plaintext); setCopied(true); } catch { setCopied(false); }
+    const secret = created?.plaintext ?? rotated?.plaintext;
+    if (!secret) return;
+    try { await navigator.clipboard.writeText(secret); setCopied(true); } catch { setCopied(false); }
   };
   const daysValid = Number.isInteger(days) && days >= 1 && days <= 90;
 
@@ -136,6 +151,13 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
           <div className="mt-2 flex gap-2"><button type="button" className={button} onClick={() => void copy()}>{copied ? "Copied" : "Copy secret"}</button><button type="button" className={button} onClick={() => { setCreated(null); setCopied(false); }}>I&apos;ve stored it</button></div>
         </div>
       )}
+      {rotated && (
+        <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-xs text-emerald-100" aria-live="polite">
+          <p><strong>{rotated.name}</strong> was rotated. Copy the new secret now: V19 never shows it again. The old key {Date.parse(rotated.oldEndsAt) <= Date.now() + 60_000 ? "has stopped working" : `works until ${new Date(rotated.oldEndsAt).toLocaleString()}`}.</p>
+          <code className="mt-2 block break-all rounded bg-black/40 p-2 font-mono text-[12px]">{rotated.plaintext}</code>
+          <div className="mt-2 flex gap-2"><button type="button" className={button} onClick={() => void copy()}>{copied ? "Copied" : "Copy secret"}</button><button type="button" className={button} onClick={() => { setRotated(null); setCopied(false); }}>I&apos;ve stored it</button></div>
+        </div>
+      )}
       <section aria-labelledby="api-keys-active-title">
         <div className="flex items-center justify-between gap-3">
           <h3 id="api-keys-active-title" className="text-sm text-zinc-200">Active keys{load.state === "ready" ? <span className="ml-2 text-xs text-zinc-500">{active.length} of 20</span> : null}</h3>
@@ -148,15 +170,24 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
             <div className={panel}>
               {active.length === 0 ? <p className="craft-empty-line p-4">No active keys. Create one for a CI pipeline or a coding agent with New key.</p> : active.map((k) => {
                 const expiry = expiryText(k.expiresAt, now);
+                const advice = keyHealthText(keyHealth({ createdAt: new Date(k.createdAt), expiresAt: k.expiresAt ? new Date(k.expiresAt) : null, revokedAt: null, rotatedAt: k.rotatedAt ? new Date(k.rotatedAt) : null, lastUsedAt: k.lastUsedAt ? new Date(k.lastUsedAt) : null }, new Date(now)));
                 return (
                   <div key={k.id} className="flex flex-wrap items-center gap-4 border-b border-white/4.5 px-4 py-3 last:border-b-0">
                     <div className="min-w-0 flex-1">
                       <p className="text-sm text-zinc-200">{k.name} <span className="font-mono text-xs text-zinc-500">{k.prefix}…</span>{k.env === "test" && <span className="ml-2 rounded border border-white/10 px-1.5 text-[12px] text-zinc-400">test</span>}</p>
                       <p className="mt-1 text-xs text-zinc-500"><span title={k.scopes.map((id) => `${id}: ${SCOPE_LABEL.get(id) ?? id}`).join("\n")}>{k.scopes.length === 1 ? k.scopes[0] : `${k.scopes.length} permissions`}</span> · created by {k.createdBy} · {k.lastUsedAt ? `last used ${when(k.lastUsedAt)}` : "never used"} · <span className={expiry.tone}>{expiry.text}</span>{k.allowedCidrs.length ? ` · only from ${k.allowedCidrs.join(", ")}` : ""}</p>
+                      {advice && <p data-key-advice className="mt-1 text-xs font-medium text-zinc-200">{advice}</p>}
+                      {rotating === k.id && (
+                        <div className="mt-3 space-y-2">
+                          <p className="text-xs text-zinc-400">{ROTATE_HELP}</p>
+                          <label className="block text-xs text-zinc-400">When the old key stops<select value={overlap} onChange={(e) => setOverlap(Number(e.target.value))} className={field}>{ROTATION_OVERLAP_CHOICES.map((c) => <option key={c.hours} value={c.hours}>{c.label}</option>)}</select></label>
+                          <div className="flex gap-2"><button type="button" disabled={busy} onClick={() => void rotate(k)} className={button}>Rotate now</button><button type="button" disabled={busy} onClick={() => setRotating(null)} className={button}>Cancel</button></div>
+                        </div>
+                      )}
                     </div>
                     {confirmRevoke === k.id
                       ? <div className="flex items-center gap-2"><span className="text-xs text-zinc-400">Anything using it stops working.</span><button type="button" disabled={busy} onClick={() => void revoke(k)} className="rounded-lg bg-red-500/90 px-3 py-2 text-xs font-medium text-white hover:bg-red-500 disabled:opacity-50">Revoke now</button><button type="button" disabled={busy} onClick={() => setConfirmRevoke(null)} className={button}>Keep</button></div>
-                      : <button type="button" disabled={busy} onClick={() => setConfirmRevoke(k.id)} className={button} aria-label={`Revoke ${k.name}`}>Revoke</button>}
+                      : <div className="flex gap-2">{!k.rotatedAt && <button type="button" disabled={busy} onClick={() => { setRotating(rotating === k.id ? null : k.id); setError(null); }} className={button} aria-expanded={rotating === k.id} aria-label={`Rotate ${k.name}`}>Rotate</button>}<button type="button" disabled={busy} onClick={() => setConfirmRevoke(k.id)} className={button} aria-label={`Revoke ${k.name}`}>Revoke</button></div>}
                   </div>
                 );
               })}

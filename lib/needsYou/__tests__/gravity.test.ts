@@ -107,3 +107,42 @@ describe("renderGravity", () => {
     expect(nodes.filter((n) => n.type === "button")).toHaveLength(0);
   });
 });
+
+describe("gravity close-up", () => {
+  it("opens one waiting thing to the second: when it started, its place in line and the wait so far", async () => {
+    const { gvCloseUp } = await import("@/lib/needsYou/gravity");
+    const items = gravityFixture(NOW).map((item) => (item.id === "approval:1" ? { ...item, by: "M. Ortiz", expiresAt: new Date(NOW.getTime() + 3_600_000).toISOString(), facts: [{ label: "Commit", value: "4f2a9c01d3e7", mono: true }] } : item));
+    const scene = build({ items });
+    const cu = gvCloseUp(scene, "approval:1", NOW, "UTC")!;
+    expect(cu).toMatchObject({ title: "Approve a deploy of acme/payments-api", kicker: "Approvals", tone: "wait" });
+    expect(cu.steps.map((s) => [s.time, s.label, s.state, s.by])).toEqual([["05:50:00", "Started waiting", "now", "M. Ortiz"], ["13:00:00", "Expires if nobody decides", "next", "V19, by itself"]]);
+    expect(cu.facts).toEqual(expect.arrayContaining([{ label: "Waited so far", value: "6 h 10 min" }, { label: "Place in line", value: "2 of 7, longest wait first" }, { label: "Commit", value: "4f2a9c01d3e7", mono: true }]));
+    const plain = gvCloseUp(scene, "change:1", NOW, "UTC")!;
+    expect(plain.tone).toBe("bad");
+    expect(plain.steps.map((s) => [s.label, s.state, s.time])).toEqual([["Started waiting", "now", "17:00:00"], ["Someone acts on it", "next", null]]);
+    expect(gvCloseUp(scene, "nope", NOW)).toBeNull();
+  });
+  it("says when no start was recorded rather than guessing one", async () => {
+    const { gvCloseUp } = await import("@/lib/needsYou/gravity");
+    const cu = gvCloseUp(build({ items: [{ id: "t", sector: "ticket", title: "No start time" }] }), "t", NOW, "UTC")!;
+    expect(cu.steps[0]).toMatchObject({ label: "Started waiting", state: "missing", time: null });
+    expect(cu.facts.find((f) => f.label === "Waiting since")?.value).toBe("Not recorded");
+    expect(cu.facts.some((f) => f.label === "Waited so far")).toBe(false);
+  });
+  it("makes each dot a button that opens its close-up and offers to open the thing itself", () => {
+    const scene = build();
+    const still = flat(renderGravity(h, scene, { centreLabel: "need you" }));
+    expect(still.some((n) => n.props.role === "button")).toBe(false);
+    expect(still.find((n) => n.type === "svg")!.props.role).toBe("img");
+    const picks: Array<string | null> = []; const opened: string[] = [];
+    const nodes = flat(renderGravity(h, scene, { centreLabel: "need you", selectedId: "change:1", onSelect: (id) => picks.push(id), onOpen: (id) => opened.push(id), closeUp: null }));
+    const buttons = nodes.filter((n) => n.type === "g" && n.props.role === "button");
+    expect(buttons).toHaveLength(scene.dots.length);
+    expect(nodes.find((n) => n.type === "svg")!.props.role).toBe("group");
+    const first = buttons.find((b) => b.props["aria-pressed"] === true)!;
+    expect(first.props["aria-label"]).toBe("dana.k changed sg-0a41 inbound rule, waiting 19 h. Open the close-up.");
+    (first.props.onClick as () => void)();
+    expect(picks).toEqual([null]);
+    expect(nodes.some((n) => n.props.className === "cu-hint")).toBe(true);
+  });
+});

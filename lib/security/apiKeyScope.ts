@@ -95,6 +95,11 @@ export type ApiKeyScope =
   // Built-in secrets store: a running deployment reads the secrets its variables point at. Must be
   // granted by name (no wildcard, not even "*", implies it); owners and admins only.
   | "secrets:read"
+  // V19 Flags: evaluate flags from an app (OpenFeature / OFREP), read-only
+  | "flags:read"
+  // V19 Flags: request flag changes (each passes the environment's gates) and report release health signals
+  | "flags:flip"
+  | "flags:*"
   // Usage export for FinOps tools: AI usage records and monthly totals (read-only; no prompts or identities)
   | "usage:read"
   // Catch-all (Enterprise only — admin route must verify before granting)
@@ -122,6 +127,7 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "runbook:request", "runbook:*",
   "secrets:read",
   "usage:read",
+  "flags:read", "flags:flip", "flags:*",
   "*",
 ]);
 

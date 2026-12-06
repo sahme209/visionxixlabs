@@ -2919,10 +2919,17 @@ model ApiKey {
   revokedAt        DateTime?
   /// Revocation reason for the audit trail.
   revokedReason    String?
+  /// When an owner or admin rotated this key (it is replaced at most once).
+  rotatedAt        DateTime?
+  /// The key that replaced this one.
+  replacedById     String?
+  /// When owners and admins were told this key expires within 14 days (once per key).
+  expiryNoticeAt   DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
   @@index([prefix])
+  @@index([expiresAt])
   @@index([organizationId, createdAt])
   @@index([revokedAt])
 }
@@ -8138,4 +8145,92 @@ model WatchStatusPage {
   updatedAt      DateTime @updatedAt
 
   @@index([organizationId])
+}
+
+/// V19 Flags: a feature flag served by V19 (OpenFeature / OFREP). Every change to what a flag serves in an
+/// environment is a governed change (kind feature_flag): freezes, change windows, approvals, staged rollout.
+model V19Flag {
+  id              String    @id @default(cuid())
+  organizationId  String
+  /// Stable key used in code, e.g. "new-checkout". Unique per workspace.
+  key             String
+  name            String
+  description     String    @default("") @db.Text
+  /// boolean | string | number
+  type            String
+  /// { variantName: value } — two to ten variants of the flag's type.
+  variants        Json
+  defaultOnVariant  String
+  defaultOffVariant String
+  createdBy       String
+  archivedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([organizationId, key])
+  @@index([organizationId])
+}
+
+/// What a V19 flag serves in one environment right now. Only applied governed changes write it.
+model V19FlagState {
+  id              String   @id @default(cuid())
+  organizationId  String
+  flagId          String
+  environmentId   String
+  enabled         Boolean  @default(false)
+  onVariant       String
+  offVariant      String
+  /// Share of targeting keys that get the on variant while enabled (0..100).
+  rolloutPercent  Int      @default(0)
+  /// Bumps on every applied change (OFREP ETag).
+  version         Int      @default(1)
+  /// The governed change that last set this state.
+  lastChangeId    String?
+  updatedAt       DateTime @updatedAt
+
+  @@unique([flagId, environmentId])
+  @@index([organizationId, environmentId])
+}
+
+/// A requested flag change in one environment: turn on (optionally in steps), turn off, or change variants.
+/// Each step is submitted as a governed change; one approval covers every step of the reviewed plan.
+model V19FlagFlip {
+  id              String    @id @default(cuid())
+  organizationId  String
+  flagId          String
+  environmentId   String
+  requestedBy     String
+  enabled         Boolean
+  onVariant       String
+  offVariant      String
+  /// Rollout steps in percent, last is 100 (turning off has [100]).
+  steps           Int[]
+  stepMinutes     Int       @default(15)
+  autoRevert      Boolean   @default(true)
+  reason          String    @db.Text
+  /// sha256 of the canonical desired state (and plan); every step shares it.
+  contentHash     String
+  /// scheduled | awaiting_approval | rolling_out | applied | blocked | reverted | canceled
+  status          String
+  /// Index of the last applied step; -1 before the first.
+  currentStep     Int       @default(-1)
+  scheduledFor    DateTime?
+  nextStepAt      DateTime?
+  /// Why the next step is waiting (freeze, change window, bake time) while status stays rolling_out.
+  holdReason      String?
+  blockedReason   String?
+  blockedDetail   String?
+  /// The governed change of the step in flight or last applied.
+  changeId        String?
+  /// The approval that covers the plan (claimed by the first step).
+  approvalRequestId String?
+  /// The state before the first step, for one-click and automatic revert.
+  previousState   Json
+  revertedReason  String?
+  completedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([organizationId, status])
+  @@index([flagId, environmentId, createdAt])
 }

@@ -25,7 +25,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   if (!principal) return NextResponse.json({ ok: false, error: "owner_or_admin_required" }, { status: 403, ...noStore });
   try {
     const rows = await prisma.apiKey.findMany({ where: { organizationId: principal.organizationId }, orderBy: { createdAt: "desc" }, take: 100,
-      select: { id: true, name: true, prefix: true, env: true, scopes: true, createdBy: true, lastUsedAt: true, expiresAt: true, revokedAt: true, createdAt: true, allowedCidrs: true } });
+      select: { id: true, name: true, prefix: true, env: true, scopes: true, createdBy: true, lastUsedAt: true, expiresAt: true, revokedAt: true, rotatedAt: true, createdAt: true, allowedCidrs: true } });
     return NextResponse.json({ ok: true, data: { apiKeys: rows } }, noStore);
   } catch {
     return NextResponse.json({ ok: false, error: "api_keys_unavailable" }, { status: 503, ...noStore });

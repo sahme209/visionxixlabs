@@ -1934,3 +1934,62 @@ func VerifyWebhookSignatureAt(
 	}
 	return subtle.ConstantTimeCompare([]byte(expected), []byte(provided)) == 1
 }
+
+// FlagChangeRequest asks to change what a V19 flag serves in one environment (RequestFlagChange).
+type FlagChangeRequest struct {
+	FlagKey      string `json:"flagKey"`
+	Environment  string `json:"environment"`
+	Enabled      bool   `json:"enabled"`
+	OnVariant    string `json:"onVariant,omitempty"`
+	OffVariant   string `json:"offVariant,omitempty"`
+	Steps        []int  `json:"steps,omitempty"`
+	StepMinutes  *int   `json:"stepMinutes,omitempty"`
+	AutoRevert   *bool  `json:"autoRevert,omitempty"`
+	ScheduledFor string `json:"scheduledFor,omitempty"`
+	Reason       string `json:"reason"`
+}
+
+// ListFlags returns every V19 flag with what each environment serves and any change in flight. To read flag
+// values in an app, use the OpenFeature OFREP provider. Required scope: flags:read.
+func (c *Client) ListFlags(ctx context.Context) (json.RawMessage, error) {
+	var out struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/flags", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
+// RequestFlagChange asks to change what a V19 flag serves, as the key's owner. Each step (e.g. Steps
+// []int{10, 50, 100}) passes the environment's freezes, change window, approvals and staged rollout; one
+// approval covers every step. Required scope: flags:flip.
+func (c *Client) RequestFlagChange(ctx context.Context, req FlagChangeRequest) (json.RawMessage, error) {
+	var out struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/flags/flips", req, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
+// ReportFlagHealth reports release health ("healthy", "degraded" or "unhealthy") for an environment.
+// "unhealthy" returns V19 flag changes rolling out there (or finished within the hour) with automatic revert
+// on to what they served before; flagKeys limits it to those flags. Required scope: flags:flip.
+func (c *Client) ReportFlagHealth(ctx context.Context, environment, verdict string, reasons, flagKeys []string) (json.RawMessage, error) {
+	body := map[string]any{"environment": environment, "verdict": verdict}
+	if len(reasons) > 0 {
+		body["reasons"] = reasons
+	}
+	if len(flagKeys) > 0 {
+		body["flagKeys"] = flagKeys
+	}
+	var out struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/flags/signals", body, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}

@@ -2,10 +2,9 @@ import {isCollaborationOAuthConfigured} from "@/lib/integrations/collaborationOA
 import Link from "next/link";
 import { GitBranch, Mail, Plug, Ticket } from "lucide-react";
 import { redirect } from "next/navigation";
-import { createElement, type ReactNode } from "react";
-import "@/lib/integrations/switchboard.css";
-import { buildSwitchboard, type SbConnection } from "@/lib/integrations/switchboard";
-import { renderSwitchboard, type SbH } from "@/lib/integrations/switchboardRender";
+import type { ReactNode } from "react";
+import type { SbConnection, SbMoment } from "@/lib/integrations/switchboard";
+import { Switchboard } from "@/components/cockpit/Switchboard";
 import { ProviderLogo } from "@/components/cockpit/ProviderLogo";
 import { StatusDot } from "@/components/cockpit/StatusDot";
 import { stateLabel, toneFor, TONE_DOT, type StatusTone } from "@/lib/cockpit/statusTone";
@@ -100,14 +99,14 @@ export default async function ControlIntegrationsPage() {
   const jiraScopeKey = JSON.stringify([organizationId, context.userId ?? null]);
 
   let unavailable = false;
-  let github: { id: string; status: string; repositorySelection: string; lastSeenAt: Date | null } | null = null;
-  let connections: Array<{ provider: string; status: string; scopesJson: unknown; lastValidatedAt: Date | null }> = [];
-  let cloud: Array<{ provider: string; status: string; lastTransitionAt: Date }> = [];
+  let github: { id: string; status: string; repositorySelection: string; lastSeenAt: Date | null; installedAt: Date; suspendedAt: Date | null; revokedAt: Date | null } | null = null;
+  let connections: Array<{ provider: string; status: string; scopesJson: unknown; lastValidatedAt: Date | null; consentedAt: Date; revokedAt: Date | null }> = [];
+  let cloud: Array<{ provider: string; status: string; lastTransitionAt: Date; firstConnectedAt: Date | null }> = [];
   try {
     [github, connections, cloud] = await Promise.all([
-      prisma.gitHubInstallation.findFirst({ where: { organizationId, status: { in: ["active", "suspended", "revoked"] } }, orderBy: { installedAt: "desc" }, select: { id: true, status: true, repositorySelection: true, lastSeenAt: true } }),
-      prisma.tenantIntegrationConnection.findMany({ where: { organizationId, provider: { in: [...COLLABORATION_PROVIDERS, "airflow", "forgejo", ...SIGNAL_PROVIDERS] } }, select: { provider: true, status: true, scopesJson: true, lastValidatedAt: true } }),
-      prisma.connectorSetupSession.findMany({ where: { organizationId, provider: { in: [...CLOUD_PROVIDERS] } }, select: { provider: true, status: true, lastTransitionAt: true } }),
+      prisma.gitHubInstallation.findFirst({ where: { organizationId, status: { in: ["active", "suspended", "revoked"] } }, orderBy: { installedAt: "desc" }, select: { id: true, status: true, repositorySelection: true, lastSeenAt: true, installedAt: true, suspendedAt: true, revokedAt: true } }),
+      prisma.tenantIntegrationConnection.findMany({ where: { organizationId, provider: { in: [...COLLABORATION_PROVIDERS, "airflow", "forgejo", ...SIGNAL_PROVIDERS] } }, select: { provider: true, status: true, scopesJson: true, lastValidatedAt: true, consentedAt: true, revokedAt: true } }),
+      prisma.connectorSetupSession.findMany({ where: { organizationId, provider: { in: [...CLOUD_PROVIDERS] } }, select: { provider: true, status: true, lastTransitionAt: true, firstConnectedAt: true } }),
     ]);
   } catch {
     unavailable = true;
@@ -142,6 +141,18 @@ export default async function ControlIntegrationsPage() {
 
   const tracked = [githubStatus, forgejoStatus, ...collaboration.map((c) => c.visibleStatus), airflow?.status ?? "not_connected", ...CLOUD_PROVIDERS.map((p) => cloud.find((c) => c.provider === p)?.status ?? "not_connected")].map((v) => connectionState(v).tone);
   // The same rows as the lists below, as plugs on the path a change takes. Not-connected tools are only counted.
+  // The recorded moments of each connection, for the close-up a plug opens. Only times that were stored.
+  const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+  const momentsOf = (provider: string): SbMoment[] => {
+    if (provider === "github") return github ? [
+      { at: iso(github.installedAt), label: "GitHub App installed", tone: "ok" }, { at: iso(github.lastSeenAt), label: "V19 last read it" },
+      { at: iso(github.suspendedAt), label: "Installation suspended", tone: "wait" }, { at: iso(github.revokedAt), label: "Installation removed", tone: "bad" },
+    ] : [];
+    const session = cloud.find((c) => c.provider === provider);
+    if (session) return [{ at: iso(session.firstConnectedAt), label: "First connected", tone: "ok" }, { at: iso(session.lastTransitionAt), label: `Became ${connectionState(session.status).label.toLowerCase()}` }];
+    const row = connections.find((c) => c.provider === provider);
+    return row ? [{ at: iso(row.consentedAt), label: "Connected", tone: "ok" }, { at: iso(row.lastValidatedAt), label: "Connection last checked" }, { at: iso(row.revokedAt), label: "Access revoked", tone: "bad" }] : [];
+  };
   const plugged: SbConnection[] = [
     ["github", githubStatus] as const, ["forgejo", forgejoStatus] as const,
     ...collaboration.map((c) => [c.provider, c.visibleStatus] as const),
@@ -150,7 +161,7 @@ export default async function ControlIntegrationsPage() {
     ...signals.map((c) => [c.provider, c.status] as const),
   ].flatMap(([provider, status]) => {
     const state = connectionState(status);
-    return state.tone === "idle" ? [] : [{ provider, state: state.label, tone: state.tone === "success" ? "ok" as const : state.tone === "failed" ? "bad" as const : "attention" as const }];
+    return state.tone === "idle" ? [] : [{ provider, moments: momentsOf(provider), state: state.label, tone: state.tone === "success" ? "ok" as const : state.tone === "failed" ? "bad" as const : "attention" as const }];
   });
   const tally = { success: tracked.filter((t) => t === "success").length, attention: tracked.filter((t) => t === "attention" || t === "running").length, failed: tracked.filter((t) => t === "failed").length, idle: tracked.filter((t) => t === "idle").length };
 
@@ -176,7 +187,7 @@ export default async function ControlIntegrationsPage() {
           ))}
         </dl>
       )}
-      {!unavailable && <div className="mt-6">{renderSwitchboard(createElement as unknown as SbH, buildSwitchboard({ connections: plugged }))}</div>}
+      {!unavailable && <div className="mt-6"><Switchboard connections={plugged} /></div>}
       {unavailable && <div role="alert" className="mt-8 border-y border-white/8 py-4 text-sm text-zinc-400">Connection records are temporarily unavailable. No cached state is being shown.</div>}
 
       <div className="mt-6">
