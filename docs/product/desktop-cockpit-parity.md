@@ -36,7 +36,7 @@ The placement list in code is `desktop/src/lib/cockpitParity.ts`. The test `lib/
 | `/control/airflow` Batches | Both | Batches | |
 | `/control/integrations` Integrations | Both | Settings → Integrations | Release-signal tools can be connected in both (new in the cockpit, 2026-12-05) |
 | `/control/plugins` Apps & Skills | Both | Apps & Skills | Connectors (December 6, 2026): the Agent rule per connector (Reads only, Ask every time, Allowed, Blocked), connect/disconnect, servers added by address and members' requests work in both apps: desktop Apps & Skills → Connectors and cockpit Apps & Skills → Connectors (`/control/plugins?tab=connectors`), through one shared handler (`lib/integrations/connectorMarketplace/connectorHttp.ts`) with the same labels (`connectorLabels.ts`), limits and audit |
-| `/control/members` Members | Both | Settings → Permissions | |
+| `/control/members` Members | Both | Settings → Permissions | Roles, remove, invites and (December 6, 2026) Sign out everywhere / Sign everyone else out work in both apps through the same service (`lib/auth/workspaceSignOutService.ts`; desktop route `/api/desktop/workspace-members/sign-out`) |
 | `/control/access` Privileged access | Both | Settings → Privileged access | |
 | `/control/usage-billing` Usage & billing | Both | Settings → Plan & usage | Buying credit packs, invoices, payment methods |
 | `/control/audit-security` Audit & Security | Both | Settings → Audit | |
