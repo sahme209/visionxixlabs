@@ -145,6 +145,9 @@ jobs:
                 fi
                 msg=$(echo "$out" | grep -o '"message": "[^"]*' | head -1 | cut -c13-120)
                 echo "  $NAME $AD: ${msg:-unknown error}"
+                # Oracle rate-limits launch calls; back-to-back tries for the second machine
+                # came back "Too many requests" and never reached the capacity check.
+                case "$msg" in *"Too many requests"*) sleep 30 ;; *) sleep 5 ;; esac
               done
             done 3<<< "$MACHINES"
             [ "$missing" = 0 ] && break
