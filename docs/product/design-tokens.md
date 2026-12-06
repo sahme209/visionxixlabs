@@ -31,3 +31,11 @@ The short finding: they use very few values and use them everywhere.
 - Empty: a short "No … yet" sentence uses `craft-empty-line` (desktop) or `cockpit-empty-line` (cockpit): 13px quiet ink with a small hollow mark. Big page-level empty states keep `craft-state` / `cockpit-empty`.
 - Cockpit: `cockpit-btn cockpit-btn-quiet` for Refresh/Reload utilities. A page with several cards that each download a file keeps one white button; the rest are outlined.
 - Spacing guard rail: layout gaps and paddings use 4/8/12/16/24/32 (no `-5`, `-7`, `-10`, `-3.5` steps); 2px and 6px steps stay only inside chips and controls. Light theme: every page uses `--craft-canvas`; never fall back to a dark literal for text colour.
+
+## Page-sized empty states
+
+When a whole page or panel has nothing to show, the empty state is one line figure, one title, one sentence and at most one action (`.cockpit-empty` with `<EmptyFigure kind>` from `components/cockpit/EmptyFigure.tsx`). Figures come from Hairline (`@lucasmarkes/hairline`, MIT) and each kind has one meaning: `repositories`, `runs`, `connection`. Lists inside a page keep the one-line pattern (`cockpit-empty-line`), never a figure.
+
+## Long cockpit pages
+
+A cockpit page that would scroll past two screens is split with `SectionTabs` (`keepMounted`, so links to a heading and form results open the right tab). A tab that holds something waiting shows a count. Summary cards that sit above the tabs are links to the list behind the number (`a.cockpit-card.cockpit-card-link`), and a status word in a list carries a `cockpit-state-dot` (green fine, amber look, red act, grey neutral). Applied to Services, Insights and Changes.

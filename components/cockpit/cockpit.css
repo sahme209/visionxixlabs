@@ -257,3 +257,18 @@ p.cockpit-empty-line::before {
    one white action on the page keeps the eye (docs/product/design-tokens.md). */
 .cockpit-btn.cockpit-btn-quiet { border-color: transparent; background: transparent; color: #d4d4d8; }
 .cockpit-btn.cockpit-btn-quiet:hover:not(:disabled) { background: rgb(255 255 255 / .06); color: #fafafa; }
+
+/* Page-sized empty states carry one line figure (Hairline). Small lists keep p.cockpit-empty-line. */
+.cockpit-empty-figure { width: 200px; max-width: 60%; margin-bottom: 4px; --hairline-plate: #0a0908; --hairline-hi: #e4e4e7; --hairline-edge: #71717a; }
+.cockpit-empty:has(.cockpit-empty-figure) { padding-block: 32px 40px; }
+.cockpit-section-panel > :first-child { margin-top: 0; }
+/* Small status dot before a status word: the colour key in lists (green ok, amber look, red act, grey neutral). */
+.cockpit-state-dot { display: inline-block; width: 7px; height: 7px; margin-inline-end: 8px; border-radius: 999px; background: #52525b; vertical-align: 1px; }
+.cockpit-state-dot[data-tone="green"] { background: #4ade80; }
+.cockpit-state-dot[data-tone="amber"] { background: #fbbf24; }
+.cockpit-state-dot[data-tone="red"] { background: #f87171; }
+/* A summary card that opens the list behind its number. */
+a.cockpit-card-link { display: block; transition: border-color .12s ease, transform .12s ease; }
+a.cockpit-card-link:hover { border-color: rgb(255 255 255 / .18); transform: translateY(-1px); }
+a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { a.cockpit-card-link { transition: none; } a.cockpit-card-link:hover { transform: none; } }
