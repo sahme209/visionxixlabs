@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { INCIDENT_AUTOPILOT_ACTOR } from "../incidentAutopilot";
+import { INCIDENT_REGISTER_CSV_PATH, incidentRegisterCsv, type IncidentRegisterInput } from "../incidentRegisterCsv";
+import { trustProfile } from "@/lib/trust/trustProfile";
+
+const now = new Date("2026-12-06T12:00:00Z");
+const base: IncidentRegisterInput = {
+  id: "inc_1", title: "Slack messages delayed", impact: "minor", status: "resolved", components: ["outbound_channel"],
+  startedAt: new Date("2026-12-01T10:00:00Z"), resolvedAt: new Date("2026-12-01T10:45:00Z"), createdByUserId: "user_1", updateCount: 3,
+};
+
+function rows(csv: string): string[] {
+  return csv.trim().split("\n");
+}
+
+describe("incident register CSV", () => {
+  it("writes one row per incident, newest first, with duration and a link", () => {
+    const older = { ...base, id: "inc_0", startedAt: new Date("2026-06-01T00:00:00Z"), resolvedAt: new Date("2026-06-01T02:00:00Z") };
+    const csv = incidentRegisterCsv([older, base], "https://visionxixlabs.com/", now);
+    const r = rows(csv);
+    expect(r).toHaveLength(3);
+    expect(r[0]).toContain('"Duration (minutes)"');
+    expect(r[1]).toContain('"inc_1"');
+    expect(r[1]).toContain('"Slack and Teams notifications"');
+    expect(r[1]).toContain('"Minor impact"');
+    expect(r[1]).toContain('"2026-12-01T10:45:00Z","45","Resolved","3"');
+    expect(r[1]).toContain('"https://visionxixlabs.com/status/incidents/inc_1"');
+    expect(r[2]).toContain('"120"');
+  });
+
+  it("never invents a resolve time or duration for an open incident", () => {
+    const csv = incidentRegisterCsv([{ ...base, status: "monitoring", resolvedAt: null }], "https://x.test", now);
+    expect(rows(csv)[1]).toContain('"Still open","","Monitoring a fix"');
+  });
+
+  it("labels automatic incidents and leaves out incidents older than 12 months", () => {
+    const auto = { ...base, id: "inc_auto", createdByUserId: INCIDENT_AUTOPILOT_ACTOR };
+    const old = { ...base, id: "inc_old", startedAt: new Date("2025-11-01T00:00:00Z") };
+    const csv = incidentRegisterCsv([auto, old], "https://x.test", now);
+    expect(csv).toContain('"Automatic check"');
+    expect(csv).not.toContain("inc_old");
+  });
+
+  it("quotes away spreadsheet formulas in titles", () => {
+    const csv = incidentRegisterCsv([{ ...base, title: "=HYPERLINK(\"x\")" }], "https://x.test", now);
+    expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
+  });
+
+  it("is linked from the trust profile", () => {
+    expect(JSON.stringify(trustProfile("https://visionxixlabs.com"))).toContain(`https://visionxixlabs.com${INCIDENT_REGISTER_CSV_PATH}`);
+  });
+});
