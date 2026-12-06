@@ -695,3 +695,9 @@ body:has(.site-navigation) main:has(> .craft-page-nav) :is(section, h2, details)
 @media (min-width: 1304px) { body:has(.site-navigation) .craft-page-nav ul { padding-inline: 0; } }
 @media (pointer: coarse) { body:has(.site-navigation) .craft-page-nav a { min-height: 44px; } }
 @media (min-width: 1280px) { body:has(.site-navigation) .craft-page-nav { top: 64px; } }
+
+/* Round 17: on reading-column pages the "On this page" bar is a contained
+   bar the width of the column, not a full-bleed band. */
+body:has(.site-navigation) .public-reading-marketing-page > .craft-page-nav { margin-top: 40px; border: 1px solid var(--craft-line); border-top: 0; border-radius: 0 0 12px 12px; background: rgb(10 9 8 / .94); }
+body:has(.site-navigation) .public-reading-marketing-page > .craft-page-nav ul { max-width: none; padding: 5px; }
+body:has(.site-navigation) .public-reading-marketing-page:has(> .craft-page-nav) :is(section, h2, details)[id] { scroll-margin-top: 128px; }

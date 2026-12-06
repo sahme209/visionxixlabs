@@ -1,0 +1,39 @@
+name: Connector live check (manual)
+
+# Runs every remote connector in the Agent connector marketplace through V19's real MCP connection
+# check (initialize + tools/list) and, for servers that need no account, one real read-only tool call
+# through the same governed call path the Agent uses. Servers that use OAuth are checked up to the
+# sign-in start (discovery + client registration); no account is signed in. No secrets are used.
+# Results feed the Tested / Official preview / Community labels in the catalog.
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Generate the Prisma client the connector code imports
+        run: npm run db:generate
+      - name: Check every remote connector
+        env:
+          CONNECTOR_LIVE: '1'
+        run: |
+          set -euo pipefail
+          export CONNECTOR_LIVE_OUT="$RUNNER_TEMP/connector-live.json"
+          npx vitest run lib/integrations/connectorMarketplace/__live__
+          echo "## Connector live check" >> "$GITHUB_STEP_SUMMARY"
+          { echo '```json'; cat "$CONNECTOR_LIVE_OUT"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "CONNECTOR_LIVE_JSON_BEGIN"
+          cat "$CONNECTOR_LIVE_OUT"
+          echo "CONNECTOR_LIVE_JSON_END"
