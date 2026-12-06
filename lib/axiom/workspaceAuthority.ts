@@ -27,6 +27,6 @@ export async function authorizedForOrganization(userId: string, organizationId: 
     const [{ getServerSession }, { authOptions }] = await Promise.all([import("next-auth"), import("@/lib/auth")]);
     return getServerSession(authOptions);
   })().catch(() => null);
-  if (session && !(await sessionAllowedInWorkspace(session, organizationId))) return false;
+  if (session && !(await sessionAllowedInWorkspace(session, organizationId, userId))) return false;
   return true;
 }

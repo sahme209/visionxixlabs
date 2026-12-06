@@ -2711,6 +2711,19 @@ model SecurityAlertSetting {
   updatedAt      DateTime @updatedAt
 }
 
+/// Admin sign-out: sessions that started before notBefore are ended in this workspace. userId "*" means everyone except exemptUserId.
+model WorkspaceSignOut {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  notBefore      DateTime
+  exemptUserId   String?
+  updatedBy      String
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, userId])
+}
+
 /// Workspace IP allow list: which networks may open the workspace (cockpit, desktop app, optionally API keys).
 model WorkspaceNetworkPolicy {
   organizationId String   @id
