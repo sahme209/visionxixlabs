@@ -56,8 +56,8 @@ export function PayByInvoice() {
 
   const e = state.eligibility;
   return (
-    <section className="mt-6 rounded-2xl border border-white/8 bg-[#171717] p-5 sm:p-7" aria-labelledby="invoice-heading">
-      <h2 id="invoice-heading" className="text-lg font-medium">Pay by invoice</h2>
+    <section className="mt-6 rounded-xl border border-white/8 bg-[#171717] p-6" aria-labelledby="invoice-heading">
+      <h2 id="invoice-heading" className="text-[15px] font-semibold">Pay by invoice</h2>
       <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">
         Add AI credit now and pay within 30 days, by bank transfer or card, from the invoice Stripe emails you. Up to $25,000 can be unpaid at once.
         If an invoice is past due, AI work pauses until it is paid. Deployments never pause.
