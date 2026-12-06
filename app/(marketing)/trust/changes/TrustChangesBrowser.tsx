@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import {
   isReviewDate,
   trustChangeCounts,
@@ -82,7 +83,8 @@ export function TrustChangesBrowser() {
       )}
 
       {shown.length > 0 && (
-        <ol aria-label="Published changes" className="mt-4 space-y-3">
+        <PhoneCollapse key={shown.length} total={shown.length} noun="changes" limit={6}>
+        <ol aria-label="Published changes" className="phone-collapse-items mt-4 space-y-3">
           {shown.map((c) => (
             <li key={c.id} className="rounded-xl border border-white/10 p-4">
               <span className="font-mono text-[11px] text-zinc-500">{c.date} · {trustChangeSourceLabel(c.source)} · {c.label}</span>
@@ -91,6 +93,7 @@ export function TrustChangesBrowser() {
             </li>
           ))}
         </ol>
+        </PhoneCollapse>
       )}
     </div>
   );
