@@ -17,7 +17,7 @@
     {
       "href": "/docs/whats-new",
       "source": "app/docs/whats-new/page.tsx",
-      "sourceSha256": "642aa3ed2c8536ac8495ae74dcee1b7c27726c937f0b5fa1dd6da4fca282d908",
+      "sourceSha256": "521c474a561e7275ba3fcd0bc953bdd6c204f1f99fb9efa9f6d09236ec654273",
       "fields": [
         "What's new, explained.",
         "Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide.",
@@ -81,7 +81,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "e29aad594f64ead532b3dc58e326fcf37c6a6a5e4de336a29f47083c08e96369",
+      "sourceSha256": "b23036f3455053c8e4652a85b717f5ee9d422ba303dac2b24a6a102fa2a5ee36",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -211,7 +211,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "602fa8fda05757808e59441a8d35e38072f03b6656a5b98aa6c758e06adb8f08",
+      "sourceSha256": "89cc188450d547865c20d3a4034eeea2de5e40d9aace75e47357a1f1f2bbf923",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -673,7 +673,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "99b05e88a4e5b23d79328f0fc8b0e5ab67b71f8a51ced3ed42818971016548bc",
+      "sourceSha256": "a784721a60ab65d5ce5a9f1df1d646d5d48c7b5c1e300b88d70fe9a941cef89d",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",

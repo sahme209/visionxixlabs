@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Download } from "lucide-react";
 import { desktopClient } from "../lib/desktopClient";
 import { humanError } from "../lib/errorMessages";
+import { ReleaseRecordButton } from "./ReleaseRecord";
 
 /** Saves base64 bytes as a file through a temporary Blob link. */
 export function saveBase64Download(filename: string, base64: string, contentType: string, doc: Document = document): void {
@@ -41,6 +42,7 @@ export function EvidencePackButton({ repository, commit }: { repository: string;
     <button type="button" className="text-[12px] font-medium text-zinc-300 hover:text-white disabled:opacity-50" disabled={busy} onClick={async () => { setBusy(true); setNote(null); try { setNote(await download(repository, commit)); } catch { setNote({ tone: "error", text: "The evidence pack couldn't be exported. Try again shortly." }); } finally { setBusy(false); } }}>
       {busy ? "Preparing evidence…" : "Download evidence pack"}
     </button>
+    <ReleaseRecordButton repository={repository} commit={commit} />
     {note && <span role={note.tone === "error" ? "alert" : "status"} className={`max-w-xs text-right text-[12px] ${note.tone === "error" ? "text-rose-300" : "text-zinc-400"}`}>{note.text}</span>}
   </span>;
 }

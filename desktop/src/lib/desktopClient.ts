@@ -296,7 +296,7 @@ export interface FanOutStatusDto {
 }
 
 /** An audit stream as the API lists it; tokens are never returned. */
-export interface GovernedChangeView { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string; appliedAt: string | null }
+export interface GovernedChangeView { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string; appliedAt: string | null; rollout?: string | null; stagePolicy?: { staged: boolean; firstStageMaxPercent: number; bakeMinutes: number } | null }
 export interface ObservedChangeView { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
 export interface ChangeWatchView { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
 export interface ProductionChangesData {
@@ -1953,9 +1953,10 @@ export class DesktopClient {
     } finally { unsubscribe(); streaming.signal.removeEventListener("abort", onAbort); controller.abort(); }
   }
 
-  /** One recorded dictation clip to text, for the person to review in the message box. Uses AI credits. */
-  transcribeDictation(audio: string, mediaType: string): Promise<ApiResult<{ text: string }>> {
-    return this.post("/api/desktop/agent/dictation", { audio, mediaType });
+  /** One recorded dictation clip to text, for the person to review in the message box. Uses AI credits.
+   * `context` is the end of the draft, so a segment continues it with the right words and punctuation. */
+  transcribeDictation(audio: string, mediaType: string, context?: string): Promise<ApiResult<{ text: string }>> {
+    return this.post("/api/desktop/agent/dictation", context ? { audio, mediaType, context } : { audio, mediaType });
   }
 
   readAgentActionEligibility(proposalId: string, signal?: AbortSignal) {
@@ -2146,6 +2147,11 @@ export class DesktopClient {
   /** The signed release evidence pack for one commit, as a zip (base64) the app saves for an auditor. */
   releaseEvidencePack(repository: string, commit: string): Promise<ApiResult<{ filename: string; contentType: string; base64: string; digest: string; signed: boolean; gaps: string[] }>> {
     return this.get(`/api/desktop/releases/evidence-pack?repository=${encodeURIComponent(repository)}&commit=${encodeURIComponent(commit)}`);
+  }
+
+  /** What the release record picture reads for one commit (approvals, deployments, checks, the audit seal). */
+  releaseRecord(repository: string, commit: string): Promise<ApiResult<{ record: import("../../../lib/releaseops/custodyThread").CustodyRecord; digest: string; signed: boolean }>> {
+    return this.get(`/api/desktop/releases/record?repository=${encodeURIComponent(repository)}&commit=${encodeURIComponent(commit)}`);
   }
 
   /** The workspace audit log as CSV or NDJSON (owners and admins), the same export as the cockpit. */
