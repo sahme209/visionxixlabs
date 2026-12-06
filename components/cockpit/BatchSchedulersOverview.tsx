@@ -16,7 +16,7 @@ export function BatchSchedulersOverview(){
  useEffect(()=>{const controller=new AbortController();
   fetch('/api/control/batch-schedulers',{credentials:'include',cache:'no-store',signal:controller.signal}).then(r=>r.json().then(b=>({ok:r.ok,b}))).then(({ok,b})=>{if(!ok||b?.ok!==true)throw Error('unverified');setData(b.data);}).catch(()=>{if(!controller.signal.aborted)setError(true);});
   return()=>controller.abort();},[]);
- if(error)return <p role="alert" className="cockpit-empty mt-4" data-tone="amber">Batch scheduler information could not be read. Refresh or check workspace access.</p>;
+ if(error)return <p role="alert" className="mt-4 rounded-xl border border-white/10 p-4 text-sm text-amber-200">Batch scheduler information could not be read. Refresh or check workspace access.</p>;
  if(!data)return <p role="status" className="cockpit-loading mt-4">Loading batch schedulers…</p>;
  const connected=data.schedulers.filter(s=>s.status==='active');
  return <div className="mt-6 space-y-4">
