@@ -737,3 +737,15 @@ html[data-theme="light"] #studio-workspace-content .repo-brief-pips > i[data-ton
 }
 /* Round 33, light theme: a field is a white well with a clear edge, not a grey block on a white card. */
 html[data-theme="light"] #studio-workspace-content :is(:is(input, select, textarea):is([class*="bg-black/"], [class*="bg-axiom-bg-elev"]), .studio-ticket-search, .studio-tickets-controls select, .studio-repository-toolbar label:has(> input[type="search"])):not(:disabled) { background-color: var(--craft-raised); border-color: var(--craft-line-strong); }
+
+/* Round 35, balance: nothing leaves a dead corner. The release path spans its whole row, and every summary card ends on the same bottom line with its picture filling the middle. */
+#studio-workspace-content .release-path-gate { max-width: none; }
+@media (min-width: 1201px) {
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card { grid-template-rows: auto minmax(0, 1fr) auto auto; align-content: stretch; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-foot { align-self: end; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-list { align-self: center; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-runs { display: flex; flex-direction: column; }
+  #studio-workspace-content .studio-ticket-pulse .delivery-pulse-card { grid-template-rows: auto minmax(0, 1fr); align-content: stretch; }
+  #studio-workspace-content .studio-ticket-pulse .delivery-pulse-card > .delivery-pulse-columns { justify-content: flex-end; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-runs .run-grid { flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+}
