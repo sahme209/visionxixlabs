@@ -28,6 +28,7 @@ The placement list in code is `desktop/src/lib/cockpitParity.ts`. The test `lib/
 | `/control/pulls` Pull requests | Both (new, 2026-12-05) | Repositories → Pull requests: diff, checks, V19 merge check, ask for approval, merge; Tests on V19 Runner (result, steps, log, Stop tests) for the head commit, and a test word on each list row (2026-12-06) | Same as desktop; v19/tests opens the job under Runners |
 | `/control/code` Code | Cockpit, linked | Repositories covers GitHub; V19 Code review moves to desktop when customers move to V19 Code | V19 Code browsing, pull request review and merge |
 | `/control/runners` Runners | Cockpit, linked | Each pull request's test result, steps and log are on the desktop pull request page (daily review) | Admin setup: which servers run test jobs, the job list with GitHub speed comparison and logs |
+| `/control/flags` Flags | Cockpit, linked (desktop screen next) | Flag changes in production appear in Changes with their approvals and revert | Create flags, turn them on or off per environment with a gradual rollout, see recent flag changes |
 | `/control/hosting` Hosting | Cockpit, linked | | Early version; apps on your own servers. V19-run servers (paid add-on, switched off) are offered here |
 | `/control/watch` Watch | Both | Deployments → environment → Release health (V19 Watch line) | Setup of checks, rollback mode and public status pages stays in the cockpit |
 | `/control/checks` Checks | Both | Settings → Checks | |

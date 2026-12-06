@@ -802,6 +802,37 @@ jq -r '.variables | to_entries[] | "\(.key)<<V19EOF\n\(.value)\nV19EOF"' v19-con
 echo "V19_CONFIG_DIGEST=$(jq -r .digest v19-config.json)" >> "$GITHUB_ENV"
 ```
 
+## V19 Flags: OpenFeature flags with governed changes
+
+V19 serves feature flags your app reads through [OpenFeature](https://openfeature.dev). Changing what a
+flag serves is a governed `feature_flag` change: each rollout step passes the environment's freezes,
+change window, change-ticket rule, approvals and staged rollout, and one approval covers every step of the
+plan it was given for. LaunchDarkly and Unleash connections keep working beside it.
+
+Read flags with a key holding `flags:read`. TypeScript has a dependency-free provider:
+
+```ts
+import { OpenFeature } from "@openfeature/server-sdk";
+import { V19FlagsProvider } from "./visionxixlabs";
+
+await OpenFeature.setProviderAndWait(new V19FlagsProvider({ apiKey: process.env.V19_FLAGS_KEY!, environment: "production" }));
+const on = await OpenFeature.getClient().getBooleanValue("new-checkout", false, { targetingKey: user.id });
+```
+
+Any other language uses its OpenFeature OFREP provider with base URL `https://visionxixlabs.com` and the
+headers `Authorization: Bearer <key>` and `X-V19-Environment: <environment slug>`:
+`POST /ofrep/v1/evaluate/flags/{key}` (one flag) and `POST /ofrep/v1/evaluate/flags` (all flags, with
+`ETag` / `If-None-Match`). A flag rolled out to part of an environment needs a `targetingKey`; the same key
+always gets the same answer, and widening from 10% to 50% keeps the first 10%. On any error the SDK uses
+your code default.
+
+Change a flag with a key holding `flags:flip` (its owner needs the owner, admin or operator role):
+`requestFlagChange({ flagKey, environment, enabled: true, steps: [10, 50, 100], stepMinutes: 15, reason })`
+(Python `request_flag_change`, Go `RequestFlagChange`, Swift `requestFlagChange`). Report release health
+with `reportFlagHealth({ environment, verdict: "unhealthy", reasons })`: every flag change there that is
+rolling out, or finished within the hour, with automatic revert on, goes back to what it served before,
+recorded as a governed change made by V19. `listFlags()` shows every flag and what each environment serves.
+
 ## Deployment check results
 
 The cockpit's Checks page generates a GitHub Actions workflow that reports
@@ -1109,6 +1140,8 @@ Every subcommand supports `--json` for piping into `jq`.
 | `GET /api/v1/audit/retention` | `audit:read` | `getAuditRetention()` (and Python/Go/Swift equivalents) |
 | `GET /api/v1/compliance/evidence-schedules` | `audit:read` | `listEvidenceSchedules()` / `getEvidenceDelivery()` (and Python/Go equivalents; Swift `listEvidenceSchedules`) |
 | `GET/POST /api/v1/runbooks/runs` | `runbook:request` | `listRunbookRuns()` / `requestRunbookRun()` (and Python/Go/Swift equivalents); always waits for a person's approval |
+| `GET /api/v1/flags`, `POST /api/v1/flags/flips`, `POST /api/v1/flags/signals` | `flags:read` (list), `flags:flip` (change, signals) | `listFlags()` / `requestFlagChange()` / `reportFlagHealth()` (and Python/Go/Swift equivalents) |
+| `POST /ofrep/v1/evaluate/flags[/{key}]` | `flags:read` | `V19FlagsProvider` (TypeScript) or any OpenFeature OFREP provider |
 | `GET /api/v1/usage` | `usage:read` | `getUsage()` / `get_usage()` / `GetUsage(ctx)` / Swift `getUsageRecords()` |
 | `GET/PUT/DELETE /api/v1/badges` | `badge:manage` (writes need an owner or admin key) | `listBadges()` / `setBadge()` / `revokeBadge()` (and Python/Go/Swift equivalents) |
 | `GET /api/badges/{token}.svg` | none (public, token-addressed) | Embed the URL in a README |
