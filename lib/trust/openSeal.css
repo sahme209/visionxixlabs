@@ -1,0 +1,48 @@
+/* Open seal: V19's own security controls as a ring that shows its gaps (lib/trust/openSeal.ts). Own
+   stylesheet. Colour is status only; sizes, radii and motion follow docs/product/design-tokens.md. */
+.os {
+  --os-ink: #ededee; --os-ink2: #a4a4a8; --os-ink3: #6c6c72;
+  --os-line: rgb(255 255 255 / .28); --os-faint: rgb(255 255 255 / .08); --os-surface: #131314;
+  --os-ok: #3ecf8e; --os-wait: #e3b655;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 16px 40px; padding: 24px; color: var(--os-ink);
+  border: 1px solid var(--os-faint); border-radius: 12px; background: var(--os-surface);
+}
+html[data-theme="light"] .os {
+  --os-ink: #1f1d19; --os-ink2: #5d5a52; --os-ink3: #8b877d;
+  --os-line: rgb(31 29 25 / .35); --os-faint: rgb(31 29 25 / .1); --os-surface: #fffefa;
+  --os-ok: #17915c; --os-wait: #a87708;
+}
+.os-svg { display: block; flex: none; max-width: 100%; height: auto; }
+.os-svg text { font-family: inherit; }
+.os-group-arc { fill: none; stroke: var(--os-faint); }
+.os-group { font-size: 12px; fill: var(--os-ink2); }
+.os-group-count { font-size: 12px; fill: var(--os-ink3); }
+.os-stone { cursor: pointer; outline: none; }
+.os-stone-edge { fill: none; stroke: var(--os-line); stroke-width: 1.25; stroke-dasharray: 2 5; stroke-linecap: round; transition: fill-opacity .12s cubic-bezier(.2, 0, 0, 1), stroke .12s cubic-bezier(.2, 0, 0, 1); }
+.os-stone[data-status="in_place"] .os-stone-edge { fill: var(--os-ok); fill-opacity: .82; stroke: none; }
+.os-stone[data-status="partial"] .os-stone-edge { stroke: var(--os-wait); stroke-opacity: .7; stroke-dasharray: none; }
+.os-stone-half { fill: var(--os-wait); fill-opacity: .85; }
+.os-stone:hover .os-stone-edge, .os-stone:focus-visible .os-stone-edge, .os-stone[data-selected="true"] .os-stone-edge { fill-opacity: 1; stroke: var(--os-ink); stroke-width: 1.5; stroke-dasharray: none; }
+.os-headline { font-size: 24px; font-weight: 600; letter-spacing: -.02em; fill: var(--os-ink); }
+.os-sub { font-size: 12px; fill: var(--os-ink2); }
+.os-side { display: flex; flex: 1 1 320px; flex-direction: column; gap: 16px; min-width: 0; }
+.os-basis { margin: 0; font-size: 12px; color: var(--os-ink2); }
+.os-eyebrow { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--os-ink3); }
+.os-selected { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 12px; background: rgb(127 127 127 / .08); }
+.os-selected-title { font-size: 15px; font-weight: 600; color: var(--os-ink); }
+.os-selected-detail { font-size: 12px; color: var(--os-ink2); }
+.os-gaps ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.os-gaps li + li { border-top: 1px solid var(--os-faint); }
+.os-gap { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; padding: 8px 0; color: inherit; text-decoration: none; }
+.os-gap:focus-visible { outline: 1.5px solid var(--os-ink); outline-offset: 2px; border-radius: 6px; }
+.os-gap-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--os-ink3); }
+.os-gap-text { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--os-ink2); }
+.os-gap-text b { font-size: 13px; font-weight: 500; color: var(--os-ink); }
+.os-gap:hover b { text-decoration: underline; }
+.os-more { margin: 4px 0 0; font-size: 12px; color: var(--os-ink3); }
+.os-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; font-size: 12px; color: var(--os-ink2); }
+.os-legend-note { color: var(--os-ink3); }
+.os-key { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 2px; border: 1px dashed var(--os-line); vertical-align: -1px; box-sizing: border-box; }
+.os-key[data-status="in_place"] { background: var(--os-ok); border: 0; }
+.os-key[data-status="partial"] { background: linear-gradient(to top, var(--os-wait) 50%, transparent 50%); border: 1px solid var(--os-wait); }
+@media (prefers-reduced-motion: reduce) { .os-stone-edge { transition: none; } }
