@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   title: "Change-management framework crosswalk — V19",
   alternates: { canonical: "/change-safety/crosswalk" },
   description:
-    "One table mapping the seven change controls V19 enforces and records to DORA Article 17, SOX ITGC, SOC 2 CC8.1, PCI DSS 6.5, ISO 27001 A.8.32, the HIPAA Security Rule and HITRUST. Our mapping, for your auditor to confirm.",
+    "One table mapping the seven change controls V19 enforces and records to DORA Article 17, SOX ITGC, SOC 2 CC8.1, PCI DSS 6.5, ISO 27001 A.8.32, the HIPAA Security Rule, HITRUST and NIST 800-53 CM-3. Our mapping, for your auditor to confirm.",
 };
 
 export default function CrosswalkPage() {
@@ -87,6 +87,12 @@ export default function CrosswalkPage() {
           <li>V19 does not make you compliant with any framework, and Vision XIX Labs holds none of these certifications itself. Our own self-assessed controls are on the <Link href="/trust#controls" className="underline underline-offset-4 hover:text-zinc-200">Trust Center</Link>.</li>
           <li>SOX does not number change controls; PC-1 to PC-7 are V19&apos;s labels. Map them to your own control matrix.</li>
         </ul>
+        <p className="mt-6 max-w-3xl text-sm leading-6 text-zinc-400">
+          One-page brief for your auditor, per framework:{" "}
+          {CROSSWALK_FRAMEWORKS.filter((f) => f.href).map((f, i, all) => (
+            <span key={f.id}><Link href={`${f.href}/brief`} className="underline underline-offset-4 hover:text-zinc-200">{f.short}</Link>{i < all.length - 1 ? ", " : "."}</span>
+          ))}
+        </p>
         <p className="mt-6 text-xs text-zinc-500">Last reviewed {CROSSWALK_LAST_REVIEWED}.</p>
       </section>
     </main>

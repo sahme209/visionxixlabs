@@ -166,6 +166,16 @@ describe("framework crosswalk", () => {
     expect(document.body.textContent).not.toMatch(CERTIFICATION_CLAIM);
     expect(await (await getCrosswalkCsv()).text()).toBe(crosswalkCsv());
   });
+
+  it("names every framework in its description and links each one-page brief", async () => {
+    const { metadata } = await import("../../change-safety/crosswalk/page");
+    for (const f of CROSSWALK_FRAMEWORKS) expect(String(metadata.description)).toContain(f.short);
+    render(createElement(CrosswalkPage));
+    for (const f of CROSSWALK_FRAMEWORKS.filter((x) => x.href)) {
+      const briefs = screen.getAllByRole("link", { name: f.short }).map((a) => a.getAttribute("href"));
+      expect(briefs).toContain(`${f.href}/brief`);
+    }
+  });
 });
 
 describe("status badge", () => {
