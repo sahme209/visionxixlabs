@@ -3,7 +3,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/axiom/agent/rbacEngine";
 import type { OrgRole } from "@/lib/axiom/enums";
-import { cancelCiJob } from "./ciJobs";
+import { cancelCiJob, rerunCiJob } from "./ciJobs";
 
 /**
  * One V19 Runner test job, read the same way by the cockpit (/api/control/runners/{id}) and the desktop app
@@ -82,6 +82,19 @@ export async function cancelTestJob(organizationId: string, id: string, actor: {
   if (!actor.role || !hasPermission(actor.role as OrgRole, "actions:apply")) return fail("forbidden_role", 403);
   try {
     const result = await cancelCiJob(organizationId, id, actor.userId);
+    if (!result.ok) return fail(result.error, result.error === "job_not_found" ? 404 : 409);
+    return { status: 200, body: { ok: true, data: {} } };
+  } catch {
+    return fail("ci_unavailable", 503);
+  }
+}
+
+/** Run a finished job again on the same commit. Same rule as cancelling: roles that may apply changes. */
+export async function rerunTestJob(organizationId: string, id: string, actor: { userId: string; role: string | undefined }): Promise<HttpOut> {
+  if (!ID.test(id)) return fail("invalid_payload", 400);
+  if (!actor.role || !hasPermission(actor.role as OrgRole, "actions:apply")) return fail("forbidden_role", 403);
+  try {
+    const result = await rerunCiJob(organizationId, id, actor.userId);
     if (!result.ok) return fail(result.error, result.error === "job_not_found" ? 404 : 409);
     return { status: 200, body: { ok: true, data: {} } };
   } catch {

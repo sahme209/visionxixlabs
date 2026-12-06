@@ -298,3 +298,19 @@ export function runnerTestsBadge(status: string | null | undefined): { label: st
     default: return null;
   }
 }
+
+export type CiRerunRefusal = "job_not_finished" | "job_passed" | "job_superseded" | "pipeline_invalid";
+
+/**
+ * Whether a finished job may run again on the same commit: only a failed, timed-out or cancelled one, never one V19
+ * stopped because a newer commit arrived (test that commit instead), and never one whose .v19/ci.json was invalid
+ * (running it again can't help; fix the file in a new commit). null when it may.
+ */
+export function ciRerunRefusal(job: { status: string; reason: string | null; pipeline: unknown }): CiRerunRefusal | null {
+  if (job.status === "queued" || job.status === "running") return "job_not_finished";
+  if (job.status === "succeeded") return "job_passed";
+  if (job.reason === CI_SUPERSEDED_REASON) return "job_superseded";
+  const steps = (job.pipeline as { steps?: unknown } | null)?.steps;
+  if (!Array.isArray(steps) || steps.length === 0) return "pipeline_invalid";
+  return null;
+}

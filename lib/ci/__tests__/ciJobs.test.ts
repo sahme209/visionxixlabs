@@ -11,7 +11,7 @@ vi.mock("@/lib/config/env", () => ({ loadAppEnv: () => ({ appUrl: "https://v19.t
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 vi.mock("@/lib/connectors/github/githubMergeCheckRun", () => ({ recheckGithubCommit: m.recheck }));
 
-import { claimCiJob, enqueueCiForDelivery, reportCiJob, sweepCiJobs, waitingCiJobs } from "../ciJobs";
+import { claimCiJob, enqueueCiForDelivery, reportCiJob, rerunCiJob, sweepCiJobs, waitingCiJobs } from "../ciJobs";
 
 const sha = "c".repeat(40);
 const repository = { full_name: "acme/web", name: "web", owner: { login: "acme" }, default_branch: "main" };
@@ -215,5 +215,45 @@ describe("sweepCiJobs", () => {
     expect(await sweepCiJobs(new Date("2026-12-05T18:00:00Z"))).toEqual({ timedOut: 1, expired: 1 });
     expect(m.jobUpdateMany.mock.calls[0]![0].data).toMatchObject({ status: "timed_out", reason: "runner_stopped_reporting" });
     expect(m.jobUpdateMany.mock.calls[1]![0].data).toMatchObject({ status: "cancelled", reason: "no_runner_available" });
+  });
+});
+
+describe("running a finished job again", () => {
+  it("puts the same row back in the queue with results cleared, posts pending and audits who asked", async () => {
+    m.jobFindFirst.mockResolvedValue({ ...job, status: "failed", reason: null });
+    m.serverFind.mockResolvedValue([{ ciScope: "all" }]);
+    m.jobUpdateMany.mockResolvedValue({ count: 1 });
+    const now = new Date("2026-12-06T12:00:00Z");
+    expect(await rerunCiJob("org", "job1", "u1", now)).toEqual({ ok: true });
+    const update = m.jobUpdateMany.mock.calls[0]![0];
+    expect(update.where).toEqual({ id: "job1", status: "failed" });
+    expect(update.data).toMatchObject({ status: "queued", createdAt: now, claimedAt: null, finishedAt: null, logTail: null, reason: null, cancelRequested: false });
+    const posted = (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.find((c) => String(c[0]).includes("/statuses/"));
+    expect(JSON.parse(String(posted![1].body))).toMatchObject({ state: "pending", context: "v19/tests" });
+    expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "ci.job_rerun_requested", actorUserId: "u1" }));
+    expect(m.recheck).toHaveBeenCalled();
+  });
+
+  it("refuses without a runner switched on, and for jobs that shouldn't run again", async () => {
+    m.jobFindFirst.mockResolvedValue({ ...job, status: "failed", reason: null });
+    m.serverFind.mockResolvedValue([]);
+    expect(await rerunCiJob("org", "job1", "u1")).toEqual({ ok: false, error: "no_runner" });
+    // A main-only runner never takes a pull request, so it can't run this one again.
+    m.jobFindFirst.mockResolvedValue({ ...job, event: "pull_request", status: "failed", reason: null });
+    m.serverFind.mockResolvedValue([{ ciScope: "newest_main" }]);
+    expect(await rerunCiJob("org", "job1", "u1")).toEqual({ ok: false, error: "no_runner" });
+    m.jobFindFirst.mockResolvedValue({ ...job, status: "succeeded", reason: null });
+    expect(await rerunCiJob("org", "job1", "u1")).toEqual({ ok: false, error: "job_passed" });
+    m.jobFindFirst.mockResolvedValue(null);
+    expect(await rerunCiJob("org", "job1", "u1")).toEqual({ ok: false, error: "job_not_found" });
+    expect(m.jobUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("loses the race quietly when someone else already queued it", async () => {
+    m.jobFindFirst.mockResolvedValue({ ...job, status: "timed_out", reason: null });
+    m.serverFind.mockResolvedValue([{ ciScope: "all" }]);
+    m.jobUpdateMany.mockResolvedValue({ count: 0 });
+    expect(await rerunCiJob("org", "job1", "u1")).toEqual({ ok: false, error: "job_not_finished" });
+    expect(m.audit).not.toHaveBeenCalled();
   });
 });

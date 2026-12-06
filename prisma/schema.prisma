@@ -2852,6 +2852,20 @@ model AgentRoutine {
   @@index([organizationId, createdByUserId])
 }
 
+/// A short note a person asked the V19 Agent to remember across chats (a preference,
+/// a convention, a fact about their work). Private to that person in that workspace;
+/// it is added to their own Agent requests and can never change modes, tools or approvals.
+model AgentMemory {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  text           String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId, userId])
+}
+
 /// A playbook a person taught the Agent by doing a task in the V19 desktop app once.
 /// Steps use the App control plan shape (open_view/click/type/select/wait on
 /// data-help-id controls) and are revalidated against the blocked-control list

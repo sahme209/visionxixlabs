@@ -7,7 +7,7 @@
 
 export type SlashCommandName =
   | "build" | "plan" | "inspect" | "engineer" | "deepops"
-  | "new" | "model" | "history" | "details" | "routines" | "help";
+  | "new" | "model" | "history" | "details" | "routines" | "memory" | "help";
 
 export interface SlashCommand {
   name: SlashCommandName;
@@ -29,6 +29,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "history", hint: "Search earlier chats" },
   { name: "details", hint: "Show or hide the Details panel" },
   { name: "routines", hint: "Scheduled tasks and watches" },
+  { name: "memory", hint: "What the Agent remembers for you" },
   { name: "help", hint: "Show these commands" },
 ];
 
