@@ -49,7 +49,7 @@ export function RecentDeploymentsPanel({ deployments, environments }: { deployme
     {selected && (
       <section aria-label="Selected deployment" aria-live="polite" className="mt-3 rounded-lg border border-white/10 bg-white/[0.02] p-3 text-sm">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className={selected.tone === "ok" ? "text-zinc-100" : selected.tone === "bad" ? "text-amber-300" : "text-zinc-300"}>{selected.outcome}</span>
+          <span className="cockpit-run-outcome" data-tone={selected.tone}>{selected.outcome}</span>
           <span className="text-zinc-300">{selected.environment}</span>
           <span className="font-mono text-xs text-zinc-400">{selected.repositoryFullName}{selected.sourceRef ? `@${selected.sourceRef}` : ""}{selected.commit ? ` · ${selected.commit}` : ""}</span>
           <span className="text-xs text-zinc-500">{when(selected.at)}</span>
@@ -59,13 +59,13 @@ export function RecentDeploymentsPanel({ deployments, environments }: { deployme
         </div>
       </section>
     )}
-    <ul aria-label="Recent deployments" className="mt-3 divide-y divide-white/[0.06] text-sm">{deployments.slice(0, 5).map((d) => (
-      <li key={d.id} className={`flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2 ${selectedId === d.id ? "bg-white/[0.03]" : ""}`}>
-        <span className={d.tone === "ok" ? "text-zinc-100" : d.tone === "bad" ? "text-amber-300" : "text-zinc-300"}>{d.outcome}</span>
+    <ul aria-label="Recent deployments" className="cockpit-run-rows">{deployments.slice(0, 5).map((d) => (
+      <li key={d.id} data-selected={selectedId === d.id ? "" : undefined}>
+        <span className="cockpit-run-outcome" data-tone={d.tone}>{d.outcome}</span>
         <span className="text-zinc-300">{d.environment}</span>
-        <span className="font-mono text-xs text-zinc-400">{d.repositoryFullName}{d.sourceRef ? `@${d.sourceRef}` : ""}{d.commit ? ` · ${d.commit}` : ""}</span>
-        <span className="text-xs text-zinc-500">{when(d.at)}</span>
-        {d.workflowUrl && <a href={d.workflowUrl} target="_blank" rel="noreferrer" className="text-xs text-zinc-300 underline underline-offset-2">Workflow run</a>}
+        <span className="min-w-0 truncate font-mono text-xs text-zinc-400">{d.repositoryFullName}{d.sourceRef ? `@${d.sourceRef}` : ""}{d.commit ? ` · ${d.commit}` : ""}</span>
+        <span className="text-xs tabular-nums text-zinc-500">{when(d.at)}</span>
+        {d.workflowUrl ? <a href={d.workflowUrl} target="_blank" rel="noreferrer" className="cockpit-link">Workflow run</a> : <span />}
       </li>))}</ul>
   </>;
 }
