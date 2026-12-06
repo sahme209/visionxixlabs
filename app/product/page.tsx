@@ -14,6 +14,7 @@ import { PublicFeaturePanel } from "@/components/marketing/PublicFeaturePanel";
 import { PageHero } from "@/components/marketing/PageHero";
 import { ControlPlaneModel } from "@/components/marketing/ControlPlaneModel";
 import { ProductTour } from "@/components/marketing/ProductTour";
+import { OpenWaterSample } from "@/components/marketing/OpenWaterSample";
 import { PageSectionNav } from "@/components/marketing/PageSectionNav";
 import { ArchitectureMap } from "@/components/docs/ArchitectureMap";
 import { GovernedDeploymentModel } from "@/components/marketing/GovernedDeploymentModel";
@@ -66,6 +67,7 @@ export default function ProductPage() {
           { href: "#short-films-title", label: "Films" },
           { href: "#release-flow", label: "Release flow" },
           { href: "#deployment-checks", label: "Checks" },
+          { href: "#change-windows", label: "Windows" },
           { href: "#scripted-preview", label: "Try it" },
           { href: "#product-needs-title", label: "Needs you" },
           { href: "#operate-screens-title", label: "Screens" },
@@ -133,6 +135,13 @@ export default function ProductPage() {
             <figcaption className="flex items-center justify-between gap-3 px-4 py-3 text-xs text-zinc-400"><span>Deployment checks per stage. Sample data.</span><Link href="/docs/releaseops#deployment-checks" className="shrink-0 text-zinc-200 underline underline-offset-4">Read the guide</Link></figcaption>
           </figure>
           <CheckGateDemo />
+        </section>
+        <section aria-labelledby="change-windows" className="mx-auto max-w-[1080px] px-5 pt-16 sm:px-8">
+          <h2 id="change-windows" className="text-2xl font-medium tracking-[-0.03em] text-zinc-100">When changes can go out</h2>
+          <p className="mt-3 max-w-3xl text-sm leading-7 text-zinc-400">One band per environment across a week. Light stretches are open change windows, dark ones are closed and solid blocks are freezes. Each mark is a release that went out or one V19 turned away, exactly where it happened.</p>
+          <p className="mt-2 text-[13px] text-zinc-500 md:hidden">Swipe sideways to see the whole week.</p>
+          <div className="mt-6"><OpenWaterSample /></div>
+          <p className="mt-3 text-xs leading-5 text-zinc-500">Sample data. In your workspace the bands come from the same rule the release gate uses.</p>
         </section>
         <section aria-labelledby="two-person-policy" className="mx-auto max-w-[1080px] px-5 pt-16 sm:px-8">
           <h2 id="two-person-policy" className="text-2xl font-medium tracking-[-0.03em] text-zinc-100">Two people for every policy change</h2>
