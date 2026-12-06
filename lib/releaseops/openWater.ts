@@ -13,14 +13,16 @@ export interface OwEnvironment { id: string; name: string; tier?: string; change
 /** `at` is when it finished. The rest is read only by the close-up of one deploy; each is drawn only when recorded. */
 export interface OwDeploy { environmentId: string; at: string; label?: string; id?: string; startedAt?: string; by?: string; via?: string; ref?: string; commit?: string; ticket?: string }
 export interface OwRefusal { environmentId: string; at: string; reason: string; label?: string; id?: string; by?: string }
-export interface OwBooked { environmentId: string; at: string; label: string }
+/** A planned change: a change request at the start of its window, or a deploy calendar slot (`until` is when the slot ends). */
+export interface OwBooked { environmentId: string; at: string; label: string; until?: string; id?: string; by?: string; warn?: string }
 
 /** What the server reads for the picture; null parts could not be read and are left undrawn. */
 export interface OpenWaterData { environments: OwEnvironment[]; deploys: OwDeploy[] | null; refusals: OwRefusal[] | null; readAt: string }
 
 export type OwState = "open" | "closed" | "frozen";
 export interface OwSegment { id: string; state: OwState; x0: number; x1: number; from: string; to: string; reason?: string }
-export interface OwMark { id: string; kind: "out" | "refused" | "booked"; x: number; y: number; title: string }
+/** `x2` is where a booked slot ends; a booked mark without it is a single point. */
+export interface OwMark { id: string; kind: "out" | "refused" | "booked"; x: number; y: number; title: string; x2?: number }
 /** What one mark or stretch opens: the single recorded actions behind it. Turned into a close-up by owCloseUp. */
 export interface OwDetail { title: string; kicker: string; tone: CloseUpTone; steps: CloseUpStepInput[]; facts: Array<CloseUpFact | false> }
 export interface OwBand {
@@ -152,10 +154,17 @@ export function buildOpenWater(input: OwInput): OwScene {
         { label: "Environment", value: env.name }, { label: "Reason", value: why }, { label: "Gate then", value: gateAt(Date.parse(r.at)) }, !!r.id && { label: "Record", value: r.id as string, mono: true },
       ] };
     });
-    (input.booked ?? []).filter((b) => b.environmentId === env.id && inside(Date.parse(b.at)) && Date.parse(b.at) >= now).forEach((b, k) => {
-      const id = `book:${env.id}:${k}`;
-      marks.push({ id, kind: "booked", x: tx(Date.parse(b.at)), y: y + BAND_H - 12, title: `${b.label} is booked for ${fmt(Date.parse(b.at), input.timeZone)}` });
-      details[id] = { kicker: "One booked change", title: `${b.label} is booked for ${env.name}`, tone: "none", steps: [{ at: b.at, label: "Booked to go out", note: "It still passes the release gate at that moment.", planned: true }], facts: [{ label: "Environment", value: env.name }, { label: "Starts in", value: closeUpSpan(Date.parse(b.at) - now) }, { label: "Gate then", value: gateAt(Date.parse(b.at)) }] };
+    (input.booked ?? []).filter((b) => b.environmentId === env.id && inside(Date.parse(b.at)) && Date.parse(b.until ?? b.at) >= now).forEach((b, k) => {
+      const id = `book:${b.id ?? `${env.id}:${k}`}`;
+      const until = b.until ? Date.parse(b.until) : NaN;
+      const x2 = Number.isFinite(until) ? tx(until) : undefined;
+      const when = Number.isFinite(until) ? `${fmt(Date.parse(b.at), input.timeZone)} to ${fmt(until, input.timeZone)}` : fmt(Date.parse(b.at), input.timeZone);
+      marks.push({ id, kind: "booked", x: tx(Date.parse(b.at)), y: y + BAND_H - 12, ...(x2 !== undefined ? { x2 } : {}), title: `${b.label} is booked for ${when}${b.by ? ` by ${b.by}` : ""}${b.warn ? `. ${b.warn}` : ""}` });
+      const started = Date.parse(b.at) < now;
+      details[id] = { kicker: b.until ? "One booked slot" : "One booked change", title: `${b.label} is booked for ${env.name}`, tone: b.warn ? "wait" : "none", steps: [
+        { at: b.at, label: b.until ? "Slot starts" : "Booked to go out", by: b.by, note: b.warn ?? "It still passes the release gate at that moment.", planned: !started },
+        ...(b.until ? [{ at: b.until, label: "Slot ends", planned: true }] : []),
+      ], facts: [{ label: "Environment", value: env.name }, started ? { label: "Ends in", value: closeUpSpan(until - now) } : { label: "Starts in", value: closeUpSpan(Date.parse(b.at) - now) }, { label: "Gate then", value: gateAt(Math.max(Date.parse(b.at), now)) }, !!b.by && { label: "Booked by", value: b.by as string }] };
     });
     // A stretch opens everything that happened inside it, in order.
     for (const seg of segments) {

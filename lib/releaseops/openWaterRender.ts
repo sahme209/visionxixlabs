@@ -60,6 +60,7 @@ export function renderOpenWater(h: OwH, scene: OwScene, opts: OwRenderOptions = 
       const hit = h("circle", { key: "h", className: "ow-hit", cx: n(mark.x), cy: n(mark.y), r: 9 });
       const shape = mark.kind === "out" ? h("circle", { key: "s", className: "ow-out", cx: n(mark.x), cy: n(mark.y), r: 3.5 })
         : mark.kind === "refused" ? h("path", { key: "s", className: "ow-refused", d: `M${n(mark.x)} ${n(mark.y - 6)}V${n(mark.y + 6)}` })
+        : mark.x2 !== undefined ? h("rect", { key: "s", className: "ow-booked", x: n(mark.x), y: n(mark.y - 5), width: n(Math.max(10, mark.x2 - mark.x)), height: 10, rx: 5 })
         : h("rect", { key: "s", className: "ow-booked", x: n(mark.x - 8), y: n(mark.y - 5), width: 16, height: 10, rx: 5 });
       svg.push(h("g", { key: `m${k}${i}`, className: "ow-mark", ...pick(mark.id, mark.title) }, title, hit, shape));
     }

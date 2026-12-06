@@ -8579,3 +8579,61 @@ model OnCallPageEvent {
 
   @@index([organizationId, pageId, createdAt])
 }
+
+/// Deploy calendar (docs/product/deploy-calendar.md): a slot a person books to deploy to one environment.
+/// Checked against the release gate's own change window rule when booked and every time it is read, and
+/// reconciled against the deploys that really went out (on time, late, didn't happen). Never deleted:
+/// a cancelled slot keeps who cancelled it and when.
+model DeploySlot {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  title              String
+  repositoryFullName String?
+  ref                String?
+  note               String?
+  startsAt           DateTime
+  endsAt             DateTime
+  bookedByUserId     String?
+  /// Who booked it, as people read it (name or email) at the time.
+  bookedByLabel      String
+  /// booked | cancelled
+  status             String    @default("booked")
+  cancelledAt        DateTime?
+  cancelledByUserId  String?
+  cancelledByLabel   String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([organizationId, startsAt])
+  @@index([organizationId, environmentId, startsAt])
+}
+
+/// One person's calendar subscription link (an iCalendar feed of the workspace's deploy calendar).
+/// Only the SHA-256 of the secret link is kept. A link stops working when it is revoked, when its owner
+/// leaves the workspace, or when an owner or admin turns feeds off.
+model DeployCalendarFeed {
+  id              String    @id @default(cuid())
+  organizationId  String
+  userId          String
+  tokenHash       String    @unique
+  createdAt       DateTime  @default(now())
+  lastReadAt      DateTime?
+  revokedAt       DateTime?
+  revokedByUserId String?
+
+  @@index([organizationId, userId])
+}
+
+/// Workspace rules for the deploy calendar, set by owners and admins in cockpit Governance → Deploy calendar.
+model DeployCalendarPolicy {
+  organizationId  String   @id
+  /// on | off — calendar subscription links
+  feeds           String   @default("on")
+  /// full | busy — busy hides titles, repositories and names in subscribed calendars
+  feedDetail      String   @default("full")
+  /// warn | refuse — a slot that overlaps another booked slot on the same environment
+  overlap         String   @default("warn")
+  updatedAt       DateTime @updatedAt
+  updatedByUserId String?
+}

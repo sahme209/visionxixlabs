@@ -23,6 +23,7 @@ import { RuleCover } from "@/components/cockpit/RuleCover";
 import { readRuleCover } from "@/lib/releaseops/ruleCoverRead";
 import { AgentIdentitiesPanel } from "@/components/cockpit/AgentIdentitiesPanel";
 import { PreviewWindowPanel } from "@/components/cockpit/PreviewWindowPanel";
+import { DeployCalendarPanel } from "@/components/cockpit/DeployCalendarPanel";
 import { listPreviewVisits } from "@/lib/preview/previewStore";
 import { visitSentence } from "@/lib/preview/previewKernel";
 import { buildLifecycles, describeFinding } from "@/lib/releaseops/promotionLifecycle";
@@ -227,6 +228,10 @@ export default async function GovernancePage() {
         <h2 id="preview-window-heading" className="scroll-mt-28 text-base font-medium">Preview window</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">A window in the desktop app that shows a release running before someone approves it. It opens only this workspace&apos;s registered addresses, keeps no sign-ins, downloads nothing, and records each look on the approval. It is not a browser.</p>
         <PreviewWindowPanel organizationId={organizationId} />
+      </section> }, { id: "calendar", label: "Deploy calendar", content: <section aria-labelledby="deploy-calendar-heading" className="border-t border-white/8 py-6">
+        <h2 id="deploy-calendar-heading" className="scroll-mt-28 text-base font-medium">Deploy calendar</h2>
+        <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">People book when they plan to deploy in the desktop app, Deployments → Calendar. V19 checks every slot against the release gate&apos;s change windows and freezes and against the other slots, and afterwards records whether the deploy went out on time, late or not at all. A slot never lets a deploy past the gate.</p>
+        <DeployCalendarPanel />
       </section> }, { id: "policy", label: "Policy as code", content: canManage ? <PolicyAsCodePanel ownersAndAdmins={ownersAndAdmins} /> : <section aria-labelledby="policy-as-code-heading" className="border-t border-white/8 py-6"><h2 id="policy-as-code-heading" className="text-base font-medium">Policy as code</h2><p className="cockpit-empty mt-3">Owners and admins can download the workspace policy file and review change requests here.</p></section> }]} />
     </div>
   );

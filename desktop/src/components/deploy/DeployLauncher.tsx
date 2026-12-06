@@ -39,7 +39,7 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string>("");
   const [refreshKey, setRefreshKey] = useState(0);
-  // Deploy in window (Deployments → Scheduled): select the change's environment and link the request.
+  // Deploy in window (Deployments → Calendar): select the change's environment and link the request.
   const [changeTarget, setChangeTarget] = useState<DeployChangeTarget | null>(null);
   useEffect(() => {
     const open = (event: Event) => { const detail = (event as CustomEvent<DeployChangeTarget>).detail; if (detail?.requestId) { setSection("deploy"); setChangeTarget(detail); } };
