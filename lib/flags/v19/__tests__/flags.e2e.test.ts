@@ -14,6 +14,7 @@ describe.skipIf(!url)("V19 Flags end to end (real database)", () => {
     prisma: typeof import("@/lib/db").prisma;
     store: typeof import("../flagStore");
     hook: typeof import("../watchHook");
+    bridge: typeof import("../watchBridge");
     kernel: typeof import("../flagKernel");
     decide: typeof import("@/lib/releaseops/decideDeployApproval").decideDeployApproval;
     setApprovals: typeof import("@/lib/releaseops/setEnvironmentApprovals").setEnvironmentApprovals;
@@ -22,6 +23,7 @@ describe.skipIf(!url)("V19 Flags end to end (real database)", () => {
   const owner = { organizationId: org, userId: `${org}_owner`, canChange: true };
   const admin = `${org}_admin`;
   let prodId = "";
+  let devId = "";
   const t0 = new Date();
   const at = (min: number) => new Date(t0.getTime() + min * 60_000);
 
@@ -32,6 +34,7 @@ describe.skipIf(!url)("V19 Flags end to end (real database)", () => {
       prisma: db.prisma,
       store: await import("../flagStore"),
       hook: await import("../watchHook"),
+      bridge: await import("../watchBridge"),
       kernel: await import("../flagKernel"),
       decide: (await import("@/lib/releaseops/decideDeployApproval")).decideDeployApproval,
       setApprovals: (await import("@/lib/releaseops/setEnvironmentApprovals")).setEnvironmentApprovals,
@@ -41,7 +44,7 @@ describe.skipIf(!url)("V19 Flags end to end (real database)", () => {
       await p.user.create({ data: { id, email: `${id}@example.test`, name: role } });
       await p.orgMembership.create({ data: { organizationId: org, userId: id, role, acceptedAt: new Date() } });
     }
-    await p.environment.create({ data: { organizationId: org, slug: "dev", name: "Development", tier: "dev" } });
+    devId = (await p.environment.create({ data: { organizationId: org, slug: "dev", name: "Development", tier: "dev" } })).id;
     const prod = await p.environment.create({ data: { organizationId: org, slug: "production", name: "Production", tier: "prod" } });
     prodId = prod.id;
     await p.$transaction((tx) => m.setApprovals(tx as never, { organizationId: org, environmentId: prod.id, level: 1, actorId: owner.userId }));
@@ -164,5 +167,31 @@ describe.skipIf(!url)("V19 Flags end to end (real database)", () => {
     expect((await served("dev")).state.enabled).toBe(true);
     await m.store.tickFlags(at(301));
     expect((await served("dev")).state.enabled).toBe(false);
+  });
+
+  it("V19 Watch turns a flag back off when a service starts failing after the change, and names it", async () => {
+    await m.store.createFlag(owner, { key: "new-search", name: "New search" });
+    const service = await m.prisma.watchService.create({ data: { organizationId: org, name: "Search API", environmentId: devId, repositoryFullName: "acme/search", createdByUserId: owner.userId } });
+    const sample = (min: number, ok: boolean) => ({ organizationId: org, serviceId: service.id, checkId: "health", at: at(min), ok, latencyMs: 90 });
+    await m.prisma.watchSample.createMany({ data: [sample(340, true), sample(360, true), sample(380, true)] });
+    const r = await m.store.requestFlip(owner, { flagKey: "new-search", environment: "dev", enabled: true, steps: [50, 100], stepMinutes: 15, reason: "Try the new search" }, at(400));
+    expect(r.ok && r.value.status).toBe("rolling_out");
+    if (!r.ok) return;
+    expect((await flipOf(r.value.id)).startedAt?.toISOString()).toBe(at(400).toISOString());
+
+    // Healthy since the change: nothing happens.
+    await m.prisma.watchSample.createMany({ data: [sample(402, true), sample(404, true)] });
+    expect(await m.bridge.watchFlagRollouts(at(405))).toEqual({ judged: 1, reverted: 0 });
+    expect((await served("dev", "new-search")).state.enabled).toBe(true);
+
+    // The health check fails its last two runs: V19 Watch reverts the flag on its own.
+    await m.prisma.watchSample.createMany({ data: [sample(406, false), sample(408, false)] });
+    expect(await m.bridge.watchFlagRollouts(at(409))).toEqual({ judged: 1, reverted: 1 });
+    expect((await served("dev", "new-search")).state.enabled).toBe(false);
+    const flip = await flipOf(r.value.id);
+    expect(flip.status).toBe("reverted");
+    expect(flip.revertedReason).toMatch(/^V19 Watch: Search API: /);
+    // A reverted change isn't judged again.
+    expect(await m.bridge.watchFlagRollouts(at(415))).toEqual({ judged: 0, reverted: 0 });
   });
 });

@@ -59,10 +59,14 @@ deploy-aware signal V19 owns end to end. Kill switch: `V19_WATCH=off` stops the 
 - Checks run from V19's own servers in one US region; a regional network problem can look like an outage.
 - No browser checks, no multi-region quorum, no SSL-expiry alerts here (certificate tracking is separate).
 - No email/Slack from Watch itself yet: subscribe a webhook endpoint to `deployment.watch_failing`.
+- **V19 Flags auto-revert**: every 5 minutes `/api/cron/v19-flags` judges each flag change with automatic revert on the Watch
+  services in its environment, on data since the flag change's first step (`lib/flags/v19/watchBridge.ts`); a failing
+  service turns the flag back off. Deployments that went live after the flag change, and services already failing
+  before it, are not blamed on the flag. See `docs/product/v19-flags.md`.
 - Public docs guide is pending (docs index is frozen until PR 963 merges).
 
 ## Later
 
-V19 On-call pages on `deployment.watch_failing`; V19 Flags auto-reverts a flag on the same signal; multi-region
+V19 On-call pages on `deployment.watch_failing`; multi-region
 check locations; incidents and subscribers on customer status pages (reuse `lib/status` incidents and
 subscriptions).

@@ -36,7 +36,7 @@ const DOCS: ReadonlyArray<{ section: string; currentGuide?: boolean; links: DocL
   {
     section: "Operations",
     links: [
-      { id: "batch-providers", title: "Batch providers", body: "Read-only Prefect, Dagster and Argo guidance and availability.", href: "https://visionxixlabs.com/docs/batch-providers" },
+      { id: "batch-providers", title: "Batch schedulers", body: "Control-M, Databricks, Kubernetes CronJobs, Prefect, Dagster and Argo: connect, run, pause and availability.", href: "https://visionxixlabs.com/docs/batch-providers" },
     ],
   },
   {

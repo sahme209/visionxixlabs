@@ -9,12 +9,15 @@ export function AccountBillingPanel({
   billingEnabled,
   canManage,
   hasStripeCustomer,
+  compact = false,
 }: {
   planLabel: string;
   status: string;
   billingEnabled: boolean;
   canManage: boolean;
   hasStripeCustomer: boolean;
+  /** The small card on Usage & billing → Overview; the default is the full panel. */
+  compact?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,6 +41,30 @@ export function AccountBillingPanel({
     } finally {
       setBusy(false);
     }
+  }
+
+  const summary = billingEnabled && hasStripeCustomer ? "Manage invoices and payment methods in the secure billing portal." : billingEnabled ? "There is nothing to manage yet. Payment details appear here after your first purchase." : "Free to explore with approvals, audit history and recovery included. Prepaid AI credits are not on sale yet, so no charge can be started here.";
+  if (compact) {
+    return (
+      <aside className="ub-card">
+        <div className="ub-meter-head">
+          <p className="text-[13px] text-zinc-400">Workspace plan</p>
+          {status !== "no_plan" && <span className="rounded-full border border-white/8 px-2 py-0.5 text-[11px] uppercase tracking-[0.08em] text-zinc-400">{status.replaceAll("_", " ")}</span>}
+        </div>
+        <h2 className="ub-meter-value">{planLabel}</h2>
+        <p className="ub-note mt-3">{summary}</p>
+        <div className="mt-4">
+          {billingEnabled && canManage && hasStripeCustomer ? (
+            <button type="button" disabled={busy} onClick={() => void openPortal()} className="cockpit-btn">{busy ? "Opening secure portal…" : "Manage billing"}</button>
+          ) : canManage ? (
+            <Link href="/control/plans" className="cockpit-btn">Review plans</Link>
+          ) : (
+            <p className="ub-note">A workspace owner or admin manages billing.</p>
+          )}
+          {error ? <p role="alert" className="mt-3 text-xs leading-5 text-red-300">{error}</p> : null}
+        </div>
+      </aside>
+    );
   }
 
   return (
