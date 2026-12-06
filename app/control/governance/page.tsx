@@ -1,5 +1,5 @@
 import { SectionTabs } from "@/components/cockpit/SectionTabs";
-import { GovernancePulse } from "@/components/cockpit/GovernancePulse";
+import { GovernanceGates } from "@/components/cockpit/GovernanceGates";
 import { restartWorkflowSourceFromArgs } from "@/lib/tauri/agentRestartWorkflowSource";
 import { StatusDot } from "@/components/cockpit/StatusDot";
 import { EnvironmentApprovalSelect } from "@/components/cockpit/EnvironmentApprovalSelect";
@@ -71,25 +71,26 @@ export default async function GovernancePage() {
   const unavailable = proposals.filter(p => !p.actionDigest || p.approvalExpiresAt && p.approvalExpiresAt <= reviewTime).length;
   const own = proposals.filter(p => p.proposedByUserId === String(context.userId)).length;
 
+  const nothingWaiting = !proposals.length && !gatewayPending && !deployApprovals.length;
   return (
     <div className="w-full min-w-0">
 
       <h1 className="text-2xl font-medium">Governance</h1>
       <p className="mt-1 text-sm leading-6 text-zinc-400">Decide what is waiting, choose who may approve, and set the rules each environment enforces.</p>
 
-      <GovernancePulse
-        deploys={deployApprovals.map((a) => ({ id: a.id, label: `${a.repositoryFullName.split("/").pop()} → ${envName(a.environmentId)}`, approvals: Array.isArray(a.approvals) ? a.approvals.length : 0, required: a.requiredApprovals }))}
+      <GovernanceGates
+        gates={environments.map((e) => ({ id: e.id, name: e.name, tier: e.tier, approvals: approvalLevel(e.approvalPolicyId), group: groupById(e.approverGroupId ?? null)?.name ?? null, waiting: deployApprovals.filter((a) => a.environmentId === e.id).map((a) => ({ id: a.id, label: a.repositoryFullName.split("/").pop() ?? a.repositoryFullName, approvals: Array.isArray(a.approvals) ? a.approvals.length : 0, required: a.requiredApprovals })) }))}
         risks={{ high: proposals.filter((p) => p.riskLevel === "high").length, medium: proposals.filter((p) => p.riskLevel === "medium").length, low: proposals.filter((p) => p.riskLevel !== "high" && p.riskLevel !== "medium").length }}
         gateway={gatewayPending}
-        environments={{ total: environments.length, withRule: environments.filter((e) => approvalLevel(e.approvalPolicyId) > 0).length, prodWithoutRule: environments.filter((e) => e.tier === "prod" && !approvalLevel(e.approvalPolicyId)).length }}
       />
 
-      <SectionTabs label="Governance sections" keepMounted items={[{ id: "approvals", label: "Approvals", count: deployApprovals.length + proposals.length, tone: proposals.some((p) => p.riskLevel === "high") ? "red" : "amber", content: <>
+      <SectionTabs label="Governance sections" keepMounted items={[{ id: "approvals", label: "Approvals", count: deployApprovals.length + proposals.length, tone: proposals.some((p) => p.riskLevel === "high") ? "red" : "amber", content: nothingWaiting ? <section aria-labelledby="deploy-approvals-heading" className="cockpit-allclear">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.4-2.9 7.9-7 9.5-4.1-1.6-7-5.1-7-9.5V6l7-3z" /><path d="M9 12l2.2 2.2L15.2 10" /></svg>
+        <h2 id="deploy-approvals-heading" className="scroll-mt-28">Nothing is waiting for a decision</h2>
+        <p id="pending-approvals-heading" className="scroll-mt-28">Deployment approvals and Agent actions appear here the moment someone asks. Each approval is bound to the exact action, expires after 24 hours and needs a reviewer other than the person who asked.</p>
+      </section> : <>
       <section aria-label="Governance next step" className="cockpit-card">
-        <p className="text-xs text-zinc-400">Your next step</p>
-        <h2 className="mt-1 text-sm font-medium">{proposals.length || gatewayPending ? "Review each exact pending action" : "No pending Agent decisions"}</h2>
-        {gatewayPending > 0 && <p className="mt-2 text-sm text-amber-200">{gatewayPending === 1 ? "1 agent gateway request is" : `${gatewayPending} agent gateway requests are`} waiting. <a href="/control/agent-gateway" className="underline">Review on Agent gateway</a></p>}
-        <p className="mt-2 text-xs leading-5 text-zinc-400">{!proposals.length && !gatewayPending && !deployApprovals.length ? "Nothing is waiting. New deployment approvals and Agent actions appear here as soon as someone asks." : canDecide ? "Inspect the target, content and current review below before deciding. Each action needs its own independent decision." : "An authorized independent reviewer handles the decisions below. You can inspect workspace roles and environment policies."}</p>
+        <p className="text-sm leading-6 text-zinc-300">{canDecide ? "Inspect the target, content and current review below before deciding. Each action needs its own independent decision." : "An authorized independent reviewer handles the decisions below. You can inspect workspace roles and environment policies."}</p>
         {unavailable > 0 && <p role="status" className="mt-3 text-xs leading-5 text-amber-300">{unavailable} displayed {unavailable === 1 ? "proposal has" : "proposals have"} expired or lack an integrity binding. Request a fresh proposal; an old approval cannot restore it.</p>}
         {own > 0 && <p className="mt-2 text-xs leading-5 text-zinc-400">{own} displayed {own === 1 ? "proposal is" : "proposals are"} yours and must be decided by a different authorized reviewer.</p>}
         <details className="mt-3 text-xs leading-5 text-zinc-400"><summary className="cursor-pointer py-1">After a decision</summary><p className="mt-2">Approval can execute the exact Agent action shown below. Check its saved result before treating it as complete. If the outcome is uncertain, inspect its history before preparing another action; approval alone is not proof of success.</p><p className="mt-2">This inbox shows up to 20 pending Agent actions. Release, ticket and connected-app reviews remain in their exact workflows; this is not a complete approval or outcome history.</p></details>
