@@ -1036,3 +1036,18 @@ body:has(.site-navigation) .craft-ground-truth :is(.gt-note, .gt-note-strong) { 
   body:has(.site-navigation) main:not(.public-reading-marketing-page):not(:has(.craft-hero-figure)) .public-page-hero > div:first-child { flex-grow: 1.35; }
   body:has(.site-navigation) main:not(.public-reading-marketing-page):not(:has(.craft-hero-figure)) .public-page-hero > div:last-child { padding-bottom: 0; }
 }
+
+/* Round 59: balance. Footer link groups pack into three even columns instead
+   of two ragged rows (eight links beside four, then three beside one). */
+@media (min-width: 1024px) {
+  body:has(.site-navigation) .site-footer nav[aria-label="Footer navigation"] { display: block; columns: 3; column-gap: 28px; }
+  body:has(.site-navigation) .site-footer nav[aria-label="Footer navigation"] > div { break-inside: avoid; margin-bottom: 28px; }
+}
+/* One alignment for section headings: the two centred explorer intros join
+   the left edge every other section on the site starts from. */
+body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] { align-items: flex-start; text-align: left; }
+body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] > p { margin-inline: 0; text-align: left; }
+body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] > p[class*="__eyebrow"] { justify-content: flex-start; }
+body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] ~ p { text-align: left; margin-inline: 0; }
+body:has(.site-navigation) main section > div.max-w-3xl.text-center:has(> p.font-mono + h2) { margin-inline: 0; text-align: left; }
+body:has(.site-navigation) main section > div.max-w-3xl.text-center:has(> p.font-mono + h2) > p { margin-inline: 0; justify-content: flex-start; }
