@@ -1237,3 +1237,34 @@ body:has(.site-navigation) :is(main, .public-detail-page) section.text-center > 
   body:has(.site-navigation) main .v19-gallery + .public-bento { padding-top: 40px; }
   body:has(.site-navigation) main .public-bento + section[class*="py-16"] { padding-top: 24px; }
 }
+
+/* ── Round 68: changelog uses the rail ──────────────────────────────────────
+   The changelog was one 560px column of cards in the middle of the page,
+   12,000px long with a third of the width empty on each side. On desktop it
+   takes the full rail and each day's cards flow in two balanced columns. */
+@media (min-width: 1100px) {
+  body:has(.site-navigation) main:has(> ol > li > time) { max-width: 1200px; }
+  body:has(.site-navigation) main > ol > li:has(> time) > div.space-y-6 {
+    columns: 2;
+    column-gap: 24px;
+  }
+  body:has(.site-navigation) main > ol > li:has(> time) > div.space-y-6 > * {
+    break-inside: avoid;
+    margin-top: 0;
+    margin-bottom: 24px;
+  }
+  body:has(.site-navigation) main > ol > li:has(> time) > div.space-y-6 > :only-child {
+    column-span: all;
+    margin-bottom: 0;
+  }
+  body:has(.site-navigation) main > ol > li:has(> time) > div.space-y-6 > .changelog-release-row:has(+ .changelog-release-row) {
+    margin-bottom: 8px;
+  }
+}
+/* Long dates ("November 30, 2026") ran into the rail marker: the date column
+   and the rail move 16px out. */
+@media (min-width: 640px) {
+  body:has(.site-navigation) main > ol > li:has(> time) { grid-template-columns: 176px minmax(0, 1fr); }
+  body:has(.site-navigation) main > ol > li:has(> time)::before { left: 152px; }
+  body:has(.site-navigation) main > ol > li > time::after { left: 148px; }
+}
