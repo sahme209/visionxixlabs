@@ -186,6 +186,20 @@ whether pull requests get previews. It is placed into environments (environment 
 - The overview API now carries each app's firing alerts and, per environment, the last rollout id and the gradual
   rollout's steps and whether it is moved by hand.
 
+## Needs you on each app and the release track (December 7, upgrade round E)
+
+- **Needs you on the app page.** The same list as the Hosting overview, for this app only, replaces the red alert
+  bar under the traffic strip: firing alerts, the server it runs on stopping, failed deploys, a gradual rollout
+  waiting for a person (its next step or "Send all traffic" runs in place) and a high error rate. Its links switch
+  this page's own tab instead of reloading (See why opens the exact deployment, See the server opens the Server
+  tab). A hand-moved step on an offline server says it takes effect when the server checks in again.
+- **Release track.** At the top of Deployments, each environment's last 16 releases sit on one line from the
+  oldest shown to now: the live one ringed green, earlier ones as small grey dots, failures as red squares,
+  rollbacks struck through, a gradual rollout half filled and a deploy in progress blue. Each mark is a button named
+  with its commit, branch, outcome and age (shown on hover and focus), so nothing depends on colour alone; pressing
+  it opens that deployment's output below, the same as the list. Pure layout `releaseTrack` in
+  `lib/hosting/hostingDisplay.ts`, UI `components/cockpit/hosting/ReleaseTrack.tsx`.
+
 ## Settings and secrets
 
 - Plain configuration variables of the environment are sent with the rollout (as today for workflows).

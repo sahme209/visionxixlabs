@@ -11,7 +11,8 @@ import { api, errorText } from "./hostingUi";
 const LEVEL_LABEL: Record<AttentionItem["level"], string> = { now: "Now", you: "Waiting on you", soon: "Worth a look" };
 const SHOWN = 4;
 
-export function AttentionStrip({ items, onChanged }: { items: AttentionItem[]; onChanged: () => Promise<void> | void }) {
+/** `onLink` may handle a link in place (an app page switching its own tab) and return true; otherwise it navigates. */
+export function AttentionStrip({ items, onChanged, onLink }: { items: AttentionItem[]; onChanged: () => Promise<void> | void; onLink?: (href: string) => boolean }) {
   const [all, setAll] = useState(false);
   const [working, setWorking] = useState<string | null>(null);
   const [done, setDone] = useState<Record<string, string>>({});
@@ -47,7 +48,7 @@ export function AttentionStrip({ items, onChanged }: { items: AttentionItem[]; o
             </span>
             {done[item.key] ? <span className="hosting-attention-done">✓</span>
               : item.action.kind === "link"
-                ? (item.action.href.startsWith("#") ? <a className="hosting-btn text-xs" href={item.action.href}>{item.action.label}</a> : <Link className="hosting-btn text-xs" href={item.action.href}>{item.action.label}</Link>)
+                ? (item.action.href.startsWith("#") ? <a className="hosting-btn text-xs" href={item.action.href}>{item.action.label}</a> : <Link className="hosting-btn text-xs" href={item.action.href} onClick={(e) => { if (item.action.kind === "link" && onLink?.(item.action.href)) e.preventDefault(); }}>{item.action.label}</Link>)
                 : <button type="button" className="hosting-btn hosting-btn-primary text-xs" disabled={working !== null} onClick={() => void step(item)}>{working === item.key ? (item.action.step === "promote" ? "Switching…" : `Moving to ${item.action.percent}%…`) : item.action.label}</button>}
           </li>
         ))}

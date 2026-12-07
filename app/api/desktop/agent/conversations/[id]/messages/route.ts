@@ -495,7 +495,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     streaming?.abortSignal.throwIfAborted();
     if (outcome.kind === "final") {
       await prisma.agentConversationTurn.create({ data: { conversationId, role: "assistant", content: outcome.message } });
-      return NextResponse.json({ ok: true, data: { reply: outcome.message, proposal: null, usage: outcome.usage ?? null, ...(outcome.continuable ? { continuable: true } : {}) } });
+      return NextResponse.json({ ok: true, data: { reply: outcome.message, proposal: null, usage: outcome.usage ?? null, receiptRef: String(correlationId), ...(outcome.continuable ? { continuable: true } : {}) } });
     }
 
     if (outcome.kind === "app_control") {
@@ -518,7 +518,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         summary: outcome.playbook ? `Agent is running the playbook "${outcome.playbook}"` : `Agent planned ${outcome.plan.steps.length} app step${outcome.plan.steps.length === 1 ? "" : "s"}: ${outcome.plan.summary}`,
         detailJson: { runId: run.id, mode: outcome.mode, playbook: outcome.playbook ?? null, view: appScreen?.snapshot.view ?? null, steps: outcome.plan.steps.map(step => step.action === "open_view" ? `open_view:${step.view}` : step.action === "wait" ? "wait" : step.action === "preview" ? `preview:${step.host}${step.path}` : `${step.action}:${step.target}`) },
       }).catch(() => undefined);
-      return NextResponse.json({ ok: true, data: { reply: outcome.message, proposal: null, usage: outcome.usage ?? null, appRun: { id: run.id, mode: outcome.mode, plan: outcome.plan } } });
+      return NextResponse.json({ ok: true, data: { reply: outcome.message, proposal: null, usage: outcome.usage ?? null, receiptRef: String(correlationId), appRun: { id: run.id, mode: outcome.mode, plan: outcome.plan } } });
     }
 
     if (outcome.kind === "proposal") {
@@ -532,14 +532,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       )) {
         const reply = "The code proposal did not match your selected repository and branch, so no action was proposed. Keep the intended target selected and request the change again.";
         await prisma.agentConversationTurn.create({ data: { conversationId, role: "assistant", content: reply } });
-        return NextResponse.json({ ok: true, data: { reply, proposal: null, usage: outcome.usage ?? null, issue: "request_failed" } });
+        return NextResponse.json({ ok: true, data: { reply, proposal: null, usage: outcome.usage ?? null, receiptRef: String(correlationId), issue: "request_failed" } });
       }
       const reviewed = await prepareProposalArgsForReview(organizationId, outcome.toolName, outcome.args, prisma, streaming?.abortSignal ?? request.signal);
       if (!reviewed.ok) {
         streaming?.abortSignal.throwIfAborted();
         const reply = `I couldn't prepare a trustworthy approval preview, so no action was proposed. ${reviewed.error}`;
         await prisma.agentConversationTurn.create({ data: { conversationId, role: "assistant", content: reply } });
-        return NextResponse.json({ ok: true, data: { reply, proposal: null, usage: outcome.usage ?? null, issue: "request_failed" } });
+        return NextResponse.json({ ok: true, data: { reply, proposal: null, usage: outcome.usage ?? null, receiptRef: String(correlationId), issue: "request_failed" } });
       }
       streaming?.abortSignal.throwIfAborted();
       await rememberToolContext(memoryRepo, organizationId, reviewed.args).catch(() => undefined);
@@ -561,14 +561,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         data: {
           reply: outcome.message,
           proposal: { id: proposal.id, requiresIndependentReviewer: true, toolName: proposal.toolName, argsJson: proposal.argsJson, riskLevel: proposal.riskLevel, status: proposal.status },
-          usage: outcome.usage ?? null,
+          usage: outcome.usage ?? null, receiptRef: String(correlationId),
         },
       });
     }
 
     const reply = AI_ERROR_MESSAGES[outcome.error] ?? "Something went wrong processing that request.";
     await prisma.agentConversationTurn.create({ data: { conversationId, role: "assistant", content: reply } });
-    return NextResponse.json({ ok: true, data: { reply, proposal: null, usage: outcome.usage ?? null, issue: isAgentMessageIssue(outcome.error) ? outcome.error : "request_failed" } });
+    return NextResponse.json({ ok: true, data: { reply, proposal: null, usage: outcome.usage ?? null, receiptRef: String(correlationId), issue: isAgentMessageIssue(outcome.error) ? outcome.error : "request_failed" } });
   }
   return request.headers.get("accept")?.split(",").some(type => type.trim() === AGENT_STREAM_CONTENT_TYPE)
     ? agentMessageHttpStream(request.signal, stream => execute(stream), {toolActivity: Array.isArray(body?.streamFeatures) && body.streamFeatures.includes(AGENT_TOOL_ACTIVITY_FEATURE)})

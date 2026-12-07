@@ -9,6 +9,7 @@ import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { prisma } from "@/lib/db";
 import { componentLabel } from "@/lib/status/statusComponents";
+import { maintenanceTimingText } from "@/lib/status/statusHistory";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,7 @@ export default async function MaintenancePage({ params }: { params: Promise<{ id
   if (!m) notFound();
   const affected = Array.isArray(m.components) ? m.components.filter((c): c is string => typeof c === "string").map(componentLabel) : [];
   const status = STATUS_TEXT[m.status] ?? m.status;
+  const timing = maintenanceTimingText(m.status, m.scheduledFor, m.scheduledUntil, new Date());
   return (
     <div className="axiom-canvas min-h-screen text-zinc-200">
       <Navigation />
@@ -41,6 +43,7 @@ export default async function MaintenancePage({ params }: { params: Promise<{ id
         <Link href="/status" className="text-sm text-zinc-400 hover:text-white">← Service status</Link>
         <p className="mt-6 text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-400">Maintenance · {status}</p>
         <h1 className="mt-3 text-3xl font-medium tracking-tight text-white sm:text-4xl">{m.title}</h1>
+        {timing && <p className="mt-3 text-lg font-medium tabular-nums text-white">{timing}</p>}
         <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-3">
           <div><dt className="text-xs text-zinc-400">Window starts</dt><dd className="text-white">{utc(m.scheduledFor)}</dd></div>
           <div><dt className="text-xs text-zinc-400">Window ends</dt><dd className="text-white">{utc(m.scheduledUntil)}</dd></div>
