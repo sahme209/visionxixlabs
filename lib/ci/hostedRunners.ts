@@ -211,3 +211,25 @@ export function machineMargin(def: HostedSpeedDef, chargedCents: number, machine
   const costCents = (Math.max(0, machineAliveSeconds) * def.awsCentsPerHour) / 3600;
   return { costCents: Math.round(costCents * 100) / 100, marginCents: Math.round((chargedCents - costCents) * 100) / 100 };
 }
+
+/**
+ * The boot script of a hosted machine: the same install command a customer runs on their own
+ * server, with --runner-only (no web server, no open ports). The one-time token is the only secret
+ * in it and works once, for one hour. Whatever happens, the machine switches itself off after
+ * maxMachineMinutes; V19 starts it with "terminate on shutdown", so a lost machine cannot keep
+ * costing money.
+ */
+export function hostedBootScript(installCommand: string): string {
+  if (!/^curl -fsSL https:\/\/[^\s]+ \| sudo bash -s -- --token v19he_[A-Za-z0-9_-]{32} --agent-sha256 [0-9a-f]{64}( --url https:\/\/[A-Za-z0-9.:-]+)?$/.test(installCommand)) throw new Error("install_command_unexpected");
+  return [
+    "#!/bin/bash",
+    `shutdown -h +${HOSTED_RUNNERS.maxMachineMinutes}`,
+    "set -euo pipefail",
+    "# V19-hosted runner: installs the agent for test jobs only, with a one-time token; nothing else runs here.",
+    `${installCommand.replace(" | sudo bash ", " | bash ")} --runner-only || shutdown -h now`,
+    "",
+  ].join("\n");
+}
+
+/** AWS idempotency: one launch per workspace and generation, so a retried cron never starts two machines. */
+export const hostedLaunchToken = (organizationId: string, generation: number) => `v19hr-${organizationId}-${generation}`.slice(0, 64);
