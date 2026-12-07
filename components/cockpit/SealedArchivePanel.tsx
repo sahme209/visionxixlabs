@@ -16,6 +16,7 @@ type Listing =
 const ENDPOINT = "/api/control/audit/sealed-archive";
 const ERRORS: Record<string, string> = {
   sealed_archive_not_available: "The sealed archive is not available yet.",
+  sealed_archive_notice_period: "The sealed archive opens to new customers once the subprocessor notice period ends.",
   workspace_owner_required: "Only an owner or admin can start the archive.",
   stripe_checkout_unavailable: "Card checkout could not start. Nothing was charged; try again.",
   purchase_already_started: "A checkout already started. Refresh in a minute.",

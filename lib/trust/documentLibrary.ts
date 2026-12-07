@@ -124,6 +124,17 @@ export function subprocessorChangeTiming(change: SubprocessorChange): string | n
  * "added" entry has a start date still in the future. Paid services that run on that
  * subprocessor check this before taking a new purchase.
  */
+export function subprocessorStartDate(name: string, changes: ReadonlyArray<SubprocessorChange> = SUBPROCESSOR_CHANGES): string | null {
+  return changes.find((c) => c.kind === "added" && c.subprocessors.includes(name) && c.inUseFrom)?.inUseFrom ?? null;
+}
+
+/** The sentence shown where a paid service waits for its subprocessor's notice period to end. */
+export function subprocessorNoticeWait(name: string, what: string, changes: ReadonlyArray<SubprocessorChange> = SUBPROCESSOR_CHANGES): string {
+  const start = subprocessorStartDate(name, changes);
+  const day = start ? new Date(`${start}T00:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }) : "the date in the Trust Center";
+  return `New customers can start ${what} from ${day}, ${SUBPROCESSOR_NOTICE_DAYS} days after we announced ${name} as a subprocessor. Existing customers can renew as usual.`;
+}
+
 export function subprocessorInUse(name: string, now: Date = new Date(), changes: ReadonlyArray<SubprocessorChange> = SUBPROCESSOR_CHANGES): boolean {
   const added = changes.find((c) => c.kind === "added" && c.subprocessors.includes(name) && c.inUseFrom);
   return !added || now.toISOString().slice(0, 10) >= added.inUseFrom!;

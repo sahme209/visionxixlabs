@@ -11,7 +11,7 @@
  * Prices are a PROPOSAL until the owner approves them; nothing is offered or sold until
  * V19_MANAGED_SERVERS=on (on top of V19_PAID_ADDONS=on).
  */
-import { subprocessorInUse } from "@/lib/trust/documentLibrary";
+import { subprocessorInUse, subprocessorNoticeWait } from "@/lib/trust/documentLibrary";
 import { AWS_SUBPROCESSOR } from "@/lib/trust/trustCenter";
 
 
@@ -65,6 +65,16 @@ export const managedServerButton = (s: ManagedServerSizeDef) => `Start ${s.label
 /** V19-run servers are offered only when paid add-ons are on AND this add-on's price was approved. */
 export function managedServersLive(env: Record<string, string | undefined> = process.env, now: Date = new Date()): boolean {
   return env.V19_PAID_ADDONS === "on" && env.V19_MANAGED_SERVERS === "on" && subprocessorInUse(AWS_SUBPROCESSOR, now);
+}
+
+/** Renewing a server a workspace already has: its data is already on AWS, so the notice period doesn't hold it. */
+export function managedServersRenewable(env: Record<string, string | undefined> = process.env): boolean {
+  return env.V19_PAID_ADDONS === "on" && env.V19_MANAGED_SERVERS === "on";
+}
+
+/** Why a new server can't be started yet, when only the subprocessor notice holds it back. */
+export function managedServersWaitReason(env: Record<string, string | undefined> = process.env, now: Date = new Date()): string | null {
+  return managedServersRenewable(env) && !managedServersLive(env, now) ? subprocessorNoticeWait(AWS_SUBPROCESSOR, "V19-run servers") : null;
 }
 
 const DAY = 86_400_000;
