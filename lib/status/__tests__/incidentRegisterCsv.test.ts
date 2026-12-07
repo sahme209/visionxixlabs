@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { INCIDENT_AUTOPILOT_ACTOR } from "../incidentAutopilot";
-import { INCIDENT_REGISTER_CSV_PATH, firstPublicUpdateText, medianFirstUpdate, firstUpdateMinutes, incidentOpenedBy, incidentRegisterCsv, type IncidentRegisterInput } from "../incidentRegisterCsv";
+import { INCIDENT_REGISTER_CSV_PATH, firstPublicUpdateText, incidentRegisterFrom, incidentRegisterSince, isIncidentSinceDate, medianFirstUpdate, firstUpdateMinutes, incidentOpenedBy, incidentRegisterCsv, type IncidentRegisterInput } from "../incidentRegisterCsv";
 import { trustProfile } from "@/lib/trust/trustProfile";
 
 const now = new Date("2026-12-06T12:00:00Z");
@@ -80,5 +80,21 @@ describe("incident register CSV", () => {
 
   it("is linked from the trust profile", () => {
     expect(JSON.stringify(trustProfile("https://visionxixlabs.com"))).toContain(`https://visionxixlabs.com${INCIDENT_REGISTER_CSV_PATH}`);
+  });
+
+  it("keeps only incidents since the reviewer's date, never more than 12 months back", () => {
+    const older = { ...base, id: "inc_0", startedAt: new Date("2026-11-30T23:59:00Z") };
+    const sameDay = { ...base, id: "inc_2", startedAt: new Date("2026-12-01T00:00:00Z") };
+    const r = rows(incidentRegisterCsv([older, sameDay, base], "https://x.test", now, "2026-12-01"));
+    expect(r).toHaveLength(3);
+    expect(r.map((l) => l.split(",")[0])).toEqual(['"Incident"', '"inc_1"', '"inc_2"']);
+    expect(incidentRegisterFrom(now, "2020-01-01").getTime()).toBe(incidentRegisterSince(now).getTime());
+    expect(incidentRegisterFrom(now, null).getTime()).toBe(incidentRegisterSince(now).getTime());
+    expect(incidentRegisterFrom(now, "2026-12-01").toISOString()).toBe("2026-12-01T00:00:00.000Z");
+  });
+
+  it("accepts only real YYYY-MM-DD dates for since", () => {
+    expect(isIncidentSinceDate("2026-12-01")).toBe(true);
+    for (const bad of ["2026-02-30", "2026-12-1", "yesterday", "", null, undefined, "2026-12-01T00:00:00Z"]) expect(isIncidentSinceDate(bad)).toBe(false);
   });
 });

@@ -99,6 +99,7 @@ describe("trust changes", () => {
     expect(within(screen.getByRole("list", { name: "Published changes" })).getAllByRole("listitem")).toHaveLength(expected.length);
     expect(screen.getByRole("status").textContent).toContain(`${expected.length} changes since 2026-12-04`);
     expect(screen.getByText("No subprocessor was added, removed or changed in this period.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Download the incidents that started since 2026-12-04 (CSV)" }).getAttribute("href")).toBe("/status/incidents.csv?since=2026-12-04");
 
     fireEvent.change(screen.getByLabelText("Date of your last review"), { target: { value: "2999-01-01" } });
     expect(screen.getByRole("status").textContent).toBe("Nothing has changed since 2999-01-01.");

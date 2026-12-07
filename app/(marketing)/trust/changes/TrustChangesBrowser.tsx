@@ -15,6 +15,7 @@ import {
   trustChangesOfType,
   trustChangesSince,
 } from "@/lib/trust/trustChanges";
+import { INCIDENT_REGISTER_CSV_PATH } from "@/lib/status/incidentRegisterCsv";
 
 const TYPE_FILTER_LABEL: Record<TrustChangeSource, string> = { update: "Security updates", subprocessor: "Subprocessor changes", document: "Documents" };
 
@@ -119,6 +120,13 @@ export function TrustChangesBrowser() {
             );
           })}
         </div>
+      )}
+
+      {valid && (
+        <p className="mt-2 text-[12.5px] text-zinc-400">
+          Service incidents are not listed here.{" "}
+          <a href={`${INCIDENT_REGISTER_CSV_PATH}?since=${since}`} download className="underline underline-offset-2 text-zinc-300 hover:text-white">Download the incidents that started since {since} (CSV)</a>, up to 12 months back.
+        </p>
       )}
 
       {valid && counts.subprocessor === 0 && (
