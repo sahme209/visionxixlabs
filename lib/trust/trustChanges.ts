@@ -107,6 +107,60 @@ export function latestTrustChangeDate(changes: ReadonlyArray<TrustChange> = trus
   return changes[0]?.date ?? "";
 }
 
+/** What a returning visitor has not seen yet: the browser keeps the change ids it showed last time. */
+export interface TrustVisitMemory {
+  readonly visited: string;
+  readonly ids: ReadonlyArray<string>;
+}
+
+export interface UnseenTrustChanges {
+  readonly count: number;
+  readonly subprocessorChanges: number;
+  readonly lastVisit: string;
+  readonly href: string;
+  readonly text: string;
+}
+
+/** Reads what the browser stored; anything malformed counts as a first visit. */
+export function parseTrustVisitMemory(raw: string | null | undefined): TrustVisitMemory | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as unknown;
+    if (!v || typeof v !== "object") return null;
+    const { visited, ids } = v as { visited?: unknown; ids?: unknown };
+    if (typeof visited !== "string" || !isReviewDate(visited) || !Array.isArray(ids) || !ids.every((i) => typeof i === "string")) return null;
+    return { visited, ids: ids as string[] };
+  } catch {
+    return null;
+  }
+}
+
+export function trustVisitMemory(today: string, changes: ReadonlyArray<TrustChange> = trustChanges()): TrustVisitMemory {
+  return { visited: today, ids: changes.map((c) => c.id) };
+}
+
+/**
+ * Changes published since the visitor's last look, counted exactly by id so a change added later
+ * on the same day still counts and nothing they saw counts twice. Subprocessor changes are named
+ * first because they can start an objection window. Null on a first visit or when nothing is new.
+ */
+export function unseenTrustChanges(memory: TrustVisitMemory | null, changes: ReadonlyArray<TrustChange> = trustChanges()): UnseenTrustChanges | null {
+  if (!memory) return null;
+  const seen = new Set(memory.ids);
+  const unseen = changes.filter((c) => !seen.has(c.id));
+  if (unseen.length === 0) return null;
+  const subprocessorChanges = unseen.filter((c) => c.source === "subprocessor").length;
+  const noun = unseen.length === 1 ? "change" : "changes";
+  const sub = subprocessorChanges === 0 ? "" : `, including ${subprocessorChanges} subprocessor ${subprocessorChanges === 1 ? "change" : "changes"}`;
+  return {
+    count: unseen.length,
+    subprocessorChanges,
+    lastVisit: memory.visited,
+    href: `${TRUST_CHANGES_PATH}?since=${memory.visited}`,
+    text: `${unseen.length} new ${noun} since your last visit on ${memory.visited}${sub}`,
+  };
+}
+
 function csvCell(value: string): string {
   // A leading =, +, - or @ would run as a formula in a spreadsheet, so it is quoted away.
   const safe = /^[=+\-@]/.test(value) ? `'${value}` : value;
