@@ -5,7 +5,7 @@
  * the founder and admin layouts when the session has no fresh passkey check; "manage" mode is the
  * Back office → Passkeys page.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 type Passkey = { id: string; label: string; createdAt: string; lastUsedAt: string | null };
 type Status = { email: string; unlocked: boolean; expiresAtMs: number | null; recoveryAllowed: boolean; passkeys: Passkey[] };
@@ -100,7 +100,7 @@ export function BackOfficeLock({ mode }: { mode: "unlock" | "manage" }) {
   const hasPasskey = (status?.passkeys.length ?? 0) > 0;
 
   return (
-    <main className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-5 px-5 py-12 text-zinc-200">
+    <Shell fullPage={mode === "unlock"}>
       <div>
         <h1 className="text-xl font-semibold text-white">{mode === "unlock" ? "Unlock the back office" : "Back office passkeys"}</h1>
         <p className="mt-2 text-sm text-zinc-400">
@@ -158,6 +158,13 @@ export function BackOfficeLock({ mode }: { mode: "unlock" | "manage" }) {
 
       {note && <p role="status" className="text-sm text-zinc-300">{note}</p>}
       {error && <p role="alert" className="text-sm text-zinc-200">{error}</p>}
-    </main>
+    </Shell>
   );
+}
+
+/** Unlock is a page of its own; manage sits as a card beside "Who tried to get in". */
+function Shell({ fullPage, children }: { fullPage: boolean; children: ReactNode }) {
+  return fullPage
+    ? <main className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-5 px-5 py-12 text-zinc-200">{children}</main>
+    : <section className="flex flex-col gap-5 rounded-xl border border-white/10 p-5 text-zinc-200">{children}</section>;
 }

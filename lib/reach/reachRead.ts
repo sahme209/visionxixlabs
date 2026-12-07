@@ -57,7 +57,8 @@ async function changedFiles(organizationId: string, repository: string, base: st
   }
 }
 
-export async function readReach(organizationId: string, ref: ReachSubjectRef, now = new Date()): Promise<ReachData | null> {
+/** `code: false` skips the GitHub compare (the approval row's one-line summary does not need it). */
+export async function readReach(organizationId: string, ref: ReachSubjectRef, now = new Date(), opts: { code?: boolean } = {}): Promise<ReachData | null> {
   let subject: ReachData["subject"]; let environmentId: string | null; let repository: string | null;
   let gatewayTarget: string | null = null;
   if (ref.kind === "approval") {
@@ -121,7 +122,7 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
 
   // Code: file names between what runs now and what is asked for.
   let code: ReachData["code"] = { state: "not_applicable", base: null, files: 0, areas: [], rollback: null, note: null };
-  if (subject.commit) {
+  if (subject.commit && opts.code !== false) {
     const base = appRows.find((a) => a.liveCommit)?.liveCommit ?? null;
     if (!repository) code = { state: "unavailable", base: null, files: 0, areas: [], rollback: null, note: subject.repository?.startsWith("forgejo:") ? "V19 Code changes are listed on the pull request, not here yet." : "Not a repository V19 can compare." };
     else if (!base) code = { state: "unavailable", base: null, files: 0, areas: [], rollback: null, note: "Nothing from this repository runs here yet, so there is no live commit to compare with." };

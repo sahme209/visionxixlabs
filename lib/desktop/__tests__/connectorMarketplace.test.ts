@@ -80,3 +80,21 @@ it("shows a retry when connectors can't be read", async () => {
   expect(await screen.findByText(/Connectors couldn't be reached/)).toBeTruthy();
   expect(screen.getByRole("button", {name: "Retry"})).toBeTruthy();
 });
+
+it("puts a broken connection on top under Needs you, with the button that fixes it", async () => {
+  m.client.listConnectors.mockResolvedValue(data(true, {state: "needs_reconnect", serverId: "srv_1", lastCheck: {at: "2026-12-07T09:00:00Z", outcome: "unreachable", detail: null}}));
+  m.client.connectorAction.mockResolvedValue({ok: true, data: {status: "connected", serverId: "srv_1", tools: 4, readOnlyTools: 2}});
+  show();
+  const panel = within((await screen.findByRole("heading", {name: /Needs you/})).closest("section")!);
+  expect(panel.getByText("Linear stopped working")).toBeTruthy();
+  expect(panel.getByText(/The server stopped answering/)).toBeTruthy();
+  fireEvent.click(panel.getByRole("button", {name: "Connect again"}));
+  await waitFor(() => expect(m.client.connectorAction).toHaveBeenCalledWith({action: "connect", connectorId: "linear"}));
+});
+
+it("shows when V19 last confirmed a connected service", async () => {
+  m.client.listConnectors.mockResolvedValue(data(true, {state: "connected", serverId: "srv_1", toolCount: 4, lastCheck: {at: new Date(Date.now() - 3 * 3_600_000).toISOString(), outcome: "ok", detail: null}}));
+  show();
+  expect(await screen.findByText(/Connected · Checked 3 h ago/)).toBeTruthy();
+  expect(screen.queryByRole("heading", {name: /Needs you/})).toBeNull();
+});

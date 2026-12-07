@@ -149,6 +149,24 @@ export function validateOverride(raw: Record<string, unknown> | null, memberIds:
   return { ok: true, value: { scheduleId: raw.scheduleId, userId: raw.userId, startsAt, endsAt } };
 }
 
+/** Longest stretch one person can cover in one go from the desktop app. */
+export const MAX_COVER_HOURS = 7 * 24;
+
+/**
+ * A member covers a shift themselves ("I'll cover"): the override is always for the caller, who must be
+ * in the schedule's rotation (or an owner/admin). Starts now unless a later start is given; at most 7 days.
+ */
+export function validateCover(raw: Record<string, unknown> | null, ctx: { userId: string; isAdmin: boolean; participantUserIds: readonly string[]; now: Date }): Valid<OverrideInput> | Invalid {
+  if (!raw || !isId(raw.scheduleId)) return { ok: false, error: "invalid_payload" };
+  if (!ctx.isAdmin && !ctx.participantUserIds.includes(ctx.userId)) return { ok: false, error: "cover_not_participant" };
+  const startsAt = raw.startsAt === undefined || raw.startsAt === null ? ctx.now : parseInstant(raw.startsAt);
+  const endsAt = parseInstant(raw.endsAt);
+  if (!startsAt || !endsAt || endsAt.getTime() <= startsAt.getTime()) return { ok: false, error: "window_invalid" };
+  if (endsAt.getTime() <= ctx.now.getTime() || startsAt.getTime() < ctx.now.getTime() - 5 * 60_000) return { ok: false, error: "window_in_past" };
+  if (endsAt.getTime() - startsAt.getTime() > MAX_COVER_HOURS * HOUR_MS) return { ok: false, error: "cover_too_long" };
+  return { ok: true, value: { scheduleId: raw.scheduleId, userId: ctx.userId, startsAt: new Date(Math.max(startsAt.getTime(), ctx.now.getTime())), endsAt } };
+}
+
 export type StepTarget = { kind: "schedule" | "user"; id: string };
 export interface PolicyStep { afterMinutes: number; target: StepTarget }
 export interface PolicyInput { name: string; severities: Severity[]; steps: PolicyStep[]; repeatTimes: number }
@@ -265,6 +283,15 @@ export interface IncidentCause {
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 const safeHttps = (url: string | null | undefined) => (url && /^https:\/\/[^\s"<>]+$/.test(url) ? url : null);
+
+/** Tells the person whose shift someone else picked up. Plain words, no links needed. */
+export function renderCoverEmail(input: { coverName: string; scheduleName: string; from: string; until: string }): { subject: string; text: string; html: string } {
+  const subject = `[V19 On-call] ${input.coverName} is covering your shift on ${input.scheduleName}`.slice(0, 200);
+  const line = `${input.coverName} is covering your on-call shift on ${input.scheduleName} from ${input.from} to ${input.until}. You won't be paged for that schedule in that window.`;
+  const text = [line, "", "If that's not right, ask them to hand it back in the V19 desktop app (Tickets → On-call), or an owner or admin can remove it in the cockpit."].join("\n");
+  const html = `<p>${escapeHtml(line)}</p><p style="color:#666">If that's not right, ask them to hand it back in the V19 desktop app (Tickets → On-call), or an owner or admin can remove it in the cockpit.</p>`;
+  return { subject, text, html };
+}
 
 export function renderPageEmail(input: { title: string; severity: string; summary?: string | null; cause: IncidentCause | null; ackUrl: string | null; openUrl: string; escalated: boolean }): { subject: string; text: string; html: string } {
   const severity = input.severity.toUpperCase();

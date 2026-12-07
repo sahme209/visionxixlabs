@@ -1,5 +1,5 @@
 /**
- * GET /api/desktop/reach?approval=<id> | ?gateway=<id>
+ * GET /api/desktop/reach?approval=<id> | ?gateway=<id> [&glance=1] | ?records=<id>,<id>  (lib/reach/reachRoute.ts)
  *
  * What the desktop app's Reach picture draws on an approval (Deployments → Approvals): what the change
  * touches in its environment and what happened the last times it shipped there, from V19's own records,
@@ -8,27 +8,15 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
-import { readReach } from "@/lib/reach/reachRead";
-import { listReachRecords } from "@/lib/reach/reachStore";
+import { answerReach } from "@/lib/reach/reachRoute";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 const noStore = { "Cache-Control": "private, no-store" };
-const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 export async function GET(request: NextRequest): Promise<Response> {
   const session = await resolveRequestDesktopSession(request, { requiredScope: "pipeline:read", route: "GET /api/desktop/reach", allowApiKey: false });
   if (!session) return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401, headers: noStore });
-  const approval = request.nextUrl.searchParams.get("approval"); const gateway = request.nextUrl.searchParams.get("gateway");
-  const ref = approval && ID.test(approval) ? { kind: "approval" as const, id: approval } : gateway && ID.test(gateway) ? { kind: "gateway" as const, id: gateway } : null;
-  if (!ref) return NextResponse.json({ ok: false, error: "invalid_subject" }, { status: 400, headers: noStore });
-  const organizationId = String(session.organizationId);
-  try {
-    const data = await readReach(organizationId, ref);
-    if (!data) return NextResponse.json({ ok: false, error: "not_found" }, { status: 404, headers: noStore });
-    const records = await listReachRecords(organizationId, [ref.id]);
-    return NextResponse.json({ ok: true, data: { reach: data, records } }, { headers: noStore });
-  } catch {
-    return NextResponse.json({ ok: false, error: "reach_unavailable" }, { status: 503, headers: noStore });
-  }
+  const answer = await answerReach(String(session.organizationId), request.nextUrl.searchParams);
+  return NextResponse.json(answer.body, { status: answer.status, headers: noStore });
 }

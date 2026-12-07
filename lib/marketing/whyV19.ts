@@ -27,7 +27,7 @@ export interface WhyGroup {
 export const WHY_CLAIM = "Your tools can show the changes they approved. V19 shows the changes nobody approved.";
 
 export const WHY_LEAD =
-  "Auditors and regulators don't ask whether the changes in your pipeline were approved. They ask whether every change to production was, and whether you can prove the list is complete. Each tool you own sees only its own path. V19 joins the approval, the deploy and your cloud's own audit log, and counts every production change no approval explains.";
+  "Auditors and regulators don't ask whether the changes in your pipeline were approved. They ask whether every change to production was, and whether you can prove the list is complete. Each tool you own sees only its own path. V19 takes their place for releases: one system that holds the approval, the deploy and your cloud's own audit log, and counts every production change no approval explains.";
 
 export const WHY_STANDING_LABEL: Record<WhyStanding, string> = {
   holds: "V19 does this today",
@@ -46,6 +46,13 @@ export const WHY_GROUPS: readonly WhyGroup[] = [
         a: "To prove that every production change was approved, including the ones that never went through your pipeline. Today you can prove it only for what passed through each tool. V19's regulator pack lists, for a period, every production change it recorded, every change your cloud logged that no approval explains, and who followed each one up.",
         standing: "holds",
         proof: { label: "What your auditor gets", href: "/change-safety#cs-audit" },
+      },
+      {
+        id: "why-replace",
+        q: "Does V19 replace the tools we have, or sit beside them?",
+        a: "It replaces the release process and the tools that ran it. V19 does the work of a deploy tool such as Harness or Octopus Deploy, of a change-ticket queue, of the approval settings in your CI and of the evidence you collect by hand, and keeps all four as one record. It does not replace your code host, your cloud accounts or the runners your jobs execute on, and Jira, ServiceNow and your monitoring can stay connected while you move.",
+        standing: "holds",
+        proof: { label: "Move your pipelines", href: "/switch" },
       },
       {
         id: "why-every-change",
