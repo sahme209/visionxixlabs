@@ -207,6 +207,9 @@ export interface WorkspaceMember {
   updatedAt: string;
   /** The workspace custom role narrowing this member's built-in role, if any. */
   customRoleId?: string | null;
+  /** Owners and admins only: last web visit or desktop check-in, and what that means. */
+  lastActiveAt?: string | null;
+  activity?: "active" | "inactive" | "unknown";
 }
 
 export type DesktopIntegrationStatus = {
