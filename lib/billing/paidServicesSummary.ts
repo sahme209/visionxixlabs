@@ -24,10 +24,23 @@ export interface PaidServiceRow {
   next: string;
   tone: PaidServiceTone;
   manageHref: string;
+  /** The next action in plain words, with the price on it when it costs money. */
   manageLabel: string;
+  /** Whole days until the date that matters now (paid time ends, server stops, disk is deleted). Null once ended. */
+  daysLeft: number | null;
+  /** What daysLeft counts down to, e.g. "days left" or "days until it stops". */
+  countdownLabel: string | null;
+  /** Share of the paid period still left, 0 to 1, for the bar. Null once ended. */
+  remaining: number | null;
 }
 
 const DAY = 86_400_000;
+const ARCHIVE_PERIOD_DAYS = 365;
+const ARCHIVE_PRICE = "$290";
+const SERVER_PERIOD_DAYS = 30;
+const ROOM_PERIOD_DAYS = 90;
+const daysUntil = (iso: string | null, now: Date) => (iso ? Math.max(0, Math.ceil((new Date(iso).getTime() - now.getTime()) / DAY)) : null);
+const share = (days: number | null, period: number) => (days === null ? null : Math.min(1, Math.max(0, days / period)));
 const day = (iso: string) => iso.slice(0, 10);
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 /** Ending soon: within this many days a row is marked, matching the reminder emails. */
@@ -39,6 +52,10 @@ function tone(until: string | null, now: Date, active: boolean): PaidServiceTone
   if (!active) return "ended";
   if (until && new Date(until).getTime() - now.getTime() <= ENDING_SOON_DAYS * DAY) return "ending";
   return "active";
+}
+
+function countdown(days: number | null, label: string, period: number): Pick<PaidServiceRow, "daysLeft" | "countdownLabel" | "remaining"> {
+  return days === null ? { daysLeft: null, countdownLabel: null, remaining: null } : { daysLeft: days, countdownLabel: days === 1 ? label.replace("days", "day") : label, remaining: share(days, period) };
 }
 
 const recentlyEnded = (at: string | null, now: Date) => Boolean(at) && now.getTime() - new Date(at!).getTime() <= SHOW_ENDED_DAYS * DAY;
@@ -54,7 +71,9 @@ export function paidServicesSummary(input: { rooms: readonly RoomFact[]; servers
         key: "sealed_archive", name: "Sealed 7-year archive", what: `${a.windows} audit ${a.windows === 1 ? "window" : "windows"} archived`,
         status: active ? `Paid until ${day(a.activeUntil!)}` : `Ended ${day(a.activeUntil!)}`,
         next: active ? "After that, new windows aren't archived until you renew. Archived windows stay locked for their seven years." : "Archived windows stay locked for their seven years. Renew to archive new ones.",
-        tone: tone(a.activeUntil, now, active), manageHref: "/control/audit-security#sealed-archive", manageLabel: active ? "Manage" : "Renew",
+        tone: tone(a.activeUntil, now, active), manageHref: "/control/audit-security#sealed-archive",
+        manageLabel: !active ? `Renew, ${ARCHIVE_PRICE} for 12 months` : tone(a.activeUntil, now, true) === "ending" ? `Renew early, ${ARCHIVE_PRICE}` : "Open archive",
+        ...countdown(active ? daysUntil(a.activeUntil, now) : null, "days left", ARCHIVE_PERIOD_DAYS),
       });
     }
   }
@@ -74,7 +93,11 @@ export function paidServicesSummary(input: { rooms: readonly RoomFact[]; servers
       key: `server:${s.name}`, name: `V19-run server · ${s.name}`, what: `${s.sizeLabel}, ${usd(s.priceCents)} per 30 days`,
       status: s.paidUntil ? (active ? `Paid until ${day(s.paidUntil)}` : `Ended ${day(s.paidUntil)}`) : "Not paid",
       next, tone: s.phase === "stopped" || s.phase === "grace" ? "ending" : tone(s.paidUntil, now, active),
-      manageHref: "/control/hosting#v19-servers", manageLabel: s.phase === "cancelled" ? "View" : "Renew or cancel",
+      manageHref: "/control/hosting#v19-servers", manageLabel: s.phase === "cancelled" ? "Open server" : `Renew, ${usd(s.priceCents)} for 30 days`,
+      ...(s.phase === "running" || s.phase === "cancelled" ? countdown(daysUntil(s.phase === "cancelled" ? s.stopsAt : s.paidUntil, now), s.phase === "cancelled" ? "days until it stops" : "days left", SERVER_PERIOD_DAYS)
+        : s.phase === "grace" ? { ...countdown(daysUntil(s.stopsAt, now), "days until it stops", SERVER_PERIOD_DAYS), remaining: 0 }
+        : s.phase === "stopped" ? { ...countdown(daysUntil(s.deletedAfter, now), "days until its disk is deleted", SERVER_PERIOD_DAYS), remaining: 0 }
+        : countdown(null, "", SERVER_PERIOD_DAYS)),
     });
   }
 
@@ -85,10 +108,12 @@ export function paidServicesSummary(input: { rooms: readonly RoomFact[]; servers
       key: `room:${r.auditorLabel}:${r.framework}:${r.expiresAt}`, name: `Auditor room · ${r.auditorLabel}`, what: `${r.framework.toUpperCase()} audit period`,
       status: r.expiresAt ? (open ? `Open until ${day(r.expiresAt)}` : `Ended ${day(r.expiresAt)}`) : "Open",
       next: open ? "The link stops working on that date. Nothing renews; close it earlier any time." : "The link no longer works. Open a new room for the next audit.",
-      tone: tone(r.expiresAt, now, open), manageHref: "/control/audit-security#auditor-room", manageLabel: open ? "Manage" : "View",
+      tone: tone(r.expiresAt, now, open), manageHref: "/control/audit-security#auditor-room", manageLabel: open ? "Open room" : "Open a new room",
+      ...countdown(open ? daysUntil(r.expiresAt, now) : null, "days left", ROOM_PERIOD_DAYS),
     });
   }
 
+  // Most urgent first: ending soon, then running, then ended; within a group the nearest date first.
   const order: Record<PaidServiceTone, number> = { ending: 0, active: 1, ended: 2 };
-  return rows.sort((a, b) => order[a.tone] - order[b.tone]);
+  return rows.sort((a, b) => order[a.tone] - order[b.tone] || (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity));
 }
