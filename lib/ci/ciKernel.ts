@@ -178,6 +178,26 @@ export function speedComparison(v19Ms: number | null, githubMs: number | null): 
   return { faster: false, label: ratio >= 1.1 ? `${ratio.toFixed(1)}× slower than GitHub (${formatDuration(githubMs)})` : `About as fast as GitHub (${formatDuration(githubMs)})` };
 }
 
+/**
+ * The GitHub Actions run a V19 job is measured against: the slowest run that PASSED on the same commit, from
+ * created to last updated. Only when GitHub finished its own work on that commit: if any run there was cancelled,
+ * failed or timed out, GitHub did less than V19 did, and the time of what is left is not a fair yardstick (on a
+ * busy default branch the test run is often replaced after a minute while a small workflow passes). Skipped runs
+ * did nothing and are ignored. No fair yardstick means no comparison.
+ */
+export function githubYardstick(runs: ReadonlyArray<{ name?: string; status?: string; conclusion?: string | null; created_at?: string; updated_at?: string }>): { name: string; ms: number } | null {
+  let best: { name: string; ms: number } | null = null;
+  for (const run of runs) {
+    if (run.status !== "completed") continue;
+    if (run.conclusion === "skipped" || run.conclusion === "neutral") continue;
+    if (run.conclusion !== "success") return null;
+    if (!run.created_at || !run.updated_at) continue;
+    const ms = Date.parse(run.updated_at) - Date.parse(run.created_at);
+    if (Number.isFinite(ms) && ms > 0 && (!best || ms > best.ms)) best = { name: String(run.name ?? "workflow").slice(0, 100), ms };
+  }
+  return best;
+}
+
 /** Why V19 cancelled a job by itself when the pull request got a newer commit. */
 export const CI_SUPERSEDED_REASON = "superseded_by_newer_commit";
 

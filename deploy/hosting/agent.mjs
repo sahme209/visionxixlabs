@@ -52,11 +52,13 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.7.1";
+const VERSION = "0.7.2";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
 const CADDY = "v19-hosting-caddy";
+// Set by install.sh --runner-only: no proxy on this machine, so nothing to route and no certificates to check.
+const RUNNER_ONLY = process.env.V19_RUNNER_ONLY === "1";
 const DOCKER_SOCKET = "/var/run/docker.sock";
 const HEALTH_TIMEOUT_MS = 180_000;
 const BUILD_TIMEOUT_MS = 30 * 60_000;
@@ -417,6 +419,7 @@ function routingLines(routing) {
   return handlers.length ? [...matchers, "  route {", ...handlers, "  }"] : matchers;
 }
 let lastCaddyfile = "";
+let lastRouteError = "";
 let lastTlsCheck = 0;
 let routeLock = Promise.resolve();
 function routeCaddy() {
@@ -1449,7 +1452,11 @@ async function loop() {
       // After a restart, wait until every live app is adopted again before rewriting the proxy, so a restart
       // or agent upgrade never takes sites offline for a moment.
       const live = desired.slots.filter((s) => s.current && valid(s.slot, s.current)).map((s) => s.slot);
-      if (live.every((slot) => running.has(slot)) || Date.now() - agentStartedAt > 120_000) await routeCaddy();
+      // A machine that only runs test jobs has no proxy. And a proxy that is down must never stop the facts and
+      // metrics below from reaching V19, or the server page keeps showing a machine that is long gone.
+      if (!RUNNER_ONLY && (live.every((slot) => running.has(slot)) || Date.now() - agentStartedAt > 120_000)) {
+        await routeCaddy().then(() => { lastRouteError = ""; }, (e) => { if (e.message !== lastRouteError) log(`routing failed: ${e.message}`); lastRouteError = e.message; });
+      }
       const extra = {};
       // Once per clock minute, so every minute of traffic lands in its own sample (no gaps in the charts).
       const thisMinute = Math.floor(Date.now() / 60_000);
