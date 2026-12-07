@@ -361,7 +361,11 @@ export interface CommitFileInput extends GithubMutationAuthority {
 }
 
 /** Creates or updates a single file on `branch` via the Contents API. */
-export async function commitFile(input: CommitFileInput): Promise<GithubWriteResult<{ sha: string; htmlUrl: string }>> {
+/**
+ * `sha` is the new FILE (blob) id, which is what a later edit of the same file must quote. The id of
+ * the commit that carries it is `commitSha`: name that one when telling a person which commit was made.
+ */
+export async function commitFile(input: CommitFileInput): Promise<GithubWriteResult<{ sha: string; fileSha: string; commitSha?: string; commitUrl?: string; htmlUrl: string }>> {
   if(typeof input.beforeWrite!=="function")return{ok:false,error:"github_write_authority_unavailable"};
   if (!isSafeRepositoryPath(input.path)) return { ok: false, error: "invalid_repository_path" };
   if (Buffer.byteLength(input.content, "utf8") > 200_000) return { ok: false, error: "github_file_too_large" };
@@ -388,13 +392,21 @@ export async function commitFile(input: CommitFileInput): Promise<GithubWriteRes
   // its current blob sha to update it, otherwise it refuses with a conflict.
   if (existing.ok) body.sha = existing.data.sha;
 
-  const result = await gh<{ content: { sha: string; html_url: string } }>(
+  const result = await gh<{ content: { sha: string; html_url: string }; commit?: { sha?: unknown; html_url?: unknown } }>(
     `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/contents/${encodedPath}`,
     input.installationToken,
     { method: "PUT", beforeWrite: input.beforeWrite, beforeFetch:input.beforeFetch, signal:input.signal, body },
   );
   if (!result.ok) return { ok: false, error: result.error };
-  return { ok: true, data: { sha: result.data.content.sha, htmlUrl: result.data.content.html_url } };
+  const commit = result.data.commit;
+  const commitSha = typeof commit?.sha === "string" && /^[a-f0-9]{40}$/.test(commit.sha) ? commit.sha : undefined;
+  return { ok: true, data: {
+    sha: result.data.content.sha,
+    fileSha: result.data.content.sha,
+    ...(commitSha ? { commitSha } : {}),
+    ...(commitSha && typeof commit?.html_url === "string" && commit.html_url.startsWith("https://github.com/") ? { commitUrl: commit.html_url } : {}),
+    htmlUrl: result.data.content.html_url,
+  } };
 }
 
 export interface GithubMultiEffect {index:number;method:'POST'|'PATCH';path:string;body:unknown}
