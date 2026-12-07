@@ -1714,8 +1714,8 @@ function EnvironmentsSection({ identity, onOpenDeployments }: { identity: Verifi
           />
         )}
         {createError && <div role="alert"><ActionRow title="Couldn't create the environments" detail={createError} action={<button type="button" className="btn-secondary" disabled={creating || !authority.canAdminister} onClick={() => void createStandardSet()}>Try again</button>} /></div>}
-        {(environments ?? []).map((env) => (
-          <div key={env.id} id={`settings-environment-${env.id}`} className="scroll-mt-4 border-b border-white/4.5 last:border-b-0">
+        {(environments ?? []).map((env, index, all) => (
+          <div key={env.id} id={`settings-environment-${env.id}`} className="settings-environment-item scroll-mt-4 border-b border-white/4.5 last:border-b-0" data-open={expandedId === env.id || undefined} data-last-odd={index === all.length - 1 && all.length % 2 === 1 ? "" : undefined}>
             <ActionRow
               title={`${env.name} (${env.tier})${activeFreezeLabel(env.changeWindowRule ?? null, new Date()) ? ` · ${activeFreezeLabel(env.changeWindowRule ?? null, new Date())}` : ""}`}
               detail={`slug: ${env.slug}${env.archivedTenant ? ` · archived tenant ${env.archivedTenant}: no new deployments` : ""}${env.hasApprovalPolicy ? " · approval policy attached" : ""}${env.tags?.length ? ` · ${env.tags.join(" ")}` : ""}`}
