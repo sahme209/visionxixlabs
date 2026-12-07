@@ -95,6 +95,7 @@ export function trustProfile(origin = "https://visionxixlabs.com") {
       maintenanceCalendar: `${origin}${MAINTENANCE_CALENDAR_PATH}`,
       statuspageApi: STATUSPAGE_PATHS.map((p) => `${origin}${p}`),
       badge: `${origin}/status/badge.svg`,
+      uptimeBadge: `${origin}/status/uptime.svg?days=30`,
     },
     incidentResponse: {
       plan: `${origin}/trust/policies/pol-04`,
