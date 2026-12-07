@@ -850,12 +850,14 @@ function ProfileSection({ identity, prefs, onSave, preferencesLocked, onRequestS
   return <div>
     <SectionHeading title="Profile" detail="Who is signed in on this computer. Your name and email come from your V19 account, so the app can't change them." />
     <Group label="Signed in as">
+      <div className="settings-profile-facts">
       <InfoRow label="Name" value={identity.displayName?.trim() || "Not set on your account"} />
       <InfoRow label="Email" value={shownEmail} />
       {identity.role && <InfoRow label="Role" value={ROLE_NAMES[identity.role] ?? identity.role} />}
       <InfoRow label="Workspace" value={workspaceName || identity.organizationId} mono={!workspaceName} />
       {workspaceName && <InfoRow label="Workspace ID" value={identity.organizationId} mono />}
       <InfoRow label="Signed in with" value={identity.kind === "desktop_session" ? "Your browser" : "Administrator key"} />
+      </div>
       <ToggleRow title="Hide email address" detail="Shows only the first two letters of your email in this app." enabled={prefs?.hide_email ?? false} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, hide_email: !prefs.hide_email })} />
     </Group>
     <Group label="Privacy">
