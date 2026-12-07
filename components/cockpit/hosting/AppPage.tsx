@@ -13,6 +13,7 @@ import { LogViewer } from "./LogViewer";
 import { AnalyticsTab, UploadsPanel, type UploadRow } from "./DataTabs";
 import { api, DNS_STATE, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import type { OverviewServer } from "./HostingOverview";
+import { Freshness, useLiveRefresh } from "./LiveStatus";
 import { CanaryPanel, GradualRolloutCard, type CanaryView, type GradualRollout } from "./CanaryPanel";
 import { WatchForApp } from "@/components/cockpit/watch/WatchForApp";
 import { AlertsPanel, LogDrainPanel, RoutingPanel, AppVariablesPanel, AutomationPanel, FiringAlerts, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
@@ -68,17 +69,16 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
     return r.ok ? r.data : null;
   }, [appId, initialDeployRef]);
 
+  // Every 3 seconds while something builds or starts, otherwise every 15; paused while the tab is hidden.
+  const activeRef = useRef(false);
+  const live = useLiveRefresh(useCallback(async () => {
+    const d = await load();
+    activeRef.current = d ? [...d.releases, ...d.previews, ...(d.uploads ?? [])].some((r) => IN_PROGRESS.has(r.status)) : false;
+    return d !== null;
+  }, [load]), () => (activeRef.current ? 3000 : 15000));
   useEffect(() => {
-    let stop = false; let timer: ReturnType<typeof setTimeout> | undefined;
-    const loop = async () => {
-      const d = await load();
-      const active = d ? [...d.releases, ...d.previews, ...(d.uploads ?? [])].some((r) => IN_PROGRESS.has(r.status)) : false;
-      if (!stop) timer = setTimeout(loop, active ? 3000 : 15000);
-    };
-    timer = setTimeout(loop, 0);
     void api<{ servers: OverviewServer[] }>("/api/control/hosting").then((r) => { if (r.ok) setServers(r.data.servers.filter((s) => s.status !== "revoked")); });
-    return () => { stop = true; if (timer) clearTimeout(timer); };
-  }, [load]);
+  }, []);
 
 
 
@@ -168,6 +168,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         <div className="min-w-0">
           <h1>{app.name}</h1>
           <p className="hosting-mono mt-1 text-xs text-zinc-400">{app.repositoryFullName} · {buildSummary(app)} · port {app.port}</p>
+          <p className="mt-1"><Freshness at={live.at} failing={live.failing} onRetry={() => void live.refresh()} /></p>
         </div>
         <div className="ml-auto flex flex-wrap gap-2">
           {envOrder[0]?.url && <a className="hosting-btn" href={envOrder.find((e) => e.current)?.url ?? envOrder[0].url} target="_blank" rel="noreferrer">Visit ↗</a>}
