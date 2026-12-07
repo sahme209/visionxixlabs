@@ -987,3 +987,10 @@ p:has(+ .craft-how:not([open])) { display: inline-block; vertical-align: baselin
 #studio-workspace-content button[data-help-id="bot.workspace.tasks-refresh"]:hover:not(:disabled) { color: var(--craft-ink); background: rgb(128 128 128 / .1); }
 /* Light theme: the task instructions field is a white well with a clear edge, like every other field. */
 html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-prompt-surface > textarea { background-color: var(--craft-raised); border: 1px solid var(--craft-line-strong); border-radius: 6px; }
+
+/* Round 73: a one-line problem sentence is calm ink with a small amber dot, never a line of amber text. */
+#studio-workspace-content :is(p, span)[role="alert"][class*="text-amber-300"] { color: var(--craft-ink); }
+#studio-workspace-content :is(p, span)[role="alert"][class*="text-amber-300"]::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 8px; border-radius: 999px;
+  background: var(--status-amber); vertical-align: middle; position: relative; top: -1px;
+}
