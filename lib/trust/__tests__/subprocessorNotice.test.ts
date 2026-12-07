@@ -4,6 +4,7 @@ import {
   SUBPROCESSOR_CHANGES,
   SUBPROCESSOR_NOTICE_DAYS,
   subprocessorChangeProblems,
+  subprocessorCoverageProblems,
   subprocessorChangeTiming,
   subprocessorFeed,
   subprocessorObjectionDeadline,
@@ -16,6 +17,19 @@ const added: SubprocessorChange = { id: "2026-12-10-added", date: "2026-12-10", 
 describe("subprocessor notice period", () => {
   it("the published change log keeps the DPA's notice promise", () => {
     expect(subprocessorChangeProblems()).toEqual([]);
+  });
+
+  it("announces every listed subprocessor exactly once, and only listed ones", () => {
+    expect(subprocessorCoverageProblems()).toEqual([]);
+    const first = SUBPROCESSOR_CHANGES.find((c) => c.kind === "published")!;
+    expect(first.subprocessors).not.toContain("Amazon Web Services");
+    expect(first.summary).toContain(`${first.subprocessors.length} subprocessors`);
+    const list = [{ name: "Old Mail" }, { name: "Example Mail" }];
+    const published: SubprocessorChange = { id: "p", date: "2026-12-03", kind: "published", subprocessors: ["Old Mail"], summary: "" };
+    expect(subprocessorCoverageProblems([added, published], list)).toEqual([]);
+    expect(subprocessorCoverageProblems([published], list)).toEqual(["Example Mail is on the subprocessor list but no change entry announces it"]);
+    expect(subprocessorCoverageProblems([added, { ...published, subprocessors: ["Old Mail", "Example Mail"] }], list)).toEqual(["Example Mail is announced by 2 change entries"]);
+    expect(subprocessorCoverageProblems([{ ...added, subprocessors: ["Ghost"] }, published], list)[0]).toBe("2026-12-10-added: Ghost is not on the subprocessor list");
   });
 
   it("matches the notice period the DPA states", () => {
