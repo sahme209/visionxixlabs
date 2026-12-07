@@ -1,7 +1,6 @@
 /**
- * /manifesto — declarative content surface. No nav crowding, big serif,
- * one coral accent. The "Designed in California" equivalent for
- * VisionXIXLabs. Apple product-page rhythm: one statement per screen.
+ * /manifesto — declarative content surface: what we believe about V19,
+ * one statement per screen, signed by the company.
  */
 
 import type { Metadata } from "next";
@@ -103,11 +102,11 @@ export default function ManifestoPage() {
           ))}
         </div>
 
-        {/* Closing signature block — Apple-style "Designed by" */}
+        {/* Closing signature block */}
         <div className="mt-32 pt-16 border-t border-white/6 text-center">
           <p className="mono-label mb-5">Signed</p>
           <p className="font-display text-2xl md:text-3xl font-medium text-white leading-tight mb-2 tracking-tight">
-            Designed and built<br className="sm:hidden" /> in New York.
+            Designed and built<br className="sm:hidden" /> by Vision XIX Labs.
           </p>
           <p className="text-[13px] text-zinc-400 max-w-md mx-auto mb-10">
             By a small team that thinks production AI deserves the same rigor

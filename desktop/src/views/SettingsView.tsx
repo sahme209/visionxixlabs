@@ -2650,7 +2650,7 @@ function NewIdentityProviderForm({ onCreated }: { onCreated: () => void }) {
             {busy ? "Saving…" : "Save (pending)"}
           </button>
           {ok && <span className="text-[12px] text-emerald-300">Saved — pending</span>}
-          {!ok && !busy && problems.length > 0 && <span id="identity-provider-save-hint" role="status" className="text-[12px] text-amber-300">{problems[0]}{problems.length > 1 ? ` (${problems.length - 1} more below)` : ""}</span>}
+          {!ok && !busy && problems.length > 0 && <span id="identity-provider-save-hint" role="status" className="text-[12px] text-zinc-400">{problems[0]}{problems.length > 1 ? ` (${problems.length - 1} more below)` : ""}</span>}
         </div>
         {!ok && !busy && problems.length > 1 && <ul aria-label="Still needed before saving" className="list-disc space-y-0.5 pl-5 text-[12px] text-amber-300/90">{problems.slice(1).map((p) => <li key={p}>{p}</li>)}</ul>}
         {error && <SettingsNotice text={error} />}
