@@ -18,6 +18,7 @@ import { listArchivedWindows, sealedArchiveStatus } from "@/lib/audit/sealedArch
 import { redirect } from "next/navigation";
 
 import { UsageRecords } from "@/components/cockpit/UsageRecords";
+import { ledgerState, ledgerWhen } from "@/lib/billing/ledgerPresentation";
 import { InvoicePanel } from "@/components/cockpit/InvoicePanel";
 import { SectionTabs } from "@/components/cockpit/SectionTabs";
 import { AccountBillingPanel } from "@/components/auth/AccountBillingPanel";
@@ -226,7 +227,7 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
     <section className="ub-card ub-ledger" aria-labelledby="transactions-heading">
       <header><div><h2 id="transactions-heading" className="ub-title">Credit transactions</h2><p className="ub-note mt-1">Checkout amounts and confirmed payments are shown separately.</p></div>{canManage && <Link href="/control/plans" className="cockpit-btn cockpit-btn-quiet cockpit-btn-sm">Review plans</Link>}</header>
       {unavailable ? <p className="ub-note">Credit transactions are unavailable.</p> : transactions.length === 0 ? <p className="cockpit-empty-line">No credit transactions recorded.</p> : transactions.map((transaction) => (
-        <div key={transaction.id} className="ub-ledger-row"><div><p>{findAddOn(transaction.sku)?.displayName ?? transaction.sku.replaceAll("_", " ")}</p><p>{transaction.createdAt.toLocaleString()} · {transaction.sku === CREDIT_INVOICE.sku ? (transaction.status === "refunded" ? "invoice credit removed" : "on invoice") : transaction.status.replaceAll("_", " ")}</p></div><p>{creditTransactionSummary(transaction)}</p></div>
+        <div key={transaction.id} className="ub-ledger-row"><div><p>{findAddOn(transaction.sku)?.displayName ?? transaction.sku.replaceAll("_", " ")}</p><p><time dateTime={transaction.createdAt.toISOString()}>{ledgerWhen(transaction.createdAt, now)}</time> · <span className="ub-dot" data-tone={ledgerState(transaction.status, transaction.sku === CREDIT_INVOICE.sku).tone} aria-hidden="true" />{ledgerState(transaction.status, transaction.sku === CREDIT_INVOICE.sku).label}</p></div><p>{creditTransactionSummary(transaction)}</p></div>
       ))}
     </section>
   </div>);
