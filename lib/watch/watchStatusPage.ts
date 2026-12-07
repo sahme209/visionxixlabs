@@ -5,13 +5,13 @@ import "server-only";
  * Only published pages load; nothing private (URLs, repositories, reasons, releases) is ever shown.
  */
 import { prisma } from "@/lib/db";
-import { dailyBars, windowUptime, type DayBar } from "@/lib/status/statusHistory";
+import { dailyBars, uptimeWindowsText, windowUptime, type DayBar } from "@/lib/status/statusHistory";
 import { componentStatus, hourVerdictsFromCounts, worstVerdict, type WatchVerdict } from "./watchKernel";
 import { serviceHealth } from "./watchStore";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/;
 
-export interface PublicWatchComponent { name: string; status: ReturnType<typeof componentStatus>; bars: DayBar[]; uptime90: number | null; uptime30: number | null }
+export interface PublicWatchComponent { name: string; status: ReturnType<typeof componentStatus>; bars: DayBar[]; uptime90: number | null; uptime30: number | null; uptimeText: string | null }
 export interface PublicWatchPage { title: string; overall: ReturnType<typeof componentStatus>; components: PublicWatchComponent[]; generatedAt: string }
 
 export async function loadPublicWatchPage(slug: string, now = new Date()): Promise<PublicWatchPage | null> {
@@ -31,7 +31,7 @@ export async function loadPublicWatchPage(slug: string, now = new Date()): Promi
     const bars = dailyBars(hourVerdictsFromCounts(rows), [], now, 90);
     const verdict = (await serviceHealth(s, now).catch(() => null))?.health.verdict ?? "unknown";
     verdicts.push(verdict);
-    return { name: s.name, status: componentStatus(verdict), bars, uptime90: windowUptime(bars, now, 90).operationalPercent, uptime30: windowUptime(bars, now, 30).operationalPercent };
+    return { name: s.name, status: componentStatus(verdict), bars, uptime90: windowUptime(bars, now, 90).operationalPercent, uptime30: windowUptime(bars, now, 30).operationalPercent, uptimeText: windowUptime(bars, now, 90).operationalPercent === null ? null : uptimeWindowsText(bars, now, [30, 90]) };
   }));
   return { title: page.title, overall: componentStatus(worstVerdict(verdicts)), components, generatedAt: now.toISOString() };
 }
