@@ -654,3 +654,10 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
 }
 .cockpit-content input[class*="border"]:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="hidden"], [class*="ub-"]):hover:not(:disabled, :focus) { border-color: rgb(255 255 255 / .18); }
 @media (max-width: 639px) { .cockpit-content input[class*="border"]:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="hidden"], [class*="ub-"]) { height: 40px; } }
+
+/* Round 78: AI call log. The Calls card shows the mix of outcomes as one thin bar. */
+.cockpit-call-mix { display: flex; gap: 2px; height: 6px; margin-top: 12px; border-radius: 999px; overflow: hidden; }
+.cockpit-call-mix > i { flex-basis: 0; min-width: 4px; background: #4ade80; }
+.cockpit-call-mix > i[data-part="error"] { background: #f87171; }
+.cockpit-call-mix > i[data-part="timeout"] { background: #fbbf24; }
+.cockpit-call-mix > i[data-part="paused"] { background: rgb(128 128 128 / .45); }
