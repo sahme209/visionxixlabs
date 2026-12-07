@@ -10,6 +10,7 @@ import { parseUnifiedDiff, type DiffFile } from "@/lib/integrations/forgejo/unif
 import type { Requirement } from "@/lib/integrations/forgejo/mergeRequirements";
 import { DiffFileCard } from "@/components/cockpit/code/CodeViews";
 import { GithubPullActions } from "@/components/cockpit/pulls/GithubPullActions";
+import { PullApprovalDecision } from "@/components/cockpit/pulls/PullApprovalDecision";
 import { commitTestJobId } from "@/lib/ci/ciJobHttp";
 import { listPreviewVisitsForPull } from "@/lib/preview/previewStore";
 import { visitSentence } from "@/lib/preview/previewKernel";
@@ -110,7 +111,18 @@ export default async function GithubPullPage({ params }: { params: Promise<{ own
           </Card>
           {pull.approvals.length > 0 && (
             <Card title="Approvals in V19" icon={<Users className="h-4 w-4" aria-hidden />}>
-              <ul className="space-y-1 text-sm">{pull.approvals.map((approval) => <li key={approval.id} className="text-zinc-300">{approval.environment}: {approval.status} ({approval.approvals}/{approval.required}) <Link href="/control/governance#deploy-approvals-heading" className="text-xs text-zinc-500 underline">Decide</Link></li>)}</ul>
+              <ul className="space-y-4 text-sm">{pull.approvals.map((approval) => {
+                const isAdmin = context.roles.includes("owner") || context.roles.includes("admin");
+                const inGroup = approval.groupMemberIds ? approval.groupMemberIds.includes(String(context.userId)) : isAdmin;
+                const pending = approval.status === "pending";
+                const blocked = approval.requestedByYou ? "You asked for this approval, so someone else has to decide it." : approval.youDecided ? "You already approved this." : !inGroup ? (approval.groupMemberIds ? "Only members of this environment's approver group can decide." : "Only owners and admins can decide.") : null;
+                return (
+                  <li key={approval.id} className="text-zinc-300">
+                    <p>{approval.environment}: {approval.status} ({approval.approvals}/{approval.required})</p>
+                    {pending && (blocked ? <p className="mt-1 text-xs text-zinc-500">{blocked}</p> : <PullApprovalDecision approvalId={approval.id} />)}
+                  </li>
+                );
+              })}</ul>
             </Card>
           )}
           {looks.length > 0 && (
