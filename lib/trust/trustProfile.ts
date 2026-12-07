@@ -35,6 +35,9 @@ const AVAILABILITY_STATEMENT =
 const UPTIME_COUNTING_RULE =
   "Uptime figures start at the first hourly check. Hours before checks began are left out; every hour after that which was not checked or not operational counts against the figure. Until a 7, 30 or 90-day window is fully covered, the figure is labelled \"since <date>\" instead of the window length.";
 
+const AI_AGENTS_STATEMENT =
+  "V19's own Agent builds only on its own v19/ branches; merges, deploys, CI/CD changes and anything aimed at production wait for a person. Background goals and sandbox runs are off until an owner or admin switches them on. Third-party coding agents are governed through the agent gateway and a guard hook with stated limits. When the Agent says work is done, that is its own claim, not something V19 verifies.";
+
 function latest(...dates: string[]): string {
   return [...dates].sort().at(-1) ?? "";
 }
@@ -115,6 +118,18 @@ export function trustProfile(origin = "https://visionxixlabs.com") {
       incidentFeed: `${origin}/status/feed.xml`,
       firstUpdateMedian: `${origin}/status#status-past`,
       firstUpdateMedianDays: STATUS_HISTORY_DAYS,
+    },
+    aiAgents: {
+      statement: AI_AGENTS_STATEMENT,
+      productionChangesNeedPerson: true,
+      backgroundGoalsDefault: "off",
+      sandboxRunsDefault: "off",
+      agentDoneClaimVerified: false,
+      buildMode: `${origin}/docs/permissions-model#build-mode`,
+      backgroundGoals: `${origin}/docs/permissions-model#background-goals`,
+      sandboxRuns: `${origin}/docs/runners#agent-runs`,
+      thirdPartyAgents: `${origin}/docs/agent-gateway#guard-hook`,
+      answers: SECURITY_QUESTIONNAIRE.filter((q) => q.domain === "AI agents").map((q) => ({ id: q.id, question: q.question, answer: q.answer, reference: abs(origin, q.reference) })),
     },
     portability: {
       page: `${origin}/trust/leaving`,
