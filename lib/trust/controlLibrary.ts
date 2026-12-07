@@ -9,7 +9,7 @@
  * - Keep this consistent with lib/trust/soc2SelfAssessment.ts and lib/trust/securityQuestionnaire.ts.
  */
 
-export const CONTROL_LIBRARY_LAST_REVIEWED = "2026-12-05";
+export const CONTROL_LIBRARY_LAST_REVIEWED = "2026-12-07";
 
 export type ControlStatus = "in_place" | "partial" | "not_yet";
 export type ControlCategory = "infrastructure" | "product" | "internal" | "organizational" | "data";
@@ -41,7 +41,7 @@ export const TRUST_CONTROLS: ReadonlyArray<TrustControl> = [
   { id: "INF-01", category: "infrastructure", status: "in_place", title: "Encryption in transit", detail: "All traffic to the website, cockpit, API and desktop app uses TLS.", evidence: "/trust/dpa#annex-2", soc2: "CC6.7", iso27001: "A.8.24" },
   { id: "INF-02", category: "infrastructure", status: "in_place", title: "Database encrypted at rest", detail: "The managed PostgreSQL database (Neon on AWS us-east-1) is encrypted at rest by the provider.", evidence: "/trust#subprocessors", soc2: "CC6.1", iso27001: "A.8.24" },
   { id: "INF-03", category: "infrastructure", status: "in_place", title: "Stored credentials encrypted", detail: "Connector credentials and customer AI provider keys are encrypted with AES-256-GCM before they are stored.", evidence: "/trust/dpa#annex-2", soc2: "CC6.1", iso27001: "A.8.24" },
-  { id: "INF-04", category: "infrastructure", status: "in_place", title: "Physical security inherited from providers", detail: "V19 runs no servers of its own. Physical security comes from Vercel and Neon (AWS), which publish their own SOC 2 reports.", evidence: "/trust#subprocessors", soc2: "CC6.4", iso27001: "A.7.1" },
+  { id: "INF-04", category: "infrastructure", status: "in_place", title: "Physical security inherited from providers", detail: "V19 owns no hardware or data centres. Physical security comes from Vercel and Neon (AWS), and from 2026-12-21 directly from Amazon Web Services for the V19-run servers and the sealed archive; each publishes its own SOC 2 report.", evidence: "/trust#subprocessors", soc2: "CC6.4", iso27001: "A.7.1" },
   { id: "INF-05", category: "infrastructure", status: "in_place", title: "Point-in-time restore and snapshots", detail: "The database keeps point-in-time restore history and scheduled snapshots, and any previous website deployment can be restored.", evidence: "/trust/policies/pol-07", soc2: "A1.2", iso27001: "A.8.13" },
   { id: "INF-06", category: "infrastructure", status: "not_yet", title: "Tested restore", detail: "No full restore from backup has been tested yet. The continuity plan (POL-07) sets the targets.", evidence: "/trust/policies/pol-07", soc2: "A1.3", iso27001: "A.8.13" },
 
