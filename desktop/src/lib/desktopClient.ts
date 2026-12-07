@@ -2334,8 +2334,8 @@ export class DesktopClient {
     return this.get("/api/desktop/change-tickets");
   }
 
-  /** Raise (action "create"), approve, reject or withdraw a V19 change ticket. */
-  changeTicketAction(body: Record<string, unknown>): Promise<ApiResult<{ key?: string; risk?: string; riskReasons?: string[]; state?: string }>> {
+  /** Raise (action "create"), approve, reject, withdraw or review (an emergency) a V19 change ticket. */
+  changeTicketAction(body: Record<string, unknown>): Promise<ApiResult<{ key?: string; risk?: string; riskReasons?: string[]; state?: string; preApproved?: boolean; changeType?: string; standardMisfit?: string[] }>> {
     return this.post("/api/desktop/change-tickets", body);
   }
 

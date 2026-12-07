@@ -8742,12 +8742,45 @@ model V19ChangeTicket {
   /// { outcome, closedAt, deploymentId, incidentIds, summary } once closed.
   closure            Json?
   closedAt           DateTime?
+  /// normal | standard | emergency (lib/changeTickets/v19/changeTypes.ts).
+  changeType         String    @default("normal")
+  /// Why an emergency couldn't wait.
+  emergencyReason    String?   @db.Text
+  /// The standard change (V19StandardChange) it was raised from and pre-approved by.
+  standardChangeId   String?
+  /// { userId, at, note }: the after-the-fact review of an emergency, by someone other than the requester.
+  review             Json?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
   @@unique([organizationId, number])
   @@index([organizationId, state, windowStart])
   @@index([organizationId, environmentId, windowStart])
+}
+
+/// A standard (pre-approved) change for V19 change tickets: a routine change an owner or admin proposed
+/// and a second owner or admin approved. A ticket raised from it is approved at once when it fits.
+model V19StandardChange {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  name               String
+  description        String?   @db.Text
+  environmentId      String
+  /// When set, only changes to this repository fit.
+  repositoryFullName String?
+  maxMinutes         Int
+  rollbackPlan       String?   @db.Text
+  /// proposed | active | retired
+  state              String    @default("proposed")
+  proposedBy         String
+  approvedBy         String?
+  approvedAt         DateTime?
+  retiredBy          String?
+  retiredAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([organizationId, state])
 }
 
 /// Deploy calendar (docs/product/deploy-calendar.md): a slot a person books to deploy to one environment.
