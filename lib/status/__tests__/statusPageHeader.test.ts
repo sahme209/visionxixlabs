@@ -13,7 +13,7 @@ describe("/status header", () => {
 
   it("keeps an open tab current instead of only claiming it refreshes", () => {
     const live = readFileSync("components/status/StatusLiveRefresh.tsx", "utf8");
-    expect(live).toContain("router.refresh()");
+    expect(live).toContain("routerRef.current.refresh()");
     expect(live).toContain('document.visibilityState === "visible"');
   });
 

@@ -6,7 +6,7 @@
  * check is, so a tab left open never shows stale state as if it were live.
  */
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export const STATUS_REFRESH_MS = 60_000;
 
@@ -20,12 +20,16 @@ export function checkAgeText(checkedAt: Date, now: Date): string {
 
 export function StatusLiveRefresh({ generatedAt, label }: { generatedAt: string; label: string }) {
   const router = useRouter();
+  // Held in a ref so the timer is set up once per check, never again on each render
+  // (a router object that changes identity would otherwise restart it on every tick).
+  const routerRef = useRef(router);
+  routerRef.current = router;
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
     const checked = new Date(generatedAt).getTime();
     const tick = () => {
       setNow(new Date());
-      if (document.visibilityState === "visible" && Date.now() - checked >= STATUS_REFRESH_MS) router.refresh();
+      if (document.visibilityState === "visible" && Date.now() - checked >= STATUS_REFRESH_MS) routerRef.current.refresh();
     };
     setNow(new Date());
     const id = window.setInterval(tick, 15_000);
@@ -34,7 +38,7 @@ export function StatusLiveRefresh({ generatedAt, label }: { generatedAt: string;
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, [generatedAt, router]);
+  }, [generatedAt]);
   return (
     <>
       Last checked <time dateTime={generatedAt}>{label}</time>
