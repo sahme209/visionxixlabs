@@ -55,6 +55,17 @@ describe("website delivery boundary", () => {
         expect(new URL(response.headers.get("location") ?? "").pathname).toBe("/start");
     });
 
+    it.each([["/signup", "/start"], ["/get-started", "/start"], ["/register", "/start"], ["/login", "/auth/signin"], ["/sign-in", "/auth/signin"]])(
+        "sends the typed address %s to %s",
+        (from, to) => {
+            const response = proxy(request(`${from}?utm_source=linkedin`));
+            expect(response.status).toBe(307);
+            const location = new URL(response.headers.get("location") ?? "");
+            expect(location.pathname).toBe(to);
+            expect(location.search).toBe("");
+        },
+    );
+
     it("allows desktop pairing authentication", () => {
         const callbackUrl = encodeURIComponent("/desktop/connect?challenge=pair-123");
         const response = proxy(request(`/auth/signin?callbackUrl=${callbackUrl}`));

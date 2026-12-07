@@ -44,6 +44,13 @@ async function rootEntry(request: NextRequest): Promise<NextResponse> {
   return handle(request);
 }
 
+/** Typed addresses for starting or signing in, and where each one goes. */
+export const TYPED_START_ADDRESSES: Readonly<Record<string, string>> = {
+  "/signup": "/start", "/sign-up": "/start", "/register": "/start", "/get-started": "/start",
+  "/getting-started": "/start", "/trial": "/start",
+  "/login": "/auth/signin", "/signin": "/auth/signin", "/sign-in": "/auth/signin",
+};
+
 export function proxy(request: NextRequest): NextResponse | Promise<NextResponse> {
   // The public home is static; a signed-in visitor is sent to the workspace here,
   // per request, so the shared cached page never carries one user's redirect.
@@ -127,6 +134,16 @@ function handle(request: NextRequest): NextResponse {
     const destination = request.nextUrl.clone();
     destination.pathname = migratedGovernanceRoute;
     if (pathname !== "/dashboard/team" && pathname !== "/dashboard/github-app") destination.search = "";
+    return applySecurityHeaders(NextResponse.redirect(destination, 307));
+  }
+
+  // Addresses people type after a social post. Account creation starts in the
+  // app, so the sign-up words all land on /start; the sign-in words on sign-in.
+  const typedAddress = TYPED_START_ADDRESSES[pathname];
+  if (typedAddress) {
+    const destination = request.nextUrl.clone();
+    destination.pathname = typedAddress;
+    destination.search = "";
     return applySecurityHeaders(NextResponse.redirect(destination, 307));
   }
 
