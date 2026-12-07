@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { AGENT_PROFILES, profileToolNames } from "@/lib/axiom/agentRuntime/agentProfiles";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -48,6 +49,8 @@ const views = ["Configuration", "Tool permissions", "Agent profiles"] as const;
 const BUILD_WRITE_TOOLS = ["create_github_branch", "commit_github_file", "commit_github_files", "open_github_pull_request"];
 /** Shipping tools: governed merge and V19 Hosting deploy, each waiting for a person's approval of the exact commit. */
 const SHIP_TOOLS = ["list_hosting_apps", "merge_github_pull_request", "deploy_hosting_app"];
+// Running commands in the sandbox (install, tests, type check, build) on the Agent's own branches.
+const SANDBOX_TOOLS = ["run_sandbox_commands", "read_sandbox_run"];
 
 export function AIGovernancePanel() {
   const [view, setView] = useState<number>(0);
@@ -108,6 +111,7 @@ export function AIGovernancePanel() {
   const devBranchWrites = identity.devBranchWrites !== false;
   const buildTools = [...data.tools.filter(tool => tool.riskLevel === "low").map(tool => tool.name), ...[...BUILD_WRITE_TOOLS, ...SHIP_TOOLS].filter(name => data.tools.some(tool => tool.name === name))];
   const shipReady = SHIP_TOOLS.every(name => identity.allowedTools.includes(name) || !data.tools.some(tool => tool.name === name));
+  const sandboxReady = SANDBOX_TOOLS.every(name => identity.allowedTools.includes(name) || !data.tools.some(tool => tool.name === name));
   const buildReady = identity.enabled && devBranchWrites && BUILD_WRITE_TOOLS.every(name => identity.allowedTools.includes(name));
   const approvedModels = data.providerPolicy.gatewaySelection?.approvedModelIds ?? (selectedModel !== "service-default" ? [selectedModel] : []);
   const identityUnavailable = data.agentIdentityState !== undefined && data.agentIdentityState !== "ready";
@@ -123,6 +127,9 @@ export function AIGovernancePanel() {
     void save("agent_identity", { displayName: (document.getElementById("agent-name") as HTMLInputElement).value, enabled: (document.getElementById("agent-enabled") as HTMLInputElement).checked, allowedTools, devBranchWrites: (document.getElementById("agent-dev-writes") as HTMLInputElement).checked, appControl: (document.getElementById("agent-app-control") as HTMLSelectElement).value });
   }
 
+  function letAgentRunCommands() {
+    void save("agent_identity", { displayName: identity.displayName || "V19", enabled: identity.enabled, allowedTools: Array.from(new Set([...identity.allowedTools, ...SANDBOX_TOOLS.filter(name => data!.tools.some(tool => tool.name === name))])), devBranchWrites });
+  }
   function setUpForBuilding() {
     void save("agent_identity", { displayName: identity.displayName || "V19", enabled: true, allowedTools: buildTools, devBranchWrites: true });
   }
@@ -195,6 +202,10 @@ export function AIGovernancePanel() {
             {buildReady && !shipReady && <div className="mt-4 rounded-lg border border-white/8 px-3 py-3 text-xs leading-5 text-zinc-400">
               <p>Let the Agent ship what it builds: merge a pull request once its checks pass and a person approves the exact commit, then deploy with V19 Hosting. Dev and test deploys start straight away; UAT, staging and production wait for an approval.</p>
               <button type="button" disabled={identityReadOnly} onClick={letAgentShip} className={`${buttonClass} mt-3`}>Let the Agent ship</button>
+            </div>}
+            {buildReady && !sandboxReady && <div className="mt-4 rounded-lg border border-white/8 px-3 py-3 text-xs leading-5 text-zinc-400">
+              <p>Let the Agent check its own work: run install, tests, the type check or a build on its own branches, inside a locked-down container on a server this workspace owns, with no secrets. It also needs a server switched on for Agent runs under <Link className="underline" href="/control/runners">Runners</Link>.</p>
+              <button type="button" disabled={identityReadOnly} onClick={letAgentRunCommands} className={`${buttonClass} mt-3`}>Let the Agent run commands</button>
             </div>}
             <button type="button" disabled={Boolean(saving)} onClick={() => selectView(1)} className="cockpit-btn cockpit-btn-sm mt-4 disabled:opacity-50">Review tool permissions</button>
           </section>

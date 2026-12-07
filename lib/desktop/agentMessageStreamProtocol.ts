@@ -41,6 +41,8 @@ export const AGENT_TOOL_ACTIVITY_LABELS: Readonly<Record<string, string>> = {
   save_agent_memory: "Remembering that",
   forget_agent_memory: "Forgetting that",
   run_helper_agents: "Asking helper agents",
+  run_sandbox_commands: "Starting commands in the sandbox",
+  read_sandbox_run: "Waiting for the sandbox run",
   inspect_github_repository: "Inspecting repository",
   search_github_code: "Searching repository code",
   read_github_file: "Reading repository file",
