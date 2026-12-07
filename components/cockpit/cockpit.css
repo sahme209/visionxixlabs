@@ -729,3 +729,6 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
 .cockpit-call-share[data-tone="green"] > i { background: #4ade80; }
 .cockpit-call-share[data-tone="amber"] > i { background: #fbbf24; }
 .cockpit-call-share[data-tone="red"] > i { background: #f87171; }
+
+/* Round 87: a notice about a refused or failed save carries a red dot. */
+.cockpit-notice[data-tone="red"]::before { background: #f87171; }
