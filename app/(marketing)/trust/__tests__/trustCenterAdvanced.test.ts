@@ -203,6 +203,18 @@ describe("trust search and security updates", () => {
     for (const s of TRUST_SEARCH_SUGGESTIONS) expect(searchTrust(s).length, s).toBeGreaterThan(0);
   });
 
+  it("finds each change-safety framework page without outranking the questionnaire answers", () => {
+    expect(searchTrust("HIPAA")[0].href).toBe("/change-safety/hipaa");
+    expect(searchTrust("DORA change management")[0].href).toBe("/change-safety/dora");
+    expect(searchTrust("readiness self-check").some((r) => r.kind === "framework")).toBe(true);
+    expect(searchTrust("Do you have a SOC 2 report?")[0].kind).toBe("answer");
+    expect(searchTrust("Are you ISO 27001 certified?")[0].kind).toBe("answer");
+    for (const e of TRUST_SEARCH_INDEX.filter((x) => x.kind === "framework")) {
+      expect(e.body).toMatch(/holds no certification or authorization/);
+      expect(`${e.title} ${e.verdict} ${e.body}`).not.toMatch(CERTIFICATION_CLAIM);
+    }
+  });
+
   it("indexes only existing pages, with unique keys", () => {
     const ids = trustIds();
     expect(new Set(TRUST_SEARCH_INDEX.map((e) => `${e.kind}-${e.id}`)).size).toBe(TRUST_SEARCH_INDEX.length);

@@ -243,7 +243,7 @@ export function TrustSearch() {
   return (
     <div className="surface-glass rounded-2xl p-5">
       <label htmlFor="trust-search" className="text-[14px] font-semibold text-white">Ask the Trust Center</label>
-      <p className="mt-1 text-[12.5px] text-zinc-400">Searches the published questionnaire answers, controls, documents, subprocessors and policies. It only finds what this page already says.</p>
+      <p className="mt-1 text-[12.5px] text-zinc-400">Searches the published questionnaire answers, controls, documents, subprocessors, policies and change-safety framework mappings. It only finds what V19 already publishes.</p>
       <input id="trust-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="e.g. Do you support SSO? Where is data hosted?" autoComplete="off" className="mt-3 min-h-11 w-full rounded-full border border-white/10 bg-transparent px-4 text-[13.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-white/30 focus:outline-none" />
       <div role="group" aria-label="Common questions" className="mt-3 flex gap-2 max-md:overflow-x-auto max-md:pb-1 max-md:[scrollbar-width:none] md:flex-wrap">
         {TRUST_SEARCH_SUGGESTIONS.map((s) => (
