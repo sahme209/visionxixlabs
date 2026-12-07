@@ -503,10 +503,10 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
       <UpcomingChangeWindows rows={ownedActivity?.loadedRows} onOpen={link => { nextActionOrigin.current = undefined; onOpenSavedRelease(link); }}/>
     <nav aria-label="Workspace actions" className="studio-home-actions">
       <div className="studio-home-activity-heading"><h2>Go to</h2></div>
-      <button type="button" onClick={onDeploy}><Layers aria-hidden size={16} />Deploy a change</button>
-      <button type="button" onClick={onBuild}><Sparkles aria-hidden size={16} />Work with the Agent</button>
-      <button type="button" onClick={onBot}><ArrowRight aria-hidden size={16} />Run a runbook</button>
-      <button type="button" onClick={onAutomate}><SquareStack aria-hidden size={16} />Open batches</button>
+      <button type="button" onClick={onDeploy} data-hint="Pick an environment and a commit"><Layers aria-hidden size={16} />Deploy a change</button>
+      <button type="button" onClick={onBuild} data-hint="Ask, build or investigate with V19"><Sparkles aria-hidden size={16} />Work with the Agent</button>
+      <button type="button" onClick={onBot} data-hint="Saved steps, each one approved"><ArrowRight aria-hidden size={16} />Run a runbook</button>
+      <button type="button" onClick={onAutomate} data-hint="Scheduled jobs and their latest runs"><SquareStack aria-hidden size={16} />Open batches</button>
     </nav>
     </div>
     </div>

@@ -950,3 +950,11 @@ p:has(+ .craft-how:not([open])) { display: inline-block; vertical-align: baselin
 .craft-how[open] > summary::after { transform: rotate(90deg); }
 .craft-how > summary:hover, .craft-how[open] > summary { color: var(--craft-ink); }
 .craft-how > p { margin-top: 4px; max-width: 80ch; font-size: 12px; line-height: 20px; color: var(--craft-ink-2); }
+
+/* Round 62: the Home "Go to" tiles say where each one leads. The line is painted from data-hint, so the
+   button keeps its plain name. */
+@media (min-width: 1201px) {
+  #studio-workspace-content .studio-home-side-column > .studio-home-actions:last-child button { justify-content: flex-start; gap: 2px; text-align: left; }
+  #studio-workspace-content .studio-home-side-column > .studio-home-actions:last-child button svg { margin-bottom: auto; }
+  #studio-workspace-content .studio-home-side-column > .studio-home-actions:last-child button[data-hint]::after { content: attr(data-hint); font-size: 12px; line-height: 18px; font-weight: 400; color: var(--craft-ink-3); }
+}
