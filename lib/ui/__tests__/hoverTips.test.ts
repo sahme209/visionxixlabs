@@ -76,6 +76,16 @@ describe("installHoverTips", () => {
     document.getElementById("b")!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     expect(tip()).toBeNull();
   });
+  it("does not come back after a click until the pointer moves (the page redraws under a resting pointer)", () => {
+    const at = (id: string, type: string, x: number) => document.getElementById(id)!.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: 20 }));
+    at("b", "pointerover", 50); vi.advanceTimersByTime(400);
+    at("b", "pointerdown", 50);
+    at("c", "pointerover", 51); at("b", "pointerover", 50); vi.advanceTimersByTime(1000);
+    expect(tip()).toBeNull();
+    expect(document.getElementById("b")!.getAttribute("title")).toBe("Zoom out");
+    at("b", "pointerover", 70); vi.advanceTimersByTime(400);
+    expect(tip()?.textContent).toBe("Zoom out");
+  });
   it("shows nothing for plain text or inside data-no-tip", () => {
     over("c"); over("d"); vi.advanceTimersByTime(1000);
     expect(tip()).toBeNull();

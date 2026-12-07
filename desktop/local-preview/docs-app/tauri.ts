@@ -3,7 +3,7 @@ const NATIVE: Record<string, unknown> = {
   get_preferences: { theme: "dark", submit_with_command_enter: false, notifications_enabled: true, auto_scan_interval_minutes: 0, default_provider: "vercel_gateway", scan_on_launch: false, interface_density: "comfortable", reduce_motion: false, high_contrast: false, hide_email: false, new_message_behavior: "queue", review_provider: "github", pr_link_destination: "browser", commit_attribution: true, pr_attribution: true, branch_prefix: "v19/", max_worktrees: 4, max_worktree_size_gb: 5, crash_reports_enabled: false },
   "plugin:app|version": "0.1.36",
   get_managed_policy: null,
-  update_support: { supported: true, reason: "direct", installedVersion: "0.1.36" },
+  update_support: { supported: !new URLSearchParams(location.search).has("noupdate"), reason: "direct", installedVersion: "0.1.36" },
   update_check: { version: "0.1.37", kind: "update", reason: "A newer version is available.", releasePage: "https://visionxixlabs.com/changelog", publishedAt: "2026-12-05T12:00:00Z" },
 };
 export const invoke = (cmd: string) => { (window as any).__calls?.push(`invoke:${cmd}`); return cmd in NATIVE ? new Promise(r => setTimeout(() => r(NATIVE[cmd]), 600)) : Promise.reject(new Error("preview")); };

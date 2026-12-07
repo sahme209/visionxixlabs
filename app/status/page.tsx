@@ -15,7 +15,7 @@ import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { buildPublicStatus, statusHeadline, type StatusVerdict } from "@/lib/status/publicStatusBuilder";
 import { prisma } from "@/lib/db";
-import { componentDailyBars, DAY_STATE_LABEL, dayElapsedHours, incidentDuration, uptimeSummary, windowUptime, type DayBar, type DayState } from "@/lib/status/statusHistory";
+import { componentDailyBars, DAY_STATE_LABEL, dayElapsedHours, incidentDuration, uptimeSummary, windowUptime, uptimeWindowsText, UPTIME_WINDOWS_DAYS, type DayBar, type DayState } from "@/lib/status/statusHistory";
 import { loadStatusHistory } from "@/lib/status/statusHistory.server";
 import { componentLabel, incidentImpactText, incidentStatusText, STATUS_COMPONENT_IDS } from "@/lib/status/statusComponents";
 import { STATUSPAGE_PATHS, STATUSPAGE_SUMMARY_PATH } from "@/lib/status/statuspageFormat";
@@ -167,7 +167,7 @@ export default async function StatusPage() {
         </div>
 
         <section aria-labelledby="status-components">
-        <h2 id="status-components" className="text-xl font-medium mb-6">Components</h2>
+        <h2 id="status-components" className="scroll-mt-24 text-xl font-medium mb-6">Components</h2>
         <div className="public-status-components max-md:!gap-2.5">
           {report.components.map((c) => {
             const CIcon = ICON[c.verdict];
@@ -195,7 +195,7 @@ export default async function StatusPage() {
                     return cs.operationalPercent === null ? null : (
                       <div className="mt-3">
                         <Bars bars={cb} now={now} height="h-5" label={`${c.label}: daily status for the last ${cb.length} days`} />
-                        <p className="mt-1 text-[11px] text-zinc-400">90 days · checked and operational {pct(cs.operationalPercent)} of hours</p>
+                        <p className="mt-1 text-[11px] text-zinc-400">{uptimeWindowsText(cb, now)}</p>
                       </div>
                     );
                   })() : null}
@@ -228,7 +228,7 @@ export default async function StatusPage() {
               {summary.operationalPercent === null ? "No hourly checks have been recorded yet." : <>Checked and operational for <span className="text-white tabular-nums">{summary.operationalPercent}%</span> of hours. {summary.uncheckedHours > 0 && <>{summary.uncheckedHours} hours were not checked and are not counted as up.</>}</>}
             </p>
             <dl className="mt-4 grid grid-cols-3 gap-3 text-sm sm:max-w-md">
-              {[7, 30, 90].map((d) => (
+              {UPTIME_WINDOWS_DAYS.map((d) => (
                 <div key={d} className="rounded-xl border border-white/8 px-3 py-2">
                   <dt className="text-[11px] text-zinc-400">Last {d} days</dt>
                   <dd className="tabular-nums text-white">{pct(windowUptime(history.bars, now, d).operationalPercent)}</dd>

@@ -1051,3 +1051,82 @@ body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] 
 body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] ~ p { text-align: left; margin-inline: 0; }
 body:has(.site-navigation) main section > div.max-w-3xl.text-center:has(> p.font-mono + h2) { margin-inline: 0; text-align: left; }
 body:has(.site-navigation) main section > div.max-w-3xl.text-center:has(> p.font-mono + h2) > p { margin-inline: 0; justify-content: flex-start; }
+
+/* Round 60: balance. Plain page openings without a figure (the Why page) get
+   the same two columns as the other headers on wide screens. */
+@media (min-width: 1280px) {
+  body:has(.site-navigation) main > section:first-child:has(> p:first-child + h1 + p + div.flex):not(:has(.craft-hero-figure)) { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: 56px; align-items: end; }
+  body:has(.site-navigation) main > section:first-child:has(> p:first-child + h1 + p + div.flex):not(:has(.craft-hero-figure)) > p:first-child { grid-column: 1 / -1; }
+  body:has(.site-navigation) main > section:first-child:has(> p:first-child + h1 + p + div.flex):not(:has(.craft-hero-figure)) > h1 { grid-column: 1; grid-row: 2 / span 3; max-width: none; align-self: start; }
+  body:has(.site-navigation) main > section:first-child:has(> p:first-child + h1 + p + div.flex):not(:has(.craft-hero-figure)) > h1 ~ * { grid-column: 2; max-width: none; }
+  body:has(.site-navigation) main > section:first-child:has(> p:first-child + h1 + p + div.flex):not(:has(.craft-hero-figure)) > h1 + p { margin-top: 28px; }
+}
+
+/* Round 61: pricing page balance. The AI rates section sat 8px inside the
+   page rail, and its nine-line credit list ran three times longer than the
+   two lists beside it. */
+body:has(.site-navigation) #ai-rates > div { max-width: 1200px; }
+@media (min-width: 1024px) {
+  body:has(.site-navigation) #ai-rates div.grid[class*="lg:grid-cols-3"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
+  body:has(.site-navigation) #ai-rates div.grid[class*="lg:grid-cols-3"] > div:first-child > ul { columns: 2; column-gap: 32px; }
+  body:has(.site-navigation) #ai-rates div.grid[class*="lg:grid-cols-3"] > div:first-child > ul > li { break-inside: avoid; }
+  body:has(.site-navigation) #ai-rates ul.grid[class*="lg:grid-cols-2"] { display: block; columns: 2; column-gap: 48px; }
+  body:has(.site-navigation) #ai-rates ul.grid[class*="lg:grid-cols-2"] > li { break-inside: avoid; margin-bottom: 8px; }
+}
+
+/* Round 62: /download installers and help card balanced.
+   macOS (two installers) and Windows (Store plus direct installer) are the
+   two tall cards, so on desktop they share the first row, and Linux runs
+   full width below as a horizontal card instead of a half-empty third column. */
+@media (min-width: 1024px) {
+  body:has(.site-navigation) #downloads > div.grid[class*="lg:grid-cols-3"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  body:has(.site-navigation) #downloads > div.grid[class*="lg:grid-cols-3"] > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
+  body:has(.site-navigation) #downloads > div.grid[class*="lg:grid-cols-3"] > :nth-child(3) > div:last-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 44px;
+    grid-template-rows: auto 1fr;
+    align-items: start;
+  }
+  body:has(.site-navigation) #downloads > div.grid[class*="lg:grid-cols-3"] > :nth-child(3) > div:last-child > h3 {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  body:has(.site-navigation) #downloads > div.grid[class*="lg:grid-cols-3"] > :nth-child(3) > div:last-child > p {
+    grid-column: 1;
+    grid-row: 2;
+    min-height: 0;
+  }
+  body:has(.site-navigation) #downloads > div.grid[class*="lg:grid-cols-3"] > :nth-child(3) > div:last-child > div {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin-top: 0;
+  }
+  body:has(.site-navigation) section[aria-labelledby="installation-help"] > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    column-gap: 64px;
+    align-items: start;
+  }
+  body:has(.site-navigation) section[aria-labelledby="installation-help"] > div > h2 {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  body:has(.site-navigation) section[aria-labelledby="installation-help"] > div > h2 + p {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  body:has(.site-navigation) section[aria-labelledby="installation-help"] > div > div {
+    grid-column: 2;
+    grid-row: 1;
+    margin-top: 8px;
+  }
+  body:has(.site-navigation) section[aria-labelledby="installation-help"] > div > p:last-child {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}

@@ -69,7 +69,8 @@ export async function ImageFeedsSection({ organizationId, canManage, selectedFee
   return (
     <section id="image-feeds" aria-labelledby="image-feeds-heading" className="mt-8 rounded-xl border border-white/8 p-4">
       <h2 id="image-feeds-heading" className="text-base font-medium">Image feeds</h2>
-      <p className="mt-1 max-w-2xl text-sm text-zinc-400">See the newest versions of a container image, which commit CI built each digest from, and where each one is deployed. Feeds are read-only and V19 stores no registry password: ECR, Azure Container Registry and Artifact Registry are read with a short-lived V19 identity your cloud trusts (issuer <code>{issuerUrl()}</code>, subject <code>{feedSubject(organizationId, "<feed name>")}</code>), and public images on Docker Hub, GHCR, Quay, ECR Public, MCR and GitLab with the registry&apos;s anonymous pull token. Owners and admins can add feeds.</p>
+      <p className="mt-1 max-w-2xl text-sm text-zinc-400">See the newest versions of a container image, which commit CI built each digest from, and where each one is deployed.</p>
+      <details className="cockpit-how"><summary>How it works</summary><p>Feeds are read-only and V19 stores no registry password: ECR, Azure Container Registry and Artifact Registry are read with a short-lived V19 identity your cloud trusts (issuer <code>{issuerUrl()}</code>, subject <code>{feedSubject(organizationId, "<feed name>")}</code>), and public images on Docker Hub, GHCR, Quay, ECR Public, MCR and GitLab with the registry&apos;s anonymous pull token. Owners and admins can add feeds.</p></details>
       {message && <p role="status" className="mt-2 text-sm text-zinc-300">{message}{detail ? ` ${detail}` : ""}</p>}
       {feeds === null ? <p role="status" className="cockpit-unread mt-3">Image feeds could not be read.</p> : feeds.length === 0 ? <p className="cockpit-empty-line mt-3">No image feeds yet.</p> : (
         <ul className="mt-3 divide-y divide-white/[0.07] rounded-lg border border-white/8 text-sm">
@@ -116,7 +117,8 @@ export async function ImageFeedsSection({ organizationId, canManage, selectedFee
         </div>)}
       <div id="feed-triggers" className="mt-6">
         <h3 className="text-sm font-medium">Feed triggers</h3>
-        <p className="mt-1 max-w-2xl text-sm text-zinc-400">Deploy when a new version matching a tag pattern arrives in a feed. V19 checks every 15 minutes and deploys only images CI reported building, using the git tag with the image tag&apos;s name (or with a leading v) when it points at exactly the commit CI built. It deploys through an API key, as that key&apos;s owner, so every gate still applies. The first check only records the current newest version, so adding a trigger never deploys what is already there.</p>
+        <p className="mt-1 max-w-2xl text-sm text-zinc-400">Deploy when a new version matching a tag pattern arrives in a feed.</p>
+      <details className="cockpit-how"><summary>How it works</summary><p>V19 checks every 15 minutes and deploys only images CI reported building, using the git tag with the image tag&apos;s name (or with a leading v) when it points at exactly the commit CI built. It deploys through an API key, as that key&apos;s owner, so every gate still applies. The first check only records the current newest version, so adding a trigger never deploys what is already there.</p></details>
         {triggerMessage && <p role="status" className="mt-2 text-sm text-zinc-300">{triggerMessage}</p>}
         {feedTriggers === null ? <p role="status" className="cockpit-unread mt-2">Feed triggers could not be read.</p> : feedTriggers.length === 0 ? <p className="cockpit-empty-line mt-2">No feed triggers yet.</p> : (
           <ul className="mt-2 divide-y divide-white/[0.07] rounded-lg border border-white/8 text-sm">

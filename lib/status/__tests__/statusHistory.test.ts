@@ -98,4 +98,12 @@ describe("per-component history and durations", () => {
     expect(incidentDuration(at(0), new Date(at(0).getTime() + 134 * 60_000), now)).toBe("2 h 14 min");
     expect(incidentDuration(new Date(Date.UTC(2026, 10, 30, 1)), null, now)).toBe("3 d 4 h");
   });
+  it("words the 7, 30 and 90-day windows for each component, saying no data rather than a number", async () => {
+    const { uptimeWindowsText, dailyBars, windowUptime } = await import("../statusHistory");
+    const bars = dailyBars([{ takenAt: at(0), overall: "operational" }], [], now, 90);
+    const text = uptimeWindowsText(bars, now);
+    expect(text).toMatch(/^7 days .+ · 30 days .+ · 90 days .+ checked and operational$/);
+    expect(text).toContain(`7 days ${windowUptime(bars, now, 7).operationalPercent}%`);
+    expect(uptimeWindowsText(dailyBars([], [], now, 90), now)).toBe("7 days no data · 30 days no data · 90 days no data checked and operational");
+  });
 });

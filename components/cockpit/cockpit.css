@@ -513,7 +513,7 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
 .cockpit-insight-flow > * { flex: 1 1 100%; min-width: 0; }
 .cockpit-insight-flow > section { margin-top: 12px; }
 @media (min-width: 900px) {
-  .cockpit-insight-flow > section:not(:has(> :not(h2, p))) {
+  .cockpit-insight-flow > section:not(:has(> :not(h2, p, details.cockpit-how))) {
     flex: 1 1 calc(50% - 6px);
     margin-top: 0;
     padding: 14px 16px;
@@ -626,3 +626,12 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
 @media (min-width: 1100px) {
   .cockpit-template-grid:has(> details[open]) > details { grid-column: 1 / -1; }
 }
+
+/* Round 58: a card leads with one sentence; the fine print sits behind "How it works". */
+.cockpit-how { margin-top: 6px; font-size: 13px; }
+.cockpit-how > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; cursor: pointer; list-style: none; color: #a1a1aa; border-radius: 6px; transition: color .12s ease; }
+.cockpit-how > summary::-webkit-details-marker { display: none; }
+.cockpit-how > summary::after { content: "›"; font-size: 12px; transition: transform .12s ease; }
+.cockpit-how[open] > summary::after { transform: rotate(90deg); }
+.cockpit-how > summary:hover, .cockpit-how[open] > summary { color: #e4e4e7; }
+.cockpit-how > p { margin-top: 6px; font-size: 14px; line-height: 20px; color: #a1a1aa; }
