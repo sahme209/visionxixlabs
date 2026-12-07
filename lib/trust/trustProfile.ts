@@ -105,6 +105,7 @@ export function trustProfile(origin = "https://visionxixlabs.com") {
       noticeCommitment: `${origin}/trust/dpa#incidents`,
       incidentList: `${origin}${INCIDENT_REGISTER_CSV_PATH}`,
       incidentListDays: INCIDENT_REGISTER_DAYS,
+      incidentListSince: `${origin}${INCIDENT_REGISTER_CSV_PATH}?since={YYYY-MM-DD}`,
       incidentFeed: `${origin}/status/feed.xml`,
       firstUpdateMedian: `${origin}/status#status-past`,
       firstUpdateMedianDays: STATUS_HISTORY_DAYS,
