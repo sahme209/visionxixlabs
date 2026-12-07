@@ -12,7 +12,7 @@ export function FailureCard({ failure, previousSha, onFix, canEdit }: { failure:
   const fix = failure.fix && (canEdit || failure.fix.action === "deploy_again") ? failure.fix : null;
   return (
     <section className="hosting-failure" aria-label="Why this deploy failed">
-      <p className="hosting-eyebrow">{STAGE[failure.stage]}{previousSha ? ` · ${previousSha} kept serving` : ""}</p>
+      <p className="hosting-eyebrow">{STAGE[failure.stage]}{previousSha ? <> · <span className="hosting-mono normal-case">{previousSha}</span> kept serving</> : null}</p>
       <h3 className="hosting-failure-title">{failure.title}</h3>
       <p className="mt-1 text-sm text-zinc-300">{failure.detail}</p>
       {failure.evidence && <pre className="hosting-failure-line"><code>{failure.evidence}</code></pre>}
