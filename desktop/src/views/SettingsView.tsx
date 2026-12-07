@@ -23,6 +23,7 @@ import { EnvironmentConfigurationPanel } from "../components/EnvironmentConfigur
 import { RolloutStrategyHelper } from "../components/RolloutStrategyHelper";
 import { AuditIntegrityPanel } from "../components/AuditIntegrityPanel";
 import { AuditRetentionPanel } from "../components/AuditRetentionPanel";
+import { Keyholders } from "../components/Keyholders";
 import {AzureGuidedConnection} from "../components/AzureGuidedConnection";
 import {AwsGuidedConnection} from "../components/AwsGuidedConnection";
 import {GcpGuidedConnection} from "../components/GcpGuidedConnection";
@@ -1303,6 +1304,10 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
     <PageTabPanel tabsPrefix="settings-permissions" id="people" current={permissionPage} className="studio-settings-section-panel">
     <button data-help-id="settings.workspace.members-refresh" type="button" onClick={load} disabled={Boolean(savingUserId)} className="btn-secondary mb-4 disabled:opacity-50">Refresh members</button>
     {canManage && ownMember?.acceptedAt && ownMember.updatedAt && <button data-help-id="settings.workspace.members-cockpit" type="button" onClick={() => void manageInCockpit()} disabled={openingBrowser === scope || Boolean(savingUserId)} className="btn-secondary mb-4 ml-2 disabled:opacity-50">{openingBrowser === scope ? "Opening…" : "Invite people (opens browser)"}</button>}
+    {canManage && members && members.some((m) => m.activity) && <Keyholders
+      members={members.filter((m) => m.acceptedAt).map((m) => ({ id: m.userId, label: m.displayName || m.email, role: m.role, self: m.userId === currentUserId, activity: m.activity ?? "unknown", joinedAt: m.acceptedAt, lastActiveAt: m.lastActiveAt ?? null }))}
+      invites={pendingInvites ?? null}
+      actionFor={(kind) => kind === "second_admin" ? { onClick: () => void openCockpitPage("/control/members#invite-heading") } : kind === "inactive" || kind === "inactive_power" ? { onClick: () => void openCockpitPage("/control/access?tab=reviews") } : kind === "outside_domains" ? { onClick: () => void openCockpitPage("/control/members#email-domains") } : null} />}
     <Group label="Workspace members">
       {error && <div role="alert"><ActionRow title={members === null ? "Couldn't check members" : "That change didn't go through"} detail={error} action={<button data-help-id="settings.workspace.members-retry" type="button" className="btn-secondary" onClick={load} disabled={Boolean(savingUserId)}>Try again</button>} /></div>}
       {members === null && !error && <ActionRow title="Checking…" detail="Reading who is in this workspace and their roles." action={null} />}
