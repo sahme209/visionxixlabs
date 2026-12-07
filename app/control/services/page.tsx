@@ -220,7 +220,8 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
         { id: "automation", label: "Automation", content: <div className="cockpit-insight-flow">
       <section id="git-triggers" aria-labelledby="git-triggers-heading" className="mt-8 rounded-xl border border-white/8 p-4">
         <h2 id="git-triggers-heading" className="text-base font-medium">Git triggers</h2>
-        <p className="mt-1 max-w-2xl text-sm text-zinc-400">Deploy a repository to an environment when its branch receives a push, or when a named workflow succeeds on that branch. The trigger deploys through an API key, as that key&apos;s owner, so every gate still applies: change windows and freezes, branch policy, checks, ring order and approvals for that exact commit. It deploys the branch as it is when GitHub reports the event, at most once per commit. Revoke the key to stop it. Owners and admins can add triggers.</p>
+        <p className="mt-1 max-w-2xl text-sm text-zinc-400">Deploy a repository to an environment when its branch receives a push, or when a named workflow succeeds on that branch.</p>
+      <details className="cockpit-how"><summary>How it works</summary><p>The trigger deploys through an API key, as that key&apos;s owner, so every gate still applies: change windows and freezes, branch policy, checks, ring order and approvals for that exact commit. It deploys the branch as it is when GitHub reports the event, at most once per commit. Revoke the key to stop it. Owners and admins can add triggers.</p></details>
         {triggerResult && <p role="status" className="mt-2 text-sm text-zinc-300">{triggerResult}</p>}
         {triggers === null ? <p role="status" className="cockpit-unread mt-3">Git triggers could not be read.</p> : (<>
           {triggers.rows.length === 0 ? <p className="cockpit-empty-line mt-3">No Git triggers yet.</p> : (
