@@ -7,7 +7,7 @@ import { referrerFor, type ReferralDb } from "@/lib/growth/referralStore";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "You're invited to V19",
-  description: "Accept an invite to V19, the governance layer for every production change. Both teams get AI credit after your first purchase.",
+  description: "Accept an invite to V19, one system for every production change: the deploy, the approval and the evidence. Both teams get AI credit after your first purchase.",
   robots: { index: false, follow: false },
 };
 

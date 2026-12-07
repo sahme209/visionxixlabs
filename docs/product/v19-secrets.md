@@ -36,6 +36,21 @@ The integrations stay the default. Teams that keep secrets in Vault or a cloud m
 
 Audit kinds: `secret.change_requested`, `secret.change_blocked`, `secret.change_canceled`, `secret.rotated`, `secret.restored`, `secret.deleted`, `secret.policy_set`, `secret.rotation_due`, `secret.read_by_workload`.
 
+## How the screens read (December 7, round 2)
+
+Both screens open on **Needs you**: one line per secret that needs a person, most urgent first, each with its one next step right on the line (`lib/secrets/secretsAttention.ts`, pure, tested):
+
+1. Production shares its value with a non-production environment → set a production value.
+2. The latest change was refused within the last 7 days → the old value is still live, rotate again.
+3. Rotation overdue → rotate now.
+4. Rotation not finished (workloads still on an older version) → open where they redeploy or rerun (Runs, Hosting, Batches, Runners).
+5. A change waits for approval → open approvals.
+6. Rotation due within 7 days.
+
+A secret with a waiting change isn't asked to rotate again. When nothing needs anyone, the screen says so in one line.
+
+Each secret shows a **version rail**: its kept versions left to right, with every workload drawn under the version it last received, so an unfinished rotation is visible at a glance. Restore sits on the old version itself. In the cockpit, the change form opens on the line or card where it was asked for, and the result appears there too. Both screens refresh every 30 seconds and say when they were last updated.
+
 ## Where it lives
 
 - Cockpit `/control/secrets` (owners and admins): add, rotate, restore, delete, rotation reminders, which workloads use which version, recent changes. The old Services → Secrets form hands over to this page while V19 Secrets is on.

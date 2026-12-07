@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   afterFailedAttempt, backfillTimes, definitionDigest, initialTaskStates, nextScheduledRun, parseDefinition, propagate,
-  runEvidence, runStatusOf, slaDueAt, summarizeChange, topologicalLevels, type BatchDefinition,
+  attentionItems, retryTaskStates, runEvidence, runStatusOf, slaDueAt, summarizeChange, topologicalLevels, type BatchDefinition,
 } from "../batchKernel";
 
 const base = {
@@ -73,6 +73,66 @@ describe("DAG rules", () => {
     expect(runStatusOf([{ name: "a", status: "succeeded" }, { name: "b", status: "queued" }])).toBe("running");
     expect(runStatusOf([{ name: "a", status: "succeeded" }])).toBe("succeeded");
     expect(runStatusOf([{ name: "a", status: "succeeded" }, { name: "b", status: "cancelled" }])).toBe("cancelled");
+  });
+});
+
+describe("retry from failure", () => {
+  const S = (pairs: Record<string, string>) => Object.entries(pairs).map(([name, status]) => ({ name, status: status as never }));
+  it("carries over succeeded tasks and re-runs only the failed branch", () => {
+    const r = retryTaskStates(def(), S({ extract: "succeeded", transform: "failed", load: "upstream_failed", report: "succeeded" }));
+    expect(r?.carried).toEqual(["extract", "report"]);
+    expect(r?.rerun).toEqual(["transform", "load"]);
+    expect(r?.states.map((s) => s.status)).toEqual(["succeeded", "queued", "waiting", "succeeded"]);
+  });
+  it("starts from the root when the root failed", () => {
+    const r = retryTaskStates(def(), S({ extract: "failed", transform: "upstream_failed", load: "upstream_failed", report: "upstream_failed" }));
+    expect(r?.carried).toEqual([]);
+    expect(r?.states.map((s) => s.status)).toEqual(["queued", "waiting", "waiting", "waiting"]);
+  });
+  it("re-runs cancelled tasks and tasks missing from the old run", () => {
+    const r = retryTaskStates(def(), S({ extract: "succeeded", transform: "cancelled" }));
+    expect(r?.rerun).toEqual(["transform", "load", "report"]);
+    expect(r?.states.map((s) => s.status)).toEqual(["succeeded", "queued", "waiting", "queued"]);
+  });
+  it("refuses when everything already succeeded", () => {
+    expect(retryTaskStates(def(), S({ extract: "succeeded", transform: "succeeded", load: "succeeded", report: "succeeded" }))).toBeNull();
+  });
+  it("keeps older evidence digests unchanged and records the retried run when set", () => {
+    const input = { runId: "r2", flowId: "f", flowName: "n", version: 1, definitionDigest: "d", approvedChangeId: null, approvedByUserId: null, selfApproved: false, trigger: "retry", logicalDate: "2026-12-07T02:00:00.000Z", status: "succeeded" as const, slaMissed: false, serverId: null, tasks: [] };
+    const plain = runEvidence(input);
+    const retry = runEvidence({ ...input, retryOfRunId: "r1" });
+    expect(plain.record).not.toHaveProperty("retryOfRunId");
+    expect(retry.record.retryOfRunId).toBe("r1");
+    expect(retry.digest).not.toBe(plain.digest);
+  });
+});
+
+describe("needs you", () => {
+  const t = (m: number) => new Date(Date.UTC(2026, 11, 7, 10, m));
+  const flows = [
+    { id: "f1", name: "ledger", status: "active", serverId: "s1", schedule: "0 2 * * *" },
+    { id: "f2", name: "export", status: "active", serverId: "s2", schedule: "0 3 * * *" },
+    { id: "f3", name: "manual", status: "active", serverId: "s2", schedule: null },
+  ];
+  const run = (id: string, flowId: string, status: string, m: number, extra: Partial<{ slaMissed: boolean; retryOfRunId: string }> = {}) =>
+    ({ id, flowId, status, slaMissed: false, createdAt: t(m), finishedAt: status === "running" ? null : t(m + 1), retryOfRunId: null, ...extra });
+  it("puts failures first, then late runs, offline servers and approvals", () => {
+    const items = attentionItems({
+      flows,
+      runs: [run("r1", "f1", "failed", 5), run("r2", "f2", "running", 1, { slaMissed: true })],
+      changes: [{ id: "c1", flowId: "f3", flowName: "manual", createdAt: t(0), mine: false }],
+      serversOnline: { s1: true, s2: false },
+    });
+    expect(items.map((i) => i.kind)).toEqual(["failed", "late", "server_offline", "approval"]);
+    expect(items[0]).toMatchObject({ flowName: "ledger", runId: "r1" });
+    // The by-hand flow on the same offline server isn't flagged: nothing is due.
+    expect(items.filter((i) => i.kind === "server_offline").map((i) => i.flowId)).toEqual(["f2"]);
+  });
+  it("drops a failure once a newer run exists or it was retried", () => {
+    const newer = attentionItems({ flows, runs: [run("r1", "f1", "failed", 1), run("r3", "f1", "succeeded", 9)], changes: [], serversOnline: { s1: true, s2: true } });
+    expect(newer).toEqual([]);
+    const retried = attentionItems({ flows, runs: [run("r1", "f1", "failed", 1), run("r4", "f1", "failed", 9, { retryOfRunId: "r9" }), run("r9", "f1", "failed", 0)], changes: [], serversOnline: { s1: true, s2: true } });
+    expect(retried.map((i) => i.runId)).toEqual(["r4"]);
   });
 });
 

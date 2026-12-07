@@ -33,8 +33,8 @@ describe("desktop API keys screen", () => {
 
   it("lists active keys, creates a key and shows its secret once, and revokes", async () => {
     render(createElement(ApiKeysSection, { canManage: true }));
-    await screen.findByText("ci-deploy");
-    expect(screen.queryByText("old")).toBeNull();
+    await screen.findByRole("button", { name: "Revoke ci-deploy" });
+    expect(screen.queryByRole("button", { name: "Revoke old" })).toBeNull(); // ended keys are not in the active list (the lifeline still shows recent ones in grey)
     expect(screen.getByText(/1 revoked or expired key is kept/)).toBeTruthy();
     expect(screen.queryByPlaceholderText("github-actions-deploy")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "New key" }));
@@ -54,7 +54,7 @@ describe("desktop API keys screen", () => {
   it("explains a refusal in plain words", async () => {
     c.createApiKey.mockResolvedValueOnce({ ok: false, error: "too_many_keys" });
     render(createElement(ApiKeysSection, { canManage: true }));
-    await screen.findByText("ci-deploy");
+    await screen.findByRole("button", { name: "Revoke ci-deploy" });
     fireEvent.click(screen.getByRole("button", { name: "New key" }));
     fireEvent.change(screen.getByPlaceholderText("github-actions-deploy"), { target: { value: "x" } });
     fireEvent.click(screen.getByRole("button", { name: "Create key" }));
@@ -76,7 +76,7 @@ describe("desktop API key permissions", () => {
     const soon = new Date(Date.now() + 3 * 86_400_000).toISOString();
     c.listApiKeys.mockResolvedValueOnce({ ok: true, data: { apiKeys: [{ ...key, expiresAt: soon, scopes: ["governance:read", "governance:request"] }] } });
     render(createElement(ApiKeysSection, { canManage: true }));
-    await screen.findByText("ci-deploy");
+    await screen.findByRole("button", { name: "Revoke ci-deploy" });
     expect(screen.getByText("expires in 3 days").className).toContain("text-zinc-100");
     expect(screen.getByText("2 permissions")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Revoke ci-deploy" }));

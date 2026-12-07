@@ -114,8 +114,6 @@ export interface SupportOverview {
   notSolved: Conversation[];
   /** Unusual-activity alerts the ops watchdog sent in the last 7 days (filled by the server reader). */
   unusualActivity: { label: string; detail: string; at: string }[];
-  /** Version of the answered list, so the founder can mark a conversation answered from this page (filled by the server reader). */
-  answeredVersion: number;
 }
 
 /** Nearest-rank percentile of a list of numbers; null when empty. */
@@ -170,7 +168,6 @@ export function supportOverview(rows: SupportLeadRow[], answered: Record<string,
     knowledgeGaps: knowledgeGaps(list.flatMap((c) => c.docsGaps)),
     notSolved: list.filter((c) => c.rating === "not_solved").slice(0, 10),
     unusualActivity: [],
-    answeredVersion: 0,
   };
 }
 

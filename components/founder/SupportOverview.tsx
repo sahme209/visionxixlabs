@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { workspaceLabel } from "@/lib/founder/business";
-import { describeHours, formatDuration, lastCustomerText, STATUS_TEXT, supportBrief, supportFlow, waitingHours, type Conversation, type ConversationStatus, type CountRow, type SupportOverview } from "@/lib/founder/supportOverview";
+import { supportInbox } from "@/lib/founder/supportInbox";
+import { SupportInbox } from "./SupportInbox";
+import { formatDuration, STATUS_TEXT, supportBrief, supportFlow, type Conversation, type ConversationStatus, type CountRow, type SupportOverview } from "@/lib/founder/supportOverview";
 import { AutoRefresh } from "./AutoRefresh";
-import { SupportQueue } from "./SupportQueue";
 
 const STATUS_TONE: Record<ConversationStatus, string> = {
   resolved: "bg-emerald-400/15 text-emerald-200", needs_info: "bg-sky-400/15 text-sky-100", awaiting_confirmation: "bg-sky-400/15 text-sky-100",
@@ -82,34 +83,31 @@ function ConversationList({ list, empty }: { list: Conversation[]; empty: string
   );
 }
 
-/** How V19 Support did over the last 30 days. What needs the founder comes first, with its next step on the row. */
-export function SupportOverviewView({ overview: o, now = new Date(), generatedAt }: { overview: SupportOverview | null; now?: Date; generatedAt?: string }) {
-  const brief = o ? supportBrief(o, now) : null;
+/** How V19 Support did over the last 30 days, and what it passed to the founder. */
+export function SupportOverviewView({ overview: o, followUpsVersion = null, now = new Date().toISOString(), live = false }: { overview: SupportOverview | null; followUpsVersion?: number | null; now?: string; live?: boolean }) {
   return (
     <div className="space-y-5 pb-10">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">V19 Support</h1>
-          <p className="mt-1 max-w-3xl text-sm text-zinc-400">The AI assistant that answers email, in-app chat and the contact form on its own, over the last 30 days. Marking a conversation answered here is the same as on <Link href="/founder/operations#contact-requests-heading" className={link}>Run the business</Link>.</p>
+          <p className="mt-1 max-w-3xl text-sm text-zinc-400">V19 Support is the AI assistant that answers email, in-app chat and the contact form on its own. This page shows its conversations from the last 30 days. What it passed to you comes first; reply from your own email and mark it answered here or in Contact requests on <Link href="/founder/operations#contact-requests-heading" className={link}>Run the business</Link>.</p>
         </div>
-        {generatedAt && <AutoRefresh generatedAt={generatedAt} />}
+        {live && <AutoRefresh generatedAt={now} />}
       </div>
-      {o === null || brief === null ? (
+      {o === null ? (
         <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-sm text-zinc-300">Support conversations could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
       ) : (
         <>
-          <section aria-label="Right now" className={`rounded-2xl border p-5 ${brief.tone === "act" ? "border-white/25 bg-white/[0.04]" : "border-white/8 bg-[#0f0f0f]"}`}>
-            <p className="flex items-center gap-2 text-lg font-medium text-zinc-50"><span className={`h-2 w-2 rounded-full ${BRIEF_DOT[brief.tone]}`} aria-hidden="true" />{brief.title}</p>
-            <p className="mt-1 text-sm text-zinc-300">{brief.detail}</p>
-            {o.needsYou.length > 0 && (
-              <section aria-label="Waiting on you">
-                <SupportQueue initialVersion={o.answeredVersion} items={o.needsYou.map((c) => {
-                  const h = waitingHours(c, now);
-                  return { id: c.id, who: c.name ?? c.email, email: c.email, topic: c.topic ?? "Not classified", reason: c.escalation, ask: lastCustomerText(c), waitingHours: h, waitedText: describeHours(h) };
-                })} />
+          {(() => {
+            const brief = supportBrief(o, new Date(now));
+            return (
+              <section aria-label="Right now" className="flex items-start gap-3 rounded-2xl border border-white/8 bg-[#0f0f0f] px-5 py-4">
+                <span className={`mt-2 h-2 w-2 shrink-0 rounded-full ${BRIEF_DOT[brief.tone]}`} aria-hidden="true" />
+                <div><p className="text-base font-medium text-zinc-50">{brief.title}</p><p className="mt-0.5 text-sm text-zinc-300">{brief.detail}</p></div>
               </section>
-            )}
-          </section>
+            );
+          })()}
+          <SupportInbox items={supportInbox(o.needsYou, new Date(now))} version={followUpsVersion} />
           <Card id="support-summary-heading" title="Where conversations ended up" intro={`${o.conversations} ${o.conversations === 1 ? "conversation" : "conversations"} in the last 30 days.${o.ignored > 0 ? ` ${o.ignored} unsolicited sales ${o.ignored === 1 ? "message was" : "messages were"} ignored and are not counted.` : ""}`}>
             <Flow o={o} />
             <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-white/[0.06] pt-4 sm:grid-cols-3 lg:grid-cols-5">
@@ -165,7 +163,7 @@ export function SupportOverviewView({ overview: o, now = new Date(), generatedAt
 }
 
 /** One conversation, word for word, with what V19 Support did last. */
-export function SupportTranscript({ conversation: c, workspaces = [] }: { conversation: Conversation | null; workspaces?: string[] }) {
+export function SupportTranscript({ conversation: c, workspaces = [], followUpsVersion = null, now = new Date().toISOString() }: { conversation: Conversation | null; workspaces?: string[]; followUpsVersion?: number | null; now?: string }) {
   return (
     <div className="max-w-3xl space-y-5 pb-10">
       <Link href="/founder/support" className="text-xs text-zinc-400 hover:text-white">← V19 Support</Link>
@@ -185,6 +183,7 @@ export function SupportTranscript({ conversation: c, workspaces = [] }: { conver
               {c.awaitingIncidentFix && <span className="text-xs text-zinc-400">Will get an &ldquo;it&apos;s fixed&rdquo; email when the problem clears.</span>}
             </p>
           </div>
+          {c.waitingOnYou && <SupportInbox items={supportInbox([c], new Date(now))} version={followUpsVersion} showOpen={false} />}
           {c.lastActions.length > 0 && (
             <Card id="support-actions-heading" title="What V19 Support did last">
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-zinc-300">{c.lastActions.map((a, i) => <li key={i}>{a}</li>)}</ul>

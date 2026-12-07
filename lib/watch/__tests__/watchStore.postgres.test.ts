@@ -89,4 +89,51 @@ suite("V19 Watch on PostgreSQL", () => {
     await store.saveStatusPage({ organizationId: org, userId: "user_owner" }, (page as { id: string }).id, { slug: (page as { slug: string }).slug, title: "Acme status", serviceIds: [serviceId], published: false });
     expect(await statusPage.loadPublicWatchPage((page as { slug: string }).slug)).toBeNull();
   }, 60_000);
+
+  it("runs a check by hand and lets a person roll back a release Watch only told them about", async () => {
+    const db = binding.client!;
+    for (const [id, sha, completedAt] of [["srch_good", "c".repeat(40), new Date(t0.getTime() - 60 * 60_000)], ["srch_bad", "d".repeat(40), new Date(t0.getTime() + 5 * 60_000)]] as const) {
+      await db.deploymentExecution.create({ data: { id: `${id}_${org}`, organizationId: org, environmentId: env, repositoryFullName: "acme/search", status: "completed", conclusion: "success", sourceCommitSha: sha, sourceRef: "main", sourceKind: "branch", deployMode: "workflow", source: "dashboard", triggeredByUserId: "user_owner", completedAt, createdAt: completedAt } as never });
+    }
+    const ctx = { organizationId: org, userId: "user_ops" };
+    const created = await store.saveService({ ...ctx, canDeploy: false }, null, { name: "Search", environmentId: env, repositoryFullName: "acme/search", rollbackMode: "notify", windowMinutes: 30 });
+    const serviceId = (created as { id: string }).id;
+    const check = await store.saveCheck(ctx, serviceId, null, { name: "Search page", url: "https://search.acme.com/" });
+    const checkId = (check as { id: string }).id;
+    const down = async () => ({ kind: "response" as const, status: 500, latencyMs: 30, body: null });
+
+    // Run now: recorded against the live release, then refused for 30 seconds.
+    const ran = await store.runCheckNow(ctx, checkId, down);
+    expect(ran).toMatchObject({ ok: true, result: { ok: false, failure: "unexpected_status", statusCode: 500 } });
+    expect(await store.runCheckNow(ctx, checkId, down)).toEqual({ ok: false, error: "ran_recently" });
+    expect(await store.runCheckNow({ organizationId: "org_other", userId: "x" }, checkId, down)).toEqual({ ok: false, error: "not_found" });
+    await db.watchCheck.update({ where: { id: checkId }, data: { lastRunAt: new Date(Date.now() - 6 * 60_000) } });
+    const never = async () => { throw new Error("notify mode must not roll back"); };
+    expect((await store.runWatch({ probe: down, rollback: never }, new Date())).acted).toBe(1);
+    expect(await db.watchSample.count({ where: { serviceId, executionId: `srch_bad_${org}` } })).toBe(2);
+
+    // The board shows the run strip and offers the person a rollback.
+    const overview = await store.watchOverview(org);
+    const row = overview.services.find((s) => s.id === serviceId)!;
+    expect(row).toMatchObject({ currentOutcome: "notified", previous: { commitSha: "c".repeat(40) } });
+    expect(row.checks[0]!.recent).toHaveLength(2);
+    expect(row.checks[0]!.recent.every((r) => !r.ok)).toBe(true);
+
+    const calls: Array<{ userId: string; executionId: string; idempotencyKey: string }> = [];
+    const rollback = async (r: { userId: string; executionId: string; idempotencyKey: string }) => { calls.push(r); return { outcome: "rollback_waiting_approval" as const, detail: "deploy_approval_required", rollbackExecutionId: "dep_rb_2" }; };
+    expect(await store.rollBackNow(ctx, serviceId, rollback)).toEqual({ ok: true, outcome: "rollback_waiting_approval", detail: "deploy_approval_required", rollbackExecutionId: "dep_rb_2" });
+    expect(calls).toEqual([expect.objectContaining({ userId: "user_ops", executionId: `srch_good_${org}`, idempotencyKey: expect.stringMatching(/^v19-watch-manual-/) })]);
+    expect(await store.rollBackNow(ctx, serviceId, rollback)).toEqual({ ok: false, error: "already_rolling_back" });
+    expect(calls).toHaveLength(1);
+    expect(await db.watchTrigger.findFirstOrThrow({ where: { serviceId } })).toMatchObject({ action: "manual_rollback", outcome: "rollback_waiting_approval", rollbackExecutionId: "dep_rb_2" });
+
+    // The desktop "Needs you" list: the unhealthy service, what a rollback restores and what Watch already did.
+    const attention = await store.watchAttention(org);
+    expect(attention.find((a) => a.serviceId === serviceId)).toMatchObject({ service: "Search", repositoryFullName: "acme/search", verdict: "failing",
+      release: { executionId: `srch_bad_${org}`, commitSha: "d".repeat(40) }, previous: { commitSha: "c".repeat(40) }, outcome: "rollback_waiting_approval" });
+    expect(attention.every((a) => a.verdict === "failing" || a.verdict === "degraded")).toBe(true);
+    expect(await store.watchAttention("org_other")).toEqual([]);
+    const kinds = (await db.auditEvent.findMany({ where: { organizationId: org, kind: { in: ["watch.check_run_now", "watch.rollback_by_hand"] } }, select: { kind: true, actorUserId: true } }));
+    expect(kinds).toEqual(expect.arrayContaining([{ kind: "watch.check_run_now", actorUserId: "user_ops" }, { kind: "watch.rollback_by_hand", actorUserId: "user_ops" }]));
+  }, 60_000);
 });

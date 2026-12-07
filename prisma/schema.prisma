@@ -8262,10 +8262,14 @@ model BatchRun {
   flowId           String
   version          Int
   definitionDigest String
-  /// schedule | manual | backfill
+  /// schedule | manual | backfill | retry
   trigger          String
-  /// The schedule time this run is for (UTC). Manual runs use their start time.
+  /// The schedule time this run is for (UTC). Manual and retry runs use their start time (a retry's data date is retryForDate).
   logicalDate      DateTime
+  /// Retry from failure: the finished run this run re-runs (only its tasks that did not succeed). One retry per run.
+  retryOfRunId     String?   @unique
+  /// Retry from failure: the data date of the run being retried, passed to tasks as V19_LOGICAL_DATE.
+  retryForDate     DateTime?
   /// queued | running | succeeded | failed | cancelled
   status           String    @default("queued")
   requestedByUserId String?

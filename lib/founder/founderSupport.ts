@@ -15,22 +15,20 @@ const SOURCES = Object.keys(SUPPORT_SOURCES);
 const SELECT = { id: true, name: true, email: true, source: true, createdAt: true, updatedAt: true, fullPayload: true } as const;
 const iso = (r: { createdAt: Date; updatedAt: Date }) => ({ createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString() });
 
-async function answeredDoc() {
-  const doc = await prisma.founderBlueprint.findUnique({ where: { id: "lead-followups" }, select: { document: true, version: true } });
-  return { answered: readFollowUpState(doc?.document).answered, version: doc?.version ?? 0 };
+async function answeredMarks() {
+  const doc = await prisma.founderBlueprint.findUnique({ where: { id: "lead-followups" }, select: { document: true } });
+  return readFollowUpState(doc?.document).answered;
 }
-const answeredMarks = async () => (await answeredDoc()).answered;
 
 /** Conversations active in the last 30 days. */
 export async function readSupportOverview(now = new Date()): Promise<SupportOverview | null> {
   try {
-    const [rows, marks, alerts] = await Promise.all([
+    const [rows, answered, alerts] = await Promise.all([
       prisma.lead.findMany({ where: { source: { in: SOURCES }, updatedAt: { gte: new Date(now.getTime() - 30 * DAY) } }, orderBy: { updatedAt: "desc" }, take: 500, select: SELECT }),
-      answeredDoc(),
+      answeredMarks(),
       prisma.auditLog.findMany({ where: { action: "ops_anomaly_alert", createdAt: { gte: new Date(now.getTime() - 7 * DAY) } }, orderBy: { createdAt: "desc" }, take: 20, select: { createdAt: true, metadata: true } }).catch(() => []),
     ]);
-    const overview = supportOverview(rows.map((r) => ({ ...r, ...iso(r) })), marks.answered);
-    overview.answeredVersion = marks.version;
+    const overview = supportOverview(rows.map((r) => ({ ...r, ...iso(r) })), answered);
     overview.unusualActivity = alerts.flatMap((a) => {
       const m = a.metadata && typeof a.metadata === "object" ? (a.metadata as Record<string, unknown>) : null;
       const metric = m?.metric as OpsMetric | undefined;

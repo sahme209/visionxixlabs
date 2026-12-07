@@ -28,6 +28,7 @@ describe.skipIf(!url)("V19 On-call on PostgreSQL", () => {
     db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url! }) });
     ports.db = db;
     process.env.ON_CALL_TOKEN_SECRET = "on-call-test-secret-0123456789";
+    delete process.env.RESEND_API_KEY;
     const users = [
       { id: `${org}_ana`, email: `ana@${org}.test`, name: "Ana", role: "operator" as const },
       { id: `${org}_ben`, email: `ben@${org}.test`, name: "Ben", role: "operator" as const },
@@ -88,6 +89,8 @@ describe.skipIf(!url)("V19 On-call on PostgreSQL", () => {
     expect(anaData.myPages).toHaveLength(1);
     expect(anaData.myPages[0].canAcknowledge).toBe(true);
     expect(anaData.schedules[0].now.userId).toBe(`${org}_ana`);
+    // The page says who it moves to next and when.
+    expect((anaRead.body.data as { myPages: Array<{ nextStep: unknown }> }).myPages[0].nextStep).toEqual({ at: at(11).toISOString(), userId: `${org}_ben`, scheduleName: null });
 
     // Nobody acknowledges: after 10 minutes Ben is paged and told it moved to him.
     const second = await tickOnCall(at(11), send);
@@ -132,5 +135,43 @@ describe.skipIf(!url)("V19 On-call on PostgreSQL", () => {
     expect(page.currentUserIds).toEqual([`${org}_own`]);
     const kinds = (await db.onCallPageEvent.findMany({ where: { pageId: page.id } })).map((e) => e.kind);
     expect(kinds).toContain("nobody_on_call");
+  });
+  it("lets someone in the rotation cover a shift, tells the person replaced, and hands it back", async () => {
+    const { changeOnCall, readOnCall } = await import("../onCallHttp");
+    const { sendCoverNotice } = await import("../onCallServer");
+    const owner = { organizationId: org, userId: `${org}_own`, isAdmin: true };
+    const ben = { organizationId: org, userId: `${org}_ben`, isAdmin: false };
+    const schedule = await db.onCallSchedule.findFirstOrThrow({ where: { organizationId: org } });
+    // Put Ana back on call now.
+    await changeOnCall(owner, { action: "save_schedule", id: schedule.id, name: "Platform", timeZone: "UTC", rotationStartAt: new Date(Date.now() - 3_600_000).toISOString(), shiftHours: 168, participantUserIds: schedule.participantUserIds });
+
+    // Someone outside the rotation can't.
+    await db.user.create({ data: { id: `${org}_cat`, email: `cat@${org}.test`, name: "Cat", emailVerifiedAt: T0 } });
+    await db.orgMembership.create({ data: { userId: `${org}_cat`, organizationId: org, role: "operator", acceptedAt: T0 } });
+    const endsAt = new Date(Date.now() + 4 * 3_600_000).toISOString();
+    expect(await changeOnCall({ organizationId: org, userId: `${org}_cat`, isAdmin: false }, { action: "cover", scheduleId: schedule.id, endsAt })).toEqual({ status: 403, body: { ok: false, error: "cover_not_participant" } });
+
+    // Ben covers the next 4 hours: he is on call now, Ana is the one replaced.
+    const covered = await changeOnCall(ben, { action: "cover", scheduleId: schedule.id, endsAt });
+    expect(covered.status).toBe(200);
+    expect(covered.body.data).toMatchObject({ replacedUserId: `${org}_ana`, emailed: false });
+    const benRead = (await readOnCall(ben)).body.data as { schedules: Array<{ now: { userId: string; source: string }; rotation: { userId: string }; overrides: Array<{ id: string; userId: string; canRelease: boolean }> }> };
+    expect(benRead.schedules[0].now).toMatchObject({ userId: `${org}_ben`, source: "override" });
+    expect(benRead.schedules[0].rotation.userId).toBe(`${org}_ana`);
+    const override = benRead.schedules[0].overrides.find((o) => o.userId === `${org}_ben`)!;
+    expect(override.canRelease).toBe(true);
+
+    // The email Ana gets (sent through the same helper the cover uses).
+    const mail: Array<{ to: string; subject: string }> = [];
+    expect(await sendCoverNotice({ toUserId: `${org}_ana`, coverName: "Ben", scheduleName: "Platform", from: "now", until: "later" }, async (to, e) => { mail.push({ to, subject: e.subject }); return true; })).toBe(true);
+    expect(mail).toEqual([{ to: `ana@${org}.test`, subject: "[V19 On-call] Ben is covering your shift on Platform" }]);
+
+    // Ana can't hand back Ben's cover; Ben can.
+    expect(await changeOnCall({ organizationId: org, userId: `${org}_ana`, isAdmin: false }, { action: "release_cover", id: override.id })).toEqual({ status: 403, body: { ok: false, error: "override_not_yours" } });
+    expect((await changeOnCall(ben, { action: "release_cover", id: override.id })).status).toBe(200);
+    const after = (await readOnCall(ben)).body.data as { schedules: Array<{ now: { userId: string } }> };
+    expect(after.schedules[0].now.userId).toBe(`${org}_ana`);
+    const audit = await db.auditEvent.findMany({ where: { organizationId: org }, select: { kind: true } });
+    expect(audit.map((a) => a.kind)).toEqual(expect.arrayContaining(["on_call.shift_covered", "on_call.cover_released"]));
   });
 });
