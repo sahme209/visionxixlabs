@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createElement } from "react";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -246,9 +246,21 @@ describe("See it running on a deploy approval", () => {
 
   it("shows who already looked, and nothing to open when the window is switched off", () => {
     render(createElement(PreviewBeforeApproval, { approval, data: { enabled: false, canManage: false, targets: [target()], visits: [visit(), visit({ id: "v2", approvalId: "other" })] }, onRecorded: vi.fn() }));
-    expect(screen.getByText("Dana looked at staging.acme.com for 2 minutes, 1 page, serving this commit.")).toBeTruthy();
+    // One line first: who has seen it running, how long ago, and that it was this commit.
+    expect(screen.getByText(/^Seen running by Dana, .+, serving this commit\.$/)).toBeTruthy();
+    expect(screen.queryByRole("list")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show the look" }));
+    expect(screen.getByText(/Dana looked at staging\.acme\.com for 2 minutes, 1 page, serving this commit\./)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "See it running" })).toBeNull();
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("says nobody has seen it yet only where a look is possible", () => {
+    const { unmount } = render(createElement(PreviewBeforeApproval, { approval, data: { enabled: true, canManage: false, targets: [target()], visits: [] }, onRecorded: vi.fn() }));
+    expect(screen.getByText("Nobody has seen this running yet.")).toBeTruthy();
+    unmount();
+    render(createElement(PreviewBeforeApproval, { approval, data: { enabled: true, canManage: false, targets: [target({ repositoryFullName: "acme/api" })], visits: [] }, onRecorded: vi.fn() }));
+    expect(screen.queryByText("Nobody has seen this running yet.")).toBeNull();
   });
 
   it("warns before opening an address that serves a different commit", () => {
@@ -328,8 +340,21 @@ describe("See it running on a pull request and on an agent's request", () => {
     m.pull.mockResolvedValue({ ok: true, data: pull({ previewVisits: [visit()] }) });
     await openPull();
     const section = await screen.findByRole("region", { name: "See it running" });
+    expect(section.textContent).toMatch(/Seen running by Dana, .+, serving this commit\./);
+    fireEvent.click(within(section).getByRole("button", { name: "Show the look" }));
     expect(section.textContent).toContain("Dana looked at pr-42.acme.com for 2 minutes, 1 page, serving this commit.");
     expect(screen.getByRole("button", { name: "See it running" })).toBeTruthy();
+  });
+
+  it("does not count a look taken before the latest push as a look at this commit", async () => {
+    m.getPreview.mockResolvedValue({ ok: true, data: { enabled: true, canManage: false, targets: [prPreview], visits: [] } });
+    m.pull.mockResolvedValue({ ok: true, data: pull({ previewVisits: [visit({ commitSha: "c".repeat(40), liveCommitSha: "c".repeat(40) })] }) });
+    await openPull();
+    const section = await screen.findByRole("region", { name: "See it running" });
+    expect(section.textContent).toContain("Nobody has seen the latest commit running. The 1 look was at an earlier commit.");
+    fireEvent.click(within(section).getByRole("button", { name: "Show the look" }));
+    expect(section.textContent).toContain("at the earlier commit ccccccc.");
+    expect(section.textContent).not.toContain("serving this commit");
   });
 
   it("stays off the pull request page when there is no address for it and nobody looked", async () => {

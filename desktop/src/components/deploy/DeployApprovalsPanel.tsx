@@ -12,7 +12,7 @@ import { humanError } from "../../lib/errorMessages";
 import { DeployGroup, type EnvironmentListItem } from "./deployShared";
 import { deployApprovalStage, orderActionFirst } from "../../../../lib/ui/actionFirst";
 import { PreviewEvidence, PreviewLook, subjectCandidates, type PreviewData } from "./PreviewBeforeApproval";
-import { GATEWAY_LOOK_PHASE_LABEL } from "../../../../lib/preview/previewKernel";
+import { GATEWAY_LOOK_PHASE_LABEL, lookReason, orderChangesToCheck } from "../../../../lib/preview/previewKernel";
 import { ReachBeforeApproval } from "./ReachBeforeApproval";
 import { ApprovalQueue, type QueueReview } from "./ApprovalQueue";
 import { PullDetail } from "../pulls/PullRequestsPanel";
@@ -93,7 +93,8 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
   }
 
   // An approved agent request is worth a row only when its environment has an address to look at, or a look is already on it.
-  const checkable = preview ? toCheck.filter((q) => q.visits.length > 0 || (preview.enabled && subjectCandidates(preview.targets, { kind: "agent_request", id: q.id, environmentId: q.environmentId }).length > 0)) : [];
+  // What needs eyes first: a result the agent reported as not succeeded, then changes nobody has seen running.
+  const checkable = preview ? orderChangesToCheck(toCheck).filter((q) => q.visits.length > 0 || (preview.enabled && subjectCandidates(preview.targets, { kind: "agent_request", id: q.id, environmentId: q.environmentId }).length > 0)) : [];
   // Approved requests you can deploy now come first, then ones still waiting, then decided or lapsed ones.
   const recentMine = orderActionFirst(mine.filter((q) => q.status === "pending" || Date.now() - Date.parse(q.createdAt) < 7 * 86_400_000), deployApprovalStage).slice(0, 10);
   if (review) return <div id="deploy-approvals" aria-label="Approvals"><PullDetail repository={review.repository} number={review.number} backLabel="Approvals" onBack={() => { setReview(null); load(); }} /></div>;
@@ -106,6 +107,8 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
         {gateway.map((q) => {
           const key = `gw:${q.id}`;
           const message = messages[key];
+          // Your own look at this environment, one press from being the recorded reason for your decision.
+          const ownLook = q.who?.canDecide === false ? null : lookReason(q.visits ?? [], null);
           return (
             <div key={q.id} className="flex flex-wrap items-center gap-3 border-b border-white/4.5 px-4 py-3 last:border-b-0">
               <div className="min-w-0 flex-1">
@@ -117,6 +120,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
                 {message && <p aria-live="polite" className={`mt-1 text-[12px] ${message.error ? "text-amber-300" : "text-zinc-300"}`}>{message.text}</p>}
                 {q.who?.canDecide !== false && <ReachBeforeApproval subject={{ gateway: q.id }} onSeen={(digest) => setReachSeen((m) => ({ ...m, [key]: digest }))} />}
                 {preview && q.environmentId && <PreviewLook subject={{ kind: "agent_request", id: q.id, environmentId: q.environmentId }} data={preview} visits={q.visits ?? []} onRecorded={load} />}
+                {ownLook && (notes[key] ?? "").trim() !== ownLook && <button type="button" data-help-id="deployments.approvals.preview-reason" onClick={() => setNotes((n) => ({ ...n, [key]: ownLook }))} className="mt-1 text-[12px] text-zinc-300 underline decoration-white/20 underline-offset-2 hover:text-zinc-100">Use your look as the reason</button>}
               </div>
               {q.who?.canDecide === false ? null : <span className="flex flex-wrap gap-2">
                 <input aria-label="Reason for your decision" value={notes[key] ?? ""} onChange={(e) => setNotes({ ...notes, [key]: e.target.value })} placeholder="Why" className="w-36 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[12px] text-zinc-100" />
@@ -132,7 +136,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
             <ApprovalPath kind={q.agentName} source={q.target} state="open" to={q.environment} />
             <p className="mt-1 text-xs leading-5 text-zinc-500">
               {q.outcome === "succeeded" ? `The agent reported it succeeded ${ago(q.outcomeAt ?? q.decidedAt)}. That is its own report.` : q.outcome ? `The agent reported it ${q.outcome} ${ago(q.outcomeAt ?? q.decidedAt)}.` : `Approved ${ago(q.decidedAt)}. The agent has not reported a result yet.`}
-              {lookTiming(q.visits) ? ` ${lookTiming(q.visits)}` : " Nobody has looked yet."}
+              {lookTiming(q.visits) ? ` ${lookTiming(q.visits)}` : ""}
             </p>
             {preview && <PreviewLook subject={{ kind: "agent_request", id: q.id, environmentId: q.environmentId }} data={preview} visits={q.visits} onRecorded={load} />}
           </div>))}
@@ -142,7 +146,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
           <div key={q.id} className="border-b border-white/4.5 px-4 py-3 last:border-b-0">
             <ApprovalPath kind={q.kind === "bypass" ? "Emergency bypass" : q.kind === "merge" ? "Merge on V19 Code" : null} danger={q.kind === "bypass"} source={q.repositoryFullName} commit={q.commitSha} gate={{ have: q.approvals, need: q.requiredApprovals }} state={q.status === "approved" || q.status === "used" ? "open" : q.status === "pending" ? undefined : "closed"} to={envName(q.environmentId)} />
             <p className="mt-1 text-xs text-zinc-500"><span className={q.status === "approved" ? "text-emerald-300" : q.status === "rejected" ? "text-amber-300" : "text-zinc-300"}>{q.status === "pending" ? `${progress(q)}` : STATUS[q.status] ?? q.status}</span>{q.status === "pending" ? ` · expires ${when(q.expiresAt)}` : ""}{q.decidedNote ? ` · "${q.decidedNote}"` : ""}</p>
-            {preview && <PreviewEvidence visits={preview.visits.filter((visit) => visit.approvalId === q.id)} />}
+            {preview && <PreviewEvidence visits={preview.visits.filter((visit) => visit.approvalId === q.id)} expectedSha={q.commitSha} />}
           </div>))}
       </DeployGroup>}
     </div>);
