@@ -25,7 +25,7 @@ describe("cockpit approvals queue", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.click(within(prs).getByRole("button", { name: "Checks are green" }));
     fireEvent.click(within(prs).getByRole("button", { name: "Confirm approval" }));
-    expect(await screen.findByText(/Approved\. The merge check updates/)).toBeTruthy();
+    expect(await screen.findByText(/Approved, it can merge now/)).toBeTruthy();
     expect(JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).toEqual({ decision: "approve", note: "Checks are green" });
   });
 

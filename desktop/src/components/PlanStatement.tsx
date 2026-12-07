@@ -122,6 +122,7 @@ export function PlanStatement({ usage, statement, allowance, canManage, refresh,
             ))}
           </ul>
           {month.freeCents > 0 && <p className="ub-free"><span><span className="ub-dot" data-tone="green" aria-hidden="true" />Free this month: production services at list price, not charged</span><span className="ub-line-amount">{money(month.freeCents)}</span></p>}
+          {month.preview && <p className="ub-preview" data-statement-preview><span><strong>{month.preview.label}</strong> {month.preview.detail}</span><span className="ub-line-amount">{money(month.preview.cents)} a month</span></p>}
           <p className="ub-total"><span>Taken from your balance this month</span><b>{month.totalCents === null ? "Unavailable" : money(month.totalCents)}</b></p>
         </section>
       </div>

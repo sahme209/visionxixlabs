@@ -168,6 +168,24 @@ whether pull requests get previews. It is placed into environments (environment 
   19% of requests (live 0.9%) was rolled back in about a minute; timed 20% → 60% → promoted; manual Next step and
   CLI promote; an agent restart mid-rollout picked it back up at 60%.
 
+## Needs you and live freshness (December 7, upgrade round D)
+
+- **Needs you.** Under the Hosting headline, the few things to act on, most urgent first, each with its one next
+  action beside it (pure kernel `lib/hosting/hostingAttention.ts`, UI `components/cockpit/hosting/AttentionStrip.tsx`).
+  *Now*: an alert still firing (down, server errors, slow), a server with apps on it that stopped checking in, a
+  failed production deploy, a disk 97%+ full. *Waiting on you*: a gradual rollout moved by hand (its next step or
+  "Send all traffic" runs right there, with "Moving to 60%…" then "Done" feedback), a server whose install command
+  hasn't been run. *Worth a look*: a failed deploy outside production, a 90%+ disk, 5%+ server errors over 24 hours
+  (50+ requests) with no error alert already firing. Production before other tiers, oldest first; four shown, the
+  rest behind "Show N more". Timed rollouts are not listed: they move and roll back on their own. Links open the
+  exact deployment (`?tab=deployments&rollout=`), the Observability tab or the server card (outlined on arrival).
+  The headline counts them ("1 thing needs you now, 1 waiting on you").
+- **Nothing stale.** Hosting and each app page show "Live · updated 4s ago", turn grey after 45 seconds without
+  fresh data and say "Couldn't refresh · showing what V19 saw 2 min ago" with Refresh now when a refresh fails.
+  Polling pauses while the tab is hidden and refreshes the moment it is shown (`LiveStatus.tsx`).
+- The overview API now carries each app's firing alerts and, per environment, the last rollout id and the gradual
+  rollout's steps and whether it is moved by hand.
+
 ## Settings and secrets
 
 - Plain configuration variables of the environment are sent with the rollout (as today for workflows).

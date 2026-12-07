@@ -59,9 +59,11 @@ export const DOC_SECTIONS: DocSection[] = [
     items: [
       { href: "/docs/approval-workflow", label: "Approval workflow", icon: LockClosedIcon },
       { href: "/docs/governance-approvals", label: "Governance approvals", icon: BookOpenIcon },
+      { href: "/docs/preview-window", label: "Preview window", icon: ShieldCheckIcon },
       { href: "/docs/change-requests", label: "Change requests", icon: BookOpenIcon },
       { href: "/docs/pull-requests", label: "Pull requests and merge check", icon: ShieldCheckIcon },
       { href: "/docs/changes", label: "Changes nobody approved", icon: ShieldCheckIcon },
+      { href: "/docs/flags", label: "V19 Flags", icon: ShieldCheckIcon },
       { href: "/docs/execution-plans", label: "Execution plans", icon: RocketLaunchIcon },
       { href: "/docs/rollback", label: "AWS ECS rollback", icon: WrenchScrewdriverIcon },
       { href: "/docs/break-glass", label: "Break-glass runbook", icon: WrenchScrewdriverIcon },
@@ -76,6 +78,8 @@ export const DOC_SECTIONS: DocSection[] = [
       { href: "/docs/hosting", label: "V19 Hosting", icon: CloudIcon },
       { href: "/docs/runners", label: "V19 Runner", icon: CommandLineIcon },
       { href: "/docs/watch", label: "V19 Watch", icon: ShieldCheckIcon },
+      { href: "/docs/on-call", label: "V19 On-call", icon: ShieldCheckIcon },
+      { href: "/docs/secrets", label: "V19 Secrets", icon: LockClosedIcon },
       { href: "/docs/v19-batch", label: "V19 Batch", icon: CommandLineIcon },
     ],
   },
@@ -99,6 +103,7 @@ export const DOC_SECTIONS: DocSection[] = [
     title: "AI agents",
     items: [
       { href: "/docs/agent-gateway", label: "Agent gateway", icon: BookOpenIcon },
+      { href: "/docs/agent-goals", label: "Agent goals and sandbox runs", icon: RocketLaunchIcon },
       { href: "/docs/offline-ai", label: "Offline AI", icon: BookOpenIcon },
       { href: "/docs/ask-v19", label: "Ask V19", icon: BookOpenIcon },
     ],

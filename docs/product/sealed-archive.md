@@ -23,6 +23,8 @@ Status: built, switched off (`V19_PAID_ADDONS=on` **and** `V19_SEALED_ARCHIVE=on
 Audit & security → Streams & retention, under the retention policy.
 
 - Full offer: retention is waiting for a copy outside V19 (`not_streamed`) and no audit stream is enabled, or retention is six years or more.
+- The full offer opens with the workspace's own reason, in its own facts (`archiveGap`): its retention period and, when
+  removal is waiting, the date history is waiting from and that no audit stream sends a copy. The general description follows.
 - Quiet one-line offer: everyone else who can buy.
 - Nothing: switched off, already running, or not an owner/admin.
 

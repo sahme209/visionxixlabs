@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ciScopeOf, runnerTakes, someRunnerTakes, supersededMainJobs, appendTail, CI_SUPERSEDED_REASON, ciRerunRefusal, ciReasonLabel, ciStatusFor, summarizeRunnerSpeed, supersededJobs, waitAndRun, waitAndRunLabel, ciTarget, cleanStepReports, formatDuration, parsePipeline, speedComparison, validRunnerLimits } from "../ciKernel";
+import { ciScopeOf, runnerTakes, someRunnerTakes, supersededMainJobs, appendTail, CI_SUPERSEDED_REASON, ciRerunRefusal, ciReasonLabel, ciStatusFor, summarizeRunnerSpeed, supersededJobs, waitAndRun, waitAndRunLabel, ciTarget, cleanStepReports, formatDuration, parsePipeline, speedComparison, githubYardstick, validRunnerLimits } from "../ciKernel";
 
 const repo = { full_name: "acme/web", name: "web", owner: { login: "acme" }, default_branch: "main" };
 const sha = "a".repeat(40);
@@ -199,5 +199,20 @@ describe("V19 Secrets names in pipelines", () => {
   });
   it("refuses invalid names", () => {
     expect(parsePipeline(JSON.stringify({ secrets: ["NPM TOKEN"], steps: [{ name: "a", run: "b" }] }))).toEqual({ ok: false, error: "pipeline_invalid_secrets" });
+  });
+});
+
+describe("githubYardstick", () => {
+  const run = (name: string, conclusion: string | null, minutes: number, status = "completed") => ({ name, status, conclusion, created_at: "2026-12-07T10:00:00Z", updated_at: new Date(Date.parse("2026-12-07T10:00:00Z") + minutes * 60_000).toISOString() });
+  it("measures against the slowest passing run, and only when GitHub finished its own work on the commit", () => {
+    expect(githubYardstick([run("Test", "success", 11), run("Lint", "success", 2), run("Docs", "skipped", 30)])).toEqual({ name: "Test", ms: 660_000 });
+    // A busy default branch: the Test run was replaced after 81 seconds while a small workflow passed in 2 minutes.
+    expect(githubYardstick([run("Test", "cancelled", 1.35), run("Lint", "success", 2)])).toBeNull();
+    expect(githubYardstick([run("Lint", "success", 2), run("Desktop", "failure", 40)])).toBeNull();
+  });
+  it("gives no comparison when nothing passed on GitHub", () => {
+    expect(githubYardstick([run("Test", "cancelled", 1.35), run("Desktop", "failure", 40)])).toBeNull();
+    expect(githubYardstick([run("Test", "success", 5, "in_progress")])).toBeNull();
+    expect(githubYardstick([])).toBeNull();
   });
 });

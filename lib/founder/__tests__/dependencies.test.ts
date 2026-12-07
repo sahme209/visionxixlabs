@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DEPENDENCIES, MAP_REVIEWED, dependencyBoard, type Dependency } from "../dependencies";
 
@@ -15,6 +15,17 @@ describe("dependency map data", () => {
   it("names our own version for every item that is not staying with the vendor", () => {
     for (const d of DEPENDENCIES) if (d.stage !== "vendor") expect(d.ours, d.id).toBeTruthy();
     for (const d of DEPENDENCIES) if (d.due) expect(Number.isNaN(Date.parse(d.due.on)), d.id).toBe(false);
+  });
+});
+
+describe("dependency links", () => {
+  it("only links to pages that exist, each with its own words", () => {
+    const linked = DEPENDENCIES.filter((d) => d.href);
+    expect(linked.length).toBeGreaterThan(0);
+    for (const d of linked) {
+      expect(existsSync(`app${d.href}/page.tsx`), d.href).toBe(true);
+      expect(d.hrefLabel, d.id).toBeTruthy();
+    }
   });
 });
 

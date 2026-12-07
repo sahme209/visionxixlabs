@@ -13,6 +13,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { processScheduledRuns } from "@/lib/axiom/scheduler";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export async function POST(req: NextRequest) {
   if (!isAuthorized(req)) {
@@ -42,3 +43,7 @@ function isAuthorized(req: NextRequest): boolean {
   if (cronSecret && cronBearerMatches(authHeader, cronSecret)) return true;
   return false;
 }
+
+// Vercel Cron calls GET; this route used to answer only POST, so the daily schedule never ran it.
+// Same handler and the same bearer check; scheduled runs still never auto-apply.
+export const GET = withEngineRun("/api/axiom/scheduler/run", POST);

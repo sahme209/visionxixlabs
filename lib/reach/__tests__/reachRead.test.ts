@@ -80,6 +80,8 @@ describe("readReach", () => {
     expect(data!.flags.map((f) => f.key)).toEqual(["new-checkout"]);
     expect(data!.runners.map((r) => r.name)).toEqual(["prod-1", "V19 Runner tests"]);
     expect(data!.code).toMatchObject({ state: "read", base: LIVE, files: 2, rollback: "needs_plan" });
+    // GitHub sent no text for the migration, so the Undo check says it could not read it rather than guessing.
+    expect(data!.code.undo).toMatchObject({ verdict: "not_checked", files: [{ path: "prisma/migrations/x/migration.sql", state: "not_checked" }] });
     expect(String((fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls[0][0])).toContain(`/repos/acme/web/compare/${LIVE}...${HEAD}`);
     expect(data!.history.map((h) => [h.commit, h.outcome, h.by])).toEqual([[LIVE, "clean", "Dana Park"], [OLD, "incident", "V19, by itself"]]);
     expect(data!.digest).toMatch(/^[a-f0-9]{64}$/);
@@ -141,5 +143,15 @@ describe("recordReachDecision", () => {
   it("never throws when the records are down", async () => {
     db.deployApprovalRequest.findFirst.mockRejectedValue(new Error("down"));
     expect(await recordReachDecision({ organizationId: "org_1", userId: "u_1", subject: { kind: "approval", id: "apr_1" }, decision: "approve" })).toBeNull();
+  });
+
+  it("reads the migration text GitHub sends and records what Roll back would not undo", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ files: [
+      { filename: "prisma/migrations/20261207_ref/migration.sql", status: "added", patch: "@@ -0,0 +1,2 @@\n+ALTER TABLE \"Booking\" ADD COLUMN \"code\" TEXT;\n+ALTER TABLE \"Booking\" DROP COLUMN \"booking_ref\";" },
+      { filename: "app/page.tsx", status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" },
+    ] }), { status: 200 })));
+    const data = await readReach("org_1", { kind: "approval", id: "apr_1" });
+    expect(data!.code.undo).toMatchObject({ verdict: "old_code_breaks", counts: { destroys: 1, safe: 1 } });
+    expect(data!.code.undo!.findings[0]).toMatchObject({ object: "Booking.booking_ref", line: 2 });
   });
 });

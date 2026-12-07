@@ -79,6 +79,7 @@ import {
   type SlackRepo,
 } from "@/lib/releaseops/slackNotificationResponder";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -95,7 +96,7 @@ function isAuthorized(req: NextRequest): boolean {
   return cronBearerMatches(header, secret);
 }
 
-export async function GET(req: NextRequest): Promise<Response> {
+async function scheduledGET(req: NextRequest): Promise<Response> {
   if (!isAuthorized(req)) {
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
@@ -279,3 +280,5 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   return NextResponse.json(report, { status: report.ok ? 200 : 503 });
 }
+
+export const GET = withEngineRun("/api/cron/releaseops-autonomous-tick", scheduledGET);

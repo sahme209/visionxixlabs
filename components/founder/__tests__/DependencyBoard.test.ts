@@ -19,6 +19,12 @@ describe("DependencyBoardView", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("links a step to the page where it is taken", () => {
+    render(createElement(DependencyBoardView, { board: dependencyBoard(DEPENDENCIES, new Date("2026-12-07T15:00:00Z")) }));
+    const next = screen.getByRole("region", { name: "Do next" });
+    expect(within(next).getByRole("link", { name: "Open V19 Secrets" }).getAttribute("href")).toBe("/control/secrets");
+  });
+
   it("warns when the map is out of date", () => {
     render(createElement(DependencyBoardView, { board: dependencyBoard(DEPENDENCIES, new Date("2027-02-01T12:00:00Z")) }));
     expect(screen.getByRole("alert").textContent).toContain("monthly check is overdue");

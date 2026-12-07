@@ -52,6 +52,8 @@ import { AgentApprovalRules, useAgentAskFirst } from "../components/AgentApprova
 import { AgentRoutinesSection } from "../components/AgentRoutines";
 import { AgentGoalNudge, AgentGoalsSection } from "../components/AgentGoals";
 import { AgentMemorySection } from "../components/AgentMemory";
+import { AgentCreditStop } from "../components/AgentCreditStop";
+import { isCreditStop } from "../../../lib/billing/agentCreditStop";
 import type { AppControlView, AppRunReport } from "../../../lib/axiom/agentRuntime/appControl";
 
 /**
@@ -532,7 +534,9 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   const verifiedSkillEpoch = useRef<number | null>(null);
   const [skillState, setSkillState] = useState<"checking" | "ready" | "unavailable">("checking");
   const [latestIssue, setLatestIssue] = useState<{code: AgentMessageIssue; instruction: string; conversationId: string} | null>(null);
-  const [latestUsage, setLatestUsage] = useState<{ decisionSteps: number; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null } | null>(null);
+  // "Continue where I stopped" after credit arrives: the same request, sent once through the normal send path.
+  const resumeAfterCredit = useRef<string | null>(null);
+  const [latestUsage, setLatestUsage] = useState<{ decisionSteps: number; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null; receiptRef?: string } | null>(null);
   const [startupAttempt, setStartupAttempt] = useState(0);
   const [modelAttempt, setModelAttempt] = useState(0);
   const [modelState, setModelState] = useState<"loading" | "ready" | "disabled" | "empty" | "unavailable">("loading");
@@ -1395,6 +1399,12 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     setError("Request stopped. Completed work remains recorded; reload this conversation before trying again.");
   }
 
+  useEffect(() => {
+    if (resumeAfterCredit.current === null || input !== resumeAfterCredit.current) return;
+    resumeAfterCredit.current = null;
+    void send();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [input]);
   async function send(queued?: QueuedAgentMessage) {
     if (transportContext !== desktopClient.config) return;
     const images = queued ? queued.images ?? [] : pendingImages;
@@ -1479,7 +1489,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
       setTurns((prev) => [...prev, { id: `local_${Date.now()}_r`, role: "assistant", content: result.data.reply }]);
       if (workStartedAt.current !== null) setWorkSummary({ conversationId: ownerConversation, reply: result.data.reply, seconds: Math.max(1, Math.round((Date.now() - workStartedAt.current) / 1000)), steps: toolActivityRef.current.length });
       setPendingProposal(result.data.proposal && result.data.proposal.status === "proposed" ? result.data.proposal : null);
-      setLatestUsage(result.data.usage);
+      setLatestUsage(result.data.usage ? { ...result.data.usage, ...(result.data.receiptRef ? { receiptRef: result.data.receiptRef } : {}) } : null);
       if (result.data.appRun && appControl) {
         startedAppRun = true;
         setDriving(true);
@@ -1809,7 +1819,10 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           />
           <AgentGithubReceipts key={`github-${conversationId}`} actions={githubActions} />
           <AgentRestartReceipts key={conversationId} conversationId={conversationId} actions={restartActions} />
-          {latestIssue && latestIssue.conversationId === conversationId && <section aria-label="Agent request needs attention" className="rounded-xl border border-white/10 bg-white/4 p-4">
+          {latestIssue && latestIssue.conversationId === conversationId && isCreditStop(latestIssue.code) && <AgentCreditStop key={`${conversationId}-${latestIssue.instruction}`} code={latestIssue.code} busy={sending || loadingConversation || Boolean(pendingProposal)}
+            onContinue={() => { resumeAfterCredit.current = latestIssue.instruction; setInput(latestIssue.instruction); }}
+            onRestoreDraft={() => setInput(latestIssue.instruction)} />}
+          {latestIssue && latestIssue.conversationId === conversationId && !isCreditStop(latestIssue.code) && <section aria-label="Agent request needs attention" className="rounded-xl border border-white/10 bg-white/4 p-4">
             <p className="text-xs font-medium text-amber-200">Request needs attention</p>
             <p className="mt-2 text-xs leading-5 text-zinc-400">The service reported a request failure. Queued work is paused; no automatic retry is scheduled. Review recorded activity before trying again.</p>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -2227,13 +2240,38 @@ function ChatBubble({ turn, onEdit, onRetry, onChoose, workSummary, actionsDisab
   );
 }
 
-function UsageReceipt({ usage }: { usage: { decisionSteps: number; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null } }) {
+/** How long to keep asking while a charge is still settling (the provider's receipt usually lands in seconds). */
+const RECEIPT_RETRY_MS = [4_000, 12_000, 30_000];
+
+/**
+ * The last request's receipt: what it cost in AI credit (cents, from the server's credit holds),
+ * then the steps and tokens. A charge still settling is shown as "at most", never as a final price.
+ */
+export function UsageReceipt({ usage }: { usage: { decisionSteps: number; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null; receiptRef?: string } }) {
   const tokenText = aiUsageText(usage);
+  const [money, setMoney] = useState<string | null>(null);
+  useEffect(() => {
+    setMoney(null);
+    const ref = usage.receiptRef;
+    if (!ref) return;
+    let live = true;
+    let timer: number | undefined;
+    const read = (attempt: number) => {
+      void desktopClient.agentRequestReceipt(ref).then((result) => {
+        if (!live || !result.ok) return;
+        setMoney(result.data.text);
+        if (result.data.settlingAtMostCents > 0 && attempt < RECEIPT_RETRY_MS.length) timer = window.setTimeout(() => read(attempt + 1), RECEIPT_RETRY_MS[attempt]);
+      }).catch(() => undefined);
+    };
+    read(0);
+    return () => { live = false; if (timer !== undefined) window.clearTimeout(timer); };
+  }, [usage.receiptRef]);
   return (
-    <section className="rounded-xl border border-white/12 bg-white/2.5 px-4 py-3" aria-label="Latest governed AI usage">
-      <p className="text-xs font-medium text-zinc-200">Latest governed AI usage</p>
+    <section className="rounded-xl border border-white/12 bg-white/2.5 px-4 py-3" aria-label="Latest request receipt">
+      <p className="text-xs font-medium text-zinc-200">Latest request</p>
+      {money && <p className="mt-0.5 text-xs text-zinc-100" data-testid="agent-request-receipt">{money}</p>}
       <p className="mt-0.5 text-[11px] text-zinc-400">{usage.decisionSteps} decision step{usage.decisionSteps === 1 ? "" : "s"} · {tokenText}</p>
-      <p className="mt-1 text-[10px] leading-4 text-zinc-500">Provider-reported usage evidence only. Customer credit charges, when applicable, settle separately under workspace policy.</p>
+      <p className="mt-1 text-[10px] leading-4 text-zinc-500">{money ? "Every charge is also listed in the cockpit under Usage and billing." : "Tokens as the model provider reported them."}</p>
     </section>
   );
 }
