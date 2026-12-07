@@ -847,3 +847,41 @@ html[data-theme="light"] #studio-workspace-content :is(.dl-sub, .dl-muted, .dl-m
   background: var(--craft-raised);
   color: var(--craft-ink-2);
 }
+
+/* Round 48: On-call. Each page carries a state dot (red waiting, blue acknowledged, green closed),
+   schedules show how far through the shift they are, and Open pages sits beside Recently closed
+   instead of two wide rows with empty right halves. */
+#studio-workspace-content .oncall-page,
+#studio-workspace-content .oncall-shift {
+  padding: 14px 16px;
+  border-color: var(--craft-line);
+  border-radius: 12px;
+  background: var(--craft-surface);
+}
+#studio-workspace-content .oncall-page > div > p:first-child::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 999px;
+  background: var(--status-blue, #38bdf8);
+  vertical-align: 1px;
+}
+#studio-workspace-content .oncall-page[data-status="triggered"] > div > p:first-child::before { background: var(--status-red); }
+#studio-workspace-content .oncall-page[data-status="resolved"] > div > p:first-child::before { background: var(--status-green, #34d399); }
+#studio-workspace-content .oncall-shift[data-me="true"] { border-color: var(--craft-line-strong); }
+#studio-workspace-content .oncall-shift-bar {
+  display: block;
+  height: 4px;
+  margin-top: 12px;
+  border-radius: 999px;
+  background: var(--craft-line);
+  overflow: hidden;
+}
+#studio-workspace-content .oncall-shift-bar > i { display: block; height: 100%; border-radius: 999px; background: var(--craft-ink-2); }
+#studio-workspace-content .oncall-pair { display: grid; gap: 24px 12px; align-items: start; }
+@media (min-width: 1100px) {
+  #studio-workspace-content .oncall-pair:has(> section + section) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+#studio-workspace-content ul:has(> .oncall-shift) { gap: 12px; }
