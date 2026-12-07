@@ -928,3 +928,18 @@ body:has(.site-navigation) main:is(.public-catalog-page, .public-reading-marketi
   body:has(.site-navigation) main:not(.public-catalog-page, .public-reading-marketing-page) > div:last-child > section:last-child:not(.public-bento),
   body:has(.site-navigation) main main[class~="pb-24"] { padding-bottom: 48px; }
 }
+
+/* ── Round 51: the catalog opens short ──────────────────────────────────────
+   94 connectors were 3,800px of rows on a laptop and 10,900px on a phone, half
+   of the page. The catalog now opens on its first 24 (12 on a phone), always a
+   full last row, with one button for the rest. Searching or filtering still
+   looks through all of them. */
+body:has(.site-navigation) .integration-catalog-grid[data-collapsed="true"] > .integration-catalog-cell:nth-child(n + 25) { display: none; }
+body:has(.site-navigation) .integration-catalog-more { display: flex; justify-content: center; margin-top: 24px; }
+body:has(.site-navigation) .integration-catalog-more > button { min-height: 44px; padding: 0 20px; border: 1px solid var(--craft-line-strong); border-radius: 999px; background: rgb(255 255 255 / .03); color: var(--craft-ink); font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 120ms var(--craft-ease), border-color 120ms var(--craft-ease); }
+body:has(.site-navigation) .integration-catalog-more > button:hover { border-color: rgb(232 229 222 / .5); background: rgb(255 255 255 / .07); }
+@media (max-width: 700px) {
+  body:has(.site-navigation) .integration-catalog-grid[data-collapsed="true"] > .integration-catalog-cell:nth-child(n + 13) { display: none; }
+  body:has(.site-navigation) .integration-catalog-more > button { width: 100%; }
+}
+body:has(.site-navigation) .integration-catalog-grid { scroll-margin-top: 168px; }

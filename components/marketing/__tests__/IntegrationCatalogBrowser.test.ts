@@ -116,3 +116,23 @@ it.each([
  expect(card.getByRole("link",{name:`${label} for ${provider}`}).getAttribute("href")).toBe(href);
  expect(card.getByText("Connection details").getAttribute("aria-label")).toBe(`Connection details for ${provider}`);
 });
+it("opens on a short list, shows the rest on request, and never hides filtered results",()=>{
+ const entries=publicCatalogEntries();
+ const {container}=render(createElement(IntegrationCatalogBrowser,{entries}));
+ const grid=container.querySelector(".integration-catalog-grid")!;
+ expect(grid.getAttribute("data-collapsed")).toBe("true");
+ expect(grid.querySelectorAll("article")).toHaveLength(entries.length);
+ const more=screen.getByRole("button",{name:`Show all ${entries.length} connectors`});
+ expect(more.getAttribute("aria-expanded")).toBe("false");
+ expect(screen.getByRole("status").textContent).toBe(`${entries.length} connectors in the catalog`);
+ expect(more.getAttribute("aria-controls")).toBe(grid.id);
+ fireEvent.click(more);
+ expect(grid.hasAttribute("data-collapsed")).toBe(false);
+ expect(screen.getByRole("status").textContent).toMatch(new RegExp(`^${entries.length} connectors shown`));
+ expect(screen.getByRole("button",{name:"Show fewer"}).getAttribute("aria-expanded")).toBe("true");
+ fireEvent.click(screen.getByRole("button",{name:"Show fewer"}));
+ expect(grid.getAttribute("data-collapsed")).toBe("true");
+ fireEvent.change(screen.getByLabelText("Job"),{target:{value:"cloud"}});
+ expect(container.querySelector(".integration-catalog-grid")!.hasAttribute("data-collapsed")).toBe(false);
+ expect(screen.queryByRole("button",{name:/Show all|Show fewer/})).toBeNull();
+});
