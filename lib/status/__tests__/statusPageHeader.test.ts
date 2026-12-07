@@ -18,3 +18,15 @@ describe("/status header", () => {
     expect(page).toMatch(/alternates: \{ types: \{ "application\/atom\+xml": "\/status\/feed\.xml", "application\/json": STATUSPAGE_SUMMARY_PATH, "text\/calendar": MAINTENANCE_CALENDAR_PATH \} \}/);
   });
 });
+
+describe("/status puts urgent things first", () => {
+  it("shows open incidents and scheduled maintenance above the component list", () => {
+    const open = page.indexOf('id="status-open"');
+    const maintenance = page.indexOf('id="status-maintenance"');
+    const components = page.indexOf('id="status-components"');
+    expect(open).toBeGreaterThan(0);
+    expect(open).toBeLessThan(components);
+    expect(maintenance).toBeLessThan(components);
+    expect(page).toContain("componentsByUrgency(report.components).map(");
+  });
+});
