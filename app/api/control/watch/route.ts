@@ -9,6 +9,8 @@
  *   delete_check       { serviceId, id }
  *   save_status_page   { id?, slug, title, serviceIds, published }
  *   delete_status_page { id }
+ *   run_check          { id }        runs one check now (at most every 30 s) and returns its result
+ *   roll_back          { serviceId } governed rollback of the live release to the one before, as you
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
@@ -16,10 +18,14 @@ import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { hasPermission } from "@/lib/axiom/agent/rbacEngine";
 import type { OrgRole } from "@/lib/axiom/enums";
 import { resolveCockpitDeployActor } from "@/lib/hosting/cockpitDeployAuthority";
-import { deleteCheck, deleteService, deleteStatusPage, saveCheck, saveService, saveStatusPage, watchOverview } from "@/lib/watch/watchStore";
+import { deleteCheck, deleteService, deleteStatusPage, rollBackNow, runCheckNow, saveCheck, saveService, saveStatusPage, watchOverview } from "@/lib/watch/watchStore";
+import { probe } from "@/lib/watch/watchProbe";
+import { governedWatchRollback } from "@/lib/watch/watchRollback";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+// A rollback by hand waits for the governed rollback (up to 55 s).
+export const maxDuration = 60;
 const noStore = { "Cache-Control": "private, no-store" };
 const fail = (error: string, status: number) => NextResponse.json({ ok: false, error }, { status, headers: noStore });
 
@@ -60,6 +66,14 @@ export async function POST(req: NextRequest) {
       case "delete_check": return (await deleteCheck(ctx, str(body.serviceId), str(body.id))) ? NextResponse.json({ ok: true }, { headers: noStore }) : fail("not_found", 404);
       case "save_status_page": return done(await saveStatusPage(ctx, str(body.id) || null, body));
       case "delete_status_page": return (await deleteStatusPage(ctx, str(body.id))) ? NextResponse.json({ ok: true }, { headers: noStore }) : fail("not_found", 404);
+      case "run_check": {
+        const r = await runCheckNow(ctx, str(body.id), probe);
+        return r.ok ? NextResponse.json(r, { headers: noStore }) : fail(r.error, r.error === "not_found" ? 404 : 429);
+      }
+      case "roll_back": {
+        const r = await rollBackNow(ctx, str(body.serviceId), governedWatchRollback);
+        return r.ok ? NextResponse.json(r, { headers: noStore }) : fail(r.error, r.error === "not_found" ? 404 : 409);
+      }
       default: return fail("invalid_payload", 400);
     }
   } catch {
