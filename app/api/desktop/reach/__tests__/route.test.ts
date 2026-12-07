@@ -50,6 +50,23 @@ describe("GET /api/desktop/reach", () => {
     expect(body.data.reach).toBeUndefined();
   });
 
+  it("reads the glances for a whole queue in one call, leaving out what it can't read", async () => {
+    m.read.mockImplementation(async (_o: string, ref: { id: string }) => (ref.id === "gone" ? null : reachFixture()));
+    m.list.mockResolvedValue([{ subjectId: "a1", decision: "approve", seen: "same" }, { subjectId: "a2", decision: "reject", seen: "same" }]);
+    const body = await (await get("?glances=a1,gone,../x,a1")).json();
+    expect(m.read).toHaveBeenCalledTimes(2);
+    expect(m.read).toHaveBeenCalledWith("o", { kind: "approval", id: "a1" }, expect.any(Date), { code: false });
+    expect(Object.keys(body.data.glances)).toEqual(["a1"]);
+    expect(body.data.glances.a1.records).toHaveLength(1);
+    expect((await get("?glances=../x")).status).toBe(400);
+  });
+
+  it("caps a glance batch at 20 approvals", async () => {
+    m.read.mockResolvedValue(reachFixture());
+    await get(`?glances=${Array.from({ length: 30 }, (_, i) => `a${i}`).join(",")}`);
+    expect(m.read).toHaveBeenCalledTimes(20);
+  });
+
   it("lists only the recorded reach for decided requests", async () => {
     m.list.mockResolvedValue([{ subjectId: "a1", decision: "approve", seen: "same", by: "Dana" }]);
     const body = await (await get("?records=a1,../x,a2")).json();

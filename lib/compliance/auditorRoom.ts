@@ -28,8 +28,8 @@ export function roomExpiresAt(purchase: AuditorRoomPurchase | null): Date | null
 }
 
 /** The room's state from its own record and its purchase. Only "open" lets the auditor in. */
-export function auditorRoomState(room: Pick<AuditorRoomRecord, "closedAt">, purchase: AuditorRoomPurchase | null, now: Date): AuditorRoomState {
-  if (room.closedAt) return "closed";
+export function auditorRoomState(room: Pick<AuditorRoomRecord, "closedAt"> & { closedReason?: string | null }, purchase: AuditorRoomPurchase | null, now: Date): AuditorRoomState {
+  if (room.closedAt) return room.closedReason === "refunded" ? "refunded" : "closed";
   if (!purchase) return "awaiting_payment";
   if (purchase.status === "refunded" || purchase.status === "partially_refunded" || purchase.refundedAmountCents > 0) return "refunded";
   if (purchase.status === "failed" || purchase.status === "expired") return "payment_failed";
@@ -137,4 +137,42 @@ export function sampleCsv(items: readonly SampleItem[], header: { framework: str
 /** The closing record's digest: what was shared, how often, and when the room ended. */
 export function closingDigest(input: { roomId: string; framework: string; periodFrom: string; periodTo: string; views: number; packDigests: readonly string[]; closedAt: string; reason: string }): string {
   return createHash("sha256").update(JSON.stringify({ ...input, packDigests: [...new Set(input.packDigests)].sort() })).digest("hex");
+}
+
+/**
+ * The "never opened" promise: if the auditor never opens the room, the owner gets the full price
+ * back. It holds from payment until this many days after the room's 90 days end, and only while
+ * the room has no recorded view. One refund per room.
+ */
+export const NEVER_OPENED_REFUND_DAYS_AFTER_END = 30;
+
+export type NeverOpenedRefund =
+  | { ok: true; amountCents: number; until: Date }
+  | { ok: false; reason: "not_paid" | "already_refunded" | "opened" | "window_passed" };
+
+export function neverOpenedRefund(room: { viewCount: number }, purchase: (AuditorRoomPurchase & { pricePaidCents: number }) | null, now: Date): NeverOpenedRefund {
+  if (!purchase || purchase.status === "pending" || purchase.status === "failed" || purchase.status === "expired" || !purchase.appliedAt) return { ok: false, reason: "not_paid" };
+  if (purchase.status === "refunded" || purchase.status === "partially_refunded" || purchase.refundedAmountCents > 0) return { ok: false, reason: "already_refunded" };
+  if (purchase.status !== "paid") return { ok: false, reason: "not_paid" };
+  if (room.viewCount > 0) return { ok: false, reason: "opened" };
+  const until = new Date(roomExpiresAt(purchase)!.getTime() + NEVER_OPENED_REFUND_DAYS_AFTER_END * 86_400_000);
+  if (now >= until) return { ok: false, reason: "window_passed" };
+  return { ok: true, amountCents: purchase.pricePaidCents, until };
+}
+
+/** What the owner sees before paying: how many changes the auditor could sample, and a few of them. */
+export interface AuditorRoomPreview {
+  population: number;
+  byKind: Record<SampleItem["kind"], number>;
+  /** Changes with at least one exception the pack already flags. */
+  withExceptions: number;
+  /** A few rows drawn the same way the room draws its sample, with the same evidence columns. */
+  rows: SampleItem[];
+}
+export const PREVIEW_ROWS = 3;
+
+export function auditorRoomPreview(population: readonly SampleItem[], seed: string): AuditorRoomPreview {
+  const byKind = { deployment: 0, governed_change: 0, agent_action: 0 } as Record<SampleItem["kind"], number>;
+  for (const item of population) byKind[item.kind] += 1;
+  return { population: population.length, byKind, withExceptions: population.filter((i) => i.exceptions.length > 0).length, rows: drawSample(population, PREVIEW_ROWS, seed) };
 }

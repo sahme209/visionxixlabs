@@ -26,6 +26,44 @@ export default function WhatsNewDocsPage() {
    summary="Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide." />
   <Callout variant="info" title="About the pictures">Screens show V19&apos;s own sample company, Northwind Bank, and its sample people (Alex Rivera, Priya Shah, Sam Okafor, Jordan Lee). Clips have no sound and start when you press play. Trust Center and status pages show V19&apos;s real published data.</Callout>
 
+  <DocSection id="2026-12-07" kicker="December 6 to 7, 2026" title="On-call, secrets, flags, a preview window and Agent goals, each with its own guide">
+   <p className="text-sm leading-relaxed text-zinc-300">These changes are merged and arrive with the next update of the website, cockpit and desktop app. Pick the job you came for:</p>
+   <div className="my-6 grid gap-3 sm:grid-cols-2">
+    {[
+     { job: "Ship changes safely", links: [["Flags", "/docs/flags"], ["Preview window", "/docs/preview-window"], ["Deploy calendar and change tickets", "/docs/change-requests"]] },
+     { job: "Handle incidents", links: [["On-call and paging", "/docs/on-call"], ["V19 Watch", "/docs/watch"]] },
+     { job: "Keep credentials safe", links: [["Secrets and rotation", "/docs/secrets"]] },
+     { job: "Let the Agent keep working", links: [["Agent goals and command runs", "/docs/agent-goals"]] },
+    ].map((group) => (
+     <div key={group.job} className="rounded-xl border border-white/8 bg-[#111111] p-4">
+      <p className="text-xs font-medium text-zinc-400">{group.job}</p>
+      <ul className="mt-2 space-y-1.5 text-sm">
+       {group.links.map(([label, href]) => (<li key={href}><Link href={href} className="text-zinc-100 underline-offset-2 hover:underline">{label}</Link></li>))}
+      </ul>
+     </div>
+    ))}
+   </div>
+   <Item title="On-call: who is paged, and why" where="Desktop → Tickets → On-call · Cockpit → On-call">
+    <p>Schedules, overrides and escalation policies live in V19. A page names who is being reached and links the release that most likely caused it, so the person paged starts from the change, not from a blank dashboard. <Link href="/docs/on-call" className="underline underline-offset-2">On-call guide</Link>.</p>
+    <DocFigure src="/docs/whats-new/2026-12-07/oncall.webp" width={1600} height={1068} alt="On-call with an open page for failing checkout payments linked to payments-api v2.14.0" caption="Sam Okafor is paged about failing card payments; V19 links the payments-api release that went out just before. Sample data." />
+   </Item>
+   <Item title="Secrets: overdue rotations and stale readers first" where="Desktop → Deployments → Secrets · Cockpit → Secrets">
+    <p>The secrets list starts with what needs you: rotations that are overdue or due soon, services still reading an old version, and rotation requests waiting for a second person. Values are never shown, only fingerprints. <Link href="/docs/secrets" className="underline underline-offset-2">Secrets guide</Link>.</p>
+    <DocFigure src="/docs/whats-new/2026-12-07/secrets.webp" width={1600} height={1068} alt="Secrets list with one overdue rotation, one due soon and one service on an old version" caption="One key is overdue and waits for approval; one service still reads version 3. Sample data." />
+   </Item>
+   <Item title="Flags: roll out a change slowly, governed" where="Desktop → Changes → Flags · Cockpit → Flags">
+    <p>Turn a feature on for part of your users, raise it step by step, and let V19 Watch turn it back when the release gets worse. Changes to production flags go through the same approvals as deploys. <Link href="/docs/flags" className="underline underline-offset-2">Flags guide</Link>.</p>
+    <DocFigure src="/docs/whats-new/2026-12-07/flags.webp" width={1600} height={1068} alt="Flags with new-checkout-flow at 10 percent, one flag turned back by Watch and one waiting for approval" caption="new-checkout-flow is at 10% in production; instant-card-freeze was turned back by Watch. Sample data." />
+   </Item>
+   <Item title="See the release running before you approve it" where="Desktop → Deployments → Approvals → See it running · set up in Cockpit → Governance → Preview window">
+    <p>A governed preview window opens only your workspace&apos;s registered addresses, says whether that address is serving the commit under review, and records the look on the approval. A look never approves anything, and an approval never requires one. <Link href="/docs/preview-window" className="underline underline-offset-2">Preview window guide</Link>.</p>
+    <DocFigure src="/docs/whats-new/2026-12-07/preview.webp" width={1600} height={1068} alt="Approval form with the registered staging address serving the same commit and Priya Shah&apos;s recorded look" caption="Priya Shah looked at the staging address for 2 minutes 44 seconds; it was serving the commit under review. Sample data." />
+   </Item>
+   <Item title="Agent goals: keep working after the chat ends" where="Desktop → Agent → Details → Goals · off until an admin turns it on">
+    <p>In Build mode you can give the Agent a goal, such as &ldquo;keep going until the tests pass and open a pull request&rdquo;. It works in short steps on its own branches, stops when it needs you, and never merges or deploys. So far goals and Agent command runs have only been seen running in tests. <Link href="/docs/agent-goals" className="underline underline-offset-2">Agent goals guide</Link>.</p>
+   </Item>
+  </DocSection>
+
   <DocSection id="2026-12-06-afternoon" kicker="December 6, 2026 · afternoon" title="Release health from V19, batch jobs on your own server, close-ups and allowed email domains">
    <p className="text-sm leading-relaxed text-zinc-300">These changes are merged and arrive with the next update of the website, cockpit and desktop app.</p>
    <Item title="V19 Watch: is the new release healthy?" where="Cockpit → Watch · Hosting app → Observability · Desktop → Deployments → release health">

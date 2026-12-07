@@ -11,6 +11,7 @@ import { readProductUsage } from "@/lib/founder/founderUsage";
 import { readAiEconomics } from "@/lib/founder/founderAi";
 import { readFeedback } from "@/lib/founder/founderFeedback";
 import { feedbackReview } from "@/lib/founder/feedbackReview";
+import { DEPENDENCIES, dependencyBoard } from "@/lib/founder/dependencies";
 import { readSupportOverview } from "@/lib/founder/founderSupport";
 import { readOutreach } from "@/lib/founder/founderOutreach";
 import { waitingOnYou } from "@/lib/founder/waitingOnYou";
@@ -33,6 +34,7 @@ export default async function FounderHome() {
     usage: usage?.usage ?? null,
     ai: ai?.ai ?? null,
     feedback: feedback ? feedbackReview(feedback.rows, now, "all", 0) : null,
+    dependencies: dependencyBoard(DEPENDENCIES, now),
   });
   return <BusinessOverview data={data} autopilot={autopilot} lead={<><WaitingOnYou tiles={waitingOnYou(support, outreach?.queue ?? null, now)} /><NextMovesPanel moves={moves} trends={trends} /></>} />;
 }

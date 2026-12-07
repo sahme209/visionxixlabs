@@ -37,6 +37,12 @@ export interface MonthStatement {
   totalCents: number | null;
   /** List-price value that was free this month; 0 hides the line. */
   freeCents: number;
+  /**
+   * Before production services are charged: what this month's services would cost at today's
+   * published prices once charging starts. Null when there is nothing to preview (the count is
+   * unread, within the free services, or already charged).
+   */
+  preview: { label: string; detail: string; cents: number } | null;
 }
 
 export function statementMoney(cents: number): string {
@@ -78,7 +84,15 @@ export function buildMonthStatement(input: StatementInput): MonthStatement {
 
   const known = input.ai !== null && input.services !== null;
   const totalCents = known ? input.ai!.settledCents + (input.services?.chargedCents ?? 0) : null;
-  return { lines, totalCents, freeCents: Math.max(0, input.savingsCents) };
+  const s = input.services;
+  const preview = s && s.reason === "before_charging_starts" && s.listCents > 0
+    ? {
+        label: "From 1 July 2027",
+        detail: `A month like this one at today's published prices: ${plural(s.services, "service", "services")}, ${s.freeServices} free, ${plural(Math.max(0, s.services - s.freeServices), "service", "services")} paid. Nothing is charged for services before then.`,
+        cents: s.listCents,
+      }
+    : null;
+  return { lines, totalCents, freeCents: Math.max(0, input.savingsCents), preview };
 }
 
 /** How one amount splits into the parts of a meter, as whole percentages that never exceed 100 together. */

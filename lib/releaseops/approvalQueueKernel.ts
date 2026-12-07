@@ -137,3 +137,34 @@ export const CLOSED_STATUS_LABEL: Readonly<Record<string, string>> = {
   closed: "Closed by V19: no longer needed",
   dismissed: "Dismissed",
 };
+
+/**
+ * Urgency of a waiting approval, so the one that most needs a careful look is read first. Lower ranks first:
+ * 0 Reach says something went wrong where it lands (open incident, last release went wrong),
+ * 1 it expires within two hours, 2 Reach says look closer (a bad release in the last ten, rollback needs a plan),
+ * 3 everything else, including approvals Reach couldn't read. Ties: the one that waited longest first.
+ * `tone` comes from lib/reach/reach.ts reachGlance; this kernel never reads Reach itself.
+ */
+export type UrgencyTone = "bad" | "wait" | "ok" | "none";
+export const EXPIRES_SOON_MS = 2 * 60 * 60 * 1000;
+
+export function approvalUrgency(item: { tone?: UrgencyTone | null; expiresAt: string | Date }, now: Date = new Date()): { rank: number; expiresSoon: string | null } {
+  const left = new Date(item.expiresAt).getTime() - now.getTime();
+  const expiresSoon = left > 0 && left <= EXPIRES_SOON_MS ? expiresIn(left) : null;
+  const rank = item.tone === "bad" ? 0 : expiresSoon ? 1 : item.tone === "wait" ? 2 : 3;
+  return { rank, expiresSoon };
+}
+
+/** "Expires in 40 min", "Expires in 2 h". */
+function expiresIn(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  return minutes < 60 ? `Expires in ${minutes} min` : `Expires in ${Math.round(minutes / 60)} h`;
+}
+
+/** Stable sort by urgency, then by who waited longest. Does not move items between groups. */
+export function sortByUrgency<T>(items: readonly T[], facts: (item: T) => { tone?: UrgencyTone | null; expiresAt: string | Date; createdAt: string | Date }, now: Date = new Date()): T[] {
+  return items
+    .map((item, index) => { const f = facts(item); return { item, index, rank: approvalUrgency(f, now).rank, created: new Date(f.createdAt).getTime() }; })
+    .sort((a, b) => a.rank - b.rank || a.created - b.created || a.index - b.index)
+    .map((entry) => entry.item);
+}

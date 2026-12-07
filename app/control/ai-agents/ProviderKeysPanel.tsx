@@ -103,7 +103,7 @@ export function ProviderKeysPanel() {
       <h2 id="provider-keys-heading" className="text-sm font-medium">Bring your own key</h2>
       <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">
         Use your company&apos;s own Anthropic or OpenAI contract. Calls on that provider&apos;s models run on your key and your provider bills you directly.
-        V19 charges {percent}% of the provider&apos;s list price from your prepaid balance. Your balance still needs to cover a call at the normal rate before it starts.
+        The first $50 of own-key usage each month has no fee; after that V19 charges {percent}% of the provider&apos;s list price from your prepaid balance. Your balance still needs to cover a call at the normal rate before it starts.
         If your provider rejects the key, the call runs on V19&apos;s keys and is billed at the normal credit rate.
         With an Anthropic key, Agent steps go straight to Anthropic: only the fee is held, and a rejected key stops the step instead of using V19&apos;s keys.
         The Anthropic card shows whether those Agent steps work and what they cost; other calls on the key aren&apos;t counted there.

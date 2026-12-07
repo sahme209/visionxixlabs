@@ -10,7 +10,7 @@
  * Honesty rules: too little data is "unknown", never "healthy"; an hour with no check run is "not checked" on a status
  * page; latency alone never rolls anything back.
  */
-import { isPrivateAddress } from "@/lib/hosting/hostingAlerts";
+import { isPrivateAddress } from "../hosting/hostingAlerts";
 
 // ---------- settings ----------
 

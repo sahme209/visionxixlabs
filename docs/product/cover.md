@@ -23,12 +23,20 @@ is checked first (lowest priority number). A rule that is switched off counts as
 The sentence on top counts every pair, including ones not drawn: at most ten repositories and six
 environments are drawn, and the picture says how many more there are. Nothing is estimated.
 
+Repositories with gaps come first: those whose production refuses deploys, then those with the most
+environments that are not checked, then the rest in their usual order.
+
 ## Close-up
 
 Click a ring. It opens to the second: when each rule for that pair was created and last changed, the
 branches, and each of the nine controls as required or not (with the named checks and the earlier
 environment where they are set). Who changed a rule is in the audit log, not on the rule, and the
-close-up says so. "Go to the rules" moves to the list below. See `docs/product/close-up.md`.
+close-up says so. See `docs/product/close-up.md`.
+
+The button in the close-up is the next step for that exact pair. On a pair without a rule, owners and
+admins get "Add a rule here": the form below opens with that repository and environment already chosen
+and the cursor in the branch pattern, and the form's own save still decides. Nothing is saved by the
+click. On a pair with a rule, and for everyone else, the button is "Go to the rules".
 
 ## Where it lives
 
@@ -36,7 +44,8 @@ close-up says so. "Go to the rules" moves to the list below. See `docs/product/c
   the list of rules. Hidden until the workspace has a repository and an environment, and when the rules
   cannot be read (the list below then says so itself).
 - **Desktop, Settings, Environments**, above the list of environments (route `GET /api/desktop/rule-cover`).
-  "Go to the rules" in a close-up opens that environment's Configure panel, where its rules are. It reads
+  "Go to the rules" in a close-up opens that environment's Configure panel, where its rules are, and
+  "Add a rule here" opens it with the repository already chosen. It reads
   again after a rule is added or removed. It draws nothing when the read fails; the list below reports
   its own failures.
 

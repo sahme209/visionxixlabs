@@ -8,6 +8,8 @@
  * that ran under it, its outcome, and any incident raised against that deploy in the review period.
  */
 
+import { CHANGE_TYPE_ERROR_TEXT } from "./changeTypes";
+
 export const TICKET_STATES = ["awaiting_approval", "approved", "rejected", "cancelled", "closed"] as const;
 export type TicketState = (typeof TICKET_STATES)[number];
 export const RISKS = ["low", "medium", "high"] as const;
@@ -231,6 +233,7 @@ export function gateRecord(t: { number: number; state: string; environmentSlug: 
 }
 
 export const TICKET_ERROR_TEXT: Record<string, string> = {
+  ...CHANGE_TYPE_ERROR_TEXT,
   title_required: "Give the change a title.",
   title_too_long: `Keep the title under ${MAX_TITLE} characters.`,
   text_too_long: `Keep each text field under ${MAX_TEXT} characters.`,

@@ -47,7 +47,7 @@ const PLAN_QUESTIONS: { q: string; a: string }[] = [
   { q: "Do I need a card to start?", a: "No. You can create a workspace and run governed deployments through your own runner without a card." },
   { q: "Can I be charged more than I prepaid?", a: "No. The cost of each AI action is shown before it runs, and an action never costs more than the hold shown before it runs." },
   { q: "Do credits expire, and can I get a refund?", a: `Paid credits never expire (bonus credit from larger packs expires 12 months after payment). Unused prepaid balance is refundable on request within ${AI_RATE_CARD.refundWindowDays} days of purchase.` },
-  { q: "Can I use my own AI provider key?", a: "Yes. Bring your own Anthropic or OpenAI key and V19 charges 10% of the provider's list price, paid from your prepaid balance." },
+  { q: "Can I use my own AI provider key?", a: "Yes. Bring your own Anthropic or OpenAI key. The first $50 of own-key usage each month has no fee; after that V19 charges 10% of the provider's list price, paid from your prepaid balance." },
   { q: "Do companies need a sales call or contract?", a: "No. Annual commitments start at $5,000 a year and are bought with a click on standard click-through terms. Every dollar becomes credit for AI and production services." },
 ];
 
@@ -122,7 +122,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
             <li>Cost shown before each action</li>
             <li>Never charged more than you prepaid</li>
             <li>Minimum top-up {usd(AI_RATE_CARD.minimumTopUpCents)}; credits never expire</li>
-            <li>Bring your own Anthropic or OpenAI key: 10% of the provider&apos;s list price</li>
+            <li>Bring your own Anthropic or OpenAI key: the first $50 each month has no fee, then 10% of the provider&apos;s list price</li>
             <li>Moving from Harness or Octopus? <Link href="/switch" className="underline underline-offset-4">6 months of free services and up to $2,500 of credit</Link></li>
             {starterLaneConfigured() && <li>{STARTER.bankActions} free AI actions to start, plus {STARTER.monthlyActions} a month, on {STARTER_LABEL}, while this offer lasts</li>}
           </ul>

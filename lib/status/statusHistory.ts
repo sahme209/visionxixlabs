@@ -232,6 +232,30 @@ export function uptimeWindowsText(bars: readonly DayBar[], now: Date, windows: r
 }
 
 /** Plain duration such as "2 h 14 min" or "35 min"; ongoing incidents count to `now`. */
+/**
+ * For an incident still open: how long since the newest public update, so a visitor can tell at a
+ * glance whether the page is fresh. Null once resolved. Says so plainly when nothing is posted yet.
+ */
+export function latestUpdateText(updates: ReadonlyArray<{ createdAt: Date }>, resolvedAt: Date | null, now: Date): string | null {
+  if (resolvedAt) return null;
+  const newest = updates.reduce<Date | null>((a, u) => (!a || u.createdAt > a ? u.createdAt : a), null);
+  if (!newest) return "No public update posted yet";
+  const mins = Math.max(0, Math.round((now.getTime() - newest.getTime()) / 60_000));
+  return mins < 1 ? "Latest update just now" : `Latest update ${incidentDuration(newest, now, now)} ago`;
+}
+
+/**
+ * Plain countdown for a maintenance window ("Starts in 5 h 30 min", "Ends in 40 min"). It follows
+ * the stored status, so a window is never called finished before V19 marks it complete; null for
+ * completed or cancelled windows.
+ */
+export function maintenanceTimingText(status: string, scheduledFor: Date, scheduledUntil: Date, now: Date): string | null {
+  const minsTo = (d: Date) => Math.round((d.getTime() - now.getTime()) / 60_000);
+  if (status === "scheduled") return minsTo(scheduledFor) < 1 ? "Starting now" : `Starts in ${incidentDuration(now, scheduledFor, now)}`;
+  if (status === "in_progress") return minsTo(scheduledUntil) < 1 ? "Due to finish now" : `Ends in ${incidentDuration(now, scheduledUntil, now)}`;
+  return null;
+}
+
 export function incidentDuration(startedAt: Date, resolvedAt: Date | null, now: Date): string {
   const mins = Math.max(0, Math.round(((resolvedAt ?? now).getTime() - startedAt.getTime()) / 60_000));
   if (mins < 60) return `${mins} min`;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canDeployUnder, groupTickets, nextStep, spanText, ticketLane, ticketTrack, timeCue, trackSummary, type TicketRow } from "../ticketPresentation";
+import { canDeployUnder, emergencySummary, groupTickets, needsYouText, nextStep, spanText, ticketLane, ticketTrack, timeCue, trackSummary, type TicketRow } from "../ticketPresentation";
 
 const NOW = Date.parse("2026-12-07T12:00:00Z");
 const iso = (minutes: number) => new Date(NOW + minutes * 60_000).toISOString();
@@ -87,5 +87,66 @@ describe("next step", () => {
     expect(nextStep(row({ requiredApprovals: 2, approvals: approved }), "bob")).toBe("You approved it. It needs 1 more approver.");
     expect(nextStep(row({ canDecide: true }), "carol")).toBeNull();
     expect(nextStep(row({}), "carol")).toBeNull();
+  });
+});
+
+describe("round 3: standard and emergency changes", () => {
+  it("puts an emergency waiting on you before other decisions, and an owed review in needs you", async () => {
+    const { groupTickets, ticketLane } = await import("../ticketPresentation");
+    const base = { canDecide: true, progress: { phase: "awaiting_approval" } };
+    expect(ticketLane({ canDecide: false, canReview: true, progress: { phase: "closed" } })).toBe("needs_you");
+    const rows = [
+      { ...row({}), key: "V19-1", windowStart: "2026-12-08T09:00:00Z", ...base },
+      { ...row({}), key: "V19-2", windowStart: "2026-12-08T12:00:00Z", changeType: "emergency", ...base },
+    ];
+    expect(groupTickets(rows as never)[0].tickets.map((t: { key: string }) => t.key)).toEqual(["V19-2", "V19-1"]);
+  });
+
+  it("labels the approval step of a standard change Pre-approved", async () => {
+    const { ticketTrack } = await import("../ticketPresentation");
+    expect(ticketTrack({ progress: { phase: "scheduled" }, approvals: [], requiredApprovals: 1, changeType: "standard" })[1]).toEqual({ id: "approved", label: "Pre-approved", state: "done" });
+    expect(ticketTrack({ progress: { phase: "scheduled" }, approvals: [], requiredApprovals: 1 })[1].label).toBe("Approved");
+  });
+
+  it("names the type, the review time and what a preview means", async () => {
+    const { typeBadge, reviewCue, previewHeadline, nextStep } = await import("../ticketPresentation");
+    expect(typeBadge({ changeType: "emergency" })).toEqual({ text: "Emergency", tone: "red" });
+    expect(typeBadge({ changeType: "standard" })).toEqual({ text: "Standard", tone: "blue" });
+    expect(typeBadge({ changeType: "normal" })).toBeNull();
+    const now = Date.parse("2026-12-08T10:00:00Z");
+    expect(reviewCue({ reviewDueAt: "2026-12-10T10:00:00Z" }, now)).toEqual({ text: "Review due in 2 d", overdue: false });
+    expect(reviewCue({ reviewDueAt: "2026-12-08T05:00:00Z" }, now)).toEqual({ text: "Review overdue by 5 h", overdue: true });
+    expect(reviewCue({ reviewDueAt: null }, now)).toBeNull();
+    const conflicts = { freeze: null, outsideWindows: false, overlapping: [] };
+    expect(previewHeadline({ risk: "low", riskReasons: [], requiredApprovals: 1, conflicts, preApproved: true })).toMatch(/^Pre-approved/);
+    expect(previewHeadline({ risk: "low", riskReasons: [], requiredApprovals: 2, conflicts, standardMisfit: ["x"] })).toBe("It doesn't fit the standard change, so it goes for normal approval (2 approvers).");
+    expect(previewHeadline({ risk: "high", riskReasons: [], requiredApprovals: 1, conflicts, changeType: "emergency" })).toMatch(/^Emergency/);
+    expect(previewHeadline({ risk: "high", riskReasons: [], requiredApprovals: 2, conflicts })).toBe("Needs 2 approvers.");
+    const mine = { ...row({}), canDecide: false, canReview: false, changeType: "emergency", reviewDueAt: "2026-12-10T10:00:00Z", progress: { phase: "closed" } };
+    expect(nextStep(mine as never, mine.requestedBy.id)).toMatch(/^Someone other than you reviews this emergency by/);
+    expect(nextStep({ ...mine, canReview: true } as never, "other")).toBeNull();
+  });
+});
+
+describe("emergency summary and needs-you count (round 4)", () => {
+  const now = Date.parse("2026-12-20T12:00:00Z");
+  const day = 86_400_000;
+  const em = (daysAgo: number, reviewDueAt: string | null = null) => ({ changeType: "emergency", windowStart: new Date(now - daysAgo * day).toISOString(), reviewDueAt });
+
+  it("says nothing when there were no emergencies in the last 30 days", () => {
+    expect(emergencySummary([], now)).toBeNull();
+    expect(emergencySummary([{ changeType: "normal", windowStart: new Date(now).toISOString(), reviewDueAt: null }, em(31)], now)).toBeNull();
+  });
+
+  it("counts emergencies and overdue reviews in one line", () => {
+    expect(emergencySummary([em(2)], now)).toEqual({ text: "1 emergency change in the last 30 days", overdue: 0 });
+    expect(emergencySummary([em(5, new Date(now - day).toISOString()), em(1, new Date(now + day).toISOString()), em(10)], now))
+      .toEqual({ text: "3 emergency changes in the last 30 days · 1 review overdue", overdue: 1 });
+  });
+
+  it("counts decisions and reviews as needing you", () => {
+    expect(needsYouText(0)).toBeNull();
+    expect(needsYouText(1)).toBe("1 needs you");
+    expect(needsYouText(3)).toBe("3 need you");
   });
 });

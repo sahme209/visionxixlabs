@@ -8343,6 +8343,42 @@ model WatchService {
   @@index([organizationId])
 }
 
+/// Live truth: the version address of a V19 Watch service, which says which commit the running service serves.
+model LiveTruthSource {
+  id              String   @id @default(cuid())
+  organizationId  String
+  serviceId       String   @unique
+  /// HTTPS, public address only, redirects not followed.
+  versionUrl      String
+  /// Read the commit from this response header (lower case) instead of the body.
+  headerName      String?
+  lastReadAt      DateTime?
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([lastReadAt])
+}
+
+/// One reading of a Live truth version address, with the release V19 said was live at that moment.
+model LiveTruthReading {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  serviceId          String
+  at                 DateTime @default(now())
+  servedSha          String?
+  /// null when a commit was read; timeout | connection_failed | blocked_address | invalid_url | unexpected_status | no_commit_found | more_than_one_commit
+  failure            String?
+  claimedExecutionId String?
+  claimedSha         String?
+  /// matches | serving_previous | serving_other | not_known
+  verdict            String
+
+  @@index([serviceId, at])
+  @@index([organizationId, at])
+}
+
 /// One HTTP check of a watched service (HTTPS, public address only, redirects not followed).
 model WatchCheck {
   id              String    @id @default(cuid())
@@ -8742,12 +8778,45 @@ model V19ChangeTicket {
   /// { outcome, closedAt, deploymentId, incidentIds, summary } once closed.
   closure            Json?
   closedAt           DateTime?
+  /// normal | standard | emergency (lib/changeTickets/v19/changeTypes.ts).
+  changeType         String    @default("normal")
+  /// Why an emergency couldn't wait.
+  emergencyReason    String?   @db.Text
+  /// The standard change (V19StandardChange) it was raised from and pre-approved by.
+  standardChangeId   String?
+  /// { userId, at, note }: the after-the-fact review of an emergency, by someone other than the requester.
+  review             Json?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
   @@unique([organizationId, number])
   @@index([organizationId, state, windowStart])
   @@index([organizationId, environmentId, windowStart])
+}
+
+/// A standard (pre-approved) change for V19 change tickets: a routine change an owner or admin proposed
+/// and a second owner or admin approved. A ticket raised from it is approved at once when it fits.
+model V19StandardChange {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  name               String
+  description        String?   @db.Text
+  environmentId      String
+  /// When set, only changes to this repository fit.
+  repositoryFullName String?
+  maxMinutes         Int
+  rollbackPlan       String?   @db.Text
+  /// proposed | active | retired
+  state              String    @default("proposed")
+  proposedBy         String
+  approvedBy         String?
+  approvedAt         DateTime?
+  retiredBy          String?
+  retiredAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([organizationId, state])
 }
 
 /// Deploy calendar (docs/product/deploy-calendar.md): a slot a person books to deploy to one environment.
@@ -8838,4 +8907,23 @@ model BackOfficeChallenge {
 
   @@index([email, kind])
   @@index([expiresAt])
+}
+
+/// One run of a scheduled background job (a vercel.json cron path). Written by withEngineRun
+/// (lib/engine/engineRun.server.ts) and shown on /founder/engine. Kept 14 days.
+model EngineJobRun {
+  id         String    @id @default(cuid())
+  /// The route path, e.g. /api/cron/webhook-queue.
+  job        String
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  /// running | ok | failed
+  outcome    String    @default("running")
+  httpStatus Int?
+  durationMs Int?
+  /// Short reason for a failure, or the job's own one-line summary.
+  note       String?
+
+  @@index([job, startedAt])
+  @@index([startedAt])
 }

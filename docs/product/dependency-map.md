@@ -3,7 +3,7 @@
 Living document. Owner: thread "Map every outside dependency V19 could own". Re-checked monthly (next check: 2027-01-06).
 Last reviewed: 2026-12-07.
 
-The founder console shows this map at `/founder/dependencies` (Operations → Outside dependencies, `g x`): steps that matter now first, then a lane per item from "planned" to "promoted". Its data is `lib/founder/dependencies.ts`; a test keeps every name there present in this file, so update both together.
+The founder console shows this map at `/founder/dependencies` (Operations → Outside dependencies, `g x`): steps that matter now first, then a lane per item from "planned" to "promoted". Its data is `lib/founder/dependencies.ts`; a test keeps every name there present in this file, so update both together. A step with a page of its own links straight to it (for example "Open V19 Secrets"), and steps that are past due, due within 30 days or need Samir also appear, at most two, in the founder home's next moves.
 
 ## The rule
 
@@ -95,4 +95,5 @@ Each month this thread re-runs:
 
 - 2026-12-06: first map. New-thread candidates sent to coordinator: V19 Watch, V19 On-call, V19 Flags, V19 Secrets.
 - 2026-12-07: upgrade round. Watch, On-call and Flags are built (not promoted). Added three rows found while checking the Vercel exit: app settings kept in Vercel (must move before cancelling), the AWS website server and Oracle Always Free. Map now also shown in the founder console at /founder/dependencies.
+- 2026-12-07: second round. Steps link to the cockpit page where they are taken, and dated or needs-you steps show on the founder home.
 - 2026-12-06 (first scheduled re-check, 90 commits since the map): no new outside SDKs in package.json. New integrations are Control-M, Databricks and Kubernetes batch adapters (covered by the batch platform thread) and an AWS spot CI runner (covered by V19 Runner). V19 Watch, On-call, Flags and Secrets threads have started and are shipping code. No new unowned candidate.
