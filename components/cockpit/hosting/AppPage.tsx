@@ -14,9 +14,12 @@ import { AnalyticsTab, UploadsPanel, type UploadRow } from "./DataTabs";
 import { api, DNS_STATE, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import type { OverviewServer } from "./HostingOverview";
 import { Freshness, useLiveRefresh } from "./LiveStatus";
+import { AttentionStrip } from "./AttentionStrip";
+import { ReleaseTracks } from "./ReleaseTrack";
+import { attentionItems } from "@/lib/hosting/hostingAttention";
 import { CanaryPanel, GradualRolloutCard, type CanaryView, type GradualRollout } from "./CanaryPanel";
 import { WatchForApp } from "@/components/cockpit/watch/WatchForApp";
-import { AlertsPanel, LogDrainPanel, RoutingPanel, AppVariablesPanel, AutomationPanel, FiringAlerts, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
+import { AlertsPanel, LogDrainPanel, RoutingPanel, AppVariablesPanel, AutomationPanel, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
 
 interface Rollout {
   id: string; kind: string; environmentId: string | null; slot: string; status: string; reason: string | null; commitSha: string; branch: string | null; buildMode: string; builtImageId: string | null; image: string;
@@ -160,6 +163,16 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   const { app } = data;
   const envOrder = data.environments;
   const openPreviews = data.previews.filter((p) => !p.removedAt).length;
+  // The same "Needs you" as the Hosting overview, for this app only; a server's action opens the Server tab.
+  const appAttention = attentionItems({
+    servers: [...new Map(envOrder.filter((e) => e.server).map((e) => [e.server!.id, { id: e.server!.id, name: e.server!.name, health: e.server!.health, lastSeenAt: servers.find((s) => s.id === e.server!.id)?.lastSeenAt ?? null, load: null }])).values()],
+    apps: [{ id: app.id, name: app.name, environments: envOrder.map((e) => ({
+      targetId: e.targetId, environmentName: e.environmentName, tier: e.tier, serverName: e.server?.name ?? "", serverHealth: e.server?.health,
+      running: e.current ? { commitSha: e.current.commitSha, at: e.current.finishedAt ?? e.current.createdAt } : null,
+      last: e.latest ? { id: e.latest.id, status: e.latest.status, commitSha: e.latest.commitSha, at: e.latest.createdAt } : null,
+      canary: e.canary?.canary?.state === "running" ? { rolloutId: e.canary.id, commitSha: e.canary.commitSha, percent: e.canary.canary.percent, steps: e.canary.canary.steps, step: e.canary.canary.step, byHand: e.canary.canary.stepMinutes === null } : null,
+    })), firing: (ops?.alerts?.recent ?? []).filter((a) => a.state === "firing").map((a) => ({ id: a.id, kind: a.kind, summary: a.summary, startedAt: a.startedAt, environmentName: a.environmentName ?? "Preview" })) }],
+  }, new Date(), { serverHref: () => `/control/hosting/apps/${appId}?tab=metrics` });
 
   return (
     <div className="hosting">
@@ -179,7 +192,15 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
       {message && <p role="status" className={`mt-4 rounded-lg border p-3 text-sm ${message.tone === "ok" ? "border-emerald-400/30 bg-emerald-400/5 text-emerald-100" : "border-white/10 bg-white/4 text-amber-100"}`}>{message.text}</p>}
 
       <OpsStrip ops={strip} />
-      <FiringAlerts ops={ops} onOpen={() => selectTab("observability")} />
+      <AttentionStrip items={appAttention} onChanged={async () => { await live.refresh(); await loadOps(); }} onLink={(href) => {
+        // Links into this app switch the tab (and select a deployment) in place instead of reloading the page.
+        const url = new URL(href, window.location.origin);
+        if (url.pathname !== `/control/hosting/apps/${appId}`) return false;
+        const t = url.searchParams.get("tab"); const r = url.searchParams.get("rollout");
+        if (t && TABS.some(([id]) => id === t)) selectTab(t as TabId);
+        if (r) setSelectedRollout(r);
+        return true;
+      }} />
 
       <ol className="hosting-pipeline mt-6" aria-label="Environments">
         {envOrder.length === 0 && <li className="hosting-card p-4 text-sm text-zinc-400">This app doesn&apos;t run in any environment yet. Add one under Settings.</li>}
@@ -269,6 +290,8 @@ function Deployments({ data, selected, onSelect, onRollback, onCanary, busy }: {
   const shown = selected && data.releases.some((r) => r.id === selected) ? selected : data.releases[0]?.id ?? null;
   if (data.releases.length === 0) return <p className="cockpit-empty-line">No deployments yet. Press Deploy to run the first one.</p>;
   return (
+    <>
+    <ReleaseTracks environments={data.environments} releases={data.releases} currentIds={currentIds as Set<string>} selected={shown} onSelect={onSelect} />
     <div className="grid gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <ol className="hosting-timeline space-y-1.5" aria-label="Deployments, newest first">
         {data.releases.map((r) => {
@@ -303,6 +326,7 @@ function Deployments({ data, selected, onSelect, onRollback, onCanary, busy }: {
         {shown && <LogViewer key={shown} rolloutId={shown} title="Build and deploy output" replaced={!currentIds.has(shown) && !canaryIds.has(shown)} />}
       </div>
     </div>
+    </>
   );
 }
 const ROLLOUT_LABEL: Record<string, string> = { pending: "Queued", building: "Building", pulling: "Downloading image", starting: "Starting and checking health", healthy: "Live", failed: "Failed; the previous version kept serving", superseded: "Replaced by a newer deploy", removed: "Removed" };

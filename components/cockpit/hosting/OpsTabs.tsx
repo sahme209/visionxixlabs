@@ -90,19 +90,6 @@ export function OpsStrip({ ops }: { ops: Ops | null }) {
   );
 }
 
-/** Red bar above the tabs while any alert is firing. */
-export function FiringAlerts({ ops, onOpen }: { ops: Ops | null; onOpen: () => void }) {
-  const firing = ops?.alerts?.recent.filter((a) => a.state === "firing") ?? [];
-  if (!firing.length) return null;
-  return (
-    <div className="hosting-alert-bar mt-4" role="status">
-      <StatusDot tone="bad" />
-      <p className="min-w-0 flex-1 text-sm"><span className="font-medium text-zinc-100">{firing.length === 1 ? alertTitle(firing[0]) : `${firing.length} alerts firing`}</span><span className="text-zinc-300"> · {firing.length === 1 ? firing[0].summary : firing.map(alertTitle).join(", ")}</span><span className="ml-2 text-xs text-zinc-400">since {timeAgo(firing[firing.length - 1].startedAt)}</span></p>
-      <button type="button" className="hosting-btn text-xs" onClick={onOpen}>View</button>
-    </div>
-  );
-}
-
 // ---------- charts ----------
 function useHover() { const [i, setI] = useState<number | null>(null); return [i, setI] as const; }
 const timeLabel = (at: string, range: Range) => new Date(at).toLocaleString(undefined, range === "7d" ? { weekday: "short", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit" });
