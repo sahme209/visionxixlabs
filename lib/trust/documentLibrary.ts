@@ -110,6 +110,30 @@ export function subprocessorChangeProblems(changes: ReadonlyArray<SubprocessorCh
   return problems;
 }
 
+/**
+ * What is wrong between the subprocessor list and the change log: every listed subprocessor
+ * must be announced by exactly one entry (the first publication or its own "added" entry),
+ * and no entry may announce one that is not listed. Empty when they agree.
+ */
+export function subprocessorCoverageProblems(changes: ReadonlyArray<SubprocessorChange> = SUBPROCESSOR_CHANGES, list: ReadonlyArray<{ name: string }> = SUBPROCESSORS): string[] {
+  const problems: string[] = [];
+  const listed = new Set(list.map((s) => s.name));
+  const covered = new Map<string, number>();
+  for (const c of changes) {
+    if (c.kind !== "added" && c.kind !== "published") continue;
+    for (const name of c.subprocessors) {
+      if (!listed.has(name)) problems.push(`${c.id}: ${name} is not on the subprocessor list`);
+      covered.set(name, (covered.get(name) ?? 0) + 1);
+    }
+  }
+  for (const name of listed) {
+    const n = covered.get(name) ?? 0;
+    if (n === 0) problems.push(`${name} is on the subprocessor list but no change entry announces it`);
+    if (n > 1) problems.push(`${name} is announced by ${n} change entries`);
+  }
+  return problems;
+}
+
 /** The line a reader sees under an added subprocessor: when it starts and the objection deadline. */
 export function subprocessorChangeTiming(change: SubprocessorChange): string | null {
   const deadline = subprocessorObjectionDeadline(change);
@@ -148,6 +172,13 @@ export function upcomingSubprocessorAdditions(today: string, changes: ReadonlyAr
   return changes.filter((c) => c.kind === "added" && !!c.inUseFrom && c.inUseFrom > today).sort((a, b) => (a.inUseFrom! < b.inUseFrom! ? -1 : 1));
 }
 
+/**
+ * Subprocessors announced after the list was first published on 2026-12-03. Each has its own
+ * "added" entry below, so the first-publication entry must not claim them.
+ */
+const ADDED_AFTER_FIRST_PUBLICATION: ReadonlyArray<string> = [AWS_SUBPROCESSOR];
+const FIRST_PUBLISHED = SUBPROCESSORS.map((s) => s.name).filter((n) => !ADDED_AFTER_FIRST_PUBLICATION.includes(n));
+
 /** Newest first. Add an entry at least 14 days before a new subprocessor receives customer data (DPA section 5). */
 export const SUBPROCESSOR_CHANGES: ReadonlyArray<SubprocessorChange> = [
   {
@@ -162,8 +193,8 @@ export const SUBPROCESSOR_CHANGES: ReadonlyArray<SubprocessorChange> = [
     id: "2026-12-03-published",
     date: "2026-12-03",
     kind: "published",
-    subprocessors: SUBPROCESSORS.map((s) => s.name),
-    summary: `First publication of the subprocessor list on the Trust Center, verified against the code and configuration: ${SUBPROCESSORS.length} subprocessors with purpose, data and location for each.`,
+    subprocessors: FIRST_PUBLISHED,
+    summary: `First publication of the subprocessor list on the Trust Center, verified against the code and configuration: ${FIRST_PUBLISHED.length} subprocessors with purpose, data and location for each.`,
   },
 ];
 
