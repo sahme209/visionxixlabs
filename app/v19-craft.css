@@ -1051,3 +1051,13 @@ body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] 
 body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] ~ p { text-align: left; margin-inline: 0; }
 body:has(.site-navigation) main section > div.max-w-3xl.text-center:has(> p.font-mono + h2) { margin-inline: 0; text-align: left; }
 body:has(.site-navigation) main section > div.max-w-3xl.text-center:has(> p.font-mono + h2) > p { margin-inline: 0; justify-content: flex-start; }
+
+/* Round 60: balance. Plain page openings without a figure (the Why page) get
+   the same two columns as the other headers on wide screens. */
+@media (min-width: 1280px) {
+  body:has(.site-navigation) main > section:first-child:has(> p:first-child + h1 + p + div.flex):not(:has(.craft-hero-figure)) { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: 56px; align-items: end; }
+  body:has(.site-navigation) main > section:first-child:has(> p:first-child + h1 + p + div.flex):not(:has(.craft-hero-figure)) > p:first-child { grid-column: 1 / -1; }
+  body:has(.site-navigation) main > section:first-child:has(> p:first-child + h1 + p + div.flex):not(:has(.craft-hero-figure)) > h1 { grid-column: 1; grid-row: 2 / span 3; max-width: none; align-self: start; }
+  body:has(.site-navigation) main > section:first-child:has(> p:first-child + h1 + p + div.flex):not(:has(.craft-hero-figure)) > h1 ~ * { grid-column: 2; max-width: none; }
+  body:has(.site-navigation) main > section:first-child:has(> p:first-child + h1 + p + div.flex):not(:has(.craft-hero-figure)) > h1 + p { margin-top: 28px; }
+}
