@@ -93,6 +93,12 @@ export default function CrosswalkPage() {
             <span key={f.id}><Link href={`${f.href}/brief`} className="underline underline-offset-4 hover:text-zinc-200">{f.short}</Link>{i < all.length - 1 ? ", " : "."}</span>
           ))}
         </p>
+        <p className="mt-3 max-w-3xl text-sm leading-6 text-zinc-400">
+          Readiness self-check, one question per control (answers stay in your browser):{" "}
+          {CROSSWALK_FRAMEWORKS.filter((f) => f.href).map((f, i, all) => (
+            <span key={f.id}><Link href={`${f.href}#readiness`} className="underline underline-offset-4 hover:text-zinc-200">{f.short}</Link>{i < all.length - 1 ? ", " : "."}</span>
+          ))}
+        </p>
         <p className="mt-6 text-xs text-zinc-500">Last reviewed {CROSSWALK_LAST_REVIEWED}.</p>
       </section>
     </main>
