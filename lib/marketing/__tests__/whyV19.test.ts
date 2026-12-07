@@ -51,3 +51,25 @@ describe("Why V19 page data", () => {
     }
   });
 });
+
+describe("Why ladder", () => {
+  it("numbers every question in order and links each to the next", async () => {
+    const { whyLadder } = await import("../whyV19");
+    const ladder = whyLadder();
+    expect(ladder.map((s) => s.id)).toEqual(questions.map((q) => q.id));
+    ladder.forEach((s, i) => {
+      expect(s.step).toBe(i + 1);
+      expect(s.next?.id ?? null).toBe(ladder[i + 1]?.id ?? null);
+    });
+  });
+
+  it("lists gaps weakest first and counts add up", async () => {
+    const { whyGaps, whyStandingCounts } = await import("../whyV19");
+    const gaps = whyGaps();
+    expect(gaps[0]?.standing).toBe("not_yet");
+    expect(gaps.every((g) => g.standing !== "holds")).toBe(true);
+    const c = whyStandingCounts();
+    expect(c.holds + c.partly + c.not_yet).toBe(questions.length);
+    expect(gaps.length).toBe(c.partly + c.not_yet);
+  });
+});

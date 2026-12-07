@@ -39,6 +39,7 @@ export const FOUNDER_PAGES: readonly FounderPage[] = [
   { href: "/founder/automation", label: "Done automatically", group: "Operations", hint: "Every step V19 took on its own", keywords: "automation autopilot audit log", key: "a" },
   { href: "/founder/engine", label: "Engine", group: "Operations", hint: "Every scheduled job: what ran, what failed, what is late", keywords: "engine cron jobs scheduled background health failing late timeout queue watchdog", key: "j" },
   { href: "/founder/crashes", label: "Desktop crashes", group: "Operations", hint: "Crash reports from the desktop app", keywords: "crashes desktop errors", key: "d" },
+  { href: "/founder/dependencies", label: "Outside dependencies", group: "Operations", hint: "Every outside product we rely on, and our own version beside it", keywords: "dependencies vendors vercel github neon lock-in replace own version cost risk", key: "x" },
   { href: "/founder/blueprint", label: "Operations map", group: "Operations", hint: "How the company runs, department by department", keywords: "blueprint map departments", key: "b" },
   { href: "/back-office", label: "Passkeys and lock", group: "Operations", hint: "Passkeys that unlock this console, and lock it now", keywords: "security passkey lock step-up webauthn 2fa sign out back office" },
   { href: "/founder/tools", label: "More tools", group: "Operations", hint: "The older admin pages", keywords: "tools admin", key: "t" },

@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { buildRuleCover, cvCellId, cvCloseUp, CV_CONTROLS } from "../ruleCover";
 import { CV_DATA, CV_NOW } from "./ruleCoverFixtures";
+import { renderRuleCover } from "../ruleCoverRender";
+
+type Node = { type: string; props: Record<string, unknown> | null; children: unknown[] };
+const h = (type: string, props: Record<string, unknown> | null, ...children: unknown[]): Node => ({ type, props, children });
+const buttons = (node: unknown, out: Node[] = []): Node[] => {
+  if (Array.isArray(node)) node.forEach((n) => buttons(n, out));
+  else if (node && typeof node === "object") { const n = node as Node; if (n.type === "button") out.push(n); buttons(n.children, out); }
+  return out;
+};
+const action = (tree: unknown) => buttons(tree).find((b) => b.props?.className === "cu-act");
 
 const scene = (data = CV_DATA) => buildRuleCover({ data, width: 1100 });
 const cell = (repo: string, env: string, s = scene()) => s.cells.find((c) => c.id === cvCellId(repo, env))!;
@@ -59,5 +69,25 @@ describe("Cover", () => {
     expect(open.steps).toHaveLength(0);
     expect(open.facts.find((f) => f.label === "What happens")?.value).toMatch(/not checked against a branch rule/);
     expect(cvCloseUp(scene(), "nope", CV_NOW)).toBeNull();
+  });
+
+  it("draws the repositories with gaps first: production refusing, then the most unchecked", () => {
+    expect(scene().rows.map((r) => r.id)).toEqual(["docs", "infra", "api", "web"]);
+  });
+
+  it("offers to add the missing rule for exactly that pair, to people who may add rules", () => {
+    const s = scene(); const id = cvCellId("docs", "prod"); const added: string[][] = [];
+    const tree = renderRuleCover(h, s, { selectedId: id, onSelect: () => {}, closeUp: cvCloseUp(s, id, CV_NOW, "UTC"), onOpenRules: () => {}, onAddRule: (r, e) => added.push([r, e]) });
+    const act = action(tree)!;
+    expect(act.children).toEqual(["Add a rule here"]);
+    (act.props!.onClick as () => void)();
+    expect(added).toEqual([["docs", "prod"]]);
+    // Without the right to add rules the close-up only leads to the list.
+    expect(action(renderRuleCover(h, s, { selectedId: id, onSelect: () => {}, closeUp: cvCloseUp(s, id, CV_NOW, "UTC"), onOpenRules: () => {} }))!.children).toEqual(["Go to the rules"]);
+  });
+
+  it("leads a pair that has a rule to its rules, not to adding one", () => {
+    const s = scene(); const id = cvCellId("web", "prod");
+    expect(action(renderRuleCover(h, s, { selectedId: id, onSelect: () => {}, closeUp: cvCloseUp(s, id, CV_NOW, "UTC"), onOpenRules: () => {}, onAddRule: () => {} }))!.children).toEqual(["Go to the rules"]);
   });
 });

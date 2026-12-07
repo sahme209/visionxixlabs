@@ -7,13 +7,15 @@
  * release waiting for approval shows up in the app, not only on the web Agent gateway page.
  */
 import { useCallback, useEffect, useState } from "react";
-import { desktopClient, type DeployApprovalRequestView, type GatewayApprovalRequestView, type GatewayLookView, type GatewayRequestToCheckView } from "../../lib/desktopClient";
+import { desktopClient, type ReachRecordView, type DeployApprovalRequestView, type GatewayApprovalRequestView, type GatewayLookView, type GatewayRequestToCheckView } from "../../lib/desktopClient";
 import { humanError } from "../../lib/errorMessages";
 import { DeployGroup, type EnvironmentListItem } from "./deployShared";
 import { deployApprovalStage, orderActionFirst } from "../../../../lib/ui/actionFirst";
 import { PreviewEvidence, PreviewLook, subjectCandidates, type PreviewData } from "./PreviewBeforeApproval";
 import { GATEWAY_LOOK_PHASE_LABEL } from "../../../../lib/preview/previewKernel";
 import { ReachBeforeApproval } from "./ReachBeforeApproval";
+import { reachRecordSentence } from "../../../../lib/reach/reach";
+import "../../../../lib/reach/reach.css";
 import { ApprovalQueue, type QueueReview } from "./ApprovalQueue";
 import { PullDetail } from "../pulls/PullRequestsPanel";
 
@@ -61,6 +63,8 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
   const [messages, setMessages] = useState<Record<string, { text: string; error: boolean }>>({});
   // The Reach picture each approver opened, by request: the decision records it (lib/reach).
   const [reachSeen, setReachSeen] = useState<Record<string, string>>({});
+  // What each of your decided requests touched when it was decided, and whether the approver had looked.
+  const [reachRecords, setReachRecords] = useState<ReachRecordView[]>([]);
   // A pull request opened from its approval row ("Review"): files, checks and the merge check, in V19.
   const [review, setReview] = useState<QueueReview | null>(null);
   // The preview window's registered addresses and the visits recorded on these approvals.
@@ -71,7 +75,12 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
   const load = useCallback(() => {
     loadPreview();
     void Promise.resolve().then(() => desktopClient.listDeployApprovalsToDecide()).then((r) => { if (r.ok) { setToDecide(r.data.requests); setToDecideState("ready"); } else setToDecideState((s) => (s === "ready" ? s : "failed")); }, () => setToDecideState((s) => (s === "ready" ? s : "failed")));
-    void Promise.resolve().then(() => desktopClient.listMyDeployApprovals()).then((r) => { if (r.ok) setMine(r.data.requests); }, () => undefined);
+    void Promise.resolve().then(() => desktopClient.listMyDeployApprovals()).then((r) => {
+      if (!r.ok) return;
+      setMine(r.data.requests);
+      const decided = r.data.requests.filter((q) => q.status !== "pending").slice(0, 20).map((q) => q.id);
+      if (decided.length) void Promise.resolve().then(() => desktopClient.reachRecords(decided)).then((x) => { if (x.ok) setReachRecords(x.data.records); }, () => undefined);
+    }, () => undefined);
     void Promise.resolve().then(() => desktopClient.listGatewayRequestsToDecide()).then((r) => { if (r.ok) { setGateway(r.data.requests); setToCheck(r.data.toCheck ?? []); } }, () => undefined);
   }, [loadPreview]);
   useEffect(() => { load(); }, [load, refreshKey]);
@@ -142,6 +151,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
           <div key={q.id} className="border-b border-white/4.5 px-4 py-3 last:border-b-0">
             <ApprovalPath kind={q.kind === "bypass" ? "Emergency bypass" : q.kind === "merge" ? "Merge on V19 Code" : null} danger={q.kind === "bypass"} source={q.repositoryFullName} commit={q.commitSha} gate={{ have: q.approvals, need: q.requiredApprovals }} state={q.status === "approved" || q.status === "used" ? "open" : q.status === "pending" ? undefined : "closed"} to={envName(q.environmentId)} />
             <p className="mt-1 text-xs text-zinc-500"><span className={q.status === "approved" ? "text-emerald-300" : q.status === "rejected" ? "text-amber-300" : "text-zinc-300"}>{q.status === "pending" ? `${progress(q)}` : STATUS[q.status] ?? q.status}</span>{q.status === "pending" ? ` · expires ${when(q.expiresAt)}` : ""}{q.decidedNote ? ` · "${q.decidedNote}"` : ""}</p>
+            {reachRecords.filter((r) => r.subjectId === q.id).slice(0, 3).map((r) => <p key={`${r.userId}:${r.recordedAt}`} className="rh-record">{reachRecordSentence(r)}</p>)}
             {preview && <PreviewEvidence visits={preview.visits.filter((visit) => visit.approvalId === q.id)} />}
           </div>))}
       </DeployGroup>}

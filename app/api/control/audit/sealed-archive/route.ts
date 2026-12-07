@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db";
 import { isSelfServiceBillingEnabled } from "@/lib/billing/publicPlanCatalog";
 import { createAddOnCheckoutSession, creditCheckoutMode } from "@/lib/billing/stripeHelper";
 import { auditRetention } from "@/lib/audit/retentionServer";
-import { archiveOffer, archiveStatusText, SEALED_ARCHIVE, sealedArchiveOpenTo, sealedArchiveWaitReason } from "@/lib/audit/sealedArchive";
+import { archiveGap, archiveOffer, archiveRenewEarly, archiveStatusText, SEALED_ARCHIVE, sealedArchiveOpenTo, sealedArchiveWaitReason } from "@/lib/audit/sealedArchive";
 import { archiveAwsConfig, awsArchiveStore } from "@/lib/audit/sealedArchiveAws";
 import {
   archivedObject, bindSealedArchiveCheckout, createSealedArchiveIntent, listArchivedWindows, markSealedArchiveCheckoutNotStarted,
@@ -59,8 +59,11 @@ export async function GET(req: NextRequest) {
     const offer = admin && live && isSelfServiceBillingEnabled() && creditCheckoutMode()
       ? archiveOffer({ live, state: status.state, retentionDays: retention?.policy.retentionDays ?? null, stoppedBy: retention?.next.stoppedBy ?? "", enabledStreams })
       : "none";
+    const gap = offer === "full" ? archiveGap({ retentionDays: retention?.policy.retentionDays ?? null, stoppedBy: retention?.next.stoppedBy ?? "", cutoff: retention?.next.cutoff ?? null, enabledStreams }) : null;
+    // From the 14-day reminder on, a running year can be renewed early; the new year starts where this one ends.
+    const renewEarly = admin && live && isSelfServiceBillingEnabled() && Boolean(creditCheckoutMode()) && archiveRenewEarly(status.state, status.activeUntil);
     return NextResponse.json({
-      ok: true, live, waitReason, offer, state: status.state, activeUntil: status.activeUntil?.toISOString() ?? null, statusText: archiveStatusText(status.state, status.activeUntil),
+      ok: true, live, waitReason, offer, gap, renewEarly, state: status.state, activeUntil: status.activeUntil?.toISOString() ?? null, statusText: archiveStatusText(status.state, status.activeUntil),
       priceCents: SEALED_ARCHIVE.priceCents, retainYears: SEALED_ARCHIVE.retainYears, canDownload: admin, ...list,
     }, { headers: noStore });
   } catch {

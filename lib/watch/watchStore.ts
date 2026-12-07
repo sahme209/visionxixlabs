@@ -8,7 +8,7 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import {
-  checkDue, judgeProbe, MAX_CHECKS_PER_SERVICE, MAX_SERVICES, p95, releaseHealth, SAMPLE_RETENTION_DAYS, triggerDecision, validateCheck, validateService, validateStatusPage,
+  canRunNow, checkDue, judgeProbe, MAX_CHECKS_PER_SERVICE, MAX_SERVICES, p95, releaseHealth, SAMPLE_RETENTION_DAYS, triggerDecision, validateCheck, validateService, validateStatusPage,
   type ReleaseHealth, type RollbackMode, type Traffic, type TriggerOutcome, type WatchSignal,
 } from "./watchKernel";
 import type { Prober } from "./watchProbe";
@@ -81,6 +81,37 @@ export async function readWatchSignals(organizationId: string, filter: { service
   const signals = await Promise.all(services.map(async (s) => signalOf(s, await serviceHealth(s, now), now)));
   const rank = { failing: 0, degraded: 1, unknown: 2, healthy: 3 } as const;
   return signals.sort((a, b) => rank[a.verdict] - rank[b.verdict] || a.service.localeCompare(b.service));
+}
+
+/** A failing or degraded service as the desktop "Needs you" list shows it: one line, its first reason, and what a rollback would restore. */
+export interface WatchAttention {
+  serviceId: string; service: string; environment: string; repositoryFullName: string;
+  verdict: "failing" | "degraded"; reasons: string[];
+  release: { executionId: string; commitSha: string | null; liveSince: string } | null;
+  previous: { commitSha: string | null } | null;
+  /** What Watch already did for the live release (a rollback started, waiting on an approval...); null when nothing yet. */
+  outcome: TriggerOutcome | null;
+  checkedAt: string;
+}
+
+/** Services whose live release is failing or degraded, worst first. Healthy and "not enough data yet" are left out. */
+export async function watchAttention(organizationId: string, now = new Date()): Promise<WatchAttention[]> {
+  const services = await prisma.watchService.findMany({ where: { organizationId }, orderBy: { createdAt: "asc" }, take: MAX_SERVICES });
+  const judged = await Promise.all(services.map(async (s) => ({ s, h: await serviceHealth(s, now) })));
+  const bad = judged.filter(({ h }) => h.health.verdict === "failing" || h.health.verdict === "degraded");
+  if (!bad.length) return [];
+  const [environments, triggers] = await Promise.all([
+    prisma.environment.findMany({ where: { organizationId, id: { in: [...new Set(bad.map(({ s }) => s.environmentId))] } }, select: { id: true, name: true } }),
+    prisma.watchTrigger.findMany({ where: { organizationId, OR: bad.filter(({ h }) => h.release).map(({ s, h }) => ({ serviceId: s.id, executionId: h.release!.executionId })) }, select: { serviceId: true, executionId: true, outcome: true } }),
+  ]);
+  return bad.map(({ s, h }): WatchAttention => ({
+    serviceId: s.id, service: s.name, environment: environments.find((e) => e.id === s.environmentId)?.name ?? "Removed environment", repositoryFullName: s.repositoryFullName,
+    verdict: h.health.verdict as "failing" | "degraded", reasons: h.health.reasons,
+    release: h.release ? { executionId: h.release.executionId, commitSha: h.release.commitSha, liveSince: h.release.liveSince.toISOString() } : null,
+    previous: h.previous ? { commitSha: h.previous.commitSha } : null,
+    outcome: (h.release ? triggers.find((t) => t.serviceId === s.id && t.executionId === h.release!.executionId)?.outcome ?? null : null) as TriggerOutcome | null,
+    checkedAt: now.toISOString(),
+  })).sort((a, b) => (a.verdict === b.verdict ? 0 : a.verdict === "failing" ? -1 : 1) || a.service.localeCompare(b.service));
 }
 
 /** Watch's verdict for one deployed commit, for the desktop release health panel and the Agent's read_release_health. */
@@ -190,14 +221,18 @@ export async function watchOverview(organizationId: string, now = new Date()) {
   const userIds = [...new Set(services.map((s) => s.rollbackUserId).filter((x): x is string => Boolean(x)))];
   const users = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } }) : [];
   const userName = new Map(users.map((u) => [u.id, u.name || u.email]));
+  const recentByCheck = await recentRuns(checks.map((c) => c.id), now);
   const rows = await Promise.all(services.map(async (s) => {
     const h = await serviceHealth(s, now);
     const releases = await perReleaseHistory(s.id);
+    const current = h.release ? triggers.find((t) => t.serviceId === s.id && t.executionId === h.release!.executionId) ?? await prisma.watchTrigger.findUnique({ where: { serviceId_executionId: { serviceId: s.id, executionId: h.release.executionId } }, select: { outcome: true, serviceId: true, executionId: true } }) : null;
     return {
       id: s.id, name: s.name, environmentId: s.environmentId, environmentName: envName.get(s.environmentId) ?? "Removed environment", repositoryFullName: s.repositoryFullName,
       hostingAppId: s.hostingAppId, rollbackMode: s.rollbackMode, windowMinutes: s.windowMinutes, rollbackBy: s.rollbackUserId ? (userName.get(s.rollbackUserId) ?? "a former member") : null,
       signal: signalOf(s, h, now),
-      checks: checks.filter((c) => c.serviceId === s.id).map((c) => ({ id: c.id, name: c.name, url: c.url, method: c.method, expectStatusMin: c.expectStatusMin, expectStatusMax: c.expectStatusMax, mustContain: c.mustContain, timeoutMs: c.timeoutMs, intervalMinutes: c.intervalMinutes, enabled: c.enabled, lastRunAt: c.lastRunAt, lastOk: c.lastOk })),
+      previous: h.previous ? { commitSha: h.previous.commitSha, liveSince: h.previous.liveSince } : null,
+      currentOutcome: (current?.outcome ?? null) as TriggerOutcome | null,
+      checks: checks.filter((c) => c.serviceId === s.id).map((c) => ({ id: c.id, name: c.name, url: c.url, method: c.method, expectStatusMin: c.expectStatusMin, expectStatusMax: c.expectStatusMax, mustContain: c.mustContain, timeoutMs: c.timeoutMs, intervalMinutes: c.intervalMinutes, enabled: c.enabled, lastRunAt: c.lastRunAt, lastOk: c.lastOk, recent: recentByCheck.get(c.id) ?? [] })),
       releases,
     };
   }));
@@ -207,7 +242,18 @@ export async function watchOverview(organizationId: string, now = new Date()) {
     triggers: triggers.map((t) => ({ id: t.id, serviceId: t.serviceId, serviceName: services.find((s) => s.id === t.serviceId)?.name ?? "Removed service", executionId: t.executionId, action: t.action, outcome: t.outcome, detail: t.detail, rollbackExecutionId: t.rollbackExecutionId, reasons: Array.isArray(t.reasons) ? (t.reasons as string[]) : [], createdAt: t.createdAt })),
     environments,
     hostingApps,
+    readAt: now,
   };
+}
+
+/** The last 24 runs of each check in the past day, oldest first, for the run strip on the board. */
+async function recentRuns(checkIds: readonly string[], now: Date) {
+  const out = new Map<string, Array<{ at: Date; ok: boolean; latencyMs: number | null; failure: string | null; statusCode: number | null }>>();
+  await Promise.all(checkIds.map(async (id) => {
+    const rows = await prisma.watchSample.findMany({ where: { checkId: id, at: { gte: new Date(now.getTime() - DAY) } }, orderBy: { at: "desc" }, take: 24, select: { at: true, ok: true, latencyMs: true, failure: true, statusCode: true } });
+    out.set(id, rows.reverse());
+  }));
+  return out;
 }
 
 /** Per release: how many runs, how many failed, p95, for the last five releases with check runs. */
@@ -319,4 +365,60 @@ export async function deleteStatusPage(ctx: Ctx, id: string): Promise<boolean> {
   await prisma.watchStatusPage.delete({ where: { id } });
   await audit(ctx.organizationId, ctx.userId, "watch.status_page_deleted", "watch_status_page", id, `Removed the status page /watch/${p.slug}`);
   return true;
+}
+
+// ---------- acting by hand: run a check now, roll back now ----------
+
+export type RunNowResult = { ok: true; result: { ok: boolean; statusCode: number | null; latencyMs: number | null; failure: string | null; at: Date } } | { ok: false; error: "not_found" | "ran_recently" };
+
+/**
+ * Run one check right away and record the result like a scheduled run, tied to the live release. It never rolls
+ * back by itself: the scheduled run judges the release within five minutes, by the same rules as always.
+ */
+export async function runCheckNow(ctx: Ctx, checkId: string, probe: Prober, now = new Date()): Promise<RunNowResult> {
+  if (!ID_RE.test(checkId)) return { ok: false, error: "not_found" };
+  const check = await prisma.watchCheck.findFirst({ where: { id: checkId, organizationId: ctx.organizationId } });
+  if (!check) return { ok: false, error: "not_found" };
+  if (!canRunNow(check.lastRunAt, now)) return { ok: false, error: "ran_recently" };
+  // Claim it like the scheduled run does, so two clicks (or a click and the cron) never run it twice at once.
+  const claimed = await prisma.watchCheck.updateMany({ where: { id: check.id, lastRunAt: check.lastRunAt }, data: { lastRunAt: now } });
+  if (claimed.count !== 1) return { ok: false, error: "ran_recently" };
+  const service = await prisma.watchService.findFirst({ where: { id: check.serviceId, organizationId: ctx.organizationId } });
+  if (!service) return { ok: false, error: "not_found" };
+  const live = (await releasesAt(service.organizationId, service.environmentId, service.repositoryFullName, now).catch(() => ({ current: null }))).current;
+  const result = judgeProbe(check, await probe(check).catch(() => ({ kind: "error" as const, failure: "connection_failed" as const, latencyMs: null })));
+  const at = new Date();
+  await prisma.watchSample.create({ data: { organizationId: check.organizationId, serviceId: service.id, checkId: check.id, at, ok: result.ok, statusCode: result.statusCode, latencyMs: result.latencyMs, failure: result.failure, executionId: live?.executionId ?? null } });
+  await prisma.watchCheck.update({ where: { id: check.id }, data: { lastOk: result.ok } });
+  await audit(ctx.organizationId, ctx.userId, "watch.check_run_now", "watch_service", service.id, `Ran the V19 Watch check ${check.name} on ${service.name} by hand: ${result.ok ? "passed" : "failed"}`);
+  return { ok: true, result: { ...result, at } };
+}
+
+export type RollBackNowResult = { ok: true; outcome: TriggerOutcome; detail: string | null; rollbackExecutionId: string | null } | { ok: false; error: "not_found" | "no_release" | "no_earlier_release" | "already_rolling_back" };
+
+/**
+ * A person rolls the live release back from the board: the same governed rollback as Watch's own, acting as that
+ * person (their deploy rights are checked again; approvals, change tickets and freezes still apply). Recorded on the
+ * release's trigger, so Watch never starts a second rollback for the same release.
+ */
+export async function rollBackNow(ctx: Ctx, serviceId: string, rollback: Rollback, now = new Date()): Promise<RollBackNowResult> {
+  if (!ID_RE.test(serviceId)) return { ok: false, error: "not_found" };
+  const service = await prisma.watchService.findFirst({ where: { id: serviceId, organizationId: ctx.organizationId } });
+  if (!service) return { ok: false, error: "not_found" };
+  const h = await serviceHealth(service, now);
+  if (!h.release) return { ok: false, error: "no_release" };
+  if (!h.previous) return { ok: false, error: "no_earlier_release" };
+  const key = { serviceId_executionId: { serviceId: service.id, executionId: h.release.executionId } };
+  const existing = await prisma.watchTrigger.findUnique({ where: key });
+  if (existing && (existing.outcome === "rollback_started" || existing.outcome === "rollback_waiting_approval")) return { ok: false, error: "already_rolling_back" };
+  const trigger = existing
+    ? await prisma.watchTrigger.update({ where: { id: existing.id }, data: { action: "manual_rollback" } })
+    : await prisma.watchTrigger.create({ data: { organizationId: service.organizationId, serviceId: service.id, executionId: h.release.executionId, action: "manual_rollback", outcome: "notified", reasons: h.health.reasons } }).catch(() => null);
+  if (!trigger) return { ok: false, error: "already_rolling_back" };
+  const r = await rollback({ organizationId: service.organizationId, userId: ctx.userId, executionId: h.previous.executionId, idempotencyKey: `v19-watch-manual-${trigger.id}` }).catch(() => ({ outcome: "rollback_refused" as const, detail: "rollback_unavailable", rollbackExecutionId: null }));
+  await prisma.watchTrigger.update({ where: { id: trigger.id }, data: { outcome: r.outcome, detail: r.detail, rollbackExecutionId: r.rollbackExecutionId } }).catch(() => undefined);
+  const commit = (h.release.commitSha ?? "").slice(0, 12);
+  await audit(service.organizationId, ctx.userId, "watch.rollback_by_hand", "deployment_execution", h.release.executionId,
+    `Rolled ${service.name} back from ${service.repositoryFullName}@${commit || "unknown"} from V19 Watch: ${r.outcome.replace(/_/g, " ")}.`, { serviceId: service.id, outcome: r.outcome, rollbackExecutionId: r.rollbackExecutionId });
+  return { ok: true, ...r };
 }

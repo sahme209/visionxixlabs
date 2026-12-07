@@ -257,6 +257,22 @@ rehearsed but not moved. A workspace enrolled in Governance refuses the move. Ev
 `code.repo_moved`). Code: `lib/integrations/forgejo/repoMove.ts` (pure decisions and request bodies),
 `repoMoveRun.ts` (IO), `components/cockpit/ForgejoMoveRepository.tsx`.
 
+### The page as one path (December 7, 2026)
+
+The V19 Code page now opens with the path a team actually takes, built from V19's own records only
+(the connection row, registered repositories, enabled deploy rules and the move audit events; no call
+to the server or GitHub, so it is instant): **Connect your server → Rehearse a move → Move a repository
+→ Hold pull requests to your rules**. Each step says what is true now ("Connected as dana, checked
+2 min ago", "acme/app-rehearsal-20261207 matched GitHub 3 h ago") and the next step sits first with its
+one button. Anything that needs a person comes before anything else: a disconnected server, a copy that
+didn't match GitHub, or a move whose final step failed. The panel the next step needs is shown first,
+unfinished panels follow and finished ones fold away behind one line. Recent moves lists the last five
+results with how long ago. In the Move panel, readiness lists blockers first with a count line ("1
+blocked · 2 need a look · 5 ready"), and a matching rehearsal offers **Now move acme/app**, which
+switches to a move of the same repository and checks it straight away. If V19's records can't be read,
+the path is left out rather than guessed. Code: `lib/integrations/forgejo/codePath.ts` (pure),
+`codePathRun.ts` (reads), `components/cockpit/CodePathRail.tsx`.
+
 ## Advanced level (December 5, 2026)
 
 Samir: "take things to the very next advanced, powerful level". First big step for V19 Code:

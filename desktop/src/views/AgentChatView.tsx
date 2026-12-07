@@ -50,8 +50,10 @@ import { useAppRecorder } from "../lib/appControlRecorder";
 import { AgentPlaybooksSection, AgentTeachLayer } from "../components/AgentPlaybooks";
 import { AgentApprovalRules, useAgentAskFirst } from "../components/AgentApprovalRules";
 import { AgentRoutinesSection } from "../components/AgentRoutines";
-import { AgentGoalsSection } from "../components/AgentGoals";
+import { AgentGoalNudge, AgentGoalsSection } from "../components/AgentGoals";
 import { AgentMemorySection } from "../components/AgentMemory";
+import { AgentCreditStop } from "../components/AgentCreditStop";
+import { isCreditStop } from "../../../lib/billing/agentCreditStop";
 import type { AppControlView, AppRunReport } from "../../../lib/axiom/agentRuntime/appControl";
 
 /**
@@ -532,6 +534,8 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   const verifiedSkillEpoch = useRef<number | null>(null);
   const [skillState, setSkillState] = useState<"checking" | "ready" | "unavailable">("checking");
   const [latestIssue, setLatestIssue] = useState<{code: AgentMessageIssue; instruction: string; conversationId: string} | null>(null);
+  // "Continue where I stopped" after credit arrives: the same request, sent once through the normal send path.
+  const resumeAfterCredit = useRef<string | null>(null);
   const [latestUsage, setLatestUsage] = useState<{ decisionSteps: number; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null } | null>(null);
   const [startupAttempt, setStartupAttempt] = useState(0);
   const [modelAttempt, setModelAttempt] = useState(0);
@@ -1395,6 +1399,12 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     setError("Request stopped. Completed work remains recorded; reload this conversation before trying again.");
   }
 
+  useEffect(() => {
+    if (resumeAfterCredit.current === null || input !== resumeAfterCredit.current) return;
+    resumeAfterCredit.current = null;
+    void send();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [input]);
   async function send(queued?: QueuedAgentMessage) {
     if (transportContext !== desktopClient.config) return;
     const images = queued ? queued.images ?? [] : pendingImages;
@@ -1809,7 +1819,10 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           />
           <AgentGithubReceipts key={`github-${conversationId}`} actions={githubActions} />
           <AgentRestartReceipts key={conversationId} conversationId={conversationId} actions={restartActions} />
-          {latestIssue && latestIssue.conversationId === conversationId && <section aria-label="Agent request needs attention" className="rounded-xl border border-white/10 bg-white/4 p-4">
+          {latestIssue && latestIssue.conversationId === conversationId && isCreditStop(latestIssue.code) && <AgentCreditStop key={`${conversationId}-${latestIssue.instruction}`} code={latestIssue.code} busy={sending || loadingConversation || Boolean(pendingProposal)}
+            onContinue={() => { resumeAfterCredit.current = latestIssue.instruction; setInput(latestIssue.instruction); }}
+            onRestoreDraft={() => setInput(latestIssue.instruction)} />}
+          {latestIssue && latestIssue.conversationId === conversationId && !isCreditStop(latestIssue.code) && <section aria-label="Agent request needs attention" className="rounded-xl border border-white/10 bg-white/4 p-4">
             <p className="text-xs font-medium text-amber-200">Request needs attention</p>
             <p className="mt-2 text-xs leading-5 text-zinc-400">The service reported a request failure. Queued work is paused; no automatic retry is scheduled. Review recorded activity before trying again.</p>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -1874,6 +1887,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             <button data-help-id="agent.workspace.dismiss-incoming-draft" type="button" className="shrink-0 text-zinc-300 hover:text-white" onClick={() => onDraftLoaded?.(requestedDraft)}>Dismiss</button>
           </div>}
           {rewindNotice && <p role="status" className={`agent-rewind-notice agent-rewind-notice-${rewindNotice.tone}`}>{rewindNotice.text}<button data-help-id="agent.workspace.rewind-dismiss" type="button" aria-label="Dismiss" onClick={() => setRewindNotice(null)}><X size={12} aria-hidden="true" /></button></p>}
+          <AgentGoalNudge conversationId={conversationId} revision={turns.length} compact={turns.length === 0} onOpenConversation={id => void openConversation(id)} />
           <div className={`agent-prompt-row agent-composer-box mb-2 ${draggingImage ? "agent-composer-dragging" : ""}${sending ? " agent-composer-live" : ""}`}
             onDragOver={event => { if (Array.from(event.dataTransfer.types).includes("Files")) { event.preventDefault(); setDraggingImage(true); } }}
             onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDraggingImage(false); }}

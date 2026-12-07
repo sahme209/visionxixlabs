@@ -33,8 +33,30 @@ the 6 GB free machine with V19 Code without starving production, and each deploy
 stage runs or can roll back to.
 
 Nothing else is copied by hand: every V19 deploy sends the commit's `docker-compose.yml`, `Caddyfile`
-and `deploy.sh`, writes the slot's settings from Vercel's production settings (with `NEXTAUTH_URL` for
-that slot and scheduled jobs off), and logs in to the registry with that run's token only.
+and `deploy.sh`, writes the slot's settings (with `NEXTAUTH_URL` for that slot and scheduled jobs off),
+and logs in to the registry with that run's token only.
+
+## Where the settings come from (leaving Vercel)
+
+The repository variable `V19_SERVER_SETTINGS_SOURCE` picks the source of the app's settings:
+
+| Value | Settings used | What else happens |
+|---|---|---|
+| `vercel` (default) | Vercel's production settings, as before | nothing |
+| `compare` | still Vercel's | the run summary lists settings **missing in V19**, **only in V19** and with a **different value** (names only) |
+| `v19` | the V19 environment's own settings: its configuration variables, and V19 Secrets for any variable set to `secret://v19/<name>` | V19 records which secret version each release received |
+
+Moving over: in cockpit, give each setting a home (plain values as workspace configuration variables,
+credentials in **Secrets** with the variable pointing at `secret://v19/<name>`; per-environment overrides
+on `server-staging`, `server-preview` and `server-production`). Create an API key with `pipeline:read`
+and `secrets:read` and store it as the repository secret `V19_SERVER_SETTINGS_KEY`. Set the variable to
+`compare` and release until the summary says V19 holds every setting with the same value, then switch to
+`v19`. After that the server needs nothing from Vercel.
+
+`v19` never deploys half a configuration: a missing secret, a value V19 withholds as credential-like, a
+conflict between variable sets or an empty environment stops the release. Because V19 is the website
+this server runs, a release that can't reach V19 at all keeps the settings the slot already has (with a
+warning) instead of failing; the first release of a slot still needs V19 to answer.
 
 ## Releasing through V19 (the normal way)
 

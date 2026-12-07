@@ -100,7 +100,7 @@ export function EnvironmentDeployStatus({ environmentId, executions, onChanged, 
     </div>);
 }
 
-export function EnvironmentDeployPanel({ environment, environments, identity, executions, onDeployed, linkReleaseRequestId }: { environment: EnvironmentListItem; environments: EnvironmentListItem[]; identity: VerifiedDesktopIdentity; executions: DeploymentExecution[]; onDeployed: () => void; /** A change request to link, from Deploy in window. Applied once it is among the open requests. */ linkReleaseRequestId?: string }) {
+export function EnvironmentDeployPanel({ environment, environments, identity, executions, onDeployed, linkReleaseRequestId, prefillChangeTicket }: { environment: EnvironmentListItem; environments: EnvironmentListItem[]; identity: VerifiedDesktopIdentity; executions: DeploymentExecution[]; onDeployed: () => void; /** A change request to link, from Deploy in window. Applied once it is among the open requests. */ linkReleaseRequestId?: string; /** A V19 change ticket to deploy under, from Tickets → Change requests. */ prefillChangeTicket?: string }) {
   const deployAuthority = authorityFor(identity);
   const environmentId = environment.id;
   const remembered = deployFormMemory.get(environmentId);
@@ -118,8 +118,8 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
   const [bypassReason, setBypassReason] = useState("");
   const [stabilityRequired, setStabilityRequired] = useState(false);
   const [stabilityReason, setStabilityReason] = useState("");
-  const [changeTicket, setChangeTicket] = useState("");
-  const [ticketRequired, setTicketRequired] = useState<string | null>(null);
+  const [changeTicket, setChangeTicket] = useState(prefillChangeTicket ?? "");
+  const [ticketRequired, setTicketRequired] = useState<string | null>(prefillChangeTicket ? "v19" : null);
   /** The release request (Deployments) this deploy carries out, if any; recorded on the deployment. */
   const [releaseRequestId, setReleaseRequestId] = useState("");
   const [openReleaseRequests, setOpenReleaseRequests] = useState<Array<{ id: string; title: string }> | "unavailable">([]);
@@ -252,7 +252,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       setReadiness(result.data);
       // Readiness is the latest word on the bypass agreement: show the request only while it's still missing.
       if (emergencyBypass) setBypassAgreementNeeded((result.data.blockers ?? []).some((b) => b.error === "bypass_second_person_required"));
-      setTicketRequired(result.data.changeTicketRequired ?? null);
+      setTicketRequired(result.data.changeTicketRequired ?? (prefillChangeTicket ? "v19" : null));
       if (result.data.blockers?.some((b) => b.error === "deploy_approval_required")) setApprovalNeeded(true);
     } finally {
       setCheckingReadiness(false);

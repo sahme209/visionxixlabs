@@ -3,6 +3,8 @@ import { ALLOWED_IPS_HELP, ALLOWED_IPS_LABEL, ALLOWED_IPS_PLACEHOLDER, ROTATE_HE
 import { keyHealth } from "@/lib/security/apiKeyRotation";
 import { useCallback, useEffect, useState } from "react";
 import { API_KEY_SCOPE_LABELS } from "@/lib/security/apiKeyScopeLabels";
+import { KeyLifelines } from "@/components/cockpit/KeyLifelines";
+import type { KlNeed } from "@/lib/security/keyLifelines";
 
 const SCOPES = API_KEY_SCOPE_LABELS;
 
@@ -64,11 +66,17 @@ export function ApiKeysManager() {
       </section>
       <section aria-label="Workspace API keys" className="rounded-xl border border-white/8 p-4">
         <h2 className="text-sm font-medium text-zinc-100">Keys</h2>
+        {keys && keys.length > 0 && <div className="mt-3"><KeyLifelines keys={keys} onNeed={(need: KlNeed) => {
+          const k = keys.find((x) => x.id === need.keyId);
+          if (!k) return;
+          if (need.kind === "rotate") { setRotating(k.id); setRotateError(null); document.getElementById(`key-${k.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }
+          else if (window.confirm(`Revoke the key "${k.name}"? Anything using it (CI, scripts, agents) stops working immediately. This can't be undone.`)) void revoke(k.id);
+        }} /></div>}
         {keys === null ? <p role="status" className="cockpit-loading mt-3">Loading…</p> : keys.length === 0 ? <p className="cockpit-empty-line mt-3">No keys yet.</p> :
           <ul className="mt-3 divide-y divide-white/6">{keys.map((k) => {
             const state = k.revokedAt ? "revoked" : k.expiresAt && new Date(k.expiresAt).getTime() <= now ? "expired" : "active";
             const advice = state === "active" ? keyHealthText(keyHealth({ createdAt: new Date(k.createdAt), expiresAt: date(k.expiresAt), revokedAt: null, rotatedAt: date(k.rotatedAt), lastUsedAt: date(k.lastUsedAt) }, new Date(now))) : null;
-            return <li key={k.id} className="py-3 text-sm">
+            return <li key={k.id} id={`key-${k.id}`} className="py-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div><p className="text-zinc-100">{k.name} <span className="font-mono text-xs text-zinc-500">{k.prefix}…</span></p><p className="text-xs text-zinc-500">{k.scopes.join(", ")} · by {k.createdBy} · {state === "active" && k.expiresAt ? `expires ${k.expiresAt.slice(0, 10)}` : state}{k.lastUsedAt ? ` · last used ${k.lastUsedAt.slice(0, 10)}` : ""}{k.allowedCidrs?.length ? ` · only from ${k.allowedCidrs.join(", ")}` : ""}</p>{advice && <p data-key-advice className="mt-1 text-xs font-medium text-zinc-200">{advice}</p>}</div>
                 {state === "active" && <div className="flex gap-2">

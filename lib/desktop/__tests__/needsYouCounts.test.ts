@@ -3,10 +3,10 @@ import {createElement} from "react";
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {cleanup, fireEvent, render, screen, within} from "@testing-library/react";
 
-const m = vi.hoisted(() => ({deploy: vi.fn(), gateway: vi.fn(), runs: vi.fn(), tickets: vi.fn(), changes: vi.fn()}));
+const m = vi.hoisted(() => ({deploy: vi.fn(), gateway: vi.fn(), runs: vi.fn(), tickets: vi.fn(), changes: vi.fn(), watch: vi.fn()}));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({desktopClient: {
   config: {apiBase: "https://workspace.example.test", sessionToken: "t"},
-  listDeployApprovalsToDecide: m.deploy, listGatewayRequestsToDecide: m.gateway, listDeploymentExecutions: m.runs, getProductionChanges: m.changes,
+  listDeployApprovalsToDecide: m.deploy, listGatewayRequestsToDecide: m.gateway, listDeploymentExecutions: m.runs, getProductionChanges: m.changes, getWatchAttention: m.watch,
 }}));
 vi.mock("../../../desktop/src/lib/ticketDirectoryClient", () => ({readTicketDirectory: m.tickets}));
 
@@ -160,4 +160,19 @@ it("shows nothing at the top of Deployments when nothing needs you", async () =>
   const {NeedsYouPanel} = await import("../../../desktop/src/components/deploy/NeedsYouPanel");
   const {container} = render(createElement(NeedsYouPanel, {executions: [run("r1")] as never, approvals: 0, onOpenRun: vi.fn(), now: NOW}));
   expect(container.innerHTML).toBe("");
+});
+
+it("counts V19 Watch services whose live release is unhealthy, keyed by release so a new bad release alerts again", async () => {
+  const service = {serviceId: "svc1", service: "Checkout", environment: "Production", repositoryFullName: "acme/app", verdict: "failing", reasons: ["3 of 4 check runs failed"],
+    release: {executionId: "e9", commitSha: "abcdef1234567890", liveSince: "2030-01-02T11:00:00Z"}, previous: {commitSha: "1234567aaaa"}, outcome: null, checkedAt: "2030-01-02T12:00:00Z"};
+  m.watch.mockResolvedValue({ok: true, data: {services: [service]}});
+  const counts = await readNeedsYou(identity, new AbortController().signal, NOW);
+  expect(counts.watch).toBe(1);
+  expect(counts.watchServices).toEqual([service]);
+  expect(counts.items.find(item => item.kind === "watch")).toEqual({id: "watch:svc1:e9", kind: "watch", title: "Checkout in Production is failing", since: "2030-01-02T11:00:00Z", detail: "3 of 4 check runs failed",
+    facts: [{label: "Repository", value: "acme/app"}, {label: "Live commit", value: "abcdef123456", mono: true}]});
+  // Most urgent first on the Deployments tab: the unhealthy release before failed deploys.
+  expect(needsYouBadges("deployment-requests", counts).map(badge => badge.key)).toEqual(["watch", "failed", "approvals"]);
+  m.watch.mockResolvedValue({ok: false, error: "watch_unavailable"});
+  expect((await readNeedsYou(identity, new AbortController().signal, NOW)).watch).toBeUndefined();
 });

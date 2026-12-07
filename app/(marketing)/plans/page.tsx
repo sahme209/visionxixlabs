@@ -85,7 +85,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
             Free to explore.<br /><span className="text-zinc-400">Prepay only for what you use.</span>
           </h1>
           <p className="max-w-xl text-base leading-7 text-zinc-400">
-            Approvals, audit history and recovery are part of V19 for every workspace, with unlimited users. You pay only from a prepaid balance: for AI as you use it, and from 1 July 2027 for production services above your free ones. No seats, no contract, and you are never charged more than you prepaid.
+            One system for the whole release process: deploys, change tickets, approvals and audit evidence are part of V19 for every workspace, with unlimited users. You pay only from a prepaid balance: for AI as you use it, and from 1 July 2027 for production services above your free ones. No seats, no contract, and you are never charged more than you prepaid.
           </p>
         </div>
       </section>

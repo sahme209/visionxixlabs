@@ -17,6 +17,7 @@ import { CinematicAxiomDemo } from "@/components/marketing/CinematicAxiomDemo";
 import { AxiomPublicHero } from "@/components/marketing/AxiomPublicHero";
 import { PublicFeatureSection } from "@/components/marketing/PublicFeatureSection";
 import { PublicFeaturePanel } from "@/components/marketing/PublicFeaturePanel";
+import { ReplacesBand } from "@/components/marketing/ReplacesBand";
 import { WorksWithStrip } from "@/components/marketing/WorksWithStrip";
 import { ScrollStory } from "@/components/marketing/ScrollStory";
 import { GroundTruthSample } from "@/components/marketing/GroundTruthSample";
@@ -47,6 +48,8 @@ export default function Home() {
         <AxiomPublicHero />
 
         <WorksWithStrip />
+
+        <ReplacesBand />
 
         {/* One story, in the order a buyer asks: why it matters, how a change
             moves, what gets recorded, try it, watch it. More screens and the

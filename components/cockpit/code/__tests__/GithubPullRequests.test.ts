@@ -48,3 +48,13 @@ it("keeps old /control/pulls links working by redirecting to Code with the same 
   await expect(OldPullsPage({ searchParams: Promise.resolve({ check: "pending" }) })).rejects.toThrow("/control/code?source=github&check=pending");
   await expect(OldPullsPage({ searchParams: Promise.resolve({ check: "nonsense" }) })).rejects.toThrow(/^\/control\/code\?source=github$/);
 });
+
+it("orders each repository's pull requests by what needs someone and says the next step", async () => {
+  fixture.repositories = [{ repository: "acme/checkout", ok: true, pulls: [pull(1, "pending"), { ...pull(2, "success"), draft: true }, pull(3, "success"), { ...pull(4, "success"), tests: "failed" }, pull(5, "failure")] }];
+  render(await PullsPage());
+  const items = screen.getAllByRole("listitem").map((li) => li.textContent ?? "");
+  expect(items.map((text) => /Change (\d)/.exec(text)![1])).toEqual(["4", "5", "3", "1", "2"]);
+  expect(items[0]).toMatch(/Read why the tests failed/);
+  expect(items[2]).toMatch(/Review and merge/);
+  expect(items[4]).toMatch(/Draft, not ready for review/);
+});
