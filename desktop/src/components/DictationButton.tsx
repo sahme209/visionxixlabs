@@ -38,6 +38,8 @@ type Props = {
   disabled?: boolean;
   onUseSystemDictation?: () => void;
   transcribe?: TranscribeClip;
+  /** Told whether the microphone is open and how loud it is (0 to 1; 0 when the level is not known), so the view can show that it is hearing. */
+  onActivity?: (activity: { hearing: boolean; level: number }) => void;
 };
 
 /**
@@ -51,12 +53,16 @@ type Props = {
  * 3. otherwise it explains how to start the system's own dictation and focuses the message box.
  * Typing in the box while the speech service is listening stops it, so words are never doubled.
  */
-export function DictationButton({ onPhrase, draft, onDraft, stopKey, disabled = false, onUseSystemDictation, transcribe }: Props) {
+export function DictationButton({ onPhrase, draft, onDraft, stopKey, disabled = false, onUseSystemDictation, transcribe, onActivity }: Props) {
   const live = Boolean(onDraft);
   const [supported, setSupported] = useState(false);
   const [mode, setMode] = useState<Mode>("idle");
   const [level, setLevel] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const activity = useRef(onActivity);
+  activity.current = onActivity;
+  useEffect(() => { activity.current?.({ hearing: mode === "listening" || mode === "recording", level: mode === "recording" ? level : 0 }); }, [mode, level]);
+  useEffect(() => () => activity.current?.({ hearing: false, level: 0 }), []);
   const rec = useRef<RecognitionLike | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const stopRecording = useRef<(() => void) | null>(null);
