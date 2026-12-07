@@ -192,7 +192,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
     apps: [{ id: app.id, name: app.name, environments: envOrder.map((e) => ({
       targetId: e.targetId, environmentName: e.environmentName, tier: e.tier, serverName: e.server?.name ?? "", serverHealth: e.server?.health,
       running: e.current ? { commitSha: e.current.commitSha, at: e.current.finishedAt ?? e.current.createdAt } : null,
-      last: e.latest ? { id: e.latest.id, status: e.latest.status, commitSha: e.latest.commitSha, at: e.latest.createdAt } : null,
+      last: e.latest ? { id: e.latest.id, status: e.latest.status, commitSha: e.latest.commitSha, at: e.latest.createdAt, why: e.latest.status === "failed" ? (e.latest.failure?.title ?? null) : null } : null,
       canary: e.canary?.canary?.state === "running" ? { rolloutId: e.canary.id, commitSha: e.canary.commitSha, percent: e.canary.canary.percent, steps: e.canary.canary.steps, step: e.canary.canary.step, byHand: e.canary.canary.stepMinutes === null } : null,
     })), firing: (ops?.alerts?.recent ?? []).filter((a) => a.state === "firing").map((a) => ({ id: a.id, kind: a.kind, summary: a.summary, startedAt: a.startedAt, environmentName: a.environmentName ?? "Preview" })) }],
   }, new Date(), { serverHref: () => `/control/hosting/apps/${appId}?tab=metrics` });
