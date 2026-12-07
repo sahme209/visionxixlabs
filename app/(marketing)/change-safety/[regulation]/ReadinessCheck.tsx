@@ -27,9 +27,11 @@ const OPTIONS: ReadonlyArray<{ value: ReadinessAnswer; label: string }> = [
 
 export function readinessSummary(controls: ReadonlyArray<ReadinessControl>, answers: Readonly<Record<string, ReadinessAnswer | undefined>>) {
   const answered = controls.filter((c) => answers[c.key]);
-  const gaps = controls.filter((c) => answers[c.key] === "partly" || answers[c.key] === "no");
+  // Not done today comes first: that is where an auditor will press hardest.
+  const missingList = controls.filter((c) => answers[c.key] === "no");
+  const sometimesList = controls.filter((c) => answers[c.key] === "partly");
   const strong = controls.filter((c) => answers[c.key] === "yes").length;
-  return { answered: answered.length, total: controls.length, strong, gaps };
+  return { answered: answered.length, total: controls.length, strong, missing: missingList.length, sometimes: sometimesList.length, gaps: [...missingList, ...sometimesList] };
 }
 
 const ANSWER_TEXT: Record<ReadinessAnswer, string> = { yes: "Yes, every time", partly: "Sometimes", no: "No" };
@@ -108,6 +110,13 @@ export function ReadinessCheck({ short, controls }: { short: string; controls: R
       </ol>
 
       <div role="status" aria-live="polite" className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+        <div aria-hidden="true" className="mb-4 flex gap-1">
+          {controls.map((c) => {
+            const a = answers[c.key];
+            const tone = a === "yes" ? "bg-zinc-100" : a === "partly" ? "bg-zinc-400" : a === "no" ? "bg-zinc-600" : "bg-white/10";
+            return <span key={c.key} title={c.name} className={`h-1.5 flex-1 rounded-full ${tone}`} />;
+          })}
+        </div>
         {s.answered === 0 ? (
           <p className="text-sm text-zinc-400">Answer the questions above to see where an auditor is likely to ask for more evidence.</p>
         ) : (
@@ -118,7 +127,9 @@ export function ReadinessCheck({ short, controls }: { short: string; controls: R
             </p>
             {s.gaps.length > 0 && (
               <>
-                <p className="mt-2 text-sm text-zinc-400">Where an auditor is likely to ask for more, and what V19 would record:</p>
+                <p className="mt-2 text-sm text-zinc-400">
+                  {[s.missing ? `${s.missing} not done today` : "", s.sometimes ? `${s.sometimes} done sometimes` : ""].filter(Boolean).join(", ")}. Where an auditor is likely to ask for more, most pressing first, and what V19 would record:
+                </p>
                 <ul className="mt-3 space-y-3">
                   {s.gaps.map((g) => (
                     <li key={g.key} className="text-sm leading-6">
