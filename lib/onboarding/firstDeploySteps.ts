@@ -23,6 +23,12 @@ export function firstDeploySteps(f: FirstDeployFacts): FirstDeployStep[] {
   ];
 }
 
+/** The one step to do now: the first open step in order, or null when all are done. */
+export const nextFirstDeployStep = (steps: readonly FirstDeployStep[]) => steps.find((s) => !s.done) ?? null;
+
+/** Rough time for each step, shown beside the next action so it reads as small and doable. */
+export const FIRST_DEPLOY_STEP_MINUTES: Record<FirstDeployStep["id"], number> = { connect: 1, environments: 1, deploy: 3, team: 1 };
+
 /** Hidden once every step is done. */
 export const showFirstDeploySteps = (steps: readonly FirstDeployStep[]) => steps.some((s) => !s.done);
 
