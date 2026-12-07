@@ -187,6 +187,14 @@ export function archiveOffer(input: { live: boolean; state: ArchiveState; retent
   return "quiet";
 }
 
+/**
+ * Whether to offer renewing a running year early: from the reminder (14 days before the end) on.
+ * The new year starts where this one ends, so renewing early never loses days.
+ */
+export function archiveRenewEarly(state: ArchiveState, activeUntil: Date | null, now: Date = new Date()): boolean {
+  return state === "active" && activeUntil !== null && activeUntil.getTime() - now.getTime() <= SEALED_ARCHIVE.reminderDays * DAY_MS;
+}
+
 /** Owner-facing state line, in plain words. */
 export function archiveStatusText(state: ArchiveState, activeUntil: Date | null): string {
   if (state === "active") return `Archiving new windows until ${activeUntil!.toISOString().slice(0, 10)}. Everything archived stays locked for seven years.`;

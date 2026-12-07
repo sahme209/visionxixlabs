@@ -12,6 +12,7 @@ import { TRUST_SEARCH_SUGGESTIONS, searchTrust, trustSearchKindLabel } from "@/l
 import { SECURITY_UPDATES, securityUpdateKindLabel } from "@/lib/trust/securityUpdates";
 import { useEffect, useMemo, useState } from "react";
 import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
+import { parseTrustVisitMemory, trustVisitMemory, unseenTrustChanges, type UnseenTrustChanges } from "@/lib/trust/trustChanges";
 import {
   CONTROL_CATEGORIES,
   CONTROL_LIBRARY_LAST_REVIEWED,
@@ -74,6 +75,32 @@ export function TrustLiveStatus() {
         </span>
       )}
       <span className="ml-auto text-[12.5px] text-zinc-300">90-day history and incidents →</span>
+    </Link>
+  );
+}
+
+export const TRUST_VISIT_KEY = "v19.trust.lastVisit";
+
+/**
+ * "What's new since you last looked", at the top where a returning reviewer already looks. The
+ * memory lives only in this browser; nothing is sent anywhere. Shows nothing on a first visit.
+ */
+export function TrustSinceLastVisit({ today = new Date().toISOString().slice(0, 10) }: { today?: string }) {
+  const [unseen, setUnseen] = useState<UnseenTrustChanges | null>(null);
+  useEffect(() => {
+    let stored: string | null = null;
+    try { stored = window.localStorage.getItem(TRUST_VISIT_KEY); } catch { /* storage blocked */ }
+    setUnseen(unseenTrustChanges(parseTrustVisitMemory(stored)));
+    try { window.localStorage.setItem(TRUST_VISIT_KEY, JSON.stringify(trustVisitMemory(today))); } catch { /* storage blocked */ }
+  }, [today]);
+  if (!unseen) return null;
+  return (
+    <Link href={unseen.href} className="surface-glass flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl px-5 py-4 hover:border-white/20 transition-all" aria-live="polite">
+      <span className="flex items-center gap-2 text-[14px] font-semibold text-white">
+        <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-white" />
+        {unseen.text}
+      </span>
+      <span className="ml-auto text-[12.5px] text-zinc-300">See what changed →</span>
     </Link>
   );
 }

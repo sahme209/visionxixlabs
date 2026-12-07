@@ -138,7 +138,7 @@ async function maybeRemind(organizationId: string, activeUntil: Date, now: Date)
   const text = [
     `Your V19 sealed archive is paid until ${day}.`,
     `Nothing renews on its own. Every window already archived stays locked for its seven years either way.`,
-    `To keep archiving new windows, renew in V19 → Audit & security → Retention ($${SEALED_ARCHIVE.priceCents / 100} for 12 more months): ${appUrl()}/control/audit-security#sealed-archive`,
+    `To keep archiving new windows, renew in V19 → Audit & security → Streams & retention ($${SEALED_ARCHIVE.priceCents / 100} for 12 more months): ${appUrl()}/control/audit-security#sealed-archive`,
     `Or stream your audit trail to your own bucket for free: ${appUrl()}/control/audit-security#audit-streams`,
   ].join("\n\n");
   let delivered = 0;

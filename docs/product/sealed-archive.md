@@ -14,6 +14,7 @@ Status: built, switched off (`V19_PAID_ADDONS=on` **and** `V19_SEALED_ARCHIVE=on
 
 - Paid once by card for 12 months; never renews on its own. Early renewal stacks, so no days are lost.
 - Reminder email 14 days before the paid run ends (once per run, `sealed_archive.reminder_sent`).
+- From that reminder on, the panel shows **Renew early, $290 for 12 months** (`archiveRenewEarly`); the new year starts where the running one ends, so no days are lost. Usage & billing → Paid services links straight to it.
 - Lapsing stops new archiving only; existing objects stay locked for their seven years.
 - Refunded purchases never count as paid.
 
