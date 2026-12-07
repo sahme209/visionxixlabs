@@ -1225,3 +1225,15 @@ body:has(.site-navigation) .site-footer-cta { padding-top: 40px; }
 /* A centred block keeps its paragraph centred when the lead width cap applies
    (/trust "Review the evidence model" sat left of its heading). */
 body:has(.site-navigation) :is(main, .public-detail-page) section.text-center > p { margin-inline: auto; }
+
+/* Round 67: one section rhythm. The scroll story and the tilted screen
+   gallery carried 120px of their own padding on top of their neighbours'
+   80 to 96px, which made 200 to 216px pauses where the rest of the site
+   pauses for about 160px. */
+@media (min-width: 1024px) {
+  body:has(.site-navigation) main .v19-gallery { padding-top: 80px; }
+  body:has(.site-navigation) main .v19-story { padding-top: 80px; padding-bottom: 64px; }
+  body:has(.site-navigation) main section[class*="py-20"] + .v19-gallery { padding-top: 32px; }
+  body:has(.site-navigation) main .v19-gallery + .public-bento { padding-top: 40px; }
+  body:has(.site-navigation) main .public-bento + section[class*="py-16"] { padding-top: 24px; }
+}
