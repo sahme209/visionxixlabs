@@ -72,6 +72,8 @@ const ENTERPRISE: ReadonlyArray<{ title: string; body: string; href: string }> =
 ];
 
 
+const AI_AGENT_ANSWERS = SECURITY_QUESTIONNAIRE.filter((q) => q.domain === "AI agents");
+
 const AT_A_GLANCE: ReadonlyArray<{ title: string; status: string; body: string; href: string }> = [
   { title: "Security controls", status: `${CONTROL_COUNTS.in_place} of ${CONTROL_COUNTS.total} in place`, body: "Every control with its status, evidence and our SOC 2 and ISO 27001 mapping, searchable, with the gaps shown.", href: "#controls" },
   { title: "Document library", status: "Self-serve", body: "Questionnaires, policies, DPA and reports to download, and a one-click request for the rest.", href: "#documents" },
@@ -80,6 +82,7 @@ const AT_A_GLANCE: ReadonlyArray<{ title: string; status: string; body: string; 
   { title: "Security policies", status: `Version ${SECURITY_POLICY_VERSION}`, body: `Seven written policies adopted on ${SECURITY_POLICY_ADOPTED}, free to download.`, href: "#policies" },
   { title: "Data processing agreement", status: "Template", body: "Processor terms, security measures, breach notice and transfer clauses, ready for your counsel.", href: "#dpa" },
   { title: "Incident response", status: "72-hour notice", body: "A written response plan, not yet tested in a tabletop exercise. Notice within 72 hours of a confirmed incident affecting your data, every public incident from the last 12 months as a CSV, and the median time to our first public update over 90 days.", href: "/status#status-past" },
+  { title: "AI agents", status: `${AI_AGENT_ANSWERS.length} answers`, body: "V19's Agent builds only on its own v19/ branches; merging, deploying and anything aimed at production wait for a person, also when it keeps working in the background. Background goals and command runs stay off until an admin turns them on. Governing third-party coding agents is Partial.", href: "/trust/summary#summary-ai-agents" },
   { title: "Subprocessors", status: `${SUBPROCESSORS.length} listed`, body: "Every vendor that handles customer data for the hosted service, with what it receives and where.", href: "#subprocessors" },
   { title: "Shared responsibility", status: `${SHARED_RESPONSIBILITY.length} areas`, body: "What V19 does, what your team does and what changes if you self-host, with the real status of each control behind it.", href: "/trust/responsibility" },
   { title: "Evidence for your audit", status: `${REGULATION_PAGES.length} frameworks`, body: "How V19's change records map to SOX, PCI DSS, HIPAA, DORA, SOC 2, ISO 27001, HITRUST and NIST SP 800-53, with the limits of each mapping. We hold none of these certifications.", href: "/change-safety/crosswalk" },

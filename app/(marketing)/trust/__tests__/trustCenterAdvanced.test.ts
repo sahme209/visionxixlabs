@@ -20,6 +20,7 @@ import { DPA_ANNEXES, DPA_SECTIONS } from "@/lib/trust/dpaTemplate";
 import { TRUST_SEARCH_INDEX, TRUST_SEARCH_SUGGESTIONS, searchTrust } from "@/lib/trust/trustSearch";
 import { SECURITY_UPDATES } from "@/lib/trust/securityUpdates";
 import TrustSummaryPage from "../summary/page";
+import { SECURITY_QUESTIONNAIRE } from "@/lib/trust/securityQuestionnaire";
 
 globalThis.IntersectionObserver ??= class { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } root = null; rootMargin = ""; thresholds = []; } as unknown as typeof IntersectionObserver;
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -263,6 +264,19 @@ describe("trust search and security updates", () => {
     expect(within(screen.getByRole("list", { name: "Trust Center search results" })).getAllByRole("listitem").length).toBeGreaterThan(0);
     const updates = screen.getByRole("heading", { name: "Security updates" }).closest("section")!;
     expect(within(updates).getByRole("link", { name: SECURITY_UPDATES[0].title })).toBeTruthy();
+  });
+});
+
+describe("trust at-a-glance AI agents card", () => {
+  it("links to the summary's AI agents section, which exists, and counts the questionnaire answers", () => {
+    render(createElement(TrustClient));
+    const card = screen.getAllByRole("link").find((a) => a.getAttribute("href") === "/trust/summary#summary-ai-agents");
+    expect(card).toBeTruthy();
+    const ai = SECURITY_QUESTIONNAIRE.filter((q) => q.domain === "AI agents");
+    expect(card!.textContent).toContain(`${ai.length} answers`);
+    expect(card!.textContent).toContain("Partial");
+    expect(ai.find((q) => q.id === "AI-03")?.answer).toBe("Partial");
+    expect(readFileSync("app/(marketing)/trust/summary/page.tsx", "utf8")).toContain('id="summary-ai-agents"');
   });
 });
 
