@@ -107,18 +107,20 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
           return (
             <div key={q.id} className="flex flex-wrap items-center gap-3 border-b border-white/4.5 px-4 py-3 last:border-b-0">
               <div className="min-w-0 flex-1">
+                <p className="text-[14px] font-medium text-zinc-100">{q.headline ?? q.summary}</p>
                 <ApprovalPath kind={q.agentName === "v19-desktop-release" ? "Desktop release" : q.agentName} source={q.target} gate={q.awaitingSecondApprover ? { have: 1, need: 2 } : undefined} to={q.environment} />
-                <p className="mt-1 text-xs leading-5 text-zinc-500">{q.summary}</p>
+                {q.who && <p className="mt-1.5 flex items-center gap-2 text-[12px] text-zinc-300"><span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${q.who.canDecide ? "bg-emerald-400" : q.who.nobody ? "bg-rose-400" : "bg-sky-400"}`} />{q.who.sentence}</p>}
                 <p className="mt-1 text-xs text-zinc-500">{q.awaitingSecondApprover ? "Approved once, needs a second owner or admin · " : ""}expires {when(q.expiresAt)}</p>
+                <details className="mt-1"><summary className="cursor-pointer text-[12px] text-zinc-400 hover:text-zinc-200">Details</summary><p className="mt-1 text-xs leading-5 text-zinc-500">{q.summary}</p></details>
                 {message && <p aria-live="polite" className={`mt-1 text-[12px] ${message.error ? "text-amber-300" : "text-zinc-300"}`}>{message.text}</p>}
-                <ReachBeforeApproval subject={{ gateway: q.id }} onSeen={(digest) => setReachSeen((m) => ({ ...m, [key]: digest }))} />
+                {q.who?.canDecide !== false && <ReachBeforeApproval subject={{ gateway: q.id }} onSeen={(digest) => setReachSeen((m) => ({ ...m, [key]: digest }))} />}
                 {preview && q.environmentId && <PreviewLook subject={{ kind: "agent_request", id: q.id, environmentId: q.environmentId }} data={preview} visits={q.visits ?? []} onRecorded={load} />}
               </div>
-              <span className="flex flex-wrap gap-2">
+              {q.who?.canDecide === false ? null : <span className="flex flex-wrap gap-2">
                 <input aria-label="Reason for your decision" value={notes[key] ?? ""} onChange={(e) => setNotes({ ...notes, [key]: e.target.value })} placeholder="Why" className="w-36 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[12px] text-zinc-100" />
-                <button data-help-id="deployments.approvals.approve" type="button" disabled={busy !== null || (notes[key] ?? "").trim().length < 3} onClick={() => void decideGateway(q, "approve")} className="btn-primary btn-sm">Approve</button>
+                <button data-help-id="deployments.approvals.approve" type="button" disabled={busy !== null || (notes[key] ?? "").trim().length < 3} title={(notes[key] ?? "").trim().length < 3 ? "Add a short reason first" : undefined} onClick={() => void decideGateway(q, "approve")} className="btn-primary btn-sm">Approve</button>
                 <button data-help-id="deployments.approvals.reject" type="button" disabled={busy !== null || (notes[key] ?? "").trim().length < 3} title="Say why first; the reason is recorded" onClick={() => void decideGateway(q, "reject")} className="btn-secondary btn-sm">Reject</button>
-              </span>
+              </span>}
             </div>);
         })}
       </DeployGroup>}

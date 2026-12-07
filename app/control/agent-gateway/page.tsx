@@ -8,7 +8,10 @@ import { ACTION_KIND_LABEL, ENVIRONMENT_LABEL, type ActionKind, type GatewayEnvi
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { currentContext } from "@/lib/auth/currentContext";
-import { listAgentScorecards, listGatewayRequests } from "@/lib/agentGateway/gatewayService";
+import { closeSupersededGatewayRequests, describeGatewayDeciders, gatewayRequestsWaitingElsewhere, listAgentScorecards, listGatewayRequests } from "@/lib/agentGateway/gatewayService";
+import { requestHeadline } from "@/lib/agentGateway/whoCanDecide";
+import { readWorkspaceNames, workspaceDisplayLabel } from "@/lib/workspace/workspaceNames";
+import { deriveWorkspaceIdFromEmail } from "@/lib/auth/workspaceId";
 import { CockpitPageHeader } from "@/components/cockpit/CockpitPageHeader";
 import { StatusDot } from "@/components/cockpit/StatusDot";
 import type { StatusTone } from "@/lib/cockpit/statusTone";
@@ -42,8 +45,17 @@ async function readFirewallFindings(organizationId: string): Promise<FirewallFin
 export const metadata: Metadata = { title: "Agent gateway · V19" };
 export const dynamic = "force-dynamic";
 
-const GATEWAY_TONE: Record<string, StatusTone> = { pending: "attention", approved: "success", rejected: "failed", completed: "success", failed: "failed", expired: "idle", emergency_unreviewed: "attention", emergency_reviewed: "success" };
-const STATUS_LABEL: Record<string, string> = { emergency_unreviewed: "emergency, needs review", emergency_reviewed: "emergency, reviewed" };
+const GATEWAY_TONE: Record<string, StatusTone> = { pending: "attention", approved: "success", rejected: "failed", completed: "success", failed: "failed", expired: "idle", superseded: "idle", emergency_unreviewed: "attention", emergency_reviewed: "success" };
+const STATUS_LABEL: Record<string, string> = { emergency_unreviewed: "emergency, needs review", emergency_reviewed: "emergency, reviewed", superseded: "replaced by a newer request" };
+
+function ago(at: Date | string): string {
+  const mins = Math.max(0, Math.round((Date.now() - new Date(at).getTime()) / 60_000));
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 48) return `${hours} h ago`;
+  return `${Math.round(hours / 24)} days ago`;
+}
 
 const TRUST_LABEL: Record<string, string> = { new: "New", building: "Building a record", reliable: "Reliable", needs_review: "Needs review" };
 
@@ -51,6 +63,8 @@ export default async function AgentGatewayPage() {
   const ctx = await currentContext();
   if (!ctx.isAuthenticated || !ctx.organizationId) redirect("/auth/signin?callbackUrl=%2Fcontrol%2Fagent-gateway");
   const organizationId = String(ctx.organizationId);
+  // A request asked again (a release run started again) closes the older one first.
+  await closeSupersededGatewayRequests(organizationId);
   const [requests0, scorecards, firewall, gates, fallback] = await Promise.all([listGatewayRequests(organizationId).catch(() => null), listAgentScorecards(organizationId).catch(() => []), readFirewallFindings(organizationId), listExternalGates(organizationId).catch(() => null), listFallbackRules(organizationId).catch(() => null)]);
   const gateConnections = await listGateConnections(organizationId).catch(() => null);
   const appUrl = loadAppEnv().appUrl.replace(/\/$/, "");
@@ -62,12 +76,84 @@ export default async function AgentGatewayPage() {
   const userIds = [...new Set((requests ?? []).flatMap((r) => [r.passport?.ownerUserId, r.decidedByUserId]).filter((v): v is string => typeof v === "string"))];
   const users = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } }).catch(() => []) : [];
   const nameOf = (id: string) => { const u = users.find((x) => x.id === id); return u ? u.name || u.email || null : null; };
+  const viewerId = ctx.sessionUserId ? String(ctx.sessionUserId) : ctx.userId ? String(ctx.userId) : "";
+  const deciders = requests ? await describeGatewayDeciders(organizationId, requests, { userId: viewerId, email: ctx.email ?? null, roles: ctx.roles ?? [] }).catch(() => null) : null;
+  const waiting = (requests ?? []).filter((r) => r.status === "pending" && r.policyDecision === "require_approval");
+  const history = (requests ?? []).filter((r) => !(r.status === "pending" && r.policyDecision === "require_approval"));
+  // Requests waiting in this person's other workspaces, so an empty page says where to look.
+  const elsewhere = viewerId ? await gatewayRequestsWaitingElsewhere(viewerId, organizationId).catch(() => []) : [];
+  const elsewhereNames = elsewhere.length ? await readWorkspaceNames(elsewhere.map((e) => e.organizationId)).catch(() => new Map<string, string>()) : new Map<string, string>();
+  const personalId = ctx.email ? String(deriveWorkspaceIdFromEmail(ctx.email)) : undefined;
+  const isAdmin = (ctx.roles ?? []).some((role) => role === "owner" || role === "admin");
+  const details = (r: NonNullable<typeof requests>[number]) => (<>
+    <p className="text-sm leading-6 text-zinc-400">{r.summary}</p>
+    {r.triage && <p className="mt-2 text-xs text-zinc-400"><span className="text-zinc-200">{LANE_LABEL[r.triage.lane]}</span> · {r.triage.reason}</p>}
+    <p className="mt-1 text-xs text-zinc-500">{r.passport ? <>Passport: {passportLine(r.passport, nameOf)}{r.decidedByUserId ? ` · decided by ${nameOf(r.decidedByUserId) ?? "a workspace admin"}` : ""}</> : "No change passport recorded (requested before passports)."}</p>
+    {r.decisionNote && r.status !== "pending" && <p className="mt-1 text-xs text-zinc-500">{r.status === "superseded" ? r.decisionNote : `Note: ${r.decisionNote}`}</p>}
+    {r.outcome && <p className="mt-1 text-xs text-zinc-500">Reported outcome: {r.outcome}</p>}
+    {(looks.get(r.id) ?? []).length > 0 && (
+      <ul aria-label="Seen running" className="mt-2 space-y-0.5 text-xs text-zinc-400">
+        {(looks.get(r.id) ?? []).map((visit) => <li key={visit.id}>Seen running {GATEWAY_LOOK_PHASE_LABEL[gatewayLookPhase(visit.startedAt, r)]}: {visitSentence(visit)}</li>)}
+      </ul>
+    )}
+  </>);
   return (
     <div className="w-full min-w-0">
       <CockpitPageHeader title="Agent gateway" description="AI agents such as Cursor, Claude Code, GitHub Copilot or your own ask V19 before consequential actions. Review and decide them here." howItWorks={<>
         <p>Connect an agent with an API key that has the governance:read and governance:request permissions, or add the V19 MCP server (/api/v1/mcp) to it. Every action it asks to take appears here with its outcome.</p>
         <p>Deploys, merges, infrastructure, data migrations, secrets and deletes need an owner or admin who did not create the agent&apos;s key. Production secret reads and deletes are always refused. Agents report their own actions: this is a cooperative control point, not a sandbox.</p>
       </>} />
+      {elsewhere.length > 0 && <ul aria-label="Waiting in your other workspaces" className="mt-5 space-y-2">{elsewhere.map((e) => (
+        <li key={e.organizationId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+          <p className="flex items-center gap-2 text-[13px] text-zinc-300"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-sky-400" />{e.waiting === 1 ? "1 agent request is" : `${e.waiting} agent requests are`} waiting in <span className="text-zinc-100">{workspaceDisplayLabel(e.organizationId, elsewhereNames, personalId)}</span>{e.role === "owner" || e.role === "admin" ? "." : `, where you're a ${e.role}: only owners and admins decide them.`}</p>
+          <form action="/api/account/workspace" method="post"><input type="hidden" name="organizationId" value={e.organizationId} /><input type="hidden" name="next" value="/control/agent-gateway" /><button type="submit" className="cockpit-btn cockpit-btn-sm">Open that workspace</button></form>
+        </li>))}</ul>}
+      <section aria-labelledby="gateway-waiting-heading" className="mt-6">
+        <h2 id="gateway-waiting-heading" className="flex items-center gap-2 text-base font-medium text-zinc-100">Needs a decision{waiting.length > 0 && <span className="rounded-full bg-white/10 px-2 text-[12px] text-zinc-200">{waiting.length}</span>}</h2>
+        {requests === null ? <p className="mt-3 text-sm text-zinc-400">Agent requests are unavailable right now.</p>
+          : waiting.length === 0 ? <p className="cockpit-empty-line mt-3">{requests.length === 0 ? "No agent has asked for anything yet. Add the V19 MCP server to an agent to begin." : "Nothing is waiting for a decision."}{!isAdmin && " Only owners and admins decide agent requests."}</p>
+          : <ul aria-label="Agent requests waiting for a decision" className="mt-3 space-y-3">{waiting.map((r) => {
+            const title = requestHeadline(r.summary, `${ACTION_KIND_LABEL[r.actionKind as ActionKind] ?? r.actionKind} ${r.target}`);
+            const who = deciders?.get(r.id) ?? null;
+            return (
+              <li key={r.id} className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <p className="min-w-0 break-words text-[15px] font-medium text-zinc-50 [overflow-wrap:anywhere]">{title}</p>
+                  <span className="shrink-0 text-[12px] text-zinc-500">{ago(r.createdAt)}</span>
+                </div>
+                <p className="mt-1.5 flex flex-wrap gap-1.5 text-[12px]">
+                  <span className={`rounded-full border px-2 py-0.5 ${r.environment === "production" ? "border-rose-400/30 text-rose-200" : "border-white/10 text-zinc-300"}`}>{ENVIRONMENT_LABEL[r.environment as GatewayEnvironment] ?? r.environment}</span>
+                  <span className="rounded-full border border-white/10 px-2 py-0.5 text-zinc-300">{ACTION_KIND_LABEL[r.actionKind as ActionKind] ?? r.actionKind}</span>
+                  <span className="rounded-full border border-white/10 px-2 py-0.5 text-zinc-400">{r.riskLevel} risk</span>
+                  {r.triage && r.triage.lane === "two_person" && <span className="rounded-full border border-white/10 px-2 py-0.5 text-zinc-300">{LANE_LABEL[r.triage.lane]}</span>}
+                  <span className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-zinc-400">{r.agentName}</span>
+                </p>
+                {r.awaitingSecondApprover && <p className="mt-2 text-[13px] text-zinc-300">One admin has approved; a different admin must approve too.</p>}
+                <AgentGatewayDecision organizationId={organizationId} requestId={r.id} who={who} title={title} />
+                <details className="group mt-3">
+                  <summary className="cursor-pointer list-none text-[12px] text-zinc-400 hover:text-zinc-200 [&::-webkit-details-marker]:hidden">Details and what this touches</summary>
+                  <div className="mt-2 border-t border-white/5 pt-2">{details(r)}<Reach subject={{ gateway: r.id }} /></div>
+                </details>
+              </li>
+            );
+          })}</ul>}
+      </section>
+      {history.length > 0 && <section aria-labelledby="gateway-history-heading" className="mt-6">
+        <h2 id="gateway-history-heading" className="text-base font-medium text-zinc-100">Earlier requests</h2>
+        <ul aria-label="Agent requests" className="mt-3 divide-y divide-white/5 rounded-xl border border-white/8">{history.map((r) => (
+          <li key={r.id}>
+            <details className="px-4 py-2.5">
+              <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-1 [&::-webkit-details-marker]:hidden">
+                <span className="min-w-0 break-words text-[13px] text-zinc-200 [overflow-wrap:anywhere]">{requestHeadline(r.summary, `${ACTION_KIND_LABEL[r.actionKind as ActionKind] ?? r.actionKind} ${r.target}`)} <span className="text-zinc-500">· {ENVIRONMENT_LABEL[r.environment as GatewayEnvironment] ?? r.environment}</span></span>
+                <span className="inline-flex shrink-0 items-center gap-2 text-[12px]"><StatusDot tone={GATEWAY_TONE[r.status] ?? "idle"} label={STATUS_LABEL[r.status] ?? r.status} /><span className="text-zinc-500">{ago(r.createdAt)}</span></span>
+              </summary>
+              <div className="mt-2 pb-1">
+                {details(r)}
+              </div>
+            </details>
+            {r.status === "emergency_unreviewed" && <div className="px-4 pb-3"><EmergencyChangeReview organizationId={organizationId} requestId={r.id} /></div>}
+          </li>))}</ul>
+      </section>}
       <section aria-labelledby="agent-firewall-heading" className="mt-6 rounded-xl border border-white/8 bg-white/2 p-4">
         <h2 id="agent-firewall-heading" className="text-base font-medium text-zinc-100">Agent firewall</h2>
         <ul className="mt-3 space-y-1.5 text-sm text-zinc-300">{ALWAYS_ENFORCED.map((r) => <li key={r.id} className="flex gap-2"><span aria-hidden="true" className="text-emerald-300">✓</span><span>{r.rule}</span></li>)}</ul>
@@ -91,28 +177,6 @@ export default async function AgentGatewayPage() {
             <p className="mt-1 text-xs leading-5 text-zinc-500">{c.trustReasons[0]}</p>
           </li>))}</ul>
       </section>}
-      {requests === null ? <p className="mt-6 text-sm text-zinc-400">Agent requests are unavailable right now.</p>
-        : requests.length === 0 ? <p className="cockpit-empty-line mt-6">No agent has asked for anything yet. Add the V19 MCP server to an agent to begin.</p>
-        : <ul aria-label="Agent requests" className="mt-6 space-y-3">{requests.map((r) => (
-          <li key={r.id} className="rounded-xl border border-white/8 bg-white/2 p-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className="break-words text-sm text-zinc-100 [overflow-wrap:anywhere]"><span className="font-mono text-zinc-400">{r.agentName}</span> · {ACTION_KIND_LABEL[r.actionKind as ActionKind] ?? r.actionKind} · {ENVIRONMENT_LABEL[r.environment as GatewayEnvironment] ?? r.environment} · <span className="text-zinc-300">{r.target}</span></p>
-              <span className="inline-flex items-center gap-2 text-xs"><StatusDot tone={GATEWAY_TONE[r.status] ?? "idle"} label={STATUS_LABEL[r.status] ?? r.status} /><span className="text-zinc-400">· {r.riskLevel} risk</span></span>
-            </div>
-            {r.triage && <p className="mt-2 text-xs"><span className={`rounded-full border px-2 py-0.5 ${r.triage.lane === "two_person" ? "border-white/10 text-amber-200" : r.triage.lane === "careful" ? "border-white/20 text-zinc-200" : "border-white/10 text-zinc-400"}`}>{LANE_LABEL[r.triage.lane]}</span> <span className="text-zinc-400">{r.triage.reason}</span>{r.awaitingSecondApprover && <span className="text-amber-200"> One admin has approved; a different admin must approve too.</span>}</p>}
-            <p className="mt-2 text-sm leading-6 text-zinc-400">{r.summary}</p>
-            <p className="mt-1 text-xs text-zinc-500">{r.passport ? <>Passport: {passportLine(r.passport, nameOf)}{r.decidedByUserId ? ` · decided by ${nameOf(r.decidedByUserId) ?? "a workspace admin"}` : ""}</> : "No change passport recorded (requested before passports)."}</p>
-            {r.status === "pending" && r.policyDecision === "require_approval" && <Reach subject={{ gateway: r.id }} />}
-            {r.status === "pending" && r.policyDecision === "require_approval" && <AgentGatewayDecision organizationId={organizationId} requestId={r.id} />}
-            {r.status === "emergency_unreviewed" && <EmergencyChangeReview organizationId={organizationId} requestId={r.id} />}
-            {r.status === "emergency_reviewed" && r.decisionNote && <p className="mt-2 text-xs text-zinc-500">Reviewed afterwards: {r.decisionNote}</p>}
-            {r.outcome && <p className="mt-2 text-xs text-zinc-500">Reported outcome: {r.outcome}</p>}
-            {(looks.get(r.id) ?? []).length > 0 && (
-              <ul aria-label="Seen running" className="mt-2 space-y-0.5 text-xs text-zinc-400">
-                {(looks.get(r.id) ?? []).map((visit) => <li key={visit.id}>Seen running {GATEWAY_LOOK_PHASE_LABEL[gatewayLookPhase(visit.startedAt, r)]}: {visitSentence(visit)}</li>)}
-              </ul>
-            )}
-          </li>))}</ul>}
     </div>
   );
 }
