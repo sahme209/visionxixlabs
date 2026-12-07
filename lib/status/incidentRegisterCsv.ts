@@ -58,6 +58,20 @@ export function firstPublicUpdateText(startedAt: Date, updates: readonly { reado
   return firstUpdateMinutes(startedAt, first) === 0 ? "First public update at the start" : `First public update ${incidentDuration(startedAt, first, first)} after it started`;
 }
 
+/**
+ * Median minutes from start to first public update across incidents that have at least one
+ * update, with how many were counted. Null when none have an update: never a made-up figure.
+ */
+export function medianFirstUpdate(incidents: readonly { readonly startedAt: Date; readonly updates: readonly { readonly createdAt: Date }[] }[]): { minutes: number; counted: number } | null {
+  const mins = incidents
+    .filter((i) => i.updates.length > 0)
+    .map((i) => firstUpdateMinutes(i.startedAt, i.updates.reduce((a, b) => (b.createdAt.getTime() < a.createdAt.getTime() ? b : a)).createdAt) as number)
+    .sort((a, b) => a - b);
+  if (!mins.length) return null;
+  const mid = Math.floor(mins.length / 2);
+  return { minutes: mins.length % 2 ? mins[mid] : Math.round((mins[mid - 1] + mins[mid]) / 2), counted: mins.length };
+}
+
 const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
 
 /** The earliest start time the register includes. */

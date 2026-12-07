@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { INCIDENT_AUTOPILOT_ACTOR } from "../incidentAutopilot";
-import { INCIDENT_REGISTER_CSV_PATH, firstPublicUpdateText, firstUpdateMinutes, incidentOpenedBy, incidentRegisterCsv, type IncidentRegisterInput } from "../incidentRegisterCsv";
+import { INCIDENT_REGISTER_CSV_PATH, firstPublicUpdateText, medianFirstUpdate, firstUpdateMinutes, incidentOpenedBy, incidentRegisterCsv, type IncidentRegisterInput } from "../incidentRegisterCsv";
 import { trustProfile } from "@/lib/trust/trustProfile";
 
 const now = new Date("2026-12-06T12:00:00Z");
@@ -67,6 +67,15 @@ describe("incident register CSV", () => {
     expect(firstPublicUpdateText(start, [{ createdAt: new Date("2026-12-01T11:30:00Z") }, { createdAt: new Date("2026-12-01T10:12:00Z") }])).toBe("First public update 12 min after it started");
     expect(firstPublicUpdateText(start, [{ createdAt: new Date("2026-12-01T12:05:00Z") }])).toBe("First public update 2 h 5 min after it started");
     expect(firstPublicUpdateText(start, [{ createdAt: start }])).toBe("First public update at the start");
+  });
+
+  it("gives the median time to first update only over incidents that had one", () => {
+    const at = (m: number) => new Date(base.startedAt.getTime() + m * 60000);
+    const inc = (...mins: number[]) => ({ startedAt: base.startedAt, updates: mins.map((m) => ({ createdAt: at(m) })) });
+    expect(medianFirstUpdate([])).toBeNull();
+    expect(medianFirstUpdate([inc()])).toBeNull();
+    expect(medianFirstUpdate([inc(30, 5), inc(20), inc(), inc(90)])).toEqual({ minutes: 20, counted: 3 });
+    expect(medianFirstUpdate([inc(10), inc(20)])).toEqual({ minutes: 15, counted: 2 });
   });
 
   it("is linked from the trust profile", () => {
