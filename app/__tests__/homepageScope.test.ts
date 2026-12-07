@@ -43,7 +43,7 @@ describe("homepage scope", () => {
 
   it("preserves acquisition destinations and makes the tour boundary explicit", async () => {
     render(await Home());
-    for (const [name, href] of [["Explore V19", "/product"], ["Explore the scripted tour", "/demo"], ["Download V19", "/download"], ["See plans", "/plans"]]) {
+    for (const [name, href] of [["Explore V19", "/product"], ["Explore the scripted tour", "/demo"], ["Start free", "/start"], ["See plans", "/plans"]]) {
       const links = screen.getAllByRole("link", { name });
       expect(links.length).toBeGreaterThan(0);
       for (const link of links) expect(link.getAttribute("href")).toBe(href);

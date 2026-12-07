@@ -114,9 +114,9 @@ export default function Home() {
         <section className="mx-auto max-w-[1128px] px-6 py-24 text-center">
           <div className="craft-closing rounded-xl bg-[#171615] px-6 py-16">
             <h2 className="text-4xl leading-tight">Start with your next release.</h2>
-            <p className="mx-auto mt-5 max-w-xl text-base leading-6 text-zinc-400">Free to start. Download the desktop app, connect GitHub and run your first governed deployment.</p>
+            <p className="mx-auto mt-5 max-w-xl text-base leading-6 text-zinc-400">Free to start, no card. Install the app, connect GitHub and run your first governed deployment in about ten minutes.</p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-6">
-              <Link href="/download" className="orbit-primary">Download V19 <ArrowRightIcon className="ml-2 h-4 w-4" /></Link>
+              <Link href="/start" className="orbit-primary">Start free <ArrowRightIcon className="ml-2 h-4 w-4" /></Link>
               <Link href="/plans" className="orbit-secondary">See plans <ArrowRightIcon className="h-4 w-4" /></Link>
             </div>
           </div>

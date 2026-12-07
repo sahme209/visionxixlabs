@@ -68,6 +68,16 @@ const nextConfig: NextConfig = {
       // /operator/pricing replaced by the glowy /plans surface; keep the URL alive.
       { source: "/operator/pricing", destination: "/plans", permanent: true },
       { source: "/pricing", destination: "/plans", permanent: false },
+      // Addresses people type after a social post. Sign-up starts in the app, so they all land on /start.
+      { source: "/signup", destination: "/start", permanent: false },
+      { source: "/sign-up", destination: "/start", permanent: false },
+      { source: "/register", destination: "/start", permanent: false },
+      { source: "/get-started", destination: "/start", permanent: false },
+      { source: "/getting-started", destination: "/start", permanent: false },
+      { source: "/trial", destination: "/start", permanent: false },
+      { source: "/login", destination: "/auth/signin", permanent: false },
+      { source: "/signin", destination: "/auth/signin", permanent: false },
+      { source: "/sign-in", destination: "/auth/signin", permanent: false },
       { source: "/axiom/pricing", destination: "/plans", permanent: true },
       { source: "/request", destination: "/contact", permanent: true },
       // VisionXIXLabs internal marketing cockpit moved out of /dashboard

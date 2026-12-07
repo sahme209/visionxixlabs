@@ -173,7 +173,9 @@ function handle(request: NextRequest): NextResponse {
     (isBrowserSigninPage && isExternalReturnPath)
   ) {
     const destination = request.nextUrl.clone();
-    destination.pathname = "/download";
+    // A sign-up link opened in a browser lands on /start, which explains that
+    // accounts are created from the app and how long each step takes.
+    destination.pathname = isBrowserSignupPage && !isWebOperationsRoute ? "/start" : "/download";
     destination.search = "";
     destination.searchParams.set("from", pathname);
     return applySecurityHeaders(NextResponse.redirect(destination, 307));

@@ -52,7 +52,7 @@ describe("website delivery boundary", () => {
         const response = proxy(request("/auth/signup"));
 
         expect(response.status).toBe(307);
-        expect(new URL(response.headers.get("location") ?? "").pathname).toBe("/download");
+        expect(new URL(response.headers.get("location") ?? "").pathname).toBe("/start");
     });
 
     it("allows desktop pairing authentication", () => {
