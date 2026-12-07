@@ -590,3 +590,9 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
 .v19-tip[data-side="bottom"] { --v19-tip-from: -3px; }
 @keyframes v19-tip-in { from { opacity: 0; transform: translateY(var(--v19-tip-from, 3px)); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .v19-tip { animation: none; } }
+
+/* Round 53: Services delivery health. Cards share rows evenly for any number of environments, and each card draws its success rate. */
+.cockpit-health-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); }
+@media (min-width: 1024px) { .cockpit-health-grid { grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); } }
+.cockpit-meter[data-tone="degraded"] > i { background: #a1a1aa; }
+.cockpit-meter[data-tone="failing"] > i { background: #f87171; }

@@ -15,6 +15,7 @@ import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
 import { hasExplicitDeployScope } from "@/lib/desktop/apiKeyDeployAuthority";
 import { describeGitTriggerOutcome } from "@/lib/releaseops/gitDeployTriggers";
 import { SectionTabs } from "@/components/cockpit/SectionTabs";
+import { balancedColumns } from "@/lib/cockpit/balancedColumns";
 import { ImageFeedsSection } from "./ImageFeedsSection";
 import { AutoPromotionSection } from "./AutoPromotionSection";
 import { PreviewEnvironmentsSection } from "./PreviewEnvironmentsSection";
@@ -145,7 +146,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
         <p className="mt-1 max-w-2xl text-sm text-zinc-400">How each environment&apos;s delivery pipeline has behaved over the last 30 days: success rate, typical run time, and runs that look stuck or lost tracking.</p>
         {health === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Delivery health could not be read.</p>
           : health.length === 0 ? <p className="cockpit-empty-line mt-3">No environments yet.</p>
-          : <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{health.map((h) => (
+          : <ul className="cockpit-health-grid mt-3" style={{ "--cols": balancedColumns(health.length, 4) } as React.CSSProperties}>{health.map((h) => (
             <li key={h.environmentId} className={`rounded-xl border p-4 ${h.health === "failing" ? "border-rose-400/30" : h.health === "degraded" ? "border-white/10" : "border-white/8"}`}>
               <div className="flex items-center justify-between gap-2"><p className="truncate text-sm text-zinc-100">{h.name}</p><StatusDot tone={HEALTH[h.health].tone} label={HEALTH[h.health].label} className="text-xs" /></div>
               <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
@@ -153,6 +154,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
                 <div><dt className="text-zinc-500">Succeeded</dt><dd className="tabular-nums text-zinc-200">{h.successRate === null ? "—" : `${h.successRate}%`}</dd></div>
                 <div><dt className="text-zinc-500">Median</dt><dd className="tabular-nums text-zinc-200">{h.medianMinutes === null ? "—" : formatRunMinutes(h.medianMinutes)}</dd></div>
               </dl>
+              {h.successRate !== null && <span className="cockpit-meter" data-tone={h.health} data-tip={`${h.successRate}% of ${h.runs} runs succeeded in the last 30 days`} aria-hidden="true"><i style={{ width: `${h.successRate}%` }} /></span>}
               {h.reasons.length > 0 && <ul className="mt-2 space-y-0.5 text-xs text-zinc-400">{h.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
               {h.lastRunAt && <p className="mt-2 text-[12px] text-zinc-500">Last run {new Date(h.lastRunAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</p>}
             </li>))}</ul>}
