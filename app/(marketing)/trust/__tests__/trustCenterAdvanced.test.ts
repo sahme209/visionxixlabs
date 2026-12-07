@@ -199,6 +199,10 @@ describe("trust search and security updates", () => {
     expect(searchTrust("pentest").map((r) => r.id)).toEqual(expect.arrayContaining(["GOV-02", "ENG-08"]));
     expect(searchTrust("AI training")[0].id).toBe("DAT-06");
     expect(searchTrust("")).toEqual([]);
+    // Availability and outage wording finds the measured uptime and incident answers, never a promise.
+    expect(searchTrust("What was your availability last quarter?").slice(0, 3).map((r) => r.id)).toContain("doc-uptime-history");
+    expect(searchTrust("How much downtime have you had?").slice(0, 3).map((r) => r.id)).toEqual(expect.arrayContaining(["BCP-02"]));
+    expect(searchTrust("How do you notify customers of outages?").slice(0, 5).map((r) => r.id)).toEqual(expect.arrayContaining(["IR-01", "IR-02"]));
     expect(searchTrust("the of and")).toEqual([]);
     expect(searchTrust("zzzz qqqq")).toEqual([]);
     for (const s of TRUST_SEARCH_SUGGESTIONS) expect(searchTrust(s).length, s).toBeGreaterThan(0);
