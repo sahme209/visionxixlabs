@@ -1332,3 +1332,20 @@ body:has(.site-navigation) .craft-reading-toc { display: none; }
   body:has(.site-navigation) .craft-reading-toc a[aria-current="location"] { color: var(--craft-ink); }
   body:has(.site-navigation) .public-reading-content h2 { scroll-margin-top: 104px; }
 }
+
+/* Round 73: /manifesto, /principles, /handbook. Each numbered item used the
+   left half of the page and left the right half empty for 2,000px. From 1024px
+   an item is one row: number and heading on the left, the explanation (and the
+   handbook's example list) on the right. */
+@media (min-width: 1024px) {
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 72px; align-items: start; margin-block: 0; padding-bottom: 72px; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id]:last-child { padding-bottom: 0; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id] > * { grid-column: 2; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id] > div:first-child { grid-column: 1 / -1; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id] > p.mono-label { grid-column: 1; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id] > h2 { grid-column: 1; grid-row: 3 / span 2; margin-bottom: 0; font-size: 36px; line-height: 1.1; text-wrap: balance; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id] > h2 ~ * { max-width: none; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id] > h2 + * { grid-row: 3; margin-top: 4px; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id] > h2 + * + * { grid-row: 4; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id] > p:last-child { margin-bottom: 0; }
+}
