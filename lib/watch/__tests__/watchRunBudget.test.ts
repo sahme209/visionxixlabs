@@ -13,9 +13,10 @@ vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: vi.fn
 vi.mock("@/lib/webhooks/dispatchWebhookEvent", () => ({ dispatchWebhookEvent: vi.fn() }));
 
 import * as store from "../watchStore";
+import type { Prober } from "../watchProbe";
 
 const check = (id: string) => ({ id, serviceId: "svc", organizationId: "org", enabled: true, lastRunAt: null, intervalMinutes: 5, url: "https://x.test", method: "GET", timeoutMs: 1000, mustContain: null, expectStatusMin: 200, expectStatusMax: 299, lastOk: null });
-const probe = vi.fn(async () => ({ kind: "response" as const, statusCode: 200, latencyMs: 5, body: "" }));
+const probe: Prober = vi.fn(async () => ({ kind: "response" as const, status: 200, latencyMs: 5, body: "" }));
 const rollback = vi.fn();
 
 beforeEach(() => {
