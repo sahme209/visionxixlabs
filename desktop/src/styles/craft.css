@@ -937,3 +937,16 @@ html[data-theme="light"] #studio-workspace-content :is(.dl-sub, .dl-muted, .dl-m
   .settings-group-body > .settings-environment-item:not([data-open], [data-last-odd]) { grid-column: auto; }
   .settings-group-body > .settings-environment-item { border-bottom-width: 1px; }
 }
+
+/* Round 61: a card says what it is in one sentence; the rest of the explanation waits behind "How it
+   works" (same idea as the cockpit's .cockpit-how). */
+.craft-how { margin-top: 4px; font-size: 12px; }
+p:has(+ .craft-how:not([open])) { display: inline-block; vertical-align: baseline; }
+.craft-how:not([open]) { display: inline-block; margin: 0 0 0 8px; vertical-align: baseline; }
+.craft-how:not([open]) > summary { min-height: 0; }
+.craft-how > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; cursor: pointer; list-style: none; color: var(--craft-ink-2); border-radius: 6px; transition: color .12s ease; }
+.craft-how > summary::-webkit-details-marker { display: none; }
+.craft-how > summary::after { content: "›"; font-size: 12px; transition: transform .12s ease; }
+.craft-how[open] > summary::after { transform: rotate(90deg); }
+.craft-how > summary:hover, .craft-how[open] > summary { color: var(--craft-ink); }
+.craft-how > p { margin-top: 4px; max-width: 80ch; font-size: 12px; line-height: 20px; color: var(--craft-ink-2); }

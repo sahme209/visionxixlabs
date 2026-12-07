@@ -303,6 +303,9 @@ export default async function StatusPage() {
                   </span>
                 ))}
               </p>
+              <p className="mt-2 text-xs leading-5 text-zinc-400">
+                Uptime badge: <a href="/status/uptime.svg" className="underline underline-offset-4 hover:text-white">/status/uptime.svg</a> shows the same measured share of hours as above, with <code className="text-zinc-300">?days=7</code>, <code className="text-zinc-300">30</code> or <code className="text-zinc-300">90</code> and the same <code className="text-zinc-300">?component=</code>. It is a measurement, not a promise.
+              </p>
             </div>
           </div>
           <p className="mt-3 text-xs text-zinc-400">There is no uptime commitment or SLA. The figures above are measured, not promised. Security and data handling are on the <Link href="/trust" className="underline underline-offset-4 hover:text-white">Trust Center</Link>.</p>
