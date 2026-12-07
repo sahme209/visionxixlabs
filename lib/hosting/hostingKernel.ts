@@ -4,6 +4,7 @@
  * A hosting server runs a small agent that PULLS what should run from V19. V19 never logs in to the
  * server and stores only SHA-256 hashes of the enrollment token and the agent's credential.
  */
+import { parseBuildStats, type BuildStats } from "@/lib/hosting/hostingBuildCache";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { IMAGE_REPOSITORY_RE, REPOSITORY_RE } from "@/lib/releaseops/serviceTargets";
 
@@ -92,7 +93,7 @@ export function redactLogTail(text: string): string {
   return joined.length > MAX_LOG_TAIL_CHARS ? joined.slice(joined.length - MAX_LOG_TAIL_CHARS) : joined;
 }
 
-export interface RolloutReport { rolloutId: string; status: ReportedStatus; reason?: string; logTail?: string; builtImageId?: string }
+export interface RolloutReport { rolloutId: string; status: ReportedStatus; reason?: string; logTail?: string; builtImageId?: string; buildStats?: BuildStats }
 export const IMAGE_ID_RE = /^sha256:[0-9a-f]{64}$/;
 export function parseAgentReport(raw: unknown): { ok: true; facts: ServerFacts | null; rollouts: RolloutReport[] } | { ok: false; error: "invalid_report" } {
   if (!raw || typeof raw !== "object") return { ok: false, error: "invalid_report" };
@@ -110,6 +111,7 @@ export function parseAgentReport(raw: unknown): { ok: true; facts: ServerFacts |
       ...(typeof x.reason === "string" ? { reason: x.reason.replace(/[^\x20-\x7E]/g, " ").slice(0, 300) } : {}),
       ...(typeof x.logTail === "string" ? { logTail: redactLogTail(x.logTail) } : {}),
       ...(typeof x.builtImageId === "string" && IMAGE_ID_RE.test(x.builtImageId) ? { builtImageId: x.builtImageId } : {}),
+      ...(() => { const stats = parseBuildStats(x.buildStats); return stats ? { buildStats: stats } : {}; })(),
     });
   }
   return { ok: true, facts: r.facts === undefined ? null : cleanFacts(r.facts), rollouts };

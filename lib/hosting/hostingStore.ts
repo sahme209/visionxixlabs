@@ -155,10 +155,11 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
   const routedAppIds = [...new Set(rows.map((r) => r.appId).filter((id): id is string => Boolean(id)))];
   const envIds = [...new Set(rows.map((r) => r.environmentId).filter((id): id is string => Boolean(id)))];
   const [routedApps, envTiers] = await Promise.all([
-    routedAppIds.length ? prisma.hostingApp.findMany({ where: { id: { in: routedAppIds }, organizationId: server.organizationId }, select: { id: true, routing: true, previewPasswordHash: true } }) : Promise.resolve([]),
+    routedAppIds.length ? prisma.hostingApp.findMany({ where: { id: { in: routedAppIds }, organizationId: server.organizationId }, select: { id: true, routing: true, previewPasswordHash: true, buildCacheGeneration: true } }) : Promise.resolve([]),
     envIds.length ? prisma.environment.findMany({ where: { id: { in: envIds }, organizationId: server.organizationId }, select: { id: true, tier: true } }) : Promise.resolve([]),
   ]);
   const routingByApp = new Map(routedApps.map((a) => [a.id, { rules: routingOf(a.routing), hash: a.previewPasswordHash }]));
+  const cacheGenerationByApp = new Map(routedApps.map((a) => [a.id, a.buildCacheGeneration]));
   const tierById = new Map(envTiers.map((e) => [e.id, e.tier]));
   const routingFor = (row: { appId: string | null; kind: string; environmentId: string | null }) => {
     const app = row.appId ? routingByApp.get(row.appId) : undefined;
@@ -176,7 +177,7 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
     return {
       rolloutId: r.id, kind: row.kind, commitSha: r.commitSha, port: r.port, healthPath: r.healthPath,
       image: row.builtImageId ?? r.image,
-      ...(needsBuild ? { build: { tag: buildImageTag(r.slot, r.commitSha), dockerfile: row.dockerfilePath ?? "Dockerfile", sourcePath: `/api/hosting/agent/source?rollout=${encodeURIComponent(r.id)}` } } : {}),
+      ...(needsBuild ? { build: { tag: buildImageTag(r.slot, r.commitSha), dockerfile: row.dockerfilePath ?? "Dockerfile", sourcePath: `/api/hosting/agent/source?rollout=${encodeURIComponent(r.id)}`, cacheGeneration: (row.appId ? cacheGenerationByApp.get(row.appId) : undefined) ?? 0 } } : {}),
       domains: [...new Set([...(host ? [host] : []), ...r.domains])],
       config: configPairs(r.config),
       secrets: [...await secretsFor(server.organizationId, { id: r.id, slot: r.slot, appId: row.appId, environmentId: row.environmentId }).catch(() => []), ...databaseEnv(row)],
@@ -309,7 +310,7 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
     const row = await prisma.hostingRollout.findFirst({ where: { id: report.rolloutId, serverId: server.id, organizationId: server.organizationId } }).catch(() => null);
     if (!row) continue;
     // A build finished: remember the exact image even if the rollout later fails its health check.
-    if (report.builtImageId && !row.builtImageId) await prisma.hostingRollout.updateMany({ where: { id: row.id }, data: { builtImageId: report.builtImageId } }).catch(() => undefined);
+    if (report.builtImageId && !row.builtImageId) await prisma.hostingRollout.updateMany({ where: { id: row.id }, data: { builtImageId: report.builtImageId, ...(report.buildStats ? { buildStats: report.buildStats as unknown as object } : {}) } }).catch(() => undefined);
     if (!canMove(row.status as RolloutStatus, report.status)) continue;
     const terminal = report.status === "healthy" || report.status === "failed";
     const moved = await prisma.hostingRollout.updateMany({

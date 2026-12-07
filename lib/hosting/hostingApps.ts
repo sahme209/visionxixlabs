@@ -14,6 +14,7 @@ import { releaseAddressEndsAt, releaseAddressSlot, releaseAddressState } from "@
 import { AUTO_DOCKERFILE } from "@/lib/hosting/zeroConfig";
 import { canaryPercent, describeCanaryPolicy } from "@/lib/hosting/hostingCanary";
 import { canaryView } from "@/lib/hosting/hostingCanaryStore";
+import { parseBuildStats } from "@/lib/hosting/hostingBuildCache";
 
 type Ctx = { organizationId: string; userId: string };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -248,7 +249,7 @@ export async function appDetail(organizationId: string, appId: string, now = new
       image: r.builtImageId ?? (r.buildMode === "dockerfile" ? buildImageTag(r.slot, r.commitSha) : r.image), pullRequestNumber: r.pullRequestNumber, pullRequestTitle: r.pullRequestTitle,
       executionId: r.executionId, rollback: Boolean(execution?.rollbackOfExecutionId), promoted: Boolean(execution?.promotedFromExecutionId), executionStatus: execution?.status ?? null, executionConclusion: execution?.conclusion ?? null,
       triggeredBy: r.triggeredByUserId ? (userById.get(r.triggeredByUserId) ?? null) : null, createdAt: r.createdAt, startedAt: r.startedAt, finishedAt: r.finishedAt, removedAt: r.removedAt,
-      logsWatched: Boolean(r.logsWatchedUntil && r.logsWatchedUntil > now),
+      logsWatched: Boolean(r.logsWatchedUntil && r.logsWatchedUntil > now), buildStats: parseBuildStats(r.buildStats),
       canary: canaryView(r, r.canaryEndedByUserId ? (userById.get(r.canaryEndedByUserId) ?? "a former member") : null) };
   };
   const domainChecks = await Promise.all(targets.flatMap((t) => t.domains.map(async (domain) => ({ targetId: t.id, domain, dns: domainPointsAt(await lookup(domain), serverById.get(t.serverId)?.facts.publicIp) }))));

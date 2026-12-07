@@ -236,6 +236,30 @@ whether pull requests get previews. It is placed into environments (environment 
   `hosting.release_opened` names the commit, the environment it was released to and whether the same image ran.
 - Kind `snapshot` in `HostingRollout`, served by `readDesiredState` beside previews and folder deploys; no agent change.
 
+## Build cache: faster deploys (December 7, upgrade round H)
+
+- **Unchanged steps are reused.** Builds on a server reuse the Docker layers of earlier builds wherever the inputs
+  did not change. Zero-config Node, Next.js and static-site builds copy `package.json` and the lockfile before the
+  rest of the source and install dependencies from those alone, so a code-only change never reinstalls them
+  (`installFirst` in `lib/hosting/zeroConfig.ts`; monorepo workspaces still install after copying everything).
+- **Next.js starts from its own cache.** A zero-config Next.js build starts from the previous build of the same
+  environment's `.next/cache`. The server tags each such build `v19-cache/<slot>:latest` (images labelled
+  `v19.build-cache`) and passes it to the next build of that slot as the `V19_BUILD_CACHE` build argument; a first
+  build starts from the base image with an empty cache. Never another environment's cache, never a pull request's.
+- **What each build took, on the deployment.** Above a deployment's output a strip says "Built in 38 s", how many
+  steps were reused, whether the Next.js cache was reused or saved, and how it compares with the environment's
+  build before ("1 min 12 s faster"), with a bar of the reused share and small bars of that environment's recent
+  builds (this one marked, the reused share in green). Wording in `lib/hosting/hostingBuildCache.ts`
+  (`buildSummary`, `previousBuild`, `buildHistory`).
+- **Clear build cache.** Settings → Build cache (owners and admins, confirmed in place) bumps
+  `HostingApp.buildCacheGeneration`; each server's next build of each environment then runs every step (`nocache`)
+  and drops that environment's cache image, and the strip says "Clean build". Nothing running changes. Audit
+  `hosting.build_cache_cleared`; action `clear_build_cache` on `POST /api/control/hosting/apps/<app>/ops`.
+- Agent 0.8.0 reports `buildStats` (`seconds`, `steps`, `cachedSteps`, `frameworkCache`, `fresh`) with the built
+  image; V19 checks and stores it on `HostingRollout.buildStats`. Builds from older agents show no strip.
+- Migration `20261207220000_hosting_build_cache` must be applied to production with the deploy (without it rollout
+  reads fail).
+
 ## Settings and secrets
 
 - Plain configuration variables of the environment are sent with the rollout (as today for workflows).
