@@ -6,7 +6,15 @@ const page = readFileSync("app/status/page.tsx", "utf8");
 describe("/status header", () => {
   it("shows the last check in UTC, never the server's local time without a zone", () => {
     expect(page).not.toMatch(/toLocaleString\(\)/);
-    expect(page).toMatch(/Last checked <time dateTime=\{report\.generatedAt\}>\{utc\(/);
+    expect(page).toMatch(/<StatusLiveRefresh generatedAt=\{report\.generatedAt\} label=\{utc\(new Date\(report\.generatedAt\)\)\} \/>/);
+    const live = readFileSync("components/status/StatusLiveRefresh.tsx", "utf8");
+    expect(live).toContain("Last checked <time dateTime={generatedAt}>{label}</time>");
+  });
+
+  it("keeps an open tab current instead of only claiming it refreshes", () => {
+    const live = readFileSync("components/status/StatusLiveRefresh.tsx", "utf8");
+    expect(live).toContain("router.refresh()");
+    expect(live).toContain('document.visibilityState === "visible"');
   });
 
   it("offers incident updates as the main action and the anchor it points to exists", () => {
