@@ -49,6 +49,8 @@ import { listAgentPlaybooks } from "@/lib/axiom/agentRuntime/agentPlaybooks";
 import { SELF_GATED_SHIPPING_TOOLS } from "@/lib/axiom/agentRuntime/devSandbox";
 import { deployHostingAppForAgent, mergePullRequestForAgent } from "@/lib/axiom/agentRuntime/agentShipping";
 import { ROUTINE_TOOLS } from "@/lib/axiom/agentRuntime/routines";
+import { GOAL_TOOLS } from "@/lib/axiom/agentRuntime/goals";
+import { executeGoalTool, type GoalRepo } from "@/lib/axiom/agentRuntime/goalStore";
 import { HELPER_AGENT_STEPS, HELPER_AGENT_TOOL, helperToolNames, parseHelperTasks, runHelperAgents } from "@/lib/axiom/agentRuntime/helperAgents";
 import { TOOL_REGISTRY } from "@/lib/axiom/agentRuntime/tools";
 import { executeRoutineTool, type RoutineRepo } from "@/lib/axiom/agentRuntime/routineStore";
@@ -341,7 +343,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const runHelpers = async (args: Record<string, unknown>) => {
       const parsed = parseHelperTasks(args);
       if (!parsed.ok) return { ok: false as const, error: parsed.error };
-      const tools = helperToolNames(TOOL_REGISTRY, new Set([...ROUTINE_TOOLS, ...MEMORY_WRITE_TOOLS]));
+      const tools = helperToolNames(TOOL_REGISTRY, new Set([...ROUTINE_TOOLS, ...GOAL_TOOLS, ...MEMORY_WRITE_TOOLS]));
       const result = await runHelperAgents(parsed.tasks, async (task, index) => {
         const run = await runDecisionLoop({
           organizationId, userId: String(actor.userId), correlationId: `${correlationId}:helper:${index + 1}`,
@@ -399,6 +401,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           : ROUTINE_TOOLS.has(toolName)
           ? await executeRoutineTool(prisma as unknown as RoutineRepo, { organizationId, userId: String(actor.userId), role: actor.role }, toolName, args, event => appendAuditEvent(prisma as unknown as AuditEventRepo, {
             organizationId, actorUserId: String(actor.userId), correlationId: String(correlationId), subjectKind: "agent_routine", ...event,
+          }).then(() => undefined))
+          : GOAL_TOOLS.has(toolName)
+          ? await executeGoalTool(prisma as unknown as GoalRepo, { organizationId, userId: String(actor.userId), role: actor.role }, toolName, args, event => appendAuditEvent(prisma as unknown as AuditEventRepo, {
+            organizationId, actorUserId: String(actor.userId), correlationId: String(correlationId), subjectKind: "agent_goal", ...event,
           }).then(() => undefined))
           : await executeReadOnlyTool(prisma as unknown as ToolExecutionRepo, organizationId, toolName, args, {
             principal: { organizationId, userId: String(actor.userId), sessionId: actor.id },

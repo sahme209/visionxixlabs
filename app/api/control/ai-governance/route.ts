@@ -161,7 +161,7 @@ export async function PATCH(request: NextRequest) {
       await recordAudit({
         organizationId: idFactory.organization(ctx.organizationId), actorUserId: idFactory.user(ctx.userId), actorKind: "user",
         action: "policy.update", outcome: "success", entityRef: "agent_identity:workspace", correlationId, source: "live",
-        detail: { enabled: identity.enabled, displayName: identity.displayName, allowedTools: identity.allowedTools.join(","), devBranchWrites: identity.devBranchWrites, appControl: identity.appControl },
+        detail: { enabled: identity.enabled, displayName: identity.displayName, allowedTools: identity.allowedTools.join(","), devBranchWrites: identity.devBranchWrites, appControl: identity.appControl, backgroundGoals: identity.backgroundGoals },
       });
     } catch {
       // The identity may already be saved. Do not replay or claim an audited success.

@@ -327,6 +327,24 @@ export const TOOL_REGISTRY: readonly ToolDefinition[] = [
     riskLevel: "low",
   },
   {
+    name: "list_agent_goals",
+    description: "List the person's background goals in this workspace: what each is for, whether it is working, waiting for them, done or stopped, its to-do list and its last note. Read only.",
+    argsSchemaHint: "{}",
+    riskLevel: "low",
+  },
+  {
+    name: "start_agent_goal",
+    description: "Keep working toward a goal in the background after this chat ends (for example: get the failing tests on a branch green and open a pull request). It runs in short legs a few minutes apart as the person who asked, for up to the hours given: it plans, writes only to its own v19/ branch, checks its work with sandbox runs and repository checks, and resumes where it stopped. It never merges, deploys, changes CI/CD files or touches production; when a step needs the person it stops and emails them, and it emails them when done or stuck. Each leg uses AI credits. Build mode only, one goal per person at a time.",
+    argsSchemaHint: '{ "title": "short name", "goal": "what to achieve, where (repository, base branch), what done means and how to check it", "repositoryFullName": "owner/repo (optional)", "hours": "optional, 1-8, default 2" }',
+    riskLevel: "low",
+  },
+  {
+    name: "manage_agent_goal",
+    description: "Stop one of the person's background goals, or resume one that is waiting for them, with their answer as a note (ids come from list_agent_goals). Only the person who started a goal can resume it; they or a workspace owner or admin can stop it.",
+    argsSchemaHint: '{ "goalId": "from list_agent_goals", "action": "stop|resume", "note": "optional: the person\'s answer for the Agent when resuming" }',
+    riskLevel: "low",
+  },
+  {
     name: "run_sandbox_commands",
     description: "Run shell commands on code you wrote, like a terminal: install dependencies, run tests, the type check, a linter or a build. Runs at the current commit of one of your own working branches (v19/...), inside a locked-down container on a server this workspace owns, with no secrets, no GitHub token and no deploy access. Commit your changes to the branch first; the sandbox runs what is on the branch, not unsaved edits. Commands run in order from the repository root and a failing command stops the run. Returns a runId straight away: then call read_sandbox_run to wait for the result and read the end of the log. Use it to check your work before opening a pull request, and to reproduce a failure before fixing it. It is not the repository's required tests and does not count toward a merge. Build mode only.",
     argsSchemaHint: '{ "repositoryFullName": "owner/repo", "branch": "v19/your-branch", "commands": [{ "name": "Install", "run": "npm ci" }, { "name": "Tests", "run": "npm test" }], "timeoutMinutes": "optional, 1-30, default 15" }',
