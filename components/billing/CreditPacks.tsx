@@ -2,23 +2,32 @@ import { PurchaseAddOnButton } from "@/components/billing/PurchaseAddOnButton";
 import { ADD_ON_CATALOG, isCommitmentSku, isOfferedAddOn } from "@/lib/billing/addOnCatalog";
 import { packTokenEstimate } from "@/lib/billing/aiRateCard";
 import { TERMS_VERSION } from "@/lib/legal/termsVersion";
+import { suggestCreditPack } from "@/lib/billing/creditSuggestion";
 
 const money = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 const tokens = (n: number) => (n >= 1_000_000 ? `${(Math.round(n / 100_000) / 10).toLocaleString("en-US")}M` : `${Math.round(n / 1_000).toLocaleString("en-US")}K`);
 
 /** Prepaid AI credit packs with a Buy button for owners and admins. Credits never expire. */
-export function CreditPacks({ organizationId, canManage, open }: { organizationId: string; canManage: boolean; open: boolean }) {
+export function CreditPacks({ organizationId, canManage, open, balance }: { organizationId: string; canManage: boolean; open: boolean; balance?: { usedCents: number; leftCents: number; now: Date; /** The Overview's own pace sentence, so both tabs say the same thing. */ paceText?: string; runsOut?: boolean } | null }) {
   const packs = ADD_ON_CATALOG.filter((a) => a.category === "ai_credits" && isOfferedAddOn(a) && !isCommitmentSku(a.sku)).sort((a, b) => a.priceCents - b.priceCents);
+  // The same reading the desktop app uses: this month's own pace carried to the end of the month.
+  const likePacks = packs.map((p) => ({ sku: p.sku, priceCents: p.priceCents, creditCents: p.deliveredAICreditsCents, bonusCents: p.bonusAICreditsCents ?? 0 }));
+  const byMonth = balance ? suggestCreditPack({ usedCents: balance.usedCents, leftCents: balance.leftCents, now: balance.now, packs: likePacks }) : null;
+  // When the last days ran faster than the month so far, the Overview already says it runs out: point at the smallest top-up.
+  const suggestion = byMonth ?? (balance?.runsOut && packs.length ? { sku: packs[0].sku, shortfallCents: 0, reason: "The smallest top-up; the last days ran faster than the month so far." } : null);
   return (
     <section className="mt-6 rounded-xl border border-white/8 bg-[#171717] p-6" aria-labelledby="credit-packs-heading">
       <h2 id="credit-packs-heading" className="text-[15px] font-semibold">Buy AI credits</h2>
       <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">Prepaid, like API credits from model providers: pay once, spend as you use AI, never billed after the fact. Paid credits never expire; larger packs add bonus credit that expires after 12 months. Token counts are estimates for the default model; the cost of each AI action is shown before it runs.</p>
+      {balance && <p role="status" className="mt-4 text-[13px] leading-5 text-zinc-200"><span className="cockpit-state-dot" data-tone={suggestion ? "amber" : "green"} aria-hidden="true" />{[`${money(balance.leftCents)} left.`, balance.paceText ?? (balance.usedCents === 0 ? "Nothing has been used this month yet." : byMonth ? null : "At this month's pace that lasts the month."), byMonth ? `At this month's pace the rest of the month needs about ${money(byMonth.shortfallCents)} more.` : null].filter(Boolean).join(" ")}</p>}
       <ul className="mt-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {packs.map((pack) => {
+          const suggested = suggestion?.sku === pack.sku;
           const est = packTokenEstimate(pack.deliveredAICreditsCents);
           return (
-            <li key={pack.sku} className="flex flex-col justify-between gap-4 rounded-xl border border-white/8 bg-[#151515] p-4">
+            <li key={pack.sku} data-suggested={suggested || undefined} className={`flex flex-col justify-between gap-4 rounded-xl border bg-[#151515] p-4 ${suggested ? "border-[#5a9ff5]" : "border-white/8"}`}>
               <div>
+                {suggested && <p className="mb-2 text-xs text-zinc-200"><span className="cockpit-state-dot" data-tone="green" aria-hidden="true" />Suggested · {suggestion.reason}</p>}
                 <p className="text-2xl tabular-nums text-zinc-100">{money(pack.priceCents)}</p>
                 <p className="mt-1 text-sm text-zinc-300">{money(pack.deliveredAICreditsCents)} of AI credit</p>
                 {pack.bonusAICreditsCents ? <p className="mt-1 text-xs text-zinc-200">+ {money(pack.bonusAICreditsCents)} bonus credit <span className="text-zinc-400">(used first, expires after 12 months)</span></p> : null}
