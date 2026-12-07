@@ -2021,6 +2021,8 @@ export class DesktopClient {
     proposal: { id: string; requiresIndependentReviewer?: boolean; toolName: string; argsJson: unknown; riskLevel: string; status: string } | null;
     /** Provider-reported token evidence, not a settled customer credit charge. */
     usage: { decisionSteps: number; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null } | null;
+    /** The request's id for its receipt (agentRequestReceipt). Absent on older servers. */
+    receiptRef?: string;
   }>> {
     const path = `/api/desktop/agent/conversations/${encodeURIComponent(conversationId)}/messages`;
     const body = { message, preferredProvider, workspaceContext, ...(preferredModel ? { preferredModel } : {}), ...(streaming?.onActivity ? {streamFeatures: [AGENT_TOOL_ACTIVITY_FEATURE]} : {}),
@@ -2059,6 +2061,11 @@ export class DesktopClient {
 
   manageAgentRoutine(id: string, action: "pause" | "resume" | "delete"): Promise<ApiResult<unknown>> {
     return this.patch(`/api/desktop/agent/routines/${encodeURIComponent(id)}`, { action });
+  }
+
+  /** What one Agent request cost in AI credit: settled cents, and at most how much is still settling. */
+  agentRequestReceipt(ref: string): Promise<ApiResult<{ chargedCents: number; settlingAtMostCents: number; calls: number; text: string }>> {
+    return this.get(`/api/desktop/agent/receipts/${encodeURIComponent(ref)}`);
   }
 
   /** The person's background goals (owners and admins see all) and whether an admin turned them on. */
