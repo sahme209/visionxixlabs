@@ -211,15 +211,17 @@ export async function setBatchFlowPaused(actor: BatchActor, flowId: string, paus
 
 // ---------- runs ----------
 
-async function createRun(flow: { id: string; organizationId: string; version: number; definitionDigest: string | null }, def: BatchDefinition, trigger: "schedule" | "manual" | "backfill", logicalDate: Date, requestedByUserId: string | null): Promise<string | null> {
+async function createRun(flow: { id: string; organizationId: string; version: number; definitionDigest: string | null }, def: BatchDefinition, trigger: "schedule" | "manual" | "backfill", logicalDate: Date, requestedByUserId: string | null, rethrowUnexpected = false): Promise<string | null> {
   try {
     return await prisma.$transaction(async (tx) => {
       const run = await tx.batchRun.create({ data: { organizationId: flow.organizationId, flowId: flow.id, version: flow.version, definitionDigest: flow.definitionDigest ?? "", trigger, logicalDate, requestedByUserId, slaDueAt: trigger === "backfill" ? null : slaDueAt(def, logicalDate) } });
       await tx.batchTaskRun.createMany({ data: initialTaskStates(def).map((s) => ({ organizationId: flow.organizationId, runId: run.id, flowId: flow.id, taskName: s.name, status: s.status })) });
       return run.id;
     });
-  } catch {
-    return null; // the same schedule time already has its run
+  } catch (err) {
+    // The same schedule time already has its run (unique logical date).
+    if (!rethrowUnexpected || (err as { code?: unknown } | null)?.code === "P2002") return null;
+    throw err;
   }
 }
 
@@ -417,24 +419,38 @@ export async function tickSchedules(now = new Date(), organizationId?: string): 
   const due = await prisma.batchFlow.findMany({ where: { status: "active", nextRunAt: { lte: now }, ...(organizationId ? { organizationId } : {}) }, take: 100 });
   let created = 0;
   for (const flow of due) {
-    const def = definitionOf(flow.definition);
-    if (!def || !flow.nextRunAt) continue;
-    // Claim this schedule time by moving nextRunAt on first; a parallel tick that loses does nothing.
-    const moved = await prisma.batchFlow.updateMany({ where: { id: flow.id, nextRunAt: flow.nextRunAt }, data: { nextRunAt: nextScheduledRun(def, now) } });
-    if (moved.count !== 1) continue;
-    // Missed times while V19 was unreachable are not caught up: only the most recent due time runs.
-    if (await createRun(flow, def, "schedule", flow.nextRunAt, null)) created++;
+    // One flow's bad definition or failed write never stops the other flows' runs.
+    try {
+      const def = definitionOf(flow.definition);
+      if (!def || !flow.nextRunAt) continue;
+      // Claim this schedule time by moving nextRunAt on first; a parallel tick that loses does nothing.
+      const next = nextScheduledRun(def, now);
+      const moved = await prisma.batchFlow.updateMany({ where: { id: flow.id, nextRunAt: flow.nextRunAt }, data: { nextRunAt: next } });
+      if (moved.count !== 1) continue;
+      // Missed times while V19 was unreachable are not caught up: only the most recent due time runs.
+      try {
+        if (await createRun(flow, def, "schedule", flow.nextRunAt, null, true)) created++;
+      } catch {
+        // The run couldn't be written (not "already exists"): give the schedule time back so the
+        // next tick creates it, instead of silently skipping this run.
+        await prisma.batchFlow.updateMany({ where: { id: flow.id, nextRunAt: next }, data: { nextRunAt: flow.nextRunAt } }).catch(() => undefined);
+      }
+    } catch { /* next tick tries this flow again */ }
   }
   return created;
 }
 
-export async function sweepBatch(now = new Date()): Promise<{ scheduled: number; lost: number; late: number }> {
-  const scheduled = await tickSchedules(now);
-  const stale = await prisma.batchTaskRun.findMany({ where: { status: "running", leaseExpiresAt: { lt: now } }, take: 100 });
-  for (const t of stale) await finishAttempt(t, "failed", null, "runner_lost", now);
-  const late = await prisma.batchRun.findMany({ where: { status: { in: ["queued", "running"] }, slaDueAt: { lt: now }, slaAlertedAt: null }, take: 100 });
-  for (const run of late) await markSlaMissed(run, now);
-  return { scheduled, lost: stale.length, late: late.length };
+export async function sweepBatch(now = new Date()): Promise<{ scheduled: number; lost: number; late: number; errors?: number }> {
+  // Each phase and each item runs on its own: one broken task or run can't stop the minute's sweep,
+  // which would leave every later lost runner unrecovered and every later missed SLA unannounced.
+  let errors = 0;
+  const scheduled = await tickSchedules(now).catch(() => { errors++; return 0; });
+  const stale = await prisma.batchTaskRun.findMany({ where: { status: "running", leaseExpiresAt: { lt: now } }, orderBy: { leaseExpiresAt: "asc" }, take: 100 }).catch(() => { errors++; return []; });
+  for (const t of stale) await finishAttempt(t, "failed", null, "runner_lost", now).catch(() => { errors++; });
+  const late = await prisma.batchRun.findMany({ where: { status: { in: ["queued", "running"] }, slaDueAt: { lt: now }, slaAlertedAt: null }, orderBy: { slaDueAt: "asc" }, take: 100 }).catch(() => { errors++; return []; });
+  for (const run of late) await markSlaMissed(run, now).catch(() => { errors++; });
+  const result = { scheduled, lost: stale.length, late: late.length };
+  return errors ? { ...result, errors } : result;
 }
 
 /** Record a missed SLA once per run (audit + email), whether the sweep sees it late or the run finishes late. */
