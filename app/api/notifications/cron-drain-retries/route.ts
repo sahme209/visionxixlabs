@@ -42,7 +42,12 @@ async function handle(req: NextRequest) {
     );
   }
 
-  const [result, releaseEmails] = await Promise.all([drainRetryQueue({ limit: 50 }), retryReleaseEmails()]);
+  // Settled separately so a failure in one job never hides the other's work.
+  const [drained, released] = await Promise.allSettled([drainRetryQueue({ limit: 50 }), retryReleaseEmails()]);
+  const result = drained.status === "fulfilled"
+    ? drained.value
+    : { total: 0, succeeded: 0, failedTerminal: 0, deferred: 0, interrupted: 0, perRow: [] };
+  const releaseEmails = released.status === "fulfilled" ? released.value : { subjects: 0, cancelled: 0, failed: true };
   return apiOk(
     {
       ran: true,

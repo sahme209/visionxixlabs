@@ -8,8 +8,10 @@
  *
  *   drainRetryQueue — called by the retry cron. Picks up pending
  *     rows older than 5 minutes (a debounce — the lane just tried),
- *     attempts one more send, and resolves the row to 'succeeded' or
- *     'failed_terminal'. A row is retried exactly once.
+ *     claims each one ('pending' → 'sending'), attempts one more send
+ *     and resolves the row to 'succeeded' or 'failed_terminal'. A row
+ *     is retried exactly once: five sends at a time, no new sends after
+ *     35 s, and a row stuck in 'sending' is closed, never resent.
  *
  * Hard rules:
  *   - Single-shot retry. We don't queue infinite re-attempts. If the
@@ -58,50 +60,88 @@ export interface DrainResult {
   total: number;
   succeeded: number;
   failedTerminal: number;
+  /** Rows left pending because the time budget ran out; the next tick picks them up. */
+  deferred: number;
+  /** Rows found stuck in "sending" (a drain died mid-send), closed as terminal without resending. */
+  interrupted: number;
   perRow: Array<{ id: string; status: "succeeded" | "failed_terminal"; reason?: string }>;
 }
+
+/** Sends in flight at once. */
+export const RETRY_DRAIN_CONCURRENCY = 5;
+/** Stop starting new sends after this long; the route allows 60 s and shares it with release emails. */
+export const RETRY_DRAIN_BUDGET_MS = 35_000;
+/** A row still "sending" after this long belongs to a drain that died. */
+export const RETRY_SENDING_STALE_MS = 15 * 60 * 1000;
+
+type RetryRow = {
+  id: string;
+  organizationId: string;
+  dedupeKey: string;
+  kind: string;
+  severity: string;
+  headline: string;
+  body: string;
+  evidenceRefs: string[];
+  safeActionLabel: string | null;
+  safeActionHref: string | null;
+};
 
 export async function drainRetryQueue(opts: {
   /** When set, drains only the tenant's rows. */
   organizationId?: string;
   /** Max rows to attempt this drain. */
   limit?: number;
+  clock?: () => number;
 }): Promise<DrainResult> {
+  const clock = opts.clock ?? Date.now;
+  const startedAt = clock();
   const limit = Math.max(1, Math.min(opts.limit ?? MAX_PER_DRAIN, MAX_PER_DRAIN));
-  const cutoff = new Date(Date.now() - RETRY_AGE_MS);
+  const cutoff = new Date(startedAt - RETRY_AGE_MS);
+  const tenant = opts.organizationId ? { organizationId: opts.organizationId } : {};
 
-  let rows: Array<{
-    id: string;
-    organizationId: string;
-    dedupeKey: string;
-    kind: string;
-    severity: string;
-    headline: string;
-    body: string;
-    evidenceRefs: string[];
-    safeActionLabel: string | null;
-    safeActionHref: string | null;
-  }> = [];
+  // A row left in "sending" means a drain stopped between claiming and recording the result, so
+  // the message may already have gone out. The retry is single-shot: close it for operators to see
+  // instead of risking a duplicate send.
+  let interrupted = 0;
+  try {
+    const stale = await prisma.outboundNotificationRetry.updateMany({
+      where: { status: "sending", retriedAt: { lt: new Date(startedAt - RETRY_SENDING_STALE_MS) }, ...tenant },
+      data: { status: "failed_terminal", lastError: "interrupted_during_retry" },
+    });
+    interrupted = stale.count;
+  } catch {
+    // Best-effort; the next tick tries again.
+  }
 
+  let rows: RetryRow[] = [];
   try {
     rows = await prisma.outboundNotificationRetry.findMany({
-      where: {
-        status: "pending",
-        enqueuedAt: { lte: cutoff },
-        ...(opts.organizationId ? { organizationId: opts.organizationId } : {}),
-      },
+      where: { status: "pending", enqueuedAt: { lte: cutoff }, ...tenant },
       orderBy: { enqueuedAt: "asc" },
       take: limit,
     });
   } catch {
-    return { total: 0, succeeded: 0, failedTerminal: 0, perRow: [] };
+    return { total: 0, succeeded: 0, failedTerminal: 0, deferred: 0, interrupted, perRow: [] };
   }
 
   let succeeded = 0;
   let failedTerminal = 0;
+  let deferred = 0;
   const perRow: DrainResult["perRow"] = [];
 
-  for (const row of rows) {
+  const attempt = async (row: RetryRow): Promise<void> => {
+    // Claim the row so an overlapping drain (a slow tick running into the next one) can't send it too.
+    try {
+      const claim = await prisma.outboundNotificationRetry.updateMany({
+        where: { id: row.id, status: "pending" },
+        data: { status: "sending", retriedAt: new Date(clock()) },
+      });
+      if (claim.count !== 1) return;
+    } catch {
+      return;
+    }
+
     const candidate: OutboundNotification = {
       dedupeKey: `${row.dedupeKey}:retry:${row.id}`,
       kind: row.kind as OutboundNotification["kind"],
@@ -115,30 +155,44 @@ export async function drainRetryQueue(opts: {
         : undefined,
     };
 
-    const result = await sendOutboundNotification(candidate);
-    const finalStatus = result.ok ? "succeeded" : "failed_terminal";
+    let ok = false;
+    let reason: string | undefined;
     try {
-      await prisma.outboundNotificationRetry.update({
-        where: { id: row.id },
+      const result = await sendOutboundNotification(candidate);
+      ok = result.ok;
+      reason = result.reason;
+    } catch (err) {
+      reason = `send_threw: ${err instanceof Error ? err.message : String(err)}`.slice(0, 500);
+    }
+    const finalStatus = ok ? "succeeded" : "failed_terminal";
+    try {
+      await prisma.outboundNotificationRetry.updateMany({
+        where: { id: row.id, status: "sending" },
         data: {
           status: finalStatus,
           attemptCount: { increment: 1 },
-          lastError: result.ok ? null : result.reason ?? "no_channels_succeeded",
-          retriedAt: new Date(),
+          lastError: ok ? null : reason ?? "no_channels_succeeded",
+          retriedAt: new Date(clock()),
         },
       });
     } catch {
-      // Status update failure isn't fatal — the row stays pending and
-      // will be picked up on the next drain. Idempotency is preserved
-      // because the dedupe key includes the row id.
+      // The row stays "sending" and is closed as interrupted by a later drain, never resent.
     }
 
-    if (finalStatus === "succeeded") succeeded++;
+    if (ok) succeeded++;
     else failedTerminal++;
-    perRow.push({ id: row.id, status: finalStatus, reason: result.reason });
+    perRow.push({ id: row.id, status: finalStatus, reason });
+  };
+
+  for (let i = 0; i < rows.length; i += RETRY_DRAIN_CONCURRENCY) {
+    if (clock() - startedAt >= RETRY_DRAIN_BUDGET_MS) {
+      deferred = rows.length - i;
+      break;
+    }
+    await Promise.all(rows.slice(i, i + RETRY_DRAIN_CONCURRENCY).map(attempt));
   }
 
-  return { total: rows.length, succeeded, failedTerminal, perRow };
+  return { total: rows.length, succeeded, failedTerminal, deferred, interrupted, perRow };
 }
 
 export interface RetryQueueSummary {

@@ -2189,7 +2189,7 @@ model OutboundNotificationRetry {
   evidenceRefs    String[]
   safeActionLabel String?
   safeActionHref  String?
-  status          String // "pending" | "succeeded" | "failed_terminal"
+  status          String // "pending" | "sending" (claimed by a drain) | "succeeded" | "failed_terminal"
   attemptCount    Int       @default(0)
   lastError       String?
   enqueuedAt      DateTime  @default(now())
