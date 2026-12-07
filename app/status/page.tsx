@@ -167,7 +167,7 @@ export default async function StatusPage() {
         </div>
 
         <section aria-labelledby="status-components">
-        <h2 id="status-components" className="text-xl font-medium mb-6">Components</h2>
+        <h2 id="status-components" className="scroll-mt-24 text-xl font-medium mb-6">Components</h2>
         <div className="public-status-components max-md:!gap-2.5">
           {report.components.map((c) => {
             const CIcon = ICON[c.verdict];
