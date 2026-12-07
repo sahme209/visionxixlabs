@@ -15,6 +15,7 @@ function deps(goals: AgentGoalRow[], over: Partial<GoalRunnerDeps> = {}) {
     facts: vi.fn(async () => ({ isMember: true, canWrite: true, agentEnabled: true, devBranchWrites: true, backgroundGoals: true })),
     addTurn: vi.fn(async () => undefined),
     runAgent: final("Committed the fix.\nGOAL CONTINUE: branch v19/fix, run sbx_1 pending"),
+    addUsage: vi.fn(async () => undefined),
     saveProposal: vi.fn(async () => ({ ok: true as const })),
     save: vi.fn(async () => undefined),
     audit: vi.fn(async () => undefined),
@@ -24,6 +25,22 @@ function deps(goals: AgentGoalRow[], over: Partial<GoalRunnerDeps> = {}) {
 }
 
 describe("goal runner", () => {
+  it("adds each leg's model calls and tokens to the goal, whatever the leg's ending", async () => {
+    const usage = { modelCalls: 3, inputTokens: 9000, outputTokens: 400, model: "anthropic/claude-haiku-4.5" };
+    const d = deps([row()], { runAgent: vi.fn(async () => ({ outcome: { kind: "error" as const, error: "decision_malformed" }, usage })) });
+    await runDueGoals(d);
+    expect(d.addUsage).toHaveBeenCalledWith(expect.objectContaining({ id: "g1" }), usage);
+  });
+  it("counts nothing for a leg with no model call, and a failed count never changes the leg's ending", async () => {
+    const none = deps([row()]);
+    await runDueGoals(none);
+    expect(none.addUsage).not.toHaveBeenCalled();
+    const broken = deps([row()], {
+      runAgent: vi.fn(async () => ({ outcome: { kind: "final" as const, message: "GOAL DONE: pull request 12 is open." }, usage: { modelCalls: 1, inputTokens: 10, outputTokens: 2, model: null } })),
+      addUsage: vi.fn(async () => { throw new Error("database down"); }),
+    });
+    expect(await runDueGoals(broken)).toMatchObject({ done: 1 });
+  });
   it("runs a leg, keeps the hand-off note and the plan, and schedules the next leg", async () => {
     const plan = [{ text: "Fix parser", status: "completed" }];
     const d = deps([row()], { runAgent: final("Done part one.\nGOAL CONTINUE: branch v19/fix, run sbx_1 pending", plan) });

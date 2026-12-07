@@ -158,6 +158,8 @@ export interface AgentGoalRow {
   id: string; organizationId: string; createdByUserId: string; conversationId: string; title: string; goal: string; repositoryFullName: string | null;
   status: string; plan: unknown; notes: string | null; lastSummary: string | null; legCount: number; consecutiveFailures: number;
   nextRunAt: Date; deadlineAt: Date; finishedAt: Date | null; createdAt: Date;
+  /** Absent on rows read before the usage columns existed. */
+  modelCalls?: number | null; inputTokens?: number | null; outputTokens?: number | null; lastModel?: string | null;
 }
 
 /** What a person (and the Agent) sees about one goal. */
@@ -167,5 +169,21 @@ export function goalView(row: AgentGoalRow) {
     legs: row.legCount, plan: goalPlan(row.plan), lastSummary: row.lastSummary,
     startedAt: row.createdAt.toISOString(), deadlineAt: row.deadlineAt.toISOString(), finishedAt: row.finishedAt?.toISOString() ?? null,
     conversationId: row.conversationId, createdByUserId: row.createdByUserId,
+    usage: { modelCalls: wholeCount(row.modelCalls), inputTokens: wholeCount(row.inputTokens), outputTokens: wholeCount(row.outputTokens), model: row.lastModel ?? null },
   };
+}
+
+const wholeCount = (value: unknown): number => (typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : 0);
+
+/** What one leg adds to a goal's running usage: model calls, provider-reported tokens, the model asked for. */
+export interface GoalLegUsage { modelCalls: number; inputTokens: number; outputTokens: number; model: string | null }
+
+/**
+ * A leg's usage from the Agent run's own receipt. Tokens the provider did not report count as
+ * zero, so the totals are "at least", never a guess. Null when the leg made no model call.
+ */
+export function goalLegUsage(receipt: { decisionSteps?: unknown; inputTokens?: unknown; outputTokens?: unknown } | null | undefined, model: string | undefined): GoalLegUsage | null {
+  const modelCalls = wholeCount(receipt?.decisionSteps);
+  if (!modelCalls) return null;
+  return { modelCalls, inputTokens: wholeCount(receipt?.inputTokens), outputTokens: wholeCount(receipt?.outputTokens), model: model ?? null };
 }

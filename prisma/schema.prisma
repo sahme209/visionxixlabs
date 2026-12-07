@@ -2885,6 +2885,13 @@ model AgentGoal {
   lastSummary         String?
   legCount            Int       @default(0)
   consecutiveFailures Int       @default(0)
+  /// Model calls the goal's legs made, and the tokens the provider reported for them.
+  /// Usage evidence only: never a price or a credit debit.
+  modelCalls          Int       @default(0)
+  inputTokens         Int       @default(0)
+  outputTokens        Int       @default(0)
+  /// The admin's background model the last leg asked for; null = the Agent's own model.
+  lastModel           String?
   nextRunAt           DateTime
   deadlineAt          DateTime
   finishedAt          DateTime?

@@ -762,6 +762,8 @@ export interface AgentGoalSummary {
   finishedAt: string | null;
   conversationId: string;
   createdByUserId: string;
+  /** Model calls so far and the tokens the provider reported for them (not a price). Absent on older servers. */
+  usage?: { modelCalls: number; inputTokens: number; outputTokens: number; model: string | null };
   /** Started by the signed-in person: only they can answer it and set it going again. */
   mine: boolean;
 }
