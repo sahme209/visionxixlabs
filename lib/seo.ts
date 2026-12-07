@@ -4,7 +4,8 @@
 
 export const SITE_URL = "https://visionxixlabs.com";
 
-export const defaultOgImage = `${SITE_URL}/vision-xix-logo.png`;
+export const defaultOgImage = `${SITE_URL}/og/v19-share.jpg`;
+export const defaultOgImageAlt = "V19: see the changes nobody approved. Change safety for regulated teams.";
 
 export const organization = {
   name: "Vision XIX Labs",
