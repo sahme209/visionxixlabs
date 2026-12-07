@@ -1,54 +1,100 @@
 /**
- * Tickets → Change requests: V19's own change tickets (V19-<n>) above the release plans. Raise one in
- * a few fields, let V19 find a free slot, approve or reject other people's, and follow each to its
- * closure. Same data and rules as the cockpit (lib/changeTickets/v19/ticketHttp.ts).
+ * Tickets → Change requests: V19's own change tickets (V19-<n>) above the release plans. Tickets sit
+ * in lanes in the order you act on them (needs your decision, happening now, coming up, finished),
+ * each with a five-step track and the one time that matters, kept fresh while the screen is open.
+ * Raising one shows its risk as you type and the free slots straight away. Same data and rules as
+ * the cockpit (lib/changeTickets/v19/ticketHttp.ts).
  */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { desktopClient } from "../lib/desktopClient";
 import { Notice } from "./Notice";
 import {
-  fromLocalInput, phaseLabel, RISK_LABEL, shortTime, ticketError, toLocalInput, windowText,
-  type SlotData, type TicketList, type TicketRow,
+  canDeployUnder, fromLocalInput, groupTickets, nextStep, phaseLabel, RISK_LABEL, shortTime, ticketError, ticketTrack, timeCue,
+  toLocalInput, trackSummary, windowText,
+  type SlotData, type TicketList, type TicketPreview, type TicketRow, type TrackStep,
 } from "../../../lib/changeTickets/v19/ticketPresentation";
 
-const DOT: Record<string, string> = { neutral: "bg-zinc-500", blue: "bg-sky-400", green: "bg-emerald-400", red: "bg-red-400", amber: "bg-amber-400" };
 const RISK_DOT: Record<string, string> = { low: "bg-emerald-400", medium: "bg-sky-400", high: "bg-red-400" };
 const input = "mt-1 block w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-sm text-zinc-100";
+const REFRESH_MS = 30_000;
 
-export function V19ChangeTickets({ active, prefill }: { active: boolean; prefill?: { environmentId: string; start: string; nonce: number } | null }) {
+/** Re-renders every `ms` so countdowns stay true without refetching. */
+function useNow(ms: number, on: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { if (!on) return; const t = window.setInterval(() => setNow(Date.now()), ms); return () => window.clearInterval(t); }, [ms, on]);
+  return now;
+}
+
+export type DeployUnderTicket = (t: TicketRow) => void;
+
+export function V19ChangeTickets({ active, prefill, onDeployUnder }: { active: boolean; prefill?: { environmentId: string; start: string; nonce: number } | null; onDeployUnder?: DeployUnderTicket }) {
   const [list, setList] = useState<TicketList | null>(null);
   const [error, setError] = useState<string>();
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [flash, setFlash] = useState<string>();
+  const [readAt, setReadAt] = useState(0);
+  const now = useNow(15_000, active);
   const load = useCallback(async () => {
     const r = await desktopClient.getChangeTickets();
-    if (r.ok) { setList(r.data); setError(undefined); } else setError(ticketError(r.error, "Change tickets couldn't be read. Try again."));
+    if (r.ok) { setList(r.data); setError(undefined); setReadAt(Date.now()); } else setError(ticketError(r.error, "Change tickets couldn't be read. Try again."));
   }, []);
-  useEffect(() => { if (active) void load(); }, [active, load]);
+  // Fresh on show, every 30 seconds while shown, and when the window comes back into focus.
+  useEffect(() => {
+    if (!active) return;
+    void load();
+    const t = window.setInterval(() => void load(), REFRESH_MS);
+    const onFocus = () => void load();
+    window.addEventListener("focus", onFocus);
+    return () => { window.clearInterval(t); window.removeEventListener("focus", onFocus); };
+  }, [active, load]);
   useEffect(() => { if (prefill) setOpen(true); }, [prefill]);
+  useEffect(() => { if (!flash) return; const t = window.setTimeout(() => setFlash(undefined), 6000); return () => window.clearTimeout(t); }, [flash]);
 
+  const lanes = list ? groupTickets(list.tickets) : [];
+  const firstDecision = lanes.find((l) => l.lane === "needs_you")?.tickets[0]?.id;
   return (
     <section aria-labelledby="v19-change-tickets-title" className="glass-card space-y-3 p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="v19-change-tickets-title" className="text-sm font-semibold text-zinc-100">Change tickets{list && list.needsYou > 0 && <span className="ml-2 text-xs font-normal text-zinc-400">{list.needsYou} need{list.needsYou === 1 ? "s" : ""} your decision</span>}</h2>
-          <p className="mt-1 text-xs text-zinc-400">Short V19 tickets for one environment and window.</p>
-          <details className="craft-how"><summary>How it works</summary><p>Someone other than you approves; deploy under it by entering its number. It closes itself from what the deploy did. Release plans below hold the full plan when you need one.</p></details>
+          <p className="mt-1 text-xs text-zinc-400">Short V19 tickets for one environment and window.{readAt > 0 && <span className="change-ticket-fresh"> Up to date {now - readAt < 60_000 ? "just now" : `${Math.round((now - readAt) / 60_000)} min ago`}.</span>}</p>
+          <details className="craft-how"><summary>How it works</summary><p>Someone other than you approves; deploy under it by entering its number, or with Deploy under it once its window opens. It closes itself from what the deploy did. Release plans below hold the full plan when you need one.</p></details>
         </div>
         {!open && <button type="button" className="btn-secondary btn-sm" disabled={!list} onClick={() => setOpen(true)}>New change ticket</button>}
       </div>
       {error && <Notice onRetry={() => void load()}>{error}</Notice>}
+      {flash && <p role="status" className="change-ticket-flash text-xs text-zinc-200">{flash}</p>}
       {open && list && <NewTicket key={prefill?.nonce ?? 0} list={list} prefill={prefill ?? null} onDone={(key) => { setOpen(false); if (key) { void load(); setExpanded(key); } }} />}
       {list && (list.tickets.length === 0
         ? <p className="craft-empty-line">No change tickets yet.</p>
-        : <ul aria-label="Change tickets" className="divide-y divide-white/[0.06]">
-          {list.tickets.slice(0, 25).map((t, i, all) => <Item key={t.id} t={t} lead={!open && all.findIndex((x) => x.canDecide) === i} expanded={expanded === t.key} onToggle={() => setExpanded(expanded === t.key ? null : t.key)} onChanged={load} />)}
-        </ul>)}
+        : lanes.map((lane) => {
+          const rows = lane.lane === "done" ? lane.tickets.slice(0, 25) : lane.tickets;
+          const items = <ul aria-label={lane.title} className="divide-y divide-white/[0.06]">
+            {rows.map((t) => <Item key={t.id} t={t} me={list.me} now={now} lead={!open && t.id === firstDecision} expanded={expanded === t.key} onToggle={() => setExpanded(expanded === t.key ? null : t.key)} onChanged={async (msg) => { setFlash(msg); await load(); }} onDeployUnder={onDeployUnder} />)}
+          </ul>;
+          return lane.lane === "done"
+            ? <details key={lane.lane} className="change-ticket-lane" data-lane={lane.lane}><summary className="text-xs font-medium text-zinc-400">{lane.title} <span className="text-zinc-500">{lane.tickets.length}</span></summary>{items}</details>
+            : <div key={lane.lane} className="change-ticket-lane" data-lane={lane.lane}><h3 className="text-xs font-medium text-zinc-300">{lane.title} <span className="text-zinc-500">{lane.tickets.length}</span></h3>{items}</div>;
+        }))}
     </section>
   );
 }
 
-function Item({ t, lead, expanded, onToggle, onChanged }: { t: TicketRow; lead: boolean; expanded: boolean; onToggle: () => void; onChanged: () => Promise<void> }) {
+const TRACK_TONE: Record<TrackStep["state"], string> = { done: "bg-zinc-300", current: "bg-sky-400", todo: "bg-white/10", stopped: "bg-red-400", warn: "bg-amber-300" };
+
+/** Five short bars from raised to closed. */
+export function TicketTrack({ track }: { track: TrackStep[] }) {
+  const words = trackSummary(track);
+  return (
+    <span className="change-ticket-track inline-flex items-center gap-[3px]" title={words}>
+      {track.map((s) => <span key={s.id} aria-hidden="true" className={`h-1 w-4 rounded-full ${TRACK_TONE[s.state]}`} />)}
+      <span className="sr-only">{words}</span>
+    </span>
+  );
+}
+
+function Item({ t, me, now, lead, expanded, onToggle, onChanged, onDeployUnder }: { t: TicketRow; me: string; now: number; lead: boolean; expanded: boolean; onToggle: () => void; onChanged: (message: string) => Promise<void>; onDeployUnder?: DeployUnderTicket }) {
   const phase = phaseLabel(t);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -59,30 +105,39 @@ function Item({ t, lead, expanded, onToggle, onChanged }: { t: TicketRow; lead: 
     const r = await desktopClient.changeTicketAction({ action, id: t.id, note: note || undefined });
     setBusy(false);
     if (!r.ok) { setError(ticketError(r.error, "That didn't save. Try again.")); return; }
-    setNote(""); await onChanged();
+    setNote("");
+    await onChanged(action === "cancel" ? `Withdrew ${t.key}; its slot on the deploy calendar is freed.`
+      : action === "reject" ? `Rejected ${t.key}. ${t.requestedBy.name} sees your note.`
+      : r.data.state === "approved" ? `Approved ${t.key}. It can be deployed in its window.` : `Approved ${t.key}. It needs one more approver.`);
   }
   const closure = t.progress.closure;
+  const step = nextStep(t, me);
+  const deployable = onDeployUnder && canDeployUnder(t, me);
   return (
-    <li className="py-3 text-sm">
+    <li className="py-3 text-sm" data-phase={t.progress.phase}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <button type="button" onClick={onToggle} aria-expanded={expanded} className="change-ticket-row min-w-0 flex-1 text-left">
           <p className="text-zinc-100"><span className="mr-2 font-mono text-xs text-zinc-400">{t.key}</span>{t.title}</p>
           <p className="change-ticket-meta mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
-            <span>{t.environmentName}</span><span>{windowText(t.windowStart, t.windowEnd)}</span>
+            <span>{t.environmentName}</span>
+            <span title={windowText(t.windowStart, t.windowEnd)}>{timeCue(t, now)}</span>
             <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${RISK_DOT[t.risk] ?? "bg-zinc-500"}`} />{RISK_LABEL[t.risk] ?? t.risk}</span>
-            <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${DOT[phase.tone]}`} />{phase.text}</span>
+            <span className="inline-flex items-center gap-2"><TicketTrack track={ticketTrack(t)} /><span className={phase.tone === "red" ? "text-red-300" : undefined}>{phase.text}</span></span>
           </p>
         </button>
         <div className="change-ticket-actions flex flex-wrap gap-2">
+          {deployable && <button type="button" className="btn-primary btn-sm" onClick={() => onDeployUnder(t)}>Deploy under it</button>}
           {t.canDecide && <button type="button" className={`${lead ? "btn-primary" : "btn-secondary"} btn-sm`} disabled={busy} onClick={() => void act("approve")}>Approve</button>}
           {t.canDecide && <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => void act("reject")}>Reject</button>}
-          {t.canCancel && <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => void act("cancel")}>Withdraw</button>}
+          {t.canCancel && !deployable && <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => void act("cancel")}>Withdraw</button>}
         </div>
       </div>
+      {step && <p className="change-ticket-next mt-1 text-xs text-zinc-300">{step}</p>}
       {error && <p role="alert" className="mt-2 text-xs text-red-300">{error}</p>}
       {expanded && <div className="change-ticket-detail mt-3 grid gap-3 text-xs text-zinc-400 md:grid-cols-2">
         <div className="space-y-2">
           <p>Raised by {t.requestedBy.name}, {shortTime(t.createdAt)}</p>
+          <p>Window {windowText(t.windowStart, t.windowEnd)}</p>
           {t.repositoryFullName && <p className="font-mono">{t.repositoryFullName}{t.commitSha ? ` @ ${t.commitSha.slice(0, 12)}` : ""}</p>}
           {!t.commitSha && <p>Any commit may be deployed under it.</p>}
           {t.summary && <p className="whitespace-pre-wrap text-zinc-300">{t.summary}</p>}
@@ -90,10 +145,11 @@ function Item({ t, lead, expanded, onToggle, onChanged }: { t: TicketRow; lead: 
           {t.rollbackPlan && <p className="whitespace-pre-wrap"><span className="text-zinc-500">Rollback: </span>{t.rollbackPlan}</p>}
         </div>
         <div className="space-y-2">
-          {t.riskReasons.length > 0 && <ul className="list-disc space-y-1 pl-4">{t.riskReasons.map((r) => <li key={r}>{r}</li>)}</ul>}
+          {t.riskReasons.length > 0 ? <ul className="list-disc space-y-1 pl-4">{t.riskReasons.map((r) => <li key={r}>{r}</li>)}</ul> : <p>Nothing raised the risk.</p>}
           <p>Approvals {t.approvals.length} of {t.requiredApprovals}{t.approvals.length ? `: ${t.approvals.map((a) => a.name).join(", ")}` : ""}</p>
           {t.decisionNote && <p>{t.state === "rejected" ? "Rejected" : "Note"} by {t.decidedBy}: {t.decisionNote}</p>}
           {closure && <p>Closed {shortTime(closure.closedAt)}: {closure.summary}</p>}
+          {t.canCancel && deployable && <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => void act("cancel")}>Withdraw</button>}
         </div>
         {(t.canDecide || t.canCancel) && <label className="block md:col-span-2">Note{t.canDecide ? " (needed to reject)" : ""}<textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} className={input} /></label>}
       </div>}
@@ -106,54 +162,104 @@ function NewTicket({ list, prefill, onDone }: { list: TicketList; prefill: { env
   const start = prefill && Date.parse(prefill.start) > Date.now() ? prefill.start : soon.toISOString();
   const env = list.environments.some((e) => e.id === prefill?.environmentId) ? prefill!.environmentId : list.environments.find((e) => e.production)?.id ?? list.environments[0]?.id ?? "";
   const [f, setF] = useState({ title: "", environmentId: env, start: toLocalInput(start), minutes: 60, repositoryFullName: "", commitSha: "", testPlan: "", rollbackPlan: "" });
-  const [slots, setSlots] = useState<SlotData | null>(null);
+  const [slotRead, setSlotRead] = useState<{ key: string; data: SlotData | null; error?: string } | null>(null);
+  const [previewRead, setPreviewRead] = useState<{ key: string; data: TicketPreview | null; note?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [made, setMade] = useState<{ key: string; risk: string; riskReasons: string[] } | null>(null);
   const set = (p: Partial<typeof f>) => setF((v) => ({ ...v, ...p }));
-  async function suggest() {
-    setSlots(null);
-    const r = await desktopClient.getChangeSlots(f.environmentId, f.minutes);
-    if (r.ok) setSlots(r.data); else setError(ticketError(r.error, "Free slots couldn't be worked out. Try again."));
-  }
+  const windowStart = fromLocalInput(f.start);
+  const windowEnd = windowStart ? new Date(Date.parse(windowStart) + f.minutes * 60_000).toISOString() : null;
+  // Each answer is kept with the inputs it was worked out for, so nothing stale is ever shown.
+  const slotKey = f.environmentId ? `${f.environmentId}|${f.minutes}` : null;
+  const slots = slotRead?.key === slotKey ? slotRead.data : null;
+  const slotError = slotRead?.key === slotKey ? slotRead.error : undefined;
+  const previewKey = f.environmentId && windowStart && windowEnd ? JSON.stringify([f.environmentId, windowStart, windowEnd, f.commitSha, f.rollbackPlan]) : null;
+  const preview = previewRead?.key === previewKey ? previewRead.data : null;
+  const previewNote = previewRead?.key === previewKey ? previewRead.note : undefined;
+
+  // Free slots appear as soon as the form opens, and again when the environment or length changes.
+  useEffect(() => {
+    if (!slotKey) return;
+    let live = true;
+    void desktopClient.getChangeSlots(f.environmentId, f.minutes).then((r) => {
+      if (live) setSlotRead(r.ok ? { key: slotKey, data: r.data } : { key: slotKey, data: null, error: ticketError(r.error, "Free slots couldn't be worked out.") });
+    });
+    return () => { live = false; };
+  }, [slotKey, f.environmentId, f.minutes]);
+
+  // The risk V19 would give it, worked out on the server as you type (nothing is saved).
+  useEffect(() => {
+    if (!previewKey || !windowStart || !windowEnd) return;
+    let live = true;
+    const t = window.setTimeout(() => {
+      void desktopClient.previewChangeTicket({ environmentId: f.environmentId, windowStart, windowEnd, commitSha: f.commitSha || undefined, rollbackPlan: f.rollbackPlan || undefined }).then((r) => {
+        if (!live) return;
+        if (!r.ok) setPreviewRead({ key: previewKey, data: null });
+        else if ("incomplete" in r.data && r.data.incomplete) setPreviewRead({ key: previewKey, data: null, note: ticketError(r.data.incomplete, "") });
+        else setPreviewRead({ key: previewKey, data: r.data as TicketPreview });
+      });
+    }, 350);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [previewKey, f.environmentId, windowStart, windowEnd, f.commitSha, f.rollbackPlan]);
+
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const windowStart = fromLocalInput(f.start);
-    if (!windowStart) { setError("Set when the window starts."); return; }
+    if (!windowStart || !windowEnd) { setError("Set when the window starts."); return; }
     setBusy(true); setError(undefined);
-    const r = await desktopClient.changeTicketAction({ action: "create", title: f.title, environmentId: f.environmentId, windowStart, windowEnd: new Date(Date.parse(windowStart) + f.minutes * 60_000).toISOString(), repositoryFullName: f.repositoryFullName || undefined, commitSha: f.commitSha || undefined, testPlan: f.testPlan || undefined, rollbackPlan: f.rollbackPlan || undefined });
+    const r = await desktopClient.changeTicketAction({ action: "create", title: f.title, environmentId: f.environmentId, windowStart, windowEnd, repositoryFullName: f.repositoryFullName || undefined, commitSha: f.commitSha || undefined, testPlan: f.testPlan || undefined, rollbackPlan: f.rollbackPlan || undefined });
     setBusy(false);
     if (!r.ok) { setError(ticketError(r.error, "The ticket couldn't be saved. Try again.")); return; }
     setMade({ key: r.data.key ?? "", risk: r.data.risk ?? "", riskReasons: r.data.riskReasons ?? [] });
   }
   if (!list.environments.length) return <p className="text-xs text-zinc-400">Add an environment first (Settings → Environments); every change ticket names one.</p>;
   if (made) return <div role="status" className="rounded-md border border-white/10 p-3 text-xs text-zinc-300">
-    <p className="text-sm text-zinc-100">Raised <span className="font-mono">{made.key}</span>, {RISK_LABEL[made.risk]?.toLowerCase()}. It now waits for an approver.</p>
+    <p className="text-sm text-zinc-100">Raised <span className="font-mono">{made.key}</span>, {RISK_LABEL[made.risk]?.toLowerCase()}. It now waits for an approver, and its window is on the deploy calendar.</p>
     {made.riskReasons.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-4 text-zinc-400">{made.riskReasons.map((r) => <li key={r}>{r}</li>)}</ul>}
     <button type="button" className="btn-secondary btn-sm mt-3" onClick={() => onDone(made.key)}>Done</button>
   </div>;
+  const chips = slots && !slots.ruleUnreadable ? [...(slots.quietest ? [{ ...slots.quietest, quiet: true }] : []), ...slots.slots.map((s) => ({ ...s, quiet: false }))].slice(0, 6) : [];
   return (
-    <form onSubmit={(e) => void submit(e)} aria-label="New change ticket" className="space-y-3 rounded-md border border-white/10 p-3 text-xs text-zinc-400">
-      <div className="grid gap-3 md:grid-cols-2">
+    <form onSubmit={(e) => void submit(e)} aria-label="New change ticket" className="change-ticket-form grid gap-4 rounded-md border border-white/10 p-3 text-xs text-zinc-400 lg:grid-cols-[minmax(0,1fr)_260px]">
+      <div className="grid content-start gap-3 md:grid-cols-2">
         <label className="block md:col-span-2">What changes<input required maxLength={160} value={f.title} onChange={(e) => set({ title: e.target.value })} placeholder="Ship the checkout fix to production" className={input} /></label>
-        <label className="block">Environment<select value={f.environmentId} onChange={(e) => { set({ environmentId: e.target.value }); setSlots(null); }} className={input}>{list.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
+        <label className="block">Environment<select value={f.environmentId} onChange={(e) => set({ environmentId: e.target.value })} className={input}>{list.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
         <div className="grid grid-cols-[1fr_auto] gap-2">
           <label className="block">Window starts<input type="datetime-local" required value={f.start} onChange={(e) => set({ start: e.target.value })} className={input} /></label>
-          <label className="block">Length<select value={f.minutes} onChange={(e) => { set({ minutes: Number(e.target.value) }); setSlots(null); }} className={input}>{[30, 60, 120, 240, 480].map((m) => <option key={m} value={m}>{m < 60 ? `${m} min` : `${m / 60} h`}</option>)}</select></label>
+          <label className="block">Length<select value={f.minutes} onChange={(e) => set({ minutes: Number(e.target.value) })} className={input}>{[30, 60, 120, 240, 480].map((m) => <option key={m} value={m}>{m < 60 ? `${m} min` : `${m / 60} h`}</option>)}</select></label>
         </div>
-        <div className="md:col-span-2">
-          <button type="button" className="btn-secondary btn-sm" onClick={() => void suggest()}>Find a free slot</button>
-          {slots && (slots.ruleUnreadable ? <p className="mt-2">This environment&apos;s change window rule can&apos;t be read.</p> : slots.slots.length === 0 ? <p className="mt-2">No free slot of that length in the next 14 days.</p>
-            : <div className="mt-2 flex flex-wrap gap-2">{[...(slots.quietest ? [{ ...slots.quietest, quiet: true }] : []), ...slots.slots.map((s) => ({ ...s, quiet: false }))].map((s) =>
-              <button key={`${s.start}${s.quiet}`} type="button" title={s.failureNote ?? undefined} className="btn-secondary btn-sm" onClick={() => set({ start: toLocalInput(s.start) })}>{shortTime(s.start)}{s.quiet ? " · fewest failures" : ""}</button>)}</div>)}
+        <div className="md:col-span-2" aria-live="polite">
+          <p>Free slots{slots && slots.historyDeploys > 0 ? `, judged from ${slots.historyDeploys} deploys here in 90 days` : ""}</p>
+          {!slots && !slotError && <p className="mt-1 text-zinc-500">Finding free slots…</p>}
+          {slotError && <p className="mt-1">{slotError}</p>}
+          {slots && (slots.ruleUnreadable ? <p className="mt-1">This environment&apos;s change window rule can&apos;t be read.</p> : chips.length === 0 ? <p className="mt-1">No free slot of that length in the next 14 days.</p>
+            : <div className="mt-1 flex flex-wrap gap-2">{chips.map((s) => {
+              const picked = toLocalInput(s.start) === f.start;
+              return <button key={`${s.start}${s.quiet}`} type="button" aria-pressed={picked} title={s.failureNote ?? undefined} className={`${picked ? "btn-primary" : "btn-secondary"} btn-sm`} onClick={() => set({ start: toLocalInput(s.start) })}>{shortTime(s.start)}{s.quiet ? " · fewest failures" : ""}</button>;
+            })}</div>)}
         </div>
         <label className="block">Repository (optional)<input value={f.repositoryFullName} onChange={(e) => set({ repositoryFullName: e.target.value })} placeholder="acme/web" className={`${input} font-mono`} /></label>
         <label className="block">Commit (optional)<input value={f.commitSha} onChange={(e) => set({ commitSha: e.target.value })} placeholder="3f9c2ab" className={`${input} font-mono`} /></label>
         <label className="block">How you&apos;ll check it worked<textarea rows={2} maxLength={4000} value={f.testPlan} onChange={(e) => set({ testPlan: e.target.value })} className={input} /></label>
         <label className="block">How you&apos;ll roll it back<textarea rows={2} maxLength={4000} value={f.rollbackPlan} onChange={(e) => set({ rollbackPlan: e.target.value })} className={input} /></label>
+        {error && <p role="alert" className="text-red-300 md:col-span-2">{error}</p>}
+        <div className="flex gap-2 md:col-span-2"><button type="submit" className="btn-primary btn-sm" disabled={busy}>Raise change ticket</button><button type="button" className="btn-secondary btn-sm" onClick={() => onDone(null)}>Cancel</button></div>
       </div>
-      {error && <p role="alert" className="text-red-300">{error}</p>}
-      <div className="flex gap-2"><button type="submit" className="btn-primary btn-sm" disabled={busy}>Raise change ticket</button><button type="button" className="btn-secondary btn-sm" onClick={() => onDone(null)}>Cancel</button></div>
+      <RiskPreview preview={preview} note={previewNote} />
     </form>
+  );
+}
+
+function RiskPreview({ preview, note }: { preview: TicketPreview | null; note?: string }) {
+  return (
+    <aside aria-label="Risk as typed" aria-live="polite" className="change-ticket-preview space-y-2 rounded-md border border-white/10 p-3">
+      <p className="text-[11px] uppercase tracking-wide text-zinc-500">Risk as typed</p>
+      {!preview ? <p>{note || "Pick an environment and a window to see the risk."}</p> : <>
+        <p className="inline-flex items-center gap-2 text-sm text-zinc-100"><span aria-hidden="true" className={`h-2 w-2 rounded-full ${RISK_DOT[preview.risk] ?? "bg-zinc-500"}`} />{RISK_LABEL[preview.risk] ?? preview.risk}</p>
+        <p>Needs {preview.requiredApprovals} approver{preview.requiredApprovals === 1 ? "" : "s"} other than you.</p>
+        {preview.riskReasons.length > 0 ? <ul className="list-disc space-y-1 pl-4">{preview.riskReasons.map((r) => <li key={r}>{r}</li>)}</ul> : <p>Nothing raises the risk.</p>}
+        {preview.conflicts.overlapping.length > 0 && <p>Same time as {preview.conflicts.overlapping.join(", ")}.</p>}
+      </>}
+    </aside>
   );
 }
