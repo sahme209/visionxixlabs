@@ -93,7 +93,7 @@ export function HostingOverview() {
                     <span className="cockpit-fleet-load" role="img" aria-label={s.load ? `CPU ${Math.round(s.load.cpuPercent)}%` : health.label}>{s.load ? <><i style={{ ["--w" as string]: `${Math.min(100, Math.round(s.load.cpuPercent))}%` }} /><b>{Math.round(s.load.cpuPercent)}% CPU</b></> : <b>{health.label}</b>}</span>
                     <span className="cockpit-fleet-slots">
                       {placed.length === 0 ? <span className="cockpit-fleet-none">Nothing placed here yet</span> : placed.map(({ app, env }) => (
-                        <Link key={env.targetId} href={`/control/hosting/apps/${app.id}`} className="cockpit-fleet-slot" data-state={envState(env)}>
+                        <Link key={env.targetId} href={`/control/hosting/apps/${app.id}`} className="cockpit-fleet-slot" data-state={envState(env)} data-tip={`${app.name} · ${env.environmentName} · ${{ live: "live", rolling: "rolling out", trouble: "needs attention", idle: "nothing deployed" }[envState(env)]}. Open the app.`}>
                           <span>{app.name}</span><span>{env.environmentName}</span>
                         </Link>
                       ))}

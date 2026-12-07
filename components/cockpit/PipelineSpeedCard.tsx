@@ -109,7 +109,7 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
       {report && s && (
         <div className="mt-4 grid gap-4">
           <dl className="cockpit-speed">
-            {s.waitingToStart && s.running && <div className="cockpit-speed-bar" aria-hidden="true"><i data-part="wait" style={{ flexGrow: Math.max(s.waitingToStart.median, 0.01) }} /><i data-part="run" style={{ flexGrow: Math.max(s.running.median, 0.01) }} /></div>}
+            {s.waitingToStart && s.running && <div className="cockpit-speed-bar" aria-hidden="true" data-tip={`Waiting to start ${m(s.waitingToStart.median)} · running ${m(s.running.median)}`}><i data-part="wait" style={{ flexGrow: Math.max(s.waitingToStart.median, 0.01) }} /><i data-part="run" style={{ flexGrow: Math.max(s.running.median, 0.01) }} /></div>}
             <Stat part="total" label="Push to result" value={m(s.toResult?.median)} note={p90(s.toResult)} />
             <Stat part="wait" label="Waiting to start" value={s.waitingShare !== null ? `${Math.round(s.waitingShare * 100)}% of run time` : "–"} note={s.waitingToStart ? `median ${m(s.waitingToStart.median)} · p90 ${m(s.waitingToStart.p90)}` : "No finished runs yet"} />
             <Stat part="run" label="Running" value={m(s.running?.median)} note={p90(s.running)} />

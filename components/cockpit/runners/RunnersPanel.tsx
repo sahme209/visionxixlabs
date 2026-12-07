@@ -144,7 +144,7 @@ export function RunnersPanel() {
                   <p className="text-xs text-zinc-400"><span className="cockpit-state-dot" data-tone={status.tone === "ok" ? "green" : status.tone === "bad" ? "red" : status.tone === "live" ? "blue" : undefined} aria-hidden="true" /><span className="text-zinc-200">{status.label}</span>{job.durationMs ? ` in ${formatDuration(job.durationMs)}` : ""}{reason ? `, ${reason}` : ""}{speed ? ` · ${speed.label}` : ""}{job.statusPosted === "not_posted" ? " · not shown on GitHub yet" : ""}</p>
                   {split && <p className="text-xs text-zinc-500">{split}</p>}
                 </Link>
-                <span className="cockpit-job-time" data-tone={status.tone} aria-hidden="true">
+                <span className="cockpit-job-time" data-tone={status.tone} aria-hidden="true" data-tip={split ?? undefined}>
                   <span className="cockpit-job-time-bar"><i data-part="wait" style={{ width: `${Math.min(100, ((time.waitMs ?? 0) / scale) * 100)}%` }} /><i data-part="run" style={{ width: `${Math.min(100, ((time.runMs ?? 0) / scale) * 100)}%` }} /></span>
                   {job.githubDurationMs ? <span className="cockpit-job-time-bar" data-lane="github"><i style={{ width: `${(job.githubDurationMs / scale) * 100}%` }} /></span> : null}
                 </span>

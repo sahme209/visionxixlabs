@@ -917,3 +917,10 @@ html[data-theme="light"] #studio-workspace-content :is(.dl-sub, .dl-muted, .dl-m
 }
 #studio-workspace-content .environment-flow > li { align-items: stretch; }
 #studio-workspace-content .environment-flow-arrow { align-self: center; }
+
+/* Round 51: hover tips (lib/ui/hoverTips.ts). One quick tooltip for every title and every cut-off label:
+   dark in both themes, small, never wider than 320px, above the target unless there is no room. */
+.v19-tip { position: fixed; z-index: 2147483000; max-width: min(320px, calc(100vw - 16px)); padding: 6px 10px; border: 1px solid rgb(255 255 255 / .14); border-radius: 6px; background: #1c1c1f; color: #f4f4f5; font-size: 12px; line-height: 1.45; font-weight: 450; letter-spacing: 0; white-space: pre-line; overflow-wrap: anywhere; box-shadow: 0 8px 24px rgb(0 0 0 / .45), 0 1px 0 rgb(255 255 255 / .04) inset; animation: v19-tip-in .12s ease both; }
+.v19-tip[data-side="bottom"] { --v19-tip-from: -3px; }
+@keyframes v19-tip-in { from { opacity: 0; transform: translateY(var(--v19-tip-from, 3px)); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .v19-tip { animation: none; } }
