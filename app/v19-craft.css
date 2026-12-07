@@ -998,3 +998,15 @@ body:has(.site-navigation) .changelog-release-row:has(+ .changelog-release-row) 
   body:has(.site-navigation) figure[aria-label="V19 prompt and response flow"] > ol > li > h4 { margin-top: 8px; }
   body:has(.site-navigation) figure[aria-label="V19 prompt and response flow"] > ol > li > p { margin-top: 4px; }
 }
+
+/* Round 56: balance. On wide screens the homepage headline sat alone on the
+   left with the right half empty. Headline left, lead and actions right, both
+   ending on the same line, so the opening fills the rail. */
+@media (min-width: 1280px) {
+  body:has(.site-navigation) .public-home-intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 64px; align-items: end; }
+  body:has(.site-navigation) .public-home-intro > h1 { grid-column: 1; grid-row: 1 / span 2; max-width: none; align-self: end; }
+  body:has(.site-navigation) .public-home-intro > p { grid-column: 2; grid-row: 1; max-width: none; margin: 0; }
+  body:has(.site-navigation) .public-home-intro > .public-home-actions { grid-column: 2; grid-row: 2; }
+}
+/* Ground truth: notes sit on a halo of the surface so lines never run through the words. */
+body:has(.site-navigation) .craft-ground-truth :is(.gt-note, .gt-note-strong) { paint-order: stroke fill; stroke: #100f0e; stroke-width: 6px; stroke-linejoin: round; }
