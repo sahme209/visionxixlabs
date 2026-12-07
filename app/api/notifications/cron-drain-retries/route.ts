@@ -5,10 +5,14 @@
  * queue once per tick. Each pending row older than 5 minutes gets
  * exactly one more send attempt; the row resolves to 'succeeded' or
  * 'failed_terminal'. Cron schedule: `*\/5 * * * *`.
+ *
+ * The same tick retries release emails (approval requests, deploy outcomes) that were
+ * queued because the sending request ran out of time, or failed once.
  */
 
 import { NextResponse, type NextRequest } from "next/server";
 import { drainRetryQueue } from "@/lib/notifications/outboundRetryQueue";
+import { retryReleaseEmails } from "@/lib/releaseops/releaseEmailNotificationsServer";
 import { loadAppEnv } from "@/lib/config/env";
 import { resolveCorrelationId, apiOk } from "@/lib/api";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
@@ -38,12 +42,13 @@ async function handle(req: NextRequest) {
     );
   }
 
-  const result = await drainRetryQueue({ limit: 50 });
+  const [result, releaseEmails] = await Promise.all([drainRetryQueue({ limit: 50 }), retryReleaseEmails()]);
   return apiOk(
     {
       ran: true,
-      summary: `Drained ${result.total} pending retry row(s) · ${result.succeeded} recovered · ${result.failedTerminal} terminal.`,
+      summary: `Drained ${result.total} pending retry row(s) · ${result.succeeded} recovered · ${result.failedTerminal} terminal · release emails retried for ${releaseEmails.subjects} subject(s).`,
       result,
+      releaseEmails,
     },
     { correlationId, safetyContract: "notification_read_only" },
   );
