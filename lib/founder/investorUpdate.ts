@@ -6,6 +6,7 @@
 import type { BusinessOverview } from "./founderBusiness";
 import type { FounderOperations } from "./founderOperations";
 import { growthPlan, valuationEstimate } from "./growth";
+import { formatUtcDay } from "@/lib/status/statusHistory";
 
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: cents < 10_000 ? 2 : 0 }).format(cents / 100);
 const num = (n: number) => n.toLocaleString("en-US");
@@ -45,7 +46,7 @@ export function investorUpdate(o: BusinessOverview, ops: FounderOperations | nul
   if (ai) lines.push(`- AI: ${num(ai.calls30)} calls in 30 days${ai.marginPct === null ? "" : `, ${ai.marginPct}% gross margin on billed AI`}`);
   else missing.push("AI usage");
   if (ops?.releases) lines.push(`- Desktop installer downloads to date: ${num(ops.releases.downloadsAllTime)}`);
-  if (o.enterprise?.uptime30Percent != null) lines.push(`- Uptime, 30 days: ${o.enterprise.uptime30Percent}%`);
+  if (o.enterprise?.uptime30Percent != null) lines.push(`- Uptime, ${o.enterprise.uptime30Since ? `since ${formatUtcDay(o.enterprise.uptime30Since)} (when hourly checks began)` : "30 days"}: ${o.enterprise.uptime30Percent}%`);
   lines.push(``);
 
   lines.push(`## Shipped`);
