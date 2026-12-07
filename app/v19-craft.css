@@ -982,3 +982,19 @@ body:has(.site-navigation) .changelog-release-row:has(+ .changelog-release-row) 
   body:has(.site-navigation) section[aria-labelledby="short-films-title"] > .grid > figure { flex: 0 0 84%; scroll-snap-align: start; display: flex; flex-direction: column; }
   body:has(.site-navigation) section[aria-labelledby="short-films-title"] > .grid > figure > figcaption { flex: 1; }
 }
+
+/* Round 55: shorter security page on phones. The four control panels and the
+   data-flow stages keep every word; only the air inside them is trimmed. */
+@media (max-width: 700px) {
+  body:has(.site-navigation) :is(.public-security-controls, .public-product-features) .public-feature-panel { margin-top: 12px; }
+  body:has(.site-navigation) :is(.public-security-controls, .public-product-features) .public-feature-art { padding: 10px 10px 0; }
+  body:has(.site-navigation) .public-product-features .public-boundary-list { padding: 2px 16px 6px; }
+  body:has(.site-navigation) .public-product-features .public-boundary-list > :is(div, li) { padding: 14px 0; }
+  body:has(.site-navigation) .public-product-features .public-boundary-list li > span { margin-bottom: 4px; }
+  body:has(.site-navigation) .public-product-features .public-boundary-list p { margin-top: 4px; line-height: 1.65; }
+  body:has(.site-navigation) .public-security-boundary { min-height: 0; padding: 4px 18px; }
+  body:has(.site-navigation) .public-security-boundary > li { padding: 14px 0; }
+  body:has(.site-navigation) :is(.public-security-controls, .public-product-features) .public-feature-copy { padding: 20px 14px 22px; }
+  body:has(.site-navigation) figure[aria-label="V19 prompt and response flow"] > ol > li > h4 { margin-top: 8px; }
+  body:has(.site-navigation) figure[aria-label="V19 prompt and response flow"] > ol > li > p { margin-top: 4px; }
+}
