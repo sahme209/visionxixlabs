@@ -117,6 +117,23 @@ the code areas and the secrets as `name@version`. Recording never blocks or chan
 the response, and a records outage loses only the record. The picture then shows "Reach recorded with an
 approval · time · digest".
 
+## Secret and flag changes (December 7)
+
+A V19 Secrets or V19 Flags change that needs approval waits in the same Approvals list as a deploy (it is
+a deploy approval named `change:<kind>:<key>`). Reach now reads it as what it is instead of a repository:
+
+- the change itself: "DATABASE_URL: New value (version 5 → 6)", "Back to version 3 from version 5",
+  "new-checkout: Off → on for 10%, then 50%, 100%, 15 min apart". Never the value.
+- a secret change reaches the secret and only the V19 Hosting apps that receive it in that environment;
+  a flag change reaches that flag, with its state now. Other secrets and flags are left out.
+- the code lane says "Not a code change: V19 applies it itself once approved." There is no compare and
+  no runner result.
+- the beads are the last governed changes to the same secret or flag there (applied, rolled back, halted,
+  failed), so a red dot means the last change to this secret went wrong.
+
+Any other governed change sent to `/api/v1/changes` shows its own summary and the same history.
+Kernel `secretChangeSentence` / `flagChangeSentence` in `lib/reach/reach.ts`; reader `lib/reach/reachRead.ts`.
+
 ## The riskiest approval first (December 7)
 
 The approvals list reads every row's glance in one call (`/api/desktop/reach?glances=…` and

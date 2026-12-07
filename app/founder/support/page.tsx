@@ -8,5 +8,5 @@ export const dynamic = "force-dynamic";
 export default async function FounderSupportPage() {
   const now = new Date();
   const [overview, followUps] = await Promise.all([readSupportOverview(now), readFounderDoc("lead-followups").catch(() => null)]);
-  return <SupportOverviewView overview={overview} followUpsVersion={followUps?.version ?? null} now={now.toISOString()} />;
+  return <SupportOverviewView overview={overview} followUpsVersion={followUps?.version ?? null} now={now.toISOString()} live />;
 }
