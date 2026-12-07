@@ -219,7 +219,7 @@ export function WatchPanel({ prefillAppId }: { prefillAppId: string | null }) {
   useEffect(() => { void load(); const t = setInterval(() => void load(), 30_000); return () => clearInterval(t); }, [load]);
   const changed = (m?: string) => { setMessage(m); void load(); };
 
-  if (failed && !data) return <p className="mt-6 text-sm text-zinc-300">Watch couldn&apos;t be read right now. <button type="button" onClick={() => void load()} className="underline">Try again</button></p>;
+  if (failed && !data) return <div role="alert" className="cockpit-notice mt-6"><p>Watch couldn&apos;t be read right now.</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
   if (!data) return <p role="status" className="cockpit-loading mt-6" aria-live="polite">Loading Watch…</p>;
   return (
     <div className="mt-6">
