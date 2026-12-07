@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 
 const m = vi.hoisted(() => ({
   toDecide: vi.fn(), mine: vi.fn(), decide: vi.fn(), fanOut: vi.fn(), preflight: vi.fn(), deploy: vi.fn(), observe: vi.fn(),
-  envs: vi.fn(), execs: vi.fn(), repos: vi.fn(), checks: vi.fn(), changeRequests: vi.fn(), preview: vi.fn(), gateway: vi.fn(),
+  envs: vi.fn(), execs: vi.fn(), repos: vi.fn(), checks: vi.fn(), changeRequests: vi.fn(), preview: vi.fn(), gateway: vi.fn(), calendar: vi.fn(),
 }));
 vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -14,7 +14,7 @@ vi.mock("../../../desktop/src/lib/desktopClient", async (orig) => {
   return { ...actual, desktopClient: Object.assign(Object.create(Object.getPrototypeOf(actual.desktopClient)), actual.desktopClient, {
     listDeployApprovalsToDecide: m.toDecide, listMyDeployApprovals: m.mine, decideDeployApproval: m.decide, fanOutStatus: m.fanOut,
     preflightAwsDeploy: m.preflight, triggerAwsDeploy: m.deploy, observeDeploymentExecution: m.observe, listEnvironments: m.envs,
-    listDeploymentExecutions: m.execs, listRepositories: m.repos, listBlockingDeploymentChecks: m.checks, deploymentRequests: m.changeRequests, getPreview: m.preview, listGatewayRequestsToDecide: m.gateway,
+    listDeploymentExecutions: m.execs, listRepositories: m.repos, listBlockingDeploymentChecks: m.checks, deploymentRequests: m.changeRequests, getPreview: m.preview, listGatewayRequestsToDecide: m.gateway, deployCalendar: m.calendar,
   }) };
 });
 import { DeployApprovalsPanel } from "../../../desktop/src/components/deploy/DeployApprovalsPanel";
@@ -22,10 +22,10 @@ import { FanOutPanel } from "../../../desktop/src/components/deploy/FanOutPanel"
 import { EnvironmentDeployPanel } from "../../../desktop/src/components/deploy/EnvironmentDeployPanel";
 import { DeployLauncher } from "../../../desktop/src/components/deploy/DeployLauncher";
 import { StartDeploymentsHint } from "../../../desktop/src/views/SettingsView";
-import { openDeployForChange } from "../../../desktop/src/lib/deploymentEvents";
+import { openDeployForChange, openDeployForEnvironment } from "../../../desktop/src/lib/deploymentEvents";
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
-beforeEach(() => { m.changeRequests.mockResolvedValue({ ok: true, data: [] }); m.preview.mockResolvedValue({ ok: false, error: "preview_unavailable" }); m.gateway.mockResolvedValue({ ok: true, data: { requests: [] } }); });
+beforeEach(() => { m.changeRequests.mockResolvedValue({ ok: true, data: [] }); m.preview.mockResolvedValue({ ok: false, error: "preview_unavailable" }); m.gateway.mockResolvedValue({ ok: true, data: { requests: [] } }); m.calendar.mockResolvedValue({ ok: false, error: "deploy_calendar_unavailable" }); });
 const C = "a".repeat(40);
 const env = (id: string, name: string, tier: string, over: Record<string, unknown> = {}) => ({ id, slug: id, name, tier, displayOrder: 1, hasApprovalPolicy: false, tags: [] as string[], ...over });
 const environments = [env("stage", "Staging", "stage"), env("prod", "Production", "prod")];
@@ -289,6 +289,39 @@ describe("Deploy area", () => {
     expect(await screen.findByText(/“qa-eu” isn't one of your environments/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(screen.queryByText(/isn't one of your environments/)).toBeNull();
+  });
+
+  it("Deploy now from the calendar selects that environment and says whose slot it is, without refusing", async () => {
+    m.envs.mockResolvedValue({ ok: true, data: { environments } });
+    m.execs.mockResolvedValue({ ok: true, data: { executions: [] } });
+    m.repos.mockResolvedValue({ ok: true, data: { repositories: [] } });
+    m.checks.mockResolvedValue({ ok: true, data: { checks: [] } });
+    m.toDecide.mockResolvedValue({ ok: true, data: { requests: [] } });
+    m.mine.mockResolvedValue({ ok: true, data: { requests: [] } });
+    const at = new Date("2026-12-03T12:00:00Z");
+    m.calendar.mockResolvedValue({ ok: true, data: { meId: "u", slots: [
+      { id: "s1", environmentId: "prod", title: "card-portal v3.2", startsAt: "2026-12-03T11:30:00Z", endsAt: "2026-12-03T13:00:00Z", bookedBy: "Dana Park", bookedByUserId: "u2", status: "booked", createdAt: "2026-12-02T00:00:00Z" },
+    ] } });
+    render(createElement(DeployLauncher, { identity, now: at }));
+    expect((await screen.findByRole("radio", { name: /Staging/ })).getAttribute("aria-checked")).toBe("true");
+    openDeployForEnvironment("prod");
+    await waitFor(() => expect(screen.getByRole("radio", { name: /Production/ }).getAttribute("aria-checked")).toBe("true"));
+    expect(screen.getByRole("radio", { name: /Production/ }).textContent).toContain("Booked");
+    const line = await screen.findByTestId("deploy-slot-line");
+    expect(line.textContent).toContain("Dana Park has this environment booked for card-portal v3.2");
+    expect(line.textContent).toContain("You can still deploy");
+  });
+
+  it("Deploy now still lands on the environment when Deploy opens only after the calendar asked for it", async () => {
+    m.envs.mockResolvedValue({ ok: true, data: { environments } });
+    m.execs.mockResolvedValue({ ok: true, data: { executions: [] } });
+    m.repos.mockResolvedValue({ ok: true, data: { repositories: [] } });
+    m.checks.mockResolvedValue({ ok: true, data: { checks: [] } });
+    m.toDecide.mockResolvedValue({ ok: true, data: { requests: [] } });
+    m.mine.mockResolvedValue({ ok: true, data: { requests: [] } });
+    openDeployForEnvironment("prod");
+    render(createElement(DeployLauncher, { identity }));
+    await waitFor(() => expect(screen.getByRole("radio", { name: /Production/ }).getAttribute("aria-checked")).toBe("true"));
   });
 
   it("Settings points to the Deployments tab instead of starting deployments", () => {

@@ -209,3 +209,20 @@ a.hosting-card:hover, .hosting-card-link:hover { border-color: var(--h-line-stro
 .hosting-undo-swap > span:not(.hosting-undo-arrow) { display: inline-flex; flex-direction: column; }
 .hosting-undo-when { font-size: 12px; color: var(--h-muted); }
 .hosting-undo-arrow { color: var(--h-muted); }
+
+/* A release on its own address: one strip above the selected deployment's output. */
+.hosting-address { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--h-line); background: var(--h-raised); transition: border-color .18s ease; }
+.hosting-address--live { border-color: rgba(52, 211, 153, .35); }
+.hosting-address--failed { border-color: rgba(248, 113, 113, .35); }
+.hosting-address-main { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.hosting-address-dot { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 999px; background: #52525b; }
+.hosting-address--live .hosting-address-dot { background: var(--h-ok); box-shadow: 0 0 0 3px rgba(52, 211, 153, .18); }
+.hosting-address--starting .hosting-address-dot { background: var(--h-busy); animation: hosting-address-pulse 1.2s ease-in-out infinite; }
+.hosting-address--failed .hosting-address-dot { background: var(--h-bad); }
+.hosting-address-url { display: block; font-size: 14px; color: #f4f4f5; overflow-wrap: anywhere; }
+a.hosting-address-url:hover { text-decoration: underline; }
+.hosting-address-note { margin-top: 2px; font-size: 12px; color: var(--h-muted); }
+.hosting-address-error { margin-top: 4px; font-size: 12px; color: #fecaca; }
+.hosting-address-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@keyframes hosting-address-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .hosting-address--starting .hosting-address-dot { animation: none; } .hosting-address { transition: none; } }
