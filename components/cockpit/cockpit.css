@@ -642,3 +642,7 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
 .cockpit-content :not(header) > p:has(+ .cockpit-how:not([open])) { display: inline-block; vertical-align: baseline; }
 .cockpit-content :not(header) > .cockpit-how:not([open]) { display: inline-block; margin: 0 0 0 10px; vertical-align: baseline; }
 .cockpit-content :not(header) > .cockpit-how:not([open]) > summary { min-height: 0; }
+
+/* Round 66: an empty state on a page that already has a white primary keeps its own action outlined. */
+.cockpit-empty-action.cockpit-empty-action-quiet { background: transparent; color: #f4f4f5; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16); }
+.cockpit-empty-action.cockpit-empty-action-quiet:hover { background: rgb(255 255 255 / .06); }
