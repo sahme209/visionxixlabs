@@ -71,6 +71,14 @@ export default async function GithubPullPage({ params }: { params: Promise<{ own
   const base = `/api/control/pulls/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${number}`;
   const covered = pull.verdict.environments.length > 0;
   const needsApproval = covered && pull.verdict.approvedIn === undefined && (pull.verdict.reasons.includes("approval_missing") || pull.verdict.reasons.includes("approval_from_contributor"));
+  const isAdmin = context.roles.includes("owner") || context.roles.includes("admin");
+  const decisions = pull.approvals.map((approval) => {
+    const inGroup = approval.groupMemberIds ? approval.groupMemberIds.includes(String(context.userId)) : isAdmin;
+    const blocked = approval.requestedByYou ? "You asked for this approval, so someone else has to decide it." : approval.youDecided ? "You already approved this." : !inGroup ? (approval.groupMemberIds ? "Only members of this environment's approver group can decide." : "Only owners and admins can decide.") : null;
+    return { approval, blocked, mine: approval.status === "pending" && blocked === null };
+  });
+  const mergeReady = pull.verdict.state === "success" && !pull.draft;
+  const headline = pull.merged ? "Merged" : !pull.open ? "Closed" : mergeReady ? "Ready to merge" : decisions.some((d) => d.mine) ? "Needs your approval" : decisions.some((d) => d.approval.status === "pending") ? "Waiting for someone to approve" : needsApproval ? "Needs an approval" : "Waiting on checks";
   const additions = pull.files.reduce((sum, file) => sum + file.additions, 0);
   const deletions = pull.files.reduce((sum, file) => sum + file.deletions, 0);
 
@@ -103,28 +111,24 @@ export default async function GithubPullPage({ params }: { params: Promise<{ own
 
         <aside className="space-y-4">
           <Card title="V19 merge check" icon={<ShieldCheck className="h-4 w-4" aria-hidden />}>
+            <p className="mb-3 text-base font-medium text-zinc-50" data-ready={mergeReady ? "true" : undefined}>{headline}</p>
             {!covered ? <p className="text-sm text-zinc-400">No V19 deploy rule covers {pull.targetBranch}, so only GitHub&apos;s own branch protection applies.</p> : (
               <ul className="space-y-2">{pull.requirements.map((item) => <li key={item.label} className="flex gap-2 text-sm"><StateIcon state={item.state} /><span><span className="text-zinc-100">{item.label}</span><span className="block text-xs text-zinc-400">{item.detail}</span></span></li>)}</ul>
             )}
             {covered && <p className="mt-3 text-xs text-zinc-500">Rules for {pull.verdict.environments.join(", ")}. {pull.statusPosted === "not_posted" ? "V19 can't post this on GitHub yet: approve the V19 App's “Commit statuses” permission on GitHub." : "Shown on GitHub as v19/merge-check."}</p>}
-            <div className="mt-4"><GithubPullActions base={base} headSha={pull.headSha} canMerge={canMerge} mergeReady={pull.verdict.state === "success" && !pull.draft} needsApproval={needsApproval} open={pull.open} /></div>
+            {pull.open && decisions.length > 0 && (
+              <div className="mt-4 space-y-3 border-t border-white/10 pt-4">
+                <h3 className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-zinc-400"><Users className="h-3.5 w-3.5" aria-hidden />Approvals</h3>
+                {decisions.map(({ approval, blocked, mine }) => (
+                  <div key={approval.id} className="text-sm text-zinc-300">
+                    <p>{approval.environment}: {approval.status === "approved" ? "approved" : approval.status === "pending" ? "waiting" : approval.status} ({approval.approvals} of {approval.required})</p>
+                    {approval.status === "pending" && (mine ? <PullApprovalDecision approvalId={approval.id} /> : <p className="mt-1 text-xs text-zinc-500">{blocked}</p>)}
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="mt-4"><GithubPullActions base={base} headSha={pull.headSha} canMerge={canMerge} mergeReady={mergeReady} needsApproval={needsApproval} open={pull.open} /></div>
           </Card>
-          {pull.approvals.length > 0 && (
-            <Card title="Approvals in V19" icon={<Users className="h-4 w-4" aria-hidden />}>
-              <ul className="space-y-4 text-sm">{pull.approvals.map((approval) => {
-                const isAdmin = context.roles.includes("owner") || context.roles.includes("admin");
-                const inGroup = approval.groupMemberIds ? approval.groupMemberIds.includes(String(context.userId)) : isAdmin;
-                const pending = approval.status === "pending";
-                const blocked = approval.requestedByYou ? "You asked for this approval, so someone else has to decide it." : approval.youDecided ? "You already approved this." : !inGroup ? (approval.groupMemberIds ? "Only members of this environment's approver group can decide." : "Only owners and admins can decide.") : null;
-                return (
-                  <li key={approval.id} className="text-zinc-300">
-                    <p>{approval.environment}: {approval.status} ({approval.approvals}/{approval.required})</p>
-                    {pending && (blocked ? <p className="mt-1 text-xs text-zinc-500">{blocked}</p> : <PullApprovalDecision approvalId={approval.id} />)}
-                  </li>
-                );
-              })}</ul>
-            </Card>
-          )}
           {looks.length > 0 && (
             <Card title="Seen running" icon={<MonitorPlay className="h-4 w-4" aria-hidden />}>
               <ul className="space-y-1.5 text-sm">{looks.map((visit) => <li key={visit.id} className="text-zinc-300">{visitSentence(visit)}{visit.commitSha && visit.commitSha !== pull.headSha.toLowerCase() ? <span className="text-xs text-zinc-500"> (earlier commit)</span> : null}</li>)}</ul>
