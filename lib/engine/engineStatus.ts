@@ -204,12 +204,18 @@ export function engineAlertJobs(jobs: EngineJobView[]): EngineJobView[] {
   return sortEngineJobs(jobs.filter((j) => ((j.state === "failing" || j.state === "timed_out") && j.failuresInARow >= ENGINE_ALERT_FAILURES) || j.state === "late"));
 }
 
-/** One email for every job that newly needs the founder, worst first, each with what to do. */
-export function composeEngineAlert(jobs: EngineJobView[], engineUrl: string): { subject: string; text: string } {
+/**
+ * One email for every job that newly needs the founder, worst first, each with what V19 already
+ * tried (`notes`, by path) and what to do next.
+ */
+export function composeEngineAlert(jobs: EngineJobView[], engineUrl: string, notes: ReadonlyMap<string, string> = new Map()): { subject: string; text: string } {
   const subject = jobs.length === 1 ? `[V19 engine] ${jobs[0].name} needs you` : `[V19 engine] ${jobs.length} scheduled jobs need you`;
-  const lines = jobs.map((j) => `- ${j.name} (${j.path}): ${j.headline}${j.nextStep ? `\n  Next: ${j.nextStep}` : ""}`);
+  const lines = jobs.map((j) => {
+    const tried = notes.get(j.path);
+    return `- ${j.name} (${j.path}): ${j.headline}${tried ? `\n  ${tried}` : ""}${j.nextStep ? `\n  Next: ${j.nextStep}` : ""}`;
+  });
   const text = [
-    `The ops watchdog checked V19's scheduled jobs. Nothing was changed.`,
+    `The ops watchdog checked V19's scheduled jobs. It re-runs the ones that are safe to repeat by itself; these still need a person.`,
     "",
     ...lines,
     "",
