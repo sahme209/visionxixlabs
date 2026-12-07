@@ -1181,3 +1181,38 @@ body:has(.site-navigation) .integration-faq > .craft-faq-lead > aside > h2 {
     line-height: 22px;
   }
 }
+
+/* Round 65: two blocks that used only the left half of the rail.
+   /personal "Why not just your Git host?" lines up with the two columns
+   above it (question left, answer right). /compare "Try one representative
+   workflow" puts its two buttons on the right, level with the text. */
+@media (min-width: 768px) {
+  body:has(.site-navigation) section[aria-labelledby="personal-why"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 40px;
+    align-items: baseline;
+    padding-top: 32px;
+    border-top: 1px solid rgb(255 255 255 / 0.07);
+  }
+  body:has(.site-navigation) section[aria-labelledby="personal-why"] > p {
+    margin-top: 0;
+    max-width: none;
+  }
+}
+@media (min-width: 1024px) {
+  body:has(.site-navigation) main section:has(> h2:first-child + p + div.flex:last-child > a.orbit-primary) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 64px;
+    align-items: end;
+  }
+  body:has(.site-navigation) main section:has(> h2:first-child + p + div.flex:last-child > a.orbit-primary) > :is(h2, p) {
+    grid-column: 1;
+  }
+  body:has(.site-navigation) main section:has(> h2:first-child + p + div.flex:last-child > a.orbit-primary) > div.flex {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin-top: 0;
+  }
+}
