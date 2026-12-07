@@ -8,6 +8,9 @@
  * Every price here is a PROPOSAL until the owner approves it. Add-ons stay hidden from customers
  * and cannot be bought until V19_PAID_ADDONS=on, because showing a new price is a live price change.
  */
+import { subprocessorInUse } from "@/lib/trust/documentLibrary";
+import { AWS_SUBPROCESSOR } from "@/lib/trust/trustCenter";
+
 
 export type PaidAddOnKey = "auditor_room" | "managed_servers" | "build_minutes" | "sealed_archive" | "standby_code_copy" | "ai_top_up_in_flow";
 export type PaidAddOnStage = "built" | "planned" | "exists";
@@ -53,9 +56,10 @@ export function paidAddOnsLive(env: Record<string, string | undefined> = process
  * The add-ons a customer can actually buy right now: built, switched on, and (for V19-run servers
  * and the sealed archive) separately approved, because each one's price is its own live price change.
  */
-export function offeredPaidAddOns(env: Record<string, string | undefined> = process.env): PaidAddOn[] {
+export function offeredPaidAddOns(env: Record<string, string | undefined> = process.env, now: Date = new Date()): PaidAddOn[] {
   if (!paidAddOnsLive(env)) return [];
-  return PAID_ADD_ONS.filter((a) => a.stage === "built" && (a.key !== "managed_servers" || env.V19_MANAGED_SERVERS === "on") && (a.key !== "sealed_archive" || env.V19_SEALED_ARCHIVE === "on"));
+  const awsInUse = subprocessorInUse(AWS_SUBPROCESSOR, now);
+  return PAID_ADD_ONS.filter((a) => a.stage === "built" && (a.key !== "managed_servers" || (env.V19_MANAGED_SERVERS === "on" && awsInUse)) && (a.key !== "sealed_archive" || (env.V19_SEALED_ARCHIVE === "on" && awsInUse)));
 }
 
 export const usdWhole = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;

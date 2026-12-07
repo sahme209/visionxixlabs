@@ -7,7 +7,10 @@
  * Never describe an audit, certification or registry listing that does not exist yet.
  */
 
-export const TRUST_CENTER_LAST_REVIEWED = "2026-12-03";
+export const TRUST_CENTER_LAST_REVIEWED = "2026-12-07";
+
+/** Name used for AWS in the subprocessor list and change log. */
+export const AWS_SUBPROCESSOR = "Amazon Web Services";
 
 export interface Subprocessor {
   readonly name: string;
@@ -25,6 +28,7 @@ export const SUBPROCESSORS: ReadonlyArray<Subprocessor> = [
   { name: "AI model providers (directly or through Vercel AI Gateway)", purpose: "Agent and analysis features you choose to use", data: "The prompt and context you send; workspaces can select or restrict the provider", location: "Depends on the provider selected" },
   { name: "DeepInfra", purpose: "Free starter AI actions, which run on the open-weights DeepSeek V4 Flash model", data: "The prompt and context of a starter action. Owners can turn workspace AI off, which also stops starter actions", location: "United States" },
   { name: "GitHub", purpose: "Hosting of desktop release files", data: "Download requests", location: "United States" },
+  { name: AWS_SUBPROCESSOR, purpose: "V19's own servers: V19-run servers and the sealed 7-year archive that a workspace buys, and, once traffic moves from Vercel, the website and service API. Before that, only V19's staging and not-yet-public copies of the service and its own test machine", data: "For V19-run servers, the apps and data the customer deploys to them. For the sealed archive, sealed audit windows (events and records), kept in a write-once bucket. For the service copies, request data in transit and application logs", location: "United States (AWS us-east-2, Ohio)" },
 ];
 
 /**

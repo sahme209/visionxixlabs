@@ -21,9 +21,12 @@ describe("sealed archive switch and catalog", () => {
     expect(sealedArchiveLive({})).toBe(false);
     expect(sealedArchiveLive({ V19_PAID_ADDONS: "on" })).toBe(false);
     expect(sealedArchiveLive({ V19_SEALED_ARCHIVE: "on" })).toBe(false);
-    expect(sealedArchiveLive({ V19_PAID_ADDONS: "on", V19_SEALED_ARCHIVE: "on" })).toBe(true);
+    expect(sealedArchiveLive({ V19_PAID_ADDONS: "on", V19_SEALED_ARCHIVE: "on" }, new Date("2026-12-21T00:00:00Z"))).toBe(true);
+    // AWS is announced as a subprocessor from 2026-12-21: no new purchase before that day.
+    expect(sealedArchiveLive({ V19_PAID_ADDONS: "on", V19_SEALED_ARCHIVE: "on" }, new Date("2026-12-20T23:59:59Z"))).toBe(false);
     expect(offeredPaidAddOns({ V19_PAID_ADDONS: "on" }).some((a) => a.key === "sealed_archive")).toBe(false);
-    expect(offeredPaidAddOns({ V19_PAID_ADDONS: "on", V19_SEALED_ARCHIVE: "on" }).some((a) => a.key === "sealed_archive")).toBe(true);
+    expect(offeredPaidAddOns({ V19_PAID_ADDONS: "on", V19_SEALED_ARCHIVE: "on" }, new Date("2026-12-21T00:00:00Z")).some((a) => a.key === "sealed_archive")).toBe(true);
+    expect(offeredPaidAddOns({ V19_PAID_ADDONS: "on", V19_SEALED_ARCHIVE: "on" }, new Date("2026-12-07T12:00:00Z")).some((a) => a.key === "sealed_archive")).toBe(false);
   });
   it("shows the same price on the button, in the catalog and in the kernel, and is never a credit pack", () => {
     expect(SEALED_ARCHIVE_BUTTON).toBe(`Start the sealed archive, ${usdWhole(SEALED_ARCHIVE.priceCents)} for 12 months`);
