@@ -100,20 +100,31 @@ export async function watchSignalsForCommit(organizationId: string, commitSha: s
 
 export type Rollback = (input: { organizationId: string; userId: string; executionId: string; idempotencyKey: string }) => Promise<{ outcome: Extract<TriggerOutcome, "rollback_started" | "rollback_waiting_approval" | "rollback_refused" | "actor_unavailable">; detail: string | null; rollbackExecutionId: string | null }>;
 
-export async function runWatch(deps: { probe: Prober; rollback: Rollback }, now = new Date()): Promise<{ ran: number; failed: number; acted: number; pruned: number }> {
+/** Stop starting new checks after this long, leaving time to judge services and roll back within the 300 s limit. */
+export const WATCH_PROBE_BUDGET_MS = 180_000;
+
+export async function runWatch(deps: { probe: Prober; rollback: Rollback; clock?: () => number }, now = new Date()): Promise<{ ran: number; failed: number; acted: number; pruned: number }> {
+  const clock = deps.clock ?? Date.now;
+  const startedAt = clock();
   const candidates = await prisma.watchCheck.findMany({ where: { enabled: true, OR: [{ lastRunAt: null }, { lastRunAt: { lte: new Date(now.getTime() - 4 * 60_000) } }] }, orderBy: { lastRunAt: { sort: "asc", nulls: "first" } }, take: 300 });
   const due = candidates.filter((c) => checkDue(c, now));
   const services = new Map((await prisma.watchService.findMany({ where: { id: { in: [...new Set(due.map((c) => c.serviceId))] } } })).map((s) => [s.id, s]));
   const releaseCache = new Map<string, Release | null>();
   let failed = 0;
-  // Ten at a time, so one slow site cannot hold up the rest.
+  let ran = 0;
+  // Ten at a time, so one slow site cannot hold up the rest. Checks not reached
+  // inside the budget stay unclaimed and run on the next tick.
   for (let i = 0; i < due.length; i += 10) {
-    await Promise.all(due.slice(i, i + 10).map(async (check) => {
+    if (clock() - startedAt > WATCH_PROBE_BUDGET_MS) break;
+    // allSettled: one check whose sample can't be saved must not stop the
+    // other checks or the failing-release judgement (and rollback) below.
+    await Promise.allSettled(due.slice(i, i + 10).map(async (check) => {
       const service = services.get(check.serviceId);
       if (!service) return;
       // Claim the run first, so an overlapping run (or a retried cron) never runs the same check twice.
       const claimed = await prisma.watchCheck.updateMany({ where: { id: check.id, lastRunAt: check.lastRunAt }, data: { lastRunAt: now } });
       if (claimed.count !== 1) return;
+      ran += 1;
       const key = service.id;
       if (!releaseCache.has(key)) releaseCache.set(key, (await releasesAt(service.organizationId, service.environmentId, service.repositoryFullName, now).catch(() => ({ current: null }))).current);
       const result = judgeProbe(check, await deps.probe(check).catch(() => ({ kind: "error" as const, failure: "connection_failed" as const, latencyMs: null })));
@@ -128,7 +139,7 @@ export async function runWatch(deps: { probe: Prober; rollback: Rollback }, now 
     try { if (await actOnService(service, deps.rollback, new Date())) acted += 1; } catch { /* one service never stops the others */ }
   }
   const pruned = await prisma.watchSample.deleteMany({ where: { at: { lt: new Date(now.getTime() - SAMPLE_RETENTION_DAYS * DAY) } } }).then((r) => r.count, () => 0);
-  return { ran: due.length, failed, acted, pruned };
+  return { ran, failed, acted, pruned };
 }
 
 /** Notify or roll back a failing release once, inside its window. Returns true when it acted. */
