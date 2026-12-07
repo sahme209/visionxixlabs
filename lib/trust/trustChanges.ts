@@ -76,6 +76,21 @@ export function isReviewDate(value: string | null | undefined): value is string 
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
+/** One-tap review periods, so a reviewer doesn't have to type a date. */
+export const REVIEW_PERIODS: ReadonlyArray<{ readonly label: string; readonly days: number }> = [
+  { label: "Last 7 days", days: 7 },
+  { label: "Last 30 days", days: 30 },
+  { label: "Last 90 days", days: 90 },
+  { label: "Last 12 months", days: 365 },
+];
+
+/** The review date that starts a period ending today, both as YYYY-MM-DD in UTC. */
+export function reviewDateDaysAgo(today: string, days: number): string {
+  const d = new Date(`${today}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - days);
+  return d.toISOString().slice(0, 10);
+}
+
 /**
  * Changes on or after the review date. The review day itself is included, because a change
  * published later that day may have been missed. An invalid date returns every change.
