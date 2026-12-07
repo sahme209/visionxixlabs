@@ -437,6 +437,9 @@ model AuditLog {
 
   @@index([leadId])
   @@index([action])
+  // Background jobs ask for "the latest row of this action" or "this action since a date";
+  // (action, createdAt) answers both without sorting every row of that action.
+  @@index([action, createdAt])
   @@index([createdAt])
 }
 
