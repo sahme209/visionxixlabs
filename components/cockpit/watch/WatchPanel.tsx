@@ -1,19 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import { FAILURE_LABEL, ROLLBACK_MODE_LABEL, TRIGGER_OUTCOME_LABEL, VERDICT_LABEL, type CheckFailure, type RollbackMode, type TriggerOutcome, type WatchVerdict } from "@/lib/watch/watchKernel";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { FAILURE_LABEL, nextAction, releaseRowVerdict, ROLLBACK_MODE_LABEL, TRIGGER_OUTCOME_LABEL, urgencyRank, VERDICT_LABEL, type CheckFailure, type RollbackMode, type TriggerOutcome, type WatchVerdict } from "@/lib/watch/watchKernel";
 
-type Check = { id: string; name: string; url: string; method: string; expectStatusMin: number; expectStatusMax: number; mustContain: string | null; timeoutMs: number; intervalMinutes: number; enabled: boolean; lastRunAt: string | null; lastOk: boolean | null };
+type Check = { id: string; name: string; url: string; method: string; expectStatusMin: number; expectStatusMax: number; mustContain: string | null; timeoutMs: number; intervalMinutes: number; enabled: boolean; lastRunAt: string | null; lastOk: boolean | null; recent: Array<{ at: string; ok: boolean; latencyMs: number | null; failure: string | null; statusCode: number | null }> };
 type ReleaseRow = { executionId: string; commitSha: string | null; liveSince: string | null; runs: number; failed: number; p95Ms: number | null };
 type Service = {
   id: string; name: string; environmentId: string; environmentName: string; repositoryFullName: string; hostingAppId: string | null; rollbackMode: RollbackMode; windowMinutes: number; rollbackBy: string | null;
-  signal: { verdict: WatchVerdict; reasons: string[]; release: { commitSha: string | null; liveSince: string } | null; probes: { runs: number; failed: number; p95Ms: number | null }; traffic: { requests: number; errors: number; p95Ms: number | null } | null };
+  signal: { verdict: WatchVerdict; reasons: string[]; release: { executionId: string; commitSha: string | null; liveSince: string } | null; probes: { runs: number; failed: number; p95Ms: number | null }; traffic: { requests: number; errors: number; p95Ms: number | null } | null };
+  previous: { commitSha: string | null; liveSince: string } | null; currentOutcome: TriggerOutcome | null;
   checks: Check[]; releases: ReleaseRow[];
 };
-type Trigger = { id: string; serviceName: string; action: string; outcome: TriggerOutcome; detail: string | null; reasons: string[]; createdAt: string };
+type Trigger = { id: string; serviceName: string; executionId: string; action: string; outcome: TriggerOutcome; detail: string | null; reasons: string[]; createdAt: string };
 type Page = { id: string; slug: string; title: string; serviceIds: string[]; published: boolean };
-type Data = { canManage: boolean; services: Service[]; statusPages: Page[]; triggers: Trigger[]; environments: Array<{ id: string; name: string; slug: string }>; hostingApps: Array<{ id: string; name: string; repositoryFullName: string }> };
+type Data = { canManage: boolean; services: Service[]; statusPages: Page[]; triggers: Trigger[]; environments: Array<{ id: string; name: string; slug: string }>; hostingApps: Array<{ id: string; name: string; repositoryFullName: string }>; readAt: string };
 
 const TONE: Record<WatchVerdict, string> = { healthy: "text-emerald-300", degraded: "text-zinc-200", failing: "text-rose-300", unknown: "text-zinc-400" };
 const DOT: Record<WatchVerdict, string> = { healthy: "bg-emerald-400", degraded: "bg-zinc-300", failing: "bg-rose-400", unknown: "bg-zinc-500" };
@@ -107,53 +108,146 @@ function CheckForm({ service, check, onDone }: { service: Service; check: Check 
   );
 }
 
-function ServiceCard({ s, data, onChanged }: { s: Service; data: Data; onChanged: (message?: string) => void }) {
+const ago = (iso: string | null, now: number) => {
+  if (!iso) return "never";
+  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
+  if (s < 45) return "just now";
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `${h} h ago` : when(iso);
+};
+const RUN_FAILURE: Record<string, string> = { ran_recently: "It ran less than 30 seconds ago. Give it a moment.", not_found: "That check is gone. The board refreshes now." };
+const ROLLBACK_ERROR: Record<string, string> = {
+  no_release: "There's no V19 deployment of this repository in the environment to roll back.",
+  no_earlier_release: "There's no earlier good release to go back to.",
+  already_rolling_back: "A rollback for this release has already started.",
+  not_found: "That service is gone. The board refreshes now.",
+  forbidden_role: "Your role can't roll back.",
+};
+
+/** The last day of runs for one check as a strip: height is response time, a failed run is a full red mark. */
+function RunStrip({ runs }: { runs: Check["recent"] }) {
+  if (!runs.length) return <span className="text-zinc-500">No runs in the last day</span>;
+  const top = Math.max(...runs.map((r) => r.latencyMs ?? 0), 1);
+  return (
+    <span className="inline-flex h-5 items-end gap-[2px]" role="img" aria-label={`Last ${runs.length} runs: ${runs.filter((r) => !r.ok).length} failed`}>
+      {runs.map((r, i) => (
+        <span key={i} title={`${when(r.at)} · ${r.ok ? `passed${r.latencyMs !== null ? ` in ${r.latencyMs} ms` : ""}` : FAILURE_LABEL[r.failure as CheckFailure] ?? "failed"}${r.statusCode ? ` · HTTP ${r.statusCode}` : ""}`}
+          className={`w-[4px] rounded-[1px] ${r.ok ? "bg-emerald-400/70" : "bg-rose-400"}`}
+          style={{ height: r.ok ? `${Math.max(20, Math.round(((r.latencyMs ?? 0) / top) * 100))}%` : "100%" }} />
+      ))}
+    </span>
+  );
+}
+
+function CheckRow({ c, s, data, onEdit, onChanged, now }: { c: Check; s: Service; data: Data; onEdit: () => void; onChanged: (message?: string) => void; now: number }) {
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<{ text: string; ok: boolean } | null>(null);
+  async function runNow() {
+    setRunning(true); setResult(null);
+    const res = await fetch("/api/control/watch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "run_check", id: c.id }) }).catch(() => null);
+    const body = res ? ((await res.json().catch(() => null)) as { ok?: boolean; error?: string; result?: { ok: boolean; latencyMs: number | null; failure: string | null; statusCode: number | null } } | null) : null;
+    setRunning(false);
+    if (res?.ok && body?.ok && body.result) {
+      const r = body.result;
+      setResult({ ok: r.ok, text: r.ok ? `Passed${r.latencyMs !== null ? ` in ${r.latencyMs} ms` : ""}${r.statusCode ? ` (HTTP ${r.statusCode})` : ""}` : `Failed: ${FAILURE_LABEL[r.failure as CheckFailure] ?? "no answer"}${r.statusCode ? ` (HTTP ${r.statusCode})` : ""}` });
+      onChanged();
+    } else setResult({ ok: false, text: RUN_FAILURE[body?.error ?? ""] ?? "It couldn't run right now. Try again." });
+  }
+  return (
+    <li className="grid gap-1 py-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+      <span className="min-w-0">
+        <span className="flex items-center gap-2 text-zinc-100"><span aria-hidden className={`h-1.5 w-1.5 rounded-full ${!c.enabled ? "bg-zinc-600" : c.lastOk === null ? "bg-zinc-500" : c.lastOk ? "bg-emerald-400" : "bg-rose-400"}`} />{c.name}<span className="truncate font-mono text-zinc-500">{c.method} {c.url}</span></span>
+        <span className="mt-0.5 block text-zinc-400">{!c.enabled ? "Paused" : c.lastRunAt === null ? "Runs within five minutes" : `${c.lastOk ? "Passed" : "Failed"} ${ago(c.lastRunAt, now)}`} · every {c.intervalMinutes === 60 ? "hour" : `${c.intervalMinutes} min`}
+          {result && <span role="status" className={result.ok ? "ml-2 text-emerald-300" : "ml-2 text-rose-300"}>{result.text}</span>}</span>
+      </span>
+      <span className="flex flex-wrap items-center gap-3 text-zinc-400">
+        <RunStrip runs={c.recent} />
+        {data.canManage && c.enabled && <button type="button" disabled={running} onClick={() => void runNow()} className="cockpit-btn cockpit-btn-sm disabled:opacity-60">{running ? "Running…" : "Run now"}</button>}
+        {data.canManage && <><button type="button" onClick={onEdit} className="underline">Edit</button><button type="button" onClick={async () => { if (confirm(`Remove the check ${c.name}?`)) onChanged((await post({ action: "delete_check", serviceId: s.id, id: c.id })) ?? "Check removed."); }} className="underline">Remove</button></>}
+      </span>
+    </li>
+  );
+}
+
+/** Newest release first; the live one leads. Each tile carries its own verdict from its check runs. */
+function ReleaseRibbon({ s, now }: { s: Service; now: number }) {
+  const liveId = s.signal.release?.executionId ?? null;
+  const tiles = s.releases.length ? s.releases : [];
+  if (!tiles.length) return null;
+  return (
+    <ol className="mt-3 flex gap-2 overflow-x-auto pb-1" aria-label="Releases, newest first">
+      {tiles.map((r) => {
+        const live = r.executionId === liveId;
+        const v = live ? s.signal.verdict : releaseRowVerdict(r);
+        return (
+          <li key={r.executionId} className={`min-w-[150px] rounded-md border px-3 py-2 text-xs ${live ? "border-white/25 bg-white/[0.04]" : "border-white/10"}`}>
+            <span className="flex items-center justify-between gap-2"><span className="font-mono text-zinc-100">{short(r.commitSha)}</span>{live && <span className="rounded-full bg-white/10 px-1.5 text-[11px] uppercase tracking-wide text-zinc-200">Live</span>}</span>
+            <span className={`mt-1 flex items-center gap-1.5 ${TONE[v]}`}><span aria-hidden className={`h-1.5 w-1.5 rounded-full ${DOT[v]}`} />{VERDICT_LABEL[v]}</span>
+            <span className="mt-1 block text-zinc-400">{r.failed}/{r.runs} failed{r.p95Ms !== null ? ` · p95 ${r.p95Ms} ms` : ""}</span>
+            <span className="block text-zinc-500">{ago(typeof r.liveSince === "string" ? r.liveSince : null, now)}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function NextStep({ s, data, onAddCheck, onChanged }: { s: Service; data: Data; onAddCheck: () => void; onChanged: (message?: string) => void }) {
+  const action = nextAction({ verdict: s.signal.verdict, checks: s.checks.length, enabledChecks: s.checks.filter((c) => c.enabled).length, hasPrevious: Boolean(s.previous), previousCommit: s.previous?.commitSha ?? null, currentOutcome: s.currentOutcome, canManage: data.canManage });
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => { if (!confirming) return; const t = setTimeout(() => setConfirming(false), 8000); return () => clearTimeout(t); }, [confirming]);
+  if (action.kind === "none") return null;
+  async function rollBack() {
+    setBusy(true); setNote(null);
+    const res = await fetch("/api/control/watch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "roll_back", serviceId: s.id }) }).catch(() => null);
+    const body = res ? ((await res.json().catch(() => null)) as { ok?: boolean; error?: string; outcome?: TriggerOutcome; detail?: string | null } | null) : null;
+    setBusy(false); setConfirming(false);
+    if (res?.ok && body?.ok && body.outcome) onChanged(`${s.name}: ${TRIGGER_OUTCOME_LABEL[body.outcome]}${body.detail && body.outcome === "rollback_refused" ? ` (${body.detail.replace(/_/g, " ")})` : ""}.`);
+    else setNote(ROLLBACK_ERROR[body?.error ?? ""] ?? "The rollback couldn't start. Try again.");
+  }
+  const urgent = action.kind === "roll_back";
+  return (
+    <div className={`mt-3 flex flex-wrap items-center gap-3 rounded-md border px-3 py-2 text-xs ${urgent ? "border-rose-400/30 bg-rose-400/[0.04]" : "border-white/10"}`}>
+      <span className="min-w-0 flex-1 text-zinc-300"><span className="font-medium text-zinc-100">{action.label}.</span> {action.detail}</span>
+      {action.kind === "roll_back" && (confirming
+        ? <><button type="button" disabled={busy} onClick={() => void rollBack()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-60">{busy ? "Starting…" : "Yes, roll back"}</button><button type="button" disabled={busy} onClick={() => setConfirming(false)} className="cockpit-btn cockpit-btn-sm">Not now</button></>
+        : <button type="button" onClick={() => setConfirming(true)} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm">{action.label}</button>)}
+      {action.kind === "add_check" && <button type="button" onClick={onAddCheck} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm">Add check</button>}
+      {note && <p role="alert" className="w-full text-rose-300">{note}</p>}
+    </div>
+  );
+}
+
+function ServiceCard({ s, data, onChanged, now }: { s: Service; data: Data; onChanged: (message?: string) => void; now: number }) {
   const [editing, setEditing] = useState(false);
   const [checkForm, setCheckForm] = useState<Check | "new" | null>(null);
   const sig = s.signal;
   return (
-    <li className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
+    <li id={`watch-${s.id}`} className={`rounded-xl border bg-white/[0.02] p-4 ${sig.verdict === "failing" ? "border-rose-400/30" : "border-white/10"}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-[15px] font-medium text-zinc-100">{s.name}</h3>
-          <p className="text-xs text-zinc-400"><span className="font-mono">{s.repositoryFullName}</span> in {s.environmentName}{s.hostingAppId ? " · V19 Hosting traffic" : ""} · {ROLLBACK_MODE_LABEL[s.rollbackMode]}{s.rollbackMode !== "off" ? ` within ${s.windowMinutes} min` : ""}{s.rollbackBy ? ` (as ${s.rollbackBy})` : ""}</p>
+          <p className="text-xs text-zinc-400"><span className="font-mono">{s.repositoryFullName}</span> in {s.environmentName}{s.hostingAppId ? " · with V19 Hosting traffic" : ""} · {ROLLBACK_MODE_LABEL[s.rollbackMode]}{s.rollbackMode !== "off" ? ` within ${s.windowMinutes} min` : ""}{s.rollbackBy ? ` (as ${s.rollbackBy})` : ""}</p>
         </div>
-        <p className={`flex items-center gap-2 text-sm ${TONE[sig.verdict]}`}><span aria-hidden className={`h-2 w-2 rounded-full ${DOT[sig.verdict]}`} />{VERDICT_LABEL[sig.verdict]}</p>
+        <p className={`flex items-center gap-2 rounded-full border border-white/10 px-2.5 py-0.5 text-sm ${TONE[sig.verdict]}`}><span aria-hidden className={`h-2 w-2 rounded-full ${DOT[sig.verdict]}`} />{VERDICT_LABEL[sig.verdict]}</p>
       </div>
-      <div className="mt-2 space-y-0.5 text-xs text-zinc-300">
-        <p className="text-zinc-400">{sig.release ? <>Live release <span className="font-mono">{short(sig.release.commitSha)}</span> since {when(sig.release.liveSince)}</> : "No V19 deployment recorded for this repository and environment yet; judged on the last hour of checks."} · {sig.probes.runs} check {sig.probes.runs === 1 ? "run" : "runs"}, {sig.probes.failed} failed{sig.probes.p95Ms !== null ? `, p95 ${sig.probes.p95Ms} ms` : ""}{sig.traffic ? ` · ${sig.traffic.errors} server errors in ${sig.traffic.requests} requests${sig.traffic.p95Ms !== null ? `, p95 ${sig.traffic.p95Ms} ms` : ""}` : ""}</p>
-        {sig.reasons.map((r) => <p key={r}>{r}</p>)}
-      </div>
+      <p className="mt-2 text-xs text-zinc-400">{sig.release ? <>Live release <span className="font-mono text-zinc-200">{short(sig.release.commitSha)}</span>, went live {ago(sig.release.liveSince, now)}</> : "No V19 deployment of this repository here yet, so Watch judges the last hour of checks."} · {sig.probes.runs} check {sig.probes.runs === 1 ? "run" : "runs"}, {sig.probes.failed} failed{sig.probes.p95Ms !== null ? `, p95 ${sig.probes.p95Ms} ms` : ""}{sig.traffic ? ` · ${sig.traffic.errors} server errors in ${sig.traffic.requests} requests` : ""}</p>
+      {sig.reasons.length > 0 && <ul className="mt-1 space-y-0.5 text-xs text-zinc-300">{sig.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
+      <NextStep s={s} data={data} onAddCheck={() => setCheckForm("new")} onChanged={onChanged} />
+      <ReleaseRibbon s={s} now={now} />
 
-      <h4 className="mt-4 text-xs font-medium uppercase tracking-wide text-zinc-500">Checks</h4>
-      {s.checks.length === 0 ? <p className="cockpit-empty-line mt-1">No checks yet. Add one so Watch has something to run.</p> : (
-        <ul className="mt-1 divide-y divide-white/5 text-xs">
-          {s.checks.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
-              <span className="min-w-0 text-zinc-200">{c.name} <span className="font-mono text-zinc-500">{c.method} {c.url}</span></span>
-              <span className="flex items-center gap-3 text-zinc-400">
-                {!c.enabled ? "Paused" : c.lastRunAt === null ? "Not run yet" : <span className={c.lastOk ? "text-emerald-300" : "text-rose-300"}>{c.lastOk ? "Passed" : "Failed"} {when(c.lastRunAt)}</span>} · every {c.intervalMinutes === 60 ? "hour" : `${c.intervalMinutes} min`}
-                {data.canManage && <><button type="button" onClick={() => setCheckForm(c)} className="underline">Edit</button><button type="button" onClick={async () => { if (confirm(`Remove the check ${c.name}?`)) onChanged((await post({ action: "delete_check", serviceId: s.id, id: c.id })) ?? "Check removed."); }} className="underline">Remove</button></>}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+      {s.checks.length > 0 && <ul className="mt-3 divide-y divide-white/5 text-xs">{s.checks.map((c) => <CheckRow key={c.id} c={c} s={s} data={data} now={now} onEdit={() => setCheckForm(c)} onChanged={onChanged} />)}</ul>}
       {checkForm && <CheckForm service={s} check={checkForm === "new" ? null : checkForm} onDone={(m) => { setCheckForm(null); if (m) onChanged(m); }} />}
 
-      {s.releases.length > 0 && <>
-        <h4 className="mt-4 text-xs font-medium uppercase tracking-wide text-zinc-500">By release</h4>
-        <table className="mt-1 w-full text-left text-xs">
-          <thead className="text-zinc-500"><tr><th className="py-1 font-normal">Release</th><th className="font-normal">Live since</th><th className="font-normal">Check runs</th><th className="font-normal">Failed</th><th className="font-normal">p95</th></tr></thead>
-          <tbody className="text-zinc-300">{s.releases.map((r) => <tr key={r.executionId} className="border-t border-white/5"><td className="py-1 font-mono">{short(r.commitSha)}</td><td>{when(r.liveSince)}</td><td>{r.runs}</td><td className={r.failed ? "text-rose-300" : ""}>{r.failed}</td><td>{r.p95Ms === null ? "–" : `${r.p95Ms} ms`}</td></tr>)}</tbody>
-        </table>
-      </>}
-
       {data.canManage && !editing && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {!checkForm && s.checks.length < 10 && <button type="button" onClick={() => setCheckForm("new")} className="cockpit-btn cockpit-btn-sm">Add check</button>}
-          <button type="button" onClick={() => setEditing(true)} className="cockpit-btn cockpit-btn-sm">Settings</button>
-          <button type="button" onClick={async () => { if (confirm(`Stop watching ${s.name}? Its checks and results are removed.`)) onChanged((await post({ action: "delete_service", id: s.id })) ?? "Stopped watching."); }} className="cockpit-btn cockpit-btn-sm">Stop watching</button>
+        <div className="mt-3 flex flex-wrap gap-3 text-xs text-zinc-400">
+          {!checkForm && s.checks.length > 0 && s.checks.length < 10 && <button type="button" onClick={() => setCheckForm("new")} className="underline">Add check</button>}
+          <button type="button" onClick={() => setEditing(true)} className="underline">Settings</button>
+          <button type="button" onClick={async () => { if (confirm(`Stop watching ${s.name}? Its checks and results are removed.`)) onChanged((await post({ action: "delete_service", id: s.id })) ?? "Stopped watching."); }} className="underline">Stop watching</button>
         </div>
       )}
       {editing && <div className="mt-4"><ServiceForm data={data} service={s} prefillAppId={null} onDone={(m) => { setEditing(false); if (m) onChanged(m); }} /></div>}
@@ -205,47 +299,70 @@ function StatusPages({ data, onChanged }: { data: Data; onChanged: (message?: st
   );
 }
 
-/** V19 Watch: watched services with their release verdict, checks, per-release results, actions taken and status pages. */
+const PULSE: Array<{ verdict: WatchVerdict; word: string }> = [
+  { verdict: "failing", word: "failing" }, { verdict: "degraded", word: "degraded" }, { verdict: "unknown", word: "waiting for data" }, { verdict: "healthy", word: "healthy" },
+];
+
+/** V19 Watch as a live board: urgent services first with their next step in place, each release as a tile, every check with its last day of runs. */
 export function WatchPanel({ prefillAppId }: { prefillAppId: string | null }) {
   const [data, setData] = useState<Data | null>(null);
   const [failed, setFailed] = useState(false);
   const [message, setMessage] = useState<string>();
   const [adding, setAdding] = useState(Boolean(prefillAppId));
+  const [now, setNow] = useState(() => Date.now());
   const load = useCallback(async () => {
     const res = await fetch("/api/control/watch", { cache: "no-store" }).catch(() => null);
     const body = res ? ((await res.json().catch(() => null)) as { ok?: boolean; data?: Data } | null) : null;
     if (res?.ok && body?.ok && body.data) { setData(body.data); setFailed(false); } else setFailed(true);
+    setNow(Date.now());
   }, []);
-  useEffect(() => { void load(); const t = setInterval(() => void load(), 30_000); return () => clearInterval(t); }, [load]);
-  const changed = (m?: string) => { setMessage(m); void load(); };
+  useEffect(() => {
+    void load();
+    const poll = setInterval(() => { if (document.visibilityState === "visible") void load(); }, 30_000);
+    const tick = setInterval(() => setNow(Date.now()), 5_000);
+    const back = () => { if (document.visibilityState === "visible") void load(); };
+    document.addEventListener("visibilitychange", back);
+    return () => { clearInterval(poll); clearInterval(tick); document.removeEventListener("visibilitychange", back); };
+  }, [load]);
+  const changed = (m?: string) => { if (m) setMessage(m); void load(); };
+  const services = useMemo(() => (data ? [...data.services].sort((a, b) => urgencyRank(a.signal.verdict) - urgencyRank(b.signal.verdict)) : []), [data]);
 
   if (failed && !data) return <div role="alert" className="cockpit-notice mt-6"><p>Watch couldn&apos;t be read right now.</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
   if (!data) return <p role="status" className="cockpit-loading mt-6" aria-live="polite">Loading Watch…</p>;
+  const counts = PULSE.map((p) => ({ ...p, n: data.services.filter((s) => s.signal.verdict === p.verdict).length })).filter((p) => p.n > 0);
+  const readSeconds = Math.max(0, Math.round((now - new Date(data.readAt).getTime()) / 1000));
+  const stale = failed || readSeconds > 90;
   return (
     <div className="mt-6">
-      {message && <p role="status" className="mb-4 text-sm text-zinc-300">{message}</p>}
-      <section>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-medium">Services</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" aria-live="polite">
+          {counts.length === 0 ? <span className="text-zinc-400">Nothing watched yet</span> : counts.map((p) => <a key={p.verdict} href={`#watch-${services.find((s) => s.signal.verdict === p.verdict)?.id ?? ""}`} className={`flex items-center gap-1.5 ${TONE[p.verdict]}`}><span aria-hidden className={`h-2 w-2 rounded-full ${DOT[p.verdict]}`} />{p.n} {p.word}</a>)}
+        </p>
+        <span className="flex items-center gap-3 text-xs text-zinc-500">
+          <span className="flex items-center gap-1.5"><span aria-hidden className={`h-1.5 w-1.5 rounded-full ${stale ? "bg-zinc-500" : "bg-emerald-400"}`} />{stale ? `Couldn't refresh · last read ${ago(data.readAt, now)}` : `Live · read ${readSeconds < 10 ? "just now" : `${readSeconds} s ago`}`}</span>
+          {stale && <button type="button" onClick={() => void load()} className="underline">Refresh</button>}
           {data.canManage && !adding && data.environments.length > 0 && <button type="button" onClick={() => setAdding(true)} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm">Watch a service</button>}
-        </div>
-        {data.environments.length === 0 && <p className="mt-2 text-sm text-zinc-400">Add an environment in <Link href="/control/governance" className="underline">Governance</Link> first: Watch ties every check to the release live in an environment.</p>}
-        {adding && <div className="mt-3 rounded-xl border border-white/10 p-4"><ServiceForm data={data} service={null} prefillAppId={prefillAppId} onDone={(m) => { setAdding(false); if (m) changed(m); }} /></div>}
-        {data.services.length === 0 && !adding && data.environments.length > 0 && <p className="mt-2 text-sm text-zinc-400">Nothing watched yet. Watch a service to get a verdict for every release, beside the monitoring tools you connect in <Link href="/control/integrations" className="underline">Integrations</Link>.</p>}
-        <ul className="mt-3 space-y-4">{data.services.map((s) => <ServiceCard key={s.id} s={s} data={data} onChanged={changed} />)}</ul>
-      </section>
+        </span>
+      </div>
+      {message && <p role="status" className="mt-3 text-sm text-zinc-200">{message}</p>}
+
+      {data.environments.length === 0 && <p className="mt-4 text-sm text-zinc-400">Add an environment in <Link href="/control/governance" className="underline">Governance</Link> first: Watch ties every check to the release live in an environment.</p>}
+      {adding && <div className="mt-4 rounded-xl border border-white/10 p-4"><ServiceForm data={data} service={null} prefillAppId={prefillAppId} onDone={(m) => { setAdding(false); if (m) changed(m); }} /></div>}
+      {data.services.length === 0 && !adding && data.environments.length > 0 && <p className="mt-4 text-sm text-zinc-400">Watch a service to get a verdict for every release, beside the monitoring tools you connect in <Link href="/control/integrations" className="underline">Integrations</Link>.</p>}
+      <ul className="mt-4 space-y-4">{services.map((s) => <ServiceCard key={s.id} s={s} data={data} onChanged={changed} now={now} />)}</ul>
 
       {data.triggers.length > 0 && (
         <section className="mt-8">
-          <h2 className="text-lg font-medium">Failing releases Watch acted on</h2>
-          <ul className="mt-3 space-y-2 text-sm">
+          <h2 className="text-lg font-medium">What Watch did</h2>
+          <ol className="mt-3 border-l border-white/10 pl-4 text-sm">
             {data.triggers.map((t) => (
-              <li key={t.id} className="rounded-lg border border-white/10 px-3 py-2">
-                <p className="text-zinc-100">{t.serviceName} · {TRIGGER_OUTCOME_LABEL[t.outcome] ?? t.outcome}{t.detail ? ` (${t.detail.replace(/_/g, " ")})` : ""} · <span className="text-zinc-400">{when(t.createdAt)}</span></p>
+              <li key={t.id} className="relative pb-3">
+                <span aria-hidden className={`absolute -left-[21px] top-1.5 h-2 w-2 rounded-full ${t.outcome === "rollback_started" ? "bg-emerald-400" : t.outcome === "notified" || t.outcome === "rollback_waiting_approval" ? "bg-zinc-300" : "bg-rose-400"}`} />
+                <p className="text-zinc-100">{t.serviceName}: {TRIGGER_OUTCOME_LABEL[t.outcome] ?? t.outcome}{t.action === "manual_rollback" ? " (by hand)" : ""}{t.detail && t.outcome !== "rollback_started" ? ` · ${t.detail.replace(/_/g, " ")}` : ""} <span className="text-xs text-zinc-500">{ago(t.createdAt, now)}</span></p>
                 {t.reasons.map((r) => <p key={r} className="text-xs text-zinc-400">{r}</p>)}
               </li>
             ))}
-          </ul>
+          </ol>
         </section>
       )}
 
