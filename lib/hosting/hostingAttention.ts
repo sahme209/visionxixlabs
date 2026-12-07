@@ -34,7 +34,7 @@ export interface AttentionServer {
 export interface AttentionEnv {
   targetId: string; environmentName: string; tier: string; serverName: string; serverHealth?: string;
   running: { commitSha: string; at: string | Date } | null;
-  last: { id?: string; status: string; commitSha: string; at: string | Date } | null;
+  last: { id?: string; status: string; commitSha: string; at: string | Date; why?: string | null } | null;
   canary?: { rolloutId?: string; commitSha: string; percent: number; steps?: number[]; step?: number; byHand?: boolean } | null;
 }
 export interface AttentionApp {
@@ -109,7 +109,7 @@ export function attentionItems(input: { servers: AttentionServer[]; apps: Attent
         const prod = env.tier === "prod";
         items.push({ key: `failed:${env.targetId}`, level: prod ? "now" : "soon", tier: env.tier, since: iso(env.last.at),
           title: `Deploy of ${short(env.last.commitSha)} to ${app.name} ${env.environmentName} failed`,
-          detail: env.running ? `${env.environmentName} still serves ${short(env.running.commitSha)}, so users see no change.` : `Nothing is serving ${env.environmentName} yet.`,
+          detail: (env.last.why ? `${env.last.why}. ` : "") + (env.running ? `${env.environmentName} still serves ${short(env.running.commitSha)}, so users see no change.` : `Nothing is serving ${env.environmentName} yet.`),
           action: { kind: "link", label: "See why", href: appHref(app.id, "deployments", env.last.id) } });
       }
       const c = env.canary;
