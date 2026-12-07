@@ -14,7 +14,7 @@ type GovernanceData = {
   gatewayModels: Array<{ id: string; label: string; tier: string }> | null;
   gatewayCatalogLive: boolean;
   agentIdentityState?: "ready" | "migration_pending" | "unavailable";
-  agentIdentity: { displayName: string; enabled: boolean; allowedTools: string[]; devBranchWrites?: boolean; appControl?: "off" | "ask" | "auto"; backgroundGoals?: boolean; updatedAt: string } | null;
+  agentIdentity: { displayName: string; enabled: boolean; allowedTools: string[]; devBranchWrites?: boolean; appControl?: "off" | "ask" | "auto"; backgroundGoals?: boolean; backgroundModel?: string | null; updatedAt: string } | null;
   autonomy: { mode: string; perCycleActionLimit: number; rationale: string } | null;
   budget: { defaultMaxCostCents: number | null } | null;
   tools: Tool[];
@@ -27,6 +27,7 @@ function policyErrorMessage(code: unknown): string {
     policy_audit_unconfirmed: "The policy may already be saved, but its audit record was not confirmed. Reload the saved policy and ask an administrator to review the audit failure before retrying.",
     workspace_owner_required: "Only a workspace owner or administrator can change this policy.",
     invalid_request_origin: "This request could not be verified. Reload this page from the normal website and sign in again.",
+    background_model_not_approved: "That model is not on this workspace's approved list any more. Choose another background model or approve it under Models first.",
     invalid_agent_identity_policy: "Review the Agent name and selected tools. An enabled Agent needs at least one allowed tool.",
   };
   return typeof code === "string" && Object.prototype.hasOwnProperty.call(messages, code) ? messages[code]
@@ -114,6 +115,10 @@ export function AIGovernancePanel() {
   const sandboxReady = SANDBOX_TOOLS.every(name => identity.allowedTools.includes(name) || !data.tools.some(tool => tool.name === name));
   const buildReady = identity.enabled && devBranchWrites && BUILD_WRITE_TOOLS.every(name => identity.allowedTools.includes(name));
   const approvedModels = data.providerPolicy.gatewaySelection?.approvedModelIds ?? (selectedModel !== "service-default" ? [selectedModel] : []);
+  // Background model: only models this workspace already approved, labelled from the catalog when it is loaded.
+  const approvedGatewayModels = data.providerPolicy.gatewaySelection?.approvedModelIds ?? [data.providerPolicy.modelSelections.vercel_gateway].filter((id): id is string => Boolean(id) && id !== "service-default" && !id.startsWith("vmc/"));
+  const backgroundModelChoices = approvedGatewayModels.map(id => ({ id, label: data.gatewayModels?.find(model => model.id === id)?.label ?? id }));
+  const backgroundModelValue = identity.backgroundModel && approvedGatewayModels.includes(identity.backgroundModel) ? identity.backgroundModel : "";
   const identityUnavailable = data.agentIdentityState !== undefined && data.agentIdentityState !== "ready";
   const identityReadOnly = !data.canManage || Boolean(saving) || identityUnavailable;
   const autonomy = data.autonomy ?? { mode: "observer", perCycleActionLimit: 1, rationale: "" };
@@ -124,7 +129,7 @@ export function AIGovernancePanel() {
   const cardClass = "rounded-xl border border-white/8 bg-white/1.5 p-4";
   function saveIdentity() {
     const allowedTools = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="agent-tool"]:checked')).map(input => input.value);
-    void save("agent_identity", { displayName: (document.getElementById("agent-name") as HTMLInputElement).value, enabled: (document.getElementById("agent-enabled") as HTMLInputElement).checked, allowedTools, devBranchWrites: (document.getElementById("agent-dev-writes") as HTMLInputElement).checked, appControl: (document.getElementById("agent-app-control") as HTMLSelectElement).value, backgroundGoals: (document.getElementById("agent-background-goals") as HTMLInputElement).checked });
+    void save("agent_identity", { displayName: (document.getElementById("agent-name") as HTMLInputElement).value, enabled: (document.getElementById("agent-enabled") as HTMLInputElement).checked, allowedTools, devBranchWrites: (document.getElementById("agent-dev-writes") as HTMLInputElement).checked, appControl: (document.getElementById("agent-app-control") as HTMLSelectElement).value, backgroundGoals: (document.getElementById("agent-background-goals") as HTMLInputElement).checked, backgroundModel: (document.getElementById("agent-background-model") as HTMLSelectElement).value || null });
   }
 
   function letAgentRunCommands() {
@@ -192,6 +197,13 @@ export function AIGovernancePanel() {
               <span className="mt-1 block leading-5 text-zinc-500">The Agent can open views, click, type and choose options in the V19 desktop app to carry out a task, with a visible cursor and a Stop button. It never presses approve, reject, sign out, delete, member, key or billing controls, and staging and production still need their normal approvals. Every run is recorded in the audit log.</span>
             </label>
             <label className="mt-4 flex items-start gap-2 text-xs text-zinc-300"><input id="agent-background-goals" type="checkbox" defaultChecked={!identityUnavailable && identity.backgroundGoals === true} disabled={identityReadOnly} className="mt-0.5 accent-zinc-200" /><span>Let the Agent keep working in the background<span className="mt-1 block leading-5 text-zinc-500">A person in Build mode can ask the Agent to keep going toward a goal for up to 8 hours with the desktop app closed. It works as that person, only on its own v19/ branches, and checks their role and these settings again before every step. It never merges, deploys, changes CI/CD files or touches production: it stops and emails the person instead. One goal per person and three per workspace at a time; each step uses AI credits. Needs Build mode above.</span></span></label>
+            <label className="mt-4 block text-xs text-zinc-300">Model for background work
+              <select id="agent-background-model" defaultValue={identityUnavailable ? "" : backgroundModelValue} disabled={identityReadOnly} className={fieldClass}>
+                <option value="">Same as the Agent</option>
+                {backgroundModelChoices.map(model => <option key={model.id} value={model.id}>{model.label}</option>)}
+              </select>
+              <span className="mt-1 block leading-5 text-zinc-500">Background goals take many small steps, so a faster, cheaper model here lowers what a goal costs. Choices are the models this workspace already approved. If the chosen model is later removed from that list, goals go back to the Agent’s own model.</span>
+            </label>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <label className="flex items-center gap-2 text-xs text-zinc-300"><input id="agent-enabled" type="checkbox" defaultChecked={!identityUnavailable && identity.enabled} disabled={identityReadOnly} className="accent-zinc-200" /> Enabled</label>
               <button type="button" disabled={identityReadOnly} onClick={saveIdentity} className={buttonClass}>Save identity</button>

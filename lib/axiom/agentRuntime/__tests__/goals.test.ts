@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GOAL_MAX_HOURS, goalAdmission, goalLegPrompt, goalLegRefusal, goalLegVerdict, goalMayRunWrite, goalPlan, parseGoalSpec } from "../goals";
+import { GOAL_MAX_HOURS, goalAdmission, goalLegModel, goalLegPrompt, goalLegRefusal, goalLegVerdict, goalMayRunWrite, goalPlan, parseGoalSpec } from "../goals";
 
 describe("agent goals kernel", () => {
   it("accepts a goal and defaults to two hours", () => {
@@ -66,5 +66,18 @@ describe("agent goals kernel", () => {
     for (const tool of ["merge_github_pull_request", "deploy_hosting_app", "trigger_aws_deploy", "create_environment", "configure_deployment_target", "connect_identity_provider"]) {
       expect(goalMayRunWrite(tool, { head: "v19/fix", branch: "v19/fix", newBranchName: "v19/fix" })).toBe(false);
     }
+  });
+});
+
+describe("goalLegModel", () => {
+  it("uses the admin's background model while it is still approved", () => {
+    expect(goalLegModel("anthropic/claude-haiku-4.5", ["anthropic/claude-sonnet-4.5", "anthropic/claude-haiku-4.5"])).toBe("anthropic/claude-haiku-4.5");
+  });
+  it("has no preference when nothing was chosen", () => {
+    expect(goalLegModel(null, ["anthropic/claude-haiku-4.5"])).toBeUndefined();
+  });
+  it("falls back to the Agent's own model once the choice leaves the approved list", () => {
+    expect(goalLegModel("anthropic/claude-haiku-4.5", ["anthropic/claude-sonnet-4.5"])).toBeUndefined();
+    expect(goalLegModel("anthropic/claude-haiku-4.5", [])).toBeUndefined();
   });
 });

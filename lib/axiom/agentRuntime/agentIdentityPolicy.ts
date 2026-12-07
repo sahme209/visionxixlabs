@@ -1,6 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
+import { isConcreteGatewayModelId } from "@/lib/ai/gatewayModelCatalog";
 import { TOOL_REGISTRY } from "./tools";
 import { APP_CONTROL_MODES, type AppControlMode } from "./appControl";
 
@@ -29,6 +30,11 @@ export interface WorkspaceAgentIdentityPolicy {
    * for the setting is not ready; the admin turns it on.
    */
   backgroundGoals: boolean;
+  /**
+   * The approved gateway model background goal steps run on, usually a cheaper one. Null (the
+   * default, and whenever storage for the setting is not ready) means the same model as the Agent.
+   */
+  backgroundModel: string | null;
   updatedAt: string;
   updatedBy: string;
 }
@@ -52,6 +58,16 @@ export async function readBackgroundGoals(organizationId: string): Promise<boole
     return row?.backgroundGoals === true;
   } catch {
     return false;
+  }
+}
+
+/** Read separately, like the goals switch. A stored value that is not a concrete gateway model reads as "same as the Agent". */
+export async function readBackgroundModel(organizationId: string): Promise<string | null> {
+  try {
+    const row = await prisma.workspaceAgentIdentity.findUnique({ where: { organizationId }, select: { backgroundModel: true } });
+    return isConcreteGatewayModelId(row?.backgroundModel) ? row!.backgroundModel! : null;
+  } catch {
+    return null;
   }
 }
 
@@ -83,7 +99,8 @@ export function normalizeAgentIdentityInput(input: {
   devBranchWrites?: unknown;
   appControl?: unknown;
   backgroundGoals?: unknown;
-}): { displayName: string; enabled: boolean; allowedTools: string[]; devBranchWrites?: boolean; appControl?: AppControlMode; backgroundGoals?: boolean } | null {
+  backgroundModel?: unknown;
+}): { displayName: string; enabled: boolean; allowedTools: string[]; devBranchWrites?: boolean; appControl?: AppControlMode; backgroundGoals?: boolean; backgroundModel?: string | null } | null {
   const displayName = typeof input.displayName === "string" ? input.displayName.trim() : "";
   if (!displayName || displayName.length > 80 || typeof input.enabled !== "boolean") return null;
   const allowedTools = normalizeTools(input.allowedTools);
@@ -91,7 +108,11 @@ export function normalizeAgentIdentityInput(input: {
   if (input.devBranchWrites !== undefined && typeof input.devBranchWrites !== "boolean") return null;
   if (input.appControl !== undefined && !isAppControlMode(input.appControl)) return null;
   if (input.backgroundGoals !== undefined && typeof input.backgroundGoals !== "boolean") return null;
-  return { displayName, enabled: input.enabled, allowedTools, ...(typeof input.devBranchWrites === "boolean" ? { devBranchWrites: input.devBranchWrites } : {}), ...(isAppControlMode(input.appControl) ? { appControl: input.appControl } : {}), ...(typeof input.backgroundGoals === "boolean" ? { backgroundGoals: input.backgroundGoals } : {}) };
+  // Absent leaves the saved choice alone; null or "" means "same as the Agent".
+  const backgroundModel = input.backgroundModel === undefined ? undefined : input.backgroundModel === null || input.backgroundModel === "" ? null : input.backgroundModel;
+  if (typeof backgroundModel === "string" && !isConcreteGatewayModelId(backgroundModel)) return null;
+  if (backgroundModel !== undefined && backgroundModel !== null && typeof backgroundModel !== "string") return null;
+  return { displayName, enabled: input.enabled, allowedTools, ...(typeof input.devBranchWrites === "boolean" ? { devBranchWrites: input.devBranchWrites } : {}), ...(isAppControlMode(input.appControl) ? { appControl: input.appControl } : {}), ...(typeof input.backgroundGoals === "boolean" ? { backgroundGoals: input.backgroundGoals } : {}), ...(backgroundModel !== undefined ? { backgroundModel: backgroundModel as string | null } : {}) };
 }
 
 export async function readWorkspaceAgentIdentity(organizationId: string): Promise<WorkspaceAgentIdentityPolicy | null> {
@@ -105,6 +126,7 @@ export async function readWorkspaceAgentIdentity(organizationId: string): Promis
     devBranchWrites: await readDevBranchWrites(organizationId),
     appControl: await readAppControl(organizationId),
     backgroundGoals: await readBackgroundGoals(organizationId),
+    backgroundModel: await readBackgroundModel(organizationId),
     updatedAt: row.updatedAt.toISOString(),
     updatedBy: row.updatedBy,
   };
@@ -118,11 +140,12 @@ export async function saveWorkspaceAgentIdentity(input: {
   devBranchWrites?: boolean;
   appControl?: AppControlMode;
   backgroundGoals?: boolean;
+  backgroundModel?: string | null;
   updatedBy: string;
 }): Promise<WorkspaceAgentIdentityPolicy> {
   const normalized = normalizeAgentIdentityInput(input);
   if (!normalized) throw new Error("invalid_agent_identity_policy");
-  const { devBranchWrites, appControl, backgroundGoals, ...identity } = normalized;
+  const { devBranchWrites, appControl, backgroundGoals, backgroundModel, ...identity } = normalized;
   const row = await prisma.workspaceAgentIdentity.upsert({
     where: { organizationId: input.organizationId },
     create: { organizationId: input.organizationId, ...identity, updatedBy: input.updatedBy },
@@ -147,6 +170,12 @@ export async function saveWorkspaceAgentIdentity(input: {
     if (backgroundGoals) await write;
     else await write.catch(() => undefined);
   }
+  if (backgroundModel !== undefined) {
+    const write = prisma.workspaceAgentIdentity.update({ where: { organizationId: input.organizationId }, data: { backgroundModel }, select: { organizationId: true } });
+    // Choosing a model must be confirmed. "Same as the Agent" is what a missing column reads as.
+    if (backgroundModel) await write;
+    else await write.catch(() => undefined);
+  }
   return {
     organizationId: row.organizationId,
     displayName: row.displayName,
@@ -155,6 +184,7 @@ export async function saveWorkspaceAgentIdentity(input: {
     devBranchWrites: await readDevBranchWrites(input.organizationId),
     appControl: await readAppControl(input.organizationId),
     backgroundGoals: await readBackgroundGoals(input.organizationId),
+    backgroundModel: await readBackgroundModel(input.organizationId),
     updatedAt: row.updatedAt.toISOString(),
     updatedBy: row.updatedBy,
   };
