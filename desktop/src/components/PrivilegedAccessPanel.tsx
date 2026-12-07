@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { SkeletonRows } from "./SkeletonRows";
+import { Notice } from "./Notice";
 import { SetupAssist } from "./SetupAssist";
 import { BorrowedTime } from "./BorrowedTime";
 import { desktopClient, type AccessReviewCampaignView, type AccessReviewItemView, type PrivilegedAccessData } from "../lib/desktopClient";
@@ -46,7 +47,7 @@ export function PrivilegedAccessPanel() {
     finally { setBusy(false); }
   }
 
-  if (loadError) return <p role="alert" className="text-xs text-amber-300">{loadError}</p>;
+  if (loadError) return <Notice tone="warning" onRetry={() => void load()}>{loadError}</Notice>;
   if (!data) return <SkeletonRows rows={3} label="Loading time-limited access…" />;
   const open = data.mine.find((g) => g.status === "pending" || g.status === "active") ?? null;
   const cap = form.breakGlass ? Math.min(BREAK_GLASS_MAX_MINUTES, data.policy.maxMinutes) : data.policy.maxMinutes;

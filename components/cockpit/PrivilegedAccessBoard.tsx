@@ -201,7 +201,7 @@ export function PrivilegedAccessBoard({ reviews, standing, initialTab }: { revie
                 <thead className="text-zinc-400"><tr><th className="p-3 font-medium">Person</th><th className="p-3 font-medium">Role</th><th className="p-3 font-medium">Status</th><th className="p-3 font-medium">Reason</th><th className="p-3 font-medium">Asked</th><th className="p-3 font-medium" /></tr></thead>
                 <tbody className="divide-y divide-white/[0.07] text-zinc-200">{(data.grants ?? []).map((g) => (
                   <tr key={g.id}><td className="p-3">{g.userLabel}</td><td className="p-3">{ROLE_LABEL[g.role] ?? g.role} · {g.minutes} min</td><td className="p-3"><Status g={g} /></td><td className="max-w-xs truncate p-3" title={g.reason}>{g.reason}</td><td className="p-3 text-zinc-400">{fmt(g.requestedAt)}</td>
-                    <td className="p-3">{g.status === "active" && g.userId !== data.me.userId && <button type="button" disabled={busy} className={ghost} onClick={() => void act({ action: "revoke", grantId: g.id }, "Access revoked.")}>Revoke</button>}</td></tr>))}</tbody>
+                    <td className="px-3 py-1 text-right">{g.status === "active" && g.userId !== data.me.userId && <button type="button" disabled={busy} className={ghost} onClick={() => void act({ action: "revoke", grantId: g.id }, "Access revoked.")}>Revoke</button>}</td></tr>))}</tbody>
               </table>
             </div>)}
           </>}
