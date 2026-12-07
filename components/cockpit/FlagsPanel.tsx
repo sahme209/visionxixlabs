@@ -28,7 +28,7 @@ const LEVEL_TONE: Record<AttentionLevel, string | undefined> = { act: "amber", w
 /** The rollout as steps (10 → 50 → 100) with the one serving now lit. */
 function RolloutTrack({ steps, label }: { steps: TrackStep[]; label: string }) {
   return <span role="img" aria-label={label} className="mt-1 inline-flex items-center gap-1">
-    {steps.map((step, i) => <span key={i} className={`rounded px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${step.state === "current" ? "bg-emerald-400/15 text-emerald-200 ring-1 ring-emerald-400/40" : step.state === "done" ? "text-zinc-300" : "text-zinc-500"}`}>{step.percent}%</span>)}
+    {steps.map((step, i) => <span key={i} className={`rounded px-1.5 py-0.5 font-mono text-xs tabular-nums ${step.state === "current" ? "bg-emerald-400/15 text-emerald-200 ring-1 ring-emerald-400/40" : step.state === "done" ? "text-zinc-300" : "text-zinc-500"}`}>{step.percent}%</span>)}
   </span>;
 }
 function trackLabel(steps: TrackStep[]): string {
