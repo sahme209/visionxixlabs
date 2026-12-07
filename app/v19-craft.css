@@ -1432,3 +1432,27 @@ body:has(.site-navigation) svg[aria-label="Architecture map"] text[text-anchor="
   stroke-width: 5px;
   stroke-linejoin: round;
 }
+
+/* Round 79: load speed. Every page fetched the 268 KB WebP painting for the
+   closing band (and the home hero frame), even on phones. All painting frames
+   now share one request: AVIF where supported (211 KB), and the compact 1260px
+   file (64 KB) at phone and tablet widths. */
+body:has(.site-navigation) .v19-hero-canvas,
+body:has(.site-navigation) :is(.site-footer-cta-panel, .craft-closing)::before,
+body:has(.site-navigation) .public-page-hero::before {
+  background-image: image-set(
+    url("/images/marketing/axiom-painted-basin-v1.avif") type("image/avif"),
+    url("/images/marketing/axiom-painted-basin-v1.webp") type("image/webp")
+  );
+}
+@media (max-width: 900px) {
+  body:has(.site-navigation) .v19-hero-canvas,
+  body:has(.site-navigation) :is(.site-footer-cta-panel, .craft-closing)::before,
+  body:has(.site-navigation) .public-page-hero::before,
+  body:has(.site-navigation) :is(.public-home-painting, .public-feature-art) {
+    background-image: image-set(
+      url("/images/marketing/axiom-painted-basin-compact-v1.avif") type("image/avif"),
+      url("/images/marketing/axiom-painted-basin-compact-v1.webp") type("image/webp")
+    );
+  }
+}
