@@ -188,3 +188,18 @@ export function bootScript(installCommand: string): string {
 
 /** AWS idempotency: one launch per server and generation, so a retried cron never starts two machines. */
 export const launchClientToken = (serverId: string, generation: number) => `v19ms-${serverId}-${generation}`.slice(0, 64);
+
+/**
+ * The workspace's own reason for a V19-run server, in its facts, said first in the offer (purchase
+ * memo rule 1: the work first). Hosted apps with no server to run on are the gap; null when there are
+ * none, and the offer keeps its general words.
+ */
+export function serverGap(waitingApps: readonly string[], ownServers: number): string | null {
+  if (waitingApps.length === 0) return null;
+  const shown = waitingApps.slice(0, 3);
+  const rest = waitingApps.length - shown.length;
+  const names = rest > 0 ? `${shown.join(", ")} and ${rest} more` : shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}` : shown[0];
+  const what = waitingApps.length === 1 ? `Your app ${names} has no server to run on yet.` : `Your apps ${names} have no server to run on yet.`;
+  const how = ownServers > 0 ? `${waitingApps.length === 1 ? "Add it" : "Add them"} to one of your servers for free, or let V19 start one.` : "Add any server you rent for free, or let V19 start one with no cloud account of your own.";
+  return `${what} ${how}`;
+}

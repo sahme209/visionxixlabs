@@ -66,6 +66,16 @@ export async function listManagedServers(organizationId: string, now = new Date(
 }
 
 /** Servers the workspace brought itself (not revoked, not run by V19). Decides how prominently the offer shows. */
+/** Names of hosted apps that have no server to run on yet (no deploy target), oldest first. */
+export async function appsWithoutServer(organizationId: string): Promise<string[]> {
+  const [apps, targets] = await Promise.all([
+    prisma.hostingApp.findMany({ where: { organizationId }, select: { id: true, name: true }, orderBy: { createdAt: "asc" }, take: 100 }),
+    prisma.hostingTarget.findMany({ where: { organizationId, appId: { not: null } }, select: { appId: true }, distinct: ["appId"] }),
+  ]);
+  const placed = new Set(targets.map((t) => t.appId));
+  return apps.filter((a) => !placed.has(a.id)).map((a) => a.name);
+}
+
 export async function countOwnHostingServers(organizationId: string): Promise<number> {
   const managed = await prisma.managedServer.findMany({ where: { organizationId, hostingServerId: { not: null } }, select: { hostingServerId: true } });
   const ids = managed.map((m) => m.hostingServerId).filter((x): x is string => Boolean(x));

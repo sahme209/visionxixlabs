@@ -16,9 +16,9 @@ import type { CorrelationId, OrganizationId, UserId } from "@/lib/domain/ids";
 import { isSelfServiceBillingEnabled } from "@/lib/billing/publicPlanCatalog";
 import { createAddOnCheckoutSession, creditCheckoutMode } from "@/lib/billing/stripeHelper";
 import { managedAwsConfig } from "@/lib/hosting/managedServerAws";
-import { isManagedServerSize, MANAGED_SERVER, MANAGED_SERVER_SIZES, managedServerSize, managedServersLive, managedServersRenewable, managedServersWaitReason, validManagedServerName } from "@/lib/hosting/managedServers";
+import { isManagedServerSize, MANAGED_SERVER, MANAGED_SERVER_SIZES, managedServerSize, managedServersLive, managedServersRenewable, managedServersWaitReason, serverGap, validManagedServerName } from "@/lib/hosting/managedServers";
 import {
-  bindManagedServerCheckout, cancelManagedServer, countOwnHostingServers, createManagedServerIntent, createManagedServerRenewal, listManagedServers,
+  bindManagedServerCheckout, cancelManagedServer, appsWithoutServer, countOwnHostingServers, createManagedServerIntent, createManagedServerRenewal, listManagedServers,
   ManagedServerIntentError, markManagedServerCheckoutNotStarted,
 } from "@/lib/hosting/managedServerStore";
 
@@ -38,9 +38,9 @@ export async function GET() {
   const c = await currentContext();
   if (!c.isAuthenticated || !c.organizationId || !c.userId || !c.roles.length) return fail("workspace_membership_required", 403);
   try {
-    const [servers, ownServers] = await Promise.all([listManagedServers(String(c.organizationId)), countOwnHostingServers(String(c.organizationId))]);
+    const [servers, ownServers, waitingApps] = await Promise.all([listManagedServers(String(c.organizationId)), countOwnHostingServers(String(c.organizationId)), appsWithoutServer(String(c.organizationId)).catch(() => [] as string[])]);
     return NextResponse.json({ ok: true, live: available(), renewable: renewable(), waitReason: billingReady() ? managedServersWaitReason() : null, canEdit: isAdminOrOwner({ email: c.email, roles: c.roles }), periodDays: MANAGED_SERVER.periodDays, graceDays: MANAGED_SERVER.graceDays, holdDays: MANAGED_SERVER.holdDays,
-      sizes: MANAGED_SERVER_SIZES.map(({ size, label, priceCents, vcpus, memoryGb, diskGb }) => ({ size, label, priceCents, vcpus, memoryGb, diskGb })), servers, ownServers }, { headers: noStore });
+      sizes: MANAGED_SERVER_SIZES.map(({ size, label, priceCents, vcpus, memoryGb, diskGb }) => ({ size, label, priceCents, vcpus, memoryGb, diskGb })), servers, ownServers, gap: serverGap(waitingApps, ownServers) }, { headers: noStore });
   } catch {
     return fail("managed_servers_unavailable", 503);
   }
