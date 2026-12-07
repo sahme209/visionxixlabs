@@ -28,6 +28,8 @@ export interface GithubAppAuthDependencies {
  resolveSigningConfiguration?: () => Promise<{appConfigured:boolean;appId:number;privateKey:string;installationId?:number}>;
 }
 /** Internal implementation; trusted composition supplies dependencies once. */
+const DEFAULT_TOKEN_MINT_TIMEOUT_MS = 10_000;
+
 export function createGithubAppAuthCore(dependencies: GithubAppAuthDependencies) {
  const { getGithubConfig, resolveGithubAppPrivateKey, fetch, now } = dependencies;
 const GITHUB_API = "https://api.github.com";
@@ -165,7 +167,8 @@ async function resolveGithubInstallationToken(
         "User-Agent": "axiom-agent/1.0",
       },
       body: repositories.length ? JSON.stringify({ repositories, ...(input.permissionProfile ? { permissions: input.permissionProfile === "contents_read" ? {contents:"read"} : input.permissionProfile === "pull_requests_read" ? {pull_requests:"read"} : { contents: "read", actions: "read", attestations: "read" } } : {}) }) : undefined,
-      ...(signal ? { signal, redirect: "error" as const, credentials: "omit" as const, cache: "no-store" as const } : {}),
+      // Every mint is time-boxed: a stalled GitHub call must not hold a deploy or merge until the function limit.
+      ...(signal ? { signal, redirect: "error" as const, credentials: "omit" as const, cache: "no-store" as const } : { signal: AbortSignal.timeout(DEFAULT_TOKEN_MINT_TIMEOUT_MS) }),
     });
     const res = signal ? await withGithubAbort(request, signal) : await request;
     if (dependencies.strict && (res.status !== 201 || res.redirected || res.url && res.url !== `${GITHUB_API}/app/installations/${installationId}/access_tokens`)) { void res.body?.cancel().catch(() => {}); return {ok:false,errorCode:"github.app_token_malformed",message:"Unexpected token response."}; }

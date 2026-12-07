@@ -59,23 +59,28 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: true, expired: 0, sweptAt: new Date().toISOString() });
   }
 
-  await prisma.axiomApprovalItem.updateMany({
-    where: { id: { in: stale.map((s) => s.id) } },
-    data: { status: "expired" },
-  });
-
-  // Fire one audit row per expired item so the trail shows what
-  // dropped off the queue and why.
+  // Expire each item only if it is STILL pending: someone may approve or
+  // reject it between the read above and this write, and a decision must
+  // never be overwritten as "expired".
+  const expired: typeof stale = [];
   for (const item of stale) {
-    void auditRecord({
-      organizationId: ids.organization(item.organizationId),
-      action: "engineer.approval_expired",
-      outcome: "success",
-      entityRef: `approval:${item.id}`,
-      correlationId,
-      detail: { title: item.title, ageDays: 7, trigger: "cron" },
+    const r = await prisma.axiomApprovalItem.updateMany({
+      where: { id: item.id, status: "pending" },
+      data: { status: "expired" },
     });
+    if (r.count === 1) expired.push(item);
   }
+
+  // One audit row per expired item so the trail shows what dropped off the
+  // queue and why. Awaited so the function does not end before they land.
+  await Promise.allSettled(expired.map((item) => auditRecord({
+    organizationId: ids.organization(item.organizationId),
+    action: "engineer.approval_expired",
+    outcome: "success",
+    entityRef: `approval:${item.id}`,
+    correlationId,
+    detail: { title: item.title, ageDays: 7, trigger: "cron" },
+  })));
 
   // Pass 2: reactivate snoozed items whose timer expired.
   let reactivated = 0;
@@ -94,7 +99,7 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     ok: true,
-    expired: stale.length,
+    expired: expired.length,
     reactivated,
     sweptAt: new Date().toISOString(),
   });
