@@ -35,12 +35,23 @@ describe("recovery line on the Engine page", () => {
   it("explains jobs it won't or can't re-run", () => {
     expect(recoveryLine(decide([], unsafe), null, now)).toBe("V19 won't re-run this one by itself: a second run could repeat what it does.");
     const d = planEngineRecovery([failing], new Map(), now, new Set())[0];
-    expect(recoveryLine(d, null, now, false)).toBe("V19 can't re-run it by itself here: no cron secret or https app address is set.");
+    expect(recoveryLine(d, null, now, false)).toBe("V19 can't re-run it by itself here: no cron secret or https app address is known.");
   });
 
   it("re-runs only with a cron secret and an https app address", () => {
     expect(rerunConfigured("s3cret", "https://visionxixlabs.com")).toBe(true);
     expect(rerunConfigured(undefined, "https://visionxixlabs.com")).toBe(false);
     expect(rerunConfigured("s3cret", "http://localhost:3000")).toBe(false);
+  });
+});
+
+describe("where the watchdog calls its own jobs", () => {
+  it("uses the configured https app address, else Vercel's production domain", async () => {
+    const { engineBaseUrl } = await import("../engineRecovery");
+    expect(engineBaseUrl({ APP_URL: "https://visionxixlabs.com/" })).toBe("https://visionxixlabs.com");
+    expect(engineBaseUrl({ NEXTAUTH_URL: "https://visionxixlabs.com", VERCEL_PROJECT_PRODUCTION_URL: "x.vercel.app" })).toBe("https://visionxixlabs.com");
+    expect(engineBaseUrl({ VERCEL_PROJECT_PRODUCTION_URL: "visionxixlabs.com" })).toBe("https://visionxixlabs.com");
+    expect(engineBaseUrl({ APP_URL: "http://localhost:3000", VERCEL_PROJECT_PRODUCTION_URL: "visionxixlabs.com" })).toBeNull();
+    expect(engineBaseUrl({})).toBeNull();
   });
 });

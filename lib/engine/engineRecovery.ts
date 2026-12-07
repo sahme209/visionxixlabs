@@ -27,6 +27,19 @@ export const RECOVERY_SAFE: ReadonlySet<string> = new Set([
   "/api/cron/live-truth",                 // readings; mismatch recorded once per release
 ]);
 
+/**
+ * Where the watchdog calls its own jobs: the configured app address when it is https, else the
+ * project's production domain that Vercel sets on every deployment. Null when neither is known.
+ */
+export function engineBaseUrl(env: { APP_URL?: string; NEXTAUTH_URL?: string; NEXT_PUBLIC_APP_URL?: string; VERCEL_PROJECT_PRODUCTION_URL?: string }): string | null {
+  for (const v of [env.APP_URL, env.NEXTAUTH_URL, env.NEXT_PUBLIC_APP_URL]) {
+    const u = v?.trim();
+    if (u) return /^https:\/\//.test(u) ? u.replace(/\/+$/, "") : null;
+  }
+  const host = env.VERCEL_PROJECT_PRODUCTION_URL?.trim().replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  return host && /^[a-z0-9.-]+$/i.test(host) ? `https://${host}` : null;
+}
+
 /** Whether this server can call its own jobs: it needs the cron secret and an https app address. */
 export function rerunConfigured(cronSecret: string | undefined, appUrl: string): boolean {
   return Boolean(cronSecret?.trim()) && /^https:\/\//.test(appUrl.trim());
@@ -123,7 +136,7 @@ export function recoveryLine(d: RecoveryDecision | undefined, last: RecoveryTry 
   if (!d) return null;
   if (d.action === "not_safe") {
     return RECOVERY_SAFE.has(d.job.path) && !canRerun
-      ? "V19 can't re-run it by itself here: no cron secret or https app address is set."
+      ? "V19 can't re-run it by itself here: no cron secret or https app address is known."
       : "V19 won't re-run this one by itself: a second run could repeat what it does.";
   }
   const lastText = last ? ` The last try, ${within(now.getTime() - last.at.getTime())} ago, ${answered(last.outcome)}.` : "";
