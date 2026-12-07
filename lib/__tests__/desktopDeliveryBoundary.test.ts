@@ -53,7 +53,7 @@ describe("desktop-only website boundary", () => {
 
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe(
-      "https://example.test/download?from=%2Fauth%2Fsignup",
+      "https://example.test/start?from=%2Fauth%2Fsignup",
     );
   });
 
