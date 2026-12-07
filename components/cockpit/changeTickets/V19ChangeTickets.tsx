@@ -35,7 +35,8 @@ export function V19ChangeTickets({ prefill, focusKey }: { prefill?: { environmen
         <h2 id="v19-change-tickets" className="text-lg font-semibold text-zinc-100">Change tickets</h2>
         {!open && <button type="button" className="cockpit-btn" onClick={() => setOpen(true)} disabled={!list}>New change ticket</button>}
       </div>
-      <p className="mt-1 max-w-2xl text-sm text-zinc-400">V19&apos;s own change requests. Each one names an environment and a window, is approved here by someone other than you, can be required for every deploy under Governance, and closes itself from what the deploy did. They sit beside Jira and ServiceNow, not instead of them. Each one is booked on the deploy calendar (desktop Deployments → Calendar, rules under <Link href="/control/governance?tab=calendar" className="underline underline-offset-2">Governance → Deploy calendar</Link>).</p>
+      <p className="mt-1 max-w-2xl text-sm text-zinc-400">V19&apos;s own change requests.</p>
+      <details className="cockpit-how"><summary>How it works</summary><p>Each one names an environment and a window, is approved here by someone other than you, can be required for every deploy under Governance, and closes itself from what the deploy did. They sit beside Jira and ServiceNow, not instead of them. Each one is booked on the deploy calendar (desktop Deployments → Calendar, rules under <Link href="/control/governance?tab=calendar" className="underline underline-offset-2">Governance → Deploy calendar</Link>).</p></details>
       {error && <div role="alert" className="cockpit-notice mt-3"><p>{error}</p><button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => void load()}>Try again</button></div>}
       {open && list && <NewTicketForm list={list} prefill={prefill ?? null} onDone={(key) => { setOpen(false); if (key) { void load(); setExpanded(key); } }} />}
       {list && (list.tickets.length === 0
