@@ -191,18 +191,21 @@ function ScopedAiCallLog({ revision, embedded }: { revision: number; embedded: b
             value={successPct === null ? "No calls yet" : `${successPct}%`}
             note={successPct === null ? undefined : `${num.format(data.summary.ok)} of ${num.format(data.summary.ok + data.summary.error + data.summary.timeout)}`}
             tone={successPct === null ? "muted" : aiRateTone(successPct)}
+            share={successPct === null ? undefined : successPct / 100}
           />
           <Stat
             label="Errors and timeouts"
             value={num.format(data.summary.error + data.summary.timeout)}
             note={data.summary.timeout > 0 ? `${num.format(data.summary.timeout)} timed out` : undefined}
             tone={data.summary.error + data.summary.timeout > 0 ? "red" : "muted"}
+            share={data.summary.total > 0 ? (data.summary.error + data.summary.timeout) / data.summary.total : undefined}
           />
           <Stat
             label="Paused calls"
             value={num.format(data.summary.shortCircuit)}
             note="Skipped while a feature recovered"
             tone={data.summary.shortCircuit > 0 ? "amber" : "muted"}
+            share={data.summary.total > 0 ? data.summary.shortCircuit / data.summary.total : undefined}
           />
         </div>
       )}
@@ -369,7 +372,7 @@ function FilterPill({ label, active, onClick }: { label: string; active: boolean
   );
 }
 
-function Stat({ label, value, note, tone, children }: { label: string; value: string; note?: string; tone: "blue" | AiTone; children?: ReactNode }) {
+function Stat({ label, value, note, tone, share, children }: { label: string; value: string; note?: string; tone: "blue" | AiTone; share?: number; children?: ReactNode }) {
   return (
     <dl className="studio-stat glass-card px-4 py-3 text-zinc-100" data-tone={tone}>
       <dt className="text-xs text-zinc-400">{label}</dt>
@@ -377,6 +380,11 @@ function Stat({ label, value, note, tone, children }: { label: string; value: st
         <span className="block text-xl font-semibold tabular-nums">{value}</span>
         {note && <span className="block text-[12px] font-normal text-zinc-500 mt-0.5">{note}</span>}
         {children}
+        {share !== undefined && (
+          <span className="ai-call-share" aria-hidden="true">
+            <i style={{ width: `${Math.min(100, Math.max(0, share * 100))}%` }} />
+          </span>
+        )}
       </dd>
     </dl>
   );

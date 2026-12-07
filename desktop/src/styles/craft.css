@@ -1071,3 +1071,15 @@ html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-pr
 .ai-call-mix > i[data-part="error"] { background: var(--status-red); }
 .ai-call-mix > i[data-part="timeout"] { background: var(--status-amber); }
 .ai-call-mix > i[data-part="paused"] { background: rgb(128 128 128 / .45); }
+
+/* Round 82: every AI call summary card carries its share of all calls as a bar
+   on one baseline, so the row reads as one picture with no empty lower halves. */
+.studio-stat:has(.ai-call-mix, .ai-call-share) { display: flex; flex-direction: column; }
+.studio-stat:has(.ai-call-mix, .ai-call-share) > dd { display: flex; flex: 1; flex-direction: column; }
+.studio-stat > dd > :is(.ai-call-mix, .ai-call-share) { margin-top: auto; }
+.ai-call-share { display: block; height: 6px; border-radius: 999px; background: rgb(128 128 128 / .18); overflow: hidden; }
+.ai-call-share > i { display: block; height: 100%; min-width: 4px; border-radius: 999px; background: rgb(128 128 128 / .6); }
+.studio-stat[data-tone="green"] .ai-call-share > i { background: var(--status-green); }
+.studio-stat[data-tone="amber"] .ai-call-share > i { background: var(--status-amber); }
+.studio-stat[data-tone="red"] .ai-call-share > i { background: var(--status-red); }
+.studio-stat > dd > span:has(+ :is(.ai-call-mix, .ai-call-share)) { margin-bottom: 12px; }
