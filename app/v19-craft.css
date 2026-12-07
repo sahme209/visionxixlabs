@@ -1268,3 +1268,15 @@ body:has(.site-navigation) :is(main, .public-detail-page) section.text-center > 
   body:has(.site-navigation) main > ol > li:has(> time)::before { left: 152px; }
   body:has(.site-navigation) main > ol > li > time::after { left: 148px; }
 }
+
+/* Round 69: /contact. The help column runs the full height of the form card,
+   with its three guide links resting on the form's bottom edge. */
+@media (min-width: 761px) {
+  body:has(.site-navigation) .public-contact-help { align-self: stretch; display: flex; flex-direction: column; padding: 37px 0 0; }
+  body:has(.site-navigation) .public-contact-help .public-contact-guide-links { margin-top: auto; }
+}
+
+/* Round 69: /status. The three uptime tiles span the same width as the 90-day
+   bars under them, and the CSV note under "Past incidents" is a note, not a lead. */
+body:has(.site-navigation) section[aria-labelledby="status-history"] > dl { max-width: none; }
+body:has(.site-navigation) main section[aria-labelledby="status-past"] > h2 + p.text-xs.text-xs { max-width: none; margin-top: 0; font-size: 12px; line-height: 1.6; color: var(--craft-muted); }
