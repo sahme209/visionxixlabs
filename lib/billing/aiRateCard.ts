@@ -58,7 +58,7 @@ export const AI_RATE_CARD = {
   refundWindowDays: 30,
   /** Enterprise evaluation shape (no public seat price). */
   enterpriseEvaluation: { days: 60, aiCreditGrant: "$100, started self-serve by an owner or admin with a verified company email (lib/billing/evaluationCredit.ts)" },
-  byok: "available to every workspace, at 10% of the provider's list price",
+  byok: "available to every workspace: the first $50 of own-key usage each month has no fee, then 10% of the provider's list price",
   providerRateSource: "https://platform.claude.com/docs/en/about-claude/pricing (fetched 2026-11-08)",
   perModelRates: [
     {
@@ -79,7 +79,7 @@ export const AI_RATE_CARD = {
     "Paid credits never expire. Bonus credit from larger packs expires 12 months after payment.",
     "The minimum top-up is $10, paid once through Stripe Checkout. No subscription is created.",
     "Customer price is 1.5× the provider's published token cost.",
-    "Bring your own key (BYOK): any workspace can use its own Anthropic or OpenAI key. Your provider bills you directly and V19 charges 10% of the provider's list price from your prepaid balance.",
+    "Bring your own key (BYOK): any workspace can use its own Anthropic or OpenAI key. Your provider bills you directly. The first $50 of own-key usage each month (at the provider's list price) has no fee; after that V19 charges 10% of the provider's list price from your prepaid balance.",
   ],
 } as const;
 

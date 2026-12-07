@@ -8,7 +8,7 @@ import "server-only";
 import { gateway } from "ai";
 import { prisma } from "@/lib/db";
 import { applyMargin } from "./aiBillingMargin";
-import { byokFeeCents } from "@/lib/ai/workspaceByokPolicy";
+import { byokAllowanceMonthStart, byokFeeAfterAllowance, byokFeeCents } from "@/lib/ai/workspaceByokPolicy";
 
 export interface PendingGatewayUsage {
   id: string;
@@ -179,10 +179,16 @@ export async function settleGatewayGenerationInTransaction(transaction: GatewayU
   const reservation = transaction.aIUsageReservation
     ? await transaction.aIUsageReservation.findUnique({ where: { usageEventId: event.id }, select: { id: true, organizationId: true, reservedCents: true } })
     : null;
+  // Own-key calls: the first part of each month's list price has no fee. Needs a
+  // real transaction to read this month's use under a per-workspace lock; without
+  // one (synthetic fixtures) the full fee applies, which is never less than the
+  // allowance would charge.
+  const allowance = tx && reservation && generation.isByok === true ? await byokAllowanceInTransaction(tx, reservation.organizationId, providerCostCents, generation) : null;
   // A customer debit is never allowed to exceed the budget explicitly
   // reserved before this generation. Any provider overrun is platform
   // cost to investigate, not an unapproved customer charge.
-  const billedCents = reservation ? Math.min(computedBilledCents, reservation.reservedCents) : computedBilledCents;
+  const chargeable = allowance ? allowance.billedCents : computedBilledCents;
+  const billedCents = reservation ? Math.min(chargeable, reservation.reservedCents) : chargeable;
   if (reservation && transaction.aIUsageReservation) {
     const reservationUpdate = await transaction.aIUsageReservation.updateMany({
       where: {
@@ -205,8 +211,32 @@ export async function settleGatewayGenerationInTransaction(transaction: GatewayU
       costCents: providerCostCents,
       billedCents,
       billingStatus: "settled",
+      ...(allowance && allowance.freeListCents > 0 ? { metadata: { ...metadataObject(event.metadata), byokFreeListCents: allowance.freeListCents } } : {}),
     },
   });
   if (usageUpdate.count !== 1) throw usageAlreadySettled;
   if(coding)await settleCodingLedger(tx!,workspace!.id,event.id,generation.id,providerCostCents);
+}
+
+function metadataObject(metadata: unknown): Record<string, unknown> {
+  return metadata && typeof metadata === "object" && !Array.isArray(metadata) ? metadata as Record<string, unknown> : {};
+}
+
+/**
+ * The own-key charge for one call after this month's free allowance. Takes a
+ * per-workspace lock for the rest of the transaction so two settlements can't
+ * both spend the same allowance.
+ */
+async function byokAllowanceInTransaction(tx: Prisma.TransactionClient, organizationId: string, providerCostCents: number, generation: GatewayGenerationUsage, now: Date = new Date()): Promise<{ billedCents: number; freeListCents: number }> {
+  const upstream = generation.upstreamInferenceCost;
+  if (typeof upstream !== "number") throw new Error("invalid_gateway_cost");
+  await tx.$queryRawUnsafe('SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext($1))', `byok_allowance_${organizationId}`);
+  const rows = await tx.$queryRawUnsafe<Array<{ used: bigint | number | null }>>(
+    'SELECT COALESCE(SUM(("metadata"->>\'byokFreeListCents\')::bigint),0) AS used FROM "UsageEvent" WHERE "organizationId"=$1 AND "createdAt">=$2 AND "billingStatus"=\'settled\' AND ("metadata"->>\'byokFreeListCents\') IS NOT NULL',
+    organizationId, byokAllowanceMonthStart(now),
+  );
+  const used = Number(rows[0]?.used ?? 0);
+  if (!Number.isSafeInteger(used) || used < 0) throw new Error("byok_allowance_invalid");
+  const { feeCents, freeListCents } = byokFeeAfterAllowance(centsFromUsd(upstream), used);
+  return { billedCents: providerCostCents + feeCents, freeListCents };
 }
