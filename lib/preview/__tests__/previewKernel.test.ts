@@ -289,10 +289,11 @@ describe("one line for all the looks on a subject", () => {
 
   it("never says 'serving this commit' when the address was serving something else or is not known", () => {
     const different = lookSummary([look({ match: "different" })], head, now);
-    expect(different.state).toBe("unsure");
+    expect(different.state).toBe("different");
     expect(different.line).toBe("Looked at by Dana, 4 min ago, but the address was not serving this commit.");
     expect(lookSummary([look({ match: "unknown" })], head, now).line).toBe("Looked at by Dana, 4 min ago, but V19 cannot say the address was serving this commit.");
-    expect(lookSummary([look({ buildChanged: true })], head, now).state).toBe("unsure");
+    expect(lookSummary([look({ match: "unknown" })], head, now).state).toBe("unsure");
+    expect(lookSummary([look({ buildChanged: true })], head, now).state).toBe("different");
   });
 
   it("counts only the people who saw this commit when some looks could not confirm it", () => {

@@ -12,7 +12,7 @@ import { DiffFileCard } from "@/components/cockpit/code/CodeViews";
 import { GithubPullActions } from "@/components/cockpit/pulls/GithubPullActions";
 import { commitTestJobId } from "@/lib/ci/ciJobHttp";
 import { listPreviewVisitsForPull } from "@/lib/preview/previewStore";
-import { agoWords, lookIsEarlier, lookSummary, visitSentence } from "@/lib/preview/previewKernel";
+import { agoWords, lookEndedAt, lookIsEarlier, lookSummary, visitSentence } from "@/lib/preview/previewKernel";
 
 export const dynamic = "force-dynamic";
 const SEGMENT = /^[A-Za-z0-9_.-]{1,100}$/;
@@ -116,7 +116,7 @@ export default async function GithubPullPage({ params }: { params: Promise<{ own
           {looks.length > 0 && (
             <Card title="Seen running" icon={<MonitorPlay className="h-4 w-4" aria-hidden />}>
               <p className="text-sm text-zinc-200">{lookSummary(looks, pull.headSha).line}</p>
-              <ul className="mt-2 space-y-1.5 text-xs">{looks.map((visit) => <li key={visit.id} className={lookIsEarlier(visit, pull.headSha) ? "text-zinc-500" : "text-zinc-400"}>{visitSentence(visit, { earlierCommit: lookIsEarlier(visit, pull.headSha) ? visit.commitSha : null })} {agoWords(visit.startedAt)}</li>)}</ul>
+              <ul className="mt-2 space-y-1.5 text-xs">{looks.map((visit) => <li key={visit.id} className={lookIsEarlier(visit, pull.headSha) ? "text-zinc-500" : "text-zinc-400"}>{visitSentence(visit, { earlierCommit: lookIsEarlier(visit, pull.headSha) ? visit.commitSha : null })} {agoWords(lookEndedAt(visit))}</li>)}</ul>
               <p className="mt-3 text-xs text-zinc-500">Recorded from the desktop app&apos;s preview window. <Link href="/control/governance?tab=preview" className="underline">Preview window</Link></p>
             </Card>
           )}

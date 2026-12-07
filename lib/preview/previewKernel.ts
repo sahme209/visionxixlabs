@@ -441,11 +441,16 @@ export function lookIsEarlier(visit: Pick<PreviewVisitView, "commitSha">, expect
   return buildMatch(visit.commitSha, expectedCommitSha) === "different";
 }
 
+/** When a look ended: the moment "how long ago" is counted from, in the one line and in each look. */
+export function lookEndedAt(visit: Pick<PreviewVisitView, "startedAt" | "seconds">): Date {
+  return new Date(new Date(visit.startedAt).getTime() + Math.max(0, visit.seconds) * 1000);
+}
+
 type LookFacts = Pick<PreviewVisitView, "actor" | "byName" | "byYou" | "host" | "commitSha" | "match" | "buildChanged" | "startedAt" | "seconds">;
 
 export interface LookSummary {
-  /** seen: someone saw the commit under review. unsure: looks exist, none shows this commit. earlier: every look was at an earlier commit. none: no look. */
-  state: "seen" | "unsure" | "earlier" | "none";
+  /** seen: someone saw the commit under review. different: the address was serving something else. unsure: V19 cannot say what it was serving. earlier: every look was at an earlier commit. none: no look. */
+  state: "seen" | "different" | "unsure" | "earlier" | "none";
   line: string;
   /** Looks that are about the commit under review now. */
   current: number;
@@ -480,7 +485,7 @@ export function lookSummary(visits: readonly LookFacts[], expectedCommitSha: str
   if (current.length === 0) {
     return { state: "earlier", line: `Nobody has seen the latest commit running. ${earlier === 1 ? "The 1 look was" : `All ${earlier} looks were`} at an earlier commit.`, current: 0, earlier };
   }
-  const ended = (visit: LookFacts) => new Date(visit.startedAt).getTime() + visit.seconds * 1000;
+  const ended = (visit: LookFacts) => lookEndedAt(visit).getTime();
   const latest = current.reduce((a, b) => (ended(b) > ended(a) ? b : a));
   const sawIt = current.filter((visit) => visit.match === "same" && !visit.buildChanged);
   const who = namesWords(sawIt.length > 0 ? sawIt : current);
@@ -489,8 +494,9 @@ export function lookSummary(visits: readonly LookFacts[], expectedCommitSha: str
   if (sawIt.length > 0) return { state: "seen", line: `Seen running by ${who}, ${whenWords}, serving this commit.${more}`, current: current.length, earlier };
   // Without a commit to compare, the look is simply a look; with one, say plainly that it was not confirmed.
   if (!expectedCommitSha) return { state: "seen", line: `Seen running by ${who}, ${whenWords}.`, current: current.length, earlier };
-  const why = current.some((visit) => visit.match === "different" || visit.buildChanged) ? "but the address was not serving this commit" : "but V19 cannot say the address was serving this commit";
-  return { state: "unsure", line: `Looked at by ${who}, ${whenWords}, ${why}.${more}`, current: current.length, earlier };
+  const different = current.some((visit) => visit.match === "different" || visit.buildChanged);
+  const why = different ? "but the address was not serving this commit" : "but V19 cannot say the address was serving this commit";
+  return { state: different ? "different" : "unsure", line: `Looked at by ${who}, ${whenWords}, ${why}.${more}`, current: current.length, earlier };
 }
 
 /**

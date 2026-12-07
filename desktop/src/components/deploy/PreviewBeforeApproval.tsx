@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
-  BUILD_MATCH_LABEL, PREVIEW_SOURCE_LABEL, agoWords, buildMatch, buildMatchSentence, lookIsEarlier, lookSummary, picturesWords, sameRepository, visitSentence,
+  BUILD_MATCH_LABEL, PREVIEW_SOURCE_LABEL, agoWords, buildMatch, buildMatchSentence, lookEndedAt, lookIsEarlier, lookSummary, picturesWords, sameRepository, visitSentence,
   type BuildMatch, type LookSummary, type PreviewTarget, type PreviewVisitView,
 } from "../../../../lib/preview/previewKernel";
 import { desktopClient } from "../../lib/desktopClient";
@@ -72,7 +72,7 @@ export function VisitPictures({ visit }: { visit: Pick<PreviewVisitView, "id" | 
     </div>);
 }
 
-const SUMMARY_DOT: Record<LookSummary["state"], string> = { seen: "bg-emerald-400", unsure: DOT.different, earlier: DOT.different, none: "bg-zinc-600" };
+const SUMMARY_DOT: Record<LookSummary["state"], string> = { seen: DOT.same, different: DOT.different, unsure: DOT.unknown, earlier: DOT.unknown, none: "bg-zinc-600" };
 
 /**
  * The looks recorded on one subject, said as one line (who has seen it running, how long ago, and whether it
@@ -108,7 +108,7 @@ export function PreviewEvidence({ visits, expectedSha = null, whenNone = false }
               <li key={visit.id} className="flex items-start gap-2 text-[12px] leading-5 text-zinc-400">
                 <span aria-hidden="true" className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${earlier ? "bg-zinc-600" : visit.buildChanged ? DOT.different : DOT[visit.match]}`} />
                 <div className="min-w-0 flex-1">
-                  <span>{visitSentence(visit, { earlierCommit: earlier ? visit.commitSha : null })} <span className="text-zinc-500">{agoWords(visit.startedAt)}</span>{visit.refusedCount > 0 ? ` The window refused ${visit.refusedCount} attempt${visit.refusedCount === 1 ? "" : "s"} to leave the registered addresses.` : ""}</span>
+                  <span>{visitSentence(visit, { earlierCommit: earlier ? visit.commitSha : null })} <span className="text-zinc-500">{agoWords(lookEndedAt(visit))}</span>{visit.refusedCount > 0 ? ` The window refused ${visit.refusedCount} attempt${visit.refusedCount === 1 ? "" : "s"} to leave the registered addresses.` : ""}</span>
                   <VisitPictures visit={visit} />
                 </div>
               </li>);
