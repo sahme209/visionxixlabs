@@ -1,5 +1,6 @@
 "use client";
 
+import { installHoverTips } from "@/lib/ui/hoverTips";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -54,6 +55,8 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
   const reviewKnown = !!reviewQueue && Object.values(reviewQueue).some(value => value !== undefined);
   const reviewLabel = reviewTotal ? `Waiting for review: ${reviewTotal}` : "Nothing waiting for review";
 
+  // One quick styled tooltip for every title and every cut-off label (lib/ui/hoverTips.ts).
+  useEffect(() => installHoverTips(), []);
   // Navigating closes every menu.
   useEffect(() => {
     setMenuOpen(false);
@@ -81,7 +84,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
       <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
         className={`relative my-1 flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2.5 text-[13px] transition hover:bg-white/5 hover:text-white ${active(href) ? "font-medium text-white" : "text-zinc-400"}`}>
         <Icon aria-hidden size={15} strokeWidth={1.6} className={active(href) ? undefined : "opacity-70"} />{label}
-        {waiting > 0 && <span className="cockpit-tab-count" data-tone={href === "/control/changes" ? "danger" : undefined}><span aria-hidden="true">{waiting > 99 ? "99+" : waiting}</span><span className="sr-only">, {waiting} waiting for review</span></span>}
+        {waiting > 0 && <span className="cockpit-tab-count" data-tip={`${waiting} waiting for review`} data-tone={href === "/control/changes" ? "danger" : undefined}><span aria-hidden="true">{waiting > 99 ? "99+" : waiting}</span><span className="sr-only">, {waiting} waiting for review</span></span>}
       </Link>
     );
   };

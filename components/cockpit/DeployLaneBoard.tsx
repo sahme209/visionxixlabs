@@ -118,9 +118,9 @@ function LaneTrack({ env }: { env: BoardEnvironment }) {
   if (!env.holder && !env.queue.length && !running.length) return null;
   return (
     <span className="cockpit-lane-track" aria-hidden="true">
-      {env.holder && <span data-state={env.holder.state === "active" ? "deploying" : "turn"}><b>{who(env.holder.actorLabel)}</b>{repo(env.holder.repositoryFullName)} · {env.holder.minutes} min</span>}
-      {running.map((r) => <span key={r.executionId} data-state={env.overlap ? "overlap" : "deploying"}><b>{who(r.actorLabel)}</b>{repo(r.repositoryFullName)} · {r.minutes} min</span>)}
-      {env.queue.map((q) => <span key={q.claimId} data-state="waiting"><i>{q.position}</i><b>{q.mine ? "You" : who(q.actorLabel)}</b>{repo(q.repositoryFullName)}</span>)}
+      {env.holder && <span data-state={env.holder.state === "active" ? "deploying" : "turn"} data-tip={`${who(env.holder.actorLabel)} ${env.holder.state === "active" ? "is deploying" : "has the turn for"} ${env.holder.repositoryFullName} · ${env.holder.minutes} min`}><b>{who(env.holder.actorLabel)}</b>{repo(env.holder.repositoryFullName)} · {env.holder.minutes} min</span>}
+      {running.map((r) => <span key={r.executionId} data-state={env.overlap ? "overlap" : "deploying"} data-tip={`${who(r.actorLabel)} is deploying ${r.repositoryFullName} · ${r.minutes} min${env.overlap ? " · overlaps another deploy" : ""}`}><b>{who(r.actorLabel)}</b>{repo(r.repositoryFullName)} · {r.minutes} min</span>)}
+      {env.queue.map((q) => <span key={q.claimId} data-state="waiting" data-tip={`${q.mine ? "You are" : `${who(q.actorLabel)} is`} number ${q.position} in line with ${q.repositoryFullName}`}><i>{q.position}</i><b>{q.mine ? "You" : who(q.actorLabel)}</b>{repo(q.repositoryFullName)}</span>)}
     </span>
   );
 }

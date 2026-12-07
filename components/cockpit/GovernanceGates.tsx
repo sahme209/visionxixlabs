@@ -69,7 +69,7 @@ export function GovernanceGates({ gates, risks, gateway }: {
                       {gate.waiting.length > 0 && <span className="cockpit-gate-held">{gate.waiting.length} waiting</span>}
                     </span>
                     <strong className="cockpit-gate-name">{gate.name}</strong>
-                    <span className="cockpit-gate-pips" aria-hidden="true">{Array.from({ length: Math.max(1, Math.min(5, gate.approvals)) }, (_, i) => <i key={i} data-on={gate.approvals ? "" : undefined} />)}</span>
+                    <span className="cockpit-gate-pips" aria-hidden="true" data-tip={gate.approvals ? `${people(gate.approvals)} needed before a deployment to ${gate.name}` : `No approval is asked before a deployment to ${gate.name}`}>{Array.from({ length: Math.max(1, Math.min(5, gate.approvals)) }, (_, i) => <i key={i} data-on={gate.approvals ? "" : undefined} />)}</span>
                     <span className="cockpit-gate-rule">{rule}</span>
                     {first && <span className="cockpit-gate-progress">
                       <span className="cockpit-gate-progress-label"><span>{first.label}</span><b>{first.approvals}/{first.required}</b></span>
