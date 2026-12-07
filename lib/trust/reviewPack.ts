@@ -12,7 +12,7 @@ import { ZipArchive } from "archiver";
 import { accessibilityReportCsv } from "./accessibilityReport";
 import { controlCounts, controlLibraryCsv } from "./controlLibrary";
 import { sharedResponsibilityCsv } from "./sharedResponsibility";
-import { DOCUMENT_LIBRARY_LAST_REVIEWED, TRUST_DOCUMENTS } from "./documentLibrary";
+import { DOCUMENT_LIBRARY_LAST_REVIEWED, TRUST_DOCUMENTS, subprocessorStartDate } from "./documentLibrary";
 import { dpaMarkdown } from "./dpaTemplate";
 import { questionnaireCsv } from "./securityQuestionnaire";
 import { soc2SelfAssessmentCsv } from "./soc2SelfAssessment";
@@ -34,8 +34,8 @@ const csvCell = (v: string) => {
 };
 
 export function subprocessorsCsv(): string {
-  const rows = SUBPROCESSORS.map((s) => [s.name, s.purpose, s.data, s.location].map(csvCell).join(","));
-  return ["name,purpose,data,location", ...rows].join("\r\n") + "\r\n";
+  const rows = SUBPROCESSORS.map((s) => [s.name, s.purpose, s.data, s.location, subprocessorStartDate(s.name) ?? "already in use"].map(csvCell).join(","));
+  return ["name,purpose,data,location,in_use_from", ...rows].join("\r\n") + "\r\n";
 }
 
 function readme(files: ReadonlyArray<string>): string {
