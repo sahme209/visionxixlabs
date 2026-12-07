@@ -9,7 +9,7 @@ const { readFileSync, realpathSync } = require('node:fs');
 const { join } = require('node:path');
 const rootPath = realpathSync(join(__dirname, '../..'));
 const sourcePins = {
-  'package-lock.json': '34a847755c3702162a4df8ec9ef798c271034907bc10722559d53a4993df0c34',
+  'package-lock.json': '8093e964361a6490b9f0ab2b25d908525163e6c4cb3ef25475a23eb66964d760',
   'next.config.ts': '491566295d50eddd8dae881ae9c143648c2a2af0ccbf7a050da62a8db4a2bd9f',
   'tsconfig.json': 'e3c560859e61945c5c02ff889bb574481b6db8e5b0e41a4f4325fd8d452f70d1',
   'tsconfig.next.json': 'd2027302038c7fb1276839fba23a1418489a1e36faa74bbc2e520392e0191e45',
