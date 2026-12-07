@@ -140,10 +140,10 @@ export default function HandbookPage() {
           <div>
             <p className="mono-label mb-2">Companion pieces</p>
             <p className="font-display text-xl font-semibold text-white mb-3 leading-tight">More of the same posture.</p>
-            <ul className="space-y-1.5 text-[13.5px] text-zinc-300">
-              <li><Link href="/manifesto" className="hover:text-white transition-colors">/manifesto &mdash; what we believe →</Link></li>
-              <li><Link href="/principles" className="hover:text-white transition-colors">/principles &mdash; how we make visual decisions →</Link></li>
-              <li><Link href="/team" className="hover:text-white transition-colors">/team &mdash; how we work →</Link></li>
+            <ul className="craft-companion-links space-y-1.5 text-[13.5px] text-zinc-300">
+              <li><Link href="/manifesto" className="hover:text-white transition-colors">Manifesto: what we believe</Link></li>
+              <li><Link href="/principles" className="hover:text-white transition-colors">Principles: how we make visual decisions</Link></li>
+              <li><Link href="/team" className="hover:text-white transition-colors">Team: how we work</Link></li>
             </ul>
           </div>
           <div className="flex flex-col items-start sm:items-end justify-end gap-3">
@@ -158,7 +158,7 @@ export default function HandbookPage() {
               href="/download"
               className="text-[12px] text-zinc-400 hover:text-white transition-colors"
             >
-              Download the desktop app →
+              Download the desktop app
             </Link>
           </div>
         </div>
