@@ -42,14 +42,14 @@ export async function AutoPromotionSection({ organizationId, canManage, result, 
         : options.deployKeys.length === 0
         ? <p className="mt-3 text-sm text-zinc-400">Create an API key with the <code>deploy:request</code> scope on the <Link href="/control/api-keys" className="underline">API keys</Link> page first; promotions deploy as that key&apos;s owner.</p>
         : (
-        <form method="post" action="/api/control/services/auto-promotions" className="mt-4 grid max-w-2xl gap-3 sm:grid-cols-2">
+        <form method="post" action="/api/control/services/auto-promotions" className="mt-4 grid max-w-2xl gap-3 sm:grid-cols-2 lg:max-w-none lg:grid-cols-6">
           <input type="hidden" name="action" value="create" />
           <label className="text-xs text-zinc-400">Repository<select name="repository" required className={input}>{options.repos.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
           <label className="text-xs text-zinc-400">Soak time in minutes<input name="soakMinutes" type="number" min={0} max={1440} step={1} defaultValue={0} className={input} /></label>
           <label className="text-xs text-zinc-400">When it succeeds in<select name="fromEnvironmentId" required className={input}>{options.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
           <label className="text-xs text-zinc-400">Promote to<select name="toEnvironmentId" required defaultValue={options.environments[1]?.id} className={input}>{options.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
           <label className="text-xs text-zinc-400">Deploy as API key<select name="apiKeyId" required className={input}>{options.deployKeys.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</select></label>
-          <div className="sm:col-span-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add automatic promotion</button></div>
+          <div className="flex items-end sm:col-span-2 lg:col-span-1 lg:justify-end"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add automatic promotion</button></div>
         </form>))}
     </section>
   );
