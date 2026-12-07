@@ -35,7 +35,7 @@ describe("supportInbox", () => {
     const c = readConversation({ id: "z", name: null, email: "z@acme.test", source: "support_email", createdAt: "2026-12-07T09:00:00Z", updatedAt: "2026-12-07T09:00:00Z", fullPayload: { support: { status: "escalated" } } })!;
     const url = new URL(replyMailto(c));
     expect(url.searchParams.get("subject")).toBe("Re: your message to V19");
-    expect(url.searchParams.get("body")!.startsWith("Hi,")).toBe(true);
+    expect(url.searchParams.get("body")!.startsWith("Hi there,")).toBe(true);
     expect(inboxItem(c, now).lastCustomerText).toBeNull();
   });
 });

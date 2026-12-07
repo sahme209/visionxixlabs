@@ -33,6 +33,8 @@ export interface CreditStopInput {
   /** Credit purchases are open on this server. */
   purchasesOpen: boolean;
   now: Date;
+  /** What stopped: a chat request (default) or a background goal. Only changes the words. */
+  work?: "request" | "goal";
 }
 
 export type CreditStopAction =
@@ -96,14 +98,16 @@ export function creditStopOffer(input: CreditStopInput): CreditStopOffer {
   const lead = `Your workspace doesn't have enough AI credit for this step, so I stopped before it and nothing was charged.${left}`;
   const assurance = `Paid credit never expires, unused credit is refundable for ${AI_RATE_CARD.refundWindowDays} days, and nothing renews. You're never charged more than you prepay.`;
   const packs = [...input.packs].sort((a, b) => a.priceCents - b.priceCents);
+  const kept = input.work === "goal" ? "The goal and its to-do list are kept" : "Your request is kept";
+  const goOn = input.work === "goal" ? "press Keep going" : "continue";
 
   if (!canManageBilling || !input.purchasesOpen || packs.length === 0) {
     return {
       title: "Not enough AI credit",
       lead,
       action: { kind: "ask", text: !input.purchasesOpen || packs.length === 0
-        ? "Credit can't be bought here right now. Your request is kept; continue once your workspace has credit."
-        : "A workspace owner or admin can add credit from Settings → Plan & usage. Your request is kept here; continue once they have." },
+        ? `Credit can't be bought here right now. ${kept}; ${goOn} once your workspace has credit.`
+        : `A workspace owner or admin can add credit from Settings → Plan & usage. ${kept} here; ${goOn} once they have.` },
       otherWay: OWN_KEY_LINE,
       assurance: null,
     };
@@ -130,4 +134,25 @@ export function creditStopOffer(input: CreditStopInput): CreditStopOffer {
  */
 export function creditArrived(before: { addOnCents: number } | null, after: { addOnCents: number } | null): boolean {
   return Boolean(before && after && after.addOnCents > before.addOnCents);
+}
+
+/**
+ * Work that runs while nobody is watching (background goals, routines) stops for the same reasons.
+ * The email and the panel say what stopped in plain words, never "out of credits" (the refusal
+ * fires whenever the next hold is larger than what is left, not only at zero), and where to fix it.
+ */
+export const BACKGROUND_CREDIT_STOP_TEXT: Readonly<Record<CreditStopCode, string>> = {
+  workspace_ai_credit_pool_exhausted: "The workspace doesn't have enough AI credit for the next step.",
+  workspace_ai_credit_budget_exceeded: "The workspace's monthly AI limit is reached.",
+  workspace_ai_invoice_overdue: "AI is paused until an overdue invoice is paid.",
+};
+
+/** The way back for background work, after the credit stop. `resume` names the button that sets the work going again. */
+export function backgroundCreditStopNext(code: CreditStopCode, resume: string): string {
+  const fix = code === "workspace_ai_credit_pool_exhausted"
+    ? "Add credit in the V19 desktop app (it is offered right where the work stopped) or in the cockpit under Usage and billing"
+    : code === "workspace_ai_credit_budget_exceeded"
+      ? "An owner or admin can raise the monthly limit in the cockpit under Usage and billing"
+      : "An owner or admin can pay the invoice in the cockpit under Usage and billing";
+  return `${fix}, then press ${resume}. It picks up where it stopped; nothing is charged while it waits.`;
 }
