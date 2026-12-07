@@ -912,3 +912,19 @@ body:has(.site-navigation) main .v19-estimator-legend i[data-tone="amber"] { bac
 /* 19. Round 48: "tested" connectors stand out by weight and a brighter outline, not by blue. */
 body:has(.site-navigation) main .agent-connectors-badge[data-status="tested"] { color: var(--craft-ink); border-color: rgb(232 229 222 / .5); background: rgb(232 229 222 / .08); }
 body:has(.site-navigation) main .agent-connectors-group li[data-status="tested"] { color: var(--craft-ink); border-color: rgb(232 229 222 / .42); background: rgb(232 229 222 / .08); font-weight: 500; }
+
+/* 20. Round 49: on phones only the Custody thread picture swipes; its caption and key wrap and stay in view. */
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) .craft-custody-thread { overflow-x: visible; }
+  body:has(.site-navigation) .craft-custody-thread-inner { min-width: 0; }
+}
+
+/* 21. Round 50: the same breathing room above the closing panel on every page
+   (it ranged from 120 to 188px on phones and 207 to 288px on desktop). */
+body:has(.site-navigation) main:is(.public-catalog-page, .public-reading-marketing-page):has(> .public-bento:last-child, > div:last-child > .public-bento:last-child) { padding-bottom: 0; }
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) main:is(.public-catalog-page, .public-reading-marketing-page):not(:has(> .public-bento:last-child, > div:last-child > .public-bento:last-child)) { padding-bottom: 48px; }
+  body:has(.site-navigation) main:not(.public-catalog-page, .public-reading-marketing-page) > section:last-child:not(.public-bento),
+  body:has(.site-navigation) main:not(.public-catalog-page, .public-reading-marketing-page) > div:last-child > section:last-child:not(.public-bento),
+  body:has(.site-navigation) main main[class~="pb-24"] { padding-bottom: 48px; }
+}

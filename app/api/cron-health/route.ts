@@ -11,20 +11,20 @@
  * in OutboundNotificationRecord.
  */
 
-import type { NextRequest } from "next/server";
-import { currentContext } from "@/lib/auth/currentContext";
+import { NextResponse, type NextRequest } from "next/server";
+import { backOfficeAccess } from "@/lib/backOffice/backOfficeGate.server";
 import { readCronHealth } from "@/lib/autonomy/cronHealthTracker";
 import { CRON_CATALOG } from "@/lib/autonomy/cronHealthCatalog";
 import { apiOk, apiErr, asApiSourceMode, resolveCorrelationId } from "@/lib/api";
-import { AxiomErrors } from "@/lib/errors/axiomErrors";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   const correlationId = resolveCorrelationId(req.headers);
   try {
-    const ctx = await currentContext();
-    if (!ctx.isAuthenticated) throw AxiomErrors.validation("auth.required", "Sign in required.");
+    // Platform-wide internals: back office only (owner, private entrance, passkey). Others see 404.
+    const access = await backOfficeAccess("api:/api/cron-health");
+    if (!access.ok) return NextResponse.json({ ok: false, error: "not_found" }, { status: 404, headers: { "Cache-Control": "no-store" } });
     const snapshots = CRON_CATALOG.map((spec) => ({
       ...spec,
       health: readCronHealth({ cronName: spec.id }),

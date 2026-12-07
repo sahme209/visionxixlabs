@@ -41,3 +41,15 @@ The desktop app follows the same rule with `<CraftEmpty figure title action>` (`
 ## Long cockpit pages
 
 A cockpit page that would scroll past two screens is split with `SectionTabs` (`keepMounted`, so links to a heading and form results open the right tab). A tab that holds something waiting shows a count. Summary cards that sit above the tabs are links to the list behind the number (`a.cockpit-card.cockpit-card-link`), and a status word in a list carries a `cockpit-state-dot` (green fine, amber look, red act, grey neutral). Applied to Services, Insights and Changes.
+
+## Hover tips
+
+One tooltip for the cockpit and the desktop app: `lib/ui/hoverTips.ts`, styled by `.v19-tip` in `cockpit.css` and `craft.css` (dark in both themes, 12px, at most 320px wide, above the target unless there is no room). It is started once per app (`CockpitShell`, desktop `main.tsx`) and needs nothing at the call site:
+
+- anything with a `title` gets the styled tip instead of the browser's own;
+- `data-tip="…"` adds a tip to a decorative mark (a dot, pip or bar) without changing what assistive technology reads;
+- a drawing with `role="img"` and an `aria-label`, and a button that is only an icon, say their label;
+- text cut off with an ellipsis shows the full text;
+- `data-no-tip` on a container turns tips off inside it.
+
+The tip shows after 350 ms on hover and at once on keyboard focus, stays while the pointer rests on it, and leaves on Escape, click, scroll or blur. Write a tip as one short sentence that says what the mark means or what a click does; never put the only copy of something a person needs in a tip.

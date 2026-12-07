@@ -35,7 +35,7 @@ import { AgentGithubReceipts, isGithubReceiptAction } from "../components/AgentG
 import { AgentWebSources, isWebResearchAction } from "../components/AgentWebSources";
 import { AgentRestartReceipts } from "../components/AgentRestartReceipts";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Check, Copy, History as HistoryIcon, Image as ImageIcon, Loader2, PanelRightClose, PanelRightOpen, Pencil, RotateCcw, X } from "lucide-react";
+import { ArrowUp, Check, Copy, FolderGit2, History as HistoryIcon, Image as ImageIcon, Loader2, PanelRightClose, PanelRightOpen, Pencil, PlugZap, RotateCcw, Rocket, ScanSearch, X } from "lucide-react";
 import { Badge, riskToneFor } from "../components/Primitives";
 import { desktopClient, type AgentSkillCatalogItem, type DeploymentWindowNow, type VerifiedDesktopIdentity } from "../lib/desktopClient";
 import { normalizeAiProviderStatus } from "../lib/aiProviderStatus";
@@ -1574,7 +1574,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   const chatPanel = (
     <div className={`agent-workspace flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden bg-axiom-bg ${compact ? "agent-workspace-compact" : ""}`}>
       <div className="agent-conversation-bar flex flex-wrap items-center gap-2 border-b border-white/6 px-3 py-3">
-        <label className="flex min-w-[160px] flex-1 items-center gap-2 text-[11px] text-zinc-500">
+        <label className="agent-conversation-title flex min-w-[140px] items-center gap-2 text-[11px] text-zinc-500">
           <span className="sr-only">Conversation</span>
           <select data-help-id="agent.workspace.conversation"
             aria-label="Agent conversation"
@@ -1591,6 +1591,105 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             ))}
           </select>
         </label>
+        <Disclosure className="agent-context" buttonClassName="agent-context-pill" label={<>
+            <FolderGit2 size={13} aria-hidden="true" className="agent-context-icon" /><span className="sr-only">Workspace context </span><span className="agent-context-value">{repositoryFullName ? `${repositoryFullName} · ${branch || "No branch"}` : "Remote repository optional"}{environmentId ? ` · ${environmentOptions.find(environment => environment.id === environmentId)?.name ?? "Environment unavailable"}` : ""}</span>
+            {(repositoryError || environmentError || contextError) && <span className="ml-2 text-amber-300">Review scope</span>}
+          </>}>
+          <div className="agent-context-panel">
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+            <div className="min-w-0 text-[10px] uppercase tracking-[0.12em] text-zinc-400">
+              Repository
+              <input data-help-id="agent.workspace.repository-search" type="search" aria-label="Search connected repositories" value={repositorySearch} onChange={event => setRepositorySearch(event.target.value)} placeholder="Find a connected repository" className="mt-1 w-full rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs normal-case tracking-normal text-zinc-200 outline-hidden focus:border-white/25" />
+              <select data-help-id="agent.workspace.repository"
+                aria-label="Active GitHub repository"
+                value={manualRepository ? "__manual__" : repositoryFullName}
+                onChange={(event) => {
+                  if (event.target.value === "__manual__") {
+                    manualRepositoryRef.current = true;
+                    setManualRepository(true);
+                    setRepositoryFullName("");
+                    setManualBranch(true);
+                    return;
+                  }
+                  const repository = repositoryOptions.find((item) => item.fullName === event.target.value);
+                  manualRepositoryRef.current = false;
+                  setManualRepository(false);
+                  setManualBranch(false);
+                  setManualFilePath(false);
+                  setFilePath("");
+                  setRepositoryFullName(event.target.value);
+                  setBranch(repository?.defaultBranch ?? "main");
+                }}
+                disabled={repositoriesLoading}
+                className="mt-1 w-full truncate rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs normal-case tracking-normal text-zinc-200 outline-hidden focus:border-white/25 disabled:opacity-50"
+              >
+                {repositoryOptions.length === 0 && <option value="">{repositoriesLoading ? "Loading connected repositories…" : repositoryError ? "Repositories unavailable" : "No connected repositories"}</option>}
+                {repositoryOptions.filter(repository => repository.fullName === repositoryFullName || repository.fullName.toLowerCase().includes(repositorySearch.trim().toLowerCase())).map((repository) => <option key={repository.id} value={repository.fullName}>{repository.fullName} · {repository.visibility}</option>)}
+                <option value="__manual__">Enter another repository…</option>
+              </select>
+              {repositoriesTruncated && <span className="mt-1 block normal-case tracking-normal">Repository catalog is truncated. Search filters the loaded connected repositories only.</span>}
+              {repositorySearch && !repositoriesLoading && !repositoryOptions.some(repository => repository.fullName.toLowerCase().includes(repositorySearch.trim().toLowerCase())) && <span className="mt-1 block normal-case tracking-normal">No matching connected repositories. Your selection is retained.</span>}
+              {manualRepository && <span className="mt-1 block normal-case tracking-normal">Entered manually; catalog membership unverified. The service still authorizes access.</span>}
+              {manualRepository && <input data-help-id="agent.workspace.repository-manual" autoFocus aria-label="Repository owner and name" value={repositoryFullName} onChange={(event) => setRepositoryFullName(event.target.value)} placeholder="owner/repository" className="mt-2 w-full rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs normal-case tracking-normal text-zinc-200 outline-hidden placeholder:text-zinc-400 focus:border-white/25" />}
+            </div>
+            <label className="min-w-0 text-[10px] uppercase tracking-[0.12em] text-zinc-400">
+              Branch
+              <select data-help-id="agent.workspace.branch"
+                aria-label="Active GitHub branch"
+                value={manualBranch ? "__manual__" : branch}
+                onChange={(event) => {
+                  setFilePath(""); setFileOptions([]); setManualFilePath(false);
+                  if (event.target.value === "__manual__") {
+                    setManualBranch(true);
+                    setBranch("");
+                  } else {
+                    setManualBranch(false);
+                    setBranch(event.target.value);
+                  }
+                }}
+                disabled={!repositoryFullName}
+                className="mt-1 w-full truncate rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs normal-case tracking-normal text-zinc-200 outline-hidden focus:border-white/25 disabled:opacity-50"
+              >
+                {branchOptions.length === 0 && <option value={branch}>{branch || "No branches available"}</option>}
+                {branchOptions.map((option) => <option key={option.name} value={option.name}>{option.name}{option.protected ? " · protected" : ""}</option>)}
+                <option value="__manual__">Enter another branch…</option>
+              </select>
+              {manualBranch && <input data-help-id="agent.workspace.branch-manual" autoFocus aria-label="Git branch name" value={branch} onChange={(event) => { setBranch(event.target.value); setFilePath(""); setFileOptions([]); setManualFilePath(false); }} placeholder="branch name" className="mt-2 w-full rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs normal-case tracking-normal text-zinc-200 outline-hidden placeholder:text-zinc-400 focus:border-white/25" />}
+            </label>
+            <div className="min-w-0 text-[10px] uppercase tracking-[0.12em] text-zinc-400">
+              Deployment environment
+              <input data-help-id="agent.workspace.environment-search" type="search" aria-label="Search deployment environments" value={environmentSearch} onChange={event => setEnvironmentSearch(event.target.value)} placeholder="Find an environment" className="mt-1 w-full rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs normal-case tracking-normal text-zinc-200 outline-hidden focus:border-white/25" />
+              <select data-help-id="agent.workspace.environment"
+                aria-label="Active deployment environment"
+                value={environmentId}
+                onChange={(event) => {
+                  // An explicit empty choice must replace, not fall back to, the
+                  // unverified saved preference during a later catalog retry.
+                  preferredEnvironment.current = event.target.value;
+                  setEnvironmentId(event.target.value);
+                }}
+                disabled={environmentsLoading}
+                className="mt-1 w-full truncate rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs normal-case tracking-normal text-zinc-200 outline-hidden focus:border-white/25 disabled:opacity-50"
+              >
+                <option value="">No deployment environment</option>
+                {environmentOptions.filter(environment => environment.id === environmentId || `${environment.name} ${environment.tier}`.toLowerCase().includes(environmentSearch.trim().toLowerCase())).map((environment) => <option key={environment.id} value={environment.id}>{environment.name} · {environment.tier}</option>)}
+              </select>
+              {environmentSearch && !environmentsLoading && !environmentOptions.some(environment => `${environment.name} ${environment.tier}`.toLowerCase().includes(environmentSearch.trim().toLowerCase())) && <span className="mt-1 block normal-case tracking-normal">No matching environments. Your selection is retained.</span>}
+            </div>
+          </div>
+          <div role="group" aria-label="Selected Agent context" className="mt-2 max-w-5xl text-[11px] text-zinc-400">Repository: {repositoryFullName || "None selected"}{manualRepository ? " (manual, catalog unverified)" : ""} · Branch: {repositoryFullName ? branch || "None selected" : "None selected"} · Environment: {environmentOptions.find(environment => environment.id === environmentId)?.name ?? "None selected"}</div>
+          {(repositoryError || environmentError) && <button data-help-id="agent.workspace.catalog-retry" type="button" disabled={repositoriesLoading || environmentsLoading} onClick={retryContextCatalogs} className="mt-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-200 disabled:opacity-50">Retry repository and environment catalogs</button>}
+          {environmentId && (() => {
+            const selected = environmentOptions.find((environment) => environment.id === environmentId);
+            if (!selected) return null;
+            return <p className="mt-2 max-w-5xl text-[11px] text-zinc-500">
+              <span className="text-zinc-300">{selected.name}</span> is the active deployment destination. The Agent will use only that environment&apos;s configured cloud target; GitHub writes still require approval and production still requires verified promotion evidence.
+            </p>;
+          })()}
+          {contextError && <p role="status" className="mt-2 max-w-5xl text-[11px] text-amber-300">{contextError}. Repository and branch can be entered manually.</p>}
+          </div>
+        </Disclosure>
+        <span className="agent-conversation-spacer" aria-hidden="true" />
         <details ref={chatOptions.ref} className="agent-chat-options" onKeyDown={chatOptions.onKeyDown} onBlur={chatOptions.onBlur}><summary data-help-id="agent.workspace.chat-options">Chat options</summary><div className="agent-chat-options-content">
         {conversationId && <ConversationRename onBusyChange={setRenamingBusy} key={conversationId} id={conversationId} title={conversations.find(conversation => conversation.id === conversationId)?.title ?? null} disabled={sending || loadingConversation} onRenamed={(id, title) => setConversations(current => current.map(conversation => conversation.id === id ? {...conversation, title} : conversation))} />}
         <button data-help-id="agent.workspace.history-toggle" type="button" aria-expanded={historyOpen} aria-controls="agent-conversation-history" onClick={() => setHistoryOpen(open => !open)} className="shrink-0 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-200 hover:bg-white/6">{historyOpen ? "Close history" : "Search chats"}</button>
@@ -1613,104 +1712,6 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         {nextHistoryCursor && <button data-help-id="agent.workspace.history-older" type="button" disabled={historyBusy || (searchResults ?? conversations).length >= 1000} onClick={() => void loadHistory(false)} className="mt-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6 disabled:opacity-40">{historyBusy ? "Loading chats…" : "Load older chats"}</button>}
         {(searchResults ?? conversations).length >= 1000 && <p className="mt-2 text-xs text-zinc-500">Narrow the search to find more chats.</p>}
       </section>}
-      <Disclosure className="max-h-[30vh] shrink-0 overflow-y-auto border-b border-white/6 bg-white/1.5 px-5 py-3" buttonClassName="max-w-5xl text-xs text-zinc-300" label={<>
-          Workspace context <span className="ml-2 text-zinc-400">{repositoryFullName ? `${repositoryFullName} · ${branch || "No branch"}` : "Remote repository optional"}{environmentId ? ` · ${environmentOptions.find(environment => environment.id === environmentId)?.name ?? "Environment unavailable"}` : ""}</span>
-          {(repositoryError || environmentError || contextError) && <span className="ml-2 text-amber-300">Review scope</span>}
-        </>}>
-        <div className="mt-3 max-w-5xl">
-        <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
-          <div className="min-w-0 text-[10px] uppercase tracking-[0.12em] text-zinc-400">
-            Repository
-            <input data-help-id="agent.workspace.repository-search" type="search" aria-label="Search connected repositories" value={repositorySearch} onChange={event => setRepositorySearch(event.target.value)} placeholder="Find a connected repository" className="mt-1 w-full rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs normal-case tracking-normal text-zinc-200 outline-hidden focus:border-white/25" />
-            <select data-help-id="agent.workspace.repository"
-              aria-label="Active GitHub repository"
-              value={manualRepository ? "__manual__" : repositoryFullName}
-              onChange={(event) => {
-                if (event.target.value === "__manual__") {
-                  manualRepositoryRef.current = true;
-                  setManualRepository(true);
-                  setRepositoryFullName("");
-                  setManualBranch(true);
-                  return;
-                }
-                const repository = repositoryOptions.find((item) => item.fullName === event.target.value);
-                manualRepositoryRef.current = false;
-                setManualRepository(false);
-                setManualBranch(false);
-                setManualFilePath(false);
-                setFilePath("");
-                setRepositoryFullName(event.target.value);
-                setBranch(repository?.defaultBranch ?? "main");
-              }}
-              disabled={repositoriesLoading}
-              className="mt-1 w-full truncate rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs normal-case tracking-normal text-zinc-200 outline-hidden focus:border-white/25 disabled:opacity-50"
-            >
-              {repositoryOptions.length === 0 && <option value="">{repositoriesLoading ? "Loading connected repositories…" : repositoryError ? "Repositories unavailable" : "No connected repositories"}</option>}
-              {repositoryOptions.filter(repository => repository.fullName === repositoryFullName || repository.fullName.toLowerCase().includes(repositorySearch.trim().toLowerCase())).map((repository) => <option key={repository.id} value={repository.fullName}>{repository.fullName} · {repository.visibility}</option>)}
-              <option value="__manual__">Enter another repository…</option>
-            </select>
-            {repositoriesTruncated && <span className="mt-1 block normal-case tracking-normal">Repository catalog is truncated. Search filters the loaded connected repositories only.</span>}
-            {repositorySearch && !repositoriesLoading && !repositoryOptions.some(repository => repository.fullName.toLowerCase().includes(repositorySearch.trim().toLowerCase())) && <span className="mt-1 block normal-case tracking-normal">No matching connected repositories. Your selection is retained.</span>}
-            {manualRepository && <span className="mt-1 block normal-case tracking-normal">Entered manually; catalog membership unverified. The service still authorizes access.</span>}
-            {manualRepository && <input data-help-id="agent.workspace.repository-manual" autoFocus aria-label="Repository owner and name" value={repositoryFullName} onChange={(event) => setRepositoryFullName(event.target.value)} placeholder="owner/repository" className="mt-2 w-full rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs normal-case tracking-normal text-zinc-200 outline-hidden placeholder:text-zinc-400 focus:border-white/25" />}
-          </div>
-          <label className="min-w-0 text-[10px] uppercase tracking-[0.12em] text-zinc-400">
-            Branch
-            <select data-help-id="agent.workspace.branch"
-              aria-label="Active GitHub branch"
-              value={manualBranch ? "__manual__" : branch}
-              onChange={(event) => {
-                setFilePath(""); setFileOptions([]); setManualFilePath(false);
-                if (event.target.value === "__manual__") {
-                  setManualBranch(true);
-                  setBranch("");
-                } else {
-                  setManualBranch(false);
-                  setBranch(event.target.value);
-                }
-              }}
-              disabled={!repositoryFullName}
-              className="mt-1 w-full truncate rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs normal-case tracking-normal text-zinc-200 outline-hidden focus:border-white/25 disabled:opacity-50"
-            >
-              {branchOptions.length === 0 && <option value={branch}>{branch || "No branches available"}</option>}
-              {branchOptions.map((option) => <option key={option.name} value={option.name}>{option.name}{option.protected ? " · protected" : ""}</option>)}
-              <option value="__manual__">Enter another branch…</option>
-            </select>
-            {manualBranch && <input data-help-id="agent.workspace.branch-manual" autoFocus aria-label="Git branch name" value={branch} onChange={(event) => { setBranch(event.target.value); setFilePath(""); setFileOptions([]); setManualFilePath(false); }} placeholder="branch name" className="mt-2 w-full rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs normal-case tracking-normal text-zinc-200 outline-hidden placeholder:text-zinc-400 focus:border-white/25" />}
-          </label>
-          <div className="min-w-0 text-[10px] uppercase tracking-[0.12em] text-zinc-400">
-            Deployment environment
-            <input data-help-id="agent.workspace.environment-search" type="search" aria-label="Search deployment environments" value={environmentSearch} onChange={event => setEnvironmentSearch(event.target.value)} placeholder="Find an environment" className="mt-1 w-full rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs normal-case tracking-normal text-zinc-200 outline-hidden focus:border-white/25" />
-            <select data-help-id="agent.workspace.environment"
-              aria-label="Active deployment environment"
-              value={environmentId}
-              onChange={(event) => {
-                // An explicit empty choice must replace, not fall back to, the
-                // unverified saved preference during a later catalog retry.
-                preferredEnvironment.current = event.target.value;
-                setEnvironmentId(event.target.value);
-              }}
-              disabled={environmentsLoading}
-              className="mt-1 w-full truncate rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs normal-case tracking-normal text-zinc-200 outline-hidden focus:border-white/25 disabled:opacity-50"
-            >
-              <option value="">No deployment environment</option>
-              {environmentOptions.filter(environment => environment.id === environmentId || `${environment.name} ${environment.tier}`.toLowerCase().includes(environmentSearch.trim().toLowerCase())).map((environment) => <option key={environment.id} value={environment.id}>{environment.name} · {environment.tier}</option>)}
-            </select>
-            {environmentSearch && !environmentsLoading && !environmentOptions.some(environment => `${environment.name} ${environment.tier}`.toLowerCase().includes(environmentSearch.trim().toLowerCase())) && <span className="mt-1 block normal-case tracking-normal">No matching environments. Your selection is retained.</span>}
-          </div>
-        </div>
-        <div role="group" aria-label="Selected Agent context" className="mt-2 max-w-5xl text-[11px] text-zinc-400">Repository: {repositoryFullName || "None selected"}{manualRepository ? " (manual, catalog unverified)" : ""} · Branch: {repositoryFullName ? branch || "None selected" : "None selected"} · Environment: {environmentOptions.find(environment => environment.id === environmentId)?.name ?? "None selected"}</div>
-        {(repositoryError || environmentError) && <button data-help-id="agent.workspace.catalog-retry" type="button" disabled={repositoriesLoading || environmentsLoading} onClick={retryContextCatalogs} className="mt-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-200 disabled:opacity-50">Retry repository and environment catalogs</button>}
-        {environmentId && (() => {
-          const selected = environmentOptions.find((environment) => environment.id === environmentId);
-          if (!selected) return null;
-          return <p className="mt-2 max-w-5xl text-[11px] text-zinc-500">
-            <span className="text-zinc-300">{selected.name}</span> is the active deployment destination. The Agent will use only that environment&apos;s configured cloud target; GitHub writes still require approval and production still requires verified promotion evidence.
-          </p>;
-        })()}
-        {contextError && <p role="status" className="mt-2 max-w-5xl text-[11px] text-amber-300">{contextError}. Repository and branch can be entered manually.</p>}
-        </div>
-      </Disclosure>
       {repositoryError && <section role="region" aria-label="GitHub connection recovery" className="connection-recovery">
         <div><p className="font-medium text-zinc-200">GitHub repository access is unavailable</p>
         <p>Chat, research, planning and authorized local work remain available. Review the connection before requesting GitHub operations.</p></div>
@@ -1719,28 +1720,23 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           <button data-help-id="agent.workspace.connection-retry" type="button" disabled={repositoriesLoading || environmentsLoading} onClick={retryContextCatalogs} className="text-xs text-zinc-300 underline underline-offset-4 disabled:opacity-40">Retry connections</button>
         </div>
       </section>}
-      <div className="agent-transcript-frame relative flex min-h-0 flex-1">
+      <div className={`agent-transcript-frame flex min-h-0 flex-1${showBuildWorkspace && detailsOpen ? " agent-details-over-workspace" : " relative"}`}>
       {/* One chat column: the transcript and the composer share the same lane, so the
           composer always sits directly under the conversation. Details is its own
           full-height column on the right. */}
-      <div className="agent-chat-column flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className={`agent-chat-column flex min-h-0 min-w-0 flex-1 flex-col${turns.length === 0 && !sending ? " agent-launch" : ""}`}>
       <div className="relative min-h-0 flex-1">
       <div ref={scrollRef} role="region" aria-label="Agent conversation messages" tabIndex={0} onScroll={event => {const pane = event.currentTarget; followsLatest.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 96; if (followsLatest.current) setNewActivity(false);}} className="h-full min-w-0 flex-1 overflow-y-auto px-5 py-5">
         <div className="max-w-3xl mx-auto space-y-5">
           {turns.length === 0 && (
             <div className="agent-empty-state text-center">
+              <p className="agent-empty-eyebrow"><AgentFigure state="idle" size={20} />{greeting()}</p>
               <h2 className="agent-empty-title">{operationMode === "build" ? "What should we build?" : "What can I help with?"}</h2>
               <p className="agent-empty-lede">
                 {operationMode === "build"
                   ? "Ask anything, attach files, or describe what to build. In Build mode the Agent works on its own v19/ branch and shows each file as it writes it; merging, staging and production wait for an approval."
                   : "Type below, or start from one of these. Changes always come back to you as a proposal to approve first."}
               </p>
-              <div className="agent-empty-chips" role="group" aria-label="Suggested Agent requests">
-                <button data-help-id="agent.workspace.suggest-review-repository" type="button" disabled={!repositoryFullName || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Review this repository and tell me the highest-impact improvements."); }} className="agent-empty-chip">Review repository</button>
-                <button data-help-id="agent.workspace.suggest-deploy-readiness" type="button" disabled={!repositoryFullName || !environmentId || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Check whether the selected repository is ready to deploy to the selected environment."); }} className="agent-empty-chip">Check deploy readiness</button>
-                <button data-help-id="agent.workspace.suggest-connections" type="button" disabled={sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Show me which systems are connected and what needs attention."); }} className="agent-empty-chip">Check connections</button>
-              </div>
-              {(!repositoryFullName || !environmentId) && <p className="agent-suggestion-hint">{!repositoryFullName ? "Open Workspace context above and pick a repository to review it or check deploy readiness." : "Open Workspace context above and pick an environment to check deploy readiness."}</p>}
             </div>
           )}
           {chatTimeline.map((entry) => entry.kind === "write"
@@ -1955,6 +1951,14 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           </div>
           <p id={composerHintId} className="sr-only">{submitWithCommandEnter ? "⌘ / Ctrl + Enter to send" : "Enter to send"} · Shift + Enter for a new line · Arrow Up in an empty box brings back your last request · Esc stops dictation · Paste or drop up to 4 images to attach them</p>
           {imageNotice && <p role="alert" className="agent-image-notice">{imageNotice}</p>}
+          {turns.length === 0 && !sending && <div className="agent-launch-suggestions">
+          <div className="agent-empty-chips" role="group" aria-label="Suggested Agent requests">
+            <button data-help-id="agent.workspace.suggest-review-repository" type="button" disabled={!repositoryFullName || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Review this repository and tell me the highest-impact improvements."); }} aria-label="Review repository" className="agent-empty-chip"><ScanSearch size={16} aria-hidden="true" className="agent-empty-chip-icon" /><span className="agent-empty-chip-title">Review repository</span><span className="agent-empty-chip-note">Find the highest-impact improvements</span></button>
+            <button data-help-id="agent.workspace.suggest-deploy-readiness" type="button" disabled={!repositoryFullName || !environmentId || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Check whether the selected repository is ready to deploy to the selected environment."); }} aria-label="Check deploy readiness" className="agent-empty-chip"><Rocket size={16} aria-hidden="true" className="agent-empty-chip-icon" /><span className="agent-empty-chip-title">Check deploy readiness</span><span className="agent-empty-chip-note">Is this branch safe to ship?</span></button>
+            <button data-help-id="agent.workspace.suggest-connections" type="button" disabled={sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Show me which systems are connected and what needs attention."); }} aria-label="Check connections" className="agent-empty-chip"><PlugZap size={16} aria-hidden="true" className="agent-empty-chip-icon" /><span className="agent-empty-chip-title">Check connections</span><span className="agent-empty-chip-note">What is connected and what needs attention</span></button>
+          </div>
+          {(!repositoryFullName || !environmentId) && <p className="agent-suggestion-hint">{!repositoryFullName ? "Open Workspace context above and pick a repository to review it or check deploy readiness." : "Open Workspace context above and pick an environment to check deploy readiness."}</p>}
+          </div>}
           <Disclosure className="mb-3 rounded-lg border border-white/6 px-3 py-2" buttonClassName="text-xs text-zinc-400" label={<>Agent configuration · {resolveAgentProfile(agentProfile)?.label}</>}>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <label className="text-xs text-zinc-400">Agent
@@ -2070,6 +2074,12 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     {showBuildWorkspace && <AgentBuildWorkspace actions={buildActions} live={sending} focus={buildFocus} onHide={() => setBuildWorkspaceHidden(true)} />}
     {!showBuildWorkspace && canShowBuildWorkspace && <button data-help-id="agent.build.show" type="button" onClick={() => setBuildWorkspaceHidden(false)} className="agent-build-show">Show build workspace</button>}
   </div>;
+}
+
+/** A short time-of-day greeting for the empty Agent view. */
+function greeting(now = new Date()): string {
+  const hour = now.getHours();
+  return hour < 5 ? "Working late" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 }
 
 /** 0:07, 1:42, 12:05 — the compact timer Claude Code and Codex show while they work. */

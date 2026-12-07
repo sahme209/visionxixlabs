@@ -31,6 +31,7 @@ import { admitByokDirectExtract, consumeByokDirectAdmission } from "@/lib/billin
 import { anthropicByokHoldCents, anthropicListCostCents, directAnthropicModel } from "@/lib/ai/anthropicByokPricing";
 import { AnthropicByokCallFailed, sendAnthropicByokMessage } from "@/lib/ai/providers/anthropicByokDirect";
 import { parseGatewayStructuredResponse } from "@/lib/ai/providers/VercelGatewayProvider";
+import { firstJsonObjectText } from "@/lib/ai/firstJsonObject";
 import { AccountedDecisionMalformed } from "@/lib/ai/accountedDecisionMalformed";
 import { streamedDecisionMessage } from "@/lib/ai/streamedDecisionMessage";
 import { starterLaneConfigured } from "@/lib/billing/starterActions";
@@ -225,7 +226,7 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
 
   /** One decision step on the workspace's own Anthropic key, or undefined when its ledger can't use the direct lane. */
   async function extractDirect<T>(apiKey: string, gatewayModel: string, directModel: NonNullable<ReturnType<typeof directAnthropicModel>>, text: string, schemaHint: string, correlationId: string, images?: readonly AgentImage[]): Promise<{ data: T; usage?: AITextResponse["usage"] } | undefined> {
-    const system = `Return valid JSON only. The required shape is: ${schemaHint}`;
+    const system = `Return valid JSON only: one JSON object and nothing before or after it (no sentence, no code fence). The required shape is: ${schemaHint}`;
     const hold = anthropicByokHoldCents(directModel, Buffer.byteLength(text) + Buffer.byteLength(system), images?.length ?? 0);
     const admission = await admitByokDirectExtract({ organizationId, userId, correlationId }, hold, streaming?.abortSignal).catch((error: unknown) => {
       if (error instanceof Error && error.name === "AbortError") throw error;
@@ -259,7 +260,9 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
     }).catch(() => { throw new AgentStreamInterrupted(); });
     let parsed;
     try {
-      parsed = parseGatewayStructuredResponse<T>({ text: result.text, provider: "vercel_gateway", model: gatewayModel, latencyMs: result.latencyMs, finishReason: result.finishReason, usage });
+      // No JSON output mode on this lane: accept the first whole object if Claude adds a sentence or fence around it.
+      const replyJson = firstJsonObjectText(result.text) ?? result.text;
+      parsed = parseGatewayStructuredResponse<T>({ text: replyJson, provider: "vercel_gateway", model: gatewayModel, latencyMs: result.latencyMs, finishReason: result.finishReason, usage });
     } catch { throw new AccountedDecisionMalformed(usage); }
     return { data: parsed.data, usage };
   }

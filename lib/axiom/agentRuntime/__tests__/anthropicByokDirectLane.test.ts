@@ -107,4 +107,25 @@ describe("own Anthropic key goes straight to Anthropic with a fee-sized hold", (
     await expect(governed.extract("prompt", "schema", "request:d8")).rejects.toMatchObject({ name: "AccountedDecisionMalformed" });
     expect(m.record).toHaveBeenCalledTimes(1);
   });
+  it("reads the decision when Claude wraps the JSON in a sentence or a code fence", async () => {
+    const replies = [
+      'I\'ll read that file first.\n\n```json\n{"action":"call_tool","message":"Reading it","toolName":"read_github_file","args":{"path":"a.ts"}}\n```',
+      'Here is my answer: {"action":"respond","message":"Done {ok}"} Let me know if you need more.',
+    ];
+    for (const [index, text] of replies.entries()) {
+      m.send.mockResolvedValueOnce({ text, messageId: `msg_wrap${index}`, gatewayModel: MODEL, finishReason: "stop", usage, latencyMs: 5 });
+    }
+    const governed = await resolveGovernedAiCall("org", undefined, "actor");
+    if (!governed.ok) throw new Error("fixture unavailable");
+    expect((await governed.extract("prompt", "schema", "request:w1")).data).toEqual({ action: "call_tool", message: "Reading it", toolName: "read_github_file", args: { path: "a.ts" } });
+    expect((await governed.extract("prompt", "schema", "request:w2")).data).toEqual({ action: "respond", message: "Done {ok}" });
+  });
+
+  it("still refuses a reply with no JSON object, after accounting its usage", async () => {
+    m.send.mockResolvedValueOnce({ text: "I can't decide.", messageId: "msg_nojson", gatewayModel: MODEL, finishReason: "stop", usage, latencyMs: 5 });
+    const governed = await resolveGovernedAiCall("org", undefined, "actor");
+    if (!governed.ok) throw new Error("fixture unavailable");
+    await expect(governed.extract("prompt", "schema", "request:w3")).rejects.toMatchObject({ name: "AccountedDecisionMalformed" });
+    expect(m.record).toHaveBeenCalled();
+  });
 });

@@ -64,7 +64,7 @@ export function OnCallView({ active, revision, subTabs }: { active: boolean; rev
             <p className="text-zinc-400">{s.name}</p>
             <p className="mt-1 text-sm text-zinc-100">{s.now.userId ? name(s.now.userId) : s.now.source === "not_started" ? "Rotation hasn't started" : "Nobody"}{s.now.userId === data.me ? " (you)" : ""}</p>
             <p className="mt-1 text-zinc-500">{s.now.until ? `Until ${formatOnCallWindow(s.now.until, s.timeZone)}` : ""}{s.next[0] ? `${s.now.until ? " · " : ""}next: ${name(s.next[0].userId)}` : ""}{s.now.source === "override" ? " · covering an override" : ""}</p>
-            {s.now.from && s.now.until && <span aria-hidden="true" className="oncall-shift-bar"><i style={{ width: `${shiftDone(s.now.from, s.now.until, data.now)}%` }} /></span>}
+            {s.now.from && s.now.until && <span aria-hidden="true" className="oncall-shift-bar" data-tip={`${Math.round(shiftDone(s.now.from, s.now.until, data.now))}% of this shift is done`}><i style={{ width: `${shiftDone(s.now.from, s.now.until, data.now)}%` }} /></span>}
           </li>)}</ul>}
       </section>
       <div className="oncall-pair">

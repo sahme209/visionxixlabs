@@ -2608,3 +2608,54 @@ html[data-theme="light"] .home-plan-run:hover:not(:disabled) { background: #000;
 .agent-reply-choices button:hover:not(:disabled) { background:rgb(var(--neutral-white) / 0.09); border-color:rgb(var(--neutral-white) / 0.24); }
 .agent-reply-choices button:focus-visible { outline:2px solid rgb(var(--neutral-white) / 0.6); outline-offset:2px; }
 .agent-reply-choices button:disabled { opacity:0.5; cursor:default; }
+
+/* Agent "new era" (December 7, 2026): one slim header row with the workspace context as a pill
+   that opens a panel, a launchpad first screen (greeting, centred composer, task cards under it),
+   and a timeline for live work. */
+.agent-conversation-bar { position: relative; flex-wrap: nowrap; }
+.agent-conversation-spacer { flex: 1 1 auto; }
+.agent-context { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.agent-conversation-bar > :not(.agent-context):not(.agent-conversation-title):not(.agent-conversation-spacer) { flex-shrink: 0; }
+.agent-context-pill { width: auto !important; max-width: min(340px, 100%); min-height: 30px; border-radius: 999px; border: 1px solid rgb(var(--neutral-white) / 0.1); background: rgb(var(--neutral-white) / 0.03); padding: 4px 12px; font-size: 12px; color: #d4d4d8; transition: background-color .12s ease, border-color .12s ease; }
+.agent-context-pill:hover { background: rgb(var(--neutral-white) / 0.06); border-color: rgb(var(--neutral-white) / 0.18); }
+.agent-context-pill > span { display: inline-flex; min-width: 0; align-items: center; gap: 6px; overflow: hidden; }
+.agent-context-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-context-icon { flex-shrink: 0; color: #a1a1aa; }
+.agent-context > div:not([hidden]) { position: absolute; left: 16px; right: 16px; top: calc(100% + 6px); z-index: 30; max-height: 62vh; overflow: auto; border: 1px solid rgb(var(--neutral-white) / 0.1); border-radius: 12px; background: rgb(var(--axiom-surface-2, var(--axiom-surface))); padding: 16px; box-shadow: 0 18px 48px rgb(0 0 0 / 0.5); }
+.agent-context-panel { max-width: 64rem; }
+.agent-conversation-bar > .agent-conversation-title { flex: 1 1 0; min-width: 96px; max-width: 260px; }
+.agent-conversation-bar > .agent-context { min-width: 130px; }
+
+/* Launchpad: the first screen centres the greeting, composer and task cards. */
+.agent-launch { justify-content: center; }
+.agent-launch > .relative { flex: 0 0 auto; }
+.agent-launch [aria-label="Agent conversation messages"] { height: auto; overflow: visible; padding-bottom: 8px; }
+.agent-launch .agent-empty-state { min-height: auto; padding: 0 8px 4px; }
+.agent-empty-eyebrow { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 13px; color: var(--text-muted, #a1a1aa); }
+.agent-launch .agent-empty-title { font-size: 30px; letter-spacing: -0.02em; }
+.agent-launch .agent-composer-box { box-shadow: 0 24px 60px rgb(0 0 0 / 0.35); }
+.agent-launch .agent-composer-box textarea { min-height: 72px; }
+.agent-launch-suggestions { margin-top: 14px; }
+.agent-launch-suggestions .agent-empty-chips { margin-top: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.agent-launch-suggestions .agent-empty-chip { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; row-gap: 2px; align-items: start; text-align: left; border-radius: 12px; padding: 12px 14px; background: rgb(var(--neutral-white) / 0.02); border-color: rgb(var(--neutral-white) / 0.08); }
+.agent-launch-suggestions .agent-empty-chip:hover:not(:disabled) { background: rgb(var(--neutral-white) / 0.05); border-color: rgb(var(--neutral-white) / 0.16); }
+.agent-empty-chip-icon { grid-row: 1 / span 2; margin-top: 1px; color: #a1a1aa; }
+.agent-empty-chip-title { font-size: 13px; font-weight: 500; color: #f4f4f5; }
+.agent-empty-chip-note { font-size: 12px; line-height: 1.45; color: var(--text-muted, #a1a1aa); }
+.agent-launch-suggestions .agent-suggestion-hint { margin-top: 10px; text-align: center; font-size: 12px; color: var(--text-muted, #a1a1aa); }
+@media (max-width: 760px) { .agent-launch-suggestions .agent-empty-chips { grid-template-columns: 1fr; } }
+
+/* Live work as a timeline: a thin rail connects each step. */
+.agent-steps ol { position: relative; gap: 8px; padding-left: 2px; }
+.agent-steps ol::before { content: ""; position: absolute; left: 8px; top: 6px; bottom: 6px; width: 1px; background: rgb(var(--neutral-white) / 0.1); }
+.agent-step { position: relative; }
+.agent-step svg { position: relative; z-index: 1; background: rgb(var(--axiom-surface)); border-radius: 999px; }
+
+/* In Build, Details covers the workspace on the right, not the conversation. */
+.agent-details-over-workspace .agent-details-panel { top: 0; }
+
+:root[data-theme="light"] .agent-context-pill { color: #3f3f46; border-color: rgba(0,0,0,0.12); background: rgba(0,0,0,0.02); }
+:root[data-theme="light"] .agent-context > div:not([hidden]) { background: #fff; border-color: rgba(0,0,0,0.1); box-shadow: 0 18px 48px rgb(0 0 0 / 0.12); }
+:root[data-theme="light"] .agent-empty-chip-title { color: #18181b; }
+:root[data-theme="light"] .agent-launch .agent-composer-box { box-shadow: 0 18px 48px rgb(0 0 0 / 0.08); }
+:root[data-theme="light"] .agent-steps ol::before { background: rgba(0,0,0,0.1); }

@@ -1,5 +1,6 @@
 "use client";
 
+import { installHoverTips } from "@/lib/ui/hoverTips";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -33,7 +34,7 @@ const iconButton = "relative grid h-8 w-8 shrink-0 cursor-pointer place-items-ce
  * the review bell, help, account), a tab row for everyday pages, and the full menu behind ☰.
  * Pages get the whole width; nothing that used to be in the sidebar is gone.
  */
-export function CockpitShell({ children, email, workspace, roles = [], workspaceOptions = [], currentWorkspace = "", reviewQueue }: { children?: ReactNode; email: string; workspace?: string; roles?: string[]; workspaceOptions?: { id: string; label: string; role: string }[]; currentWorkspace?: string; reviewQueue?: CockpitReviewQueue }) {
+export function CockpitShell({ children, email, workspace, roles = [], workspaceOptions = [], currentWorkspace = "", reviewQueue, backOfficeHref }: { children?: ReactNode; email: string; /** Only for owners (ADMIN_EMAILS): the private back office entrance. */ backOfficeHref?: string; workspace?: string; roles?: string[]; workspaceOptions?: { id: string; label: string; role: string }[]; currentWorkspace?: string; reviewQueue?: CockpitReviewQueue }) {
   const pathname = usePathname() ?? "";
   const [commandRequest, setCommandRequest] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -54,6 +55,8 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
   const reviewKnown = !!reviewQueue && Object.values(reviewQueue).some(value => value !== undefined);
   const reviewLabel = reviewTotal ? `Waiting for review: ${reviewTotal}` : "Nothing waiting for review";
 
+  // One quick styled tooltip for every title and every cut-off label (lib/ui/hoverTips.ts).
+  useEffect(() => installHoverTips(), []);
   // Navigating closes every menu.
   useEffect(() => {
     setMenuOpen(false);
@@ -81,7 +84,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
       <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
         className={`relative my-1 flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2.5 text-[13px] transition hover:bg-white/5 hover:text-white ${active(href) ? "font-medium text-white" : "text-zinc-400"}`}>
         <Icon aria-hidden size={15} strokeWidth={1.6} className={active(href) ? undefined : "opacity-70"} />{label}
-        {waiting > 0 && <span className="cockpit-tab-count" data-tone={href === "/control/changes" ? "danger" : undefined}><span aria-hidden="true">{waiting > 99 ? "99+" : waiting}</span><span className="sr-only">, {waiting} waiting for review</span></span>}
+        {waiting > 0 && <span className="cockpit-tab-count" data-tip={`${waiting} waiting for review`} data-tone={href === "/control/changes" ? "danger" : undefined}><span aria-hidden="true">{waiting > 99 ? "99+" : waiting}</span><span className="sr-only">, {waiting} waiting for review</span></span>}
       </Link>
     );
   };
@@ -134,6 +137,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
               <div className="mt-3 grid gap-0.5 border-t border-white/8 pt-2 text-[13px]">
                 <Link href="/control/settings" className="rounded-md px-2 py-1.5 text-zinc-200 hover:bg-white/5">Settings & sessions</Link>
                 <Link href="/control/plans" className="rounded-md px-2 py-1.5 text-zinc-200 hover:bg-white/5">Review plans</Link>
+                {backOfficeHref ? <a href={backOfficeHref} rel="noreferrer" title="Founder console and admin pages. Opens with your passkey." className="rounded-md px-2 py-1.5 text-zinc-200 hover:bg-white/5">Back office</a> : null}
                 <button type="button" title="Ends this browser session. Paired desktop sessions can be revoked in Settings." onClick={endSession} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-zinc-200 hover:bg-white/5"><LogOut aria-hidden size={13} />Sign out</button>
               </div>
             </div>

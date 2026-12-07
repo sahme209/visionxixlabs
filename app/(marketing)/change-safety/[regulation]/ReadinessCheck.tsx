@@ -32,6 +32,25 @@ export function readinessSummary(controls: ReadonlyArray<ReadinessControl>, answ
   return { answered: answered.length, total: controls.length, strong, gaps };
 }
 
+const ANSWER_TEXT: Record<ReadinessAnswer, string> = { yes: "Yes, every time", partly: "Sometimes", no: "No" };
+
+function csvCell(value: string): string {
+  // A leading =, +, - or @ would run as a formula in a spreadsheet, so it is quoted away.
+  const safe = /^[=+\-@]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/**
+ * The visitor's own answers as a CSV, built in the browser for their notes or a conversation with
+ * their auditor. It says plainly that it is a self-check, not an assessment.
+ */
+export function readinessCsv(short: string, controls: ReadonlyArray<ReadinessControl>, answers: Readonly<Record<string, ReadinessAnswer | undefined>>): string {
+  const header = ["Framework", "Reference", "Control", "Question", "Your answer", "What V19 would record"];
+  const rows = controls.map((c) => [short, c.reference || "", c.name, c.question, answers[c.key] ? ANSWER_TEXT[answers[c.key]!] : "Not answered", c.v19]);
+  const note = [`${short} change-management self-check. Your own answers, not an assessment or legal advice. Nothing was sent to V19.`];
+  return [note, header, ...rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
+}
+
 export function ReadinessCheck({ short, controls }: { short: string; controls: ReadonlyArray<ReadinessControl> }) {
   const [answers, setAnswers] = useState<Record<string, ReadinessAnswer | undefined>>({});
   // Phones show one question at a time (CSS below 768px); desktop shows the whole list.
@@ -44,6 +63,15 @@ export function ReadinessCheck({ short, controls }: { short: string; controls: R
     const after = controls.findIndex((c, j) => j > i && !next[c.key]);
     const before = controls.findIndex((c) => !next[c.key]);
     setStep(after >= 0 ? after : before >= 0 ? before : i);
+  };
+  const download = () => {
+    const blob = new Blob([readinessCsv(short, controls, answers)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `v19-${short.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-self-check.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
   return (
     <div>
@@ -103,11 +131,12 @@ export function ReadinessCheck({ short, controls }: { short: string; controls: R
             )}
             <div className="mt-5 flex flex-wrap gap-3">
               <Link href="/auth/signin?callbackUrl=%2Fcontrol%2Finsights" className="inline-flex min-h-10 items-center rounded-full bg-zinc-100 px-4 text-sm font-semibold text-zinc-950 hover:bg-white">Start free</Link>
+              <button type="button" onClick={download} className="inline-flex min-h-10 items-center rounded-full border border-white/15 px-4 text-sm text-zinc-200 hover:bg-white/5">Download your answers (CSV)</button>
               <button type="button" onClick={() => { setAnswers({}); setStep(0); }} className="inline-flex min-h-10 items-center rounded-full border border-white/15 px-4 text-sm text-zinc-200 hover:bg-white/5">Start over</button>
             </div>
           </>
         )}
-        <p className="mt-4 text-xs text-zinc-500">Your answers stay in this browser; nothing is sent or saved. This is a quick self-check, not an assessment or legal advice.</p>
+        <p className="mt-4 text-xs text-zinc-500">Your answers stay in this browser; nothing is sent or saved. The download is made on your device. This is a quick self-check, not an assessment or legal advice.</p>
       </div>
     </div>
   );

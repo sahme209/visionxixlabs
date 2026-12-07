@@ -3,6 +3,9 @@ import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({ session: vi.fn(), find: vi.fn(), update: vi.fn(), claim: vi.fn(), deploy: vi.fn(), verify: vi.fn(), generate: vi.fn() }));
 vi.mock("next-auth", () => ({ getServerSession: mocks.session }));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
+const backOfficeLock = vi.hoisted(() => ({ fn: vi.fn(async () => ({ ok: true, email: "admin@example.test", stepUp: null })) }));
+// The back office lock (entrance + passkey) has its own tests in lib/backOffice; here it is unlocked.
+vi.mock("@/lib/backOffice/backOfficeGate.server", () => ({ backOfficeRequestLock: backOfficeLock.fn }));
 vi.mock("@/lib/db", () => ({ prisma: { lead: { findUnique: mocks.find, update: mocks.update, updateMany: mocks.claim } } }));
 vi.mock("@/lib/previewDeploy", () => ({ deployPreview: mocks.deploy, deployPreviewFromPlan: mocks.deploy, deployProduction: mocks.deploy }));
 vi.mock("@/lib/starterToken", () => ({ verifyStarterToken: mocks.verify }));
@@ -160,4 +163,12 @@ it.each([undefined, "preview"])("does not publish READY response with unconfirme
   expect((await response.json()).deploymentPending).toBe(true);
   expect(mocks.update.mock.calls.at(-1)![0].data.fullPayload.publishedAt).toBeUndefined();
   expect(mocks.update.mock.calls.at(-1)![0].data.status).not.toBe("published");
+});
+it("answers an ordinary 404 to an admin who has not unlocked the back office", async () => {
+  backOfficeLock.fn.mockResolvedValueOnce({ ok: false, reason: "step_up", email: "admin@example.test" } as never);
+  mocks.session.mockResolvedValue({ user: { id: "admin_fixture", email: "admin@example.test" } });
+  const { POST } = await import("../[id]/publish/route");
+  const response = await POST(new NextRequest("https://example.test/api/leads/lead_fixture/publish", { method: "POST" }), params);
+  expect(response.status).toBe(404);
+  expect(mocks.find).not.toHaveBeenCalled(); expect(mocks.deploy).not.toHaveBeenCalled();
 });
