@@ -58,7 +58,8 @@ function Patch({ patch }: { patch: string | null }) {
   );
 }
 
-function PullDetail({ repository, number, onBack }: { repository: string; number: number; onBack: () => void }) {
+/** One pull request: files, checks, V19 merge check, merge. Also opened from Deployments → Approvals ("Review"). */
+export function PullDetail({ repository, number, onBack, backLabel = "Pull requests" }: { repository: string; number: number; onBack: () => void; backLabel?: string }) {
   const [pull, setPull] = useState<GithubPullDetail | null>(null);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState<"ask" | "merge" | null>(null);
@@ -97,7 +98,7 @@ function PullDetail({ repository, number, onBack }: { repository: string; number
     if (r.ok) setReload((n) => n + 1);
   }
 
-  const back = <button type="button" className="btn-secondary btn-quiet" onClick={onBack}><ArrowLeft size={15} aria-hidden="true" />Pull requests</button>;
+  const back = <button type="button" className="btn-secondary btn-quiet" onClick={onBack}><ArrowLeft size={15} aria-hidden="true" />{backLabel}</button>;
   if (error) return <div className="space-y-3">{back}<p className="text-sm text-zinc-300">{message(error)}</p></div>;
   if (!pull) return <div className="space-y-3">{back}<p role="status" className="text-sm text-zinc-400">Loading pull request…</p></div>;
   const covered = pull.verdict.environments.length > 0;

@@ -15,7 +15,7 @@ import type { MergeCheckVerdict } from "@/lib/integrations/forgejo/mergeCheck";
  * approving it by having "asked"; the separation-of-duties checks (author and commit emails, the
  * environment's approver group) still decide whose approval counts. One request per environment and
  * head commit; a new push retires the older head's pending requests so the queue shows only what
- * can still be merged.
+ * can still be merged. A request someone dismissed isn't asked again for the same commit.
  */
 
 export interface AutoRequestPull {
@@ -78,6 +78,9 @@ export async function ensureGithubMergeApprovalRequests(input: {
       select: { id: true },
     });
     if (existing) continue;
+    // Someone dismissed the request for this commit: don't ask again until a new push.
+    const dismissed = await prisma.deployApprovalRequest.findFirst({ where: { organizationId, environmentId: environment.id, repositoryFullName: subject, commitSha: pull.headSha, kind: MERGE_APPROVAL_KIND, status: "dismissed" }, select: { id: true } });
+    if (dismissed) continue;
     const requiredApprovals = Math.max(1, await requiredApprovalsFor(organizationId, environment.id));
     const row = await prisma.deployApprovalRequest.create({
       data: {

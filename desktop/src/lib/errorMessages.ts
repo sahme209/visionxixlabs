@@ -98,6 +98,7 @@ const MESSAGES: Record<string, string> = {
   servicenow_change_not_approved: "ServiceNow says this change isn't approved and scheduled (or it was closed or cancelled).",
   servicenow_verification_unavailable: "V19 couldn't read the change from ServiceNow, so nothing was deployed. Check the ServiceNow connection under Connections, then try again.",
   approval_reason_required: "Say why you approve. It is recorded with your name.",
+  dismiss_reason_required: "Say why you dismiss it (for example, \"duplicate\" or \"no longer needed\"). It is recorded with your name.",
   tenant_archived: "This environment belongs to an archived tenant, so it takes no new deployments. Restore the tenant under Tenants in the cockpit first.",
   previous_ring_rolled_back: "An environment in the previous ring was rolled back from this version, so later rings wait. Fix it there and deploy it again first.",
   not_in_approver_group: "Only members of this environment's approver group can decide.",

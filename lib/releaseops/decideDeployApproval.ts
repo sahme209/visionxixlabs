@@ -5,6 +5,7 @@ import { approvalsOf, decide } from "@/lib/releaseops/deployApprovals";
 import { readSoloWorkspaceFacts, soloSelfApprovalDecision, type SoloWorkspaceRepo } from "@/lib/releaseops/soloSelfApproval";
 import { approverWroteChange, separationRulesFor } from "@/lib/releaseops/independentApprovalGate";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
+import { mergeApprovalWouldNotCount } from "@/lib/releaseops/approvalQueue";
 
 /**
  * Separation of duties at approval time: where a deploy rule for this GitHub repository and environment
@@ -43,6 +44,11 @@ export async function decideDeployApproval(input: { organizationId: string; user
     if (input.decision === "approve") {
       const refusal = await independenceRefusal(organizationId, id, userId);
       if (refusal) return { ok: false, httpStatus: refusal.status, error: refusal.error, message: refusal.message };
+      // A GitHub merge approval the merge check wouldn't count (the approver wrote part of the pull request)
+      // would mark the request approved while the pull request stays blocked. Refuse it and say why.
+      const merge = await prisma.deployApprovalRequest.findFirst({ where: { id, organizationId, kind: "merge" }, select: { repositoryFullName: true, reason: true } }).catch(() => null);
+      const wouldNotCount = merge ? await mergeApprovalWouldNotCount(organizationId, userId, merge).catch(() => null) : null;
+      if (wouldNotCount) return { ok: false, httpStatus: 403, error: wouldNotCount.error, message: wouldNotCount.message };
     }
     type Row = NonNullable<Awaited<ReturnType<typeof prisma.deployApprovalRequest.findFirst>>>;
     type Outcome = { kind: "error"; status: number; error: string } | { kind: "ok"; row: Row; result: string; approvals: number; self: boolean };
