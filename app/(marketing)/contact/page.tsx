@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { SITE_URL } from "@/lib/seo";
+import { SITE_URL, defaultOgImage, defaultOgImageAlt } from "@/lib/seo";
 import { documentRequestMessage, trustDocument } from "@/lib/trust/documentLibrary";
 import { ContactClient } from "./ContactClient";
 
@@ -11,6 +11,7 @@ export const metadata: Metadata = {
     title: "V19 support",
     description: "Get help after the self-service documentation or in-product recovery path leaves you blocked.",
     url: `${SITE_URL}/contact`,
+    images: [{ url: defaultOgImage, width: 1200, height: 630, alt: defaultOgImageAlt }],
   },
 };
 

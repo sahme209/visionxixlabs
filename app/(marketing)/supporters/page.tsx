@@ -1,3 +1,4 @@
+import { defaultOgImage, defaultOgImageAlt } from "@/lib/seo";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowDownIcon, ArrowRightIcon, BeakerIcon, BoltIcon, CheckIcon, CircleStackIcon, CodeBracketIcon, EnvelopeIcon, ScaleIcon, ShieldCheckIcon, SparklesIcon } from "@heroicons/react/24/outline";
@@ -16,6 +17,7 @@ export const metadata: Metadata = {
     title: "V19 Founding Supporters | Vision XIX Labs",
     description: "Support the careful development of V19—autonomous engineering with human control, security, and governance at its core.",
     url: "/supporters",
+    images: [{ url: defaultOgImage, width: 1200, height: 630, alt: defaultOgImageAlt }],
   },
 };
 

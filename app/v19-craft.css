@@ -1432,3 +1432,84 @@ body:has(.site-navigation) svg[aria-label="Architecture map"] text[text-anchor="
   stroke-width: 5px;
   stroke-linejoin: round;
 }
+
+/* Round 79: load speed. Every page fetched the 268 KB WebP painting for the
+   closing band (and the home hero frame), even on phones. All painting frames
+   now share one request: AVIF where supported (211 KB), and the compact 1260px
+   file (64 KB) at phone and tablet widths. */
+body:has(.site-navigation) .v19-hero-canvas,
+body:has(.site-navigation) :is(.site-footer-cta-panel, .craft-closing)::before,
+body:has(.site-navigation) .public-page-hero::before {
+  background-image: image-set(
+    url("/images/marketing/axiom-painted-basin-v1.avif") type("image/avif"),
+    url("/images/marketing/axiom-painted-basin-v1.webp") type("image/webp")
+  );
+}
+@media (max-width: 900px) {
+  body:has(.site-navigation) .v19-hero-canvas,
+  body:has(.site-navigation) :is(.site-footer-cta-panel, .craft-closing)::before,
+  body:has(.site-navigation) .public-page-hero::before,
+  body:has(.site-navigation) :is(.public-home-painting, .public-feature-art) {
+    background-image: image-set(
+      url("/images/marketing/axiom-painted-basin-compact-v1.avif") type("image/avif"),
+      url("/images/marketing/axiom-painted-basin-compact-v1.webp") type("image/webp")
+    );
+  }
+}
+
+/* Round 80: Product Hunt launch line above the homepage headline. The slot
+   keeps its height before the wording arrives, so nothing below it moves. */
+body:has(.site-navigation) .craft-launch-note {
+  max-width: var(--public-content, 1200px);
+  min-height: 34px;
+  margin: 0 auto 28px;
+}
+body:has(.site-navigation) .craft-launch-note > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 6px 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--craft-body, #c4c0b7);
+  font-size: 13px;
+  line-height: 1;
+  animation: craft-launch-in 240ms cubic-bezier(.2, 0, 0, 1) both;
+  transition: border-color 120ms cubic-bezier(.2, 0, 0, 1), background-color 120ms cubic-bezier(.2, 0, 0, 1);
+}
+body:has(.site-navigation) .craft-launch-note > a:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.07);
+}
+body:has(.site-navigation) .craft-launch-note > a > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #3ecf8e;
+}
+body:has(.site-navigation) .craft-launch-note > a > b {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #f4f2ed;
+  color: #0a0908;
+  font-weight: 500;
+  font-size: 12px;
+  white-space: nowrap;
+}
+body:has(.site-navigation) .craft-launch-note > a > span { white-space: nowrap; }
+body:has(.site-navigation) .craft-launch-note > a > span > em { font-style: normal; }
+@keyframes craft-launch-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  body:has(.site-navigation) .craft-launch-note > a { animation: none; }
+}
+@media (max-width: 480px) {
+  body:has(.site-navigation) .craft-launch-note { margin-bottom: 20px; }
+  body:has(.site-navigation) .craft-launch-note > a { gap: 8px; padding-left: 10px; }
+  body:has(.site-navigation) .craft-launch-note > a > span { font-size: 12px; }
+  body:has(.site-navigation) .craft-launch-note > a > span > em { display: none; }
+}

@@ -994,3 +994,29 @@ html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-pr
   content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 8px; border-radius: 999px;
   background: var(--status-amber); vertical-align: middle; position: relative; top: -1px;
 }
+
+/* Round 75: the same calm ink and small amber dot for every amber paragraph, not only alerts. */
+#studio-workspace-content p[class*="text-amber-300"] { color: var(--craft-ink); }
+#studio-workspace-content p[class*="text-amber-300"]::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 8px; border-radius: 999px;
+  background: var(--status-amber); vertical-align: middle; position: relative; top: -1px;
+}
+
+/* Round 76: Runbooks "Refresh AI setup" is the same quiet text button as "Refresh runbooks", not an underlined link. */
+#studio-workspace-content button[data-help-id="bot.workspace.ai-setup-refresh"] {
+  padding: 3px 8px; margin-inline-start: -8px; border-radius: 6px; text-decoration: none; transition: color .12s ease, background-color .12s ease;
+}
+#studio-workspace-content button[data-help-id="bot.workspace.ai-setup-refresh"]:hover:not(:disabled) { color: var(--craft-ink); background: rgb(128 128 128 / .1); }
+/* A problem sentence in muted grey gets the same ink and dot, so it reads as a notice rather than loose text. */
+#studio-workspace-content p[role="alert"]:is([class*="text-zinc-400"], [class*="text-zinc-500"]) { color: var(--craft-ink); font-size: 13px; }
+#studio-workspace-content p[role="alert"]:is([class*="text-zinc-400"], [class*="text-zinc-500"])::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 8px; border-radius: 999px;
+  background: var(--status-amber); vertical-align: middle; position: relative; top: -1px;
+}
+
+/* Round 77: AI calls. The Calls card shows the mix of outcomes as one thin bar. */
+.ai-call-mix { display: flex; gap: 2px; height: 6px; margin-top: 12px; border-radius: 999px; overflow: hidden; }
+.ai-call-mix > i { flex-basis: 0; min-width: 4px; background: var(--status-green); }
+.ai-call-mix > i[data-part="error"] { background: var(--status-red); }
+.ai-call-mix > i[data-part="timeout"] { background: var(--status-amber); }
+.ai-call-mix > i[data-part="paused"] { background: rgb(128 128 128 / .45); }
