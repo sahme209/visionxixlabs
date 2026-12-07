@@ -219,4 +219,35 @@ export const DATA: Record<string, unknown> = {
   listGatewayRequestsToDecide: { requests: [
     { id: "gw1", agentName: "Release bot", actionKind: "restart", environment: "Production", target: "ledger-sync workers", summary: "restart the ledger-sync workers", riskLevel: "medium", awaitingSecondApprover: false, createdAt: ago(7), expiresAt: ago(-50) },
   ] },
+  // Batches: an Airflow 3 deployment with Northwind's nightly jobs and the automations that wait on them.
+  airflowConnection: { connected: true, status: "connected", connectionId: "af_northwind", connectionUpdatedAt: ago(60 * 24 * 12), baseUrl: "https://airflow.northwind.example", version: "3.0.2", dagCount: 6, authMode: "token", lastValidatedAt: at(-18) },
+  listAirflowDags: { dags: [
+    { dagId: "ledger_sync_nightly", displayName: "Ledger sync (nightly)", description: "Copies the day's ledger postings into the reporting warehouse.", paused: false, owners: ["data-platform"], tags: ["ledger", "nightly"] },
+    { dagId: "card_settlement_export", displayName: "Card settlement export", description: "Builds the settlement file for the card network.", paused: false, owners: ["payments"], tags: ["cards"] },
+    { dagId: "fx_rates_refresh", displayName: "FX rates refresh", description: "Loads end-of-day exchange rates.", paused: false, owners: ["treasury"], tags: ["fx"] },
+    { dagId: "risk_scores_refresh", displayName: "Risk scores refresh", description: "Recomputes customer risk scores from the warehouse.", paused: false, owners: ["risk"], tags: ["risk"] },
+    { dagId: "statement_render", displayName: "Statement render", description: "Renders monthly customer statements.", paused: false, owners: ["customer-docs"], tags: ["statements"] },
+    { dagId: "fraud_features_backfill", displayName: "Fraud features backfill", description: "One-off backfill of fraud model features.", paused: true, owners: ["risk"], tags: ["fraud"] },
+  ] },
+  listAirflowDagRuns: (dagId: string) => Promise.resolve({ ok: true, data: { runs: [0, 1, 2, 3].map(i => ({ dagId, dagRunId: `scheduled__2026-12-0${6 - i}T02:00:00+00:00`, state: i === 1 && dagId === "card_settlement_export" ? "failed" : "success", logicalDate: at(-60 * 24 * i - 300), startedAt: at(-60 * 24 * i - 300), endedAt: at(-60 * 24 * i - 262) })) } }),
+  listAirflowAutomations: { automations: [
+    { id: "aa1", name: "Publish ledger reports after the nightly sync", dagId: "ledger_sync_nightly", enabled: true, triggerMode: "dag_completion", scheduleCron: null, requiredDagState: "success", dependencyDagIds: ["fx_rates_refresh"], actionType: "none", repositoryFullName: null, sourceRef: null, pullRequestBase: null, pullRequestTitle: null, environmentId: null, approvalRequired: false, maxRetries: 3, retryDelaySeconds: 60, lastEvaluatedAt: at(-240), nextScheduledAt: null },
+    { id: "aa2", name: "Restart ledger-sync workers once settlement is out", dagId: "card_settlement_export", enabled: true, triggerMode: "dag_completion", scheduleCron: null, requiredDagState: "success", dependencyDagIds: ["ledger_sync_nightly"], actionType: "deploy", repositoryFullName: "northwind-bank/ledger-sync", sourceRef: "main", pullRequestBase: null, pullRequestTitle: null, environmentId: "env-prod", approvalRequired: true, maxRetries: 3, retryDelaySeconds: 60, lastEvaluatedAt: at(-230), nextScheduledAt: null },
+    { id: "aa3", name: "Open a pull request with refreshed risk thresholds", dagId: "risk_scores_refresh", enabled: true, triggerMode: "dag_completion", scheduleCron: null, requiredDagState: "success", dependencyDagIds: ["ledger_sync_nightly", "fx_rates_refresh"], actionType: "open_pull_request", repositoryFullName: "northwind-bank/risk-config", sourceRef: "main", pullRequestBase: "main", pullRequestTitle: "Refresh risk thresholds", environmentId: null, approvalRequired: true, maxRetries: 3, retryDelaySeconds: 60, lastEvaluatedAt: at(-200), nextScheduledAt: null },
+    { id: "aa4", name: "Render statements on the first of the month", dagId: "statement_render", enabled: true, triggerMode: "schedule", scheduleCron: "0 6 1 * *", requiredDagState: "success", dependencyDagIds: ["ledger_sync_nightly"], actionType: "none", repositoryFullName: null, sourceRef: null, pullRequestBase: null, pullRequestTitle: null, environmentId: null, approvalRequired: false, maxRetries: 3, retryDelaySeconds: 60, lastEvaluatedAt: at(-1440), nextScheduledAt: at(60 * 24 * 25) },
+    { id: "aa5", name: "Notify fraud team after the backfill", dagId: "fraud_features_backfill", enabled: false, triggerMode: "dag_completion", scheduleCron: null, requiredDagState: "success", dependencyDagIds: ["risk_scores_refresh"], actionType: "none", repositoryFullName: null, sourceRef: null, pullRequestBase: null, pullRequestTitle: null, environmentId: null, approvalRequired: false, maxRetries: 3, retryDelaySeconds: 60, lastEvaluatedAt: null, nextScheduledAt: null },
+  ], executions: [
+    { id: "ax1", automationId: "aa2", sourceDagId: "card_settlement_export", sourceDagRunId: "scheduled__2026-12-06T02:00:00+00:00", sourceDagState: "success", status: "pending_approval", attempt: 0, errorCode: null, resultJson: null, createdAt: at(-230) },
+    { id: "ax2", automationId: "aa1", sourceDagId: "ledger_sync_nightly", sourceDagRunId: "scheduled__2026-12-06T02:00:00+00:00", sourceDagState: "success", status: "completed", attempt: 1, errorCode: null, resultJson: null, createdAt: at(-240) },
+  ] },
+  getPreview: { enabled: true, screenshots: false, canManage: true, targets: [], visits: [] },
+  deployCalendar: () => Promise.resolve({ ok: true, data: {
+    environments: (DATA as any).openWater.environments,
+    slots: [
+      { id: "sl1", environmentId: "env_prod", title: "Checkout fix v2.14.1 to production", repositoryFullName: "northwind-bank/payments-api", startsAt: at(60 * 10), endsAt: at(60 * 11), bookedBy: "Priya Shah", bookedByUserId: "u_priya", status: "booked", createdAt: at(-60 * 3) },
+      { id: "sl2", environmentId: "env_stage", title: "Card portal theme update", repositoryFullName: "northwind-bank/card-portal", startsAt: at(60 * 32), endsAt: at(60 * 33), bookedBy: "Sam Okafor", bookedByUserId: "u_sam", status: "booked", createdAt: at(-60 * 5) },
+    ],
+    deploys: [], policy: { feeds: "on", feedDetail: "full", overlap: "warn" }, myFeed: null,
+    me: "Alex Rivera", meId: "u_alex", readAt: at(0), canManage: true,
+  } }),
 };
