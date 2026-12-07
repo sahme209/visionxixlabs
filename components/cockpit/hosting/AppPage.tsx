@@ -18,6 +18,8 @@ import { AttentionStrip } from "./AttentionStrip";
 import { ReleaseTracks } from "./ReleaseTrack";
 import { attentionItems } from "@/lib/hosting/hostingAttention";
 import { ReleaseAddress, type ReleaseAddressView } from "./ReleaseAddress";
+import { BuildStrip, ClearBuildCache } from "./BuildCache";
+import type { BuildStats } from "@/lib/hosting/hostingBuildCache";
 import { CanaryPanel, GradualRolloutCard, type CanaryView, type GradualRollout } from "./CanaryPanel";
 import { WatchForApp } from "@/components/cockpit/watch/WatchForApp";
 import { AlertsPanel, LogDrainPanel, RoutingPanel, AppVariablesPanel, AutomationPanel, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
@@ -27,6 +29,7 @@ interface Rollout {
   pullRequestNumber: number | null; pullRequestTitle: string | null; executionId: string | null; rollback: boolean; promoted: boolean; executionStatus: string | null; executionConclusion: string | null;
   triggeredBy: string | null; createdAt: string; startedAt: string | null; finishedAt: string | null; removedAt: string | null; logsWatched: boolean; url?: string | null; serverName?: string; canary?: CanaryView | null;
   address?: ReleaseAddressView | null;
+  buildStats?: BuildStats | null;
 }
 interface Domain { domain: string; kind: "default" | "custom"; dns: string; https: { ok: boolean; issuer?: string; validTo?: string; error?: string } | null }
 interface Env { targetId: string; environmentId: string; environmentName: string; environmentSlug: string; tier: string; slot: string; server: { id: string; name: string; health: string; publicIp: string | null } | null; url: string | null; domains: Domain[]; current: Rollout | null; canary?: Rollout | null; gradualRollout?: GradualRollout; latest: Rollout | null; variables: Array<{ key: string; value: string }> }
@@ -265,7 +268,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         {tab === "domains" && <Domains data={data} busy={busy} save={settings} />}
         {tab === "environment" && <Environment key={data.app.secretNames.join()} data={data} busy={busy} save={settings} extra={<AppVariablesPanel ops={ops} act={opsAction} busy={busy} environments={data.environments} />} />}
         {tab === "metrics" && <MetricsTab data={data} />}
-        {tab === "settings" && <Settings key={JSON.stringify(data.app)} data={data} servers={servers} busy={busy} save={settings} automation={<><RoutingPanel ops={ops} act={opsAction} busy={busy} /><AlertsPanel ops={ops} act={opsAction} busy={busy} /><LogDrainPanel ops={ops} act={opsAction} busy={busy} /><AutomationPanel ops={ops} act={opsAction} busy={busy} /></>} onDeleted={() => router.push("/control/hosting")} />}
+        {tab === "settings" && <Settings key={JSON.stringify(data.app)} onNotice={(text) => setMessage({ text, tone: "ok" })} data={data} servers={servers} busy={busy} save={settings} automation={<><RoutingPanel ops={ops} act={opsAction} busy={busy} /><AlertsPanel ops={ops} act={opsAction} busy={busy} /><LogDrainPanel ops={ops} act={opsAction} busy={busy} /><AutomationPanel ops={ops} act={opsAction} busy={busy} /></>} onDeleted={() => router.push("/control/hosting")} />}
       </div>
 
       {deploy && (
@@ -338,6 +341,7 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
             liveSha={(shownRollout.canary.state === "running" ? shownEnv?.current?.commitSha : null) ?? null}
             onAct={(action) => onCanary(shownRollout, envName(shownRollout.environmentId), action)} />
         )}
+        {shownRollout && shownRollout.id === shown && <BuildStrip release={shownRollout} releases={data.releases} />}
         {shownRollout && shownRollout.id === shown && <ReleaseAddress key={`address-${shownRollout.id}`} appId={data.app.id} release={shownRollout} hasPreviewServer={Boolean(data.app.previewServerId)} onChanged={reload} />}
         {shown && <LogViewer key={shown} rolloutId={shown} title="Build and deploy output" replaced={!currentIds.has(shown) && !canaryIds.has(shown)} />}
       </div>
@@ -517,7 +521,7 @@ function MetricsTab({ data }: { data: Detail }) {
   );
 }
 
-function Settings({ data, servers, busy, save, automation, onDeleted }: { data: Detail; servers: OverviewServer[]; busy: boolean; save: Save; automation?: ReactNode; onDeleted: () => void }) {
+function Settings({ data, servers, busy, save, automation, onDeleted, onNotice }: { data: Detail; servers: OverviewServer[]; busy: boolean; save: Save; automation?: ReactNode; onDeleted: () => void; onNotice: (text: string) => void }) {
   const [form, setForm] = useState(data.app);
   const [placeEnv, setPlaceEnv] = useState("");
   const [chosenServer, setPlaceServer] = useState("");
@@ -543,6 +547,12 @@ function Settings({ data, servers, busy, save, automation, onDeleted }: { data: 
           <button type="submit" disabled={busy} className="hosting-btn hosting-btn-primary justify-self-start">Save settings</button>
         </form>
       </Section>
+
+      {data.app.buildMode !== "image" && (
+        <Section title="Build cache" note="Builds reuse what earlier builds of the same environment made: unchanged steps, installed dependencies and, for Next.js, the framework's compile cache. Each deployment shows what its build reused.">
+          <ClearBuildCache appId={data.app.id} onDone={onNotice} />
+        </Section>
+      )}
 
       {automation}
 

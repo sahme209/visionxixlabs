@@ -226,3 +226,18 @@ a.hosting-address-url:hover { text-decoration: underline; }
 .hosting-address-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 @keyframes hosting-address-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .hosting-address--starting .hosting-address-dot { animation: none; } .hosting-address { transition: none; } }
+
+/* Build: how long the server's build took, how much the cache reused, and the environment's recent builds. */
+.hosting-build { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--h-line); background: var(--h-raised); }
+.hosting-build-headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 14px; color: #f4f4f5; }
+.hosting-build-gain { font-size: 12px; color: var(--h-ok); }
+.hosting-build-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; font-size: 12px; color: var(--h-muted); }
+.hosting-build-share { position: relative; width: 180px; max-width: 100%; height: 4px; margin-top: 10px; border-radius: 6px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.hosting-build-share > span { position: absolute; inset: 0 auto 0 0; border-radius: 6px; background: var(--h-ok); transition: width .24s ease; }
+.hosting-build-history { display: flex; align-items: flex-end; gap: 4px; height: 40px; }
+.hosting-build-history > li { display: flex; align-items: flex-end; height: 100%; }
+.hosting-build-bar { position: relative; display: flex; flex-direction: column-reverse; width: 8px; border-radius: 6px 6px 0 0; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.hosting-build-bar > span { display: block; width: 100%; background: rgba(52, 211, 153, .45); }
+.hosting-build-history > li.is-this .hosting-build-bar { background: rgba(255, 255, 255, .4); }
+.hosting-build-history > li.is-this .hosting-build-bar > span { background: var(--h-ok); }
+@media (prefers-reduced-motion: reduce) { .hosting-build-share > span { transition: none; } }
