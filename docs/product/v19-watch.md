@@ -95,3 +95,5 @@ deploy-aware signal V19 owns end to end. Kill switch: `V19_WATCH=off` stops the 
 V19 On-call pages on `deployment.watch_failing`; multi-region
 check locations; incidents and subscribers on customer status pages (reuse `lib/status` incidents and
 subscriptions).
+
+See also [Live truth](live-truth.md): a service's version address, read every five minutes, says which commit it really serves next to the commit V19 deployed.
