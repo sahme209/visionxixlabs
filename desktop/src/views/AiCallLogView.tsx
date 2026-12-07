@@ -1,5 +1,6 @@
 import { reportedTokenText } from "../lib/aiUsageText";
 import { SkeletonRows } from "../components/SkeletonRows";
+import { Notice } from "../components/Notice";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ViewShell } from "../components/Primitives";
 import { desktopClient } from "../lib/desktopClient";
@@ -220,12 +221,7 @@ function ScopedAiCallLog({ revision, embedded }: { revision: number; embedded: b
       )}
 
       {loading && <div className="glass-card p-4"><SkeletonRows rows={5} label="Loading call log…" /></div>}
-      {!loading && networkError && (
-        <div className="rounded-lg border border-zinc-700/60 bg-zinc-900/40 px-4 py-3 text-sm text-zinc-200 flex items-center gap-2">
-          <span aria-hidden className="h-2 w-2 rounded-full bg-[color:var(--status-red)]" />
-          {networkError}
-        </div>
-      )}
+      {!loading && networkError && <Notice tone="warning" onRetry={() => load()}>{networkError}</Notice>}
       {!loading && errorBody?.error === "migration_pending" && (
         <div className="rounded-lg border border-zinc-700/60 bg-zinc-900/40 px-4 py-3">
           <p className="text-sm font-medium text-zinc-200 mb-1">Service update pending</p>
