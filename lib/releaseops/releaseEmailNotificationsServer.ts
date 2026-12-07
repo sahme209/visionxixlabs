@@ -14,6 +14,19 @@ function cockpitOrigin(): string {
 
 type Send = (to: string, email: RenderedEmail) => Promise<boolean>;
 
+/** One mail provider call may take this long before it counts as failed. */
+export const RELEASE_EMAIL_SEND_TIMEOUT_MS = 10_000;
+/** How many people are mailed at once. */
+export const RELEASE_EMAIL_CONCURRENCY = 5;
+/** No new batch starts after this much time in one announcement. */
+export const RELEASE_EMAIL_BUDGET_MS = 20_000;
+
+function withTimeout(work: Promise<boolean>, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), ms); });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+}
+
 const resendSend: Send = async (to, email) => {
   const key = process.env.RESEND_API_KEY;
   if (!key?.startsWith("re_")) return false;
@@ -28,7 +41,7 @@ const resendSend: Send = async (to, email) => {
  */
 export async function sendReleaseEmails(input: {
   organizationId: string; event: ReleaseEmailEvent; environmentId: string; subjectId: string; email: RenderedEmail;
-  eligible?: (member: { userId: string; role: string }) => boolean; send?: Send;
+  eligible?: (member: { userId: string; role: string }) => boolean; send?: Send; clock?: () => number;
 }): Promise<{ sent: number; failed: number }> {
   const send = input.send ?? resendSend;
   let sent = 0, failed = 0;
@@ -41,13 +54,22 @@ export async function sendReleaseEmails(input: {
     if (!allowed.length) return { sent, failed };
     const users = await prisma.user.findMany({ where: { id: { in: allowed }, emailVerifiedAt: { not: null } }, select: { id: true, email: true }, take: MAX_RECIPIENTS_PER_EVENT });
     const deliveryKey = emailDeliveryKey(input.event, input.subjectId);
-    for (const user of users) {
+    const clock = input.clock ?? Date.now;
+    const started = clock();
+    const deliverTo = async (user: { id: string; email: string }) => {
       // Claim the delivery first: a repeated announcement finds it and sends nothing.
       const claimed = await prisma.releaseEmailDelivery.create({ data: { organizationId: input.organizationId, userId: user.id, deliveryKey, event: input.event, status: "sending" }, select: { id: true } }).catch(() => null);
-      if (!claimed) continue;
-      const ok = await send(user.email, input.email).catch(() => false);
+      if (!claimed) return;
+      const ok = await withTimeout(send(user.email, input.email), RELEASE_EMAIL_SEND_TIMEOUT_MS).catch(() => false);
       if (ok) sent++; else failed++;
       await prisma.releaseEmailDelivery.update({ where: { id: claimed.id }, data: { status: ok ? "sent" : "failed" } }).catch(() => undefined);
+    };
+    // These run inside the request that asked for a deployment or approval, so a slow mail
+    // provider must not hold it: a few at a time, each with a timeout, and no new batch once
+    // the budget is spent (people not reached yet are never claimed, so nothing is half-sent).
+    for (let i = 0; i < users.length; i += RELEASE_EMAIL_CONCURRENCY) {
+      if (i > 0 && clock() - started > RELEASE_EMAIL_BUDGET_MS) break;
+      await Promise.allSettled(users.slice(i, i + RELEASE_EMAIL_CONCURRENCY).map(deliverTo));
     }
   } catch { /* best-effort: the deployment record is the source of truth */ }
   return { sent, failed };
