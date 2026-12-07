@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { balancedColumns } from "@/lib/cockpit/balancedColumns";
 
 export type GateWaiting = { id: string; label: string; approvals: number; required: number };
 export type Gate = {
@@ -27,6 +28,9 @@ export function GovernanceGates({ gates, risks, gateway }: {
   risks: { high: number; medium: number; low: number };
   gateway: number;
 }) {
+  // Up to six gates on a row on wide screens and five on a laptop; more wrap into even rows.
+  const wideCols = balancedColumns(gates.length, 6);
+  const midCols = balancedColumns(gates.length, 5);
   const held = gates.reduce((sum, gate) => sum + gate.waiting.length, 0);
   const actions = risks.high + risks.medium + risks.low;
   const total = held + actions + gateway;
@@ -52,13 +56,13 @@ export function GovernanceGates({ gates, risks, gateway }: {
             <p className="cockpit-gates-ghost-text">No environments yet. Add them in the desktop app under Settings → Environments, or bring them over from Harness, Octopus or Jenkins under <a href="/control/import" className="cockpit-link">Import</a>.</p>
           </div>
         ) : (
-          <ol aria-label="Environment gates" className="cockpit-gates-path">
-            {gates.map((gate) => {
+          <ol aria-label="Environment gates" className="cockpit-gates-path" style={{ "--cols": wideCols, "--cols-mid": midCols } as CSSProperties}>
+            {gates.map((gate, index) => {
               const state = gate.waiting.length ? "holding" : gate.approvals ? "guarded" : isProd(gate.tier) ? "exposed" : "open";
               const first = gate.waiting[0];
               const rule = gate.approvals ? `${people(gate.approvals)} · ${gate.group ?? "owners and admins"}` : "No approval asked";
               return (
-                <li key={gate.id} className="cockpit-gate" data-state={state}>
+                <li key={gate.id} className="cockpit-gate" data-state={state} data-row-start={index % wideCols === 0 ? "" : undefined} data-row-start-mid={index % midCols === 0 ? "" : undefined}>
                   <a href={gate.waiting.length ? "#deploy-approvals-heading" : "#environment-approvals-heading"} aria-label={`${gate.name}: ${rule}${gate.waiting.length ? `, ${gate.waiting.length} waiting` : ""}`}>
                     <span className="cockpit-gate-top">
                       <span className="cockpit-gate-tier">{tierWord(gate.tier).toLowerCase() === gate.name.trim().toLowerCase() ? "Gate" : tierWord(gate.tier)}</span>

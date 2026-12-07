@@ -889,3 +889,31 @@ html[data-theme="light"] #studio-workspace-content :is(.dl-sub, .dl-muted, .dl-m
 /* Round 49: Tickets → Recovery. The picture sits one step under the sub-tabs, like the lists on the other
    Tickets pages (its own 16px margin stacked on the wrapper's left a 40px band). */
 #studio-workspace-content .studio-tickets .rc { margin-block-start: 6px; }
+
+/* Round 50: long release paths wrap into even rows (balancedColumns sets --cols for wide windows and
+   --cols-mid for laptops) instead of scrolling sideways and pushing the page wider than the window. The
+   track arrow is not drawn before the first gate of a row. */
+#studio-workspace-content .release-path { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 176px), 1fr)); gap: 12px 28px; overflow: visible; }
+#studio-workspace-content .release-path-gate { min-width: 0; }
+#studio-workspace-content .environment-flow { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 8px 0; }
+#studio-workspace-content .environment-flow-node { min-width: 0; }
+#studio-workspace-content .environment-board { min-width: 0; }
+@media (max-width: 1279px) {
+  #studio-workspace-content .release-path-gate::before, #studio-workspace-content .release-path-gate::after { display: none; }
+  #studio-workspace-content .environment-flow { gap: 8px; }
+  #studio-workspace-content .environment-flow-arrow { display: none; }
+}
+@media (min-width: 1280px) {
+  #studio-workspace-content .release-path, #studio-workspace-content .environment-flow { grid-template-columns: repeat(var(--cols-mid, 5), minmax(0, 1fr)); }
+  #studio-workspace-content .release-path-gate[data-row-start-mid]::before, #studio-workspace-content .release-path-gate[data-row-start-mid]::after { display: none; }
+  #studio-workspace-content .environment-flow > li[data-row-start-mid] > .environment-flow-arrow { display: none; }
+}
+@media (min-width: 1500px) {
+  #studio-workspace-content .release-path, #studio-workspace-content .environment-flow { grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); }
+  #studio-workspace-content .release-path-gate[data-row-start-mid]::before, #studio-workspace-content .release-path-gate[data-row-start-mid]::after { display: block; }
+  #studio-workspace-content .release-path-gate[data-row-start]::before, #studio-workspace-content .release-path-gate[data-row-start]::after { display: none; }
+  #studio-workspace-content .environment-flow > li[data-row-start-mid] > .environment-flow-arrow { display: inline; }
+  #studio-workspace-content .environment-flow > li[data-row-start] > .environment-flow-arrow { display: none; }
+}
+#studio-workspace-content .environment-flow > li { align-items: stretch; }
+#studio-workspace-content .environment-flow-arrow { align-self: center; }
