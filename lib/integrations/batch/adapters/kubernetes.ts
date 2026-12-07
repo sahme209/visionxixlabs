@@ -1,5 +1,5 @@
 import { call, isRecord, isoTime, type SchedulerTransport } from "../schedulerHttp";
-import { guarded, JOB_LIMIT, RUN_LIMIT, type NormalizedRunState, type SchedulerAdapter, type SchedulerJob, type SchedulerRun, type WriteGuard } from "../schedulerTypes";
+import { guarded, JOB_LIMIT, newestFirst, RUN_LIMIT, withLatestRuns, type NormalizedRunState, type SchedulerAdapter, type SchedulerJob, type SchedulerRun, type WriteGuard } from "../schedulerTypes";
 
 /**
  * Kubernetes CronJobs, one namespace, through the Kubernetes API with a
@@ -39,23 +39,30 @@ export class KubernetesCronJobScheduler implements SchedulerAdapter {
 
   async listJobs(): Promise<SchedulerJob[]> {
     const body = await this.req("GET", `cronjobs?limit=${JOB_LIMIT}`);
-    return this.items(body).flatMap((c) => {
+    const jobs: SchedulerJob[] = this.items(body).flatMap((c) => {
       const meta = isRecord(c.metadata) ? c.metadata : {}; const spec = isRecord(c.spec) ? c.spec : {};
       if (typeof meta.name !== "string" || !DNS.test(meta.name)) return [];
       return [{ id: meta.name, name: meta.name, paused: spec.suspend === true, canTrigger: true, canPause: true, detail: typeof spec.schedule === "string" ? `Schedule ${spec.schedule.slice(0, 80)}${typeof spec.timeZone === "string" ? ` (${spec.timeZone.slice(0, 40)})` : ""}` : null }];
     });
+    const names = new Set(jobs.map((j) => j.id));
+    return withLatestRuns(jobs, async () => (await this.ownedJobs()).filter((t) => names.has(t.jobId)));
+  }
+
+  /** Jobs in the namespace that a CronJob owns, newest first: one read for every CronJob. */
+  private async ownedJobs(): Promise<Array<{ jobId: string; run: SchedulerRun }>> {
+    const body = await this.req("GET", "jobs?limit=200");
+    return this.items(body).flatMap((j) => {
+      const meta = isRecord(j.metadata) ? j.metadata : {};
+      const owner = (Array.isArray(meta.ownerReferences) ? meta.ownerReferences.filter(isRecord) : []).find((o) => o.kind === "CronJob" && typeof o.name === "string");
+      if (typeof meta.name !== "string" || !owner) return [];
+      const status = isRecord(j.status) ? j.status : {};
+      return [{ jobId: owner.name as string, run: { id: meta.name, ...jobState(status), startedAt: isoTime(status.startTime) ?? isoTime(meta.creationTimestamp), endedAt: isoTime(status.completionTime) } }];
+    }).sort((a, b) => newestFirst(a.run, b.run));
   }
 
   async listRuns(jobId: string): Promise<SchedulerRun[]> {
     const name = this.name(jobId);
-    const body = await this.req("GET", "jobs?limit=200");
-    return this.items(body).flatMap((j) => {
-      const meta = isRecord(j.metadata) ? j.metadata : {};
-      const owners = Array.isArray(meta.ownerReferences) ? meta.ownerReferences.filter(isRecord) : [];
-      if (typeof meta.name !== "string" || !owners.some((o) => o.kind === "CronJob" && o.name === name)) return [];
-      const status = isRecord(j.status) ? j.status : {};
-      return [{ id: meta.name, ...jobState(status), startedAt: isoTime(status.startTime) ?? isoTime(meta.creationTimestamp), endedAt: isoTime(status.completionTime) }];
-    }).sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? "")).slice(0, RUN_LIMIT);
+    return (await this.ownedJobs()).filter((t) => t.jobId === name).map((t) => t.run).slice(0, RUN_LIMIT);
   }
 
   async trigger(jobId: string) {
