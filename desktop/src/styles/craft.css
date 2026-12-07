@@ -963,3 +963,27 @@ p:has(+ .craft-how:not([open])) { display: inline-block; vertical-align: baselin
    dot, the sentence, then Retry. */
 .connector-issue::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--status-amber); }
 #studio-workspace-content .connector-issue > p, .connector-issue > p { flex: 1 1 160px; min-width: 0; max-width: none; margin: 0; text-align: left; font-size: 13px; color: var(--craft-ink); }
+
+/* Round 68: the Runbooks side column uses the same controls as the rest of the app: the runbook picker is
+   the shared 32px select, the library import is a quiet full-width button and Refresh a quiet text button. */
+#studio-workspace-content .studio-task-runbook select {
+  appearance: none; -webkit-appearance: none; height: 32px; padding: 0 30px 0 12px; margin-block-start: 6px;
+  border: 1px solid var(--craft-line-strong); border-radius: 6px; background-color: var(--craft-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center;
+  color: var(--craft-ink-2); font-size: 13px; cursor: pointer; transition: border-color .12s ease, color .12s ease;
+}
+#studio-workspace-content .studio-task-runbook select:hover:not(:disabled) { color: var(--craft-ink); }
+#studio-workspace-content .studio-task-runbook select:disabled { opacity: .55; cursor: not-allowed; }
+#studio-workspace-content button[data-help-id="bot.workspace.runbook-library"] {
+  display: block; width: 100%; padding: 7px 12px; border: 1px dashed var(--craft-line-strong); border-radius: 6px;
+  color: var(--craft-ink-2); font-size: 12px; line-height: 16px; text-align: left; text-decoration: none;
+  transition: border-color .12s ease, color .12s ease, background-color .12s ease;
+}
+#studio-workspace-content button[data-help-id="bot.workspace.runbook-library"]:hover:not(:disabled) { color: var(--craft-ink); background: rgb(128 128 128 / .08); }
+#studio-workspace-content button[data-help-id="bot.workspace.tasks-refresh"] {
+  padding: 3px 8px; margin-inline-end: -8px; border-radius: 6px; text-decoration: none; transition: color .12s ease, background-color .12s ease;
+}
+#studio-workspace-content button[data-help-id="bot.workspace.tasks-refresh"]:hover:not(:disabled) { color: var(--craft-ink); background: rgb(128 128 128 / .1); }
+/* Light theme: the task instructions field is a white well with a clear edge, like every other field. */
+html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-prompt-surface > textarea { background-color: var(--craft-raised); border: 1px solid var(--craft-line-strong); border-radius: 6px; }
