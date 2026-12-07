@@ -61,7 +61,8 @@ export function EvidencePackForm() {
     try { setNote(await download(repository.trim(), commit.trim())); } catch { setNote({ tone: "error", text: "The evidence pack couldn't be exported. Try again shortly." }); } finally { setBusy(false); }
   }}>
     <h3 id="desktop-evidence-pack" className="text-sm font-medium text-zinc-100">Release evidence pack</h3>
-    <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">One zip per commit for an auditor: approvals, deployments, checks (including SBOM, provenance and signing checks), artifact digests, change tickets, audit events, a combined timeline, the audit seal, V19&apos;s signature and an offline verifier. Missing evidence is listed as a gap.</p>
+    <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">One zip per commit for an auditor: approvals, deployments, checks (including SBOM, provenance and signing checks), artifact digests, change tickets, audit events, a combined timeline, the audit seal, V19&apos;s signature and an offline verifier.</p>
+    <details className="craft-how"><summary>How it works</summary><p>Missing evidence is listed as a gap.</p></details>
     <div className="mt-3 flex flex-wrap items-end gap-2">
       <label className="text-xs text-zinc-400">Repository<input className="mt-1 block w-44 rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-xs text-zinc-100" value={repository} placeholder="owner/name" spellCheck={false} onChange={(e) => setRepository(e.target.value)} /></label>
       <label className="text-xs text-zinc-400">Full commit SHA<input className="mt-1 block w-80 max-w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-xs text-zinc-100" value={commit} placeholder="40 hexadecimal characters" spellCheck={false} onChange={(e) => setCommit(e.target.value)} /></label>

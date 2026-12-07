@@ -143,7 +143,8 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
 
   return (
     <div data-settings-api-keys className="space-y-4">
-      <p className="text-xs leading-5 text-zinc-400">Keys let CI pipelines and AI agents ask V19 before acting. A key gets only the permissions you tick and always expires. Whoever creates a key can&apos;t approve requests made with it while the workspace has another owner or admin.</p>
+      <p className="text-xs leading-5 text-zinc-400">Keys let CI pipelines and AI agents ask V19 before acting.</p>
+      <details className="craft-how"><summary>How it works</summary><p>A key gets only the permissions you tick and always expires. Whoever creates a key can&apos;t approve requests made with it while the workspace has another owner or admin.</p></details>
       {created && (
         <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-xs text-emerald-100" aria-live="polite">
           <p><strong>{created.name}</strong> was created. Copy the secret now: V19 never shows it again.</p>
