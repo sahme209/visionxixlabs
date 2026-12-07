@@ -6,7 +6,7 @@
  * text that is cut off with an ellipsis (the tip shows the full text). `data-no-tip` turns it off inside. The tip appears after a short
  * pause on hover and at once on keyboard focus, follows the next element without a pause while you move
  * along a row, stays while the pointer rests on the tip itself, and leaves on pointer out, blur, scroll,
- * click or Escape.
+ * click or Escape. After a click it stays away until the pointer moves again.
  *
  * While a tip is shown the element's `title` is held in `data-tip-title` so the native tooltip does not
  * also appear; it is put back when the tip leaves, so nothing changes for assistive technology or tests.
@@ -18,6 +18,7 @@ const FOLLOW_WITHIN_MS = 600;
 const LEAVE_AFTER_MS = 120;
 const GAP = 8;
 const EDGE = 8;
+const REST_PX = 4;
 export const TIP_MAX_CHARS = 600;
 
 /** Where the tip goes: centred above the target, flipped below when there is no room, kept inside the window. */
@@ -73,6 +74,9 @@ export function installHoverTips(doc: Document = document): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let lastHidden = 0;
   let leaving: ReturnType<typeof setTimeout> | null = null;
+  // Where the pointer was pressed. A click often redraws the page under a resting pointer, which the
+  // browser reports as a fresh hover; the tip stays away until the pointer has really moved.
+  let pressed: { x: number; y: number } | null = null;
 
   const restore = (el: Element | null) => {
     const held = el?.getAttribute("data-tip-title");
@@ -116,6 +120,7 @@ export function installHoverTips(doc: Document = document): () => void {
   const onOver = (event: Event) => {
     if ((event as PointerEvent).pointerType === "touch") return;
     if (onTip(event.target)) { stay(); return; }
+    if (pressed) { const { clientX: x, clientY: y } = event as PointerEvent; if (Math.abs(x - pressed.x) <= REST_PX && Math.abs(y - pressed.y) <= REST_PX) return; pressed = null; }
     if (current && event.target instanceof Node && current.contains(event.target)) stay();
     enter(event.target, false);
   };
@@ -127,12 +132,13 @@ export function installHoverTips(doc: Document = document): () => void {
     leaving = setTimeout(hide, LEAVE_AFTER_MS);
   };
   const onFocus = (event: Event) => { const t = event.target; if (t instanceof Element && t.matches(":focus-visible")) enter(t, true); };
+  const onDown = (event: Event) => { const { clientX: x, clientY: y } = event as PointerEvent; pressed = Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null; hide(); };
   const onKey = (event: Event) => { if ((event as KeyboardEvent).key === "Escape") hide(); };
   doc.addEventListener("pointerover", onOver, true);
   doc.addEventListener("pointerout", onOut, true);
   doc.addEventListener("focusin", onFocus, true);
   doc.addEventListener("focusout", hide, true);
-  doc.addEventListener("pointerdown", hide, true);
+  doc.addEventListener("pointerdown", onDown, true);
   doc.addEventListener("keydown", onKey, true);
   doc.addEventListener("scroll", hide, true);
   win.addEventListener("blur", hide);
@@ -142,7 +148,7 @@ export function installHoverTips(doc: Document = document): () => void {
     doc.removeEventListener("pointerout", onOut, true);
     doc.removeEventListener("focusin", onFocus, true);
     doc.removeEventListener("focusout", hide, true);
-    doc.removeEventListener("pointerdown", hide, true);
+    doc.removeEventListener("pointerdown", onDown, true);
     doc.removeEventListener("keydown", onKey, true);
     doc.removeEventListener("scroll", hide, true);
     win.removeEventListener("blur", hide);
