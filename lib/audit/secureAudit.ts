@@ -70,6 +70,7 @@ export type AuditAction =
   | "auditor_room.requested"
   | "auditor_room.viewed"
   | "auditor_room.closed"
+  | "auditor_room.refunded"
   | "sealed_archive.requested"
   | "sealed_archive.archived"
   | "sealed_archive.refused"
