@@ -1027,3 +1027,12 @@ body:has(.site-navigation) .craft-ground-truth :is(.gt-note, .gt-note-strong) { 
   body:has(.site-navigation) .desktop-demo-frame > .grid > aside li[class*="border-zinc-100"] { border-bottom-color: var(--craft-ink); }
   body:has(.site-navigation) .desktop-demo-frame > .grid > aside li > span[aria-hidden="true"] { display: none; }
 }
+
+/* Round 58: balance. Interior page headers follow the homepage opening on wide
+   screens: title left, lead and actions right, both ending on the same line. */
+@media (min-width: 1280px) {
+  body:has(.site-navigation) main:not(.public-reading-marketing-page):not(:has(.craft-hero-figure)) .public-page-hero { flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 64px; }
+  body:has(.site-navigation) main:not(.public-reading-marketing-page):not(:has(.craft-hero-figure)) .public-page-hero > div { flex: 1 1 0; min-width: 0; max-width: none; }
+  body:has(.site-navigation) main:not(.public-reading-marketing-page):not(:has(.craft-hero-figure)) .public-page-hero > div:first-child { flex-grow: 1.35; }
+  body:has(.site-navigation) main:not(.public-reading-marketing-page):not(:has(.craft-hero-figure)) .public-page-hero > div:last-child { padding-bottom: 0; }
+}
