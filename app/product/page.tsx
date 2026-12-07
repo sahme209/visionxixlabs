@@ -66,9 +66,8 @@ export default function ProductPage() {
         <PageSectionNav items={[
           { href: "#surfaces", label: "Surfaces" },
           { href: "#short-films-title", label: "Films" },
-          { href: "#release-flow", label: "Release flow" },
-          { href: "#deployment-checks", label: "Checks" },
-          { href: "#change-windows", label: "Windows" },
+          { href: "#release-flow", label: "How it is governed" },
+          { href: "#change-windows", label: "Change windows" },
           { href: "#scripted-preview", label: "Try it" },
           { href: "#product-needs-title", label: "Needs you" },
           { href: "#operate-screens-title", label: "Screens" },
