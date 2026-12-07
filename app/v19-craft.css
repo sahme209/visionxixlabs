@@ -1216,3 +1216,12 @@ body:has(.site-navigation) .integration-faq > .craft-faq-lead > aside > h2 {
     margin-top: 0;
   }
 }
+
+/* Round 66: the closing band sat 208 to 224px below the last line of every
+   interior page, because each page's own bottom padding stacked on a full
+   section gap. The band keeps a shorter lead-in so the pause before it
+   matches the gap between sections. */
+body:has(.site-navigation) .site-footer-cta { padding-top: 40px; }
+/* A centred block keeps its paragraph centred when the lead width cap applies
+   (/trust "Review the evidence model" sat left of its heading). */
+body:has(.site-navigation) :is(main, .public-detail-page) section.text-center > p { margin-inline: auto; }
