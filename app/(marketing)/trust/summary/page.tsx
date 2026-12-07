@@ -9,6 +9,7 @@ import { SHARED_RESPONSIBILITY, SHARED_RESPONSIBILITY_PATH } from "@/lib/trust/s
 import { TRUST_CHANGES_FEED_PATH, TRUST_CHANGES_PATH } from "@/lib/trust/trustChanges";
 import { CUSTOMER_NOTICE_HOURS } from "@/lib/trust/trustProfile";
 import { INCIDENT_REGISTER_CSV_PATH, INCIDENT_REGISTER_DAYS } from "@/lib/status/incidentRegisterCsv";
+import { SECURITY_QUESTIONNAIRE } from "@/lib/trust/securityQuestionnaire";
 import { PrintSummaryButton } from "./PrintSummaryButton";
 
 export const metadata: Metadata = {
@@ -37,6 +38,7 @@ export default function TrustSummaryPage() {
   const onRequest = TRUST_DOCUMENTS.filter((d) => d.access === "on_request");
   const incidentPlan = TRUST_CONTROLS.find((c) => c.id === "ENG-07");
   const planTested = incidentPlan?.status === "in_place";
+  const aiAnswers = SECURITY_QUESTIONNAIRE.filter((q) => q.domain === "AI agents");
   return (
     <div className="trust-summary relative z-10 mx-auto max-w-4xl px-6 md:px-10 pt-14 pb-16 text-[13px] text-zinc-300">
       <style>{PRINT_CSS}</style>
@@ -93,6 +95,18 @@ export default function TrustSummaryPage() {
           <li>Every incident from the last {Math.round(INCIDENT_REGISTER_DAYS / 30.4)} months, with who opened it, how long it lasted and how soon the first public update went out: {SITE}{INCIDENT_REGISTER_CSV_PATH}. Only the incidents since your last review: add ?since=YYYY-MM-DD. The median time to the first public update over the last 90 days is on {SITE}/status#status-past.</li>
         </ul>
       </section>
+
+      {aiAnswers.length > 0 && (
+        <section aria-labelledby="summary-ai-agents" className="mt-8">
+          <h2 id="summary-ai-agents" className="text-[15px] font-semibold text-white">AI agents</h2>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            {aiAnswers.map((q) => (
+              <li key={q.id}>{q.id} · {q.question} <span className="font-semibold text-white">{q.answer}.</span> {SITE}{q.reference}</li>
+            ))}
+          </ul>
+          <p className="mt-2 text-zinc-500">The full answers are in the security questionnaire: {SITE}/trust#security-review.</p>
+        </section>
+      )}
 
       <section aria-labelledby="summary-your-role" className="mt-8">
         <h2 id="summary-your-role" className="text-[15px] font-semibold text-white">Your audit and your part</h2>
