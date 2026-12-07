@@ -6,15 +6,17 @@
  *
  * Every node says where it comes from. "recorded" is a fact V19 stored (an app's live commit, a secret's
  * version, an incident on a release); "label" comes from a label someone set on the environment (tenant:acme);
- * "inferred" is a guess from file names (the code lane). The picture never mixes them up and never
+ * "inferred" is a guess from file names (the code lane); "read" is V19 reading the change's own text (the Undo
+ * check on its SQL migrations, lib/undoCheck/undoKernel.ts). The picture never mixes them up and never
  * claims more than its records: an empty lane says it found nothing, not that nothing is affected.
  *
  * Pure layout: no I/O and no clock. Drawn by reachRender.ts; ReachData is declared here so the desktop
  * app imports no server code. Each node and bead opens a close-up (rhCloseUp).
  */
 import { buildCloseUp, closeUpMoment, type CloseUp, type CloseUpFact, type CloseUpStepInput, type CloseUpTone } from "../closeUp/closeUp";
+import { UNDO_KIND_LABEL, UNDO_VERDICT_LABEL, type UndoReport } from "../undoCheck/undoKernel";
 
-export type ReachSource = "recorded" | "label" | "inferred";
+export type ReachSource = "recorded" | "label" | "inferred" | "read";
 export type ReachSubjectKind = "deploy" | "merge" | "bypass" | "agent_request";
 
 export interface ReachData {
@@ -44,6 +46,8 @@ export interface ReachData {
     rollback: "likely_clean" | "needs_plan" | null;
     /** Why the diff could not be read, in plain words. */
     note: string | null;
+    /** Undo check: what Roll back would and would not undo, read from the migration SQL. Absent when no migration changed. */
+    undo?: UndoReport;
   };
   /** The last times this repository (or, for agent requests, this target) shipped to this environment, newest first. */
   history: Array<{
@@ -82,6 +86,8 @@ export interface RhScene {
   headline: string; sub: string; history: string;
   /** True when at least one node is a guess from file names. */
   hasInferred: boolean;
+  /** True when the Undo check read the change's migrations. */
+  hasRead: boolean;
   details: Record<string, RhDetail>;
 }
 
@@ -109,7 +115,9 @@ const textWidth = (label: string) => [...label].reduce((w, ch) => w + (/[A-Z0-9%
 const pillWidth = (label: string) => Math.round(textWidth(label) + PILL_PAD + 6);
 const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : "");
 
-function laneItems(data: ReachData, lane: RhLane): Array<{ id: string; label: string; source: ReachSource; tone: RhTone; detail: RhDetail }> {
+type LaneItem = { id: string; label: string; source: ReachSource; tone: RhTone; detail: RhDetail };
+
+function laneItems(data: ReachData, lane: RhLane): LaneItem[] {
   const env = data.environment?.name ?? "this environment";
   switch (lane) {
     case "apps": return data.apps.map((a) => ({
@@ -163,7 +171,7 @@ function laneItems(data: ReachData, lane: RhLane): Array<{ id: string; label: st
         facts: [r.detail ? { label: "Detail", value: r.detail } : null, { label: "Source", value: r.kind === "tests" ? "Recorded by V19 Runner" : "Recorded by V19 Hosting" }],
       },
     }));
-    case "code": return data.code.state === "read" ? data.code.areas.filter((a) => a.area !== "tests" && a.area !== "docs").map((a) => ({
+    case "code": return data.code.state === "read" ? [...(data.code.undo ? [undoItem(data, data.code.undo)] : []), ...data.code.areas.filter((a) => a.area !== "tests" && a.area !== "docs").map((a): LaneItem => ({
       id: `code:${a.area}`, label: AREA_WORD[a.area] ?? a.area, source: "inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none",
       detail: {
         title: AREA_WORD[a.area] ?? a.area, kicker: "Code, inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none", steps: [],
@@ -173,8 +181,34 @@ function laneItems(data: ReachData, lane: RhLane): Array<{ id: string; label: st
           { label: "How V19 knows", value: "A guess from file names only. V19 did not read the code or run it." },
         ],
       },
-    })) : [];
+    }))] : [];
   }
+}
+
+const UNDO_TONE: Record<UndoReport["verdict"], RhTone> = { old_code_breaks: "bad", data_stays_changed: "wait", old_writes_may_fail: "wait", unclear: "wait", not_checked: "wait", additive: "ok" };
+
+/** The Undo check as a node in the code lane: its verdict, each finding with its line and the safer way, and what was not read. */
+function undoItem(data: ReachData, undo: UndoReport): LaneItem {
+  const tone = UNDO_TONE[undo.verdict];
+  const closeTone: CloseUpTone = tone === "bad" ? "bad" : tone === "ok" ? "ok" : "wait";
+  const steps: CloseUpStepInput[] = undo.findings.slice(0, 8).map((f) => ({
+    at: null, label: `${UNDO_KIND_LABEL[f.kind]}${f.object ? `: ${f.object}` : ""}`, note: `${f.why}${f.saferWay ? ` Safer: ${f.saferWay}` : ""} (${f.file.split("/").slice(-2).join("/")}, line ${f.line})`,
+    tone: f.kind === "destroys" || f.kind === "renames" ? "bad" as const : "wait" as const,
+  }));
+  if (undo.findings.length > 8) steps.push({ at: null, label: `${undo.findings.length - 8} more not shown` });
+  return {
+    id: "code:undo", label: UNDO_VERDICT_LABEL[undo.verdict], source: "read", tone,
+    detail: {
+      title: UNDO_VERDICT_LABEL[undo.verdict], kicker: "Undo check", tone: closeTone, steps,
+      facts: [
+        { label: "In short", value: undo.sentence },
+        { label: "Compared", value: `${short(data.code.base)} → ${short(data.subject.commit)}`, mono: true },
+        { label: "Read", value: `${plural(undo.files.filter((f) => f.state === "read").length, "migration file")}, ${plural(Object.values(undo.counts).reduce((a, b) => a + b, 0), "statement")}` },
+        ...undo.files.filter((f) => f.note).slice(0, 4).map((f) => ({ label: f.path.split("/").slice(-2).join("/"), value: f.note as string })),
+        { label: "How V19 knows", value: "It read the SQL text the release adds, statement by statement. It did not run it or look at the older code." },
+      ],
+    },
+  };
 }
 
 export function buildReach(input: { data: ReachData; width: number }): RhScene {
@@ -225,7 +259,7 @@ export function buildReach(input: { data: ReachData; width: number }): RhScene {
   const headline = parts.length ? `Reaches ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]} in ${env}` : `Nothing on record in ${env} is tied to this yet`;
   const sensitive = data.code.state === "read" ? data.code.areas.filter((a) => SENSITIVE_AREAS.has(a.area)).map((a) => (AREA_WORD[a.area] ?? a.area).toLowerCase()) : [];
   const sub = data.code.state === "read"
-    ? `${plural(data.code.files, "file")} changed since ${short(data.code.base)}${sensitive.length ? `, touching ${sensitive.join(", ")}` : ""}.${data.code.rollback === "needs_plan" ? " A clean rollback may not be possible." : ""}`
+    ? `${plural(data.code.files, "file")} changed since ${short(data.code.base)}${sensitive.length ? `, touching ${sensitive.join(", ")}` : ""}.${data.code.undo ? ` ${data.code.undo.sentence}` : data.code.rollback === "needs_plan" ? " A clean rollback may not be possible." : ""}`
     : data.subject.kind === "agent_request" ? `The agent's own words: ${clip(data.subject.summary ?? "", 140)}` : data.code.note ?? "";
   const bad = history.filter((h) => BAD.has(h.outcome));
   const historyLine = history.length === 0
@@ -243,6 +277,7 @@ export function buildReach(input: { data: ReachData; width: number }): RhScene {
     laneX, rows, nodes, beads, beadY,
     headline, sub, history: historyLine,
     hasInferred: nodes.some((n) => n.source === "inferred"),
+    hasRead: nodes.some((n) => n.source === "read"),
     details,
   };
 }
