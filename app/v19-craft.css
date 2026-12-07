@@ -1521,3 +1521,46 @@ body:has(.site-navigation) .public-doc-layout :is(aside, nav) li a > span.trunca
   text-overflow: clip;
   line-height: 1.3;
 }
+
+/* ── Round 83: product chapters ─────────────────────────────────────────────
+   The five "how a release is governed" parts of /product share one place and
+   are shown one at a time, so the page is a third shorter. */
+body:has(.site-navigation) .craft-chapters { scroll-margin-top: 40px; padding-top: 64px; }
+body:has(.site-navigation) .craft-chapters-tabs {
+  display: flex;
+  gap: 4px;
+  width: fit-content;
+  max-width: calc(100% - 40px);
+  margin: 0 20px;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border: 1px solid rgb(255 255 255 / .1);
+  border-radius: 999px;
+  background: rgb(255 255 255 / .03);
+}
+@media (min-width: 768px) {
+  body:has(.site-navigation) .craft-chapters-tabs { margin-left: max(40px, calc((100% - 1200px) / 2)); }
+}
+body:has(.site-navigation) .craft-chapters-tabs button {
+  flex: none;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--craft-muted);
+  white-space: nowrap;
+  transition: color 120ms cubic-bezier(.2, 0, 0, 1), background-color 120ms cubic-bezier(.2, 0, 0, 1);
+}
+body:has(.site-navigation) .craft-chapters-tabs button:hover { color: var(--craft-ink); }
+body:has(.site-navigation) .craft-chapters-tabs button[aria-selected="true"] { background: #f4f3ef; color: #0b0b0a; }
+body:has(.site-navigation) .craft-chapters-panel > section { padding-top: 40px; }
+body:has(.site-navigation) .craft-chapters-panel:not([hidden]) { animation: craft-chapter-in 240ms cubic-bezier(.2, 0, 0, 1); }
+@keyframes craft-chapter-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body:has(.site-navigation) .craft-chapters-panel:not([hidden]) { animation: none; }
+}

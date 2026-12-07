@@ -169,7 +169,7 @@ export function AIGovernancePanel() {
       </div>
 
       <div role="tabpanel" id="agent-panel-0" aria-labelledby="agent-tab-0" hidden={view !== 0}>
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="cockpit-agent-config grid gap-4 lg:grid-cols-2">
           <section className={cardClass} aria-labelledby="agent-identity-heading">
             <div className="flex items-center justify-between gap-3"><h2 id="agent-identity-heading" className="text-sm font-medium">Agent identity</h2><span className="rounded-full border border-white/10 px-2 py-0.5 text-[12px] text-zinc-400">{identityUnavailable ? "Unavailable" : identity.enabled ? "Enabled" : "Disabled"}</span></div>
             <p className="mt-2 text-xs leading-5 text-zinc-500">Your workspace Agent, with access limited by saved permissions.</p>
@@ -196,7 +196,7 @@ export function AIGovernancePanel() {
               <p>Let the Agent ship what it builds: merge a pull request once its checks pass and a person approves the exact commit, then deploy with V19 Hosting. Dev and test deploys start straight away; UAT, staging and production wait for an approval.</p>
               <button type="button" disabled={identityReadOnly} onClick={letAgentShip} className={`${buttonClass} mt-3`}>Let the Agent ship</button>
             </div>}
-            <button type="button" disabled={Boolean(saving)} onClick={() => selectView(1)} className="mt-4 text-xs text-zinc-400 underline underline-offset-4 hover:text-zinc-100 disabled:opacity-50">Review tool permissions</button>
+            <button type="button" disabled={Boolean(saving)} onClick={() => selectView(1)} className="cockpit-btn cockpit-btn-sm mt-4 disabled:opacity-50">Review tool permissions</button>
           </section>
 
           <section className={cardClass} aria-labelledby="agent-model-heading">
@@ -231,6 +231,12 @@ export function AIGovernancePanel() {
             </>}
           </section>
 
+          <section className={cardClass} aria-labelledby="agent-budget-heading">
+            <h2 id="agent-budget-heading" className="text-sm font-medium">Organization spending limit</h2><p className="mt-2 text-xs leading-5 text-zinc-500">A per-run cap alongside prepaid-credit enforcement.</p>
+            <label className="mt-4 block text-xs text-zinc-400">Maximum cost per run (USD)<input id="budget-dollars" type="number" min="0.01" max="1000000" step="0.01" defaultValue={budgetCents === null ? "" : (budgetCents / 100).toFixed(2)} placeholder={budgetCents === null ? "No workspace cap configured" : undefined} disabled={!data.canManage || Boolean(saving)} className={fieldClass} /></label>
+            <div className="mt-4 flex justify-end"><button type="button" disabled={!data.canManage || Boolean(saving)} onClick={saveBudget} className={buttonClass}>Save spending limit</button></div>
+          </section>
+
           <section className={cardClass} aria-labelledby="agent-autonomy-heading">
             <h2 id="agent-autonomy-heading" className="text-sm font-medium">How much the Agent does on its own</h2><p className="mt-2 text-xs leading-5 text-zinc-500">Approvals and environment policy always apply.</p>
             <label className="mt-4 block text-xs text-zinc-400">Autonomy mode<select id="autonomy-mode" defaultValue={autonomy.mode} disabled={!data.canManage || Boolean(saving)} className={fieldClass}>
@@ -238,12 +244,6 @@ export function AIGovernancePanel() {
             </select></label>
             <label className="mt-4 block text-xs text-zinc-400">Maximum actions per cycle<input id="action-limit" type="number" min={1} max={50} defaultValue={autonomy.perCycleActionLimit} disabled={!data.canManage || Boolean(saving)} className={fieldClass} /></label>
             <div className="mt-4 flex justify-end"><button type="button" disabled={!data.canManage || Boolean(saving)} onClick={() => void save("autonomy", { mode: (document.getElementById("autonomy-mode") as HTMLSelectElement).value, perCycleActionLimit: Number((document.getElementById("action-limit") as HTMLInputElement).value), rationale: "Configured in V19 Control" })} className={buttonClass}>Save autonomy</button></div>
-          </section>
-
-          <section className={cardClass} aria-labelledby="agent-budget-heading">
-            <h2 id="agent-budget-heading" className="text-sm font-medium">Organization spending limit</h2><p className="mt-2 text-xs leading-5 text-zinc-500">A per-run cap alongside prepaid-credit enforcement.</p>
-            <label className="mt-4 block text-xs text-zinc-400">Maximum cost per run (USD)<input id="budget-dollars" type="number" min="0.01" max="1000000" step="0.01" defaultValue={budgetCents === null ? "" : (budgetCents / 100).toFixed(2)} placeholder={budgetCents === null ? "No workspace cap configured" : undefined} disabled={!data.canManage || Boolean(saving)} className={fieldClass} /></label>
-            <div className="mt-4 flex justify-end"><button type="button" disabled={!data.canManage || Boolean(saving)} onClick={saveBudget} className={buttonClass}>Save spending limit</button></div>
           </section>
         </div>
       </div>
@@ -266,7 +266,7 @@ export function AIGovernancePanel() {
       <div role="tabpanel" id="agent-panel-2" aria-labelledby="agent-tab-2" hidden={view !== 2}>
         <section aria-label="Effective specialized Agent permissions" className={cardClass}>
           <h2 className="text-sm font-medium">Saved Agent profiles</h2><p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-500">Inspect each Agent’s saved tool scope. Operation modes, authorization, and approvals can restrict it further.</p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">{AGENT_PROFILES.map(profile => {
+          <div className="cockpit-agent-profiles mt-4 grid gap-3 sm:grid-cols-2">{AGENT_PROFILES.map(profile => {
             const tools = identity.enabled ? profileToolNames(profile, identity.allowedTools) : [];
             return <details key={profile.id} className="rounded-lg border border-white/8 p-4 text-xs text-zinc-400"><summary className="cursor-pointer text-zinc-200"><span>{profile.label}</span><span className="mt-1 block pl-4 text-[12px] text-zinc-500">{identityUnavailable ? "Saved permissions unavailable" : `${tools.length} tools in saved policy`}</span></summary><p className="mt-3 leading-5">{profile.description}</p><div className="mt-3 flex flex-wrap gap-2 break-all">{identityUnavailable ? <span>Saved permissions could not be verified.</span> : tools.length ? tools.map(tool => <code key={tool}>{tool}</code>) : <span>No tools currently enabled.</span>}</div></details>;
           })}</div>
