@@ -215,6 +215,8 @@ describe("trust search and security updates", () => {
     expect(searchTrust("How do you notify customers of outages?").slice(0, 5).map((r) => r.id)).toEqual(expect.arrayContaining(["IR-01", "IR-02"]));
     expect(searchTrust("the of and")).toEqual([]);
     expect(searchTrust("How are encryption keys managed and rotated?")[0]?.id).toBe("DAT-08");
+    expect(searchTrust("Can the AI agent deploy to production without approval?")[0]?.id).toBe("AI-01");
+    expect(searchTrust("Can we govern GitHub Copilot or Cursor agents?")[0]?.id).toBe("AI-03");
     expect(searchTrust("zzzz qqqq")).toEqual([]);
     for (const s of TRUST_SEARCH_SUGGESTIONS) expect(searchTrust(s).length, s).toBeGreaterThan(0);
   });
