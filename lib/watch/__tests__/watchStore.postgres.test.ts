@@ -126,6 +126,13 @@ suite("V19 Watch on PostgreSQL", () => {
     expect(await store.rollBackNow(ctx, serviceId, rollback)).toEqual({ ok: false, error: "already_rolling_back" });
     expect(calls).toHaveLength(1);
     expect(await db.watchTrigger.findFirstOrThrow({ where: { serviceId } })).toMatchObject({ action: "manual_rollback", outcome: "rollback_waiting_approval", rollbackExecutionId: "dep_rb_2" });
+
+    // The desktop "Needs you" list: the unhealthy service, what a rollback restores and what Watch already did.
+    const attention = await store.watchAttention(org);
+    expect(attention.find((a) => a.serviceId === serviceId)).toMatchObject({ service: "Search", repositoryFullName: "acme/search", verdict: "failing",
+      release: { executionId: `srch_bad_${org}`, commitSha: "d".repeat(40) }, previous: { commitSha: "c".repeat(40) }, outcome: "rollback_waiting_approval" });
+    expect(attention.every((a) => a.verdict === "failing" || a.verdict === "degraded")).toBe(true);
+    expect(await store.watchAttention("org_other")).toEqual([]);
     const kinds = (await db.auditEvent.findMany({ where: { organizationId: org, kind: { in: ["watch.check_run_now", "watch.rollback_by_hand"] } }, select: { kind: true, actorUserId: true } }));
     expect(kinds).toEqual(expect.arrayContaining([{ kind: "watch.check_run_now", actorUserId: "user_ops" }, { kind: "watch.rollback_by_hand", actorUserId: "user_ops" }]));
   }, 60_000);
