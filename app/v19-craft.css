@@ -1061,3 +1061,15 @@ body:has(.site-navigation) main section > div.max-w-3xl.text-center:has(> p.font
   body:has(.site-navigation) main > section:first-child:has(> p:first-child + h1 + p + div.flex):not(:has(.craft-hero-figure)) > h1 ~ * { grid-column: 2; max-width: none; }
   body:has(.site-navigation) main > section:first-child:has(> p:first-child + h1 + p + div.flex):not(:has(.craft-hero-figure)) > h1 + p { margin-top: 28px; }
 }
+
+/* Round 61: pricing page balance. The AI rates section sat 8px inside the
+   page rail, and its nine-line credit list ran three times longer than the
+   two lists beside it. */
+body:has(.site-navigation) #ai-rates > div { max-width: 1200px; }
+@media (min-width: 1024px) {
+  body:has(.site-navigation) #ai-rates div.grid[class*="lg:grid-cols-3"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
+  body:has(.site-navigation) #ai-rates div.grid[class*="lg:grid-cols-3"] > div:first-child > ul { columns: 2; column-gap: 32px; }
+  body:has(.site-navigation) #ai-rates div.grid[class*="lg:grid-cols-3"] > div:first-child > ul > li { break-inside: avoid; }
+  body:has(.site-navigation) #ai-rates ul.grid[class*="lg:grid-cols-2"] { display: block; columns: 2; column-gap: 48px; }
+  body:has(.site-navigation) #ai-rates ul.grid[class*="lg:grid-cols-2"] > li { break-inside: avoid; margin-bottom: 8px; }
+}
