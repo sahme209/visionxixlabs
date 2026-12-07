@@ -87,7 +87,7 @@ else {
   const [h, p, sig] = signature.jws.split(".");
   const header = JSON.parse(Buffer.from(h, "base64url").toString("utf8"));
   const payload = JSON.parse(Buffer.from(p, "base64url").toString("utf8"));
-  const jwks = jwksFile ? JSON.parse(readFileSync(jwksFile, "utf8")) : await (await fetch(signature.jwksUri)).json();
+  const jwks = jwksFile ? JSON.parse(readFileSync(jwksFile, "utf8")) : await (await fetch(signature.jwksUri, { signal: AbortSignal.timeout(15_000) })).json();
   const jwk = (jwks.keys || []).find((k) => k.kid === header.kid);
   if (!jwk) { failed = true; console.log("FAIL signature: key " + header.kid + " is not in the published key set"); }
   else {

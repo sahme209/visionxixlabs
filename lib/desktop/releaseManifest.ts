@@ -165,6 +165,7 @@ async function fetchLatestRelease(): Promise<DesktopReleaseManifest> {
   let res: Response;
   try {
     res = await fetch(url, {
+      signal: AbortSignal.timeout(15_000),
       headers: releaseApiHeaders(source, "axiom-release-manifest"),
       // Never use Next caching here — this is a server-side fetch with our
       // own 60s cache. Caching twice would lengthen propagation.
