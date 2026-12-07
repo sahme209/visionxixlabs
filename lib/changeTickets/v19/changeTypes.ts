@@ -14,6 +14,7 @@
  *
  * Pure: no I/O, no clock reads.
  */
+import type { Progress } from "./ticketKernel";
 
 export const CHANGE_TYPES = ["normal", "standard", "emergency"] as const;
 export type ChangeType = (typeof CHANGE_TYPES)[number];
@@ -137,6 +138,42 @@ export function reviewDueAt(from: Date): Date {
  */
 export function reviewOwed(t: { changeType: string; review: EmergencyReview | null; deployedAt: Date | null }): boolean {
   return t.changeType === "emergency" && !t.review && !!t.deployedAt;
+}
+
+/**
+ * When the ticket's change went out, as far as its progress says: the point an emergency review
+ * counts from. A successful closure is recorded at the end of the 24-hour watch, so the deploy
+ * finished that long before; a failed one closes when the deploy finished.
+ */
+export function deployedAtOf(p: Progress, reviewHours: number): Date | null {
+  if (p.phase === "in_review") return new Date(p.reviewEndsAt.getTime() - reviewHours * 3_600_000);
+  if (p.phase !== "closed" || !p.closure.deploymentId) return null;
+  const watched = p.closure.outcome === "successful" || p.closure.outcome === "successful_with_issues";
+  return watched ? new Date(p.closure.closedAt.getTime() - reviewHours * 3_600_000) : p.closure.closedAt;
+}
+
+/** Is the emergency's review past its due date and still unwritten? */
+export function reviewOverdue(t: { changeType: string; review: EmergencyReview | null; deployedAt: Date | null }, now: Date): boolean {
+  return reviewOwed(t) && !!t.deployedAt && now.getTime() >= reviewDueAt(t.deployedAt).getTime();
+}
+
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
+
+/**
+ * The one reminder V19 sends when an emergency review is overdue. The requester is told it is
+ * waiting on someone else (they can't write it); everyone who could write it is asked to.
+ */
+export function overdueReviewEmail(input: { key: string; title: string; reason: string | null; dueAt: Date; forRequester: boolean; url: string }): { subject: string; text: string; html: string } {
+  const due = input.dueAt.toISOString().slice(0, 10);
+  const subject = `Review overdue: emergency change ${input.key}`;
+  const ask = input.forRequester
+    ? `The review of your emergency change ${input.key} "${input.title}" was due on ${due} and nobody has written it yet. You can't review your own change, so ask an approver to.`
+    : `The review of emergency change ${input.key} "${input.title}" was due on ${due}. You can write it: what happened, and what should change so this doesn't need an emergency next time.`;
+  const why = input.reason ? `Why it was an emergency: ${input.reason}` : "";
+  const where = `Open it in the V19 desktop app (Tickets → Change requests) or the cockpit: ${input.url}`;
+  const text = [ask, why, where, "V19 sends this reminder once per emergency change."].filter(Boolean).join("\n\n");
+  const html = `<p>${escapeHtml(ask)}</p>${why ? `<p>${escapeHtml(why)}</p>` : ""}<p><a href="${escapeHtml(input.url)}">Open the change tickets</a></p><p style="color:#666">V19 sends this reminder once per emergency change.</p>`;
+  return { subject, text, html };
 }
 
 export type ReviewError = "not_emergency" | "nothing_to_review" | "already_reviewed" | "own_ticket" | "not_an_approver" | "review_note_required" | "note_too_long";

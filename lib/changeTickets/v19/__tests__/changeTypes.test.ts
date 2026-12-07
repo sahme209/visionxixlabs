@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  approvalsFor, approveStandard, isStandardApprover, parseChangeType, parseReview, retireStandard, reviewDueAt, reviewEmergency, reviewOwed,
+  approvalsFor, approveStandard, deployedAtOf, isStandardApprover, overdueReviewEmail, parseChangeType, parseReview, retireStandard, reviewDueAt, reviewEmergency, reviewOverdue, reviewOwed,
   standardApprover, standardFit, validateEmergency, validateStandardInput, type StandardChangeView,
 } from "../changeTypes";
 import { TICKET_ERROR_TEXT } from "../ticketKernel";
@@ -99,5 +99,44 @@ describe("change types", () => {
     for (const code of ["standard_name_required", "standard_minutes_invalid", "own_standard", "admins_only", "emergency_reason_required", "emergency_window_too_long", "nothing_to_review", "review_note_required", "already_reviewed"]) {
       expect(TICKET_ERROR_TEXT[code]).toBeTruthy();
     }
+  });
+});
+
+describe("overdue emergency reviews (round 4)", () => {
+  const closure = (outcome: "successful" | "failed" | "not_implemented", closedAt: Date, deploymentId: string | null) =>
+    ({ phase: "closed" as const, closure: { outcome, closedAt, deploymentId, incidentIds: [], summary: "" } });
+
+  it("counts the review from the deploy, not from the end of the 24-hour watch", () => {
+    expect(deployedAtOf({ phase: "in_review", deploymentId: "d1", reviewEndsAt: new Date(t0.getTime() + 24 * H) }, 24)).toEqual(t0);
+    expect(deployedAtOf(closure("successful", new Date(t0.getTime() + 24 * H), "d1"), 24)).toEqual(t0);
+    expect(deployedAtOf(closure("failed", t0, "d1"), 24)).toEqual(t0);
+    expect(deployedAtOf(closure("not_implemented", t0, null), 24)).toBeNull();
+    expect(deployedAtOf({ phase: "approved" } as never, 24)).toBeNull();
+  });
+
+  it("is overdue only after the due date, while unwritten, for an emergency", () => {
+    const before = new Date(t0.getTime() + 3 * 24 * H - 1);
+    const at = new Date(t0.getTime() + 3 * 24 * H);
+    expect(reviewOverdue({ changeType: "emergency", review: null, deployedAt: t0 }, before)).toBe(false);
+    expect(reviewOverdue({ changeType: "emergency", review: null, deployedAt: t0 }, at)).toBe(true);
+    expect(reviewOverdue({ changeType: "emergency", review: { userId: "u2", at: at.toISOString(), note: "ok" }, deployedAt: t0 }, at)).toBe(false);
+    expect(reviewOverdue({ changeType: "normal", review: null, deployedAt: t0 }, at)).toBe(false);
+    expect(reviewOverdue({ changeType: "emergency", review: null, deployedAt: null }, at)).toBe(false);
+  });
+
+  it("asks reviewers to write it and tells the requester who can", () => {
+    const base = { key: "V19-7", title: "Hotfix <checkout>", reason: "Payments down & failing", dueAt: new Date("2026-12-10T09:00:00Z"), url: "https://visionxixlabs.com/control/tickets" };
+    const reviewer = overdueReviewEmail({ ...base, forRequester: false });
+    expect(reviewer.subject).toBe("Review overdue: emergency change V19-7");
+    expect(reviewer.text).toContain("You can write it");
+    expect(reviewer.text).toContain("2026-12-10");
+    expect(reviewer.text).toContain("Payments down & failing");
+    expect(reviewer.html).toContain("Hotfix &lt;checkout&gt;");
+    expect(reviewer.html).toContain("Payments down &amp; failing");
+    expect(reviewer.html).not.toContain("<checkout>");
+    const requester = overdueReviewEmail({ ...base, reason: null, forRequester: true });
+    expect(requester.text).toContain("You can't review your own change");
+    expect(requester.text).not.toContain("Why it was an emergency");
+    expect(requester.text).toContain("once per emergency change");
   });
 });
