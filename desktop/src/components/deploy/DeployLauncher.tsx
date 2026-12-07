@@ -10,7 +10,7 @@ import { Notice } from "../Notice";
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { balancedColumns } from "../../../../lib/cockpit/balancedColumns";
 import { PageTabPanel, PageTabs } from "../PageTabs";
-import { DEPLOY_CHANGE_EVENT, DEPLOY_ENVIRONMENT_EVENT, DEPLOY_SECTION_EVENT, matchEnvironment, type DeployChangeTarget, type DeploySection } from "../../lib/deploymentEvents";
+import { DEPLOY_CHANGE_EVENT, DEPLOY_ENVIRONMENT_EVENT, DEPLOY_SECTION_EVENT, matchEnvironment, takePendingDeployChange, takePendingDeployEnvironment, type DeployChangeTarget, type DeploySection } from "../../lib/deploymentEvents";
 import { readRememberedTab, writeRememberedTab } from "../../lib/rememberedTab";
 import { desktopClient, type DeploymentExecution, type VerifiedDesktopIdentity } from "../../lib/desktopClient";
 import { plainError } from "../../lib/errorMessages";
@@ -45,13 +45,17 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
   // Deploy in window (Deployments → Calendar): select the change's environment and link the request.
   const [changeTarget, setChangeTarget] = useState<DeployChangeTarget | null>(null);
   useEffect(() => {
-    const open = (event: Event) => { const detail = (event as CustomEvent<DeployChangeTarget>).detail; if (detail?.requestId) { setSection("deploy"); setChangeTarget(detail); } };
+    const take = (detail: DeployChangeTarget | null | undefined) => { if (detail?.requestId || detail?.changeTicket) { setSection("deploy"); setChangeTarget(detail); } };
+    take(takePendingDeployChange());
+    const open = () => take(takePendingDeployChange());
     window.addEventListener(DEPLOY_CHANGE_EVENT, open);
     return () => window.removeEventListener(DEPLOY_CHANGE_EVENT, open);
   }, [setSection]);
   // "Deploy now" on your open slot (Deployments → Calendar): open Deploy with that environment selected.
   useEffect(() => {
-    const open = (event: Event) => { const id = (event as CustomEvent<string>).detail; if (typeof id === "string" && id) { setSection("deploy"); setSelectedId(id); } };
+    const take = (id: string | null) => { if (id) { setSection("deploy"); setSelectedId(id); } };
+    take(takePendingDeployEnvironment());
+    const open = () => take(takePendingDeployEnvironment());
     window.addEventListener(DEPLOY_ENVIRONMENT_EVENT, open);
     return () => window.removeEventListener(DEPLOY_ENVIRONMENT_EVENT, open);
   }, [setSection]);
@@ -102,8 +106,8 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
       <PageTabPanel tabsPrefix={sectionsId} id="deploy" current={shown} className="space-y-4">
         {changeTarget && environments !== null && (
           <div role="status" className="studio-deploy-change flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/4 px-4 py-3 text-[12px] text-zinc-300">
-            <p><span className="text-zinc-500">Change request:</span> {changeTarget.requestTitle}. {changeEnvironment
-              ? <>Deploying to <b className="font-medium text-white">{changeEnvironment.name}</b>, linked to the request. Check readiness, then dispatch.</>
+            <p><span className="text-zinc-500">{changeTarget.changeTicket ? <>Change ticket <span className="font-mono">{changeTarget.changeTicket}</span>:</> : "Change request:"}</span> {changeTarget.requestTitle}. {changeEnvironment
+              ? <>Deploying to <b className="font-medium text-white">{changeEnvironment.name}</b>, {changeTarget.changeTicket ? "under the ticket" : "linked to the request"}. Check readiness, then dispatch.</>
               : changeTarget.environment
                 ? <>Its environment “{changeTarget.environment}” isn't one of your environments. Pick one below.</>
                 : <>It has no environment set. Pick one below.</>}</p>
@@ -132,7 +136,7 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
           <DeployGroup label={`Deploy to ${selected.name}`}>
             {slotLine && <p data-testid="deploy-slot-line" data-tone={slotLine.tone} className="deploy-slot-line mx-4 mt-3">{slotLine.text}</p>}
             <div className="px-4 pt-3"><EnvironmentDeployStatus environmentId={selected.id} executions={executions} onChanged={changed} canDeploy={canDeploy} /></div>
-            <EnvironmentDeployPanel key={selected.id} environment={selected} environments={live} identity={identity} executions={executions} onDeployed={changed} linkReleaseRequestId={changeTarget && changeEnvironment?.id === selected.id ? changeTarget.requestId : undefined} />
+            <EnvironmentDeployPanel key={selected.id} environment={selected} environments={live} identity={identity} executions={executions} onDeployed={changed} linkReleaseRequestId={changeTarget?.requestId && changeEnvironment?.id === selected.id ? changeTarget.requestId : undefined} prefillChangeTicket={changeTarget?.changeTicket && changeEnvironment?.id === selected.id ? changeTarget.changeTicket : undefined} />
           </DeployGroup>
         )}
       </PageTabPanel>

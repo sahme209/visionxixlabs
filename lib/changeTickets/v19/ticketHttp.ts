@@ -11,7 +11,7 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import {
   assessRisk, canCancel, closureJson, decideTicket, parseApprovals, parseClosure, ticketKey, ticketProgress, validateTicketInput,
-  type Closure, type Progress, type TicketDeployFact,
+  type Closure, type Progress, type TicketDeployFact, type ValidTicketInput,
 } from "./ticketKernel";
 import { bookingFacts, environmentSpans, findSlots, OPEN_STATES } from "./calendarKernel";
 
@@ -164,6 +164,40 @@ async function recentHistory(organizationId: string, environmentId: string, days
   });
 }
 
+/** Risk for a ticket as typed: the same facts and rules whether it is previewed or raised. */
+async function scoreTicket(c: TicketCaller, input: ValidTicketInput) {
+  const env = await prisma.environment.findFirst({ where: { id: input.environmentId, organizationId: c.organizationId }, select: { id: true, name: true, slug: true, tier: true, changeWindowRuleJson: true } });
+  if (!env) return null;
+  const s = { start: input.windowStart.getTime(), end: input.windowEnd.getTime() };
+  const [booked, history] = await Promise.all([openBookings(c.organizationId, env.id), recentHistory(c.organizationId, env.id, 30)]);
+  const spans = environmentSpans(env.changeWindowRuleJson, s.start - DAY, Math.ceil((s.end - s.start) / DAY) + 2);
+  const facts = bookingFacts(s, spans, booked);
+  const risk = assessRisk({
+    production: env.tier === "prod", freeze: facts.freeze, outsideWindows: facts.outsideWindows, overlapping: facts.overlapping.length,
+    recentDeploys: history.length, recentFailures: history.filter((h) => h.conclusion !== "success").length,
+    hasRollbackPlan: !!input.rollbackPlan, hasCommit: !!input.commitSha,
+  });
+  return { env, facts, risk };
+}
+
+/**
+ * What the ticket would be rated if raised now, while the person is still typing. Saves nothing and
+ * writes no audit entry. Input that isn't complete yet comes back as { incomplete: <reason> } so the
+ * form can say what is missing without an error.
+ */
+export async function previewTicket(c: TicketCaller, body: Record<string, unknown> | null): Promise<TicketHttpOut> {
+  const v = validateTicketInput({ ...body, title: "preview" }, new Date());
+  if (!v.ok) return done({ incomplete: v.error });
+  try {
+    const scored = await scoreTicket(c, v.value);
+    if (!scored) return fail(404, "environment_not_found");
+    const { facts, risk } = scored;
+    return done({ risk: risk.risk, riskReasons: risk.reasons, requiredApprovals: risk.requiredApprovals, conflicts: { freeze: facts.freeze, outsideWindows: facts.outsideWindows, overlapping: facts.overlapping.map((o) => o.key) } });
+  } catch (err) {
+    return unavailable(err);
+  }
+}
+
 export async function createTicket(c: TicketCaller, body: Record<string, unknown> | null): Promise<TicketHttpOut> {
   const now = new Date();
   const v = validateTicketInput(body, now);
@@ -171,17 +205,9 @@ export async function createTicket(c: TicketCaller, body: Record<string, unknown
   const input = v.value;
   const releaseRequestId = typeof body?.releaseRequestId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(body.releaseRequestId) ? body.releaseRequestId : null;
   try {
-    const env = await prisma.environment.findFirst({ where: { id: input.environmentId, organizationId: c.organizationId }, select: { id: true, name: true, slug: true, tier: true, changeWindowRuleJson: true } });
-    if (!env) return fail(404, "environment_not_found");
-    const s = { start: input.windowStart.getTime(), end: input.windowEnd.getTime() };
-    const [booked, history] = await Promise.all([openBookings(c.organizationId, env.id), recentHistory(c.organizationId, env.id, 30)]);
-    const spans = environmentSpans(env.changeWindowRuleJson, s.start - DAY, Math.ceil((s.end - s.start) / DAY) + 2);
-    const facts = bookingFacts(s, spans, booked);
-    const risk = assessRisk({
-      production: env.tier === "prod", freeze: facts.freeze, outsideWindows: facts.outsideWindows, overlapping: facts.overlapping.length,
-      recentDeploys: history.length, recentFailures: history.filter((h) => h.conclusion !== "success").length,
-      hasRollbackPlan: !!input.rollbackPlan, hasCommit: !!input.commitSha,
-    });
+    const scored = await scoreTicket(c, input);
+    if (!scored) return fail(404, "environment_not_found");
+    const { env, facts, risk } = scored;
     let created: { id: string; number: number } | null = null;
     for (let attempt = 0; attempt < 4 && !created; attempt++) {
       try {

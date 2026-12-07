@@ -19,10 +19,26 @@ export function openDeploySection(section: DeploySection) {
  * dispatched; the person still checks readiness and dispatches.
  */
 export const DEPLOY_CHANGE_EVENT = "v19:deploy-change";
-export interface DeployChangeTarget { requestId: string; requestTitle: string; environment: string | null }
+export interface DeployChangeTarget {
+  requestId: string; requestTitle: string; environment: string | null;
+  /** A V19 change ticket (V19-<n>) to deploy under: Deploy fills it in. requestId is "" then. */
+  changeTicket?: string;
+}
+
+// Deploy may not be on screen yet when this fires (Tickets → Change requests); it picks the target
+// up when it mounts.
+let pending: DeployChangeTarget | null = null;
 
 export function openDeployForChange(target: DeployChangeTarget) {
+  pending = target;
   try { window.dispatchEvent(new CustomEvent<DeployChangeTarget>(DEPLOY_CHANGE_EVENT, { detail: target })); } catch { /* best-effort */ }
+}
+
+/** The target from the last openDeployForChange, once: Deploy calls it on mount and on the event. */
+export function takePendingDeployChange(): DeployChangeTarget | null {
+  const t = pending;
+  pending = null;
+  return t;
 }
 
 /** Matches a change request's target environment (as typed on the request) to a listed environment. */
@@ -38,6 +54,17 @@ export function matchEnvironment<T extends { id: string; slug: string; name: str
  */
 export const DEPLOY_ENVIRONMENT_EVENT = "v19:deploy-environment";
 
+// Like openDeployForChange: Deploy may mount only after this fires (the calendar switches tabs first).
+let pendingEnvironment: string | null = null;
+
 export function openDeployForEnvironment(environmentId: string) {
+  pendingEnvironment = environmentId;
   try { window.dispatchEvent(new CustomEvent<string>(DEPLOY_ENVIRONMENT_EVENT, { detail: environmentId })); } catch { /* best-effort */ }
+}
+
+/** The environment from the last openDeployForEnvironment, once: Deploy calls it on mount and on the event. */
+export function takePendingDeployEnvironment(): string | null {
+  const id = pendingEnvironment;
+  pendingEnvironment = null;
+  return id;
 }

@@ -264,6 +264,19 @@ export function propagate(definition: Pick<BatchDefinition, "tasks">, states: re
   return states.map((s) => ({ name: s.name, status: status.get(s.name) ?? s.status }));
 }
 
+/**
+ * Retry from failure: the task states of a new run that re-runs only what did not succeed in a finished run.
+ * Tasks that succeeded are carried over as succeeded (not run again); every other task starts again (queued when its
+ * upstream all succeeded, else waiting). Null when nothing needs to run again.
+ */
+export function retryTaskStates(definition: Pick<BatchDefinition, "tasks">, previous: readonly TaskState[]): { states: TaskState[]; carried: string[]; rerun: string[] } | null {
+  const before = new Map(previous.map((s) => [s.name, s.status]));
+  const reset: TaskState[] = definition.tasks.map((t) => ({ name: t.name, status: before.get(t.name) === "succeeded" ? "succeeded" : "waiting" }));
+  const rerun = reset.filter((s) => s.status === "waiting").map((s) => s.name);
+  if (!rerun.length) return null;
+  return { states: propagate(definition, reset), carried: reset.filter((s) => s.status === "succeeded").map((s) => s.name), rerun };
+}
+
 /** The run's status from its tasks. */
 export function runStatusOf(states: readonly TaskState[], cancelled = false): RunStatus {
   const all = states.map((s) => s.status);
@@ -288,6 +301,36 @@ export function appendTail(previous: string | null, text: string, limit = BATCH_
   return joined.length > limit ? joined.slice(joined.length - limit) : joined;
 }
 
+// ---------- what needs a person now ----------
+
+export type AttentionKind = "failed" | "late" | "approval" | "server_offline";
+export interface AttentionItem { kind: AttentionKind; flowId: string; flowName: string; runId?: string; changeId?: string; since: string; mine?: boolean }
+
+/**
+ * The "Needs you" list, urgent first: a flow whose LATEST run failed (and wasn't retried yet), a run still going past
+ * its SLA, a change waiting for approval, and an active scheduled flow whose server stopped asking for work.
+ * A failure is dropped as soon as a newer run of that flow exists, so nothing stale is shown.
+ */
+export function attentionItems(input: {
+  flows: Array<{ id: string; name: string; status: string; serverId: string | null; schedule: string | null }>;
+  runs: Array<{ id: string; flowId: string; status: string; slaMissed: boolean; createdAt: Date; finishedAt: Date | null; retryOfRunId: string | null }>;
+  changes: Array<{ id: string; flowId: string; flowName: string; createdAt: Date; mine: boolean }>;
+  serversOnline: Record<string, boolean>;
+}): AttentionItem[] {
+  const out: AttentionItem[] = [];
+  const retried = new Set(input.runs.map((r) => r.retryOfRunId).filter(Boolean) as string[]);
+  for (const f of input.flows) {
+    const runs = input.runs.filter((r) => r.flowId === f.id).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    const latest = runs[0];
+    if (latest && latest.status === "failed" && !retried.has(latest.id)) out.push({ kind: "failed", flowId: f.id, flowName: f.name, runId: latest.id, since: (latest.finishedAt ?? latest.createdAt).toISOString() });
+    for (const r of runs) if ((r.status === "running" || r.status === "queued") && r.slaMissed) out.push({ kind: "late", flowId: f.id, flowName: f.name, runId: r.id, since: r.createdAt.toISOString() });
+    if (f.status === "active" && f.schedule && (!f.serverId || input.serversOnline[f.serverId] === false)) out.push({ kind: "server_offline", flowId: f.id, flowName: f.name, since: "" });
+  }
+  for (const c of input.changes) out.push({ kind: "approval", flowId: c.flowId, flowName: c.flowName, changeId: c.id, since: c.createdAt.toISOString(), mine: c.mine });
+  const rank: Record<AttentionKind, number> = { failed: 0, late: 1, server_offline: 2, approval: 3 };
+  return out.sort((a, b) => rank[a.kind] - rank[b.kind] || a.since.localeCompare(b.since));
+}
+
 // ---------- evidence ----------
 
 export interface AttemptRecord { attempt: number; status: string; exitCode: number | null; reason: string | null; startedAt: string | null; finishedAt: string | null }
@@ -298,6 +341,8 @@ export interface RunEvidenceInput {
   trigger: string; logicalDate: string; status: RunStatus; slaMissed: boolean;
   serverId: string | null;
   tasks: Array<{ name: string; status: string; attempts: AttemptRecord[] }>;
+  /** Set only on a retry-from-failure run: the finished run it re-ran (so older records keep their digest). */
+  retryOfRunId?: string;
 }
 
 /** The sealed record of a finished run and its SHA-256. */

@@ -1,4 +1,4 @@
-import type { SlotData, TicketList } from "../../../lib/changeTickets/v19/ticketPresentation";
+import type { SlotData, TicketList, TicketPreview } from "../../../lib/changeTickets/v19/ticketPresentation";
 import type { SecretsOverview } from "../../../lib/secrets/secretsViews";
 import type { AppControlPlan, AppControlStep, AppPlaybook, AppRunReport, AppSnapshot } from "../../../lib/axiom/agentRuntime/appControl";
 import type { GatewayLookPhase, PreviewScreenshotView, PreviewTarget, PreviewVisitView } from "../../../lib/preview/previewKernel";
@@ -2334,6 +2334,11 @@ export class DesktopClient {
   /** Raise (action "create"), approve, reject or withdraw a V19 change ticket. */
   changeTicketAction(body: Record<string, unknown>): Promise<ApiResult<{ key?: string; risk?: string; riskReasons?: string[]; state?: string }>> {
     return this.post("/api/desktop/change-tickets", body);
+  }
+
+  /** The risk a ticket would get as typed so far; nothing is saved. { incomplete } until the window is valid. */
+  previewChangeTicket(body: Record<string, unknown>): Promise<ApiResult<TicketPreview & { incomplete?: undefined } | { incomplete: string }>> {
+    return this.post("/api/desktop/change-tickets", { ...body, action: "preview" });
   }
 
   /** Free slots of `minutes` on one environment over the next `days`. */

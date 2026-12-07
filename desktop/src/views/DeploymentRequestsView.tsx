@@ -1021,7 +1021,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
           onDeploy={deployArea && !deployBlockedReason ? request => { setPageTab("deploy"); openDeployForChange({requestId: request.id, requestTitle: request.title, environment: request.releaseContext.scope.targetEnvironment}); } : undefined} onOpenChanges={() => openChangeRequests("all")} />} />}
       </PageTabPanel>
       <PageTabPanel tabsPrefix={mode === "changes" ? CHANGE_REQUEST_TABS_PREFIX : pageTabsId} id={mode === "changes" ? "change-requests" : "releases"} current={mode === "changes" ? "change-requests" : shownTab}>
-        {mode === "changes" && !showForm && <V19ChangeTickets active />}
+        {mode === "changes" && !showForm && <V19ChangeTickets active onDeployUnder={deployArea && !deployBlockedReason ? ticket => { onModeChange?.("operate"); setPageTab("deploy"); openDeployForChange({requestId: "", requestTitle: ticket.title, environment: ticket.environmentId, changeTicket: ticket.key}); } : undefined} />}
         {resumeIntake && <p role="status" className="glass-card p-3 text-sm text-zinc-300">Your release plan is still in progress. Finish or leave it before opening another saved release.</p>}
         {savedRelease && !entryResolved && <StateCard>Checking the saved release version…</StateCard>}
         {exactUnavailable && <div ref={unavailableEntry} tabIndex={-1} role="region" aria-label="Saved release unavailable">

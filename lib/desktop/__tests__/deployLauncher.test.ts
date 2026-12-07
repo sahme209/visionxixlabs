@@ -312,6 +312,18 @@ describe("Deploy area", () => {
     expect(line.textContent).toContain("You can still deploy");
   });
 
+  it("Deploy now still lands on the environment when Deploy opens only after the calendar asked for it", async () => {
+    m.envs.mockResolvedValue({ ok: true, data: { environments } });
+    m.execs.mockResolvedValue({ ok: true, data: { executions: [] } });
+    m.repos.mockResolvedValue({ ok: true, data: { repositories: [] } });
+    m.checks.mockResolvedValue({ ok: true, data: { checks: [] } });
+    m.toDecide.mockResolvedValue({ ok: true, data: { requests: [] } });
+    m.mine.mockResolvedValue({ ok: true, data: { requests: [] } });
+    openDeployForEnvironment("prod");
+    render(createElement(DeployLauncher, { identity }));
+    await waitFor(() => expect(screen.getByRole("radio", { name: /Production/ }).getAttribute("aria-checked")).toBe("true"));
+  });
+
   it("Settings points to the Deployments tab instead of starting deployments", () => {
     const onOpenDeployments = vi.fn();
     render(createElement(StartDeploymentsHint, { onOpenDeployments }));
