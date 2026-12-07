@@ -32,3 +32,5 @@
 .pd-table { width: 100%; border-collapse: collapse; font-size: 12px; color: #d4d4d8; }
 .pd-table th, .pd-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
 .pd-table th { color: #a1a1aa; font-weight: 500; }
+/* Live truth (LiveTruthPanel.tsx) reuses the Compare environments styles; a row holds one verdict card. */
+.lt-row { padding: 0 !important; border: 0 !important; }

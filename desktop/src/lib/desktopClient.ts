@@ -2460,6 +2460,16 @@ export class DesktopClient {
     return this.get(`/api/desktop/promotion-diff?from=${encodeURIComponent(fromEnvironmentId)}&to=${encodeURIComponent(toEnvironmentId)}&repository=${encodeURIComponent(repository)}`);
   }
 
+  /** Live truth: per V19 Watch service, the commit V19 deployed vs the commit the service says it serves (Deployments → Runs → Live truth). */
+  liveTruth(): Promise<ApiResult<{ services: import("../../../lib/watch/liveTruth").LiveTruthRowJson[] }>> {
+    return this.get("/api/desktop/live-truth");
+  }
+
+  /** Read one service's version address now (at most once a minute). */
+  liveTruthCheck(serviceId: string): Promise<ApiResult<{ truth: import("../../../lib/watch/liveTruth").LiveTruthRowJson["truth"] }>> {
+    return this.post("/api/desktop/live-truth", { action: "check", serviceId });
+  }
+
   /** Who's deploying right now: every environment's holder, its line and V19 deploys running (Deployments → Runs). */
   deployLanes(): Promise<ApiResult<import("../../../lib/deployLanes/lanePresentation").LaneBoardData>> {
     return this.get("/api/desktop/deploy-lanes");
