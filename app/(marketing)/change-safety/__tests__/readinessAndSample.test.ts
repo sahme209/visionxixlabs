@@ -54,6 +54,14 @@ describe("readiness self-check", () => {
     const s = readinessSummary(controls, { recorded: "yes", tested: "no", reviewed: "partly" });
     expect(s.answered).toBe(3);
     expect(s.gaps.map((g) => g.key)).toEqual(["tested", "reviewed"]);
+    expect(s).toMatchObject({ missing: 1, sometimes: 1 });
+  });
+
+  it("lists controls not done today before ones done sometimes, keeping question order within each", () => {
+    const controls = controlsFor("dora");
+    const s = readinessSummary(controls, { recorded: "partly", tested: "no", reviewed: "partly" });
+    expect(s.gaps.map((g) => g.key)).toEqual(["tested", "recorded", "reviewed"]);
+    expect(s).toMatchObject({ missing: 1, sometimes: 2 });
   });
 
   it("exports the visitor's own answers as a formula-safe CSV", () => {
