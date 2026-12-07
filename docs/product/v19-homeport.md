@@ -260,6 +260,27 @@ whether pull requests get previews. It is placed into environments (environment 
 - Migration `20261207220000_hosting_build_cache` must be applied to production with the deploy (without it rollout
   reads fail).
 
+## Why a deploy failed, in plain words (December 7, upgrade round I)
+
+- **The cause, not the exit code.** A failed deployment opens with a card above its output: where it failed
+  (building, downloading the image, starting, health check), the cause in one sentence ("package.json has no "build"
+  script", "The app listens on port 3000, but V19 sends traffic to 8080", "The app needs DATABASE_URL, which this
+  environment doesn't set"), what to do about it, and the one output line that shows it. It also says which version
+  kept serving.
+- **One next step, one press.** When the cause has a fix in V19 the card has a button for it: the setting opens with
+  that field in view and focused (build command, Dockerfile path, root directory, image, port, health check path),
+  Environment for a missing variable, Scaling for memory, or the deploy dialog for another try when a registry didn't
+  answer or the server ran out of memory while building. Settings, variables and Scaling are offered to owners and
+  admins only. Code problems (a type error, an import that isn't installed, a lockfile out of sync) say what to change
+  and offer no button.
+- **Everywhere the failure shows.** The same sentence replaces the raw reason in the deployment list, sits on the
+  environment's card (press it to open that deployment) and leads the "Needs you" item for the failed deploy.
+- **Honest by design.** It names a cause only when a line of output says so; otherwise it says what is known ("The
+  build command failed (exit code 2)") and quotes the build's last error line. It never guesses at a fix it can't
+  point to. Rules in `lib/hosting/hostingFailure.ts` (`explainFailure`, `announcedPort`), read from the server's
+  reason, the app's last output and the newest 200 build and app log lines of the 8 newest failed deploys. No
+  migration and no agent change.
+
 ## Settings and secrets
 
 - Plain configuration variables of the environment are sent with the rollout (as today for workflows).

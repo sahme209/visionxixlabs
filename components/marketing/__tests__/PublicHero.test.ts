@@ -14,7 +14,7 @@ afterEach(cleanup);
 it('presents product context and real destinations without mounting removed decorative rendering',()=>{
  const view=render(createElement(AxiomPublicHero));
  expect(screen.getByRole('heading',{level:1,name:'Change safety for regulated teams.'})).toBeDefined();
- for(const [name,href] of [['Download V19','/download'],['Explore V19','/product'],['Explore the scripted tour','/demo']])expect(screen.getByRole('link',{name}).getAttribute('href')).toBe(href);
+ for(const [name,href] of [['Start free','/start'],['Explore V19','/product'],['Explore the scripted tour','/demo']])expect(screen.getByRole('link',{name}).getAttribute('href')).toBe(href);
  expect(view.container.querySelector('canvas,video')).toBeNull();
  expect(screen.getByText(/sample data/)).toBeDefined();
  expect(screen.getByText(/What you can do depends on your installed version and your workspace permissions/)).toBeDefined();

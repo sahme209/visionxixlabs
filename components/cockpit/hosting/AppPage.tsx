@@ -19,6 +19,8 @@ import { ReleaseTracks } from "./ReleaseTrack";
 import { attentionItems } from "@/lib/hosting/hostingAttention";
 import { ReleaseAddress, type ReleaseAddressView } from "./ReleaseAddress";
 import { BuildStrip, ClearBuildCache } from "./BuildCache";
+import { FailureCard } from "./FailureCard";
+import type { FailureExplanation, FailureFix } from "@/lib/hosting/hostingFailure";
 import type { BuildStats } from "@/lib/hosting/hostingBuildCache";
 import { CanaryPanel, GradualRolloutCard, type CanaryView, type GradualRollout } from "./CanaryPanel";
 import { WatchForApp } from "@/components/cockpit/watch/WatchForApp";
@@ -30,6 +32,7 @@ interface Rollout {
   triggeredBy: string | null; createdAt: string; startedAt: string | null; finishedAt: string | null; removedAt: string | null; logsWatched: boolean; url?: string | null; serverName?: string; canary?: CanaryView | null;
   address?: ReleaseAddressView | null;
   buildStats?: BuildStats | null;
+  failure?: FailureExplanation | null;
 }
 interface Domain { domain: string; kind: "default" | "custom"; dns: string; https: { ok: boolean; issuer?: string; validTo?: string; error?: string } | null }
 interface Env { targetId: string; environmentId: string; environmentName: string; environmentSlug: string; tier: string; slot: string; server: { id: string; name: string; health: string; publicIp: string | null } | null; url: string | null; domains: Domain[]; current: Rollout | null; canary?: Rollout | null; gradualRollout?: GradualRollout; latest: Rollout | null; variables: Array<{ key: string; value: string }> }
@@ -52,6 +55,8 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   const [message, setMessage] = useState<{ text: string; tone: "ok" | "warn" } | null>(notice ? { text: notice, tone: "warn" } : null);
   const [busy, setBusy] = useState(false);
   const [deploy, setDeploy] = useState<DeployDraft | null>(null);
+  // The setting a failed deploy's "fix" button points at: Settings opens with that field in view and focused.
+  const [focusField, setFocusField] = useState<string | null>(null);
   // The release a person is about to go back to, confirmed in place (on the environment card or under its row).
   // Where it was asked (the environment card or a row of the list), so only that one place shows the confirmation.
   const [pendingRollback, setPending] = useState<{ release: Rollout; at: "card" | "list" } | null>(null);
@@ -122,6 +127,13 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
     window.history.replaceState(null, "", url.toString());
   }
 
+  /** The one next step a failed deploy names: open the setting, the variables, Scaling, or a fresh deploy of the same branch. */
+  function fixFailure(r: Rollout, fix: FailureFix) {
+    if (fix.action === "deploy_again") { if (r.environmentId) setDeploy({ environmentId: r.environmentId, ref: r.branch ?? "main", changeTicket: "", stabilityReason: "" }); return; }
+    if (fix.action === "settings") setFocusField(fix.field);
+    selectTab(fix.action === "settings" ? "settings" : fix.action === "variables" ? "environment" : "scaling");
+  }
+
   async function settings(payload: Record<string, unknown>, done: string) {
     setBusy(true); setMessage(null);
     const r = await api("/api/control/hosting", { method: "POST", json: payload });
@@ -180,7 +192,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
     apps: [{ id: app.id, name: app.name, environments: envOrder.map((e) => ({
       targetId: e.targetId, environmentName: e.environmentName, tier: e.tier, serverName: e.server?.name ?? "", serverHealth: e.server?.health,
       running: e.current ? { commitSha: e.current.commitSha, at: e.current.finishedAt ?? e.current.createdAt } : null,
-      last: e.latest ? { id: e.latest.id, status: e.latest.status, commitSha: e.latest.commitSha, at: e.latest.createdAt } : null,
+      last: e.latest ? { id: e.latest.id, status: e.latest.status, commitSha: e.latest.commitSha, at: e.latest.createdAt, why: e.latest.status === "failed" ? (e.latest.failure?.title ?? null) : null } : null,
       canary: e.canary?.canary?.state === "running" ? { rolloutId: e.canary.id, commitSha: e.canary.commitSha, percent: e.canary.canary.percent, steps: e.canary.canary.steps, step: e.canary.canary.step, byHand: e.canary.canary.stepMinutes === null } : null,
     })), firing: (ops?.alerts?.recent ?? []).filter((a) => a.state === "firing").map((a) => ({ id: a.id, kind: a.kind, summary: a.summary, startedAt: a.startedAt, environmentName: a.environmentName ?? "Preview" })) }],
   }, new Date(), { serverHref: () => `/control/hosting/apps/${appId}?tab=metrics` });
@@ -234,6 +246,11 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
                   <span className="hosting-meter mt-1.5 block" aria-hidden><span style={{ width: `${env.canary.canary.percent}%` }} /></span>
                 </button>
               )}
+              {!working && latest?.status === "failed" && (
+                <button type="button" className="mt-2 block w-full text-left text-xs text-red-200 hover:text-red-100" onClick={() => { setSelectedRollout(latest.id); selectTab("deployments"); }}>
+                  {latest.failure?.title ?? "The last deploy failed"} →
+                </button>
+              )}
               {working && latest?.rollback && <p className="mt-2 text-xs text-zinc-300">Going back to <span className="hosting-mono text-zinc-100">{shortSha(latest.commitSha)}</span>; {env.current ? <><span className="hosting-mono">{shortSha(env.current.commitSha)}</span> serves until it passes the health check.</> : "nothing changes until it passes the health check."}</p>}
               {env.url && <a href={env.url} target="_blank" rel="noreferrer" className="hosting-mono mt-2 block truncate text-xs text-zinc-300 hover:text-white">{env.url.replace("https://", "")} ↗</a>}
               <div className="mt-3 flex flex-wrap gap-1">
@@ -258,7 +275,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         ))}
       </div>
       <div role="tabpanel" id={`hosting-panel-${tab}`} aria-labelledby={`hosting-tab-${tab}`} className="mt-6">
-        {tab === "deployments" && <Deployments data={data} reload={load} selected={selectedRollout} onSelect={setSelectedRollout} pendingRollback={pendingRollback} rollbackError={rollbackError} onAskRollback={setPendingRollback} onRollback={rollback} onCanary={canaryAct} busy={busy} />}
+        {tab === "deployments" && <Deployments data={data} reload={load} selected={selectedRollout} onSelect={setSelectedRollout} pendingRollback={pendingRollback} rollbackError={rollbackError} onAskRollback={setPendingRollback} onRollback={rollback} onCanary={canaryAct} onFix={fixFailure} busy={busy} />}
         {tab === "observability" && <><ObservabilityTab ops={ops} range={range} setRange={setRange} /><WatchForApp appId={appId} /></>}
         {tab === "analytics" && <AnalyticsTab appId={data.app.id} />}
         {tab === "scaling" && <ScalingTab ops={ops} act={opsAction} busy={busy} after={(env, canEdit) => env.gradualRollout ? <GradualRolloutCard key={`${env.targetId}:${JSON.stringify(env.gradualRollout)}`} envName={env.environmentName} targetId={env.targetId} value={env.gradualRollout} act={opsAction} busy={busy} canEdit={canEdit} /> : null} />}
@@ -268,7 +285,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         {tab === "domains" && <Domains data={data} busy={busy} save={settings} />}
         {tab === "environment" && <Environment key={data.app.secretNames.join()} data={data} busy={busy} save={settings} extra={<AppVariablesPanel ops={ops} act={opsAction} busy={busy} environments={data.environments} />} />}
         {tab === "metrics" && <MetricsTab data={data} />}
-        {tab === "settings" && <Settings key={JSON.stringify(data.app)} onNotice={(text) => setMessage({ text, tone: "ok" })} data={data} servers={servers} busy={busy} save={settings} automation={<><RoutingPanel ops={ops} act={opsAction} busy={busy} /><AlertsPanel ops={ops} act={opsAction} busy={busy} /><LogDrainPanel ops={ops} act={opsAction} busy={busy} /><AutomationPanel ops={ops} act={opsAction} busy={busy} /></>} onDeleted={() => router.push("/control/hosting")} />}
+        {tab === "settings" && <Settings key={JSON.stringify(data.app)} focusField={focusField} onFocused={() => setFocusField(null)} onNotice={(text) => setMessage({ text, tone: "ok" })} data={data} servers={servers} busy={busy} save={settings} automation={<><RoutingPanel ops={ops} act={opsAction} busy={busy} /><AlertsPanel ops={ops} act={opsAction} busy={busy} /><LogDrainPanel ops={ops} act={opsAction} busy={busy} /><AutomationPanel ops={ops} act={opsAction} busy={busy} /></>} onDeleted={() => router.push("/control/hosting")} />}
       </div>
 
       {deploy && (
@@ -297,7 +314,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   );
 }
 
-function Deployments({ data, reload, selected, onSelect, pendingRollback, rollbackError, onAskRollback, onRollback, onCanary, busy }: { data: Detail; reload: () => Promise<unknown>; selected: string | null; onSelect: (id: string | null) => void; pendingRollback: { release: Rollout; at: "card" | "list" } | null; rollbackError: string | null; onAskRollback: (p: { release: Rollout; at: "card" | "list" } | null) => void; onRollback: (r: Rollout) => void; onCanary: (r: Rollout, env: string, action: "promote" | "advance" | "rollback") => void; busy: boolean }) {
+function Deployments({ data, reload, selected, onSelect, pendingRollback, rollbackError, onAskRollback, onRollback, onCanary, onFix, busy }: { data: Detail; reload: () => Promise<unknown>; selected: string | null; onSelect: (id: string | null) => void; pendingRollback: { release: Rollout; at: "card" | "list" } | null; rollbackError: string | null; onAskRollback: (p: { release: Rollout; at: "card" | "list" } | null) => void; onRollback: (r: Rollout) => void; onCanary: (r: Rollout, env: string, action: "promote" | "advance" | "rollback") => void; onFix: (r: Rollout, fix: FailureFix) => void; busy: boolean }) {
   const envName = (id: string | null) => data.environments.find((e) => e.environmentId === id)?.environmentName ?? "environment";
   const currentIds = new Set(data.environments.map((e) => e.current?.id).filter(Boolean));
   const canaryIds = new Set(data.environments.map((e) => e.canary?.id).filter(Boolean));
@@ -326,7 +343,7 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
                     {currentIds.has(r.id) && <span className="hosting-pill py-0 text-[12px]">current</span>}{r.rollback && <span className="hosting-pill py-0 text-[12px]">rollback</span>}{r.promoted && <span className="hosting-pill py-0 text-[12px]">promoted</span>}{r.address?.state === "live" && <span className="hosting-pill py-0 text-[12px]">own address</span>}
                     {r.canary && <span className="hosting-pill py-0 text-[12px]">{r.canary.state === "running" ? `gradual · ${r.canary.percent}%` : r.canary.state === "rolled_back" ? "gradual · rolled back" : "gradual"}</span>}</span>
                   <span className="mt-1 block text-xs text-zinc-400">{canaryIds.has(r.id) ? "Rolling out gradually beside the live version" : r.canary?.state === "rolled_back" ? "Rolled back during its gradual rollout" : replaced ? "Ran, then replaced by a newer deploy" : (ROLLOUT_LABEL[r.status] ?? r.status)} · {timeAgo(r.createdAt)}{r.triggeredBy ? ` · ${r.triggeredBy}` : ""}{durationLabel(r.startedAt ?? r.createdAt, r.finishedAt) ? ` · took ${durationLabel(r.startedAt ?? r.createdAt, r.finishedAt)}` : ""}</span>
-                  {(r.status === "failed" || r.canary?.state === "rolled_back") && r.reason && <span className="mt-1 block text-xs text-red-200">{r.reason}</span>}
+                  {(r.status === "failed" || r.canary?.state === "rolled_back") && (r.failure?.title ?? r.reason) && <span className="mt-1 block text-xs text-red-200">{r.failure?.title ?? r.reason}</span>}
                 </button>
                 {canRollback && !(pendingRollback?.at === "list" && pendingRollback.release.id === r.id) && <button type="button" disabled={busy} className="hosting-btn mt-2 text-xs" onClick={() => onAskRollback({ release: r, at: "list" })}>Roll back to this</button>}
                 {canRollback && pendingRollback?.at === "list" && pendingRollback.release.id === r.id && <RollbackConfirm to={r} from={envCurrent ?? null} envName={envName(r.environmentId)} busy={busy} error={rollbackError} onConfirm={() => onRollback(r)} onCancel={() => onAskRollback(null)} />}
@@ -340,6 +357,10 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
           <CanaryPanel envName={envName(shownRollout.environmentId)} canary={shownRollout.canary} newSha={shownRollout.commitSha} busy={busy}
             liveSha={(shownRollout.canary.state === "running" ? shownEnv?.current?.commitSha : null) ?? null}
             onAct={(action) => onCanary(shownRollout, envName(shownRollout.environmentId), action)} />
+        )}
+        {shownRollout && shownRollout.id === shown && shownRollout.status === "failed" && shownRollout.failure && (
+          <FailureCard failure={shownRollout.failure} canEdit={data.canEdit} onFix={(fix) => onFix(shownRollout, fix)}
+            previousSha={(() => { const cur = shownEnv?.current; return cur && new Date(cur.createdAt) < new Date(shownRollout.createdAt) ? shortSha(cur.commitSha) : null; })()} />
         )}
         {shownRollout && shownRollout.id === shown && <BuildStrip release={shownRollout} releases={data.releases} />}
         {shownRollout && shownRollout.id === shown && <ReleaseAddress key={`address-${shownRollout.id}`} appId={data.app.id} release={shownRollout} hasPreviewServer={Boolean(data.app.previewServerId)} onChanged={reload} />}
@@ -521,8 +542,19 @@ function MetricsTab({ data }: { data: Detail }) {
   );
 }
 
-function Settings({ data, servers, busy, save, automation, onDeleted, onNotice }: { data: Detail; servers: OverviewServer[]; busy: boolean; save: Save; automation?: ReactNode; onDeleted: () => void; onNotice: (text: string) => void }) {
+function Settings({ data, servers, busy, save, automation, onDeleted, onNotice, focusField, onFocused }: { data: Detail; servers: OverviewServer[]; busy: boolean; save: Save; automation?: ReactNode; onDeleted: () => void; onNotice: (text: string) => void; focusField?: string | null; onFocused?: () => void }) {
   const [form, setForm] = useState(data.app);
+  const buildForm = useRef<HTMLFormElement>(null);
+  // Arriving from a failed deploy's fix: bring that field into view, focus it and mark it briefly.
+  useEffect(() => {
+    if (!focusField || !buildForm.current) return;
+    const label = buildForm.current.querySelector<HTMLElement>(`[data-fix~="${focusField}"]`) ?? buildForm.current;
+    label.scrollIntoView({ block: "center", behavior: "smooth" });
+    label.querySelector<HTMLInputElement>("input, select")?.focus({ preventScroll: true });
+    label.classList.add("hosting-field-flash");
+    setTimeout(() => label.classList.remove("hosting-field-flash"), 1300);
+    onFocused?.();
+  }, [focusField, onFocused]);
   const [placeEnv, setPlaceEnv] = useState("");
   const [chosenServer, setPlaceServer] = useState("");
   const placeServer = chosenServer || servers[0]?.id || "";
@@ -532,16 +564,16 @@ function Settings({ data, servers, busy, save, automation, onDeleted, onNotice }
   return (
     <div className="space-y-4">
       <Section title="Build and run" note="Changes apply from the next deploy. The repository and short name stay fixed.">
-        <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(appPayload(data.app, { ...form, ...autoBuildPayload({ rootDirectory: form.rootDirectory, installCommand: form.installCommand ?? "", buildCommand: form.buildCommand ?? "", startCommand: form.startCommand ?? "" }), port: Number(form.port) }), "Settings saved. They apply from the next deploy."); }}>
+        <form ref={buildForm} className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(appPayload(data.app, { ...form, ...autoBuildPayload({ rootDirectory: form.rootDirectory, installCommand: form.installCommand ?? "", buildCommand: form.buildCommand ?? "", startCommand: form.startCommand ?? "" }), port: Number(form.port) }), "Settings saved. They apply from the next deploy."); }}>
           <label className="hosting-field">Name<input className="hosting-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
           <label className="hosting-field">Build<select className="hosting-input" value={form.buildMode} onChange={(e) => setForm({ ...form, buildMode: e.target.value })}><option value="auto">Automatic (detect the framework)</option><option value="dockerfile">Build from Dockerfile on the server</option><option value="image">Run an image CI built</option></select></label>
           {form.buildMode === "auto"
             ? <div className="sm:col-span-2"><AutoBuildFields value={{ rootDirectory: form.rootDirectory, installCommand: form.installCommand ?? "", buildCommand: form.buildCommand ?? "", startCommand: form.startCommand ?? "" }} onChange={(v) => setForm({ ...form, ...v })} /></div>
             : form.buildMode === "dockerfile"
-            ? <label className="hosting-field">Dockerfile path<input className="hosting-input hosting-mono" value={form.dockerfilePath} onChange={(e) => setForm({ ...form, dockerfilePath: e.target.value })} /></label>
-            : <label className="hosting-field">Image repository<input className="hosting-input hosting-mono" value={form.imageRepository} onChange={(e) => setForm({ ...form, imageRepository: e.target.value })} placeholder="ghcr.io/acme/web" /></label>}
-          <label className="hosting-field">Port<input className="hosting-input" inputMode="numeric" value={String(form.port)} onChange={(e) => setForm({ ...form, port: Number(e.target.value) || 0 })} /></label>
-          <label className="hosting-field">Health check path<input className="hosting-input hosting-mono" value={form.healthPath} onChange={(e) => setForm({ ...form, healthPath: e.target.value })} /></label>
+            ? <label className="hosting-field" data-fix="dockerfile build root">Dockerfile path<input className="hosting-input hosting-mono" value={form.dockerfilePath} onChange={(e) => setForm({ ...form, dockerfilePath: e.target.value })} /></label>
+            : <label className="hosting-field" data-fix="image build">Image repository<input className="hosting-input hosting-mono" value={form.imageRepository} onChange={(e) => setForm({ ...form, imageRepository: e.target.value })} placeholder="ghcr.io/acme/web" /></label>}
+          <label className="hosting-field" data-fix="port">Port<input className="hosting-input" inputMode="numeric" value={String(form.port)} onChange={(e) => setForm({ ...form, port: Number(e.target.value) || 0 })} /></label>
+          <label className="hosting-field" data-fix="health">Health check path<input className="hosting-input hosting-mono" value={form.healthPath} onChange={(e) => setForm({ ...form, healthPath: e.target.value })} /></label>
           <label className="hosting-field">Previews run on<select className="hosting-input" value={form.previewServerId ?? ""} onChange={(e) => setForm({ ...form, previewServerId: e.target.value || null })}>{servers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           <label className="flex items-center gap-2 text-sm text-zinc-200 sm:col-span-2"><input type="checkbox" checked={form.previewsEnabled} onChange={(e) => setForm({ ...form, previewsEnabled: e.target.checked })} />Open a preview for every pull request</label>
           <button type="submit" disabled={busy} className="hosting-btn hosting-btn-primary justify-self-start">Save settings</button>
