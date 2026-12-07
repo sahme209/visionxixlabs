@@ -47,7 +47,7 @@ describe("buildSwitchboard", () => {
     const empty = buildSwitchboard({ connections: [] });
     expect(empty.plugs).toEqual([]);
     expect(empty.headline).toBe("Nothing is plugged in yet");
-    expect(empty.stations.map((s) => s.available)).toEqual([2, 4, 3, 8, 18]);
+    expect(empty.stations.map((s) => s.available)).toEqual([2, 4, 3, 8, 20]);
     const scene = buildSwitchboard({ connections: [ok("github"), ok("github"), ok("made_up")] });
     expect(scene.connected).toBe(1);
     expect(scene.stations[0].available).toBe(1);
