@@ -164,6 +164,21 @@ export function windowUptime(bars: readonly DayBar[], now: Date, days: number): 
   return uptimeSummary(bars.slice(-Math.max(1, Math.min(days, bars.length))), now);
 }
 
+/** Uptime windows shown on /status: overall and for each component. */
+export const UPTIME_WINDOWS_DAYS = [7, 30, 90] as const;
+
+/**
+ * One line per component, such as "7 days 100% · 30 days 99.9% · 90 days 99.95% checked and
+ * operational". A window with no checked hours says "no data" instead of a number.
+ */
+export function uptimeWindowsText(bars: readonly DayBar[], now: Date): string {
+  const parts = UPTIME_WINDOWS_DAYS.map((d) => {
+    const p = windowUptime(bars, now, d).operationalPercent;
+    return `${d} days ${p === null ? "no data" : `${p}%`}`;
+  });
+  return `${parts.join(" · ")} checked and operational`;
+}
+
 /** Plain duration such as "2 h 14 min" or "35 min"; ongoing incidents count to `now`. */
 export function incidentDuration(startedAt: Date, resolvedAt: Date | null, now: Date): string {
   const mins = Math.max(0, Math.round(((resolvedAt ?? now).getTime() - startedAt.getTime()) / 60_000));
