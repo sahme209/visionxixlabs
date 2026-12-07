@@ -832,3 +832,8 @@ html[data-theme="light"] #studio-workspace-content :is(:is(input, select, textar
     justify-content: flex-end;
   }
 }
+
+/* Round 45: deploy calendar and deploy lanes in the light theme. Their quiet text and h3 kept the
+   dark theme's pale greys, which nearly vanished on the light canvas. */
+html[data-theme="light"] #studio-workspace-content .deploy-lanes h3 { color: var(--craft-ink); }
+html[data-theme="light"] #studio-workspace-content :is(.dl-sub, .dl-muted, .dl-mode, .dl-intro, .dl-empty, .dl-tier, .dl-dot, .dl-place, .dl-timeline time, .dl-range button:not([aria-pressed="true"])) { color: var(--craft-ink-2); }
