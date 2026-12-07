@@ -8343,6 +8343,42 @@ model WatchService {
   @@index([organizationId])
 }
 
+/// Live truth: the version address of a V19 Watch service, which says which commit the running service serves.
+model LiveTruthSource {
+  id              String   @id @default(cuid())
+  organizationId  String
+  serviceId       String   @unique
+  /// HTTPS, public address only, redirects not followed.
+  versionUrl      String
+  /// Read the commit from this response header (lower case) instead of the body.
+  headerName      String?
+  lastReadAt      DateTime?
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([lastReadAt])
+}
+
+/// One reading of a Live truth version address, with the release V19 said was live at that moment.
+model LiveTruthReading {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  serviceId          String
+  at                 DateTime @default(now())
+  servedSha          String?
+  /// null when a commit was read; timeout | connection_failed | blocked_address | invalid_url | unexpected_status | no_commit_found | more_than_one_commit
+  failure            String?
+  claimedExecutionId String?
+  claimedSha         String?
+  /// matches | serving_previous | serving_other | not_known
+  verdict            String
+
+  @@index([serviceId, at])
+  @@index([organizationId, at])
+}
+
 /// One HTTP check of a watched service (HTTPS, public address only, redirects not followed).
 model WatchCheck {
   id              String    @id @default(cuid())
