@@ -566,3 +566,8 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
   }
   .cockpit-ticket-actions, .cockpit-ticket-actions:empty { display: flex; min-width: 152px; justify-content: flex-end; }
 }
+
+/* Round 49: Insights → AI cost by task. Each task is a tile and the tiles fill the row, so the bars no
+   longer stop at half the page with the right side empty. */
+.cockpit-cost-rows { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); list-style: none; padding: 0; }
+.cockpit-cost-row { border: 1px solid rgb(255 255 255 / .08); border-radius: 12px; background: #111111; padding: 14px 16px; }
