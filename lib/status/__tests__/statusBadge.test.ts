@@ -53,6 +53,11 @@ describe("uptime badge", () => {
     expect(badge?.text).toBe("100% (7 d)");
   });
 
+  it("says since when checks began rather than labelling a shorter period as the window", () => {
+    const badge = uptimeBadgeFor([bar("2026-12-05", 0, 0), bar("2026-12-06", 24, 24), bar("2026-12-07", 13, 13)], null, 30, now);
+    expect(badge?.text).toBe("100% (since Dec 6)");
+  });
+
   it("names one component and refuses unknown ids", () => {
     expect(uptimeBadgeFor(null, STATUS_COMPONENT_IDS[0], 30, now)?.label).toMatch(/^V19 .+ uptime$/);
     expect(uptimeBadgeFor(null, "nope", 30, now)).toBeNull();

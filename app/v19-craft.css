@@ -1268,3 +1268,27 @@ body:has(.site-navigation) :is(main, .public-detail-page) section.text-center > 
   body:has(.site-navigation) main > ol > li:has(> time)::before { left: 152px; }
   body:has(.site-navigation) main > ol > li > time::after { left: 148px; }
 }
+
+/* Round 69: /contact. The help column runs the full height of the form card,
+   with its three guide links resting on the form's bottom edge. */
+@media (min-width: 761px) {
+  body:has(.site-navigation) .public-contact-help { align-self: stretch; display: flex; flex-direction: column; padding: 37px 0 0; }
+  body:has(.site-navigation) .public-contact-help .public-contact-guide-links { margin-top: auto; }
+}
+
+/* Round 69: /status. The three uptime tiles span the same width as the 90-day
+   bars under them, and the CSV note under "Past incidents" is a note, not a lead. */
+body:has(.site-navigation) section[aria-labelledby="status-history"] > dl { max-width: none; }
+body:has(.site-navigation) main section[aria-labelledby="status-past"] > h2 + p.text-xs.text-xs { max-width: none; margin-top: 0; font-size: 12px; line-height: 1.6; color: var(--craft-muted); }
+
+/* Round 70: /press. Four equal cards; the mark sits on its own tile. */
+body:has(.site-navigation) .craft-press-grid > section { margin-top: 0; }
+body:has(.site-navigation) .craft-press-mark { display: grid; place-items: center; flex: 0 0 auto; width: 120px; height: 96px; border-radius: 12px; border: 1px solid rgb(255 255 255 / .08); background: #0a0908; }
+
+/* Round 70: /blog. Post cards were picking up the closing-panel recipe (64px
+   block padding and a blue wash). They are plain cards: even padding, neutral
+   surface, author row on the bottom edge so each pair of cards lines up. */
+body:has(.site-navigation) main > section.grid:last-child > a.rounded-xl { display: flex; flex-direction: column; padding: 28px; background: var(--public-surface); }
+body:has(.site-navigation) main > section.grid:last-child > a.rounded-xl > p { flex: 1 1 auto; }
+body:has(.site-navigation) main > section.grid:last-child > a.rounded-xl > div:first-child,
+body:has(.site-navigation) main > section.mb-20 > a.rounded-xl div.font-mono.uppercase { font-family: inherit; text-transform: none; letter-spacing: 0; font-size: 13px; }

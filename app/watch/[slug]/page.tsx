@@ -50,7 +50,7 @@ export default async function WatchStatusPage({ params }: { params: Promise<{ sl
               <div className="mt-4"><Bars bars={c.bars} label={`${c.name}: last 90 days`} now={now} /></div>
               <p className="mt-2 flex justify-between text-xs text-zinc-500">
                 <span>90 days ago</span>
-                <span>{c.uptime90 === null ? "Not checked yet" : `${c.uptime90}% of hours checked and operational (90 days) · ${c.uptime30 ?? 0}% (30 days)`}</span>
+                <span>{c.uptimeText ?? "Not checked yet"}</span>
                 <span>Today</span>
               </p>
             </li>

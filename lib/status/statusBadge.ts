@@ -5,7 +5,7 @@
  */
 import type { PublicStatusReport, StatusVerdict } from "./publicStatusBuilder";
 import { STATUS_COMPONENTS, type StatusComponentId } from "./statusComponents";
-import { UPTIME_WINDOWS_DAYS, windowUptime, type DayBar } from "./statusHistory";
+import { formatUtcDay, UPTIME_WINDOWS_DAYS, windowUptime, type DayBar } from "./statusHistory";
 
 const BADGE: Record<StatusVerdict, { text: string; color: string }> = {
   operational: { text: "operational", color: "#2ea44f" },
@@ -74,8 +74,11 @@ export function uptimeBadgeFor(bars: readonly DayBar[] | null, component: string
     if (!Object.prototype.hasOwnProperty.call(STATUS_COMPONENTS, component)) return null;
     label = `V19 ${STATUS_COMPONENTS[component as StatusComponentId]} uptime`;
   }
-  const p = bars ? windowUptime(bars, now, days).operationalPercent : null;
-  return { label, text: `${p === null ? "no data" : `${p}%`} (${days} d)` };
+  const w = bars ? windowUptime(bars, now, days) : null;
+  const p = w?.operationalPercent ?? null;
+  // While checks cover less than the window, say so instead of labelling a shorter period as N days.
+  const period = w?.partial && w.since ? `since ${formatUtcDay(w.since)}` : `${days} d`;
+  return { label, text: `${p === null ? "no data" : `${p}%`} (${period})` };
 }
 
 export function uptimeBadgeSvg(badge: { label: string; text: string }): string {
