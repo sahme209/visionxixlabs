@@ -853,3 +853,13 @@ body:has(.site-navigation) main > .craft-page-nav + section:not([class*="pt-"]):
   body:has(.site-navigation) .craft-ground-truth { container-type: inline-size; }
   body:has(.site-navigation) .craft-ground-truth :is(.gt-detail, .gt-legend) { position: sticky; left: 0; box-sizing: border-box; width: 100cqw; }
 }
+
+/* 14. Round 42: the product walkthrough block lines up with the sections around it,
+   and on phones its four tabs sit in two even rows instead of three and one. */
+@media (max-width: 1279.98px) {
+  body:has(.site-navigation) main .product-tour { padding-inline: 0; }
+}
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) main .product-tour-tabs { display: grid; grid-template-columns: 1fr 1fr; border-radius: 12px; }
+  body:has(.site-navigation) main .product-tour-tabs button { border-radius: 8px; }
+}
