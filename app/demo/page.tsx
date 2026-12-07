@@ -1,9 +1,15 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHero } from "@/components/marketing/PageHero";
 import { ArrowRightIcon, ShieldCheckIcon } from "@heroicons/react/24/outline";
 import { CinematicAxiomDemo } from "@/components/marketing/CinematicAxiomDemo";
 import { Footer } from "@/components/Footer";
 import { Navigation } from "@/components/Navigation";
+
+export const metadata: Metadata = {
+  title: "Product demos",
+  description: "Click through V19 with sample data. Every demo says what is simulated; nothing connects to your cloud or repositories.",
+};
 
 export const dynamic = "force-dynamic";
 
