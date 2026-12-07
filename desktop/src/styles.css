@@ -2462,6 +2462,23 @@ html[data-theme="light"] .delivery-pulse-meter { background: rgb(0 0 0 / .07); }
 .agent-rewind-notice { display:flex; align-items:flex-start; gap:8px; margin:0 0 8px; border-radius:12px; border:1px solid rgb(var(--neutral-white) / 0.1); padding:8px 10px; font-size:12px; line-height:18px; color:rgb(var(--neutral-zinc-200)); }
 .agent-rewind-notice button { margin-left:auto; flex:none; color:rgb(var(--neutral-zinc-400)); }
 .agent-rewind-notice-refused { color:rgb(var(--neutral-zinc-300)); }
+/* A background goal, one line above the composer: seen where the person already types. */
+.agent-goal-nudge { margin:0 0 8px; border-radius:12px; border:1px solid rgb(var(--neutral-white) / 0.1); padding:8px 12px; font-size:12px; line-height:18px; color:rgb(var(--neutral-zinc-400)); }
+.agent-goal-nudge[data-state="waiting"] { border-color:rgb(var(--neutral-white) / 0.22); background:rgb(var(--neutral-white) / 0.04); }
+.agent-goal-nudge-line { display:flex; align-items:center; gap:8px; }
+.agent-goal-nudge-line p { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.agent-goal-nudge-dot { flex:none; width:6px; height:6px; border-radius:6px; background:rgb(var(--neutral-zinc-500)); }
+.agent-goal-nudge[data-state="waiting"] .agent-goal-nudge-dot { background:rgb(var(--neutral-zinc-100)); }
+.agent-goal-nudge[data-state="working"] .agent-goal-nudge-dot { animation:agent-goal-nudge-pulse 2.4s ease-in-out infinite; }
+.agent-goal-nudge-lead { color:rgb(var(--neutral-zinc-500)); }
+.agent-goal-nudge[data-state="waiting"] .agent-goal-nudge-lead { color:rgb(var(--neutral-zinc-100)); font-weight:500; }
+.agent-goal-nudge-title { margin-left:8px; color:rgb(var(--neutral-zinc-200)); }
+.agent-goal-nudge-facts { margin-left:8px; color:rgb(var(--neutral-zinc-500)); }
+.agent-goal-nudge-open { flex:none; border-radius:6px; border:1px solid rgb(var(--neutral-white) / 0.1); padding:2px 10px; color:rgb(var(--neutral-zinc-200)); transition:background-color .12s; }
+.agent-goal-nudge-open:hover { background:rgb(var(--neutral-white) / 0.06); color:rgb(var(--neutral-white)); }
+.agent-goal-nudge-ask { margin:4px 0 0 14px; color:rgb(var(--neutral-zinc-200)); }
+@keyframes agent-goal-nudge-pulse { 50% { opacity:0.35; } }
+@media (prefers-reduced-motion: reduce) { .agent-goal-nudge-dot { animation:none !important; } }
 /* The Agent's to-do list, like Claude Code's and Codex's plan. */
 .agent-plan-steps { display:grid; gap:5px; }
 .agent-plan-step { display:flex; align-items:flex-start; gap:8px; color:rgb(var(--neutral-zinc-300)); line-height:1.5; }

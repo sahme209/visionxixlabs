@@ -80,6 +80,13 @@ history, and writes carry `background: true` in the audit log (`agent.dev_write_
 
 ## Goals in the desktop app
 
+A person's own open goal also shows as one line just above the Agent composer, so it is seen where they
+already type: "Needs you" with the goal's title and the Agent's question when it waits for them, or "Working in the
+background" with steps done and time left. From any other chat the line has one button that opens the goal's chat;
+in the goal's own chat it has the answer box and "Keep going" (the same resume as the panel, refused while the
+switch is off). It shows nothing when goals are off, when none of the person's goals is open, and for other people's
+goals. The Goals list puts goals that need a person first, then goals at work, then finished ones.
+
 Agent → Details → Goals (or type `/goals`, or say "show my goals") lists the person's goals; owners and admins see
 every goal in the workspace. Each row shows the status (Working, Needs you, Says it is done, Stopped, Ran out of
 time, Failed), the number of legs, the time left, a bar with one segment per to-do step, the to-do list itself and
