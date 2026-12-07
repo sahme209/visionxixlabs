@@ -88,3 +88,11 @@ it("shows what the workspace records say under each step, the same summaries as 
   // A pending invite is not an approver: the step stays to do.
   expect(screen.getByRole("button", { name: "Invite a teammate" })).toBeTruthy();
 });
+
+it("keeps one primary action: the sample is secondary while a real step is open", async () => {
+  render(createElement(SetupChecklist, { workspace: "ws_primary", onOpen: vi.fn(), read: async () => state({ github: true, environments: true }) }));
+  await screen.findByRole("heading", { name: "Get set up" });
+  expect(screen.getByRole("button", { name: "Try the sample deploy" }).className).toBe("studio-home-setup-secondary");
+  expect(document.querySelectorAll(".studio-home-setup-primary")).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Open Deploy" }).className).toBe("studio-home-setup-primary");
+});

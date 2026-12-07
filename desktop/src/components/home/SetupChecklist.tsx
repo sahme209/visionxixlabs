@@ -112,13 +112,13 @@ export function SetupChecklist({ workspace, active = true, onOpen, read = readSe
         <h3>See it work first: three sample scenarios</h3>
         <p>An approved release, a bad release that rolls itself back, and a change freeze. Sample service and people, a tamper-evident receipt at the end of each. Nothing is deployed.</p>
       </div>
-      <button type="button" className={sampleOpen ? "studio-home-setup-secondary" : "studio-home-setup-primary"} aria-expanded={sampleOpen} onClick={() => setSampleOpen(open => !open)}>{sampleOpen ? "Close sample" : "Try the sample deploy"}</button>
+      <button type="button" className="studio-home-setup-secondary" aria-expanded={sampleOpen} onClick={() => setSampleOpen(open => !open)}>{sampleOpen ? "Close sample" : "Try the sample deploy"}</button>
     </div>
     {sampleOpen && <div className="studio-home-setup-sample-body">
       <SampleFirstDeploy onComplete={recordSample} next={<div className="studio-home-setup-sample-next">
         <h4>Now do it for real</h4>
-        <p>Connect GitHub, create environments and add an approver below. Each real deploy keeps a receipt like this one.</p>
-        <button type="button" className="studio-home-setup-primary" onClick={() => onOpen("integrations")}>Connect GitHub</button>
+        <p>{doneCount} of {STEPS.length} setup steps done in this workspace. Each real deploy keeps a receipt like this one.</p>
+        {next && <button type="button" className="studio-home-setup-primary" onClick={() => onOpen(next.destination)}>{next.id === "environments" && state.environments === false ? "Create environments" : next.action}</button>}
       </div>} />
     </div>}
     <ol>

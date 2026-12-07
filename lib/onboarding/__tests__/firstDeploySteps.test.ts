@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { firstDeploySteps, showFirstDeploySteps, STARTING_POINTS } from "../firstDeploySteps";
+import { FIRST_DEPLOY_STEP_MINUTES, firstDeploySteps, nextFirstDeployStep, showFirstDeploySteps, STARTING_POINTS } from "../firstDeploySteps";
 
 describe("first deployment steps", () => {
   it("starts with nothing done and links every step to its part of the setup guide", () => {
@@ -22,6 +22,19 @@ describe("first deployment steps", () => {
     expect(showFirstDeploySteps(solo)).toBe(false);
     // A team of two where only one can approve still needs a second approver.
     expect(firstDeploySteps({ sourceConnections: 1, environments: 2, deployments: 1, approvers: 1, soloOwner: false }).find((s) => s.id === "team")).toMatchObject({ title: "Add an approver", done: false });
+  });
+});
+
+describe("next step", () => {
+  it("is the first open step in order, and null once all are done", () => {
+    expect(nextFirstDeployStep(firstDeploySteps({ sourceConnections: 0, environments: 0, deployments: 0, approvers: 1 }))?.id).toBe("connect");
+    // Steps done out of order still point at the earliest open one.
+    expect(nextFirstDeployStep(firstDeploySteps({ sourceConnections: 0, environments: 2, deployments: 0, approvers: 2 }))?.id).toBe("connect");
+    expect(nextFirstDeployStep(firstDeploySteps({ sourceConnections: 1, environments: 2, deployments: 0, approvers: 1 }))?.id).toBe("deploy");
+    expect(nextFirstDeployStep(firstDeploySteps({ sourceConnections: 1, environments: 2, deployments: 3, approvers: 2 }))).toBeNull();
+  });
+  it("has a time for every step", () => {
+    for (const s of firstDeploySteps({ sourceConnections: 0, environments: 0, deployments: 0, approvers: 1 })) expect(FIRST_DEPLOY_STEP_MINUTES[s.id]).toBeGreaterThan(0);
   });
 });
 
