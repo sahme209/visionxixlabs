@@ -1130,3 +1130,30 @@ body:has(.site-navigation) #ai-rates > div { max-width: 1200px; }
     grid-row: 2;
   }
 }
+
+/* Round 63: /integrations questions. "Before you connect" sits under the
+   heading in the left column, anchored to the bottom, so the column beside
+   the six questions is no longer empty. On phones it follows the questions. */
+body:has(.site-navigation) .integration-faq > .craft-faq-lead {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 40px;
+}
+body:has(.site-navigation) .integration-faq > .craft-faq-lead > aside {
+  max-width: 440px;
+}
+@media (max-width: 760px) {
+  body:has(.site-navigation) .integration-faq > .craft-faq-lead {
+    display: contents;
+  }
+  body:has(.site-navigation) .integration-faq > .craft-faq-lead > aside {
+    order: 3;
+    max-width: none;
+  }
+}
+body:has(.site-navigation) .integration-faq > .craft-faq-lead > aside > h2 {
+  font-size: 16px;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
