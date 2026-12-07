@@ -8,9 +8,10 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import {
-  MAX_POLICIES, MAX_SCHEDULES, isId, onCallAt, parseSteps, upcomingShifts, validateOverride, validatePolicy, validateSchedule,
+  MAX_POLICIES, MAX_SCHEDULES, isId, onCallAt, parseSteps, resolveTarget, rotationAt, upcomingShifts, validateCover, validateOverride, validatePolicy, validateSchedule,
 } from "./onCallKernel";
-import { acknowledgePage, describeIncidentCause, onCallPagingEnabled } from "./onCallServer";
+import { formatOnCallWindow } from "./onCallPresentation";
+import { acknowledgePage, describeIncidentCause, onCallPagingEnabled, sendCoverNotice } from "./onCallServer";
 
 export interface OnCallCaller { organizationId: string; userId: string; isAdmin: boolean }
 export interface OnCallHttpOut { status: number; body: Record<string, unknown> }
@@ -51,6 +52,20 @@ export async function readOnCall(c: OnCallCaller, opts: { pageLimit?: number } =
     const incidentById = new Map(incidents.map((i) => [i.id, i]));
     const causes = new Map<string, Awaited<ReturnType<typeof describeIncidentCause>>>();
     for (const incident of incidents) causes.set(incident.id, await describeIncidentCause(c.organizationId, incident.releaseId).catch(() => null));
+    const memberIdSet = new Set(people.map((m) => m.id));
+    const scheduleById = new Map(schedules.map((s) => [s.id, s]));
+    /** Who the page moves to next if nobody acknowledges, and when (null once the policy has run out). */
+    const nextStepOf = (p: (typeof pages)[number]) => {
+      if (p.status !== "triggered" || !p.nextEscalationAt) return null;
+      const policy = policies.find((x) => x.id === p.policyId);
+      const steps = policy ? parseSteps(policy.stepsJson) : null;
+      if (!policy || !steps?.ok || !steps.value.length) return null;
+      const index = p.stepIndex + 1;
+      if (index >= steps.value.length * (policy.repeatTimes + 1)) return null;
+      const step = steps.value[index % steps.value.length];
+      const userId = resolveTarget(step.target, schedules, overrides, memberIdSet, p.nextEscalationAt);
+      return { at: iso(p.nextEscalationAt), userId, scheduleName: step.target.kind === "schedule" ? scheduleById.get(step.target.id)?.name ?? null : null };
+    };
     const pageRows = pages.map((p) => {
       const incident = incidentById.get(p.incidentId);
       return {
@@ -61,6 +76,7 @@ export async function readOnCall(c: OnCallCaller, opts: { pageLimit?: number } =
         cause: causes.get(p.incidentId) ?? null,
         events: events.filter((e) => e.pageId === p.id).map((e) => ({ kind: e.kind, userIds: e.userIds, channel: e.channel, detail: e.detail, at: iso(e.createdAt) })),
         canAcknowledge: p.status === "triggered" && (c.isAdmin || p.notifiedUserIds.includes(c.userId)),
+        nextStep: nextStepOf(p),
       };
     });
     return done({
@@ -68,11 +84,15 @@ export async function readOnCall(c: OnCallCaller, opts: { pageLimit?: number } =
         schedules: schedules.map((s) => {
           const own = overrides.filter((o) => o.scheduleId === s.id);
           const current = onCallAt(s, own, now);
+          const rotation = rotationAt(s, now);
           return {
             id: s.id, name: s.name, timeZone: s.timeZone, rotationStartAt: iso(s.rotationStartAt), shiftHours: s.shiftHours, participantUserIds: s.participantUserIds,
             now: { userId: current.userId, source: current.source, from: iso(current.from), until: iso(current.until) },
+            /** The rotation shift underneath (differs from `now` while someone covers). */
+            rotation: { userId: rotation.userId, from: iso(rotation.from), until: iso(rotation.until) },
+            canCover: c.isAdmin || s.participantUserIds.includes(c.userId),
             next: upcomingShifts(s, now, 4).map((shift) => ({ userId: shift.userId, from: iso(shift.from), until: iso(shift.until) })),
-            overrides: own.map((o) => ({ id: o.id, userId: o.userId, startsAt: iso(o.startsAt), endsAt: iso(o.endsAt) })),
+            overrides: own.map((o) => ({ id: o.id, userId: o.userId, startsAt: iso(o.startsAt), endsAt: iso(o.endsAt), canRelease: c.isAdmin || o.userId === c.userId })),
           };
         }),
         policies: policies.map((p) => ({ id: p.id, name: p.name, severities: p.severities, repeatTimes: p.repeatTimes, steps: (() => { const s = parseSteps(p.stepsJson); return s.ok ? s.value : []; })() })),
@@ -98,9 +118,55 @@ export async function acknowledgeOnCallPage(c: OnCallCaller, body: Body, via: "c
   }
 }
 
+const MAX_ACTIVE_OVERRIDES_PER_SCHEDULE = 100;
+
+/**
+ * "I'll cover": the caller takes a schedule's shifts for a window (now, by default). Anyone in the rotation
+ * can, as can owners and admins. The person it replaces is told by email; the change is audited.
+ */
+export async function coverOnCallShift(c: OnCallCaller, body: Body): Promise<OnCallHttpOut> {
+  if (!isId(body?.scheduleId)) return fail(400, "invalid_payload");
+  try {
+    const now = new Date();
+    const schedule = await prisma.onCallSchedule.findFirst({ where: { id: body.scheduleId, organizationId: c.organizationId } });
+    if (!schedule) return fail(404, "not_found");
+    const v = validateCover(body, { userId: c.userId, isAdmin: c.isAdmin, participantUserIds: schedule.participantUserIds, now });
+    if (!v.ok) return fail(v.error === "cover_not_participant" ? 403 : 400, v.error);
+    const active = await prisma.onCallOverride.findMany({ where: { organizationId: c.organizationId, scheduleId: schedule.id, endsAt: { gt: now } }, take: MAX_ACTIVE_OVERRIDES_PER_SCHEDULE + 1 });
+    if (active.length >= MAX_ACTIVE_OVERRIDES_PER_SCHEDULE) return fail(409, "limit_reached");
+    const replaced = onCallAt(schedule, active, v.value.startsAt).userId;
+    const row = await prisma.onCallOverride.create({ data: { ...v.value, organizationId: c.organizationId, createdByUserId: c.userId } });
+    const people = await members(c.organizationId);
+    const nameOf = (id: string | null) => people.find((m) => m.id === id)?.name ?? "someone";
+    const from = formatOnCallWindow(v.value.startsAt.toISOString(), schedule.timeZone), until = formatOnCallWindow(v.value.endsAt.toISOString(), schedule.timeZone);
+    await audit(c, "on_call.shift_covered", "on_call_schedule", schedule.id, `${nameOf(c.userId)} covers "${schedule.name}" from ${from} to ${until}${replaced && replaced !== c.userId ? ` instead of ${nameOf(replaced)}` : ""}`);
+    const emailed = replaced && replaced !== c.userId ? await sendCoverNotice({ toUserId: replaced, coverName: nameOf(c.userId), scheduleName: schedule.name, from, until }) : false;
+    return done({ id: row.id, replacedUserId: replaced && replaced !== c.userId ? replaced : null, emailed });
+  } catch (err) {
+    return fail(503, isMissingTable(err) ? "migration_pending" : "on_call_unavailable");
+  }
+}
+
+/** Hand a covered shift back: the person covering, or an owner or admin, removes the override. */
+export async function releaseOnCallCover(c: OnCallCaller, body: Body): Promise<OnCallHttpOut> {
+  if (!isId(body?.id)) return fail(400, "invalid_payload");
+  try {
+    const row = await prisma.onCallOverride.findFirst({ where: { id: body.id, organizationId: c.organizationId } });
+    if (!row) return fail(404, "not_found");
+    if (!c.isAdmin && row.userId !== c.userId) return fail(403, "override_not_yours");
+    await prisma.onCallOverride.deleteMany({ where: { id: row.id, organizationId: c.organizationId } });
+    await audit(c, "on_call.cover_released", "on_call_schedule", row.scheduleId, "Handed a covered on-call shift back to the rotation");
+    return done();
+  } catch (err) {
+    return fail(503, isMissingTable(err) ? "migration_pending" : "on_call_unavailable");
+  }
+}
+
 export async function changeOnCall(c: OnCallCaller, body: Body): Promise<OnCallHttpOut> {
   const action = body?.action;
   if (action === "acknowledge") return acknowledgeOnCallPage(c, body, "cockpit");
+  if (action === "cover") return coverOnCallShift(c, body);
+  if (action === "release_cover") return releaseOnCallCover(c, body);
   if (!c.isAdmin) return fail(403, "workspace_admin_required");
   const org = c.organizationId;
   try {
