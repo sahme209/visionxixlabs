@@ -891,3 +891,20 @@ body:has(.site-navigation) main .v19-estimator-legend i[data-tone="amber"] { bac
     -webkit-mask-image: linear-gradient(to right, #000 84%, transparent); mask-image: linear-gradient(to right, #000 84%, transparent);
   }
 }
+
+/* 18. Round 47: on phones every picture, table and tab row that swipes sideways fades at its
+   right edge, so a cut-off column reads as "more this way". The fade lifts at the end of the swipe. */
+@keyframes craft-swipe-fade {
+  0%, 94% { -webkit-mask-image: linear-gradient(to right, #000 86%, transparent); mask-image: linear-gradient(to right, #000 86%, transparent); }
+  100% { -webkit-mask-image: none; mask-image: none; }
+}
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) main :is(.ow-scroll, .ct-scroll, .bt-scroll, .sb-scroll, .public-comparison-frame, .v19demo-tabs, .v19-ctl-list, [role="region"][aria-label="Estimated cost by AI level"], [role="region"][aria-label="Per-model AI rates"]) {
+    -webkit-mask-image: linear-gradient(to right, #000 86%, transparent); mask-image: linear-gradient(to right, #000 86%, transparent);
+  }
+  @supports (animation-timeline: scroll()) {
+    body:has(.site-navigation) main :is(.ow-scroll, .ct-scroll, .bt-scroll, .sb-scroll, .public-comparison-frame, .v19demo-tabs, .v19-ctl-list, [role="region"][aria-label="Estimated cost by AI level"], [role="region"][aria-label="Per-model AI rates"]) {
+      animation: craft-swipe-fade linear both; animation-timeline: scroll(self inline);
+    }
+  }
+}
