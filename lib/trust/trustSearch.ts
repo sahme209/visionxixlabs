@@ -41,7 +41,7 @@ export const TRUST_SEARCH_INDEX: ReadonlyArray<TrustSearchEntry> = [
   ...SECURITY_QUESTIONNAIRE.map((q) => ({ id: q.id, kind: "answer" as const, title: q.question, verdict: q.answer, body: q.detail, href: q.reference })),
   ...TRUST_CONTROLS.map((c) => ({ id: c.id, kind: "control" as const, title: c.title, verdict: controlStatusLabel(c.status), body: c.detail, href: c.evidence })),
   ...TRUST_DOCUMENTS.map((d) => ({ id: `doc-${d.id}`, kind: "document" as const, title: d.title, verdict: documentAccessLabel(d.access), body: d.detail, href: d.access === "download" && d.href ? d.href : "/trust#documents" })),
-  ...SUBPROCESSORS.map((s) => ({ id: `sub-${s.name}`, kind: "subprocessor" as const, title: s.name, verdict: s.location, body: `${s.purpose}. Data: ${s.data}.`, href: "/trust#subprocessors" })),
+  ...SUBPROCESSORS.map((s) => ({ id: `sub-${s.name}`, kind: "subprocessor" as const, title: s.name, verdict: s.location, body: `${s.purpose}. Data: ${s.data}. Location: ${s.location}.`, href: "/trust#subprocessors" })),
   ...SECURITY_POLICIES.map((p) => ({ id: p.id, kind: "policy" as const, title: `${p.id} ${p.title}`, verdict: "Adopted", body: p.summary, href: `/trust/policies/${p.slug}` })),
   ...VENDOR_PROFILE.map((v) => ({ id: `vendor-${v.label}`, kind: "vendor" as const, title: v.label, verdict: vendorStatusText(v.status), body: v.detail, href: v.href ?? "/trust#vendor-onboarding" })),
   ...REGULATION_PAGES.map((p) => ({
@@ -57,6 +57,9 @@ export const TRUST_SEARCH_INDEX: ReadonlyArray<TrustSearchEntry> = [
 /** Words people type that the published text spells differently. Applied to the query only. */
 const SYNONYMS: Record<string, ReadonlyArray<string>> = {
   sso: ["sign-on", "saml", "oidc"],
+  aws: ["amazon"],
+  amazon: ["aws"],
+  cloud: ["hosted", "hosting"],
   mfa: ["multi-factor", "two-factor", "authenticator"],
   "2fa": ["two-factor", "multi-factor"],
   pentest: ["penetration"],
@@ -98,7 +101,7 @@ const SYNONYMS: Record<string, ReadonlyArray<string>> = {
   compliant: ["compliance", "certification", "self-assessment"],
 };
 
-const STOP = new Set(["a", "an", "and", "are", "can", "do", "does", "for", "have", "how", "i", "in", "is", "it", "of", "on", "or", "our", "the", "to", "we", "what", "where", "which", "who", "with", "you", "your"]);
+const STOP = new Set(["a", "an", "and", "are", "can", "do", "does", "for", "have", "how", "i", "in", "is", "it", "of", "on", "or", "our", "the", "to", "use", "uses", "using", "we", "what", "where", "which", "who", "with", "you", "your"]);
 
 function tokens(text: string): string[] {
   return text.toLowerCase().replace(/[^a-z0-9.\- ]+/g, " ").split(/\s+/).map((t) => t.replace(/^[.\-]+|[.\-]+$/g, "")).filter((t) => t.length > 1 && !STOP.has(t));

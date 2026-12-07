@@ -210,6 +210,8 @@ describe("trust search and security updates", () => {
     expect(searchTrust("How do you handle secrets and keys?").slice(0, 3).map((r) => r.id)).toContain("DAT-03");
     // A word nothing matches, with no synonym, still returns nothing.
     expect(searchTrust("zebra quokka")).toEqual([]);
+    expect(searchTrust("Do you use AWS?")[0]?.id).toBe("sub-Amazon Web Services");
+    expect(searchTrust("Which cloud provider hosts the service?")[0]?.id).toBe("DAT-04");
     expect(searchTrust("How do you notify customers of outages?").slice(0, 5).map((r) => r.id)).toEqual(expect.arrayContaining(["IR-01", "IR-02"]));
     expect(searchTrust("the of and")).toEqual([]);
     expect(searchTrust("zzzz qqqq")).toEqual([]);
