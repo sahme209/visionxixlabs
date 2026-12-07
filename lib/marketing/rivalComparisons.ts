@@ -58,9 +58,9 @@ export const RIVAL_COMPARISONS: readonly RivalComparison[] = [
   {
     slug: "harness",
     rival: "Harness",
-    title: "V19 vs Harness: deployment governance compared",
-    description: "An honest comparison of V19 and Harness for teams that need approvals, change control and audit evidence on every production change. Where each one fits, and what V19 does not do yet.",
-    lead: "Harness is a broad delivery platform with its own execution engine. V19 is a governance layer that runs your deploys in the GitHub Actions you already have and puts every production change through one approved, recorded path.",
+    title: "V19 instead of Harness: one system for every production change",
+    description: "V19 takes the place of Harness for teams whose hard problem is change control: approvals, change tickets and audit evidence on every production change. Where each one fits, and what V19 does not do yet.",
+    lead: "Harness is a broad delivery platform with its own execution engine. V19 takes its place when the hard part is change control: it runs the release, with its own change tickets, approvals and evidence, and puts every production change through one approved, recorded path. Deploy jobs run in the GitHub Actions you already have, so there are no delegates to install.",
     pickV19: [
       "You already deploy with GitHub Actions and want approvals, change windows, tickets and evidence around it, not a second CI system.",
       "You need one path for code, config, feature flag, database and IAM changes, with staged rollout and an automatic halt.",
@@ -91,9 +91,9 @@ export const RIVAL_COMPARISONS: readonly RivalComparison[] = [
   {
     slug: "octopus-deploy",
     rival: "Octopus Deploy",
-    title: "V19 vs Octopus Deploy: release governance compared",
-    description: "An honest comparison of V19 and Octopus Deploy for teams that need approvals, change control and audit evidence on every production change. Where each one fits, and what V19 does not do yet.",
-    lead: "Octopus is a mature release and deployment server with its own agents and workers. V19 has no agent: it governs and dispatches the GitHub Actions you already run, and records every production change in one place.",
+    title: "V19 instead of Octopus Deploy: releases without a server to run",
+    description: "V19 takes the place of Octopus Deploy for teams that want approvals, change tickets and audit evidence on every production change without running a release server. Where each one fits, and what V19 does not do yet.",
+    lead: "Octopus is a mature release and deployment server with its own agents and workers. V19 takes its place with nothing to host and no agent: it runs the release through the GitHub Actions you already have, with its own change tickets, approvals and staged rollout, and records every production change in one place.",
     pickV19: [
       "Your builds and deploys already live in GitHub Actions and you do not want to install and maintain agents or workers.",
       "You want config, flag, database and IAM changes to follow the same approvals, windows and staged rollout as code.",
@@ -124,9 +124,9 @@ export const RIVAL_COMPARISONS: readonly RivalComparison[] = [
   {
     slug: "github-actions",
     rival: "GitHub Actions environments",
-    title: "V19 and GitHub Actions: governance on top of the CI you have",
-    description: "V19 does not replace GitHub Actions. It adds what regulated teams need around it: one approved path for every production change, tickets, change windows, staged rollout and audit evidence.",
-    lead: "GitHub stays where your code and builds live. V19 is a GitHub App that answers deployment protection rules and adds the governance that environments alone do not give you.",
+    title: "V19 and GitHub Actions: V19 runs the release, GitHub runs the jobs",
+    description: "V19 takes over the release process from GitHub environments: one approved path for every production change, tickets, change windows, staged rollout and audit evidence. Your code and your workflow jobs stay on GitHub.",
+    lead: "GitHub stays where your code lives and where your jobs run. V19 takes over deciding what may ship: it answers GitHub's deployment protection rules as a GitHub App and replaces environment reviewers with change windows, tickets, approval by risk and a record of every production change.",
     pickV19: [
       "You need approvals that depend on risk, change tickets in Jira or ServiceNow, change windows and freezes, not only required reviewers.",
       "You want config, flag, database and IAM changes governed too, not just workflow runs.",
