@@ -122,11 +122,13 @@ export function trustProfile(origin = "https://visionxixlabs.com") {
       lastReviewed: REGULATION_PAGES_LAST_REVIEWED,
       controls: [...CONTROL_ORDER],
       crosswalkCsv: `${origin}/change-safety/crosswalk.csv`,
+      readinessCheck: "Each framework page has a self-check you answer in your browser. Nothing is sent to V19, and \"Download your answers (CSV)\" saves a file made on your device. It is a self-check, not an assessment or legal advice.",
       frameworks: REGULATION_PAGES.map((p) => ({
         id: p.framework,
         name: FRAMEWORK_NAMES[p.framework],
         page: `${origin}/change-safety/${p.slug}`,
         brief: `${origin}/change-safety/${p.slug}/brief`,
+        readinessCheck: `${origin}/change-safety/${p.slug}#readiness`,
         certificationHeld: false,
         references: Object.fromEntries(regulationControlRows(p).map((r) => [r.key, r.reference])),
         sources: p.sources.map((src) => src.href),
