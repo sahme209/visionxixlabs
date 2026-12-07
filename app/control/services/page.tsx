@@ -241,7 +241,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
             : triggers.deployKeys.length === 0
             ? <p className="mt-3 text-sm text-zinc-400">Create an API key with the <code>deploy:request</code> scope on the <Link href="/control/api-keys" className="underline">API keys</Link> page first; the trigger deploys as that key&apos;s owner.</p>
             : (
-            <form method="post" action="/api/control/services/git-triggers" className="mt-4 grid max-w-2xl gap-3 sm:grid-cols-2">
+            <form method="post" action="/api/control/services/git-triggers" className="mt-4 grid max-w-2xl gap-3 sm:grid-cols-2 lg:max-w-none lg:grid-cols-4">
               <input type="hidden" name="action" value="create" />
               <label className="text-xs text-zinc-400">Repository<select name="repository" required className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100">{triggers.repos.map((r) => <option key={r.fullName} value={r.fullName}>{r.fullName}</option>)}</select></label>
               <label className="text-xs text-zinc-400">Branch<input name="branch" required maxLength={200} defaultValue={triggers.repos[0]?.defaultBranch ?? "main"} className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100" /></label>
@@ -249,7 +249,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
               <label className="text-xs text-zinc-400">Deploy<select name="event" className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100"><option value="push">On every push to the branch</option><option value="workflow_success">When a workflow succeeds on the branch</option></select></label>
               <label className="text-xs text-zinc-400">Workflow name (workflow trigger only, optional)<input name="workflowName" maxLength={100} placeholder="CI" className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100" /></label>
               <label className="text-xs text-zinc-400">Deploy as API key<select name="apiKeyId" required className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100">{triggers.deployKeys.map((k) => <option key={k.id} value={k.id}>{k.name} ({k.prefix}…)</option>)}</select></label>
-              <div className="sm:col-span-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add Git trigger</button></div>
+              <div className="flex items-end sm:col-span-2 lg:justify-end"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add Git trigger</button></div>
             </form>))}
         </>)}
       </section>
