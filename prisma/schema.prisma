@@ -7816,7 +7816,7 @@ model ReleaseEmailDelivery {
   userId         String
   deliveryKey    String
   event          String
-  /// sending | sent | failed
+  /// sending | sent | queued (not reached in time) | failed (retried once) | failed_final | cancelled
   status         String
   createdAt      DateTime @default(now())
 
