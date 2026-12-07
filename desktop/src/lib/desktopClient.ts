@@ -324,6 +324,15 @@ export interface FanOutStatusDto {
 /** An audit stream as the API lists it; tokens are never returned. */
 export interface GovernedChangeView { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string; appliedAt: string | null; rollout?: string | null; stagePolicy?: { staged: boolean; firstStageMaxPercent: number; bakeMinutes: number } | null }
 export interface ObservedChangeView { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
+/** A V19 Watch service whose live release is failing or degraded (GET /api/desktop/watch). */
+export interface WatchAttention {
+  serviceId: string; service: string; environment: string; repositoryFullName: string;
+  verdict: "failing" | "degraded"; reasons: string[];
+  release: { executionId: string; commitSha: string | null; liveSince: string } | null;
+  previous: { commitSha: string | null } | null;
+  outcome: "notified" | "rollback_started" | "rollback_waiting_approval" | "rollback_refused" | "no_earlier_release" | "actor_unavailable" | null;
+  checkedAt: string;
+}
 export interface ChangeWatchView { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
 /** V19 On-call, as GET /api/desktop/on-call returns it (same shape as the cockpit's On-call page). */
 export type { SecretsOverview, SecretView } from "../../../lib/secrets/secretsViews";
@@ -2321,6 +2330,16 @@ export class DesktopClient {
   /** Hand a shift you covered back to the rotation. */
   releaseOnCallCover(overrideId: string): Promise<ApiResult<unknown>> {
     return this.post("/api/desktop/on-call", { action: "release_cover", id: overrideId });
+  }
+
+  /** V19 Watch services whose live release is failing or degraded (healthy ones are left out). Set up in the cockpit. */
+  getWatchAttention(): Promise<ApiResult<{ services: WatchAttention[] }>> {
+    return this.get("/api/desktop/watch");
+  }
+
+  /** Roll a V19 Watch service back to its previous release now, as you: the governed rollback, once per live release. */
+  rollBackWatchService(serviceId: string): Promise<ApiResult<{ outcome: NonNullable<WatchAttention["outcome"]>; detail: string | null; rollbackExecutionId: string | null }>> {
+    return this.post("/api/desktop/watch", { action: "roll_back", serviceId });
   }
 
   /** V19 change tickets (V19-<n>): list, with progress and whether you can decide each one. */
