@@ -1309,3 +1309,26 @@ body:has(.site-navigation) main:has(> article.article-body) > section.text-cente
 body:has(.site-navigation) main:has(> article.article-body) > a:first-child { font-family: inherit; font-size: 13px; }
 body:has(.site-navigation) main:has(> article.article-body) > section.text-center > div { align-items: center; }
 body:has(.site-navigation) main:has(> article.article-body) > section.text-center > div > a { height: 44px; padding-block: 0; margin-block: 0; }
+
+/* Round 72: /demo. The closing note ("This tour has no action authority") is a
+   note, not a headline: the h2 was 56px on an 82px line. One calm row. */
+body:has(.site-navigation) .public-demo-page main > section:last-child > .rounded-xl { padding-block: 28px; background: var(--public-surface); }
+body:has(.site-navigation) .public-demo-page main > section:last-child > .rounded-xl h2 { font-size: 22px; line-height: 1.3; letter-spacing: -0.01em; }
+body:has(.site-navigation) .public-demo-page main > section:last-child > .rounded-xl h2 + p { max-width: 62ch; margin-top: 8px; font-size: 14px; line-height: 1.6; }
+
+/* Round 72: reading pages (privacy, terms, accessibility). The text column
+   left the right 40% of the page empty for 10,000px. A contents rail now sits
+   there and follows the reader. Hidden under 1100px, where the text fills the page. */
+body:has(.site-navigation) .craft-reading-toc { display: none; }
+@media (min-width: 1100px) {
+  body:has(.site-navigation) .public-reading-page main:has(> .craft-reading-toc) { display: grid; grid-template-columns: minmax(0, 1fr) 248px; column-gap: 72px; align-items: start; max-width: 1280px; padding-inline: 40px; }
+  body:has(.site-navigation) .public-reading-page:has(.craft-reading-toc) { overflow: visible; overflow-x: clip; }
+  body:has(.site-navigation) .craft-reading-toc { display: block; position: sticky; top: 104px; max-height: calc(100vh - 136px); overflow-y: auto; padding-left: 20px; border-left: 1px solid var(--public-line); }
+  body:has(.site-navigation) .craft-reading-toc > p { margin: 0 0 12px; font-size: 13px; font-weight: 500; color: var(--craft-ink); }
+  body:has(.site-navigation) .craft-reading-toc ul { margin: 0; padding: 0; list-style: none; }
+  body:has(.site-navigation) .craft-reading-toc li { margin: 0; font-size: 13px; line-height: 1.4; }
+  body:has(.site-navigation) .craft-reading-toc a { display: block; padding: 6px 0; color: var(--craft-muted); text-decoration: none; transition: color 120ms cubic-bezier(.2,0,0,1); }
+  body:has(.site-navigation) .craft-reading-toc a:hover,
+  body:has(.site-navigation) .craft-reading-toc a[aria-current="location"] { color: var(--craft-ink); }
+  body:has(.site-navigation) .public-reading-content h2 { scroll-margin-top: 104px; }
+}

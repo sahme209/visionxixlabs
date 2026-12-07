@@ -4,6 +4,7 @@ import { ShieldCheckIcon } from "@heroicons/react/24/outline";
 import { Navigation } from "../../components/Navigation";
 import { Footer } from "../../components/Footer";
 
+import { ReadingContents } from "@/components/marketing/ReadingContents";
 export default function PrivacyPolicyPage() {
   return (
     <div className="axiom-canvas public-reading-page min-h-screen text-white relative overflow-hidden">
@@ -462,6 +463,7 @@ export default function PrivacyPolicyPage() {
             </p>
           </div>
         </div>
+        <ReadingContents />
       </main>
       <Footer />
     </div>
