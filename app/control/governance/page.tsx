@@ -140,7 +140,7 @@ export default async function GovernancePage() {
               const pullReview = isPullRequest ? pullRequestProposalReview(args) : null;
               return (
               <div key={proposal.id} className="grid gap-4 py-4 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-center">
-                <div className={isFileWrite || isPullRequest ? "min-w-0 md:col-span-3" : "min-w-0"}><p className="text-sm text-zinc-200">{proposal.toolName.replaceAll("_", " ")}</p><p className="mt-1 font-mono text-[12px] text-zinc-600">{proposal.id}</p>
+                <div className={(isFileWrite && fileReview) || (isPullRequest && pullReview) ? "min-w-0 md:col-span-3" : "min-w-0"}><p className="text-sm text-zinc-200">{proposal.toolName.replaceAll("_", " ")}</p><p className="mt-1 font-mono text-[12px] text-zinc-600">{proposal.id}</p>
                   {proposal.toolName === "create_github_branch" && <div className="mt-3 space-y-1 break-all text-xs text-zinc-400">
                     {branchReview ? <><p>Repository: {String(args.repositoryFullName)}</p><p>Create {branchReview.newBranchName} from {branchReview.baseBranch}.</p><p>Reviewed base commit: <span className="font-mono">{branchReview.baseSha}</span></p><p>Approval records your decision only; it does not create a branch. The requester executes separately at this exact commit; a changed base needs a fresh proposal.</p></> : <p role="alert" className="text-amber-300">No bound branch source. Request a new proposal before approval.</p>}
                   </div>}
