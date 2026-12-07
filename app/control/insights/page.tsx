@@ -273,9 +273,9 @@ export default async function InsightsPage() {
         {aiCost === null ? <p role="status" className="mt-3 text-sm text-zinc-400">AI usage could not be read. Nothing is shown rather than an estimate.</p>
           : aiCost.calls === 0 ? <p className="cockpit-empty-line mt-3">No AI usage was recorded in this window.</p>
           : <><p className="mt-3 text-sm text-zinc-300">{aiCost.calls.toLocaleString()} AI calls · {usd(aiCost.totalSettledCents)} settled{aiCost.totalPendingCents > 0 ? ` · ${usd(aiCost.totalPendingCents)} awaiting settlement` : ""}</p>
-            <ul aria-label="AI cost by task" className="mt-4 max-w-3xl space-y-3">{aiCost.tasks.slice(0, 8).map((t) => {
+            <ul aria-label="AI cost by task" className="cockpit-cost-rows mt-4">{aiCost.tasks.slice(0, 8).map((t) => {
               const total = t.settledCents + t.pendingCents; const max = Math.max(1, ...aiCost.tasks.map((x) => x.settledCents + x.pendingCents));
-              return <li key={t.task} className="text-sm">
+              return <li key={t.task} className="cockpit-cost-row text-sm">
                 <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="text-zinc-200">{t.task}</span><span className="tabular-nums text-zinc-300">{usd(total)} <span className="text-xs text-zinc-500">· {t.calls.toLocaleString()} calls · {t.averageCents === null ? "—" : `${usd(t.averageCents)} per call`}</span></span></div>
                 <div aria-hidden="true" className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-white/5"><span className="bg-sky-400" style={{ width: `${(t.settledCents / max) * 100}%` }} /><span className="bg-amber-300/70" style={{ width: `${(t.pendingCents / max) * 100}%` }} /></div>
                 <p className="mt-1 text-[12px] text-zinc-500">{t.tokens.toLocaleString()} tokens · {t.models.join(", ") || "model not recorded"}</p>

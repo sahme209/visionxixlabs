@@ -885,3 +885,7 @@ html[data-theme="light"] #studio-workspace-content :is(.dl-sub, .dl-muted, .dl-m
   #studio-workspace-content .oncall-pair:has(> section + section) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 #studio-workspace-content ul:has(> .oncall-shift) { gap: 12px; }
+
+/* Round 49: Tickets → Recovery. The picture sits one step under the sub-tabs, like the lists on the other
+   Tickets pages (its own 16px margin stacked on the wrapper's left a 40px band). */
+#studio-workspace-content .studio-tickets .rc { margin-block-start: 6px; }
