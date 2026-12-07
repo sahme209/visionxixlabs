@@ -210,10 +210,10 @@ export function PrivilegedAccessBoard({ reviews, standing, initialTab }: { revie
             <form className="cockpit-card" onSubmit={(e) => { e.preventDefault(); void act({ action: "policy", ...policyDraft }, "Policy saved."); }}>
               <h2 className="text-[15px] font-medium text-zinc-100">Policy</h2>
               <label className="mt-3 flex items-center gap-2 text-sm text-zinc-200"><input type="checkbox" checked={policyDraft.enabled} onChange={(e) => setPolicyDraft({ ...policyDraft, enabled: e.target.checked })} />Let members ask for time-limited higher access</label>
-              <div className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-[12rem_1fr]">
+              <div className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-[16rem_1fr]">
                 <label className="text-xs text-zinc-400">Longest grant, in minutes ({MIN_MINUTES}–1440)<input type="number" min={MIN_MINUTES} max={1440} step={15} value={policyDraft.maxMinutes} onChange={(e) => setPolicyDraft({ ...policyDraft, maxMinutes: Number(e.target.value) })} className={input} /></label>
                 <fieldset className="text-xs text-zinc-400"><legend>Roles members may ask for</legend>
-                  <div className="mt-1 flex flex-wrap gap-3">{ELEVATABLE_ROLES.map((r) => <label key={r} className="flex items-center gap-1.5 text-zinc-200"><input type="checkbox" checked={policyDraft.allowedRoles.includes(r)} onChange={(e) => setPolicyDraft({ ...policyDraft, allowedRoles: e.target.checked ? [...policyDraft.allowedRoles, r] : policyDraft.allowedRoles.filter((x) => x !== r) })} />{ROLE_LABEL[r]}</label>)}</div>
+                  <div className="mt-1 flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">{ELEVATABLE_ROLES.map((r) => <label key={r} className="flex items-center gap-1.5 text-zinc-200"><input type="checkbox" checked={policyDraft.allowedRoles.includes(r)} onChange={(e) => setPolicyDraft({ ...policyDraft, allowedRoles: e.target.checked ? [...policyDraft.allowedRoles, r] : policyDraft.allowedRoles.filter((x) => x !== r) })} />{ROLE_LABEL[r]}</label>)}</div>
                 </fieldset>
               </div>
               <label className="mt-3 flex items-center gap-2 text-sm text-zinc-200"><input type="checkbox" checked={policyDraft.requireTicket} onChange={(e) => setPolicyDraft({ ...policyDraft, requireTicket: e.target.checked })} />Require a ticket or change reference</label>
