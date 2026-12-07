@@ -98,6 +98,7 @@ export default function TrustSummaryPage() {
         <h2 id="summary-your-role" className="text-[15px] font-semibold text-white">Your audit and your part</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li>Change-management evidence for your own audit, mapped to {REGULATION_PAGES.length} frameworks: {REGULATION_PAGES.map((p) => p.short).join(", ")}. Our mapping for your auditor to confirm; Vision XIX Labs holds none of these certifications or authorizations. Crosswalk: {SITE}/change-safety/crosswalk.</li>
+          <li>Readiness self-check: each framework page asks one question per control, for example {SITE}/change-safety/sox#readiness. Answers stay in your browser and can be saved as a CSV made on your device; it is a self-check, not an assessment.</li>
           <li>Shared responsibility: {SHARED_RESPONSIBILITY.length} security areas, each with what V19 does and what your team does: {SITE}{SHARED_RESPONSIBILITY_PATH}.</li>
           <li>Staying current: every security update, subprocessor change and document revision at {SITE}{TRUST_CHANGES_PATH}, or as a feed at {SITE}{TRUST_CHANGES_FEED_PATH}.</li>
         </ul>

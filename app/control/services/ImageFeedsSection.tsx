@@ -136,18 +136,18 @@ export async function ImageFeedsSection({ organizationId, canManage, selectedFee
           : triggerOptions.deployKeys.length === 0
           ? <p className="mt-2 text-sm text-zinc-400">Create an API key with the <code>deploy:request</code> scope on the <Link href="/control/api-keys" className="underline">API keys</Link> page first; the trigger deploys as that key&apos;s owner.</p>
           : (
-          <form method="post" action="/api/control/services/feed-triggers" className="mt-3 grid max-w-2xl gap-3 sm:grid-cols-2">
+          <form method="post" action="/api/control/services/feed-triggers" className="mt-3 grid max-w-2xl gap-3 sm:grid-cols-2 lg:max-w-none lg:grid-cols-6">
             <input type="hidden" name="action" value="create" />
             <label className="text-xs text-zinc-400">Image feed<select name="feedId" required className={input}>{feeds.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
             <label className="text-xs text-zinc-400">Tag pattern<input name="tagPattern" required maxLength={128} pattern="[A-Za-z0-9._*\-]+" defaultValue="v*" className={input} /></label>
             <label className="text-xs text-zinc-400">Repository the image is built from<select name="repository" required className={input}>{triggerOptions.repos.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
             <label className="text-xs text-zinc-400">Environment<select name="environmentId" required className={input}>{triggerOptions.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
             <label className="text-xs text-zinc-400">Deploy as API key<select name="apiKeyId" required className={input}>{triggerOptions.deployKeys.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</select></label>
-            <div className="sm:col-span-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add feed trigger</button></div>
+            <div className="flex items-end sm:col-span-2 lg:col-span-1 lg:justify-end"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add feed trigger</button></div>
           </form>))}
       </div>
       {canManage && (
-        <form method="post" action="/api/control/services/image-feeds" className="mt-4 grid max-w-2xl gap-3 sm:grid-cols-2">
+        <form method="post" action="/api/control/services/image-feeds" className="mt-4 grid max-w-2xl gap-3 sm:grid-cols-2 lg:max-w-none lg:grid-cols-4">
           <input type="hidden" name="action" value="create" />
           <label className="text-xs text-zinc-400">Feed name<input name="name" required maxLength={48} pattern="[a-z0-9][a-z0-9-]*" placeholder="api-images" className={input} /></label>
           <label className="text-xs text-zinc-400">Registry type<select name="kind" className={input}>{Object.entries(KIND_LABEL).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
@@ -160,7 +160,7 @@ export async function ImageFeedsSection({ organizationId, canManage, selectedFee
           <label className="text-xs text-zinc-400">App client ID (ACR)<input name="clientId" maxLength={36} className={input} /></label>
           <label className="text-xs text-zinc-400">Workload identity provider (Artifact Registry)<input name="workloadIdentityProvider" maxLength={300} className={input} /></label>
           <label className="text-xs text-zinc-400">Service account (Artifact Registry, optional)<input name="serviceAccount" maxLength={120} className={input} /></label>
-          <div className="sm:col-span-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add image feed</button></div>
+          <div className="flex items-end sm:col-span-2 lg:col-span-1 lg:justify-end"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add image feed</button></div>
         </form>)}
     </section>
   );

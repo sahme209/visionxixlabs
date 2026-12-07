@@ -129,6 +129,8 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
   // Project groups: the Backstage system each repository's catalog-info.yaml names.
   const systems = data ? groupServiceCatalog(data.rows).map((g) => g.system ?? "") : [];
   const showGroups = systems.some((name) => name !== "");
+  // With many environments the cells go compact so the table fits without sideways scrolling.
+  const compact = (data?.environments.length ?? 0) > 6;
 
   // A form on this page comes back with its result in the query; open the tab that result belongs to.
   const has = (...keys: Array<keyof NonNullable<typeof params>>) => keys.some((k) => typeof params?.[k] === "string");
@@ -191,13 +193,13 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
             {systems.map((name) => <Link key={name || "none"} href={`/control/services?system=${encodeURIComponent(name)}`} aria-current={systemParam === name ? "page" : undefined} className={`rounded-full border px-3 py-1 ${systemParam === name ? "border-white/30 text-zinc-100" : "border-white/10 text-zinc-400 hover:text-zinc-200"}`}>{name || "Not in a system"}</Link>)}
           </nav>}
           <div className={`${showGroups ? "mt-3" : "mt-8"} overflow-x-auto rounded-xl border border-white/8`}>
-            <table className="w-full min-w-[720px] text-left text-sm">
+            <table className="w-full min-w-[720px] text-left text-sm" data-compact={compact || undefined}>
               <caption className="sr-only">Services with owners, guardrails and the latest recorded run per environment</caption>
               <thead className="bg-white/[0.03] text-xs text-zinc-400"><tr>
                 <th scope="col" className="px-4 py-3 font-medium">Repository</th>
                 <th scope="col" className="px-4 py-3 font-medium">Owners</th>
                 <th scope="col" className="px-4 py-3 font-medium">Guardrails</th>
-                {data.environments.map((e) => <th key={e.id} scope="col" className="px-4 py-3 font-medium">{e.name}</th>)}
+                {data.environments.map((e) => <th key={e.id} scope="col" className={compact ? "px-2 py-3 align-bottom font-medium" : "px-4 py-3 font-medium"}>{e.name}</th>)}
                 <th scope="col" className="px-4 py-3 font-medium">Recent failures</th>
               </tr></thead>
               {groupServiceCatalog(data.rows, systemParam).map((g) => (
@@ -208,8 +210,8 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
                   <th scope="row" className="px-4 py-3 font-normal"><span className="font-mono text-xs text-zinc-100">{r.repository}</span>{r.components.length > 0 && <span className="mt-1 block text-xs text-zinc-400">{r.components.join(", ")}</span>}</th>
                   <td className="px-4 py-3 text-xs text-zinc-300">{r.owners.length ? r.owners.join(", ") : <span className="text-zinc-400">Not recorded</span>}{(r.system || r.lifecycle) && <span className="mt-1 block text-zinc-400">{[r.system && `System ${r.system}`, r.lifecycle].filter(Boolean).join(" · ")}</span>}</td>
                   <td className="px-4 py-3 text-xs"><span className={r.guardrails.codeowners ? "text-zinc-200" : "text-amber-300"}>{r.guardrails.codeowners ? "CODEOWNERS" : "No CODEOWNERS"}</span><br /><span className={r.guardrails.defaultBranchProtected ? "text-zinc-200" : "text-amber-300"}>{r.guardrails.defaultBranchProtected ? "Default branch protected" : "Default branch not protected"}</span></td>
-                  {r.environments.map((cell, i) => <td key={data.environments[i].id} className="px-4 py-3 text-xs">{cell ? <><span className="font-mono text-zinc-200">{cell.commit ?? "no commit"}</span><br /><StatusDot tone={toneFor(cell.outcome)} label={OUTCOME[cell.outcome].label} /> <span className="text-zinc-400">· {new Date(cell.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>{cell.recent.length > 1 && <span role="img" aria-label={`Last ${cell.recent.length} runs, oldest first: ${cell.recent.map((o) => OUTCOME[o].label).join(", ")}`} className="mt-1.5 flex gap-[3px]">{cell.recent.map((o, i) => <span key={i} aria-hidden className={`h-2 w-2 rounded-[2px] ${TONE_DOT[toneFor(o)]}`} />)}</span>}</> : <span className="text-zinc-400">No recorded run</span>}</td>)}
-                  <td className="px-4 py-3 text-xs text-zinc-300">{r.recentFailureRate === null ? <span className="text-zinc-400">—</span> : `${r.recentFailureRate}% of recent finished runs`}</td>
+                  {r.environments.map((cell, i) => <td key={data.environments[i].id} className={compact ? "px-2 py-3 text-xs" : "px-4 py-3 text-xs"}>{cell && compact ? <span className="cockpit-catalog-cell" data-tip={`${data.environments[i].name}: ${cell.commit ?? "no commit"} · ${OUTCOME[cell.outcome].label} · ${new Date(cell.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`}><StatusDot tone={toneFor(cell.outcome)} label={new Date(cell.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })} /><span className="sr-only"> {OUTCOME[cell.outcome].label}, {cell.commit ?? "no commit"}</span>{cell.recent.length > 1 && <span role="img" aria-label={`Last ${cell.recent.length} runs, oldest first: ${cell.recent.map((o) => OUTCOME[o].label).join(", ")}`} className="mt-1.5 flex gap-[3px]">{cell.recent.map((o, i) => <span key={i} aria-hidden className={`h-2 w-2 rounded-[2px] ${TONE_DOT[toneFor(o)]}`} />)}</span>}</span> : cell ? <><span className="font-mono text-zinc-200">{cell.commit ?? "no commit"}</span><br /><StatusDot tone={toneFor(cell.outcome)} label={OUTCOME[cell.outcome].label} /> <span className="whitespace-nowrap text-zinc-400">· {new Date(cell.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>{cell.recent.length > 1 && <span role="img" aria-label={`Last ${cell.recent.length} runs, oldest first: ${cell.recent.map((o) => OUTCOME[o].label).join(", ")}`} className="mt-1.5 flex gap-[3px]">{cell.recent.map((o, i) => <span key={i} aria-hidden className={`h-2 w-2 rounded-[2px] ${TONE_DOT[toneFor(o)]}`} />)}</span>}</> : <span className="text-zinc-400">{compact ? <span aria-label="No recorded run" data-tip={`${data.environments[i].name}: no recorded run`}>—</span> : "No recorded run"}</span>}</td>)}
+                  <td className="px-4 py-3 text-xs text-zinc-300">{r.recentFailureRate === null ? <span className="text-zinc-400">—</span> : compact ? <span data-tip={`${r.recentFailureRate}% of recent finished runs failed`}>{r.recentFailureRate}%</span> : `${r.recentFailureRate}% of recent finished runs`}</td>
                 </tr>))}
               </tbody>))}
             </table>
@@ -239,7 +241,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
             : triggers.deployKeys.length === 0
             ? <p className="mt-3 text-sm text-zinc-400">Create an API key with the <code>deploy:request</code> scope on the <Link href="/control/api-keys" className="underline">API keys</Link> page first; the trigger deploys as that key&apos;s owner.</p>
             : (
-            <form method="post" action="/api/control/services/git-triggers" className="mt-4 grid max-w-2xl gap-3 sm:grid-cols-2">
+            <form method="post" action="/api/control/services/git-triggers" className="mt-4 grid max-w-2xl gap-3 sm:grid-cols-2 lg:max-w-none lg:grid-cols-4">
               <input type="hidden" name="action" value="create" />
               <label className="text-xs text-zinc-400">Repository<select name="repository" required className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100">{triggers.repos.map((r) => <option key={r.fullName} value={r.fullName}>{r.fullName}</option>)}</select></label>
               <label className="text-xs text-zinc-400">Branch<input name="branch" required maxLength={200} defaultValue={triggers.repos[0]?.defaultBranch ?? "main"} className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100" /></label>
@@ -247,7 +249,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
               <label className="text-xs text-zinc-400">Deploy<select name="event" className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100"><option value="push">On every push to the branch</option><option value="workflow_success">When a workflow succeeds on the branch</option></select></label>
               <label className="text-xs text-zinc-400">Workflow name (workflow trigger only, optional)<input name="workflowName" maxLength={100} placeholder="CI" className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100" /></label>
               <label className="text-xs text-zinc-400">Deploy as API key<select name="apiKeyId" required className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100">{triggers.deployKeys.map((k) => <option key={k.id} value={k.id}>{k.name} ({k.prefix}…)</option>)}</select></label>
-              <div className="sm:col-span-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add Git trigger</button></div>
+              <div className="flex items-end sm:col-span-2 lg:justify-end"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add Git trigger</button></div>
             </form>))}
         </>)}
       </section>

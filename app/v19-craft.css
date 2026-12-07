@@ -957,3 +957,44 @@ body:has(.site-navigation) main p[class*="GovernanceAssembly"][class*="__recordK
   body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] > p[class*="__eyebrow"] { justify-content: flex-start; }
   body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] ~ p { text-align: left; margin-inline: 0; }
 }
+
+/* ── Round 53: changelog ────────────────────────────────────────────────────
+   Older desktop releases are one-line rows (ChangelogView); rows from the same
+   day sit together as one group instead of a stack of separate cards. */
+body:has(.site-navigation) .changelog-release-row:has(+ .changelog-release-row) { margin-bottom: 8px; }
+
+/* ── Round 54: the three workflow buttons on a phone ────────────────────────
+   Three buttons wrapped as two and a short stray one. On phones they are a
+   grid: two side by side and the third across the full width. */
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) [role="group"][aria-label="Choose a workflow story"].flex { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  body:has(.site-navigation) [role="group"][aria-label="Choose a workflow story"].flex > button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+/* Four short films were four stacked cards, 1,500px of phone. They are one
+   swipe row there, like the screen galleries. */
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) section[aria-labelledby="short-films-title"] > .grid {
+    display: flex; gap: 12px; margin-inline: -20px; padding: 0 20px 4px;
+    overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scroll-padding-inline: 20px;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  body:has(.site-navigation) section[aria-labelledby="short-films-title"] > .grid::-webkit-scrollbar { display: none; }
+  body:has(.site-navigation) section[aria-labelledby="short-films-title"] > .grid > figure { flex: 0 0 84%; scroll-snap-align: start; display: flex; flex-direction: column; }
+  body:has(.site-navigation) section[aria-labelledby="short-films-title"] > .grid > figure > figcaption { flex: 1; }
+}
+
+/* Round 55: shorter security page on phones. The four control panels and the
+   data-flow stages keep every word; only the air inside them is trimmed. */
+@media (max-width: 700px) {
+  body:has(.site-navigation) :is(.public-security-controls, .public-product-features) .public-feature-panel { margin-top: 12px; }
+  body:has(.site-navigation) :is(.public-security-controls, .public-product-features) .public-feature-art { padding: 10px 10px 0; }
+  body:has(.site-navigation) .public-product-features .public-boundary-list { padding: 2px 16px 6px; }
+  body:has(.site-navigation) .public-product-features .public-boundary-list > :is(div, li) { padding: 14px 0; }
+  body:has(.site-navigation) .public-product-features .public-boundary-list li > span { margin-bottom: 4px; }
+  body:has(.site-navigation) .public-product-features .public-boundary-list p { margin-top: 4px; line-height: 1.65; }
+  body:has(.site-navigation) .public-security-boundary { min-height: 0; padding: 4px 18px; }
+  body:has(.site-navigation) .public-security-boundary > li { padding: 14px 0; }
+  body:has(.site-navigation) :is(.public-security-controls, .public-product-features) .public-feature-copy { padding: 20px 14px 22px; }
+  body:has(.site-navigation) figure[aria-label="V19 prompt and response flow"] > ol > li > h4 { margin-top: 8px; }
+  body:has(.site-navigation) figure[aria-label="V19 prompt and response flow"] > ol > li > p { margin-top: 4px; }
+}
