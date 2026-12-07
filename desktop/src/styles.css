@@ -2627,7 +2627,8 @@ html[data-theme="light"] .home-plan-run:hover:not(:disabled) { background: #000;
 .agent-conversation-bar > .agent-context { min-width: 130px; }
 
 /* Launchpad: the first screen centres the greeting, composer and task cards. */
-.agent-launch { justify-content: center; }
+/* "safe": when the launch screen is taller than the window it overflows downward and scrolls, never up under the header. */
+.agent-launch { justify-content: safe center; }
 .agent-launch > .relative { flex: 0 0 auto; }
 .agent-launch [aria-label="Agent conversation messages"] { height: auto; overflow: visible; padding-bottom: 8px; }
 .agent-launch .agent-empty-state { min-height: auto; padding: 0 8px 4px; }
@@ -2684,6 +2685,9 @@ html[data-theme="light"] .home-plan-run:hover:not(:disabled) { background: #000;
 .agent-launch-abilities-row button:hover:not(:disabled) { background: rgb(var(--neutral-white) / 0.05); border-color: rgb(var(--neutral-white) / 0.16); }
 .agent-launch-abilities-row button:focus-visible { outline: 2px solid var(--focus-ring, #a1a1aa); outline-offset: 2px; }
 .agent-launch-abilities-row button:disabled { opacity: .4; cursor: not-allowed; }
+/* Short windows: the extra row gives way before the composer does. */
+@media (max-height: 980px) { .agent-launch-abilities { margin: 10px 0 8px; } }
+@media (max-height: 860px) { .agent-launch-abilities { display: none; } }
 
 .studio-agent-message-author .agent-message-figure { flex-shrink: 0; }
 
