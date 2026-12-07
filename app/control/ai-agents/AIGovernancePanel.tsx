@@ -169,7 +169,7 @@ export function AIGovernancePanel() {
       </div>
 
       <div role="tabpanel" id="agent-panel-0" aria-labelledby="agent-tab-0" hidden={view !== 0}>
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="cockpit-agent-config grid gap-4 lg:grid-cols-2">
           <section className={cardClass} aria-labelledby="agent-identity-heading">
             <div className="flex items-center justify-between gap-3"><h2 id="agent-identity-heading" className="text-sm font-medium">Agent identity</h2><span className="rounded-full border border-white/10 px-2 py-0.5 text-[12px] text-zinc-400">{identityUnavailable ? "Unavailable" : identity.enabled ? "Enabled" : "Disabled"}</span></div>
             <p className="mt-2 text-xs leading-5 text-zinc-500">Your workspace Agent, with access limited by saved permissions.</p>
@@ -231,6 +231,12 @@ export function AIGovernancePanel() {
             </>}
           </section>
 
+          <section className={cardClass} aria-labelledby="agent-budget-heading">
+            <h2 id="agent-budget-heading" className="text-sm font-medium">Organization spending limit</h2><p className="mt-2 text-xs leading-5 text-zinc-500">A per-run cap alongside prepaid-credit enforcement.</p>
+            <label className="mt-4 block text-xs text-zinc-400">Maximum cost per run (USD)<input id="budget-dollars" type="number" min="0.01" max="1000000" step="0.01" defaultValue={budgetCents === null ? "" : (budgetCents / 100).toFixed(2)} placeholder={budgetCents === null ? "No workspace cap configured" : undefined} disabled={!data.canManage || Boolean(saving)} className={fieldClass} /></label>
+            <div className="mt-4 flex justify-end"><button type="button" disabled={!data.canManage || Boolean(saving)} onClick={saveBudget} className={buttonClass}>Save spending limit</button></div>
+          </section>
+
           <section className={cardClass} aria-labelledby="agent-autonomy-heading">
             <h2 id="agent-autonomy-heading" className="text-sm font-medium">How much the Agent does on its own</h2><p className="mt-2 text-xs leading-5 text-zinc-500">Approvals and environment policy always apply.</p>
             <label className="mt-4 block text-xs text-zinc-400">Autonomy mode<select id="autonomy-mode" defaultValue={autonomy.mode} disabled={!data.canManage || Boolean(saving)} className={fieldClass}>
@@ -238,12 +244,6 @@ export function AIGovernancePanel() {
             </select></label>
             <label className="mt-4 block text-xs text-zinc-400">Maximum actions per cycle<input id="action-limit" type="number" min={1} max={50} defaultValue={autonomy.perCycleActionLimit} disabled={!data.canManage || Boolean(saving)} className={fieldClass} /></label>
             <div className="mt-4 flex justify-end"><button type="button" disabled={!data.canManage || Boolean(saving)} onClick={() => void save("autonomy", { mode: (document.getElementById("autonomy-mode") as HTMLSelectElement).value, perCycleActionLimit: Number((document.getElementById("action-limit") as HTMLInputElement).value), rationale: "Configured in V19 Control" })} className={buttonClass}>Save autonomy</button></div>
-          </section>
-
-          <section className={cardClass} aria-labelledby="agent-budget-heading">
-            <h2 id="agent-budget-heading" className="text-sm font-medium">Organization spending limit</h2><p className="mt-2 text-xs leading-5 text-zinc-500">A per-run cap alongside prepaid-credit enforcement.</p>
-            <label className="mt-4 block text-xs text-zinc-400">Maximum cost per run (USD)<input id="budget-dollars" type="number" min="0.01" max="1000000" step="0.01" defaultValue={budgetCents === null ? "" : (budgetCents / 100).toFixed(2)} placeholder={budgetCents === null ? "No workspace cap configured" : undefined} disabled={!data.canManage || Boolean(saving)} className={fieldClass} /></label>
-            <div className="mt-4 flex justify-end"><button type="button" disabled={!data.canManage || Boolean(saving)} onClick={saveBudget} className={buttonClass}>Save spending limit</button></div>
           </section>
         </div>
       </div>

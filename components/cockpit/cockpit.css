@@ -661,3 +661,14 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
 .cockpit-call-mix > i[data-part="error"] { background: #f87171; }
 .cockpit-call-mix > i[data-part="timeout"] { background: #fbbf24; }
 .cockpit-call-mix > i[data-part="paused"] { background: rgb(128 128 128 / .45); }
+
+/* Round 80: AI & Agents configuration. Identity on the left, model routing and the spending limit stacked beside it, autonomy across the bottom, so no card ends half empty. */
+@media (min-width: 1024px) {
+  .cockpit-agent-config { grid-template-areas: "identity model" "identity budget" "autonomy autonomy"; grid-template-rows: auto 1fr auto; }
+  .cockpit-agent-config > [aria-labelledby="agent-identity-heading"] { grid-area: identity; }
+  .cockpit-agent-config > [aria-labelledby="agent-model-heading"] { grid-area: model; }
+  .cockpit-agent-config > [aria-labelledby="agent-budget-heading"] { grid-area: budget; display: flex; flex-direction: column; }
+  .cockpit-agent-config > [aria-labelledby="agent-budget-heading"] > div:last-child { margin-top: auto; padding-top: 16px; }
+  .cockpit-agent-config > [aria-labelledby="agent-autonomy-heading"] { grid-area: autonomy; display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
+  .cockpit-agent-config > [aria-labelledby="agent-autonomy-heading"] > :not(label) { grid-column: 1 / -1; }
+}
