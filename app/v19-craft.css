@@ -908,3 +908,7 @@ body:has(.site-navigation) main .v19-estimator-legend i[data-tone="amber"] { bac
     }
   }
 }
+
+/* 19. Round 48: "tested" connectors stand out by weight and a brighter outline, not by blue. */
+body:has(.site-navigation) main .agent-connectors-badge[data-status="tested"] { color: var(--craft-ink); border-color: rgb(232 229 222 / .5); background: rgb(232 229 222 / .08); }
+body:has(.site-navigation) main .agent-connectors-group li[data-status="tested"] { color: var(--craft-ink); border-color: rgb(232 229 222 / .42); background: rgb(232 229 222 / .08); font-weight: 500; }
