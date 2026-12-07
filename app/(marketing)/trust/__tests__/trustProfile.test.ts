@@ -133,3 +133,19 @@ describe("trust profile incident response", () => {
     expect(ir.incidentListSince).toBe("https://visionxixlabs.com/status/incidents.csv?since={YYYY-MM-DD}");
   });
 });
+
+describe("trust profile AI agents", () => {
+  it("lists every AI agents answer as given, keeps the defaults off and never calls the Agent's own done claim verified", () => {
+    const ai = trustProfile(ORIGIN).aiAgents;
+    const expected = SECURITY_QUESTIONNAIRE.filter((q) => q.domain === "AI agents");
+    expect(expected.length).toBeGreaterThanOrEqual(4);
+    expect(ai.answers.map((a) => [a.id, a.answer])).toEqual(expected.map((q) => [q.id, q.answer]));
+    expect(ai.answers.find((a) => a.id === "AI-03")?.answer).toBe("Partial");
+    expect(ai.productionChangesNeedPerson).toBe(true);
+    expect(ai.backgroundGoalsDefault).toBe("off");
+    expect(ai.sandboxRunsDefault).toBe("off");
+    expect(ai.agentDoneClaimVerified).toBe(false);
+    expect(ai.statement).not.toMatch(CERTIFICATION_CLAIM);
+    for (const u of [ai.buildMode, ai.backgroundGoals, ai.sandboxRuns, ai.thirdPartyAgents]) expect(routeExists(u), u).toBe(true);
+  });
+});
