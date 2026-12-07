@@ -957,3 +957,8 @@ body:has(.site-navigation) main p[class*="GovernanceAssembly"][class*="__recordK
   body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] > p[class*="__eyebrow"] { justify-content: flex-start; }
   body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] ~ p { text-align: left; margin-inline: 0; }
 }
+
+/* ── Round 53: changelog ────────────────────────────────────────────────────
+   Older desktop releases are one-line rows (ChangelogView); rows from the same
+   day sit together as one group instead of a stack of separate cards. */
+body:has(.site-navigation) .changelog-release-row:has(+ .changelog-release-row) { margin-bottom: 8px; }
