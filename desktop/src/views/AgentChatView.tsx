@@ -35,7 +35,7 @@ import { AgentGithubReceipts, isGithubReceiptAction } from "../components/AgentG
 import { AgentWebSources, isWebResearchAction } from "../components/AgentWebSources";
 import { AgentRestartReceipts } from "../components/AgentRestartReceipts";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Check, Copy, FolderGit2, History as HistoryIcon, Image as ImageIcon, Loader2, PanelRightClose, PanelRightOpen, Pencil, PlugZap, RotateCcw, Rocket, ScanSearch, X } from "lucide-react";
+import { ArrowUp, CalendarClock, Check, Eye, GitMerge, MousePointerClick, Copy, FolderGit2, History as HistoryIcon, Image as ImageIcon, Loader2, PanelRightClose, PanelRightOpen, Pencil, PlugZap, RotateCcw, Rocket, ScanSearch, X } from "lucide-react";
 import { Badge, riskToneFor } from "../components/Primitives";
 import { desktopClient, type AgentSkillCatalogItem, type DeploymentWindowNow, type VerifiedDesktopIdentity } from "../lib/desktopClient";
 import { normalizeAiProviderStatus } from "../lib/aiProviderStatus";
@@ -1730,7 +1730,8 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         <div className="max-w-3xl mx-auto space-y-5">
           {turns.length === 0 && (
             <div className="agent-empty-state text-center">
-              <p className="agent-empty-eyebrow"><AgentFigure state="idle" size={20} />{greeting()}</p>
+              <div className="agent-hero-figure" aria-hidden="true"><AgentFigure state={input.trim() ? "thinking" : "idle"} size={64} /></div>
+              <p className="agent-empty-eyebrow">{greeting()}</p>
               <h2 className="agent-empty-title">{operationMode === "build" ? "What should we build?" : "What can I help with?"}</h2>
               <p className="agent-empty-lede">
                 {operationMode === "build"
@@ -1752,7 +1753,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             </div>
           </section>}
           {sending && toolActivity.length > 0 && <section aria-label="Agent task progress" className="agent-steps rounded-xl border border-white/10 px-4 py-3 text-xs text-zinc-400">
-            <p className="mb-2 flex items-center gap-2 text-zinc-300">{operationMode !== "build" && <AgentFigure state="working" size={16} />}Working · {formatElapsed(elapsed)}</p>
+            <p className="agent-steps-head mb-2 flex items-center gap-2 text-zinc-300"><AgentFigure state="working" size={20} />Working · {formatElapsed(elapsed)}</p>
             <ol aria-live="polite">{toolActivity.map(activity => <li key={activity.step} className={`agent-step agent-step-${activity.state}`}>
               {activity.state === "running" ? <Loader2 size={12} className="agent-step-spin" aria-hidden="true" /> : activity.state === "completed" ? <Check size={12} aria-hidden="true" /> : <X size={12} aria-hidden="true" />}
               <span>{AGENT_TOOL_ACTIVITY_LABELS[activity.toolName]} · {activity.state === "running" ? "In progress" : activity.state === "completed" ? "Read completed" : "Read failed"}</span>
@@ -1958,6 +1959,15 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             <button data-help-id="agent.workspace.suggest-connections" type="button" disabled={sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Show me which systems are connected and what needs attention."); }} aria-label="Check connections" className="agent-empty-chip"><PlugZap size={16} aria-hidden="true" className="agent-empty-chip-icon" /><span className="agent-empty-chip-title">Check connections</span><span className="agent-empty-chip-note">What is connected and what needs attention</span></button>
           </div>
           {(!repositoryFullName || !environmentId) && <p className="agent-suggestion-hint">{!repositoryFullName ? "Open Workspace context above and pick a repository to review it or check deploy readiness." : "Open Workspace context above and pick an environment to check deploy readiness."}</p>}
+          <section className="agent-launch-abilities" aria-label="More the Agent can do">
+            <p className="agent-launch-abilities-title">It can also</p>
+            <div className="agent-launch-abilities-row">
+              <button data-help-id="agent.workspace.suggest-app-control" type="button" disabled={sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Open Deployments and show me what is waiting for my approval."); }}><MousePointerClick size={14} aria-hidden="true" />Use the app for you</button>
+              <button data-help-id="agent.workspace.suggest-routine" type="button" disabled={sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Every weekday at 9 AM, summarise yesterday's failed deploys for me."); }}><CalendarClock size={14} aria-hidden="true" />Run a task on a schedule</button>
+              <button data-help-id="agent.workspace.suggest-watch" type="button" disabled={sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Watch production and tell me if the error rate goes above 2%."); }}><Eye size={14} aria-hidden="true" />Watch something for you</button>
+              <button data-help-id="agent.workspace.suggest-ship" type="button" disabled={sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Build this, open a pull request, and ship it to dev once the checks pass: "); }}><GitMerge size={14} aria-hidden="true" />Build and ship it</button>
+            </div>
+          </section>
           </div>}
           <Disclosure className="mb-3 rounded-lg border border-white/6 px-3 py-2" buttonClassName="text-xs text-zinc-400" label={<>Agent configuration · {resolveAgentProfile(agentProfile)?.label}</>}>
           <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -2148,7 +2158,7 @@ function ChatBubble({ turn, onEdit, onRetry, onChoose, workSummary, actionsDisab
       <div role="group" aria-label={isUser ? "Your message" : "V19 response"}
         className={isUser ? "agent-user-message max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-6" : "agent-assistant-message w-full min-w-0 text-sm leading-7 text-zinc-100"}>
         {!isUser && <div className="studio-agent-message-author">
-          <img src="/brand/v19-mark.svg" alt="" />
+          <AgentFigure state="idle" size={20} className="agent-message-figure" />
           <span aria-hidden="true">V19</span>
           {turn.createdAt && fullTime && displayedTime && <ReadableTime dateTime={turn.createdAt} fullText={fullTime} displayText={displayedTime}/>}
         </div>}
