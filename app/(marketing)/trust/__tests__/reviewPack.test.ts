@@ -25,6 +25,10 @@ describe("security review pack", () => {
       expect(files[`policies/${p.id}-${p.file}`]).toBe(await res.text());
     }
     expect(subprocessorsCsv().split("\r\n").length - 2).toBe(SUBPROCESSORS.length);
+    const csv = subprocessorsCsv();
+    expect(csv.split("\r\n")[0]).toBe("name,purpose,data,location,in_use_from");
+    for (const line of csv.trim().split("\r\n").slice(1)) expect(line).toMatch(/,(\d{4}-\d{2}-\d{2}|already in use)$/);
+    expect(csv).toMatch(/^Amazon Web Services,.*,2026-12-21$/m);
   });
 
   it("has a manifest that matches every file", () => {

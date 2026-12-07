@@ -21,7 +21,7 @@ import { buildOpenSeal } from "@/lib/trust/openSeal";
 import { renderOpenSeal, type OsH } from "@/lib/trust/openSealRender";
 import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import { SHARED_RESPONSIBILITY } from "@/lib/trust/sharedResponsibility";
-import { SUBPROCESSOR_NOTICE_DAYS } from "@/lib/trust/documentLibrary";
+import { SUBPROCESSOR_NOTICE_DAYS, subprocessorStartDate } from "@/lib/trust/documentLibrary";
 import { ControlBoard, DocumentLibrary, SecurityUpdatesLog, SubprocessorChangeLog, TrustLiveStatus, UpcomingSubprocessors, TrustSearch } from "./TrustOverview";
 
 const SEAL_REVIEWED = new Date(`${CONTROL_LIBRARY_LAST_REVIEWED}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -195,7 +195,7 @@ export function TrustClient() {
         <div className="mt-6"><div className="md:overflow-x-auto md:rounded-2xl md:border md:border-white/8">
           <table className="phone-stack w-full text-left text-[13px]" aria-label="Subprocessors">
             <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Service</th><th scope="col" className="px-4 py-3 font-medium">Purpose</th><th scope="col" className="px-4 py-3 font-medium">Data</th><th scope="col" className="px-4 py-3 font-medium">Location</th></tr></thead>
-            <tbody tabIndex={0} aria-label="Subprocessors, one card each" className="phone-swipe">{SUBPROCESSORS.map((p) => <tr key={p.name} className="border-t border-white/6 align-top max-md:rounded-2xl max-md:border max-md:border-white/10 max-md:bg-[#111111]"><td className="px-4 py-3 text-zinc-100">{p.name}</td><td className="px-4 py-3 text-zinc-300">{p.purpose}</td><td className="px-4 py-3 text-zinc-400">{p.data}</td><td className="px-4 py-3 text-zinc-400">{p.location}</td></tr>)}</tbody>
+            <tbody tabIndex={0} aria-label="Subprocessors, one card each" className="phone-swipe">{SUBPROCESSORS.map((p) => <tr key={p.name} className="border-t border-white/6 align-top max-md:rounded-2xl max-md:border max-md:border-white/10 max-md:bg-[#111111]"><td className="px-4 py-3 text-zinc-100">{p.name}</td><td className="px-4 py-3 text-zinc-300">{p.purpose}</td><td className="px-4 py-3 text-zinc-400">{p.data}</td><td className="px-4 py-3 text-zinc-400">{p.location}{subprocessorStartDate(p.name) ? <span className="mt-1 block text-zinc-300">Handles customer data from {subprocessorStartDate(p.name)}</span> : null}</td></tr>)}</tbody>
           </table>
         </div><p className="mt-2 text-[12px] text-zinc-500 md:hidden">Swipe for all {SUBPROCESSORS.length}.</p></div>
         <UpcomingSubprocessors />
