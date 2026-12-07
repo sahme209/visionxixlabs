@@ -11,6 +11,7 @@ import { readProductUsage } from "@/lib/founder/founderUsage";
 import { readAiEconomics } from "@/lib/founder/founderAi";
 import { readFeedback } from "@/lib/founder/founderFeedback";
 import { feedbackReview } from "@/lib/founder/feedbackReview";
+import { DEPENDENCIES, dependencyBoard } from "@/lib/founder/dependencies";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,7 @@ export default async function FounderHome() {
     usage: usage?.usage ?? null,
     ai: ai?.ai ?? null,
     feedback: feedback ? feedbackReview(feedback.rows, now, "all", 0) : null,
+    dependencies: dependencyBoard(DEPENDENCIES, now),
   });
   return <BusinessOverview data={data} autopilot={autopilot} lead={<NextMovesPanel moves={moves} trends={trends} />} />;
 }
