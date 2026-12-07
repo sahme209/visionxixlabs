@@ -215,6 +215,27 @@ whether pull requests get previews. It is placed into environments (environment 
   blocked release and the other refusals of `lib/releaseops/governedRollback.ts` each have their own sentence.
 - While it runs, the card says "Going back to <commit>; <current> serves until it passes the health check."
 
+## Every release on its own address (December 7, upgrade round G)
+
+- **One address per release, forever.** Selecting a deployment that went live shows a strip above its output:
+  "Open <commit> on its own address". V19 runs a copy of exactly that release on the app's preview server at
+  `<app>-r-<7 characters of the release id>.<server IP>.sslip.io`. The address is derived from the release, so a
+  link shared today opens the same release next week (`releaseAddressSlot` in `lib/hosting/hostingReleaseAddress.ts`).
+- **The same bytes when possible.** The copy reuses the image the preview server already built, else the release's
+  digest-pinned registry image, else a build of the same commit with the same Dockerfile (apps V19 builds on its
+  servers). A tag that isn't pinned, or a release that never went live, is refused in plain words
+  (`releaseAddressPlan`).
+- **Like a preview, never like production.** The copy runs with the first environment's plain variables plus
+  `V19_PREVIEW=1` and `V19_RELEASE_COPY_OF=<environment>`, never secrets and never the app's databases; it sits behind
+  the preview password when one is set, and it never reports to GitHub.
+- **Live and short-lived.** The strip shows Starting (pulsing), the address as a link with Copy address and
+  "Stops in 23 h", why it failed with Try again, or Stopped with Open it again (same address). A copy runs for 24
+  hours; the newest three per app keep running and opening a fourth stops the oldest. Expiry is applied each time
+  the preview server checks in. A live copy shows "own address" on its row in the list.
+- Who: members who may deploy (`open_release` on `POST /api/control/hosting/apps/<app>/ops`). Audit
+  `hosting.release_opened` names the commit, the environment it was released to and whether the same image ran.
+- Kind `snapshot` in `HostingRollout`, served by `readDesiredState` beside previews and folder deploys; no agent change.
+
 ## Settings and secrets
 
 - Plain configuration variables of the environment are sent with the rollout (as today for workflows).

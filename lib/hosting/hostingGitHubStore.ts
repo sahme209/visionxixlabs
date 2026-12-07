@@ -26,7 +26,7 @@ async function report(organizationId: string, rolloutId: string, now: Date): Pro
   try {
     if (process.env.V19_HOSTING_GITHUB_FEEDBACK === "off") return;
     const row = await prisma.hostingRollout.findFirst({ where: { id: rolloutId, organizationId }, select: { id: true, appId: true, targetId: true, serverId: true, environmentId: true, repositoryFullName: true, kind: true, slot: true, status: true, reason: true, commitSha: true, pullRequestNumber: true, removedAt: true } });
-    if (!row?.appId || row.removedAt || row.kind === "upload" || !/^[0-9a-f]{40}$/.test(row.commitSha)) return;
+    if (!row?.appId || row.removedAt || row.kind === "upload" || row.kind === "snapshot" || !/^[0-9a-f]{40}$/.test(row.commitSha)) return;
     const state = commitState(row.status);
     if (!state) return;
     const [owner, repo] = row.repositoryFullName.split("/");

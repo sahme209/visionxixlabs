@@ -10,6 +10,7 @@ import { resolveDeploymentVariables, type ConfigSnapshotRepo } from "@/lib/relea
 import { cleanFacts, domainPointsAt, serverHealth, validateHostingTarget } from "@/lib/hosting/hostingKernel";
 import { reportRolloutToGitHub } from "@/lib/hosting/hostingGitHubStore";
 import { appSlot, buildImageTag, defaultHost, LOG_WATCH_MS, MAX_APPS_PER_WORKSPACE, previewDecision, previewSlot, buildsOnServer, type AppInput, type BuildMode, type RouteStatus } from "@/lib/hosting/hostingPlatform";
+import { releaseAddressEndsAt, releaseAddressSlot, releaseAddressState } from "@/lib/hosting/hostingReleaseAddress";
 import { AUTO_DOCKERFILE } from "@/lib/hosting/zeroConfig";
 import { canaryPercent, describeCanaryPolicy } from "@/lib/hosting/hostingCanary";
 import { canaryView } from "@/lib/hosting/hostingCanaryStore";
@@ -206,7 +207,7 @@ export async function deleteApp(ctx: Ctx, appId: string): Promise<boolean> {
   if (!app) return false;
   await prisma.$transaction([
     prisma.hostingTarget.deleteMany({ where: { appId: app.id, organizationId: ctx.organizationId } }),
-    prisma.hostingRollout.updateMany({ where: { appId: app.id, organizationId: ctx.organizationId, kind: { in: ["preview", "upload"] }, removedAt: null }, data: { removedAt: new Date() } }),
+    prisma.hostingRollout.updateMany({ where: { appId: app.id, organizationId: ctx.organizationId, kind: { in: ["preview", "upload", "snapshot"] }, removedAt: null }, data: { removedAt: new Date() } }),
     prisma.hostingUpload.deleteMany({ where: { appId: app.id, organizationId: ctx.organizationId } }),
     prisma.hostingApp.delete({ where: { id: app.id } }),
   ]);
@@ -283,7 +284,17 @@ export async function appDetail(organizationId: string, appId: string, now = new
     const host = defaultHost(r.slot, serverById.get(r.serverId)?.facts.publicIp);
     return { ...rolloutView(r), url: host && !r.removedAt ? `https://${host}` : null, serverName: serverById.get(r.serverId)?.name ?? "" };
   });
-  const slots = new Set([...targets.map((t) => t.slot), ...previews.filter((p) => !p.removedAt).map((p) => p.slot), ...uploads.filter((u) => !u.removedAt).map((u) => u.slot)]);
+  // Each release's own address: the newest copy of it on the preview server, if it was ever opened.
+  const copyBySlot = new Map<string, (typeof rollouts)[number]>();
+  for (const r of rollouts) if (r.kind === "snapshot" && !copyBySlot.has(r.slot)) copyBySlot.set(r.slot, r);
+  const addressOf = (releaseId: string) => {
+    const slot = releaseAddressSlot(app.slug, releaseId);
+    const copy = copyBySlot.get(slot) ?? null;
+    const state = releaseAddressState(copy);
+    const host = copy ? defaultHost(slot, serverById.get(copy.serverId)?.facts.publicIp) : null;
+    return copy && state ? { state, url: host ? `https://${host}` : null, openedAt: copy.createdAt, endsAt: releaseAddressEndsAt(copy.createdAt), reason: copy.reason } : null;
+  };
+  const slots = new Set([...targets.map((t) => t.slot), ...previews.filter((p) => !p.removedAt).map((p) => p.slot), ...uploads.filter((u) => !u.removedAt).map((u) => u.slot), ...[...copyBySlot.values()].filter((c) => !c.removedAt).map((c) => c.slot)]);
   const metrics = servers.map((s) => {
     const series = samples.filter((m) => m.serverId === s.id);
     return { serverId: s.id, serverName: s.name,
@@ -295,7 +306,7 @@ export async function appDetail(organizationId: string, appId: string, now = new
   return {
     app: { id: app.id, name: app.name, slug: app.slug, repositoryFullName: app.repositoryFullName, buildMode: app.buildMode, dockerfilePath: app.dockerfilePath, imageRepository: app.imageRepository, rootDirectory: app.rootDirectory, installCommand: app.installCommand, buildCommand: app.buildCommand, startCommand: app.startCommand, port: app.port, healthPath: app.healthPath, previewsEnabled: app.previewsEnabled, previewServerId: app.previewServerId, secretNames: app.secretNames, createdAt: app.createdAt },
     environments: environmentsView,
-    releases: rollouts.filter((r) => r.kind === "release").map(rolloutView),
+    releases: rollouts.filter((r) => r.kind === "release").map((r) => ({ ...rolloutView(r), address: addressOf(r.id) })),
     previews,
     uploads,
     metrics,

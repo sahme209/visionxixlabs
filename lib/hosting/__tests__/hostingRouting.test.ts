@@ -54,6 +54,7 @@ describe("validateRouting", () => {
 describe("protection", () => {
   it("covers previews, and non-production environments when asked", () => {
     expect(protectedSlot("previews", "preview", null)).toBe(true);
+    expect(protectedSlot("previews", "snapshot", null)).toBe(true);
     expect(protectedSlot("previews", "release", "stage")).toBe(false);
     expect(protectedSlot("non_production", "release", "stage")).toBe(true);
     expect(protectedSlot("non_production", "release", "prod")).toBe(false);

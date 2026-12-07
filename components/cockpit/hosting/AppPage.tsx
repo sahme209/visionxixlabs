@@ -17,6 +17,7 @@ import { Freshness, useLiveRefresh } from "./LiveStatus";
 import { AttentionStrip } from "./AttentionStrip";
 import { ReleaseTracks } from "./ReleaseTrack";
 import { attentionItems } from "@/lib/hosting/hostingAttention";
+import { ReleaseAddress, type ReleaseAddressView } from "./ReleaseAddress";
 import { CanaryPanel, GradualRolloutCard, type CanaryView, type GradualRollout } from "./CanaryPanel";
 import { WatchForApp } from "@/components/cockpit/watch/WatchForApp";
 import { AlertsPanel, LogDrainPanel, RoutingPanel, AppVariablesPanel, AutomationPanel, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
@@ -25,6 +26,7 @@ interface Rollout {
   id: string; kind: string; environmentId: string | null; slot: string; status: string; reason: string | null; commitSha: string; branch: string | null; buildMode: string; builtImageId: string | null; image: string;
   pullRequestNumber: number | null; pullRequestTitle: string | null; executionId: string | null; rollback: boolean; promoted: boolean; executionStatus: string | null; executionConclusion: string | null;
   triggeredBy: string | null; createdAt: string; startedAt: string | null; finishedAt: string | null; removedAt: string | null; logsWatched: boolean; url?: string | null; serverName?: string; canary?: CanaryView | null;
+  address?: ReleaseAddressView | null;
 }
 interface Domain { domain: string; kind: "default" | "custom"; dns: string; https: { ok: boolean; issuer?: string; validTo?: string; error?: string } | null }
 interface Env { targetId: string; environmentId: string; environmentName: string; environmentSlug: string; tier: string; slot: string; server: { id: string; name: string; health: string; publicIp: string | null } | null; url: string | null; domains: Domain[]; current: Rollout | null; canary?: Rollout | null; gradualRollout?: GradualRollout; latest: Rollout | null; variables: Array<{ key: string; value: string }> }
@@ -81,7 +83,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   const activeRef = useRef(false);
   const live = useLiveRefresh(useCallback(async () => {
     const d = await load();
-    activeRef.current = d ? [...d.releases, ...d.previews, ...(d.uploads ?? [])].some((r) => IN_PROGRESS.has(r.status)) : false;
+    activeRef.current = d ? [...d.releases, ...d.previews, ...(d.uploads ?? [])].some((r) => IN_PROGRESS.has(r.status)) || d.releases.some((r) => r.address?.state === "starting") : false;
     return d !== null;
   }, [load]), () => (activeRef.current ? 3000 : 15000));
   useEffect(() => {
@@ -253,7 +255,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         ))}
       </div>
       <div role="tabpanel" id={`hosting-panel-${tab}`} aria-labelledby={`hosting-tab-${tab}`} className="mt-6">
-        {tab === "deployments" && <Deployments data={data} selected={selectedRollout} onSelect={setSelectedRollout} pendingRollback={pendingRollback} rollbackError={rollbackError} onAskRollback={setPendingRollback} onRollback={rollback} onCanary={canaryAct} busy={busy} />}
+        {tab === "deployments" && <Deployments data={data} reload={load} selected={selectedRollout} onSelect={setSelectedRollout} pendingRollback={pendingRollback} rollbackError={rollbackError} onAskRollback={setPendingRollback} onRollback={rollback} onCanary={canaryAct} busy={busy} />}
         {tab === "observability" && <><ObservabilityTab ops={ops} range={range} setRange={setRange} /><WatchForApp appId={appId} /></>}
         {tab === "analytics" && <AnalyticsTab appId={data.app.id} />}
         {tab === "scaling" && <ScalingTab ops={ops} act={opsAction} busy={busy} after={(env, canEdit) => env.gradualRollout ? <GradualRolloutCard key={`${env.targetId}:${JSON.stringify(env.gradualRollout)}`} envName={env.environmentName} targetId={env.targetId} value={env.gradualRollout} act={opsAction} busy={busy} canEdit={canEdit} /> : null} />}
@@ -292,7 +294,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   );
 }
 
-function Deployments({ data, selected, onSelect, pendingRollback, rollbackError, onAskRollback, onRollback, onCanary, busy }: { data: Detail; selected: string | null; onSelect: (id: string | null) => void; pendingRollback: { release: Rollout; at: "card" | "list" } | null; rollbackError: string | null; onAskRollback: (p: { release: Rollout; at: "card" | "list" } | null) => void; onRollback: (r: Rollout) => void; onCanary: (r: Rollout, env: string, action: "promote" | "advance" | "rollback") => void; busy: boolean }) {
+function Deployments({ data, reload, selected, onSelect, pendingRollback, rollbackError, onAskRollback, onRollback, onCanary, busy }: { data: Detail; reload: () => Promise<unknown>; selected: string | null; onSelect: (id: string | null) => void; pendingRollback: { release: Rollout; at: "card" | "list" } | null; rollbackError: string | null; onAskRollback: (p: { release: Rollout; at: "card" | "list" } | null) => void; onRollback: (r: Rollout) => void; onCanary: (r: Rollout, env: string, action: "promote" | "advance" | "rollback") => void; busy: boolean }) {
   const envName = (id: string | null) => data.environments.find((e) => e.environmentId === id)?.environmentName ?? "environment";
   const currentIds = new Set(data.environments.map((e) => e.current?.id).filter(Boolean));
   const canaryIds = new Set(data.environments.map((e) => e.canary?.id).filter(Boolean));
@@ -318,7 +320,7 @@ function Deployments({ data, selected, onSelect, pendingRollback, rollbackError,
               <div className={`rounded-lg border px-3 py-2 ${shown === r.id ? "border-white/20 bg-white/[0.04]" : "border-transparent hover:bg-white/[0.02]"}`}>
                 <button type="button" className="block w-full text-left" onClick={() => onSelect(r.id)} aria-pressed={shown === r.id}>
                   <span className="flex flex-wrap items-center gap-2 text-sm"><span className="hosting-mono text-zinc-100">{shortSha(r.commitSha)}</span><span className="text-zinc-400">{r.branch ?? ""}</span><span className="text-zinc-500">→ {envName(r.environmentId)}</span>
-                    {currentIds.has(r.id) && <span className="hosting-pill py-0 text-[12px]">current</span>}{r.rollback && <span className="hosting-pill py-0 text-[12px]">rollback</span>}{r.promoted && <span className="hosting-pill py-0 text-[12px]">promoted</span>}
+                    {currentIds.has(r.id) && <span className="hosting-pill py-0 text-[12px]">current</span>}{r.rollback && <span className="hosting-pill py-0 text-[12px]">rollback</span>}{r.promoted && <span className="hosting-pill py-0 text-[12px]">promoted</span>}{r.address?.state === "live" && <span className="hosting-pill py-0 text-[12px]">own address</span>}
                     {r.canary && <span className="hosting-pill py-0 text-[12px]">{r.canary.state === "running" ? `gradual · ${r.canary.percent}%` : r.canary.state === "rolled_back" ? "gradual · rolled back" : "gradual"}</span>}</span>
                   <span className="mt-1 block text-xs text-zinc-400">{canaryIds.has(r.id) ? "Rolling out gradually beside the live version" : r.canary?.state === "rolled_back" ? "Rolled back during its gradual rollout" : replaced ? "Ran, then replaced by a newer deploy" : (ROLLOUT_LABEL[r.status] ?? r.status)} · {timeAgo(r.createdAt)}{r.triggeredBy ? ` · ${r.triggeredBy}` : ""}{durationLabel(r.startedAt ?? r.createdAt, r.finishedAt) ? ` · took ${durationLabel(r.startedAt ?? r.createdAt, r.finishedAt)}` : ""}</span>
                   {(r.status === "failed" || r.canary?.state === "rolled_back") && r.reason && <span className="mt-1 block text-xs text-red-200">{r.reason}</span>}
@@ -336,6 +338,7 @@ function Deployments({ data, selected, onSelect, pendingRollback, rollbackError,
             liveSha={(shownRollout.canary.state === "running" ? shownEnv?.current?.commitSha : null) ?? null}
             onAct={(action) => onCanary(shownRollout, envName(shownRollout.environmentId), action)} />
         )}
+        {shownRollout && shownRollout.id === shown && <ReleaseAddress key={shownRollout.id} appId={data.app.id} release={shownRollout} hasPreviewServer={Boolean(data.app.previewServerId)} onChanged={reload} />}
         {shown && <LogViewer key={shown} rolloutId={shown} title="Build and deploy output" replaced={!currentIds.has(shown) && !canaryIds.has(shown)} />}
       </div>
     </div>
