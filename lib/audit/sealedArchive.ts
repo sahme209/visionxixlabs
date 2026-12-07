@@ -16,6 +16,8 @@
  */
 import { createHash } from "node:crypto";
 import { canonicalJson, eventsRoot, recordsRoot, sealHash, type SealableEvent, type SealableRecord, type SealRecord } from "./sealKernel";
+import { subprocessorInUse } from "@/lib/trust/documentLibrary";
+import { AWS_SUBPROCESSOR } from "@/lib/trust/trustCenter";
 
 const DAY_MS = 86_400_000;
 
@@ -34,8 +36,8 @@ export const SEALED_ARCHIVE = {
 } as const;
 
 /** The archive's own switch, on top of V19_PAID_ADDONS: its price is its own live price change. */
-export function sealedArchiveLive(env: Record<string, string | undefined> = process.env): boolean {
-  return env.V19_PAID_ADDONS === "on" && env.V19_SEALED_ARCHIVE === "on";
+export function sealedArchiveLive(env: Record<string, string | undefined> = process.env, now: Date = new Date()): boolean {
+  return env.V19_PAID_ADDONS === "on" && env.V19_SEALED_ARCHIVE === "on" && subprocessorInUse(AWS_SUBPROCESSOR, now);
 }
 
 export interface ArchivePurchase { status: string; appliedAt: Date | null; refundedAmountCents: number }

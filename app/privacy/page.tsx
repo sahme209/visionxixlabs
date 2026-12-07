@@ -298,7 +298,9 @@ export default function PrivacyPolicyPage() {
                   <li>Stripe, for billing and payments</li>
                   <li>Resend, for transactional email</li>
                   <li>AI model providers, directly or through Vercel AI Gateway, for the agent and analysis features you choose to use; workspaces can select or restrict the provider</li>
+                  <li>DeepInfra, for the free starter AI actions; owners can turn workspace AI off, which also stops them</li>
                   <li>GitHub, for hosting desktop release files</li>
+                  <li>Amazon Web Services (us-east-2), for V19&apos;s own servers: the V19-run servers and the sealed 7-year archive a workspace buys, and later the website and service API. It may handle customer data from December 21, 2026, at least 14 days after we announced it</li>
                 </ul>
                 The current list for the hosted V19 service, with the data each one handles, is on our <a href="/trust#subprocessors" className="underline underline-offset-2">Trust page</a>. A self-hosted V19 server uses only the services you connect.
                 All subprocessors are contractually bound to protect your information and use it only for the purposes we specify.

@@ -65,7 +65,19 @@ describe("subprocessors announced but not yet in use", () => {
     const { render, screen } = await import("@testing-library/react");
     const { createElement } = await import("react");
     const { UpcomingSubprocessors } = await import("@/app/(marketing)/trust/TrustOverview");
-    render(createElement(UpcomingSubprocessors, { today: "2026-12-06" }));
+    render(createElement(UpcomingSubprocessors, { today: "2026-12-21" }));
     expect(screen.getByText(/None right now/)).toBeTruthy();
+  });
+
+  it("lists AWS as announced but not yet in use until 2026-12-21", async () => {
+    const { render, screen } = await import("@testing-library/react");
+    const { createElement } = await import("react");
+    const { UpcomingSubprocessors } = await import("@/app/(marketing)/trust/TrustOverview");
+    const { subprocessorInUse } = await import("../documentLibrary");
+    expect(subprocessorInUse("Amazon Web Services", new Date("2026-12-20T23:59:59Z"))).toBe(false);
+    expect(subprocessorInUse("Amazon Web Services", new Date("2026-12-21T00:00:00Z"))).toBe(true);
+    expect(subprocessorInUse("Vercel", new Date("2026-12-07T00:00:00Z"))).toBe(true);
+    render(createElement(UpcomingSubprocessors, { today: "2026-12-07" }));
+    expect(screen.getAllByText(/Amazon Web Services/).length).toBeGreaterThan(0);
   });
 });

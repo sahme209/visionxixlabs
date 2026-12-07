@@ -7,9 +7,9 @@
  * - "not_available" documents do not exist yet; they are listed so a reviewer doesn't have to ask.
  * - The subprocessor change log only records real changes with their date. Never back-date one.
  */
-import { SUBPROCESSORS } from "./trustCenter";
+import { AWS_SUBPROCESSOR, SUBPROCESSORS } from "./trustCenter";
 
-export const DOCUMENT_LIBRARY_LAST_REVIEWED = "2026-12-06";
+export const DOCUMENT_LIBRARY_LAST_REVIEWED = "2026-12-07";
 
 export type DocumentAccess = "download" | "on_request" | "not_available";
 
@@ -120,6 +120,16 @@ export function subprocessorChangeTiming(change: SubprocessorChange): string | n
 }
 
 /**
+ * Whether a listed subprocessor may handle customer data on `now`: true unless its latest
+ * "added" entry has a start date still in the future. Paid services that run on that
+ * subprocessor check this before taking a new purchase.
+ */
+export function subprocessorInUse(name: string, now: Date = new Date(), changes: ReadonlyArray<SubprocessorChange> = SUBPROCESSOR_CHANGES): boolean {
+  const added = changes.find((c) => c.kind === "added" && c.subprocessors.includes(name) && c.inUseFrom);
+  return !added || now.toISOString().slice(0, 10) >= added.inUseFrom!;
+}
+
+/**
  * Subprocessors announced but not yet handling customer data on `today` (YYYY-MM-DD, UTC),
  * soonest first: what a reviewer can still object to.
  */
@@ -129,6 +139,14 @@ export function upcomingSubprocessorAdditions(today: string, changes: ReadonlyAr
 
 /** Newest first. Add an entry at least 14 days before a new subprocessor receives customer data (DPA section 5). */
 export const SUBPROCESSOR_CHANGES: ReadonlyArray<SubprocessorChange> = [
+  {
+    id: "2026-12-07-aws-added",
+    date: "2026-12-07",
+    kind: "added",
+    subprocessors: [AWS_SUBPROCESSOR],
+    inUseFrom: "2026-12-21",
+    summary: "Amazon Web Services (us-east-2, Ohio) added for V19's own servers: the V19-run servers and the sealed 7-year archive that a workspace buys, and later the website and service API when traffic moves from Vercel. AWS should have been on this list when those two paid services were first offered; that was our omission. New purchases of both are paused until AWS may handle customer data, and traffic will not move from Vercel before then. Since 2026-12-06 AWS has run only V19's staging and not-yet-public copies of the service and V19's own test machine; customer traffic is not sent to them.",
+  },
   {
     id: "2026-12-03-published",
     date: "2026-12-03",

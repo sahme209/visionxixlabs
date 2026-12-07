@@ -28,9 +28,11 @@ describe("V19-run server prices", () => {
   it("is offered only when paid add-ons AND this add-on are switched on", () => {
     expect(managedServersLive({})).toBe(false);
     expect(managedServersLive({ V19_PAID_ADDONS: "on" })).toBe(false);
-    expect(managedServersLive({ V19_PAID_ADDONS: "on", V19_MANAGED_SERVERS: "on" })).toBe(true);
+    expect(managedServersLive({ V19_PAID_ADDONS: "on", V19_MANAGED_SERVERS: "on" }, new Date("2026-12-21T00:00:00Z"))).toBe(true);
+    expect(managedServersLive({ V19_PAID_ADDONS: "on", V19_MANAGED_SERVERS: "on" }, new Date("2026-12-20T23:59:59Z"))).toBe(false);
     expect(offeredPaidAddOns({ V19_PAID_ADDONS: "on" }).map((a) => a.key)).toEqual(["auditor_room"]);
-    expect(offeredPaidAddOns({ V19_PAID_ADDONS: "on", V19_MANAGED_SERVERS: "on" }).map((a) => a.key)).toEqual(["auditor_room", "managed_servers"]);
+    expect(offeredPaidAddOns({ V19_PAID_ADDONS: "on", V19_MANAGED_SERVERS: "on" }, new Date("2026-12-21T00:00:00Z")).map((a) => a.key)).toEqual(["auditor_room", "managed_servers"]);
+    expect(offeredPaidAddOns({ V19_PAID_ADDONS: "on", V19_MANAGED_SERVERS: "on" }, new Date("2026-12-07T12:00:00Z")).map((a) => a.key)).toEqual(["auditor_room"]);
     expect(offeredPaidAddOns({ V19_MANAGED_SERVERS: "on" })).toEqual([]);
   });
 });
