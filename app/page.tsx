@@ -38,9 +38,11 @@ const reasons = [
 export default function Home() {
   return (
     <div className="axiom-canvas min-h-screen text-white">
-      {/* Match the artwork breakpoint in orbit-public.css. */}
-      <link rel="preload" as="image" type="image/avif" href="/images/marketing/axiom-painted-basin-compact-v1.avif" media="(max-width: 700px)" fetchPriority="high" />
       <Navigation />
+      {/* The hero frame's painting is the largest thing in the first view. It is a CSS
+          background, so the browser only finds it after the stylesheet; these hints start it early. */}
+      <link rel="preload" as="image" type="image/avif" fetchPriority="high" href="/images/marketing/axiom-painted-basin-compact-v1.avif" media="(max-width: 900px)" />
+      <link rel="preload" as="image" type="image/avif" fetchPriority="high" href="/images/marketing/axiom-painted-basin-v1.avif" media="(min-width: 901px)" />
       <main>
         <AxiomPublicHero />
 
