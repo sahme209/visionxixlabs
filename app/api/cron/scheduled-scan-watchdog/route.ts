@@ -13,6 +13,7 @@
  * Auth: CRON_SECRET bearer when set (matches expire-approvals).
  */
 
+import { cronAuthorized } from "@/lib/backOffice/backOfficeKernel";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { sendOutboundNotification } from "@/lib/notifications/outboundNotificationLane";
@@ -24,12 +25,9 @@ export const maxDuration = 60;
 const FAILURE_THRESHOLD = 3;
 
 export async function GET(req: NextRequest) {
-  const expected = process.env.CRON_SECRET;
-  if (expected) {
-    const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${expected}`) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    }
+  // Fails closed: no CRON_SECRET configured means no caller is accepted (constant-time compare).
+  if (!cronAuthorized(req.headers.get("authorization"), process.env.CRON_SECRET)) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
   let failing: Array<{

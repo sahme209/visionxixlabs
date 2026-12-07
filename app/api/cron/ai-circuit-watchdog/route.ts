@@ -23,6 +23,7 @@
  * Auth: CRON_SECRET bearer when set, matching every other watchdog.
  */
 
+import { cronAuthorized } from "@/lib/backOffice/backOfficeKernel";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { sendOutboundNotification } from "@/lib/notifications/outboundNotificationLane";
@@ -35,12 +36,9 @@ export const maxDuration = 60;
 const ACTIVE_WINDOW_MS = 60 * 60 * 1000; // 1h
 
 export async function GET(req: NextRequest) {
-  const expected = process.env.CRON_SECRET;
-  if (expected) {
-    const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${expected}`) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    }
+  // Fails closed: no CRON_SECRET configured means no caller is accepted (constant-time compare).
+  if (!cronAuthorized(req.headers.get("authorization"), process.env.CRON_SECRET)) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
   const since = new Date(Date.now() - ACTIVE_WINDOW_MS);

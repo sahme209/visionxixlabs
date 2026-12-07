@@ -33,7 +33,7 @@ const iconButton = "relative grid h-8 w-8 shrink-0 cursor-pointer place-items-ce
  * the review bell, help, account), a tab row for everyday pages, and the full menu behind ☰.
  * Pages get the whole width; nothing that used to be in the sidebar is gone.
  */
-export function CockpitShell({ children, email, workspace, roles = [], workspaceOptions = [], currentWorkspace = "", reviewQueue }: { children?: ReactNode; email: string; workspace?: string; roles?: string[]; workspaceOptions?: { id: string; label: string; role: string }[]; currentWorkspace?: string; reviewQueue?: CockpitReviewQueue }) {
+export function CockpitShell({ children, email, workspace, roles = [], workspaceOptions = [], currentWorkspace = "", reviewQueue, backOfficeHref }: { children?: ReactNode; email: string; /** Only for owners (ADMIN_EMAILS): the private back office entrance. */ backOfficeHref?: string; workspace?: string; roles?: string[]; workspaceOptions?: { id: string; label: string; role: string }[]; currentWorkspace?: string; reviewQueue?: CockpitReviewQueue }) {
   const pathname = usePathname() ?? "";
   const [commandRequest, setCommandRequest] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -134,6 +134,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
               <div className="mt-3 grid gap-0.5 border-t border-white/8 pt-2 text-[13px]">
                 <Link href="/control/settings" className="rounded-md px-2 py-1.5 text-zinc-200 hover:bg-white/5">Settings & sessions</Link>
                 <Link href="/control/plans" className="rounded-md px-2 py-1.5 text-zinc-200 hover:bg-white/5">Review plans</Link>
+                {backOfficeHref ? <a href={backOfficeHref} rel="noreferrer" title="Founder console and admin pages. Opens with your passkey." className="rounded-md px-2 py-1.5 text-zinc-200 hover:bg-white/5">Back office</a> : null}
                 <button type="button" title="Ends this browser session. Paired desktop sessions can be revoked in Settings." onClick={endSession} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-zinc-200 hover:bg-white/5"><LogOut aria-hidden size={13} />Sign out</button>
               </div>
             </div>

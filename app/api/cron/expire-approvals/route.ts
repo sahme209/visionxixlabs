@@ -14,6 +14,7 @@
  * 'engineer.approval_expired' event per expired item.
  */
 
+import { cronAuthorized } from "@/lib/backOffice/backOfficeKernel";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { record as auditRecord } from "@/lib/audit/secureAudit";
@@ -27,12 +28,9 @@ export const maxDuration = 60;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 export async function GET(req: NextRequest) {
-  const expected = process.env.CRON_SECRET;
-  if (expected) {
-    const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${expected}`) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    }
+  // Fails closed: no CRON_SECRET configured means no caller is accepted (constant-time compare).
+  if (!cronAuthorized(req.headers.get("authorization"), process.env.CRON_SECRET)) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
   const cutoff = new Date(Date.now() - SEVEN_DAYS_MS);

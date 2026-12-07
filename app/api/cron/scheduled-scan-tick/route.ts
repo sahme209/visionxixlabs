@@ -12,6 +12,7 @@
  * { swept, ran, succeeded, failed } so cron logs stay readable.
  */
 
+import { cronAuthorized } from "@/lib/backOffice/backOfficeKernel";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { decryptCredential } from "@/lib/security/credentialVault";
@@ -109,13 +110,10 @@ async function resolveAwsCredsForOrg(organizationId: string, expectedAccountId: 
 
 export async function GET(req: NextRequest) {
   // Vercel cron auth: expects Bearer CRON_SECRET when set.
-  const expected = process.env.CRON_SECRET;
-  if (!expected) return NextResponse.json({ error: "cron_unavailable" }, { status: 503 });
-  if (expected) {
-    const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${expected}`) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    }
+  // Fails closed: no CRON_SECRET configured means no caller is accepted (constant-time compare).
+  if (!process.env.CRON_SECRET) return NextResponse.json({ error: "cron_unavailable" }, { status: 503 });
+  if (!cronAuthorized(req.headers.get("authorization"), process.env.CRON_SECRET)) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
   const now = new Date();

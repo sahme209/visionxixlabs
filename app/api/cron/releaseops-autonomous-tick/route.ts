@@ -7,11 +7,12 @@
  * recent run.
  *
  * Auth: Vercel cron sends a header with the deployment-internal
- * cron secret. We trust the request when CRON_SECRET matches.
+ * cron secret. We trust the request when the CRON_SECRET bearer matches.
  * Outside that, the endpoint is unauthenticated for ops tools to
  * trigger manually with the secret in the query string.
  */
 
+import { cronAuthorized } from "@/lib/backOffice/backOfficeKernel";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import {
@@ -86,14 +87,9 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 function isAuthorized(req: NextRequest): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return false;
-  // Vercel cron sends "Authorization: Bearer <secret>".
-  const header = req.headers.get("authorization");
-  if (header === `Bearer ${secret}`) return true;
-  // Also accept ?secret= for manual ops invocation.
-  const url = new URL(req.url);
-  return url.searchParams.get("secret") === secret;
+  // Vercel cron sends "Authorization: Bearer <secret>". The old ?secret= query form is gone: a
+  // secret in a URL ends up in logs and browser history.
+  return cronAuthorized(req.headers.get("authorization"), process.env.CRON_SECRET);
 }
 
 export async function GET(req: NextRequest): Promise<Response> {
