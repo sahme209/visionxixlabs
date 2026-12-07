@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { currentContext } from "@/lib/auth/currentContext";
 import { CockpitPageHeader } from "@/components/cockpit/CockpitPageHeader";
 import { WatchPanel } from "@/components/cockpit/watch/WatchPanel";
+import { LiveTruthSettings } from "@/components/cockpit/watch/LiveTruthSettings";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,7 @@ export default async function WatchPage({ searchParams }: { searchParams: Promis
         </>}
       />
       <WatchPanel prefillAppId={typeof app === "string" ? app : null} />
+      <LiveTruthSettings />
     </div>
   );
 }

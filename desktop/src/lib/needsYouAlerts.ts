@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { NavigationIntent } from "./navigationIntent";
-import type { NeedsYouCounts, NeedsYouItem } from "./needsYouCounts";
+import { needsYouKnown, type NeedsYouCounts, type NeedsYouItem } from "./needsYouCounts";
 import { notifyResult } from "./notifications";
 
 /** Per-device switch for "alert me" banners; on unless turned off. */
@@ -20,18 +20,22 @@ export function alertIntent(item: NeedsYouItem): NavigationIntent {
   if (item.kind === "ticket") return { view: "tickets", filter: "assigned_to_me" };
   if (item.kind === "change") return { view: "changes", filter: "review" };
   if (item.kind === "page") return { view: "tickets", filter: "on_call" };
+  if (item.kind === "watch") return { view: "deployment-requests", filter: "runs" };
   return { view: "deployment-requests", filter: "approvals_waiting" };
 }
 
-/** Banner text for new items: on-call pages, approvals, failed deploys and unexplained production changes. Tickets stay in the tab count. */
+/** Banner text for new items: on-call pages, unhealthy live releases, approvals, failed deploys and unexplained production changes. Tickets stay in the tab count. */
 export function alertsFor(items: readonly NeedsYouItem[]): Array<{ title: string; body: string; intent: NavigationIntent; urgent?: boolean }> {
   const approvals = items.filter(item => item.kind === "approval");
   const failed = items.filter(item => item.kind === "failed_run");
   const changes = items.filter(item => item.kind === "change");
   const pages = items.filter(item => item.kind === "page");
+  const watch = items.filter(item => item.kind === "watch");
   const alerts: Array<{ title: string; body: string; intent: NavigationIntent; urgent?: boolean }> = [];
   if (pages.length) alerts.push({ title: pages.length === 1 ? "You're being paged" : `You're being paged for ${pages.length} incidents`,
     body: pages.length === 1 ? `${pages[0].title}${pages[0].detail ? ` · ${pages[0].detail}` : ""}` : pages.slice(0, 2).map(item => item.title).join(" · ") + (pages.length > 2 ? " · …" : ""), intent: alertIntent(pages[0]), urgent: true });
+  if (watch.length) alerts.push({ title: watch.length === 1 ? "A live release looks unhealthy" : `${watch.length} live releases look unhealthy`,
+    body: watch.length === 1 ? `${watch[0].title}${watch[0].detail ? ` · ${watch[0].detail}` : ""}` : watch.slice(0, 2).map(item => item.title).join(" · ") + (watch.length > 2 ? " · …" : ""), intent: alertIntent(watch[0]), urgent: true });
   if (approvals.length) alerts.push({ title: approvals.length === 1 ? "Approval waiting on you" : `${approvals.length} approvals waiting on you`,
     body: approvals.length === 1 ? approvals[0].title : approvals.slice(0, 2).map(item => item.title).join(" · ") + (approvals.length > 2 ? " · …" : ""), intent: alertIntent(approvals[0]) });
   if (failed.length) alerts.push({ title: failed.length === 1 ? "Deploy failed" : `${failed.length} deploys failed`,
@@ -61,7 +65,7 @@ export function useNeedsYouAlerts(counts: NeedsYouCounts, scope: string, onOpen:
     const ids = counts.items.map(item => item.id);
     if (!seen.current || seen.current.scope !== scope) {
       // Wait for the first read that returned anything before taking the baseline.
-      if (counts.approvals === undefined && counts.failedRuns === undefined && counts.tickets === undefined && counts.changes === undefined && counts.pages === undefined) return;
+      if (!needsYouKnown(counts)) return;
       seen.current = { scope, ids: new Set(ids) };
       return;
     }

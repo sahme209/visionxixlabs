@@ -16,9 +16,15 @@ import { desktopClient, type ReachRecordView } from "../../lib/desktopClient";
 
 const RECHECK_MS = 60_000;
 
-export function ReachBeforeApproval({ subject, onSeen }: { subject: { approval: string } | { gateway: string }; onSeen?: (digest: string) => void }) {
+export function ReachBeforeApproval({ subject, onSeen, glanced }: {
+  subject: { approval: string } | { gateway: string };
+  onSeen?: (digest: string) => void;
+  /** The glance the queue already read for every row at once (undefined: read it here; null: still reading). */
+  glanced?: { glance: ReachGlance; records: ReachRecordView[] } | "failed" | null;
+}) {
   const [open, setOpen] = useState(false);
-  const [glance, setGlance] = useState<{ glance: ReachGlance; records: ReachRecordView[] } | "failed" | null>(null);
+  const [own, setGlance] = useState<{ glance: ReachGlance; records: ReachRecordView[] } | "failed" | null>(null);
+  const glance = glanced === undefined ? own : glanced;
   const [state, setState] = useState<{ reach: ReachData; records: ReachRecordView[] } | "loading" | "failed" | null>(null);
   // A newer reading than the picture on screen, held until the person asks to see it.
   const [newer, setNewer] = useState<ReachData | null>(null);
@@ -28,11 +34,12 @@ export function ReachBeforeApproval({ subject, onSeen }: { subject: { approval: 
   const key = "approval" in subject ? `a:${subject.approval}` : `g:${subject.gateway}`;
 
   useEffect(() => {
+    if (glanced !== undefined) return;
     let live = true;
     void Promise.resolve().then(() => desktopClient.reachGlance(subject)).then((r) => { if (live) setGlance(r.ok ? r.data : "failed"); }, () => { if (live) setGlance("failed"); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, glanced === undefined]);
 
   useEffect(() => {
     if (!open) return;

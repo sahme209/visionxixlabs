@@ -111,7 +111,7 @@ Resources:
             fi
             unset CRED
             docker run -d --name v19-hosting-agent --restart unless-stopped --network v19-hosting \
-              -e V19_URL="${V19Url}" -e V19_ENROLLMENT_TOKEN="$TOKEN" \
+              -e V19_URL="${V19Url}" -e V19_ENROLLMENT_TOKEN="$TOKEN" -e V19_RUNNER_ONLY=1 \
               -v /var/run/docker.sock:/var/run/docker.sock -v "$DIR:/data" \
               node:22-alpine node /data/agent.mjs >/dev/null || fail "agent did not start"
             if [ -n "$TOKEN" ]; then

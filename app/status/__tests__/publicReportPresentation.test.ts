@@ -28,7 +28,9 @@ it.each([
  expect(screen.getByRole('heading',{level:2,name:'Components'})).toBeDefined();
  const rows=screen.getAllByRole('article');
  expect(rows).toHaveLength(3);
- components.forEach((component,index)=>{
+ // Rows are listed by urgency (down, then not checked, then operational), each with its own evidence.
+ const byUrgency=[components[1],components[0],components[2]];
+ byUrgency.forEach((component,index)=>{
   expect(within(rows[index]).getByRole('heading',{level:3,name:component.label})).toBeDefined();
   expect(within(rows[index]).getByText(({operational:'Operational',degraded:'Degraded',down:'Down',unknown:'Not checked'} as Record<string,string>)[component.verdict])).toBeDefined();
   expect(within(rows[index]).getByText(component.detail)).toBeDefined();

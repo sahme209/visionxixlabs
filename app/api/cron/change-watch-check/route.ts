@@ -9,11 +9,12 @@ import { loadAppEnv } from "@/lib/config/env";
 import { checkSilentWatches } from "@/lib/changes/watchSilenceCheck";
 import { checkProtectionDrift } from "@/lib/governance/protectionDriftCheck";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-export const GET = (req: NextRequest) => handle(req);
+export const GET = withEngineRun("/api/cron/change-watch-check", (req: NextRequest) => handle(req));
 export const POST = (req: NextRequest) => handle(req);
 
 async function handle(req: NextRequest) {

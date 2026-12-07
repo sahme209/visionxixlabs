@@ -7,12 +7,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { loadAppEnv } from "@/lib/config/env";
 import { runPreviewExpiryNow } from "@/lib/releaseops/previewEnvironmentsServer";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
-export const GET = (req: NextRequest) => handle(req);
+export const GET = withEngineRun("/api/cron/preview-expiry-tick", (req: NextRequest) => handle(req));
 export const POST = (req: NextRequest) => handle(req);
 
 async function handle(req: NextRequest) {

@@ -38,13 +38,17 @@ export async function hostingOverview(organizationId: string, now = new Date()) 
     prisma.hostingTarget.findMany({ where: { organizationId }, take: 500 }),
     prisma.hostingServer.findMany({ where: { organizationId }, orderBy: { createdAt: "asc" }, take: 50, select: { id: true, name: true, status: true, facts: true, lastSeenAt: true, enrollmentExpiresAt: true } }),
     prisma.environment.findMany({ where: { organizationId }, orderBy: [{ displayOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, slug: true, tier: true } }),
-    prisma.hostingRollout.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take: 400, select: { id: true, appId: true, targetId: true, kind: true, status: true, commitSha: true, branch: true, pullRequestNumber: true, createdAt: true, finishedAt: true, removedAt: true, slot: true, canaryState: true, canarySteps: true, canaryStep: true } }),
+    prisma.hostingRollout.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take: 400, select: { id: true, appId: true, targetId: true, kind: true, status: true, commitSha: true, branch: true, pullRequestNumber: true, createdAt: true, finishedAt: true, removedAt: true, slot: true, canaryState: true, canarySteps: true, canaryStep: true, canaryStepMinutes: true } }),
     prisma.hostingMetricSample.findMany({ where: { organizationId, at: { gt: new Date(now.getTime() - 3600_000) } }, orderBy: { at: "asc" }, take: 3000, select: { serverId: true, at: true, cpuPercent: true, memoryUsedMb: true, memoryTotalMb: true, diskUsedMb: true, diskTotalMb: true } }),
     // Each app's last 24 hours, summed per server slot; the last hour minute by minute for the card's sparkline.
     prisma.hostingSlotSample.groupBy({ by: ["serverId", "slot"], where: { organizationId, at: { gt: new Date(now.getTime() - 86_400_000) } }, _sum: { requests: true, status5xx: true }, _count: { probeOk: true } }).catch(() => []),
     prisma.hostingSlotSample.findMany({ where: { organizationId, at: { gt: new Date(now.getTime() - 3600_000) } }, orderBy: { at: "asc" }, take: 6000, select: { serverId: true, slot: true, at: true, requests: true } }).catch(() => []),
   ]);
-  const failedProbes = await prisma.hostingSlotSample.groupBy({ by: ["serverId", "slot"], where: { organizationId, at: { gt: new Date(now.getTime() - 86_400_000) }, probeOk: false }, _count: { _all: true } }).catch(() => []);
+  const [failedProbes, firing] = await Promise.all([
+    prisma.hostingSlotSample.groupBy({ by: ["serverId", "slot"], where: { organizationId, at: { gt: new Date(now.getTime() - 86_400_000) }, probeOk: false }, _count: { _all: true } }).catch(() => []),
+    // Alerts still firing, for "Needs you" at the top of Hosting.
+    prisma.hostingAlert.findMany({ where: { organizationId, state: "firing" }, orderBy: { startedAt: "asc" }, take: 100, select: { id: true, appId: true, targetId: true, kind: true, summary: true, startedAt: true } }).catch(() => []),
+  ]);
   const envById = new Map(environments.map((e) => [e.id, e]));
   const serverView = servers.map((s) => {
     const facts = cleanFacts(s.facts);
@@ -66,8 +70,8 @@ export async function hostingOverview(organizationId: string, now = new Date()) 
       return { targetId: t.id, environmentId: t.environmentId, environmentName: env?.name ?? "Removed environment", tier: env?.tier ?? "dev", serverName: server?.name ?? "", serverHealth: server?.health ?? "revoked",
         url: t.domains[0] ? `https://${t.domains[0]}` : (() => { const h = defaultHost(t.slot, server?.facts.publicIp); return h ? `https://${h}` : null; })(),
         running: running ? { commitSha: running.commitSha, branch: running.branch, at: running.finishedAt ?? running.createdAt } : null,
-        last: last ? { status: last.status, commitSha: last.commitSha, at: last.createdAt } : null,
-        canary: canary ? { commitSha: canary.commitSha, percent: canaryPercent(canary.canarySteps, canary.canaryStep) } : null };
+        last: last ? { id: last.id, status: last.status, commitSha: last.commitSha, at: last.createdAt } : null,
+        canary: canary ? { rolloutId: canary.id, commitSha: canary.commitSha, percent: canaryPercent(canary.canarySteps, canary.canaryStep), steps: canary.canarySteps, step: canary.canaryStep, byHand: canary.canaryStepMinutes === null } : null };
     }).sort((a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier));
     const openPreviews = new Set(latest.filter((r) => r.appId === app.id && r.kind === "preview" && !r.removedAt).map((r) => r.pullRequestNumber)).size;
     const mine = targets.filter((t) => t.appId === app.id);
@@ -79,7 +83,9 @@ export async function hostingOverview(organizationId: string, now = new Date()) 
     const failed = failedProbes.filter(owns).reduce((a, x) => a + x._count._all, 0);
     const lastHour = new Array<number>(60).fill(0);
     for (const r of recent.filter(owns)) { const i = Math.floor((r.at.getTime() - (now.getTime() - 3600_000)) / 60_000); if (i >= 0 && i < 60) lastHour[i] += r.requests; }
-    return { id: app.id, name: app.name, slug: app.slug, repositoryFullName: app.repositoryFullName, buildMode: app.buildMode, environments: envs, openPreviews,
+    const envOfTarget = new Map(envs.map((e) => [e.targetId, e.environmentName]));
+    const firingHere = firing.filter((f) => f.appId === app.id).map((f) => ({ id: f.id, kind: f.kind, summary: f.summary, startedAt: f.startedAt, environmentName: (f.targetId && envOfTarget.get(f.targetId)) || "Preview" }));
+    return { id: app.id, name: app.name, slug: app.slug, repositoryFullName: app.repositoryFullName, buildMode: app.buildMode, environments: envs, openPreviews, firing: firingHere,
       traffic: { requests, errorRate: requests ? errors / requests : null, uptime: probes ? (probes - failed) / probes : null, lastHour } };
   });
   // Targets made before apps existed (image targets set up per environment) still show, grouped by repository.

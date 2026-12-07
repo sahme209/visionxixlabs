@@ -27,11 +27,16 @@ async function read<T>(query: string): Promise<T | null> {
   }
 }
 
-export function Reach({ subject }: { subject: { approval: string } | { gateway: string } }) {
+export function Reach({ subject, glanced }: {
+  subject: { approval: string } | { gateway: string };
+  /** The glance the page already read on the server (undefined: read it here). */
+  glanced?: { glance: ReachGlance; records: Records } | "failed";
+}) {
   const id = "approval" in subject ? subject.approval : subject.gateway;
   const query = "approval" in subject ? `approval=${encodeURIComponent(subject.approval)}` : `gateway=${encodeURIComponent(subject.gateway)}`;
   const [open, setOpen] = useState(false);
-  const [glance, setGlance] = useState<{ glance: ReachGlance; records: Records } | "failed" | null>(null);
+  const [own, setGlance] = useState<{ glance: ReachGlance; records: Records } | "failed" | null>(null);
+  const glance = glanced ?? own;
   const [state, setState] = useState<{ reach: ReachData; records: Records } | "loading" | "failed" | null>(null);
   const [newer, setNewer] = useState<ReachData | null>(null);
   const [width, setWidth] = useState(760);
@@ -39,10 +44,11 @@ export function Reach({ subject }: { subject: { approval: string } | { gateway: 
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (glanced) return;
     let live = true;
     void read<{ glance: ReachGlance; records: Records }>(`glance=1&${query}`).then((data) => { if (live) setGlance(data ?? "failed"); });
     return () => { live = false; };
-  }, [query]);
+  }, [query, glanced]);
 
   useEffect(() => {
     if (!open) return;

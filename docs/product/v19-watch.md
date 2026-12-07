@@ -65,6 +65,20 @@ deploy-aware signal V19 owns end to end. Kill switch: `V19_WATCH=off` stops the 
 - "What Watch did" is a timeline; by-hand rollbacks are marked.
 - Hosting card and desktop Release health show the same next step and deep-link to `/control/watch#watch-<service>`.
 
+## Needs you in the desktop app (round 3, 2026-12-07)
+
+- `GET /api/desktop/watch` (desktop session, `pipeline:read`) lists services whose live release is failing or degraded
+  (`watchAttention` in `lib/watch/watchStore.ts`): name, environment, first reasons, live and previous commit, and what
+  Watch already did for that release. Healthy and "not enough data yet" are left out.
+- The desktop reads it with the other "needs you" lists (every minute and on focus): a red Deployments badge, the
+  top-bar bell, the Home Gravity picture (beside failed deploys) and an urgent background alert "A live release looks
+  unhealthy". The alert id carries the live release, so a new failing release alerts again; the same one never repeats.
+- Deployments → Needs you lists unhealthy releases first (before failed deploys and approvals), with the first reason,
+  when it went live, Look closer in Watch, and Roll back to <previous commit> → Yes, roll back.
+- `POST /api/desktop/watch { action: "roll_back", serviceId }` needs `deploy:execute` and runs `rollBackNow` with the
+  desktop's own governed rollback (`runGovernedRollback`, source desktop, the desktop GitHub write guard), as the person
+  clicking. Once per live release, shared with the cockpit board and automatic rollback; an approval is still asked for.
+
 ## Honest limits
 
 - Checks run from V19's own servers in one US region; a regional network problem can look like an outage.
@@ -81,3 +95,5 @@ deploy-aware signal V19 owns end to end. Kill switch: `V19_WATCH=off` stops the 
 V19 On-call pages on `deployment.watch_failing`; multi-region
 check locations; incidents and subscribers on customer status pages (reuse `lib/status` incidents and
 subscriptions).
+
+See also [Live truth](live-truth.md): a service's version address, read every five minutes, says which commit it really serves next to the commit V19 deployed.

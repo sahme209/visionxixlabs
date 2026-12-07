@@ -29,8 +29,8 @@ step by step, to the second.
 | Open water | each deploy, refusal, booked change and each open, closed or frozen stretch | deploy started and finished; refusal with reason; everything inside a window, in order (the last 12 when there are more) |
 | Reservoir | each day | first AI call, busiest hour, last AI call (UTC) |
 | Runway | each test run | asked, taken by a runner, finished; each step with its reported time |
-| Recovery | each incident | reported, owner set, every written update, mitigated, resolved |
-| Cover | each repository and environment pair | each rule created and last changed; the nine controls, required or not |
+| Recovery | each incident | reported, owner set, every written update, mitigated, resolved; Work on this incident opens its actions in the list when it is not closed |
+| Cover | each repository and environment pair | each rule created and last changed; the nine controls, required or not; Add a rule here opens the form for that pair (owners and admins) |
 | Ground truth | each change seen in the cloud and each deployment or governed change on the rail | asked in V19, applied or refused, seen in the cloud and by which identity, reviewed or review still owed; a loose change keeps its Review this change button |
 | Gravity | each waiting thing (dot) | started waiting, with who asked when that is recorded; when it expires by itself; the wait so far and its place in line; Open it goes to the thing |
 | Switchboard | each plugged-in tool | connected, last checked or last read, suspended or revoked, each only when that time is stored |

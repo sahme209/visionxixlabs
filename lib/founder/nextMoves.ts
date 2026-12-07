@@ -12,6 +12,7 @@ import type { RevenueMovement } from "./revenueMovement";
 import type { ProductUsage } from "./productUsage";
 import type { AiEconomics } from "./aiEconomics";
 import type { FeedbackReview } from "./feedbackReview";
+import type { DependencyBoard } from "./dependencies";
 
 export type MoveArea = "activation" | "revenue" | "retention" | "growth" | "product" | "reliability";
 export interface Move {
@@ -44,6 +45,8 @@ export interface MovesInput {
   ai?: AiEconomics | null;
   /** Customer feedback over 12 weeks; optional for older callers. */
   feedback?: FeedbackReview | null;
+  /** Outside dependencies (vendors V19 runs on); optional for older callers. */
+  dependencies?: DependencyBoard | null;
 }
 export interface Moves { you: Move[]; v19: Move[] }
 
@@ -131,7 +134,7 @@ export function nextMoves(i: MovesInput): Moves {
     if (u.prev30.workspaces >= 5 && u.last30.workspaces <= u.prev30.workspaces * 0.7) you.push({ id: "deployers-dropping", who: "you", priority: 2, area: "retention", title: `Workspaces deploying fell from ${u.prev30.workspaces} to ${u.last30.workspaces}`, detail: "Fewer customers ran a deployment this month than last. Those who stopped are the next cancellations; reach out before they do.", href: "/founder/usage", hrefLabel: "Product usage" });
   }
   you.push(...aiMoves(i.ai ?? null), ...feedbackMoves(i.feedback ?? null));
-  you.push(...channelAdvice(i.channels));
+  you.push(...channelAdvice(i.channels), ...dependencyMoves(i.dependencies ?? null));
   // Same priority: money and keeping customers come before reliability, setup, product polish and growth.
   const order = (a: Move, b: Move) => a.priority - b.priority || AREA_RANK[a.area] - AREA_RANK[b.area];
   return { you: you.sort(order).slice(0, 8), v19: v19.sort(order).slice(0, 6) };
@@ -165,5 +168,30 @@ export function feedbackMoves(fb: FeedbackReview | null): Move[] {
   }
   const theme = fb.themes.find((t) => t.count >= 3);
   if (theme) out.push({ id: "feedback-theme", who: "you", priority: 2, area: "product", title: `Frustrated customers keep mentioning "${theme.word}"`, detail: `${plural(theme.count, "frustrated message")} in the last 12 weeks use this word. One fix here answers all of them.`, href: "/founder/feedback?sentiment=frustrated", hrefLabel: "Read them" });
+  return out;
+}
+
+/**
+ * Outside-dependency moves for the founder home: only steps that are past due, due within 30 days or
+ * need the founder himself, at most two, each linking to the dependency page. High-risk items without a
+ * date stay on that page so the home list is not crowded with long-running plans.
+ */
+export function dependencyMoves(board: DependencyBoard | null): Move[] {
+  if (!board) return [];
+  const out: Move[] = [];
+  for (const m of board.moves) {
+    if (out.length === 2) break;
+    if (m.urgency !== "overdue" && m.urgency !== "soon" && m.urgency !== "samir") continue;
+    const d = m.dep, days = m.daysLeft;
+    const when = d.due && days !== null ? (days < 0 ? `${d.due.what} ${plural(-days, "day")} ago` : days === 0 ? `${d.due.what} today` : `${d.due.what} in ${plural(days, "day")}`) : null;
+    out.push({
+      id: `dependency-${d.id}`, who: "you",
+      priority: m.urgency === "overdue" || (days !== null && days <= 7) ? 1 : 2,
+      area: "reliability",
+      title: when ? `${d.name}: ${when}` : `${d.name} needs your step`,
+      detail: d.next,
+      href: "/founder/dependencies", hrefLabel: "Outside dependencies",
+    });
+  }
   return out;
 }

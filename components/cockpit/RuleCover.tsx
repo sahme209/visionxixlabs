@@ -11,7 +11,10 @@ import "@/lib/closeUp/closeUp.css";
 import { buildRuleCover, cvCloseUp, type CoverData } from "@/lib/releaseops/ruleCover";
 import { renderRuleCover, type CvH } from "@/lib/releaseops/ruleCoverRender";
 
-export function RuleCover({ data, readAt, rulesAnchor }: { data: CoverData; readAt: string; rulesAnchor: string }) {
+/** Sent to the branch deploy rule form: start a new rule for exactly this repository and environment. */
+export const ADD_BRANCH_RULE = "v19:add-branch-rule";
+
+export function RuleCover({ data, readAt, rulesAnchor, canAdd = false }: { data: CoverData; readAt: string; rulesAnchor: string; canAdd?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(960);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -30,5 +33,6 @@ export function RuleCover({ data, readAt, rulesAnchor }: { data: CoverData; read
   return <div ref={box} className="mt-4">{renderRuleCover(createElement as unknown as CvH, scene, {
     selectedId: closeUp ? selectedId : null, onSelect: setSelectedId, closeUp,
     onOpenRules: () => document.getElementById(rulesAnchor)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }),
+    onAddRule: canAdd ? (repositoryId, environmentId) => { window.dispatchEvent(new CustomEvent(ADD_BRANCH_RULE, { detail: { repositoryId, environmentId } })); setSelectedId(null); } : undefined,
   })}</div>;
 }

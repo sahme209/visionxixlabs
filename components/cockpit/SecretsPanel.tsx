@@ -162,11 +162,11 @@ export function SecretsPanel() {
                 {s.description && <p className="mt-1 text-xs text-zinc-400">{s.description}</p>}
                 {s.pending && <p className="mt-1 text-xs text-zinc-300">{requestActionLabel(s.pending.action, s.pending.rollbackToVersion)}: {requestStatusLabel(s.pending.status)}{s.pending.governedBy ? ` under ${s.pending.governedBy}'s rules` : ""}{s.pending.blockedDetail ? ` · ${s.pending.blockedDetail}` : ""} · {s.pending.reason}</p>}
 
-                <ol className="mt-3 flex flex-wrap items-start gap-x-2 gap-y-3" aria-label={`Versions of ${s.name} and the workloads running each`}>
+                <ol className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start sm:gap-x-2 sm:gap-y-3" aria-label={`Versions of ${s.name} and the workloads running each`}>
                   {rail.map((stop, n) => (
                     <li key={stop.version} className="flex items-start gap-2">
-                      {n > 0 && <span aria-hidden="true" className="mt-3 h-px w-6 bg-white/15" />}
-                      <div className={`min-w-28 rounded-[6px] border px-2.5 py-1.5 ${stop.current ? "border-emerald-400/40 bg-emerald-400/[0.06]" : "border-white/10"}`}>
+                      {n > 0 && <span aria-hidden="true" className="mt-3 hidden h-px w-6 bg-white/15 sm:block" />}
+                      <div className={`min-w-0 flex-1 break-words rounded-[6px] border px-2.5 py-1.5 sm:min-w-28 sm:max-w-64 sm:flex-none ${stop.current ? "border-emerald-400/40 bg-emerald-400/[0.06]" : "border-white/10"}`}>
                         <p className="text-xs text-zinc-100">v{stop.version}{stop.current ? " · current" : ""}</p>
                         <p className="text-[12px] text-zinc-500" title="A keyed fingerprint: it tells versions apart and never reveals the value">{stop.fingerprint || "fingerprint not kept"}{!stop.current && !stop.valueKept ? " · value gone" : ""}</p>
                         {stop.consumers.length > 0 && <ul className="mt-1 space-y-0.5">{stop.consumers.map((c) => <li key={`${c.kind}:${c.key}`} className={`text-[12px] ${stop.current ? "text-zinc-400" : "text-zinc-100"}`}>{consumerKindLabel(c.kind)} {c.label}{stop.current ? "" : " · still here"}</li>)}</ul>}

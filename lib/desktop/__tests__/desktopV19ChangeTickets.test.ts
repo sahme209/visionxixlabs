@@ -101,3 +101,67 @@ it("keeps a deploy-under-ticket target until Deploy is on screen to take it, onc
   expect(takePendingDeployChange()).toEqual({ requestId: "", requestTitle: "Ship", environment: "env_prod", changeTicket: "V19-3" });
   expect(takePendingDeployChange()).toBeNull();
 });
+
+it("puts an emergency waiting on you first, badged, and lets another approver write its review", async () => {
+  m.getChangeTickets.mockResolvedValue(list([
+    ticket({ key: "V19-4", state: "awaiting_approval", requestedBy: { id: "carol", name: "Carol" }, approvals: [], canDecide: true, canCancel: false, progress: { phase: "awaiting_approval" }, windowStart: at(30), windowEnd: at(90) }),
+    ticket({ key: "V19-5", changeType: "emergency", emergencyReason: "Checkout is down", state: "awaiting_approval", requestedBy: { id: "carol", name: "Carol" }, approvals: [], canDecide: true, canCancel: false, progress: { phase: "awaiting_approval" }, windowStart: at(60), windowEnd: at(120) }),
+    ticket({ key: "V19-6", changeType: "emergency", state: "closed", requestedBy: { id: "carol", name: "Carol" }, approvals: [{ userId: "bob", name: "Bob", at: at(-300) }], canCancel: false, canReview: true, reviewDueAt: at(60 * 48),
+      progress: { phase: "closed", closure: { outcome: "successful", closedAt: at(-60), deploymentId: "d1", incidentIds: [], summary: "Deployed." } } }),
+  ]));
+  m.changeTicketAction.mockResolvedValue({ ok: true, data: { reviewed: true } });
+  render(createElement(V19ChangeTickets, { active: true }));
+  await act(async () => {});
+  const decide = screen.getByRole("list", { name: "Needs your decision" });
+  const rows = within(decide).getAllByRole("listitem");
+  expect(rows[0].textContent).toContain("V19-5");
+  expect(rows[0].textContent).toContain("Emergency");
+  expect(within(decide).getByText("Review due in 2 d")).toBeTruthy();
+  const owed = rows.find((r) => r.textContent?.includes("V19-6"))!;
+  fireEvent.click(within(owed).getByRole("button", { name: "Write review" }));
+  fireEvent.click(within(owed).getByRole("button", { name: "Save review" }));
+  expect(m.changeTicketAction).not.toHaveBeenCalled();
+  fireEvent.change(within(owed).getByRole("textbox"), { target: { value: "Missing index; added a CI check." } });
+  await act(async () => { fireEvent.click(within(owed).getByRole("button", { name: "Save review" })); });
+  expect(m.changeTicketAction).toHaveBeenCalledWith({ action: "review", id: "V19-6", note: "Missing index; added a CI check." });
+  expect(screen.getByRole("status").textContent).toBe("Saved the review of V19-6.");
+});
+
+it("raises a standard change pre-approved when it fits, and an emergency with its reason", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const data = list([]).data as Record<string, unknown>;
+  m.getChangeTickets.mockResolvedValue({ ok: true, data: { ...data, standardChanges: [{ id: "sc1", name: "Rotate TLS certificate", description: null, environmentId: "env_prod", environmentName: "Production", repositoryFullName: "acme/edge", maxMinutes: 60, rollbackPlan: "Restore the old certificate", state: "active", proposedBy: "Ann", approvedBy: "Bob", canApprove: false, canRetire: false }] } });
+  m.previewChangeTicket.mockResolvedValue({ ok: true, data: { risk: "medium", riskReasons: ["Pre-approved as the standard change \"Rotate TLS certificate\"."], requiredApprovals: 1, changeType: "standard", preApproved: true, standardMisfit: [], conflicts: { freeze: null, outsideWindows: false, overlapping: [] } } });
+  m.changeTicketAction.mockResolvedValue({ ok: true, data: { key: "V19-7", risk: "medium", riskReasons: [], preApproved: true, changeType: "standard", standardMisfit: [] } });
+  render(createElement(V19ChangeTickets, { active: true }));
+  await act(async () => {});
+  fireEvent.click(screen.getByRole("button", { name: "New change ticket" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Standard" }));
+  expect((screen.getByRole("textbox", { name: "Repository (optional)" }) as HTMLInputElement).value).toBe("acme/edge");
+  await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+  expect(m.previewChangeTicket).toHaveBeenLastCalledWith(expect.objectContaining({ changeType: "standard", standardChangeId: "sc1", repositoryFullName: "acme/edge" }));
+  expect(screen.getByText(/^Pre-approved: no approver needed/)).toBeTruthy();
+  fireEvent.change(screen.getByRole("textbox", { name: "What changes" }), { target: { value: "Rotate edge cert" } });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Raise, pre-approved" })); });
+  expect(m.changeTicketAction).toHaveBeenCalledWith(expect.objectContaining({ action: "create", changeType: "standard", standardChangeId: "sc1" }));
+  expect(screen.getByRole("status").textContent).toContain("pre-approved as a standard change");
+});
+
+it("won't raise an emergency without saying what is broken", async () => {
+  m.getChangeTickets.mockResolvedValue(list([]));
+  render(createElement(V19ChangeTickets, { active: true }));
+  await act(async () => {});
+  fireEvent.click(screen.getByRole("button", { name: "New change ticket" }));
+  expect((screen.getByRole("radio", { name: "Standard" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("radio", { name: "Emergency" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "What changes" }), { target: { value: "Hotfix" } });
+  const form = screen.getByRole("form", { name: "New change ticket" });
+  await act(async () => { fireEvent.submit(form); });
+  expect(m.changeTicketAction).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toMatch(/^Say what is broken/);
+  fireEvent.change(screen.getByRole("textbox", { name: /What is broken/ }), { target: { value: "Checkout is down" } });
+  m.changeTicketAction.mockResolvedValue({ ok: true, data: { key: "V19-8", risk: "high", riskReasons: [], changeType: "emergency", preApproved: false, standardMisfit: [] } });
+  await act(async () => { fireEvent.submit(form); });
+  expect(m.changeTicketAction).toHaveBeenCalledWith(expect.objectContaining({ changeType: "emergency", emergencyReason: "Checkout is down" }));
+  expect(screen.getByRole("status").textContent).toContain("waits for one approver");
+});
