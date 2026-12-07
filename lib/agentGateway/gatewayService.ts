@@ -158,6 +158,8 @@ export async function createGatewayRequest(caller: GatewayCaller, raw: unknown, 
     reviewTriage: triage as unknown as Prisma.InputJsonValue,
   } });
   await audit(caller.organizationId, "agent_gateway.request", row.id, `${agentName} requested ${action.actionKind} on ${action.target.slice(0, 80)} (${policy.decision})`, null);
+  // A request asked again (e.g. a release run started again after a timeout) replaces the older pending one.
+  if (row.status === "pending") await closeSupersededGatewayRequests(caller.organizationId);
   if (row.status === "pending") await notify(caller.organizationId, "agent_gateway.request_pending", { requestId: row.id, agentName, actionKind: action.actionKind, environment: action.environment, target: action.target.slice(0, 200), riskLevel: policy.riskLevel, expiresAt: row.expiresAt.toISOString(), reviewUrl: "/control/agent-gateway" });
   return { ok: true as const, request: publicRequest(row, now), impact };
 }
@@ -269,7 +271,66 @@ export async function decideGatewayRequest(input: { organizationId: string; user
 export async function listGatewayRequests(organizationId: string, status?: string) {
   const rows = await prisma.agentGatewayRequest.findMany({ where: { organizationId, ...(status && ["pending", "approved", "rejected", "completed", "failed"].includes(status) ? { status } : {}) }, orderBy: { createdAt: "desc" }, take: 100 });
   const now = new Date();
-  return rows.map((r) => ({ ...publicRequest(r, now), decidedByUserId: r.decidedByUserId, environmentId: r.environmentId, outcomeAt: r.outcomeAt }));
+  return rows.map((r) => ({ ...publicRequest(r, now), decidedByUserId: r.decidedByUserId, environmentId: r.environmentId, outcomeAt: r.outcomeAt, apiKeyId: r.apiKeyId, firstApproverUserId: r.firstApproverUserId }));
+}
+
+/**
+ * Closes pending requests that a newer request from the same agent key replaces (same action,
+ * environment and target), e.g. a release run that timed out and was started again. Audited;
+ * best-effort: never throws, returns how many it closed.
+ */
+export async function closeSupersededGatewayRequests(organizationId: string): Promise<number> {
+  try {
+    const { supersededRequests } = await import("./whoCanDecide");
+    const pending = await prisma.agentGatewayRequest.findMany({ where: { organizationId, status: "pending" }, select: { id: true, apiKeyId: true, actionKind: true, environment: true, target: true, status: true, createdAt: true, agentName: true }, take: 500 });
+    let closed = 0;
+    for (const s of supersededRequests(pending)) {
+      const saved = await prisma.agentGatewayRequest.updateMany({ where: { id: s.id, organizationId, status: "pending" }, data: { status: "superseded", decidedAt: new Date(), decisionNote: `Closed by V19: the same agent asked again for the same change (request ${s.by}).` } });
+      if (saved.count === 1) {
+        closed += 1;
+        const row = pending.find((p) => p.id === s.id);
+        await audit(organizationId, "agent_gateway.superseded", s.id, `closed ${row?.agentName ?? "agent"} ${row?.actionKind ?? ""} on ${(row?.target ?? "").slice(0, 80)}: replaced by request ${s.by}`, null);
+      }
+    }
+    return closed;
+  } catch { return 0; }
+}
+
+type ListedRequest = Awaited<ReturnType<typeof listGatewayRequests>>[number];
+
+/** Who can decide each pending request, for the viewer: said before anyone presses Approve. Null when it can't be read. */
+export async function describeGatewayDeciders(organizationId: string, rows: ReadonlyArray<ListedRequest>, viewer: { userId: string; email: string | null; roles: ReadonlyArray<string> }) {
+  const { whoCanDecide } = await import("./whoCanDecide");
+  const pending = rows.filter((r) => r.status === "pending" && r.policyDecision === "require_approval");
+  const out = new Map<string, import("./whoCanDecide").WhoCanDecide>();
+  if (!pending.length) return out;
+  try {
+    const memberships = await prisma.orgMembership.findMany({ where: { organizationId, role: { in: ["owner", "admin"] }, acceptedAt: { not: null } }, select: { userId: true }, take: 200 });
+    const [users, keys, envs] = await Promise.all([
+      prisma.user.findMany({ where: { id: { in: memberships.map((m) => m.userId) } }, select: { id: true, name: true, email: true } }),
+      prisma.apiKey.findMany({ where: { organizationId, id: { in: [...new Set(pending.map((r) => r.apiKeyId))] } }, select: { id: true, createdBy: true } }),
+      prisma.environment.findMany({ where: { organizationId, id: { in: [...new Set(pending.map((r) => r.environmentId).filter((v): v is string => Boolean(v)))] } }, select: { id: true, approverGroupId: true } }),
+    ]);
+    const groupIds = [...new Set(envs.map((e) => e.approverGroupId).filter((v): v is string => Boolean(v)))];
+    const groups = groupIds.length ? await prisma.approverGroup.findMany({ where: { organizationId, id: { in: groupIds } }, select: { id: true, memberUserIds: true } }) : [];
+    const admins = memberships.map((m) => { const u = users.find((x) => x.id === m.userId); return { userId: m.userId, email: u?.email ?? null, name: u?.name ?? null }; });
+    for (const r of pending) {
+      const env = r.environmentId ? envs.find((e) => e.id === r.environmentId) : undefined;
+      const group = env?.approverGroupId ? groups.find((g) => g.id === env.approverGroupId)?.memberUserIds ?? [] : null;
+      out.set(r.id, whoCanDecide({ admins, keyCreatedBy: keys.find((k) => k.id === r.apiKeyId)?.createdBy ?? null, approverGroup: group, firstApproverUserId: r.firstApproverUserId ?? null }, viewer));
+    }
+    return out;
+  } catch { return null; }
+}
+
+/** Other workspaces of this person with agent requests waiting for a decision, so an empty page can point there. */
+export async function gatewayRequestsWaitingElsewhere(userId: string, currentOrganizationId: string, now = new Date()): Promise<{ organizationId: string; role: string; waiting: number }[]> {
+  try {
+    const memberships = await prisma.orgMembership.findMany({ where: { userId, acceptedAt: { not: null }, organizationId: { not: currentOrganizationId } }, select: { organizationId: true, role: true }, take: 50 });
+    if (!memberships.length) return [];
+    const counts = await prisma.agentGatewayRequest.groupBy({ by: ["organizationId"], where: { organizationId: { in: memberships.map((m) => m.organizationId) }, status: "pending", policyDecision: "require_approval", expiresAt: { gt: now } }, _count: { _all: true } });
+    return counts.filter((c) => c._count._all > 0).map((c) => ({ organizationId: c.organizationId, role: memberships.find((m) => m.organizationId === c.organizationId)?.role ?? "member", waiting: c._count._all }));
+  } catch { return []; }
 }
 
 /** Per-agent scorecards over the last 90 days (A14). Read-only evidence; never changes policy. */

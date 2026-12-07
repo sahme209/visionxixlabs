@@ -2,10 +2,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const m = vi.hoisted(() => ({ session: vi.fn(), list: vi.fn(), decide: vi.fn(), user: vi.fn(), settle: vi.fn(), looks: vi.fn() }));
+const m = vi.hoisted(() => ({ session: vi.fn(), list: vi.fn(), decide: vi.fn(), user: vi.fn(), settle: vi.fn(), looks: vi.fn(), who: vi.fn(async () => new Map()), close: vi.fn(async () => 0) }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: m.session }));
-vi.mock("@/lib/agentGateway/gatewayService", () => ({ listGatewayRequests: m.list, decideGatewayRequest: m.decide }));
+vi.mock("@/lib/agentGateway/gatewayService", () => ({ listGatewayRequests: m.list, decideGatewayRequest: m.decide, describeGatewayDeciders: m.who, closeSupersededGatewayRequests: m.close }));
 vi.mock("@/lib/preview/previewStore", () => ({ listPreviewVisitsForGatewayRequests: m.looks }));
 vi.mock("@/lib/externalGates/externalGateService", () => ({ settleGatesAfterResponse: m.settle }));
 vi.mock("@/lib/db", () => ({ prisma: { user: { findUnique: m.user } } }));
@@ -17,7 +17,7 @@ const req = (over: Record<string, unknown> = {}) => ({ id: "g1", agentName: "v19
 const decide = (body: unknown, id = "g1") => POST(new NextRequest(`http://x/api/desktop/gateway-requests/${id}/decide`, { method: "POST", body: JSON.stringify(body) }), { params: Promise.resolve({ id }) });
 
 describe("GET /api/desktop/gateway-requests", () => {
-  beforeEach(() => { vi.clearAllMocks(); m.looks.mockResolvedValue(new Map()); });
+  beforeEach(() => { vi.clearAllMocks(); m.looks.mockResolvedValue(new Map()); m.who.mockResolvedValue(new Map()); m.close.mockResolvedValue(0); m.user.mockResolvedValue({ email: "me@example.test" }); });
 
   it("lists the requests still waiting for a person, such as V19's own release gate", async () => {
     m.session.mockResolvedValue({ userId: "u1", organizationId: "o" });

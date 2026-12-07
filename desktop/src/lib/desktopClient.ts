@@ -283,6 +283,10 @@ export interface GatewayApprovalRequestView {
   environmentId?: string | null;
   /** Looks recorded on this request in the preview window. */
   visits?: GatewayLookView[];
+  /** A short headline from the summary ("Publish desktop-v0.1.39 to customers"). */
+  headline?: string;
+  /** Who can decide it, said before anyone presses Approve. Absent when it couldn't be read. */
+  who?: { canDecide: boolean; sentence: string; nobody: boolean } | null;
 }
 export type GatewayLookView = PreviewVisitView & { phase: GatewayLookPhase };
 /** A request approved in the last day that names an environment: the agent's result is its own report. */
