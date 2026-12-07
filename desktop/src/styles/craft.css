@@ -837,3 +837,13 @@ html[data-theme="light"] #studio-workspace-content :is(:is(input, select, textar
    dark theme's pale greys, which nearly vanished on the light canvas. */
 html[data-theme="light"] #studio-workspace-content .deploy-lanes h3 { color: var(--craft-ink); }
 html[data-theme="light"] #studio-workspace-content :is(.dl-sub, .dl-muted, .dl-mode, .dl-intro, .dl-empty, .dl-tier, .dl-dot, .dl-place, .dl-timeline time, .dl-range button:not([aria-pressed="true"])) { color: var(--craft-ink-2); }
+
+/* Round 46: an open change ticket shows its facts in one inset panel, two even columns with the
+   note across both, instead of loose text with a half-empty left side. */
+#studio-workspace-content .change-ticket-detail {
+  padding: 14px 16px;
+  border: 1px solid var(--craft-line);
+  border-radius: 12px;
+  background: var(--craft-raised);
+  color: var(--craft-ink-2);
+}

@@ -79,7 +79,7 @@ function Item({ t, lead, expanded, onToggle, onChanged }: { t: TicketRow; lead: 
         </div>
       </div>
       {error && <p role="alert" className="mt-2 text-xs text-red-300">{error}</p>}
-      {expanded && <div className="mt-3 grid gap-3 text-xs text-zinc-400 md:grid-cols-2">
+      {expanded && <div className="change-ticket-detail mt-3 grid gap-3 text-xs text-zinc-400 md:grid-cols-2">
         <div className="space-y-2">
           <p>Raised by {t.requestedBy.name}, {shortTime(t.createdAt)}</p>
           {t.repositoryFullName && <p className="font-mono">{t.repositoryFullName}{t.commitSha ? ` @ ${t.commitSha.slice(0, 12)}` : ""}</p>}
@@ -93,8 +93,8 @@ function Item({ t, lead, expanded, onToggle, onChanged }: { t: TicketRow; lead: 
           <p>Approvals {t.approvals.length} of {t.requiredApprovals}{t.approvals.length ? `: ${t.approvals.map((a) => a.name).join(", ")}` : ""}</p>
           {t.decisionNote && <p>{t.state === "rejected" ? "Rejected" : "Note"} by {t.decidedBy}: {t.decisionNote}</p>}
           {closure && <p>Closed {shortTime(closure.closedAt)}: {closure.summary}</p>}
-          {(t.canDecide || t.canCancel) && <label className="block">Note{t.canDecide ? " (needed to reject)" : ""}<textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} className={input} /></label>}
         </div>
+        {(t.canDecide || t.canCancel) && <label className="block md:col-span-2">Note{t.canDecide ? " (needed to reject)" : ""}<textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} className={input} /></label>}
       </div>}
     </li>
   );
