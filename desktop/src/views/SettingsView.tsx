@@ -79,7 +79,7 @@ import { PrivilegedAccessPanel } from "../components/PrivilegedAccessPanel";
 import { ReservoirPanel } from "../components/Reservoir";
 import { PlanStatement } from "../components/PlanStatement";
 import { EvidencePackForm } from "../components/EvidencePackDownload";
-import { BRANCH_RULES_CHANGED, RuleCover } from "../components/RuleCover";
+import { BRANCH_RULES_CHANGED, BRANCH_RULE_REQUESTED, RuleCover, takeRequestedBranchRule } from "../components/RuleCover";
 import { branchPolicyBlockers, deployTargetProblems, identityProviderProblems, planSummary } from "../lib/settingsForms";
 import { normalizeAiProviderStatus, toggleApprovedModel, setApprovedGatewayDefault, removeUnavailableGatewayApprovals, isModelApproved, isConcreteGatewayModelId, type ModelPolicy, type ProviderModels } from "../lib/aiProviderStatus";
 import { readNeedsYouAlertsEnabled, writeNeedsYouAlertsEnabled } from "../lib/needsYouAlerts";
@@ -1686,7 +1686,7 @@ function EnvironmentsSection({ identity, onOpenDeployments }: { identity: Verifi
       <Notice title="A safe path by default" detail="Code moves through branch → pull request → verified development deploy → test → production. Selecting an environment never changes another environment's target." />
       <StartDeploymentsHint onOpenDeployments={onOpenDeployments} />
       <div className="mb-4" />
-      <RuleCover revision={environments} onOpenEnvironment={(id) => { setExpandedId(id); requestAnimationFrame(() => document.getElementById(`settings-environment-${id}`)?.scrollIntoView({ block: "start" })); }} />
+      <RuleCover revision={environments} canAdd={authority.canAdminister} onOpenEnvironment={(id) => { setExpandedId(id); requestAnimationFrame(() => document.getElementById(`settings-environment-${id}`)?.scrollIntoView({ block: "start" })); }} />
       <Group label="Workspace environments">
         {environments === null && loadError === null && <ActionRow title="Loading…" detail="Checking your workspace's configured environments." action={null} />}
         {loadError !== null && <div role="alert"><ActionRow
@@ -2857,6 +2857,22 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
   useEffect(() => { load(); }, [load]);
   useEffect(() => { window.addEventListener(REPOSITORIES_CHANGED, load); return () => window.removeEventListener(REPOSITORIES_CHANGED, load); }, [load]);
 
+  // The Cover picture asked for a rule here: start the form on that repository and put the cursor in
+  // the branch pattern, the one field still to fill.
+  const form = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const take = () => {
+      if (!fixedEnvironmentId) return;
+      const wanted = takeRequestedBranchRule(fixedEnvironmentId);
+      if (!wanted) return;
+      setRepositoryId(wanted);
+      requestAnimationFrame(() => { const input = form.current?.querySelector<HTMLInputElement>("input"); input?.scrollIntoView({ block: "center" }); input?.focus(); });
+    };
+    take();
+    window.addEventListener(BRANCH_RULE_REQUESTED, take);
+    return () => window.removeEventListener(BRANCH_RULE_REQUESTED, take);
+  }, [fixedEnvironmentId]);
+
   const shownPolicies = (policies ?? []).filter(policy => !fixedEnvironmentId || policy.environmentId === fixedEnvironmentId);
   const selectedEnvironment = environments.find((environment) => environment.id === environmentId);
   const isProductionPolicy = selectedEnvironment?.tier === "prod";
@@ -2932,7 +2948,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
               {environments.map((environment) => <option key={environment.id} value={environment.id}>{environment.name} · {environment.tier}</option>)}
             </select>
           </label>}
-          <LabeledInput label="Branch pattern" placeholder="release/*" value={branchPattern} onChange={setBranchPattern} />
+          <div ref={form}><LabeledInput label="Branch pattern" placeholder="release/*" value={branchPattern} onChange={setBranchPattern} /></div>
         </div>
         <div className="grid grid-cols-2 gap-2">
           {[

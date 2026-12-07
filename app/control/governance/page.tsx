@@ -211,7 +211,7 @@ export default async function GovernancePage() {
       <section aria-labelledby="branch-rules-heading" className="border-t border-white/8 py-6">
         <h2 id="branch-rules-heading" className="scroll-mt-28 text-base font-medium">Branch deploy rules</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">Which branches may deploy to each environment, and what every deploy must show first. Both the desktop app and the cockpit enforce the same rules; removing the last production rule makes production deploys refuse. Every change is in the audit log.</p>
-        {ruleCover ? <RuleCover data={ruleCover} readAt={new Date().toISOString()} rulesAnchor="branch-rules-list" /> : null}
+        {ruleCover ? <RuleCover data={ruleCover} readAt={new Date().toISOString()} rulesAnchor="branch-rules-list" canAdd={canManage} /> : null}
         <div id="branch-rules-list" className="scroll-mt-28"><BranchDeployRulesPanel /></div>
       </section>
       <section aria-labelledby="agent-identities-heading" className="border-t border-white/8 py-6">
