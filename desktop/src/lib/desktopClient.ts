@@ -334,6 +334,8 @@ export interface OnCallPageRead {
   incident: { id: string; title: string; severity: string; status: string; summary: string | null; externalUrl: string | null } | null;
   cause: { label: string; pullRequestUrl?: string | null; workflowUrl?: string | null } | null;
   events: Array<{ kind: string; userIds: string[]; channel: string | null; detail: string | null; at: string }>;
+  /** Who the page moves to if nobody acknowledges, and when; null once escalation has run out. */
+  nextStep?: { at: string | null; userId: string | null; scheduleName: string | null } | null;
 }
 /** V19 Flags as the desktop app reads them (GET /api/desktop/flags; lib/flags/v19/flagStore.ts FlagView). */
 export interface DesktopFlagFlip {
@@ -353,7 +355,8 @@ export interface OnCallData {
   members: Array<{ id: string; name: string; email: string }>;
   schedules: Array<{ id: string; name: string; timeZone: string; shiftHours: number; participantUserIds: string[];
     now: { userId: string | null; source: string; from: string | null; until: string | null };
-    next: Array<{ userId: string; from: string; until: string }>; overrides: Array<{ id: string; userId: string; startsAt: string; endsAt: string }> }>;
+    rotation?: { userId: string | null; from: string | null; until: string | null }; canCover?: boolean;
+    next: Array<{ userId: string; from: string; until: string }>; overrides: Array<{ id: string; userId: string; startsAt: string; endsAt: string; canRelease?: boolean }> }>;
   policies: Array<{ id: string; name: string; severities: string[]; repeatTimes: number; steps: Array<{ afterMinutes: number; target: { kind: "schedule" | "user"; id: string } }> }>;
   pages: OnCallPageRead[]; myPages: OnCallPageRead[];
 }
@@ -2308,6 +2311,16 @@ export class DesktopClient {
   /** Acknowledge a page sent to you (owners and admins may acknowledge any page): it stops escalating. */
   acknowledgeOnCallPage(pageId: string): Promise<ApiResult<unknown>> {
     return this.post("/api/desktop/on-call", { action: "acknowledge", pageId });
+  }
+
+  /** "I'll cover": take a schedule's on-call shifts yourself until `endsAt` (from now, or from `startsAt`). */
+  coverOnCallShift(scheduleId: string, endsAt: string, startsAt?: string): Promise<ApiResult<{ id: string; replacedUserId: string | null; emailed?: boolean }>> {
+    return this.post("/api/desktop/on-call", { action: "cover", scheduleId, endsAt, ...(startsAt ? { startsAt } : {}) });
+  }
+
+  /** Hand a shift you covered back to the rotation. */
+  releaseOnCallCover(overrideId: string): Promise<ApiResult<unknown>> {
+    return this.post("/api/desktop/on-call", { action: "release_cover", id: overrideId });
   }
 
   /** V19 change tickets (V19-<n>): list, with progress and whether you can decide each one. */
