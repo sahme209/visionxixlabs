@@ -3,10 +3,10 @@ import type { ReactNode } from "react";
 import {
   ArrowRightIcon,
   ClockIcon,
-  CpuChipIcon,
+  DocumentCheckIcon,
+  EyeIcon,
   FingerPrintIcon,
   LinkIcon,
-  ScaleIcon,
   ShieldCheckIcon,
 } from "@heroicons/react/24/outline";
 import { Navigation } from "@/components/Navigation";
@@ -14,48 +14,54 @@ import { Footer } from "@/components/Footer";
 import { HomeFaq } from "@/components/marketing/HomeFaq";
 import { HomepageMediaShowcase } from "@/components/marketing/HomepageMediaShowcase";
 import { CinematicAxiomDemo } from "@/components/marketing/CinematicAxiomDemo";
-import { ProductTour } from "@/components/marketing/ProductTour";
 import { AxiomPublicHero } from "@/components/marketing/AxiomPublicHero";
 import { PublicFeatureSection } from "@/components/marketing/PublicFeatureSection";
 import { PublicFeaturePanel } from "@/components/marketing/PublicFeaturePanel";
 import { WorksWithStrip } from "@/components/marketing/WorksWithStrip";
 import { ScrollStory } from "@/components/marketing/ScrollStory";
-import { ScreenShowcase } from "@/components/marketing/ScreenShowcase";
+import { GroundTruthSample } from "@/components/marketing/GroundTruthSample";
+import { LaunchFilmSection } from "@/components/marketing/V19Films";
 
 const phases = ["Window", "Scope", "Execution", "Validation", "Recovery"];
 
-const pillars = [
-  {
-    icon: CpuChipIcon,
-    eyebrow: "AI",
-    title: "Context before action.",
-    copy: "Pick a repository and ask in plain language. The Agent reads the code and history, explains what it found, and asks before it changes anything.",
-  },
-  {
-    icon: ShieldCheckIcon,
-    eyebrow: "Governance",
-    title: "Authority stays explicit.",
-    copy: "Proposal, review, deployment and outcome are separate steps. Each person can do only what their workspace role allows.",
-  },
-  {
-    icon: LinkIcon,
-    eyebrow: "Integrations",
-    title: "Evidence after execution.",
-    copy: "Connect GitHub, your CI, ticketing and monitoring. Recorded checks and approvals, not a green light alone, decide what is ready.",
-  },
+/** Why a regulated team picks V19, in the order a buyer asks. Full answers live on /why. */
+const reasons = [
+  { icon: ShieldCheckIcon, title: "One gate for every change", copy: "Code deploys, config files, feature flags, database, IAM and AI agent actions follow the same change windows, tickets, approvals and staged rollout." },
+  { icon: EyeIcon, title: "The changes nobody approved", copy: "V19 reads your AWS, Azure, Google Cloud and Kubernetes audit logs. A production change with no approval behind it is flagged and counted." },
+  { icon: FingerPrintIcon, title: "Approved means exactly this", copy: "The approval is tied to the exact commit and image that ship. Nobody approves their own deploy, and an emergency bypass needs a second owner." },
+  { icon: DocumentCheckIcon, title: "Evidence your auditor can check", copy: "For any period, the regulator pack lists each control's coverage and every exception. It never marks a control passed; your auditor decides." },
+  { icon: LinkIcon, title: "Little to trust on day one", copy: "No agent in your network. Deploys run in your own GitHub Actions, and watch-only mode changes nothing while you see what V19 finds." },
+  { icon: ClockIcon, title: "Faster than a change board", copy: "Low-risk changes with full evidence can be approved by rule. Only risky ones wait for the people you name." },
 ];
 
 // Public and static. Signed-in visitors are redirected to /control per request in proxy.ts.
 export default function Home() {
   return (
     <div className="axiom-canvas min-h-screen text-white">
-      {/* Match the artwork breakpoint in orbit-public.css. */}
-      <link rel="preload" as="image" type="image/avif" href="/images/marketing/axiom-painted-basin-compact-v1.avif" media="(max-width: 700px)" fetchPriority="high" />
       <Navigation />
+      {/* The hero frame's painting is the largest thing in the first view. It is a CSS
+          background, so the browser only finds it after the stylesheet; these hints start it early. */}
+      <link rel="preload" as="image" type="image/avif" fetchPriority="high" href="/images/marketing/axiom-painted-basin-compact-v1.avif" media="(max-width: 900px)" />
+      <link rel="preload" as="image" type="image/avif" fetchPriority="high" href="/images/marketing/axiom-painted-basin-v1.avif" media="(min-width: 901px)" />
       <main>
         <AxiomPublicHero />
 
         <WorksWithStrip />
+
+        {/* One story, in the order a buyer asks: why it matters, how a change
+            moves, what gets recorded, try it, watch it. More screens and the
+            walkthrough videos live on /product. */}
+        <section className="px-5 py-24 sm:px-8 lg:px-10" aria-labelledby="public-benefits-title">
+          <div className="mx-auto max-w-[1080px]">
+            <div className="public-section-intro"><p>Why V19</p><h2 id="public-benefits-title">Your tools show what they approved.<br/><span>V19 shows what nobody did.</span></h2></div>
+            <div className="mt-10"><GroundTruthSample /></div>
+            <p className="mt-3 text-[13px] leading-6 text-zinc-500">Sample data. Top: what your cloud&apos;s audit log says happened. Bottom: what was approved in V19. A change with no line down to an approval is the one nobody approved.</p>
+            <div className="mt-10 grid gap-4 md:grid-cols-3">
+              {reasons.map((r) => <EvidenceCard key={r.title} icon={<r.icon className="h-5 w-5" />} title={r.title} detail={r.copy} />)}
+            </div>
+            <p className="mt-8 text-sm leading-6 text-zinc-400"><Link href="/why" className="underline underline-offset-4 hover:text-zinc-200">Every follow-up question, answered</Link>, including what V19 does not do yet.</p>
+          </div>
+        </section>
 
         <ScrollStory />
 
@@ -89,30 +95,16 @@ export default function Home() {
           <Link href="/product#deployment-model" className="inline-flex min-h-11 items-center gap-2 text-sm text-zinc-300 underline underline-offset-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-4">Inspect deployment scenarios and stages <span aria-hidden="true">↗</span></Link>
         </div>
 
-        <ScreenShowcase />
-
         <section aria-labelledby="workspace-preview-title" className="mx-auto max-w-[1280px] px-5 py-16 sm:px-8 lg:px-10">
           <div className="mb-8 max-w-2xl">
-            <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">Inside the workspace</p>
+            <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">Try it yourself</p>
             <h2 id="workspace-preview-title" className="mt-3 text-3xl font-medium tracking-[-0.04em] text-zinc-100 sm:text-[40px] sm:leading-[1.1]">See the workflow in context.</h2>
-            <p className="mt-4 text-sm leading-7 text-zinc-400">Explore the product presentation below. When recorded product media is unavailable, a clearly labelled scripted tour illustrates the workflow.</p>
+            <p className="mt-4 text-sm leading-7 text-zinc-400">Pick a scenario and step through it the way you would in the app. Everything here is sample data; nothing is connected and nothing runs. <Link href="/product" className="underline underline-offset-4 hover:text-zinc-200">More screens and walkthrough videos</Link> are on the product page.</p>
           </div>
           <HomepageMediaShowcase fallback={<CinematicAxiomDemo variant="hero" />} />
         </section>
 
-        <ProductTour />
-
-        <section className="px-5 py-24 sm:px-8 lg:px-10" aria-labelledby="public-benefits-title">
-          <div className="mx-auto max-w-[1080px]">
-            <div className="public-section-intro"><p>Built for engineering teams</p><h2 id="public-benefits-title">More context.<br/><span>Clearer decisions.</span></h2></div>
-            <div className="mt-10 grid gap-4 md:grid-cols-3">
-              {pillars.map(pillar=><EvidenceCard key={pillar.eyebrow} eyebrow={pillar.eyebrow} icon={<pillar.icon className="h-5 w-5" />} title={pillar.title} detail={pillar.copy} />)}
-              <EvidenceCard icon={<ScaleIcon className="h-5 w-5" />} title="Policy stays in charge" detail="Local preferences cannot weaken your organization's approvals, permissions or production gates." />
-              <EvidenceCard icon={<FingerPrintIcon className="h-5 w-5" />} title="Sign in through your browser" detail="Desktop sessions start in the system browser with an expiring, one-time, device-bound challenge." />
-              <EvidenceCard icon={<ClockIcon className="h-5 w-5" />} title="History survives reconnects" detail="Last-known records stay visible, clearly marked stale with the time of the last good response." />
-            </div>
-          </div>
-        </section>
+        <LaunchFilmSection />
 
         <HomeFaq />
 

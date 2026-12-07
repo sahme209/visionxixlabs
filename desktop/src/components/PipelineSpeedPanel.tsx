@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
+import { formatDuration } from "../../../lib/ci/ciKernel";
 import { ExternalLink } from "./Primitives";
 import { desktopClient, type PipelineSpeedData, type PipelineSpeedStat } from "../lib/desktopClient";
 import "./PipelineRunMap.css";
+import { Notice } from "./Notice";
+import { rememberRepository, rememberedRepository, repositoryChoiceNote } from "../lib/runsRepository";
 
 /**
  * Pipeline speed: how long a team's GitHub Actions runs take from push to result over the last
@@ -30,6 +33,15 @@ export function minutes(value: number | null | undefined): string {
 
 /** Mirrors lib/pipelineRuns/pipelineSpeedWording.ts formatRunnerMinutes. */
 export const runnerMinutes = (value: number) => `${Math.round(value).toLocaleString("en-US")} runner-min`;
+// Same rules as lib/pipelineRuns/pipelineSpeedWording.ts (formatGiveBack): "a day" only when the
+// measured runs cover a day or more; otherwise the total for the hours they cover.
+export const spanHours = (hours: number) => (hours < 1 ? `${Math.max(1, Math.round(hours * 60))} min` : `${hours < 10 ? hours.toFixed(1) : Math.round(hours)} hours`);
+export function giveBack(s: { recoverableRunnerMinutes?: number; recoverableRunnerMinutesPerDay: number; measuredSpanHours?: number | null }): string {
+  const hours = s.measuredSpanHours;
+  if (hours == null || hours >= 24 || s.recoverableRunnerMinutes == null) return `${runnerMinutes(s.recoverableRunnerMinutesPerDay)} a day`;
+  return `${runnerMinutes(s.recoverableRunnerMinutes)} in the last ${spanHours(hours)}`;
+}
+const spanNote = (s: { measuredSpanHours?: number | null }) => (s.measuredSpanHours != null && s.measuredSpanHours < 24 ? `, covering the last ${spanHours(s.measuredSpanHours)}` : "");
 
 const statLine = (s: PipelineSpeedStat | null) => (s ? `p90 ${minutes(s.p90)}` : "No finished runs yet");
 
@@ -46,7 +58,7 @@ export function PipelineSpeedPanel({ onConnectGithub }: { onConnectGithub?: () =
 
   const load = useCallback((repository?: string | null) => {
     setState({ kind: "loading" });
-    Promise.resolve().then(() => desktopClient.pipelineSpeed(repository)).catch(() => ({ ok: false as const, error: "github_unavailable" }))
+    Promise.resolve().then(() => desktopClient.pipelineSpeed(repository, repository ? null : rememberedRepository())).catch(() => ({ ok: false as const, error: "github_unavailable" }))
       .then(res => setState(res.ok ? { kind: "ready", data: res.data } : { kind: "error", error: res.error }));
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -80,16 +92,21 @@ export function PipelineSpeedPanel({ onConnectGithub }: { onConnectGithub?: () =
           <h2>Pipeline speed · last 7 days</h2>
           <p>How long your GitHub Actions runs take from push to result, and how much of that is waiting.</p>
         </div>
-        {data && data.repositories.length > 1 && (
+        {data && data.repositories.length > 0 && (
           <div className="run-map-pickers">
-            <select aria-label="Repository" value={data.repository ?? ""} onChange={e => load(e.target.value)}>
-              {data.repositories.map(r => <option key={r} value={r}>{r}</option>)}
-            </select>
+            {data.repositories.length > 1
+              ? <select aria-label="Repository" value={data.repository ?? ""} onChange={e => { rememberRepository(e.target.value); load(e.target.value); }}>
+                  {data.repositories.map(r => <option key={r} value={r}>{r}</option>)}
+                </select>
+              : <span className="run-map-repo" aria-label="Repository">{data.repository}</span>}
           </div>
         )}
       </div>
+      {data && data.repositories.length > 1 && repositoryChoiceNote(data.chosenBecause) && <p className="run-map-note">{repositoryChoiceNote(data.chosenBecause)}</p>}
       {state.kind === "loading" && <p className="run-map-note">Reading the last 7 days of runs from GitHub…</p>}
-      {state.kind === "error" && <p role="alert" className="run-map-note">{ERRORS[state.error] ?? "Pipeline speed could not be read."}{state.error === "github_not_connected" && onConnectGithub ? <> <button type="button" className="link" onClick={onConnectGithub}>Connect GitHub</button></> : null}</p>}
+      {state.kind === "error" && (state.error === "github_not_connected"
+        ? <p role="alert" className="run-map-note">{ERRORS[state.error]}{onConnectGithub ? <> <button type="button" className="link" onClick={onConnectGithub}>Connect GitHub</button></> : null}</p>
+        : <Notice onRetry={() => load()}>{ERRORS[state.error] ?? "Pipeline speed could not be read."}</Notice>)}
       {data && !data.repositories.length && <p className="run-map-note">Connect a GitHub repository to see its pipeline speed.{onConnectGithub ? <> <button type="button" className="link" onClick={onConnectGithub}>Connect GitHub</button></> : null}</p>}
       {report && s && (
         <div className="run-map-body">
@@ -99,9 +116,18 @@ export function PipelineSpeedPanel({ onConnectGithub }: { onConnectGithub?: () =
             <div><dt>Running</dt><dd>{minutes(s.running?.median)}</dd><dd className="sub">{statLine(s.running)}</dd></div>
             <div><dt>Waiting on V19 approvals</dt><dd>{minutes(report.approvalWait?.median)}</dd><dd className="sub">{report.approvalWait ? `${report.approvalWait.count} decided` : "No decided approvals"}</dd></div>
           </dl>
+          {report.v19Runner && (
+            <div className="run-map-gate" aria-label="Tests on your V19 runner">
+              <div>
+                <p className="lead">Tests on your V19 runner: {formatDuration(report.v19Runner.toResultMs)} from push to result</p>
+                <p className="sub">Median of {report.v19Runner.jobs} passing run{report.v19Runner.jobs === 1 ? "" : "s"}: {formatDuration(report.v19Runner.waitMs)} waiting for a runner, {formatDuration(report.v19Runner.runMs)} running.</p>
+                <p className="sub">{report.v19Runner.paired ? `${report.v19Runner.paired.label} on the same ${report.v19Runner.paired.jobs} commit${report.v19Runner.paired.jobs === 1 ? "" : "s"} (${formatDuration(report.v19Runner.paired.v19Ms)} on V19).` : "GitHub's time for the same commits isn't in yet."}</p>
+              </div>
+            </div>
+          )}
           <div className="run-map-gate run-map-saving">
             <div>
-              <p className="lead">Runner time V19 can give back: {runnerMinutes(s.recoverableRunnerMinutesPerDay)} a day</p>
+              <p className="lead">Runner time V19 can give back: {giveBack(s)}</p>
               <p className="sub">{s.superseded.runs} run{s.superseded.runs === 1 ? "" : "s"} still ran after a newer push replaced them ({runnerMinutes(s.superseded.runnerMinutes)}); {s.repeatBuilds.runs} repeat build{s.repeatBuilds.runs === 1 ? "" : "s"} of the same commit ({runnerMinutes(s.repeatBuilds.runnerMinutes)}). V19 promotes one build from staging to production instead of rebuilding.</p>
               <p className="sub">Saved by V19 this week: {report.cancelledByV19} replaced run{report.cancelledByV19 === 1 ? "" : "s"} cancelled.</p>
             </div>
@@ -127,9 +153,14 @@ export function PipelineSpeedPanel({ onConnectGithub }: { onConnectGithub?: () =
               <header><h3>What to fix</h3><span className="sub">From your workflow files and the runs above</span></header>
               <ol className="run-map-advice">
                 {(report.advice ?? []).map(f => (
-                  <li key={`${f.kind}:${f.workflowPath ?? f.workflowName}`}>
+                  <li key={`${f.kind}:${f.workflowPath ?? f.workflowName}:${f.title}`}>
                     <p className="title">{f.title}</p>
                     <p className="sub">{f.measured}</p>
+                    {(f.flakyTests ?? []).length > 0 && (
+                      <ul className="mono" aria-label="Tests named in the failed attempts">
+                        {(f.flakyTests ?? []).map(t => <li key={t.name}>{t.name} <span className="sub">· {t.failures}×</span></li>)}
+                      </ul>
+                    )}
                     <p>{f.fix}</p>
                     {f.snippet && (
                       <details>
@@ -149,7 +180,7 @@ export function PipelineSpeedPanel({ onConnectGithub }: { onConnectGithub?: () =
             <pre className="mono"><code>{CONCURRENCY_SNIPPET}</code></pre>
           </details>}
           <p className="run-map-note">
-            Measured from GitHub&apos;s timestamps for {s.runsMeasured} of {s.runsSeen} runs{report.truncated ? " (older runs in the window were not read)" : ""}. Waiting to start covers a free runner and GitHub environment reviews. A default-branch run already in progress is never cancelled.
+            Measured from GitHub&apos;s timestamps for {s.runsMeasured} of {s.runsSeen} runs{spanNote(s)}{report.truncated ? " (older runs in the window were not read)" : ""}. Waiting to start covers a free runner and GitHub environment reviews. A default-branch run already in progress is never cancelled.
             {data?.repository ? <> <ExternalLink href={`https://github.com/${data.repository}/actions`}>Open Actions on GitHub</ExternalLink></> : null}
           </p>
         </div>

@@ -35,6 +35,12 @@ const base: Record<string, unknown> = {
     { id: "google/gemini-3-pro", label: "Gemini 3 Pro", tier: "standard" } ] }],
     policy: { enabled: true, allowedProviders: ["vercel_gateway"], modelSelections: { vercel_gateway: "anthropic/claude-sonnet-5.5" }, fallbackOrder: ["vercel_gateway"] } }),
   listAgentSkills: () => ok({ skills: [] }),
+  listAgentRoutines: () => ok({ routines: [
+    { id: "rt1", kind: "schedule", name: "Morning deploy summary", instruction: "Summarise last night's failed deploys", when: "Weekdays at 9:00 AM (America/New_York)", status: "active", nextRunAt: "2026-12-07T14:00:00Z", lastRunAt: "2026-12-05T14:00:00Z", lastResult: "ok", lastSummary: "No failed deploys overnight. 4 deploys to staging, 1 to production, all succeeded.", runs: 6, conversationId: "c-rt1", createdByUserId: "u_alex" },
+    { id: "rt2", kind: "watch", name: "Production error rate", instruction: "Tell me if production's error rate goes above 2%", when: "Every 15 minutes", status: "active", nextRunAt: "2026-12-05T23:15:00Z", lastRunAt: "2026-12-05T23:00:00Z", lastResult: "ok", lastSummary: "Error rate 0.4% over the last 15 minutes.", runs: 52, conversationId: "c-rt2", createdByUserId: "u_alex" },
+    { id: "rt3", kind: "schedule", name: "Weekly dependency check", instruction: "Check payments-api for outdated dependencies and propose updates", when: "Mondays at 8:00 AM (America/New_York)", status: "paused", nextRunAt: null, lastRunAt: "2026-11-30T13:00:00Z", lastResult: "proposal", lastSummary: "Proposed updating 3 dependencies; waiting for your approval.", runs: 1, conversationId: "c-rt3", createdByUserId: "u_alex" },
+  ] }),
+  manageAgentRoutine: () => ok({}),
   listGithubRepositories: () => ok({ repositories: [{ id: "r1", fullName: repo, defaultBranch: "main", visibility: "private" }] }),
   listGithubBranches: () => ok({ branches: [{ name: "main", protected: true }, { name: "v19/rate-limit-token-bucket", protected: false }] }),
   listGithubFiles: () => ok({ files: [], truncated: false }),
@@ -73,4 +79,33 @@ if (new URLSearchParams(location.search).has("details")) {
     { id: "e1", toolName: "read_github_file", argsJson: { repositoryFullName: repo, branch: "main", path: "src/app.ts" }, riskLevel: "low", status: "executed", resultJson: { path: "src/app.ts", content: "import express from 'express';\nexport const app = express();\n" }, errorMessage: null, createdAt: t(3) },
   ];
   base.getAgentConversation = () => ok({ ...conversation, turns: conversation.turns.slice(0, 2), actions: research });
+}
+// ?app=1: App control. Playbooks exist and a request returns an app run (?run=ask for the confirm card).
+if (new URLSearchParams(location.search).has("app")) {
+  const mode = new URLSearchParams(location.search).get("run") === "ask" ? "ask" : "auto";
+  base.listAgentPlaybooks = () => ok({ playbooks: [
+    { id: "p1", name: "Start a staging deploy", description: "Opens Deployments and fills in a staging deploy of main", plan: { summary: "Start a staging deploy", steps: [{ action: "open_view", view: "deployment-requests" }, { action: "click", target: "deploy.new", note: "Click “New deploy”" }, { action: "type", target: "deploy.title", text: "Release {Version}", note: "Type “Release {Version}” into “Title”" }, { action: "select", target: "deploy.env", value: "{Environment}", note: "Choose “{Environment}” in “Environment”" }] } },
+    { id: "p2", name: "File a bug ticket", description: "", plan: { summary: "File a bug ticket", steps: [{ action: "open_view", view: "tickets" }, { action: "click", target: "deploy.new" }] } },
+  ] });
+  base.updateAgentPlaybook = (id: string, input: { name: string; description: string; steps: unknown[] }) => ok({ playbook: { id, name: input.name, description: input.description, plan: { summary: input.name, steps: input.steps } } });
+  base.reportAppRun = () => ok({ id: "run1", status: "executed" });
+  base.sendAgentMessage = () => ok({ reply: "I'll start a staging deploy of main for you in Deployments.", proposal: null, usage: { decisionSteps: 1, inputTokens: 900, outputTokens: 80, totalTokens: 980 },
+    appRun: { id: "run1", mode, plan: { summary: "Start a staging deploy of main", steps: [
+      { action: "click", target: "deploy.new" },
+      { action: "type", target: "deploy.title", text: "Release 2.14 to staging" },
+      { action: "select", target: "deploy.env", value: "Staging" },
+      { action: "wait", ms: 4000, note: "Wait for the deploy form to check the release" } ] } } });
+}
+if (new URLSearchParams(location.search).has("fleet")) {
+  // Several agents: new agents get their own empty chat; sends keep "working" for a while.
+  let next = 2;
+  const fresh = new Map<string, { id: string; title: string | null; turns: unknown[]; actions: unknown[] }>();
+  base.createAgentConversation = () => { const id = `c${next++}`; fresh.set(id, { id, title: null, turns: [], actions: [] }); return ok({ id, title: null, createdAt: t(9) }); };
+  const original = base.getAgentConversation as (id: string) => Promise<unknown>;
+  base.getAgentConversation = (id: string) => fresh.has(id) ? ok(fresh.get(id)) : original(id);
+  base.sendAgentMessage = (id: string, message: string, _p: unknown, _c: unknown, _m: unknown, streaming?: { onDraft: (text: string) => void; onActivity?: (a: unknown) => void }) => {
+    const entry = fresh.get(id); if (entry) entry.title = message.slice(0, 60);
+    streaming?.onActivity?.({ step: 1, toolName: "read_github_file", state: "running" });
+    return new Promise(resolve => setTimeout(() => resolve({ ok: true, data: { reply: "Done: the flaky test now waits for the session cookie. Committed on v19/fix-login-test.", proposal: null, usage: { decisionSteps: 3, inputTokens: 1200, outputTokens: 200, totalTokens: 1400 } } }), 600000));
+  };
 }

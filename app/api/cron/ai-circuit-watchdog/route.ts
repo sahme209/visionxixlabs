@@ -20,13 +20,14 @@
  * the AI provider call is platform-wide infrastructure — failures
  * affect every tenant equally.
  *
- * Auth: CRON_SECRET bearer when set, matching every other watchdog.
+ * Auth: Bearer CRON_SECRET (lib/cron/cronAuth); 503 when the secret is unset.
  */
 
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { sendOutboundNotification } from "@/lib/notifications/outboundNotificationLane";
 import { lookupCircuitState, type AiCallLogRepo } from "@/lib/releaseops/aiCallLogResponder";
+import { cronSecretFromEnv, isCronRequestAuthorized } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -35,12 +36,10 @@ export const maxDuration = 60;
 const ACTIVE_WINDOW_MS = 60 * 60 * 1000; // 1h
 
 export async function GET(req: NextRequest) {
-  const expected = process.env.CRON_SECRET;
-  if (expected) {
-    const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${expected}`) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    }
+  // Fail closed: with no CRON_SECRET set, nobody may run this job.
+  if (!cronSecretFromEnv()) return NextResponse.json({ error: "cron_not_configured" }, { status: 503 });
+  if (!isCronRequestAuthorized(req)) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
   const since = new Date(Date.now() - ACTIVE_WINDOW_MS);

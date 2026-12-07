@@ -81,8 +81,8 @@ export function IssueBoard({ repository, cards: initial, columnHints = true, sho
               className={`flex min-h-[12rem] flex-col rounded-xl border bg-white/[0.02] ${over === column.id && dragging !== null ? "border-sky-400/50 bg-sky-400/[0.04]" : "border-white/10"}`}
             >
               <header className="border-b border-white/10 px-3 py-2">
-                <h2 className="flex items-center gap-2 text-[13px] font-medium text-zinc-100"><span aria-hidden className="h-2 w-2 rounded-full" style={{ backgroundColor: `#${column.color}` }} />{column.title}<span className="rounded-full bg-white/10 px-1.5 text-[11px] text-zinc-300">{inColumn.length}</span></h2>
-                {columnHints && <p className="text-[11px] text-zinc-500">{column.hint}</p>}
+                <h2 className="flex items-center gap-2 text-[13px] font-medium text-zinc-100"><span aria-hidden className="h-2 w-2 rounded-full" style={{ backgroundColor: `#${column.color}` }} />{column.title}<span className="rounded-full bg-white/10 px-1.5 text-[12px] text-zinc-300">{inColumn.length}</span></h2>
+                {columnHints && <p className="text-[12px] text-zinc-500">{column.hint}</p>}
               </header>
               <ul className="flex-1 space-y-2 p-2">
                 {inColumn.map((card) => (
@@ -93,23 +93,23 @@ export function IssueBoard({ repository, cards: initial, columnHints = true, sho
                     onDragEnd={() => setDragging(null)}
                     className={`cursor-grab rounded-lg border border-white/10 bg-[#161616] p-2.5 active:cursor-grabbing ${dragging === cardId(card, repository) ? "opacity-50" : ""}`}
                   >
-                    {showRepository && <p className="mb-0.5 truncate font-mono text-[10px] text-zinc-500">{card.repository ?? repository}</p>}
+                    {showRepository && <p className="mb-0.5 truncate font-mono text-[12px] text-zinc-500">{card.repository ?? repository}</p>}
                     <Link href={card.href} className="block text-[13px] leading-5 text-zinc-100 hover:text-sky-200"><span className="text-zinc-500">#{card.number}</span> {card.title}</Link>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                      {card.labels.filter((label) => !label.name.toLowerCase().startsWith(STATUS_PREFIX)).map((label) => <span key={label.name} className="rounded-full border px-1.5 text-[10px]" style={labelStyle(label.color)}>{label.name}</span>)}
-                      {card.milestone && <span className="rounded-full border border-white/10 px-1.5 text-[10px] text-zinc-400">{card.milestone}</span>}
+                      {card.labels.filter((label) => !label.name.toLowerCase().startsWith(STATUS_PREFIX)).map((label) => <span key={label.name} className="rounded-full border px-1.5 text-[12px]" style={labelStyle(label.color)}>{label.name}</span>)}
+                      {card.milestone && <span className="rounded-full border border-white/10 px-1.5 text-[12px] text-zinc-400">{card.milestone}</span>}
                     </div>
                     {card.pulls.length > 0 && (
                       <ul className="mt-1.5 space-y-0.5">
-                        {card.pulls.map((pull) => <li key={pull.number}><Link href={pull.href} className="flex items-center gap-1 text-[11px] text-violet-200 hover:underline"><GitPullRequest aria-hidden className="h-3 w-3" />#{pull.number} {pull.title}</Link></li>)}
+                        {card.pulls.map((pull) => <li key={pull.number}><Link href={pull.href} className="flex items-center gap-1 text-[12px] text-violet-200 hover:underline"><GitPullRequest aria-hidden className="h-3 w-3" />#{pull.number} {pull.title}</Link></li>)}
                       </ul>
                     )}
-                    <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-zinc-500">
                       {card.assignees.length > 0 && <span className="flex items-center gap-1"><User aria-hidden className="h-3 w-3" />{card.assignees.join(", ")}</span>}
                       {card.automatic && card.column !== "todo" && <span className="flex items-center gap-1 text-violet-200/80" title="V19 placed it here because a pull request mentions it. Move it to pin it."><Sparkles aria-hidden className="h-3 w-3" />Moved by V19</span>}
                       <label className="ml-auto flex items-center gap-1">
                         <span className="sr-only">Move {showRepository ? `${card.repository ?? repository}#${card.number}` : `#${card.number}`} to</span>
-                        <select value={card.column} onChange={(event) => void move(cardId(card, repository), event.target.value as BoardColumn)} className="rounded-md border border-white/10 bg-black/40 px-1 py-0.5 text-[11px] text-zinc-200">
+                        <select value={card.column} onChange={(event) => void move(cardId(card, repository), event.target.value as BoardColumn)} className="rounded-md border border-white/10 bg-black/40 px-1 py-0.5 text-[12px] text-zinc-200">
                           {BOARD_COLUMNS.map((target) => <option key={target.id} value={target.id}>{target.title}</option>)}
                         </select>
                       </label>

@@ -12,7 +12,7 @@ export function changesErrorText(error: string | undefined): string {
   }
 }
 
-export const CHANGE_PROVIDER_LABEL: Record<string, string> = { aws_cloudtrail: "AWS CloudTrail", azure_activity: "Azure Activity Log", gcp_audit: "Google Cloud Audit Logs", kubernetes_audit: "Kubernetes audit", launchdarkly_audit: "LaunchDarkly audit log", cloudflare_audit: "Cloudflare audit log" };
+export const CHANGE_PROVIDER_LABEL: Record<string, string> = { aws_cloudtrail: "AWS CloudTrail", azure_activity: "Azure Activity Log", gcp_audit: "Google Cloud Audit Logs", kubernetes_audit: "Kubernetes audit", launchdarkly_audit: "LaunchDarkly audit log", cloudflare_audit: "Cloudflare audit log", github_audit: "GitHub audit log" };
 export const GOVERNED_CHANGE_STATUS_LABEL: Record<string, string> = { allowed: "Allowed", awaiting_approval: "Waiting for approval", blocked: "Refused", applied: "Applied", failed: "Failed", rolled_back: "Rolled back", halted: "Halted by health check" };
 
 /** An unexplained change nobody has reviewed yet: what an owner or admin is asked to act on. */

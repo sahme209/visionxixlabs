@@ -11,6 +11,8 @@ import {
   EVIDENCE_CADENCES, EVIDENCE_CADENCE_LABELS, EVIDENCE_FRAMEWORKS, EVIDENCE_FRAMEWORK_LABELS, deliveryErrorText, evidenceScheduleErrorText,
   type EvidenceCadence, type EvidenceDeliveryView, type EvidenceFramework, type EvidenceScheduleView,
 } from "@/lib/compliance/evidenceScheduleShared";
+import { SetupAssist } from "./SetupAssist";
+import type { SetupValues } from "@/lib/setupAssist/setupAssist";
 
 type Listing = { ok: true; data: { schedules: EvidenceScheduleView[]; deliveries: EvidenceDeliveryView[]; destinations: string[] } } | { ok: false; error: string };
 const ENDPOINT = "/api/control/evidence-schedules";
@@ -48,9 +50,10 @@ export function EvidenceSchedulesPanel() {
     setBusy(null);
   }
 
-  const shell = (children: ReactNode) => <section aria-labelledby="evidence-schedules-heading" className="mt-10">
+  const shell = (children: ReactNode) => <section aria-labelledby="evidence-schedules-heading" className="mt-8">
     <h2 id="evidence-schedules-heading" className="text-base font-medium">Scheduled evidence delivery</h2>
-    <p className="mt-2 max-w-2xl text-sm text-zinc-400">Build the regulator evidence pack for every finished month, quarter or year without anyone remembering to. Each pack is signed with V19&apos;s published key (verify it at the issuer&apos;s JWKS), kept here for download and, if you pick one of your bucket audit streams, written to your own S3, Azure Blob or Google Cloud Storage bucket. Coverage is measured, not certified; your auditor decides.</p>
+    <p className="mt-2 max-w-2xl text-sm text-zinc-400">Build the regulator evidence pack for every finished month, quarter or year without anyone remembering to.</p>
+      <details className="cockpit-how"><summary>How it works</summary><p>Each pack is signed with V19&apos;s published key (verify it at the issuer&apos;s JWKS), kept here for download and, if you pick one of your bucket audit streams, written to your own S3, Azure Blob or Google Cloud Storage bucket. Coverage is measured, not certified; your auditor decides.</p></details>
     {children}
   </section>;
 
@@ -59,7 +62,7 @@ export function EvidenceSchedulesPanel() {
   const { schedules, deliveries, destinations } = listing.data;
 
   return shell(<>
-    {schedules.length === 0 ? <p className="mt-4 text-xs text-zinc-500">No schedules yet.</p> : <ul className="mt-4 max-w-3xl divide-y divide-white/8 rounded-lg border border-white/8">
+    {schedules.length === 0 ? <p className="cockpit-empty-line mt-4">No schedules yet.</p> : <ul className="mt-4 max-w-3xl divide-y divide-white/8 rounded-lg border border-white/8">
       {schedules.map((s) => <li key={s.id} className="p-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-zinc-100">{s.name}</span>
@@ -81,6 +84,16 @@ export function EvidenceSchedulesPanel() {
       void act("create", { action: "create", name, framework, cadence, destinationStream: destination || null }, () => { setName(""); return `${name.trim()} saved. The first pack is built one hour into the next period.`; });
     }}>
       <h3 className="text-xs font-medium text-zinc-200 sm:col-span-2">Add a schedule</h3>
+      <SetupAssist task="evidence_schedule" className="sm:col-span-2" onApply={(v: SetupValues) => {
+        if (typeof v.name === "string") setName(v.name);
+        if ((EVIDENCE_FRAMEWORKS as readonly unknown[]).includes(v.framework)) setFramework(v.framework as EvidenceFramework);
+        if ((EVIDENCE_CADENCES as readonly unknown[]).includes(v.cadence)) setCadence(v.cadence as EvidenceCadence);
+        if (typeof v.destinationStream === "string" && destinations.includes(v.destinationStream)) setDestination(v.destinationStream);
+      }} options={{
+        framework: EVIDENCE_FRAMEWORKS.map((f) => ({ value: f, label: EVIDENCE_FRAMEWORK_LABELS[f] })),
+        cadence: EVIDENCE_CADENCES.map((c) => ({ value: c, label: EVIDENCE_CADENCE_LABELS[c] })),
+        destinationStream: destinations.map((d) => ({ value: d, label: d })),
+      }} />
       <label className="text-xs text-zinc-400">Name
         <input className={input} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Quarterly DORA pack" required />
       </label>
@@ -95,9 +108,9 @@ export function EvidenceSchedulesPanel() {
           <option value="">Keep in V19 only</option>
           {destinations.map((d) => <option key={d} value={d}>{d}</option>)}
         </select>
-        {destinations.length === 0 && <span className="mt-1 block text-[11px] text-zinc-500">Add an S3, Azure Blob or Google Cloud Storage stream on Audit &amp; security to write packs to your bucket.</span>}
+        {destinations.length === 0 && <span className="mt-1 block text-[12px] text-zinc-500">Add an S3, Azure Blob or Google Cloud Storage stream on Audit &amp; security to write packs to your bucket.</span>}
       </label>
-      <div className="flex items-end sm:col-span-2"><button type="submit" disabled={busy !== null} className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white disabled:opacity-50">{busy === "create" ? "Saving…" : "Save schedule"}</button></div>
+      <div className="flex items-end sm:col-span-2"><button type="submit" disabled={busy !== null} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">{busy === "create" ? "Saving…" : "Save schedule"}</button></div>
     </form>
     {note && <p role={note.tone === "error" ? "alert" : "status"} className={`mt-3 text-xs ${note.tone === "error" ? "text-rose-300" : "text-zinc-300"}`}>{note.text}</p>}
 

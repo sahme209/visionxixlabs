@@ -37,7 +37,7 @@ export function CodeResults({ results }: { results: CodeResult[] }) {
               <Link href={blobLine(result)} className="min-w-0 truncate font-mono text-[12px] hover:underline">
                 <span className="text-zinc-500">{slash >= 0 ? result.path.slice(0, slash + 1) : ""}</span><span className="text-zinc-100">{result.path.slice(slash + 1)}</span>
               </Link>
-              <span className="ml-auto text-[11px] text-zinc-500">{result.totalHits > 0 ? `${result.totalHits} line${result.totalHits === 1 ? "" : "s"}` : "file name"}</span>
+              <span className="ml-auto text-[12px] text-zinc-500">{result.totalHits > 0 ? `${result.totalHits} line${result.totalHits === 1 ? "" : "s"}` : "file name"}</span>
             </div>
             {result.hits.length > 0 && (
               <pre className="overflow-x-auto py-1 font-mono text-[12px] leading-5">
@@ -49,7 +49,7 @@ export function CodeResults({ results }: { results: CodeResult[] }) {
                 ))}
               </pre>
             )}
-            {result.totalHits > result.hits.length && <Link href={blobLine(result, result.hits.at(-1)?.line)} className="block border-t border-white/[0.06] px-3 py-1.5 text-[11px] text-zinc-400 hover:text-white">{result.totalHits - result.hits.length} more in this file</Link>}
+            {result.totalHits > result.hits.length && <Link href={blobLine(result, result.hits.at(-1)?.line)} className="cockpit-btn block">{result.totalHits - result.hits.length} more in this file</Link>}
           </li>
         );
       })}
@@ -70,7 +70,7 @@ export function IssueResults({ hits, now }: { hits: IssueSearchHit[]; now: Date 
           <span className="mt-0.5">{STATE_ICON[hit.kind][hit.state]}</span>
           <div className="min-w-0 flex-1">
             <Link href={hit.kind === "pull" ? codePullPath(hit.owner, hit.name, hit.number) : codeIssuePath(hit.owner, hit.name, hit.number)} className="text-[14px] text-zinc-100 hover:underline">{hit.title}</Link>
-            {hit.labels.map((label) => <span key={label.name} className="ml-1.5 rounded-full border border-white/10 px-1.5 py-px text-[11px] text-zinc-300" style={label.color ? { borderColor: `#${label.color}66` } : undefined}>{label.name}</span>)}
+            {hit.labels.map((label) => <span key={label.name} className="ml-1.5 rounded-full border border-white/10 px-1.5 py-px text-[12px] text-zinc-300" style={label.color ? { borderColor: `#${label.color}66` } : undefined}>{label.name}</span>)}
             <p className="mt-0.5 text-[12px] text-zinc-500">{hit.owner}/{hit.name}#{hit.number} · {hit.author}{hit.updatedAt ? ` · updated ${relativeTime(hit.updatedAt, now)}` : ""}</p>
           </div>
           {hit.comments > 0 && <span className="inline-flex items-center gap-1 text-[12px] text-zinc-500"><MessageSquare aria-hidden className="h-3.5 w-3.5" />{hit.comments}</span>}

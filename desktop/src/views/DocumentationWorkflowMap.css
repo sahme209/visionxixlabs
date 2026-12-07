@@ -19,7 +19,7 @@ html[data-theme="light"] .studio-flow {
 .studio-flow-workspace { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
 .studio-flow-viewport {
   flex: 1 1 540px; min-width: 0; max-width: 100%; overflow: auto; border: 1px solid rgb(var(--axiom-border));
-  border-radius: 8px; background-color: rgb(var(--axiom-bg));
+  border-radius: 6px; background-color: rgb(var(--axiom-bg));
   background-image: radial-gradient(rgb(var(--neutral-zinc-500) / .3) 1px, transparent 1px); background-size: 16px 16px;
 }
 .studio-flow-board { position: relative; }
@@ -28,7 +28,7 @@ html[data-theme="light"] .studio-flow {
 .studio-flow-lane li { position: absolute; z-index: 1; list-style: none; }
 .studio-flow-step {
   position: relative; display: grid; align-content: center; width: 100%; min-height: 60px; padding: 6px 10px;
-  border: 1px solid rgb(var(--neutral-zinc-500)); border-radius: 8px; background: rgb(var(--axiom-bg-elev));
+  border: 1px solid rgb(var(--neutral-zinc-500)); border-radius: 6px; background: rgb(var(--axiom-bg-elev));
   color: rgb(var(--neutral-zinc-100)); text-align: start; font-size: 13px; line-height: 17px;
 }
 .studio-flow-step:hover { border-color: rgb(var(--neutral-zinc-200)); box-shadow: inset 0 0 0 1px rgb(var(--neutral-zinc-200)); }
@@ -42,10 +42,10 @@ html[data-theme="light"] .studio-flow {
   padding: 2px 8px;
   background: var(--studio-flow-position-surface);
   color: var(--studio-flow-selected-ink);
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
-.studio-flow small { display: block; font-size: 11px; }
+.studio-flow small { display: block; font-size: 12px; }
 .studio-flow-edge { position: absolute; background: rgb(var(--neutral-zinc-500)); pointer-events: none; }
 .studio-flow-edge::after {
   position: absolute; width: 6px; height: 6px; border: solid rgb(var(--neutral-zinc-400));
@@ -56,7 +56,7 @@ html[data-theme="light"] .studio-flow {
 .studio-flow-edge-up::after { content: ""; top: 1px; left: -2.5px; transform: rotate(225deg); }
 .studio-flow-inspector {
   flex: 0 1 280px; min-width: min(100%, 240px); max-width: 100%; display: grid; gap: 12px; padding: 14px;
-  border: 1px solid rgb(var(--axiom-border)); border-radius: 8px; font-size: 13px; overflow-wrap: anywhere;
+  border: 1px solid rgb(var(--axiom-border)); border-radius: 6px; font-size: 13px; overflow-wrap: anywhere;
 }
 .studio-flow-detail-heading h3, .studio-flow-inspector h4 { color: rgb(var(--neutral-zinc-100)); font-weight: 600; }
 .studio-flow-inspector ul { display: grid; gap: 6px; }
@@ -74,7 +74,7 @@ html[data-theme="light"] .studio-flow {
 }
 .studio-flow-families {
   border: 1px solid rgb(var(--axiom-border));
-  border-radius: 10px;
+  border-radius: 12px;
   padding: 16px;
 }
 .studio-flow-families h3 { margin-block-end: 12px; font-size: 14px; font-weight: 600; }
@@ -86,7 +86,7 @@ html[data-theme="light"] .studio-flow {
   gap: 6px 10px;
   padding: 12px;
   border: 1px solid #303338;
-  border-radius: 10px;
+  border-radius: 12px;
   background: #191b1e;
   color: rgb(var(--neutral-zinc-100));
   text-align: start;
@@ -114,7 +114,7 @@ html[data-theme="light"] .studio-flow-family-card { border-color: rgb(var(--axio
 .studio-flow-branch-label {
   position: absolute; z-index: 1; pointer-events: none;
   padding: 0 5px; background: rgb(var(--axiom-bg)); border-radius: 3px;
-  text-align: center; font-size: 11px; line-height: 14px;
+  text-align: center; font-size: 12px; line-height: 14px;
   color: rgb(var(--neutral-zinc-300));
 }
 .studio-flow-route-selected .studio-flow-edge { background: var(--studio-flow-selected-ink); }
@@ -140,15 +140,15 @@ html[data-theme="light"] .studio-flow-family-card { border-color: rgb(var(--axio
 /* Architecture map inside desktop Documentation (shared model with the website). */
 .studio-arch-map { display: grid; gap: 14px; padding: 16px; border: 1px solid rgb(var(--axiom-border)); border-radius: 12px; }
 .studio-arch-map svg { width: 100%; max-height: 380px; }
-.studio-arch-edge path { fill: none; stroke: rgb(var(--neutral-zinc-500)); stroke-width: 1.2; opacity: .3; transition: opacity .2s; }
+.studio-arch-edge path { fill: none; stroke: rgb(var(--neutral-zinc-500)); stroke-width: 1.2; opacity: .3; transition: opacity .18s; }
 .studio-arch-edge[data-on] path { stroke: var(--status-blue); stroke-width: 1.8; opacity: 1; }
-.studio-arch-edge text { font-size: 9.5px; fill: rgb(var(--neutral-zinc-400)); }
-.studio-arch-node { cursor: pointer; outline: none; opacity: .5; transition: opacity .2s; }
+.studio-arch-edge text { font-size: 12px; fill: rgb(var(--neutral-zinc-400)); }
+.studio-arch-node { cursor: pointer; outline: none; opacity: .5; transition: opacity .18s; }
 .studio-arch-node[data-on] { opacity: 1; }
 .studio-arch-node rect { fill: rgb(var(--axiom-bg-elev)); stroke: rgb(var(--axiom-border)); }
 .studio-arch-node[data-selected] rect, .studio-arch-node:focus-visible rect { stroke: var(--status-blue); stroke-width: 1.6; }
 .studio-arch-title { font-size: 12px; fill: rgb(var(--neutral-zinc-100)); }
-.studio-arch-sub { font-size: 9.5px; fill: rgb(var(--neutral-zinc-400)); }
+.studio-arch-sub { font-size: 12px; fill: rgb(var(--neutral-zinc-400)); }
 .studio-arch-detail { display: grid; gap: 6px; justify-items: start; }
 .studio-arch-detail strong { font-size: 13px; font-weight: 500; }
 .studio-arch-detail p { font-size: 12px; line-height: 1.6; color: rgb(var(--neutral-zinc-300)); }

@@ -29,7 +29,7 @@ function isolateBackground(overlay: HTMLElement) {
 
 /** Keeps keyboard review inside the dialog and restores the caller's focus.
  * Busy means an action may be in flight; Escape never implies it was canceled. */
-export function DesktopDialog({ label, onClose, busy = false, side = false, overlayClassName = "", role = "alertdialog", isolate = false, restoreFocus, children }: {
+export function DesktopDialog({ label, onClose, busy = false, side = false, overlayClassName = "", role = "alertdialog", isolate = false, wide = false, restoreFocus, children }: {
   label: string;
   onClose: () => void;
   busy?: boolean;
@@ -37,6 +37,8 @@ export function DesktopDialog({ label, onClose, busy = false, side = false, over
   overlayClassName?: string;
   role?: "dialog" | "alertdialog";
   isolate?: boolean;
+  /** A wide panel for a picture rather than a form. */
+  wide?: boolean;
   restoreFocus?: () => boolean;
   children?: ReactNode;
 }) {
@@ -71,7 +73,7 @@ export function DesktopDialog({ label, onClose, busy = false, side = false, over
       aria-modal="true"
       aria-label={label}
       tabIndex={-1}
-      className={`w-full max-w-md border border-white/10 p-5 shadow-2xl ${side ? "overflow-y-auto bg-axiom-bg-elev" : "rounded-xl bg-[#181a1d]"}`}
+      className={`w-full ${wide ? "max-w-6xl" : "max-w-md"} border border-white/10 p-4 shadow-2xl ${side ? "overflow-y-auto bg-axiom-bg-elev" : "rounded-xl bg-[#181a1d]"}`}
       onKeyDown={event => {
         if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
         if (event.key === "Escape") {

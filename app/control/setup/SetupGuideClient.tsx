@@ -6,8 +6,8 @@ import { useState, type ReactNode } from "react";
 import { IntegrationConnectionAction } from "@/components/auth/IntegrationConnectionAction";
 import { environmentCreateError, missingStarterEnvironments, type SetupGuide, type SetupGuideStep } from "@/lib/onboarding/setupGuide";
 
-const primary = "inline-flex min-h-8 items-center rounded-full bg-zinc-100 px-3.5 text-[13px] font-medium text-zinc-950 hover:bg-white disabled:opacity-60";
-const secondary = "inline-flex min-h-8 items-center rounded-full bg-white/5 px-3.5 text-[13px] text-zinc-200 hover:bg-white/10";
+const primary = "cockpit-btn cockpit-btn-primary";
+const secondary = "cockpit-btn";
 const textLink = "text-xs text-zinc-300 underline underline-offset-4 hover:text-zinc-100";
 
 export function SetupGuideClient({ guide, environments, canManage, firstReceipt = null }: { guide: SetupGuide; environments: string[]; canManage: boolean; firstReceipt?: ReactNode }) {
@@ -17,7 +17,7 @@ export function SetupGuideClient({ guide, environments, canManage, firstReceipt 
       <nav aria-label="Setup steps" className="lg:sticky lg:top-24 lg:self-start">
         <div className="flex items-center gap-3">
           <span aria-hidden="true" className="relative h-10 w-10 shrink-0 rounded-full" style={{ background: `conic-gradient(rgb(228 228 231) ${pct}%, rgb(255 255 255 / 0.08) 0)` }}>
-            <span className="absolute inset-[3px] flex items-center justify-center rounded-full bg-zinc-950 text-[11px] tabular-nums text-zinc-300">{guide.done}/{guide.total}</span>
+            <span className="absolute inset-[3px] flex items-center justify-center rounded-full bg-zinc-950 text-[12px] tabular-nums text-zinc-300">{guide.done}/{guide.total}</span>
           </span>
           <p className="text-xs text-zinc-400">{guide.complete ? "Setup complete" : `${guide.done} of ${guide.total} done`}</p>
         </div>
@@ -36,7 +36,7 @@ export function SetupGuideClient({ guide, environments, canManage, firstReceipt 
 
       <div className="min-w-0 space-y-4">
         {guide.complete && (
-          <section aria-labelledby="setup-done" className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+          <section aria-labelledby="setup-done" className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
             <h2 id="setup-done" className="text-base font-medium text-zinc-100">Your workspace is set up</h2>
             <p className="mt-1 text-[13px] leading-5 text-zinc-400">Production now waits for a second person and every deploy keeps a receipt. Good next steps:</p>
             <ul className="mt-3 flex flex-wrap gap-2">
@@ -61,7 +61,7 @@ export function SetupGuideClient({ guide, environments, canManage, firstReceipt 
 }
 
 function StepMark({ step, index, small = false }: { step: SetupGuideStep; index: number; small?: boolean }) {
-  const size = small ? "h-5 w-5 text-[11px]" : "h-7 w-7 text-xs";
+  const size = small ? "h-5 w-5 text-[12px]" : "h-7 w-7 text-xs";
   return (
     <span aria-hidden="true" className={`flex ${size} shrink-0 items-center justify-center rounded-full tabular-nums ${step.done ? "bg-zinc-200 text-zinc-900" : step.current ? "border border-zinc-300 text-zinc-100" : "border border-white/20 text-zinc-500"}`}>
       {step.done ? "✓" : index + 1}
@@ -72,13 +72,13 @@ function StepMark({ step, index, small = false }: { step: SetupGuideStep; index:
 function StepCard({ step, index, children }: { step: SetupGuideStep; index: number; children: ReactNode }) {
   const label = step.done ? "Done" : step.current ? "Next" : "To do";
   return (
-    <section id={step.id} aria-labelledby={`${step.id}-heading`} className={`scroll-mt-24 rounded-2xl bg-[#111111] p-5 ${step.current ? "ring-1 ring-white/15" : ""}`}>
+    <section id={step.id} aria-labelledby={`${step.id}-heading`} className={`cockpit-card scroll-mt-24 ${step.current ? "ring-1 ring-white/15" : ""}`}>
       <div className="flex items-start gap-3">
         <StepMark step={step} index={index} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id={`${step.id}-heading`} className="text-[15px] font-medium text-zinc-100">{step.title}</h2>
-            <span className={`rounded-full px-2 py-0.5 text-[11px] ${step.done ? "bg-white/10 text-zinc-300" : step.current ? "bg-zinc-100 text-zinc-900" : "text-zinc-500"}`}>{label}</span>
+            <span className={`rounded-full px-2 py-0.5 text-[12px] ${step.done ? "bg-white/10 text-zinc-300" : step.current ? "bg-zinc-100 text-zinc-900" : "text-zinc-500"}`}>{label}</span>
           </div>
           {step.summary && <p className="mt-1 text-[13px] leading-5 text-zinc-300">{step.summary}</p>}
           {!step.done && <p className="mt-1 text-[13px] leading-5 text-zinc-400">{step.detail}</p>}

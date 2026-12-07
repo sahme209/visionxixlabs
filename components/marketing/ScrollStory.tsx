@@ -21,7 +21,7 @@ const STEPS: readonly StoryStep[] = [
     copy: "In Build mode the Agent answers anything, reads the code and works on its own v19/ branch: commits, tests and pull requests run without waiting. Merges, deploys, production and CI files always wait for a person.",
     href: "/docs/agent-gateway", link: "How Build mode is governed", tag: "Desktop · Agent · try it",
     visual: <div className="h-full overflow-hidden"><HeroAppDemo initialTab="agent" autoplay={false} /></div>,
-    inline: null,
+    inline: shot("/docs/whats-new/2026-12-05/desktop-agent-one-column.webp", ""),
   },
   {
     title: "Everything that needs you, in one place.",

@@ -28,7 +28,7 @@ export default async function CodeWorkspaceBoardPage({ searchParams }: { searchP
   if (!board) return <div className="space-y-6">{header}<CodeUnavailable title="Connect your V19 Code server" message="Connect a Forgejo or Gitea server to see its issues here." action={canManage ? { href: "/control/integrations/forgejo", label: "Connect a server" } : undefined} /></div>;
   const chip = (active: boolean) => `rounded-full border px-2.5 py-0.5 text-[12px] ${active ? "border-sky-400/50 text-sky-100" : "border-white/10 text-zinc-300 hover:bg-white/5"}`;
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {header}
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[12px] text-zinc-400">Repositories</span>
@@ -55,7 +55,7 @@ export default async function CodeWorkspaceBoardPage({ searchParams }: { searchP
           };
         })}
       />
-      <p className="text-[11px] text-zinc-500">
+      <p className="text-[12px] text-zinc-500">
         Per repository, shows up to {BOARD_OPEN_LIMIT} open issues and the {BOARD_DONE_LIMIT} most recently closed. Milestones belong to one repository, so filter by milestone on a repository&apos;s own board{board.repositories.length === 1 ? <> (<Link href={codeBoardPath(...(board.repositories[0].split("/") as [string, string]))} className="underline underline-offset-2">open it</Link>)</> : null}.
         {board.unreachable.length > 0 && <span className="text-amber-200/80"> The server didn&apos;t answer for {board.unreachable.join(", ")}.</span>}
         {board.partial && <span> Only the first {WORKSPACE_REPO_LIMIT} repositories are shown.</span>}

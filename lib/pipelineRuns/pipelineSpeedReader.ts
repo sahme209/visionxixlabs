@@ -15,8 +15,11 @@ import { authorizedForOrganization } from "@/lib/axiom/workspaceAuthority";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { approvalWait, autoCancelTargets, summarizePipelineSpeed, type PipelineSpeedSummary, type SpeedSample, type SpeedStat } from "./pipelineSpeed";
 import { controlRun } from "./runControl";
-import { adviseFromRuns, workflowPathsToRead, type AdvisorFinding } from "./pipelineAdvisor";
+import { adviseFromRuns, withFlakyTests, workflowPathsToRead, type AdvisorFinding } from "./pipelineAdvisor";
+import { tailOf } from "./githubRunReader";
+import { failingTestNames } from "./logTail";
 import type { ProviderJob, ProviderRun } from "./runGraph";
+import { summarizeRunnerSpeed, type RunnerSpeedSummary } from "@/lib/ci/ciKernel";
 
 export const SPEED_WINDOW_DAYS = 7;
 const RUN_PAGES = 3;
@@ -35,6 +38,8 @@ export interface PipelineSpeedReport {
   cancelledByV19: number;
   /** What to change in the workflow files, each with its measured cost (empty when nothing stands out). */
   advice: AdvisorFinding[];
+  /** The same repository's tests on the workspace's own V19 runners in this window; null when none passed yet. */
+  v19Runner?: RunnerSpeedSummary | null;
 }
 
 const cache = new Map<string, { at: number; report: PipelineSpeedReport }>();
@@ -65,6 +70,21 @@ async function getWorkflowText(repoPath: string, path: string, token: string): P
     return text.length <= 512 * 1024 ? text : null;
   } catch {
     return null;
+  }
+}
+
+/** Test names a job's log reports as failed; empty when the log can't be read. */
+async function failingTestsOfJob(repoPath: string, jobId: number, token: string): Promise<string[]> {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${repoPath}/actions/jobs/${jobId}/logs`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "v19-pipeline-speed/1.0" },
+      cache: "no-store",
+      redirect: "follow",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    return res.ok ? failingTestNames(await tailOf(res)) : [];
+  } catch {
+    return [];
   }
 }
 
@@ -109,7 +129,9 @@ export async function readPipelineSpeed(organizationId: string, repository: stri
 
   const finished = runs.filter((r) => r.status === "completed" && r.conclusion !== "skipped").slice(0, JOB_SAMPLES);
   const jobs = await mapLimited(finished, 8, async (run) => {
-    const body = await getJson<{ jobs?: ProviderJob[] }>(`/repos/${token.path}/actions/runs/${run.id}/jobs?per_page=100&filter=latest`, token.token);
+    // Re-run runs are read with every attempt so the advisor can see jobs that failed and then passed.
+    const filter = (run.run_attempt ?? 1) > 1 ? "all" : "latest";
+    const body = await getJson<{ jobs?: ProviderJob[] }>(`/repos/${token.path}/actions/runs/${run.id}/jobs?per_page=100&filter=${filter}`, token.token);
     return [run.id, body?.jobs ?? null] as const;
   });
   const jobsByRun = new Map<number, ProviderJob[] | null>(jobs);
@@ -119,7 +141,22 @@ export async function readPipelineSpeed(organizationId: string, repository: stri
   const summary = summarizePipelineSpeed({ samples, windowDays: SPEED_WINDOW_DAYS, defaultBranch });
   const paths = workflowPathsToRead(samples);
   const texts = await Promise.all(paths.map((path) => getWorkflowText(token.path, path, token.token)));
-  const advice = adviseFromRuns({ samples, windowDays: SPEED_WINDOW_DAYS, defaultBranch, workflowFiles: Object.fromEntries(paths.map((p, i) => [p, texts[i]])) });
+  const [owner, name] = repository.split("/");
+  const runnerJobs = await Promise.resolve().then(() => prisma.ciJob.findMany({
+    where: { organizationId, owner: { equals: owner, mode: "insensitive" }, name: { equals: name, mode: "insensitive" }, status: "succeeded", finishedAt: { gte: since } },
+    orderBy: { finishedAt: "desc" }, take: 500,
+    select: { status: true, createdAt: true, claimedAt: true, finishedAt: true, durationMs: true, githubDurationMs: true },
+  })).catch(() => []);
+  const v19Runner = summarizeRunnerSpeed(runnerJobs);
+  const rawAdvice = adviseFromRuns({ samples, windowDays: SPEED_WINDOW_DAYS, defaultBranch, workflowFiles: Object.fromEntries(paths.map((p, i) => [p, texts[i]])), v19Runner });
+  // For flaky jobs, read the failed attempts' logs (at most 9 in all) for the test names they report.
+  let logBudget = 9;
+  const advice = await Promise.all(rawAdvice.map(async (f) => {
+    const ids = (f.failedJobIds ?? []).slice(0, Math.max(0, logBudget));
+    logBudget -= ids.length;
+    const tests = await Promise.all(ids.map((id) => failingTestsOfJob(token.path, id, token.token)));
+    return withFlakyTests(f, tests);
+  }));
 
   const [approvals, cancelled] = await Promise.all([
     prisma.agentGatewayRequest.findMany({
@@ -140,6 +177,7 @@ export async function readPipelineSpeed(organizationId: string, repository: stri
     approvalWait: approvalWait(approvals),
     cancelledByV19: cancelled,
     advice,
+    v19Runner,
   };
   if (cache.size > 200) cache.delete(cache.keys().next().value as string);
   cache.set(key, { at: now.getTime(), report });

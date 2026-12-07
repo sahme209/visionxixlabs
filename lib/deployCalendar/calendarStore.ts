@@ -1,0 +1,225 @@
+/**
+ * Deploy calendar storage: read the calendar for one workspace, book and cancel slots, the workspace
+ * rules, and personal subscription links. Booking takes a per-environment Postgres advisory lock so two
+ * people can't both book the last free time when overlaps are refused. Every change is audited.
+ */
+import "server-only";
+
+import { createHash, randomBytes } from "node:crypto";
+import { prisma } from "@/lib/db";
+import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
+import {
+  checkSlot, parseCalendarPolicy, parseSlotInput, freezeSpans,
+  type CalendarDeploy, type CalendarEnvironment, type CalendarPolicy, type CalendarSlot, type SlotCheck,
+} from "./calendarKernel";
+import { FEED_DAYS_AHEAD, FEED_DAYS_BACK, FEED_FREEZE_DAYS_AHEAD } from "./calendarFeed";
+
+const DAY = 86_400_000;
+/** The calendar reads a week back (planned against what happened) and the booking horizon ahead. */
+export const CALENDAR_DAYS_BACK = 7;
+export const CALENDAR_DAYS_AHEAD = 90;
+const ROW_LIMIT = 1000;
+
+type Fail = { ok: false; error: string; status: number };
+type SlotRow = {
+  id: string; environmentId: string; title: string; repositoryFullName: string | null; ref: string | null; note: string | null;
+  startsAt: Date; endsAt: Date; bookedByLabel: string; bookedByUserId: string | null; status: string;
+  cancelledAt: Date | null; cancelledByLabel: string | null; createdAt: Date;
+};
+const SLOT_SELECT = { id: true, environmentId: true, title: true, repositoryFullName: true, ref: true, note: true, startsAt: true, endsAt: true, bookedByLabel: true, bookedByUserId: true, status: true, cancelledAt: true, cancelledByLabel: true, createdAt: true } as const;
+
+export function toSlot(r: SlotRow): CalendarSlot {
+  return {
+    id: r.id, environmentId: r.environmentId, title: r.title, repositoryFullName: r.repositoryFullName, ref: r.ref, note: r.note,
+    startsAt: r.startsAt.toISOString(), endsAt: r.endsAt.toISOString(), bookedBy: r.bookedByLabel, bookedByUserId: r.bookedByUserId,
+    status: r.status === "cancelled" ? "cancelled" : "booked", cancelledAt: r.cancelledAt?.toISOString() ?? null, cancelledBy: r.cancelledByLabel, createdAt: r.createdAt.toISOString(),
+  };
+}
+
+async function environments(organizationId: string): Promise<CalendarEnvironment[]> {
+  const rows = await prisma.environment.findMany({ where: { organizationId }, orderBy: [{ displayOrder: "asc" }, { name: "asc" }], take: 50, select: { id: true, name: true, tier: true, changeWindowRuleJson: true, laneMode: true } });
+  return rows.map((e) => ({ id: e.id, name: e.name, tier: String(e.tier), changeWindowRuleJson: e.changeWindowRuleJson, laneMode: e.laneMode }));
+}
+
+export async function readPolicy(organizationId: string): Promise<CalendarPolicy> {
+  const row = await prisma.deployCalendarPolicy.findUnique({ where: { organizationId } });
+  return parseCalendarPolicy(row);
+}
+
+async function personLabel(userId: string): Promise<string> {
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } }).catch(() => null);
+  return (u?.name || u?.email || "A workspace member").slice(0, 120);
+}
+
+export interface CalendarData {
+  environments: CalendarEnvironment[];
+  slots: CalendarSlot[];
+  /** Deploys that finished successfully in the last week; null when they couldn't be read. */
+  deploys: CalendarDeploy[] | null;
+  policy: CalendarPolicy;
+  /** The caller's own subscription link, if any (never the link itself: only its hash is kept). */
+  myFeed: { id: string; createdAt: string; lastReadAt: string | null } | null;
+  me: string;
+  meId: string;
+  readAt: string;
+}
+
+export async function readCalendar(organizationId: string, userId: string, now = new Date()): Promise<CalendarData | null> {
+  const envs = await environments(organizationId).catch(() => null);
+  if (!envs) return null;
+  const since = new Date(now.getTime() - (CALENDAR_DAYS_BACK + 1) * DAY);
+  const until = new Date(now.getTime() + (CALENDAR_DAYS_AHEAD + 1) * DAY);
+  const [slotRows, deployRows, policy, feed] = await Promise.all([
+    prisma.deploySlot.findMany({ where: { organizationId, endsAt: { gte: since }, startsAt: { lte: until } }, orderBy: { startsAt: "asc" }, take: ROW_LIMIT, select: SLOT_SELECT }).catch(() => null),
+    prisma.deploymentExecution.findMany({ where: { organizationId, conclusion: "success", completedAt: { gte: since } }, orderBy: { completedAt: "desc" }, take: ROW_LIMIT, select: { id: true, environmentId: true, repositoryFullName: true, completedAt: true, createdAt: true, triggeredByUserId: true } }).catch(() => null),
+    readPolicy(organizationId).catch(() => null),
+    prisma.deployCalendarFeed.findFirst({ where: { organizationId, userId, revokedAt: null }, orderBy: { createdAt: "desc" }, select: { id: true, createdAt: true, lastReadAt: true } }).catch(() => null),
+  ]);
+  if (!slotRows || !policy) return null;
+  const ids = [...new Set((deployRows ?? []).map((r) => r.triggeredByUserId).filter((id): id is string => Boolean(id)))];
+  const users = ids.length ? await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, email: true } }).catch(() => []) : [];
+  const nameOf = new Map(users.map((u) => [u.id, u.name ?? u.email ?? ""]));
+  const deploys = deployRows ? deployRows.flatMap((r): CalendarDeploy[] => (r.completedAt ? [{ id: r.id, environmentId: r.environmentId, at: r.completedAt.toISOString(), startedAt: r.createdAt.toISOString(), repositoryFullName: r.repositoryFullName, by: r.triggeredByUserId ? nameOf.get(r.triggeredByUserId) || undefined : undefined }] : [])) : null;
+  return {
+    environments: envs, slots: slotRows.map(toSlot), deploys, policy,
+    myFeed: feed ? { id: feed.id, createdAt: feed.createdAt.toISOString(), lastReadAt: feed.lastReadAt?.toISOString() ?? null } : null,
+    me: await personLabel(userId), meId: userId, readAt: now.toISOString(),
+  };
+}
+
+/* ── Booking ──────────────────────────────────────────────────────── */
+
+export async function bookSlot(input: { organizationId: string; userId: string; body: unknown; now?: Date }): Promise<{ ok: true; slot: CalendarSlot; check: SlotCheck } | Fail> {
+  const now = input.now ?? new Date();
+  const parsed = parseSlotInput(input.body, now);
+  if (!parsed.ok) return { ok: false, error: parsed.error, status: parsed.error === "environment_not_found" ? 404 : 400 };
+  const v = parsed.value;
+  const label = await personLabel(input.userId);
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`deploy_calendar:${input.organizationId}:${v.environmentId}`}))`;
+      const env = await tx.environment.findFirst({ where: { id: v.environmentId, organizationId: input.organizationId }, select: { id: true, name: true, tier: true, changeWindowRuleJson: true, laneMode: true } });
+      if (!env) return { ok: false as const, error: "environment_not_found", status: 404 };
+      const policy = parseCalendarPolicy(await tx.deployCalendarPolicy.findUnique({ where: { organizationId: input.organizationId } }));
+      const near = await tx.deploySlot.findMany({ where: { organizationId: input.organizationId, environmentId: env.id, status: "booked", startsAt: { lt: v.endsAt }, endsAt: { gt: v.startsAt } }, take: 50, select: SLOT_SELECT });
+      const check = checkSlot({ environment: { id: env.id, name: env.name, tier: String(env.tier), changeWindowRuleJson: env.changeWindowRuleJson, laneMode: env.laneMode }, startsAt: v.startsAt, endsAt: v.endsAt, slots: near.map(toSlot), policy });
+      if (check.verdict === "refuse") return { ok: false as const, error: check.refusal ?? "slot_gate_closed", status: 409 };
+      const row = await tx.deploySlot.create({ data: { organizationId: input.organizationId, environmentId: env.id, title: v.title, repositoryFullName: v.repositoryFullName, ref: v.ref, note: v.note, startsAt: v.startsAt, endsAt: v.endsAt, bookedByUserId: input.userId, bookedByLabel: label }, select: SLOT_SELECT });
+      return { ok: true as const, slot: toSlot(row), check, envName: env.name };
+    });
+    if (!result.ok) return result;
+    const warn = result.check.verdict === "warn" ? ` (booked with a warning: ${result.check.overlaps.length ? "overlaps another slot" : "the window closes or a freeze starts during it"})` : "";
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "deploy_calendar.slot_booked", subjectKind: "environment", subjectId: result.slot.environmentId, summary: `${label} booked a deploy slot on ${result.envName}: ${result.slot.title}, ${result.slot.startsAt} to ${result.slot.endsAt}${warn}`, actorUserId: input.userId, detailJson: { slotId: result.slot.id, verdict: result.check.verdict, overlaps: result.check.overlaps.map((s) => s.id), fit: result.check.fit.kind } }).catch(() => undefined);
+    return { ok: true, slot: result.slot, check: result.check };
+  } catch {
+    return { ok: false, error: "deploy_calendar_unavailable", status: 503 };
+  }
+}
+
+/** The person who booked a slot, or an owner or admin, cancels it before it ends. Kept on the record. */
+export async function cancelSlot(input: { organizationId: string; userId: string; canManage: boolean; slotId: string; now?: Date }): Promise<{ ok: true } | Fail> {
+  const now = input.now ?? new Date();
+  try {
+    const row = await prisma.deploySlot.findFirst({ where: { id: input.slotId, organizationId: input.organizationId }, select: SLOT_SELECT });
+    if (!row || row.status === "cancelled") return { ok: false, error: "slot_not_found", status: 404 };
+    const own = row.bookedByUserId === input.userId;
+    if (!own && !input.canManage) return { ok: false, error: "slot_not_yours", status: 403 };
+    if (row.endsAt.getTime() <= now.getTime()) return { ok: false, error: "slot_already_over", status: 409 };
+    const label = await personLabel(input.userId);
+    const updated = await prisma.deploySlot.updateMany({ where: { id: row.id, organizationId: input.organizationId, status: "booked" }, data: { status: "cancelled", cancelledAt: now, cancelledByUserId: input.userId, cancelledByLabel: label } });
+    if (updated.count === 0) return { ok: false, error: "slot_not_found", status: 404 };
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "deploy_calendar.slot_cancelled", subjectKind: "environment", subjectId: row.environmentId, summary: own ? `${label} cancelled their deploy slot: ${row.title}` : `${label} cancelled ${row.bookedByLabel}'s deploy slot: ${row.title}`, actorUserId: input.userId, detailJson: { slotId: row.id } }).catch(() => undefined);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "deploy_calendar_unavailable", status: 503 };
+  }
+}
+
+/* ── Workspace rules ──────────────────────────────────────────────── */
+
+export async function savePolicy(input: { organizationId: string; userId: string; canManage: boolean; policy: CalendarPolicy }): Promise<{ ok: true } | Fail> {
+  if (!input.canManage) return { ok: false, error: "calendar_manage_required", status: 403 };
+  try {
+    const before = await readPolicy(input.organizationId);
+    await prisma.deployCalendarPolicy.upsert({ where: { organizationId: input.organizationId }, create: { organizationId: input.organizationId, ...input.policy, updatedByUserId: input.userId }, update: { ...input.policy, updatedByUserId: input.userId } });
+    const changes = (Object.keys(input.policy) as Array<keyof CalendarPolicy>).filter((k) => before[k] !== input.policy[k]).map((k) => `${k} ${before[k]} → ${input.policy[k]}`);
+    if (changes.length) await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "deploy_calendar.policy_changed", subjectKind: "organization", subjectId: input.organizationId, summary: `Deploy calendar rules changed: ${changes.join(", ")}`, actorUserId: input.userId, detailJson: { before, after: input.policy } }).catch(() => undefined);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "deploy_calendar_unavailable", status: 503 };
+  }
+}
+
+/* ── Subscription links ───────────────────────────────────────────── */
+
+export const FEED_TOKEN_PREFIX = "v19cal_";
+const FEED_TOKEN = /^v19cal_[A-Za-z0-9_-]{43}$/;
+export const hashFeedToken = (token: string) => createHash("sha256").update(token).digest("hex");
+
+/** A new personal link, replacing (revoking) the caller's earlier one. The link is shown once. */
+export async function createFeedLink(input: { organizationId: string; userId: string }): Promise<{ ok: true; token: string } | Fail> {
+  try {
+    const policy = await readPolicy(input.organizationId);
+    if (policy.feeds === "off") return { ok: false, error: "calendar_feeds_off", status: 403 };
+    const token = `${FEED_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
+    const now = new Date();
+    await prisma.$transaction([
+      prisma.deployCalendarFeed.updateMany({ where: { organizationId: input.organizationId, userId: input.userId, revokedAt: null }, data: { revokedAt: now, revokedByUserId: input.userId } }),
+      prisma.deployCalendarFeed.create({ data: { organizationId: input.organizationId, userId: input.userId, tokenHash: hashFeedToken(token) } }),
+    ]);
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "deploy_calendar.feed_created", subjectKind: "user", subjectId: input.userId, summary: `${await personLabel(input.userId)} made a calendar subscription link (any earlier link of theirs stopped working)`, actorUserId: input.userId }).catch(() => undefined);
+    return { ok: true, token };
+  } catch {
+    return { ok: false, error: "deploy_calendar_unavailable", status: 503 };
+  }
+}
+
+/** Stop a link: your own, or (owners and admins) anyone's. */
+export async function revokeFeedLink(input: { organizationId: string; userId: string; canManage: boolean; feedId?: string }): Promise<{ ok: true } | Fail> {
+  try {
+    const where = input.feedId ? { id: input.feedId, organizationId: input.organizationId, revokedAt: null } : { organizationId: input.organizationId, userId: input.userId, revokedAt: null };
+    const rows = await prisma.deployCalendarFeed.findMany({ where, select: { id: true, userId: true } });
+    if (rows.length === 0) return { ok: false, error: "feed_not_found", status: 404 };
+    if (rows.some((r) => r.userId !== input.userId) && !input.canManage) return { ok: false, error: "feed_not_found", status: 404 };
+    await prisma.deployCalendarFeed.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { revokedAt: new Date(), revokedByUserId: input.userId } });
+    const own = rows.every((r) => r.userId === input.userId);
+    const label = await personLabel(input.userId);
+    const whose = own ? "their own" : `${await personLabel(rows[0].userId)}'s`;
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "deploy_calendar.feed_revoked", subjectKind: "user", subjectId: rows[0].userId, summary: `${label} stopped ${whose} calendar subscription link`, actorUserId: input.userId }).catch(() => undefined);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "deploy_calendar_unavailable", status: 503 };
+  }
+}
+
+export interface FeedLinkRow { id: string; person: string; createdAt: string; lastReadAt: string | null }
+/** Every working link in the workspace, for owners and admins. */
+export async function listFeedLinks(organizationId: string): Promise<FeedLinkRow[]> {
+  const rows = await prisma.deployCalendarFeed.findMany({ where: { organizationId, revokedAt: null }, orderBy: { createdAt: "desc" }, take: 200, select: { id: true, userId: true, createdAt: true, lastReadAt: true } });
+  const users = rows.length ? await prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.userId))] } }, select: { id: true, name: true, email: true } }) : [];
+  const nameOf = new Map(users.map((u) => [u.id, u.name || u.email || "A member"]));
+  return rows.map((r) => ({ id: r.id, person: nameOf.get(r.userId) ?? "A former member", createdAt: r.createdAt.toISOString(), lastReadAt: r.lastReadAt?.toISOString() ?? null }));
+}
+
+/**
+ * What a subscribed calendar gets for a link, or null (unknown, revoked, owner left, or feeds off). The
+ * same answer for every refusal, so a link can't be probed.
+ */
+export async function feedForToken(token: string, now = new Date()): Promise<{ workspaceName: string; detail: "full" | "busy"; environments: CalendarEnvironment[]; slots: CalendarSlot[]; freezes: ReturnType<typeof freezeSpans> } | null> {
+  if (!FEED_TOKEN.test(token)) return null;
+  const feed = await prisma.deployCalendarFeed.findUnique({ where: { tokenHash: hashFeedToken(token) }, select: { id: true, organizationId: true, userId: true, revokedAt: true, lastReadAt: true } });
+  if (!feed || feed.revokedAt) return null;
+  const member = await prisma.orgMembership.findFirst({ where: { organizationId: feed.organizationId, userId: feed.userId, acceptedAt: { not: null } }, select: { userId: true } });
+  if (!member) return null;
+  const policy = await readPolicy(feed.organizationId);
+  if (policy.feeds === "off") return null;
+  const org = await prisma.workspaceProfile.findUnique({ where: { organizationId: feed.organizationId }, select: { name: true } }).catch(() => null);
+  const envs = await environments(feed.organizationId);
+  const slotRows = await prisma.deploySlot.findMany({ where: { organizationId: feed.organizationId, endsAt: { gte: new Date(now.getTime() - FEED_DAYS_BACK * DAY) }, startsAt: { lte: new Date(now.getTime() + FEED_DAYS_AHEAD * DAY) } }, orderBy: { startsAt: "asc" }, take: ROW_LIMIT, select: SLOT_SELECT });
+  // Busy stretches are worked out from today's rules; a few days back keeps this week's freezes visible.
+  const freezes = freezeSpans(envs.slice(0, 20), new Date(now.getTime() - 3 * DAY), new Date(now.getTime() + FEED_FREEZE_DAYS_AHEAD * DAY));
+  if (!feed.lastReadAt || now.getTime() - feed.lastReadAt.getTime() > 10 * 60_000) {
+    await prisma.deployCalendarFeed.update({ where: { id: feed.id }, data: { lastReadAt: now } }).catch(() => undefined);
+  }
+  return { workspaceName: org?.name ?? "Workspace", detail: policy.feedDetail, environments: envs, slots: slotRows.map(toSlot), freezes };
+}

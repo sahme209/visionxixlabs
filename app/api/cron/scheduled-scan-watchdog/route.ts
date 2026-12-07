@@ -10,12 +10,13 @@
  * sends at most once per UTC day per failing schedule. The lane's
  * own 10-minute window adds a second layer of protection.
  *
- * Auth: CRON_SECRET bearer when set (matches expire-approvals).
+ * Auth: Bearer CRON_SECRET (lib/cron/cronAuth); 503 when the secret is unset.
  */
 
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { sendOutboundNotification } from "@/lib/notifications/outboundNotificationLane";
+import { cronSecretFromEnv, isCronRequestAuthorized } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -24,12 +25,10 @@ export const maxDuration = 60;
 const FAILURE_THRESHOLD = 3;
 
 export async function GET(req: NextRequest) {
-  const expected = process.env.CRON_SECRET;
-  if (expected) {
-    const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${expected}`) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    }
+  // Fail closed: with no CRON_SECRET set, nobody may run this job.
+  if (!cronSecretFromEnv()) return NextResponse.json({ error: "cron_not_configured" }, { status: 503 });
+  if (!isCronRequestAuthorized(req)) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
   let failing: Array<{

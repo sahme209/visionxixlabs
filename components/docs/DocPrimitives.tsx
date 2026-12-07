@@ -20,7 +20,7 @@ const CALLOUT_CONFIG: Record<
   info: { icon: InformationCircleIcon, iconClass: "text-blue-400", bgClass: "bg-blue-500/4", borderClass: "border-blue-500/15", labelClass: "text-blue-400", label: "Info" },
   safe: { icon: ShieldCheckIcon, iconClass: "text-emerald-400", bgClass: "bg-emerald-500/4", borderClass: "border-emerald-500/15", labelClass: "text-emerald-400", label: "Safe by default" },
   warning: { icon: ExclamationTriangleIcon, iconClass: "text-zinc-400", bgClass: "bg-white/4", borderClass: "border-white/15", labelClass: "text-zinc-400", label: "Heads up" },
-  tip: { icon: LightBulbIcon, iconClass: "text-orange-400", bgClass: "bg-orange-500/4", borderClass: "border-orange-500/15", labelClass: "text-orange-400", label: "Tip" },
+  tip: { icon: LightBulbIcon, iconClass: "text-zinc-300", bgClass: "bg-white/2", borderClass: "border-white/9", labelClass: "text-zinc-300", label: "Tip" },
 };
 
 /** Inline trust/info/warning/tip callout used throughout docs. */
@@ -43,7 +43,7 @@ export function Callout({
           <p className={`text-[10px] font-semibold ${c.labelClass} uppercase tracking-wider mb-1`}>
             {title ?? c.label}
           </p>
-          <div className="text-sm text-zinc-300 leading-relaxed [&_a]:text-white [&_a]:underline [&_a:hover]:text-orange-300 [&_code]:font-mono [&_code]:text-[12px] [&_code]:bg-black/40 [&_code]:border [&_code]:border-white/6 [&_code]:rounded-sm [&_code]:px-1.5 [&_code]:py-0.5">
+          <div className="text-sm text-zinc-300 leading-relaxed [&_a]:text-white [&_a]:underline [&_a:hover]:text-zinc-300 [&_code]:font-mono [&_code]:text-[12px] [&_code]:bg-black/40 [&_code]:border [&_code]:border-white/6 [&_code]:rounded-sm [&_code]:px-1.5 [&_code]:py-0.5">
             {children}
           </div>
         </div>
@@ -63,7 +63,7 @@ export function DocSection({ id, title, kicker, children, focusHeading = false }
   return (
     <section id={focusHeading ? undefined : id} className="mb-12 scroll-mt-24">
       {kicker && (
-        <p className="text-[10px] font-semibold text-orange-400 uppercase tracking-widest mb-2">{kicker}</p>
+        <p className="text-[10px] font-semibold text-zinc-300 uppercase tracking-widest mb-2">{kicker}</p>
       )}
       <h2 id={focusHeading ? id : undefined} tabIndex={focusHeading ? -1 : undefined}
         className="scroll-mt-24 text-2xl md:text-3xl font-medium text-zinc-100 tracking-[-0.04em] mb-5">
@@ -78,7 +78,7 @@ export function DocSection({ id, title, kicker, children, focusHeading = false }
 export function Step({ id, number, title, children }: { id?: string; number: number; title: string; children: ReactNode }) {
   return (
     <div className="relative pl-12 mb-6">
-      <div className="absolute left-0 top-0 w-9 h-9 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center font-mono font-bold text-sm text-orange-400">
+      <div className="absolute left-0 top-0 w-9 h-9 rounded-xl bg-white/5 border border-white/12 flex items-center justify-center font-mono font-bold text-sm text-zinc-300">
         {number}
       </div>
       <h3 id={id} className={`text-base font-bold text-white mb-2 mt-0.5${id ? " scroll-mt-24" : ""}`}>{title}</h3>

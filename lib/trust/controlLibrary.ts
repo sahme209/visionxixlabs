@@ -9,7 +9,7 @@
  * - Keep this consistent with lib/trust/soc2SelfAssessment.ts and lib/trust/securityQuestionnaire.ts.
  */
 
-export const CONTROL_LIBRARY_LAST_REVIEWED = "2026-12-05";
+export const CONTROL_LIBRARY_LAST_REVIEWED = "2026-12-07";
 
 export type ControlStatus = "in_place" | "partial" | "not_yet";
 export type ControlCategory = "infrastructure" | "product" | "internal" | "organizational" | "data";
@@ -40,10 +40,11 @@ export const TRUST_CONTROLS: ReadonlyArray<TrustControl> = [
   // Infrastructure
   { id: "INF-01", category: "infrastructure", status: "in_place", title: "Encryption in transit", detail: "All traffic to the website, cockpit, API and desktop app uses TLS.", evidence: "/trust/dpa#annex-2", soc2: "CC6.7", iso27001: "A.8.24" },
   { id: "INF-02", category: "infrastructure", status: "in_place", title: "Database encrypted at rest", detail: "The managed PostgreSQL database (Neon on AWS us-east-1) is encrypted at rest by the provider.", evidence: "/trust#subprocessors", soc2: "CC6.1", iso27001: "A.8.24" },
-  { id: "INF-03", category: "infrastructure", status: "in_place", title: "Stored credentials encrypted", detail: "Connector credentials and customer AI provider keys are encrypted with AES-256-GCM before they are stored.", evidence: "/trust/dpa#annex-2", soc2: "CC6.1", iso27001: "A.8.24" },
-  { id: "INF-04", category: "infrastructure", status: "in_place", title: "Physical security inherited from providers", detail: "V19 runs no servers of its own. Physical security comes from Vercel and Neon (AWS), which publish their own SOC 2 reports.", evidence: "/trust#subprocessors", soc2: "CC6.4", iso27001: "A.7.1" },
+  { id: "INF-03", category: "infrastructure", status: "in_place", title: "Stored credentials encrypted", detail: "Connector credentials, customer AI provider keys and values kept in V19 Secrets are encrypted with AES-256-GCM before they are stored. V19 Secrets values are never shown again, not even to owners; only the workloads that name them receive them.", evidence: "/trust/dpa#annex-2", soc2: "CC6.1", iso27001: "A.8.24" },
+  { id: "INF-04", category: "infrastructure", status: "in_place", title: "Physical security inherited from providers", detail: "V19 owns no hardware or data centres. Physical security comes from Vercel and Neon (AWS), and from 2026-12-21 directly from Amazon Web Services for the V19-run servers and the sealed archive; each publishes its own SOC 2 report.", evidence: "/trust#subprocessors", soc2: "CC6.4", iso27001: "A.7.1" },
   { id: "INF-05", category: "infrastructure", status: "in_place", title: "Point-in-time restore and snapshots", detail: "The database keeps point-in-time restore history and scheduled snapshots, and any previous website deployment can be restored.", evidence: "/trust/policies/pol-07", soc2: "A1.2", iso27001: "A.8.13" },
   { id: "INF-06", category: "infrastructure", status: "not_yet", title: "Tested restore", detail: "No full restore from backup has been tested yet. The continuity plan (POL-07) sets the targets.", evidence: "/trust/policies/pol-07", soc2: "A1.3", iso27001: "A.8.13" },
+  { id: "INF-07", category: "infrastructure", status: "partial", title: "Encryption key management", detail: "The keys that encrypt stored credentials and V19 Secrets values are kept as encrypted deployment settings, never in the code or the database, and only the running service and the account owner can read them. They are not yet rotated on a schedule, and there is no hardware security module. The database's own at-rest keys are managed by Neon.", evidence: "/trust#hosting-and-health-data", soc2: "CC6.1", iso27001: "A.8.24" },
 
   // Product security
   { id: "PRD-01", category: "product", status: "in_place", title: "Company sign-in (SSO)", detail: "OIDC and SAML per workspace. Each email domain must be proven with a DNS record and a test sign-in must pass before activation.", evidence: "/docs/sso-setup", soc2: "CC6.1", iso27001: "A.8.5" },
@@ -66,6 +67,7 @@ export const TRUST_CONTROLS: ReadonlyArray<TrustControl> = [
   { id: "ENG-06", category: "internal", status: "in_place", title: "Public status page", detail: "The service is checked every hour from inside, with 90-day history, incident timelines and an Atom feed. Unchecked hours are never counted as up.", evidence: "/status", soc2: "CC2.3", iso27001: "A.5.30" },
   { id: "ENG-07", category: "internal", status: "partial", title: "Incident response", detail: "A written plan with severity levels and customer notice within 72 hours of confirmed exposure. It has not yet been tested in a tabletop exercise.", evidence: "/trust/policies/pol-04", soc2: "CC7.4", iso27001: "A.5.24" },
   { id: "ENG-08", category: "internal", status: "not_yet", title: "Third-party penetration test", detail: "No independent penetration test has been done. We plan one once a customer's review needs it.", evidence: "/trust#assurance", soc2: "CC4.1", iso27001: "A.5.35" },
+  { id: "ENG-09", category: "internal", status: "in_place", title: "Back office behind an owner passkey", detail: "V19's own admin and founder pages are reachable only by an owner account that also confirms with a passkey (an emailed one-time code is the alerted recovery path); the unlock lasts at most two hours and every attempt is audited and alerted. Scheduled jobs need a secret and fail closed without one.", evidence: "/trust/policies/pol-02", soc2: "CC6.1", iso27001: "A.8.2" },
 
   // Organizational
   { id: "ORG-01", category: "organizational", status: "in_place", title: "Written security policies", detail: "Seven policies (POL-01 to POL-07) were adopted on 2026-12-01 and are free to download.", evidence: "/trust#policies", soc2: "CC5.3", iso27001: "A.5.1" },

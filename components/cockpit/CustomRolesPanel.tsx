@@ -35,14 +35,14 @@ export function CustomRolesPanel({ members }: { members: Member[] }) {
     } catch { setMessage({ tone: "warn", text: "The request could not be reached. Try again." }); return false; }
     finally { setBusy(false); }
   }
-  if (data === null) return <p className="text-sm text-zinc-400">Loading custom roles…</p>;
-  if (data === "error") return <p role="alert" className="text-sm text-amber-300">Custom roles could not be loaded.</p>;
+  if (data === null) return <p role="status" className="cockpit-loading">Loading custom roles…</p>;
+  if (data === "error") return <div role="alert" className="cockpit-notice"><p>Custom roles could not be loaded.</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
   const assignment = new Map(data.members.map((m) => [m.userId, m.customRoleId]));
   const input = "mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100";
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <p className="text-xs leading-5 text-zinc-400">A custom role starts from a member&apos;s built-in role and removes capabilities from it. It never adds any. Owners and admins keep their full role. Changes apply to the member&apos;s next request from the desktop app.</p>
-      {data.roles.length === 0 ? <p className="text-sm text-zinc-400">No custom roles yet.</p> : (
+      {data.roles.length === 0 ? <p className="cockpit-empty-line">No custom roles yet.</p> : (
         <ul className="divide-y divide-white/[0.07] rounded-xl border border-white/8">{data.roles.map((r) => (
           <li key={r.id} className="flex flex-wrap items-start gap-3 p-4">
             <div className="min-w-0 flex-1"><p className="text-sm text-zinc-100">{r.name}</p>{r.description && <p className="text-xs text-zinc-400">{r.description}</p>}<p className="mt-1 text-xs text-zinc-400">Removes: {r.removedCapabilities.map((c) => CAPABILITY_CATALOG.find((x) => x.id === c)?.label ?? c).join(", ")}</p></div>
@@ -58,7 +58,7 @@ export function CustomRolesPanel({ members }: { members: Member[] }) {
           <fieldset className="mt-3"><legend className="text-xs text-zinc-400">Remove these capabilities</legend>
             <ul className="mt-2 grid gap-2 sm:grid-cols-2">{CAPABILITY_CATALOG.map((c) => <li key={c.id}><label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={draft.removed.has(c.id)} onChange={(e) => { const next = new Set(draft.removed); if (e.target.checked) next.add(c.id); else next.delete(c.id); setDraft({ ...draft, removed: next }); }} className="mt-0.5" /><span><span className="block text-zinc-100">{c.label}</span><span className="block text-zinc-500">{c.help}</span></span></label></li>)}</ul>
           </fieldset>
-          <div className="mt-3 flex gap-3"><button type="submit" disabled={busy} className="inline-flex min-h-9 items-center rounded-lg bg-zinc-100 px-3 text-sm font-medium text-zinc-950 disabled:opacity-50">{draft.id ? "Save role" : "Create role"}</button>{draft.id && <button type="button" onClick={() => setDraft({ name: "", description: "", removed: new Set() })} className="text-sm text-zinc-300">Cancel</button>}</div>
+          <div className="mt-3 flex gap-3"><button type="submit" disabled={busy} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">{draft.id ? "Save role" : "Create role"}</button>{draft.id && <button type="button" onClick={() => setDraft({ name: "", description: "", removed: new Set() })} className="text-sm text-zinc-300">Cancel</button>}</div>
         </form>)}
       {data.roles.length > 0 && (
         <div>
@@ -68,7 +68,7 @@ export function CustomRolesPanel({ members }: { members: Member[] }) {
               <label className="sr-only" htmlFor={`custom-role-${m.userId}`}>Custom role for {m.email}</label>
               <select id={`custom-role-${m.userId}`} disabled={!data.canEdit || busy} value={assignment.get(m.userId) ?? ""} onChange={(e) => void send("POST", "/api/control/roles/assign", { userId: m.userId, customRoleId: e.target.value || null }, `Updated ${m.email}.`)} className="rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-xs text-zinc-100"><option value="">Built-in role only</option>{data.roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
             </li>))}</ul>
-          {members.every((m) => !ASSIGNABLE.has(m.role)) && <p className="text-xs text-zinc-500">No members with a role that custom roles apply to.</p>}
+          {members.every((m) => !ASSIGNABLE.has(m.role)) && <p className="cockpit-empty-line">No members with a role that custom roles apply to.</p>}
         </div>)}
       <p aria-live="polite" className={`text-sm ${message?.tone === "warn" ? "text-amber-300" : "text-zinc-300"}`}>{message?.text ?? ""}</p>
     </div>

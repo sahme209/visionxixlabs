@@ -69,22 +69,22 @@ export default async function CodeIssuePage({ params }: { params: Promise<{ owne
   const opener = commentAuthor(issue.authorLogin, issue.body, botLogin);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <CodeRepoHeader owner={owner} name={repo} repo={meta} active="issues" trail={[{ label: "Issues", href: codeIssuesPath(owner, repo) }, { label: `#${number}` }]} />
       <div>
         <h1 className="text-2xl font-medium tracking-tight text-zinc-100">{issue.title} <span className="font-normal text-zinc-500">#{issue.number}</span></h1>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-zinc-400">
           {issue.state === "open" ? <Pill tone="emerald"><CircleDot aria-hidden className="h-3 w-3" />Open</Pill> : <Pill tone="violet"><CircleCheck aria-hidden className="h-3 w-3" />Closed</Pill>}
           <span><span className="font-medium text-zinc-200">{openedInV19?.name ?? issue.authorLogin}</span> opened this {relativeTime(issue.createdAt)}{openedInV19 ? " in V19" : ""} · {events.filter((event) => event.kind === "comment").length} comments</span>
-          <a href={issue.htmlUrl} target="_blank" rel="noreferrer noopener" className="ml-auto inline-flex items-center gap-1 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5">On server<ExternalLink aria-hidden className="h-3 w-3" /></a>
+          <a href={issue.htmlUrl} target="_blank" rel="noreferrer noopener" className="cockpit-btn cockpit-btn-sm ml-auto gap-1">On server<ExternalLink aria-hidden className="h-3 w-3" /></a>
         </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <div className="min-w-0 space-y-4">
           <article className="overflow-hidden rounded-xl border border-white/10">
             <header className="border-b border-white/10 bg-white/[0.03] px-4 py-2 text-[12px] text-zinc-400"><span className="font-medium text-zinc-200">{openedInV19?.name ?? opener.author}</span> opened this {relativeTime(issue.createdAt)}</header>
-            <div className="px-4 py-4">{(openedInV19?.body ?? issue.body).trim() ? <CodeMarkdown source={openedInV19?.body ?? issue.body} /> : <p className="text-[13px] italic text-zinc-500">No description provided.</p>}</div>
+            <div className="px-4 py-4">{(openedInV19?.body ?? issue.body).trim() ? <CodeMarkdown source={openedInV19?.body ?? issue.body} /> : <p className="cockpit-empty-line">No description provided.</p>}</div>
           </article>
 
           <ol className="space-y-3 border-l border-white/10 pl-5">
@@ -105,7 +105,7 @@ export default async function CodeIssuePage({ params }: { params: Promise<{ owne
               if (event.kind === "reopened") return <Event key={event.id} icon={<RotateCcw className="h-3.5 w-3.5 text-emerald-300" />}><span className="font-medium text-zinc-200">{shownLogin(event.login)}</span> reopened this {relativeTime(event.at)}</Event>;
               if (event.kind === "assigned" || event.kind === "unassigned") return <Event key={event.id} icon={<Users className="h-3.5 w-3.5 text-zinc-400" />}><span className="font-medium text-zinc-200">{shownLogin(event.login)}</span> {event.kind === "assigned" ? "assigned" : "unassigned"} <span className="font-medium text-zinc-200">{event.assignee}</span> {relativeTime(event.at)}</Event>;
               if (event.kind === "milestoned" || event.kind === "demilestoned") return <Event key={event.id} icon={<Flag className="h-3.5 w-3.5 text-zinc-400" />}><span className="font-medium text-zinc-200">{shownLogin(event.login)}</span> {event.kind === "milestoned" ? "added this to" : "removed this from"} <span className="font-medium text-zinc-200">{event.milestone}</span> {relativeTime(event.at)}</Event>;
-              if (event.kind === "labeled" || event.kind === "unlabeled") return <Event key={event.id} icon={<Tag className="h-3.5 w-3.5 text-zinc-400" />}><span className="font-medium text-zinc-200">{shownLogin(event.login)}</span> {event.kind === "labeled" ? "added" : "removed"} <span className="rounded-full border px-2 py-px text-[11px]" style={labelStyle(event.label.color)}>{event.label.name}</span> {relativeTime(event.at)}</Event>;
+              if (event.kind === "labeled" || event.kind === "unlabeled") return <Event key={event.id} icon={<Tag className="h-3.5 w-3.5 text-zinc-400" />}><span className="font-medium text-zinc-200">{shownLogin(event.login)}</span> {event.kind === "labeled" ? "added" : "removed"} <span className="rounded-full border px-2 py-px text-[12px]" style={labelStyle(event.label.color)}>{event.label.name}</span> {relativeTime(event.at)}</Event>;
               if (event.kind !== "referenced") return null;
               return (
                 <Event key={event.id} icon={event.ref.isPull ? <GitPullRequest className="h-3.5 w-3.5 text-sky-300" /> : <Link2 className="h-3.5 w-3.5 text-zinc-400" />}>

@@ -1,7 +1,7 @@
 name: V19 server image
 
 # Builds the V19 image for our own server (deploy/server) and publishes it to GitHub's container
-# registry as ghcr.io/sahme209/visionxixlabs:<commit>, for both Arm (Oracle Ampere) and x86 servers.
+# registry as ghcr.io/sahme209/visionxixlabs:<commit> (or V19 Code's registry, see env below), for both Arm (Oracle Ampere) and x86 servers.
 # Each architecture builds natively on GitHub's free runners; nothing is deployed here.
 # V19 starts it through v19-server-release.yml (environments server-image and server-staging);
 # starting it by hand here stays the fallback.
@@ -35,7 +35,11 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/sahme209/visionxixlabs
+  # The registry is one setting: GitHub's (default) or V19 Code's own container registry
+  # (V19_IMAGE_REGISTRY=code.example.com, V19_IMAGE_PATH=owner/visionxixlabs, secret V19_REGISTRY_TOKEN).
+  REGISTRY: ${{ vars.V19_IMAGE_REGISTRY || 'ghcr.io' }}
+  IMAGE: ${{ vars.V19_IMAGE_REGISTRY || 'ghcr.io' }}/${{ vars.V19_IMAGE_PATH || 'sahme209/visionxixlabs' }}
+  REGISTRY_USER: ${{ vars.V19_REGISTRY_USER || github.actor }}
   COMMIT: ${{ inputs.commit }}
 
 jobs:
@@ -51,7 +55,10 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Inputs
-        run: '[[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full SHA"; exit 1; }'
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full SHA"; exit 1; }
+          [[ "$REGISTRY" =~ ^[a-z0-9.-]+(:[0-9]+)?$ && "$IMAGE" =~ ^[a-z0-9.:-]+/[a-z0-9._/-]+$ && "$REGISTRY_USER" =~ ^[A-Za-z0-9._-]+(\[bot\])?$ ]] \
+            || { echo "::error::V19_IMAGE_REGISTRY, V19_IMAGE_PATH or V19_REGISTRY_USER is not a plain registry host, image path or user name."; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: "${{ inputs.commit }}", persist-credentials: false }
       - name: The commit is on main
@@ -81,7 +88,7 @@ jobs:
           fi
           echo "Public settings passed: $(cut -d= -f2 /tmp/build-args | tr '\n' ' ')"
       - name: Log in to the registry
-        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+        run: echo "${{ secrets.V19_REGISTRY_TOKEN || github.token }}" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
       - name: Build and push
         run: |
           set -euo pipefail
@@ -105,7 +112,7 @@ jobs:
         id: publish
         run: |
           set -euo pipefail
-          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          echo "${{ secrets.V19_REGISTRY_TOKEN || github.token }}" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
           docker buildx imagetools create -t "$IMAGE:$COMMIT" "$IMAGE:$COMMIT-arm64" "$IMAGE:$COMMIT-amd64"
           docker buildx imagetools inspect "$IMAGE:$COMMIT"
           digest=$(docker buildx imagetools inspect "$IMAGE:$COMMIT" --format '{{json .Manifest}}' | jq -r .digest)

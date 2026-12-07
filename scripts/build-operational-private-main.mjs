@@ -104,6 +104,7 @@ async function compilerIdentity() {
     'darwin-arm64':'@rolldown/binding-darwin-arm64',
     'darwin-x64':'@rolldown/binding-darwin-x64',
     'linux-x64':'@rolldown/binding-linux-x64-gnu',
+    'linux-arm64':'@rolldown/binding-linux-arm64-gnu',
   }[process.platform+'-'+process.arch];
   if (!packageName) fail();
   const files={

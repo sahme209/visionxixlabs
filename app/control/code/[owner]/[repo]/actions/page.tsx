@@ -39,15 +39,15 @@ export default async function CodeActionsPage({ params, searchParams }: { params
   const filters = { workflow, branch, status };
   const chip = (active: boolean) => `rounded-full border px-2.5 py-0.5 text-[12px] ${active ? "border-sky-400/50 text-sky-100" : "border-white/10 text-zinc-300 hover:bg-white/5"}`;
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <CodeRepoHeader owner={owner} name={repo} repo={meta} active="actions" trail={[{ label: "Actions" }]} />
-      <div className="grid gap-5 lg:grid-cols-[14rem_1fr]">
+      <div className="grid gap-4 lg:grid-cols-[14rem_1fr]">
         <nav aria-label="Workflows" className="space-y-1">
           <p className="px-2 text-[11px] uppercase tracking-wide text-zinc-500">Workflows</p>
           <Link href={codeActionsPath(owner, repo, { branch, status })} aria-current={!workflow ? "page" : undefined} className={`block rounded-lg px-2 py-1.5 text-[13px] ${!workflow ? "bg-white/[0.06] text-zinc-100" : "text-zinc-400 hover:bg-white/[0.03] hover:text-white"}`}>All workflows</Link>
           {workflows.map((row) => (
             <Link key={row.id} href={codeActionsPath(owner, repo, { workflow: row.id, branch, status })} aria-current={workflow === row.id ? "page" : undefined} className={`block truncate rounded-lg px-2 py-1.5 text-[13px] ${workflow === row.id ? "bg-white/[0.06] text-zinc-100" : "text-zinc-400 hover:bg-white/[0.03] hover:text-white"}`}>
-              {row.name}{row.state !== "active" && <span className="ml-1 text-[11px] text-zinc-500">(off)</span>}
+              {row.name}{row.state !== "active" && <span className="ml-1 text-[12px] text-zinc-500">(off)</span>}
             </Link>
           ))}
           {workflows.length === 0 && <p className="px-2 text-[12px] text-zinc-500">No workflow files yet. Add one under <code className="font-mono">.forgejo/workflows/</code> (or <code className="font-mono">.gitea/</code>, <code className="font-mono">.github/</code>).</p>}
@@ -64,7 +64,7 @@ export default async function CodeActionsPage({ params, searchParams }: { params
                   {branches.map((row) => <option key={row.name} value={row.name}>{row.name}</option>)}
                 </select>
               </label>
-              <button type="submit" className="rounded-lg border border-white/12 px-2 py-1 text-xs text-zinc-200 hover:bg-white/5">Filter</button>
+              <button type="submit" className="cockpit-btn cockpit-btn-sm">Filter</button>
             </form>
             {canMerge && <RunWorkflowButton repository={`${owner}/${repo}`} workflows={workflows.filter((row) => row.state === "active").map((row) => ({ id: row.id, name: row.name }))} branches={branches.map((row) => row.name)} defaultBranch={branch && branches.some((row) => row.name === branch) ? branch : meta?.defaultBranch ?? branches[0]?.name ?? "main"} />}
           </div>
@@ -86,7 +86,7 @@ export default async function CodeActionsPage({ params, searchParams }: { params
                         {run.headSha && <span className="font-mono">{shortSha(run.headSha)}</span>}
                       </p>
                     </div>
-                    {run.branch && <Link href={codeTreePath(owner, repo, run.branch)} className="hidden max-w-[12rem] truncate rounded-md bg-sky-400/10 px-1.5 py-0.5 font-mono text-[11px] text-sky-200 sm:block">{run.branch}</Link>}
+                    {run.branch && <Link href={codeTreePath(owner, repo, run.branch)} className="hidden max-w-[12rem] truncate rounded-md bg-sky-400/10 px-1.5 py-0.5 font-mono text-[12px] text-sky-200 sm:block">{run.branch}</Link>}
                     <div className="w-28 shrink-0 text-right text-[12px] text-zinc-500">
                       <p>{run.startedAt ? relativeTime(run.startedAt) : runStateText(run.status, run.conclusion)}</p>
                       {seconds !== null && <p className="tabular-nums">{formatDuration(seconds)}</p>}
@@ -94,14 +94,14 @@ export default async function CodeActionsPage({ params, searchParams }: { params
                   </li>
                 );
               })}
-              {runs.length === 0 && <li className="px-4 py-10 text-center text-[13px] text-zinc-400"><PlayCircle aria-hidden className="mx-auto mb-2 h-6 w-6 text-zinc-600" />No runs{workflow || branch || status ? " match these filters" : " yet"}.</li>}
+              {runs.length === 0 && <li className="px-4 py-8 text-center text-[13px] text-zinc-400"><PlayCircle aria-hidden className="mx-auto mb-2 h-6 w-6 text-zinc-600" />No runs{workflow || branch || status ? " match these filters" : " yet"}.</li>}
             </ul>
           </div>
           <div className="flex items-center justify-between text-[12px] text-zinc-400">
             {page > 1 ? <Link href={codeActionsPath(owner, repo, { ...filters, page: page - 1 })} className="hover:text-white">← Newer</Link> : <span />}
             {source === "runs" && runs.length === RUNS_PER_PAGE && <Link href={codeActionsPath(owner, repo, { ...filters, page: page + 1 })} className="hover:text-white">Older →</Link>}
           </div>
-          {source === "tasks" && <p className="flex items-center gap-1.5 text-[11px] text-amber-200/80">This server is older and lists runs without their logs; each run opens on the server<ExternalLink aria-hidden className="h-3 w-3" />. Gitea 1.25 or a Forgejo with the runs API shows logs here.</p>}
+          {source === "tasks" && <p className="flex items-center gap-1.5 text-[12px] text-amber-200/80">This server is older and lists runs without their logs; each run opens on the server<ExternalLink aria-hidden className="h-3 w-3" />. Gitea 1.25 or a Forgejo with the runs API shows logs here.</p>}
         </section>
       </div>
     </div>

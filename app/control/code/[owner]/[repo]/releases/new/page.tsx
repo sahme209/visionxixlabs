@@ -18,7 +18,7 @@ export default async function CodeNewReleasePage({ params }: { params: Promise<{
   if (!loaded.ok) return <CodeUnavailable title={`${owner}/${repo}`} message={FORGEJO_ERROR_TEXT[loaded.error] ?? FORGEJO_ERROR_TEXT.forgejo_api_failed} action={back} />;
   const { meta, branches, tags } = loaded.data;
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <CodeRepoHeader owner={owner} name={repo} repo={meta} active="code" trail={[{ label: "Releases", href: codeReleasesPath(owner, repo) }, { label: "New" }]} />
       <div>
         <h1 className="text-2xl font-medium tracking-tight text-zinc-100">Draft a new release</h1>

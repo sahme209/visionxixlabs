@@ -1,7 +1,9 @@
 /**
  * Desktop: ask for approval to deploy one commit to an environment with an approval rule
  * (POST), and list your recent requests with their progress (GET), or with ?for=me the pending requests
- * you may decide, each saying whether you already approved it. Approvers decide in the app under
+ * you may decide, each saying whether you already approved it, who asked, and for a pull request its
+ * title, number, link and whether you wrote part of it (then your approval can't count). Merge requests
+ * whose pull request was merged, closed or pushed past are closed first, so they never wait here. Approvers decide in the app under
  * Deployments → Approvals (POST /api/desktop/deploy-approvals/{id}/decide) or in the web cockpit.
  */
 import { emailApprovalRequest } from "@/lib/releaseops/releaseEmailNotificationsServer";
@@ -12,6 +14,8 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { APPROVAL_VALID_HOURS, BYPASS_VALID_MINUTES, COMMIT_SHA, approvalsOf, approverGroupFor, findUsableApproval } from "@/lib/releaseops/deployApprovals";
 import { deployApprovalsRequired } from "@/lib/releaseops/deployRisk";
 import { BYPASS_REASON_MIN_LENGTH } from "@/lib/releaseops/bypassReason";
+import { soloSelfApprovalStillValid } from "@/lib/releaseops/soloSelfApproval";
+import { describeQueue, reconcileGithubMergeApprovals } from "@/lib/releaseops/approvalQueue";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -25,6 +29,9 @@ const view = (r: { id: string; environmentId: string; repositoryFullName: string
     requiredApprovals: r.requiredApprovals, approvals: approvals.length, createdAt: r.createdAt.toISOString(), expiresAt: r.expiresAt.toISOString(),
     // Whether the person reading already approved: a second vote is refused, so the app shows it as done.
     ...(viewerId ? { youApproved: approvals.some((a) => a.userId === viewerId) } : {}),
+    // The reader's own request, shown to the owner of a one-person workspace to approve themselves.
+    ...(viewerId && r.requestedBy === viewerId ? { yours: true } : {}),
+    ...(approvals.some((a) => a.self === true) ? { selfApproved: true } : {}),
     // The requester sees why a request was rejected.
     ...(r.status === "rejected" && r.decidedNote ? { decidedNote: r.decidedNote } : {}),
   };
@@ -37,9 +44,18 @@ export async function GET(request: NextRequest): Promise<Response> {
   // request's approver group, or owners and admins when it has none (the decision re-checks this).
   const forMe = request.nextUrl.searchParams.get("for") === "me";
   const organizationId = String(session.organizationId); const userId = String(session.userId);
+  // The owner of a one-person workspace decides their own requests (never an emergency bypass), so they
+  // are listed for them too. The decision re-checks the safeguards (lib/releaseops/soloSelfApproval.ts).
+  const members = forMe ? await prisma.orgMembership.findMany({ where: { organizationId, acceptedAt: { not: null } }, select: { userId: true, role: true }, take: 3 }).catch(() => []) : [];
+  const solo = soloSelfApprovalStillValid(members, userId);
+  // Merge requests whose pull request was merged, closed or pushed past close themselves before the list is
+  // read, and the queue learns each pull request's title, link and author (lib/releaseops/approvalQueue.ts).
+  const pulls = forMe ? await reconcileGithubMergeApprovals(organizationId, { withWriters: true, actorUserId: null }).catch(() => new Map()) : new Map();
   let rows = await prisma.deployApprovalRequest.findMany({
     where: forMe
-      ? { organizationId, status: "pending", requestedBy: { not: userId }, expiresAt: { gt: new Date() } }
+      ? solo
+        ? { organizationId, status: "pending", expiresAt: { gt: new Date() }, OR: [{ requestedBy: { not: userId } }, { requestedBy: userId, kind: { not: "bypass" } }] }
+        : { organizationId, status: "pending", requestedBy: { not: userId }, expiresAt: { gt: new Date() } }
       : { organizationId, requestedBy: userId },
     orderBy: { createdAt: "desc" }, take: forMe ? 50 : 20,
   });
@@ -50,7 +66,10 @@ export async function GET(request: NextRequest): Promise<Response> {
     const isAdmin = session.role === "owner" || session.role === "admin";
     rows = rows.filter((r) => (r.approverGroupId ? mine.has(r.approverGroupId) : isAdmin)).slice(0, 20);
   }
-  return NextResponse.json({ ok: true, data: { requests: rows.map((r) => view(r, userId)) } });
+  if (!forMe) return NextResponse.json({ ok: true, data: { requests: rows.map((r) => view(r, userId)) } });
+  const viewer = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } }).catch(() => null);
+  const facts = await describeQueue(organizationId, rows, pulls, viewer?.email ?? null).catch(() => new Map());
+  return NextResponse.json({ ok: true, data: { requests: rows.map((r) => ({ ...view(r, userId), ...(facts.get(r.id) ?? {}) })) } });
 }
 
 export async function POST(request: NextRequest): Promise<Response> {

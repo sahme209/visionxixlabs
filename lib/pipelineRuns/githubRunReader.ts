@@ -222,7 +222,7 @@ const STEP_LOG_KEEP_BYTES = 2 * 1024 * 1024;
 const STEP_LOG_LINES = 400;
 
 /** Reads at most the last `keepBytes` of a response body, so a huge log never fills memory. */
-async function tailOf(res: Response, keepBytes = LOG_KEEP_BYTES): Promise<string> {
+export async function tailOf(res: Response, keepBytes = LOG_KEEP_BYTES): Promise<string> {
   if (!res.body) return "";
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];

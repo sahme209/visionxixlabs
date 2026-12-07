@@ -1,0 +1,59 @@
+/* Reach: what one change touches, before approval (lib/reach/reach.ts). Own stylesheet. Colour is status
+   only; solid outlines are records, dashed outlines are guesses. Sizes, radii and motion follow
+   docs/product/design-tokens.md. */
+.rh {
+  --rh-ink: #ededee; --rh-ink2: #a4a4a8; --rh-ink3: #6c6c72;
+  --rh-line: rgb(255 255 255 / .14); --rh-faint: rgb(255 255 255 / .06); --rh-surface: #131314; --rh-raise: #1b1b1d;
+  --rh-ok: #3ecf8e; --rh-bad: #f0616d; --rh-wait: #e3b655;
+  border: 1px solid var(--rh-line); border-radius: 12px; padding: 16px; margin: 12px 0 4px; color: var(--rh-ink); background: var(--rh-surface);
+}
+html[data-theme="light"] .rh {
+  --rh-ink: #1f1d19; --rh-ink2: #5d5a52; --rh-ink3: #8b877d;
+  --rh-line: rgb(31 29 25 / .2); --rh-faint: rgb(31 29 25 / .08); --rh-surface: #fffefa; --rh-raise: #f6f4ee;
+  --rh-ok: #128a57; --rh-bad: #cf3341; --rh-wait: #a87708;
+}
+.rh-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 24px; margin-bottom: 12px; }
+.rh-titles { min-width: 0; }
+.rh-eyebrow { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--rh-ink3); }
+.rh-headline { margin: 4px 0 0; font-size: 15px; font-weight: 600; color: var(--rh-ink); }
+.rh-sub, .rh-footer { margin: 4px 0 0; max-width: 78ch; font-size: 12px; color: var(--rh-ink2); }
+.rh-footer { margin-top: 10px; color: var(--rh-ink3); }
+.rh-keys { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--rh-ink2); }
+.rh-key { display: inline-flex; align-items: center; gap: 8px; }
+.rh-key i { display: block; box-sizing: border-box; width: 18px; height: 10px; border-radius: 5px; border: 1.5px solid var(--rh-ink2); }
+.rh-key i.rh-key-recorded { background: var(--rh-line); }
+.rh-key i.rh-key-label { border-color: var(--rh-ink3); }
+.rh-key i.rh-key-inferred { border-style: dashed; }
+.rh-scroll { overflow-x: auto; }
+.rh-svg { display: block; }
+.rh-svg text { font-family: inherit; }
+.rh-thread { fill: none; stroke: var(--rh-line); stroke-width: 1.25; }
+.rh-thread[data-empty="true"] { stroke: var(--rh-faint); stroke-dasharray: 2 4; }
+.rh-origin { fill: var(--rh-raise); stroke: var(--rh-line); }
+.rh-origin-title { font-size: 13px; font-weight: 600; fill: var(--rh-ink); }
+.rh-origin-sub { font-size: 11px; fill: var(--rh-ink2); font-variant-numeric: tabular-nums; }
+.rh-lane { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; fill: var(--rh-ink3); }
+.rh-empty, .rh-more { font-size: 12px; fill: var(--rh-ink3); }
+.rh-pill { fill: var(--rh-raise); stroke: var(--rh-line); stroke-width: 1; }
+.rh-pill[data-source="label"] { fill: none; }
+.rh-pill[data-source="inferred"] { fill: none; stroke-dasharray: 3 3; }
+.rh-pill[data-tone="wait"] { stroke: var(--rh-wait); }
+.rh-pill[data-tone="bad"] { stroke: var(--rh-bad); }
+.rh-dot { fill: var(--rh-ink2); }
+.rh-dot[data-source="label"] { fill: var(--rh-ink3); }
+.rh-dot[data-source="inferred"] { fill: none; stroke: var(--rh-ink2); stroke-width: 1.25; }
+.rh-dot[data-tone="ok"] { fill: var(--rh-ok); }
+.rh-dot[data-tone="bad"] { fill: var(--rh-bad); }
+.rh-dot[data-tone="wait"]:not([data-source="inferred"]) { fill: var(--rh-wait); }
+.rh-dot[data-tone="wait"][data-source="inferred"] { stroke: var(--rh-wait); }
+.rh-node { font-size: 12px; fill: var(--rh-ink); }
+.rh-bead { fill: var(--rh-ink3); stroke: none; }
+.rh-bead[data-outcome="clean"] { fill: var(--rh-ok); }
+.rh-bead[data-outcome="incident"], .rh-bead[data-outcome="rolled_back"], .rh-bead[data-outcome="failed"], .rh-bead[data-outcome="health_failed"] { fill: var(--rh-bad); }
+.rh-bead[data-outcome="running"] { fill: none; stroke: var(--rh-ink2); stroke-width: 1.5; }
+.rh-pick { transition: opacity .12s cubic-bezier(.2, 0, 0, 1); }
+.rh-pick[data-pick="true"] { cursor: pointer; outline: none; }
+.rh-pick[data-pick="true"]:hover .rh-pill, .rh-pick[data-selected="true"] .rh-pill { stroke: var(--rh-ink2); }
+.rh-pick[data-pick="true"]:hover .cu-hit, .rh-pick[data-selected="true"] .cu-hit { fill-opacity: .06; }
+.rh-pick:focus-visible .rh-pill, .rh-pick:focus-visible .cu-hit { stroke: var(--rh-ink); stroke-width: 1.5; }
+@media (prefers-reduced-motion: reduce) { .rh-pick { transition: none; } }

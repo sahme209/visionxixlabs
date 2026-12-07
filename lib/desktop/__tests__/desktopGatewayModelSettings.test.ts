@@ -23,7 +23,7 @@ it("actual direct-provider toggle preserves Gateway approval metadata",async()=>
  await show();fireEvent.click(screen.getByRole("switch",{name:"Enable Llama"}));await screen.findByRole("switch",{name:"Disable Llama"});expect(mocks.update.mock.calls[0][0].gatewaySelection).toEqual(metadata());
 });
 it("server rejection keeps the prior approved list and default",async()=>{
- mocks.update.mockResolvedValue({ok:false,error:"workspace_admin_required"});await show();fireEvent.click(screen.getByRole("switch",{name:"Disable Grok"}));await waitFor(()=>expect(screen.getByRole("alert").textContent).toContain("Only a workspace administrator"));expect(screen.getByRole("switch",{name:"Disable Grok"}).getAttribute("aria-checked")).toBe("true");expect(screen.getByRole("switch",{name:"Disable GPT"})).toBeTruthy();
+ mocks.update.mockResolvedValue({ok:false,error:"workspace_admin_required"});await show();fireEvent.click(screen.getByRole("switch",{name:"Disable Grok"}));await waitFor(()=>expect(screen.getByRole("alert").textContent).toContain("Only a workspace owner or admin"));expect(screen.getByRole("switch",{name:"Disable Grok"}).getAttribute("aria-checked")).toBe("true");expect(screen.getByRole("switch",{name:"Disable GPT"})).toBeTruthy();
 });
 
 it("actual accessible Make default action changes only the approved default",async()=>{
@@ -96,4 +96,13 @@ it('offline Settings explains operator-owned caps and selects one accepted local
 it('offline Settings keeps the stop switch usable when no accepted model is listed',async()=>{
  mocks.status.mockResolvedValue({ok:true,data:{installationAIMode:'offline',providers:[],policy:{enabled:true,allowedProviders:[],modelSelections:{},fallbackOrder:[]}}});
  render(createElement(SettingsView,{identity:{} as never,initialSection:'models'}));fireEvent.click(await screen.findByRole('button',{name:'Disable workspace AI'}));await waitFor(()=>expect(mocks.update).toHaveBeenCalledOnce());expect(mocks.update.mock.calls[0][0]).toEqual({enabled:false,allowedProviders:[],modelSelections:{},fallbackOrder:[]});
+});
+it("a member who isn't an owner or admin sees approvals but can't change them, and filter counts show what is approved", async () => {
+ render(createElement(SettingsView,{identity:{kind:"desktop_session",role:"operator",capabilities:[]} as never,initialSection:"models"}));
+ const toggle=await screen.findByRole("switch",{name:"Disable Grok"});
+ expect((toggle as HTMLButtonElement).disabled).toBe(true);
+ expect(screen.getByRole("note").textContent).toContain("Only workspace owners and admins can turn models on or off");
+ expect(screen.queryByRole("button",{name:/Make .* workspace default/})).toBeNull();
+ expect(screen.getByRole("button",{name:"Approved models"}).textContent).toMatch(/Approved\d+/);
+ expect(mocks.update).not.toHaveBeenCalled();
 });

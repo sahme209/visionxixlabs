@@ -28,6 +28,8 @@ import { readWorkspaceNames } from "@/lib/workspace/workspaceNames";
 import { sessionEndedByPolicy } from "@/lib/auth/sessionPolicy";
 import { sessionNeedsCompanySignIn } from "@/lib/identity/companySignInSession";
 import { readElevatedRole } from "@/lib/iam/privilegedAccessService";
+import { headers } from "next/headers";
+import { clientIp } from "@/lib/http/clientIp";
 
 export interface CurrentContext {
   isAuthenticated: boolean;
@@ -47,6 +49,8 @@ export interface CurrentContext {
   companySignInRequired?: boolean;
   /** How this browser session was signed in ("sso-ticket" for company sign-in), when known. */
   signInMethod?: string;
+  /** The selected workspace only allows its network allow list, and this request came from elsewhere. */
+  networkBlocked?: { workspaceId: string; ip: string | null };
 }
 
 /**
@@ -76,11 +80,29 @@ export async function currentContext(): Promise<CurrentContext> {
     if (policy && sessionEndedByPolicy(session as { authAt?: unknown; seenAt?: unknown }, policy, Date.now())) {
       return { isAuthenticated: false, roles: [], sessionExpiredByPolicy: true };
     }
+    // An owner or admin signed this person (or everyone) out of the workspace after this session began.
+    const signedOut = await import("@/lib/auth/workspaceSignOutServer").then(({ workspaceSignOut }) => workspaceSignOut.isSignedOut(String(orgId), String(userId), (session as { authAt?: unknown }).authAt)).catch(() => false);
+    if (signedOut) return { isAuthenticated: false, roles: [], sessionExpiredByPolicy: true };
   }
   // A workspace that requires company sign-in refuses a session that didn't come through its identity provider.
   if (roles.length && await sessionNeedsCompanySignIn(session, { organizationId: String(orgId), email: userEmail, role: roles[0] })) {
     return { isAuthenticated: false, roles: [], companySignInRequired: true };
   }
+  // Workspace IP allow list: from outside it, the person keeps their sign-in but gets no workspace access.
+  if (roles.length) {
+    const ip = await Promise.resolve().then(async () => clientIp({ headers: await headers() })).catch(() => null);
+    const allowed = await import("@/lib/security/networkPolicyServer").then(({ networkPolicy }) => networkPolicy.check(String(orgId), String(sessionUserId ?? userId), ip, "browser")).catch(() => true);
+    if (!allowed) return {
+      isAuthenticated: true, userId,
+      ...(sessionUserId ? { sessionUserId: id.user(sessionUserId) } : {}),
+      email: userEmail, displayName: session.user.name ?? userEmail,
+      workspaceLabel: "Not available from this network", roles: [],
+      networkBlocked: { workspaceId: String(orgId), ip },
+    };
+  }
+  // Record that the member used the workspace (background, at most every 15 minutes), so stale
+  // accounts can be found. Only reached once every check above has let the request through.
+  if (roles.length) void import("@/lib/iam/memberActivityServer").then(({ recordMemberActivity }) => recordMemberActivity(String(userId), String(orgId))).catch(() => undefined);
   // A preference is never tenant authority. Withhold the selected scope when
   // membership was revoked/pending/unverifiable, including read-only routes.
   if (selectedOrgId && !roles.length) return {

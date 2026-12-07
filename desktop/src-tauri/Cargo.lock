@@ -249,16 +249,23 @@ dependencies = [
 
 [[package]]
 name = "axiom-desktop"
-version = "0.1.36"
+version = "0.1.40"
 dependencies = [
+ "block2",
+ "cairo-rs",
  "chrono",
+ "gio",
  "keyring",
  "libc",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "objc2-web-kit",
  "percent-encoding",
  "plist",
  "reqwest",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tauri",
  "tauri-build",
  "tauri-plugin-deep-link",
@@ -271,6 +278,9 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "webkit2gtk",
+ "webview2-com",
+ "windows 0.62.2",
  "windows-registry",
 ]
 

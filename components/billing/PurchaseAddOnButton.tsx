@@ -87,7 +87,7 @@ function ScopedPurchaseButton({ sku, organizationId, label = "Buy", termsVersion
   return (
     <div className="flex items-center gap-2 flex-wrap">
       {termsVersion && (
-        <label className="flex items-start gap-2 text-[11px] text-zinc-300">
+        <label className="flex items-start gap-2 text-xs text-zinc-300">
           <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} className="mt-0.5" />
           <span>I accept the <a href="/terms" target="_blank" rel="noreferrer" className="underline underline-offset-2">V19 Terms</a> for my company</span>
         </label>
@@ -95,7 +95,7 @@ function ScopedPurchaseButton({ sku, organizationId, label = "Buy", termsVersion
       <button
         onClick={() => void buy()}
         disabled={state.kind === "initiating" || (!!termsVersion && !accepted)}
-        className="inline-flex items-center gap-1.5 text-[12px] font-medium px-3 py-1.5 rounded-lg bg-orange-500/20 text-orange-100 border border-orange-500/40 hover:bg-orange-500/30 transition disabled:opacity-50"
+        className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-white/10 bg-white/4 px-3 text-[13px] font-medium text-zinc-100 hover:border-white/20 hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {state.kind === "initiating" ? (
           <>
@@ -120,7 +120,7 @@ function ScopedPurchaseButton({ sku, organizationId, label = "Buy", termsVersion
         }} className="text-xs underline">Start a new purchase</button>
       )}
       {state.kind === "error" && (
-        <span role="alert" className="text-[10.5px] text-rose-300 inline-flex items-center gap-1">
+        <span role="alert" className="text-xs text-rose-300 inline-flex items-center gap-1">
           <ExclamationTriangleIcon className="h-3 w-3" />
           {state.message}
           {state.purchaseId && <span className="break-all">Purchase reference {state.purchaseId}</span>}

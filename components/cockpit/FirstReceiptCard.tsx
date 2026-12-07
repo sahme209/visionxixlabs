@@ -1,4 +1,4 @@
-import { EVIDENCE_PACK_CONTENTS, evidencePackHref, type FirstDeploy } from "@/lib/onboarding/firstReceipt";
+import { EVIDENCE_PACK_CONTENTS, evidencePackHref, releaseRecordHref, type FirstDeploy } from "@/lib/onboarding/firstReceipt";
 
 /**
  * The first real deploy and its receipt (the release evidence pack for that commit). Download only;
@@ -7,11 +7,12 @@ import { EVIDENCE_PACK_CONTENTS, evidencePackHref, type FirstDeploy } from "@/li
 export function FirstReceiptCard({ deploy, headingLevel = 2 }: { deploy: FirstDeploy; headingLevel?: 2 | 3 }) {
   const zip = evidencePackHref(deploy);
   const json = evidencePackHref(deploy, "json");
-  if (!zip || !json) return null;
+  const record = releaseRecordHref(deploy);
+  if (!zip || !json || !record) return null;
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const when = new Date(deploy.at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   return (
-    <section aria-labelledby="first-receipt-heading" className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+    <section aria-labelledby="first-receipt-heading" className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[11px] uppercase tracking-[0.08em] text-zinc-500">Your first governed deploy</p>
@@ -21,8 +22,9 @@ export function FirstReceiptCard({ deploy, headingLevel = 2 }: { deploy: FirstDe
           <p className="mt-1 font-mono text-xs text-zinc-400">{deploy.commit!.slice(0, 12)} · {deploy.outcome} · {when}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <a href={zip} className="inline-flex min-h-8 items-center rounded-full bg-zinc-100 px-3.5 text-[13px] font-medium text-zinc-950 hover:bg-white">Download its receipt</a>
-          <a href={json} className="inline-flex min-h-8 items-center rounded-full bg-white/5 px-3.5 text-[13px] text-zinc-200 hover:bg-white/10">JSON</a>
+          <a href={zip} className="cockpit-btn cockpit-btn-primary">Download its receipt</a>
+          <a href={record} className="cockpit-btn">See its record</a>
+          <a href={json} className="cockpit-btn">JSON</a>
         </div>
       </div>
       <p className="mt-3 text-[13px] leading-5 text-zinc-400">The real version of the sample receipt: the release evidence pack for this commit. It holds:</p>

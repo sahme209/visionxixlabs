@@ -1,0 +1,322 @@
+import "server-only";
+/**
+ * V19 Watch storage and runs. Composes watchKernel.ts (pure) with Prisma. Every settings change is audited
+ * (`watch.*`); acting on a failing release is recorded once per service and release (WatchTrigger), audited and sent
+ * as the `deployment.watch_failing` webhook. Audit and webhook writes are best-effort; check results are the record.
+ */
+import { prisma } from "@/lib/db";
+import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
+import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
+import {
+  checkDue, judgeProbe, MAX_CHECKS_PER_SERVICE, MAX_SERVICES, p95, releaseHealth, SAMPLE_RETENTION_DAYS, triggerDecision, validateCheck, validateService, validateStatusPage,
+  type ReleaseHealth, type RollbackMode, type Traffic, type TriggerOutcome, type WatchSignal,
+} from "./watchKernel";
+import type { Prober } from "./watchProbe";
+
+type Ctx = { organizationId: string; userId: string };
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const DAY = 86_400_000;
+
+async function audit(organizationId: string, actorUserId: string | null, kind: string, subjectKind: string, subjectId: string, summary: string, detailJson?: Record<string, unknown>) {
+  try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind, subjectKind, subjectId, summary, actorUserId, ...(detailJson ? { detailJson } : {}) }); } catch { /* best-effort */ }
+}
+
+// ---------- which release is live ----------
+
+export interface Release { executionId: string; commitSha: string | null; liveSince: Date }
+
+/** The newest successful deployment of the repository in the environment at `at`, and the one before it. */
+export async function releasesAt(organizationId: string, environmentId: string, repositoryFullName: string, at: Date): Promise<{ current: Release | null; previous: Release | null }> {
+  const rows = await prisma.deploymentExecution.findMany({
+    where: { organizationId, environmentId, repositoryFullName, status: "completed", conclusion: "success", completedAt: { not: null, lte: at } },
+    orderBy: { completedAt: "desc" }, take: 2, select: { id: true, sourceCommitSha: true, completedAt: true },
+  });
+  const of = (r: (typeof rows)[number] | undefined): Release | null => (r ? { executionId: r.id, commitSha: r.sourceCommitSha ?? null, liveSince: r.completedAt! } : null);
+  return { current: of(rows[0]), previous: of(rows[1]) };
+}
+
+// ---------- traffic from V19 Hosting ----------
+
+export async function hostingTraffic(organizationId: string, appId: string, environmentId: string, from: Date, to: Date): Promise<Traffic | null> {
+  const targets = await prisma.hostingTarget.findMany({ where: { organizationId, appId, environmentId }, select: { serverId: true, slot: true } });
+  if (!targets.length || to <= from) return null;
+  const samples = await prisma.hostingSlotSample.findMany({ where: { organizationId, OR: targets, at: { gt: from, lte: to } }, select: { requests: true, status5xx: true, p95Ms: true }, take: 20_000 });
+  if (!samples.length) return null;
+  // p95 across the per-minute p95 values: an approximation, said so in the docs.
+  return { requests: samples.reduce((n, s) => n + s.requests, 0), errors: samples.reduce((n, s) => n + s.status5xx, 0), p95Ms: p95(samples.filter((s) => s.p95Ms !== null && s.requests > 0).map((s) => s.p95Ms!)) };
+}
+
+// ---------- health of one service ----------
+
+type ServiceRow = { id: string; organizationId: string; name: string; environmentId: string; repositoryFullName: string; hostingAppId: string | null; rollbackMode: string; windowMinutes: number; rollbackUserId: string | null };
+
+export interface ServiceHealth { release: Release | null; previous: Release | null; health: ReleaseHealth }
+
+export async function serviceHealth(service: ServiceRow, now: Date): Promise<ServiceHealth> {
+  const { current, previous } = await releasesAt(service.organizationId, service.environmentId, service.repositoryFullName, now);
+  // Judge the current release on its last 24 hours; without a V19 deployment, on the last hour of runs.
+  const since = current ? new Date(Math.max(current.liveSince.getTime(), now.getTime() - DAY)) : new Date(now.getTime() - 3_600_000);
+  const select = { at: true, checkId: true, ok: true, latencyMs: true } as const;
+  const [probes, baselineProbes, traffic, baselineTraffic] = await Promise.all([
+    prisma.watchSample.findMany({ where: { serviceId: service.id, at: { gte: since, lte: now }, ...(current ? { executionId: current.executionId } : {}) }, orderBy: { at: "asc" }, take: 2_000, select }),
+    previous ? prisma.watchSample.findMany({ where: { serviceId: service.id, executionId: previous.executionId }, orderBy: { at: "desc" }, take: 300, select }) : Promise.resolve([]),
+    service.hostingAppId ? hostingTraffic(service.organizationId, service.hostingAppId, service.environmentId, since, now) : Promise.resolve(null),
+    service.hostingAppId && current ? hostingTraffic(service.organizationId, service.hostingAppId, service.environmentId, new Date(current.liveSince.getTime() - DAY), current.liveSince) : Promise.resolve(null),
+  ]);
+  return { release: current, previous, health: releaseHealth({ probes, baselineProbes, traffic, baselineTraffic }) };
+}
+
+export function signalOf(service: ServiceRow, h: ServiceHealth, now: Date): WatchSignal {
+  return {
+    serviceId: service.id, service: service.name, environmentId: service.environmentId, repositoryFullName: service.repositoryFullName,
+    verdict: h.health.verdict, reasons: h.health.reasons,
+    release: h.release ? { executionId: h.release.executionId, commitSha: h.release.commitSha, liveSince: h.release.liveSince.toISOString() } : null,
+    probes: h.health.probes, traffic: h.health.traffic, checkedAt: now.toISOString(),
+  };
+}
+
+/** The Watch signal for every service matching the filter (worst first). Used by the API, release health and other products. */
+export async function readWatchSignals(organizationId: string, filter: { serviceId?: string; environmentId?: string; repositoryFullName?: string } = {}, now = new Date()): Promise<WatchSignal[]> {
+  const services = await prisma.watchService.findMany({ where: { organizationId, ...(filter.serviceId ? { id: filter.serviceId } : {}), ...(filter.environmentId ? { environmentId: filter.environmentId } : {}), ...(filter.repositoryFullName ? { repositoryFullName: filter.repositoryFullName } : {}) }, take: MAX_SERVICES });
+  const signals = await Promise.all(services.map(async (s) => signalOf(s, await serviceHealth(s, now), now)));
+  const rank = { failing: 0, degraded: 1, unknown: 2, healthy: 3 } as const;
+  return signals.sort((a, b) => rank[a.verdict] - rank[b.verdict] || a.service.localeCompare(b.service));
+}
+
+/** Watch's verdict for one deployed commit, for the desktop release health panel and the Agent's read_release_health. */
+export async function watchSignalsForCommit(organizationId: string, commitSha: string, now = new Date()): Promise<WatchSignal[]> {
+  const executions = await prisma.deploymentExecution.findMany({ where: { organizationId, sourceCommitSha: commitSha.toLowerCase(), status: "completed", conclusion: "success" }, orderBy: { completedAt: "desc" }, take: 10, select: { environmentId: true, repositoryFullName: true } });
+  if (!executions.length) return [];
+  const services = await prisma.watchService.findMany({ where: { organizationId, OR: executions.map((e) => ({ environmentId: e.environmentId, repositoryFullName: e.repositoryFullName })) }, take: 20 });
+  const out: WatchSignal[] = [];
+  for (const s of services) {
+    const h = await serviceHealth(s, now);
+    if (h.release?.commitSha?.toLowerCase() === commitSha.toLowerCase()) out.push(signalOf(s, h, now));
+  }
+  return out;
+}
+
+// ---------- the 5-minute run ----------
+
+export type Rollback = (input: { organizationId: string; userId: string; executionId: string; idempotencyKey: string }) => Promise<{ outcome: Extract<TriggerOutcome, "rollback_started" | "rollback_waiting_approval" | "rollback_refused" | "actor_unavailable">; detail: string | null; rollbackExecutionId: string | null }>;
+
+/** Stop starting new checks after this long, leaving time to judge services and roll back within the 300 s limit. */
+export const WATCH_PROBE_BUDGET_MS = 180_000;
+
+export async function runWatch(deps: { probe: Prober; rollback: Rollback; clock?: () => number }, now = new Date()): Promise<{ ran: number; failed: number; acted: number; pruned: number }> {
+  const clock = deps.clock ?? Date.now;
+  const startedAt = clock();
+  const candidates = await prisma.watchCheck.findMany({ where: { enabled: true, OR: [{ lastRunAt: null }, { lastRunAt: { lte: new Date(now.getTime() - 4 * 60_000) } }] }, orderBy: { lastRunAt: { sort: "asc", nulls: "first" } }, take: 300 });
+  const due = candidates.filter((c) => checkDue(c, now));
+  const services = new Map((await prisma.watchService.findMany({ where: { id: { in: [...new Set(due.map((c) => c.serviceId))] } } })).map((s) => [s.id, s]));
+  const releaseCache = new Map<string, Release | null>();
+  let failed = 0;
+  let ran = 0;
+  // Ten at a time, so one slow site cannot hold up the rest. Checks not reached
+  // inside the budget stay unclaimed and run on the next tick.
+  for (let i = 0; i < due.length; i += 10) {
+    if (clock() - startedAt > WATCH_PROBE_BUDGET_MS) break;
+    // allSettled: one check whose sample can't be saved must not stop the
+    // other checks or the failing-release judgement (and rollback) below.
+    await Promise.allSettled(due.slice(i, i + 10).map(async (check) => {
+      const service = services.get(check.serviceId);
+      if (!service) return;
+      // Claim the run first, so an overlapping run (or a retried cron) never runs the same check twice.
+      const claimed = await prisma.watchCheck.updateMany({ where: { id: check.id, lastRunAt: check.lastRunAt }, data: { lastRunAt: now } });
+      if (claimed.count !== 1) return;
+      ran += 1;
+      const key = service.id;
+      if (!releaseCache.has(key)) releaseCache.set(key, (await releasesAt(service.organizationId, service.environmentId, service.repositoryFullName, now).catch(() => ({ current: null }))).current);
+      const result = judgeProbe(check, await deps.probe(check).catch(() => ({ kind: "error" as const, failure: "connection_failed" as const, latencyMs: null })));
+      if (!result.ok) failed += 1;
+      const at = new Date();
+      await prisma.watchSample.create({ data: { organizationId: check.organizationId, serviceId: service.id, checkId: check.id, at, ok: result.ok, statusCode: result.statusCode, latencyMs: result.latencyMs, failure: result.failure, executionId: releaseCache.get(key)?.executionId ?? null } });
+      await prisma.watchCheck.update({ where: { id: check.id }, data: { lastOk: result.ok } });
+    }));
+  }
+  let acted = 0;
+  for (const service of services.values()) {
+    try { if (await actOnService(service, deps.rollback, new Date())) acted += 1; } catch { /* one service never stops the others */ }
+  }
+  const pruned = await prisma.watchSample.deleteMany({ where: { at: { lt: new Date(now.getTime() - SAMPLE_RETENTION_DAYS * DAY) } } }).then((r) => r.count, () => 0);
+  return { ran, failed, acted, pruned };
+}
+
+/** Notify or roll back a failing release once, inside its window. Returns true when it acted. */
+export async function actOnService(service: ServiceRow, rollback: Rollback, now: Date): Promise<boolean> {
+  const h = await serviceHealth(service, now);
+  const release = h.release;
+  const already = release ? Boolean(await prisma.watchTrigger.findUnique({ where: { serviceId_executionId: { serviceId: service.id, executionId: release.executionId } }, select: { id: true } })) : false;
+  const decision = triggerDecision({ verdict: h.health.verdict, mode: service.rollbackMode as RollbackMode, windowMinutes: service.windowMinutes, liveSince: release?.liveSince ?? null, alreadyActed: already, now });
+  if (decision.action === "none" || !release) return false;
+  // Claim the release first: the unique key makes a second run (or a retried cron) a no-op.
+  const trigger = await prisma.watchTrigger.create({ data: { organizationId: service.organizationId, serviceId: service.id, executionId: release.executionId, action: decision.action, outcome: "notified", reasons: h.health.reasons } }).catch(() => null);
+  if (!trigger) return false;
+  let outcome: TriggerOutcome = "notified", detail: string | null = null, rollbackExecutionId: string | null = null;
+  if (decision.action === "rollback") {
+    if (!h.previous) outcome = "no_earlier_release";
+    else if (!service.rollbackUserId) outcome = "actor_unavailable";
+    else {
+      const r = await rollback({ organizationId: service.organizationId, userId: service.rollbackUserId, executionId: h.previous.executionId, idempotencyKey: `v19-watch-${trigger.id}` }).catch(() => ({ outcome: "rollback_refused" as const, detail: "rollback_unavailable", rollbackExecutionId: null }));
+      outcome = r.outcome; detail = r.detail; rollbackExecutionId = r.rollbackExecutionId;
+    }
+    await prisma.watchTrigger.update({ where: { id: trigger.id }, data: { outcome, detail, rollbackExecutionId } }).catch(() => undefined);
+  }
+  const commit = (release.commitSha ?? "").slice(0, 12);
+  await audit(service.organizationId, null, "watch.release_failing", "deployment_execution", release.executionId,
+    `V19 Watch: ${service.name} is failing after ${service.repositoryFullName}@${commit || "unknown"} went live. ${h.health.reasons.join(" ")} ${outcome === "notified" ? "" : `Rollback: ${outcome.replace(/_/g, " ")}.`}`.trim(),
+    { serviceId: service.id, outcome, rollbackExecutionId });
+  try {
+    await dispatchWebhookEvent({ organizationId: service.organizationId, eventKind: "deployment.watch_failing", fireImmediately: true, data: {
+      deploymentExecutionId: release.executionId, environmentId: service.environmentId, repositoryFullName: service.repositoryFullName, commitSha: release.commitSha,
+      serviceId: service.id, service: service.name, reasons: h.health.reasons, action: decision.action, outcome, rollbackExecutionId,
+    } });
+  } catch { /* best-effort */ }
+  return true;
+}
+
+// ---------- cockpit ----------
+
+export async function watchOverview(organizationId: string, now = new Date()) {
+  const [services, checks, pages, triggers, environments, hostingApps] = await Promise.all([
+    prisma.watchService.findMany({ where: { organizationId }, orderBy: { createdAt: "asc" }, take: MAX_SERVICES }),
+    prisma.watchCheck.findMany({ where: { organizationId }, orderBy: { createdAt: "asc" }, take: MAX_SERVICES * MAX_CHECKS_PER_SERVICE }),
+    prisma.watchStatusPage.findMany({ where: { organizationId }, orderBy: { createdAt: "asc" }, take: 20 }),
+    prisma.watchTrigger.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take: 20 }),
+    prisma.environment.findMany({ where: { organizationId }, select: { id: true, name: true, slug: true, tier: true }, orderBy: { name: "asc" }, take: 100 }),
+    prisma.hostingApp.findMany({ where: { organizationId }, select: { id: true, name: true, repositoryFullName: true }, orderBy: { name: "asc" }, take: 100 }),
+  ]);
+  const envName = new Map(environments.map((e) => [e.id, e.name]));
+  const userIds = [...new Set(services.map((s) => s.rollbackUserId).filter((x): x is string => Boolean(x)))];
+  const users = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } }) : [];
+  const userName = new Map(users.map((u) => [u.id, u.name || u.email]));
+  const rows = await Promise.all(services.map(async (s) => {
+    const h = await serviceHealth(s, now);
+    const releases = await perReleaseHistory(s.id);
+    return {
+      id: s.id, name: s.name, environmentId: s.environmentId, environmentName: envName.get(s.environmentId) ?? "Removed environment", repositoryFullName: s.repositoryFullName,
+      hostingAppId: s.hostingAppId, rollbackMode: s.rollbackMode, windowMinutes: s.windowMinutes, rollbackBy: s.rollbackUserId ? (userName.get(s.rollbackUserId) ?? "a former member") : null,
+      signal: signalOf(s, h, now),
+      checks: checks.filter((c) => c.serviceId === s.id).map((c) => ({ id: c.id, name: c.name, url: c.url, method: c.method, expectStatusMin: c.expectStatusMin, expectStatusMax: c.expectStatusMax, mustContain: c.mustContain, timeoutMs: c.timeoutMs, intervalMinutes: c.intervalMinutes, enabled: c.enabled, lastRunAt: c.lastRunAt, lastOk: c.lastOk })),
+      releases,
+    };
+  }));
+  return {
+    services: rows,
+    statusPages: pages.map((p) => ({ id: p.id, slug: p.slug, title: p.title, serviceIds: p.serviceIds, published: p.published })),
+    triggers: triggers.map((t) => ({ id: t.id, serviceId: t.serviceId, serviceName: services.find((s) => s.id === t.serviceId)?.name ?? "Removed service", executionId: t.executionId, action: t.action, outcome: t.outcome, detail: t.detail, rollbackExecutionId: t.rollbackExecutionId, reasons: Array.isArray(t.reasons) ? (t.reasons as string[]) : [], createdAt: t.createdAt })),
+    environments,
+    hostingApps,
+  };
+}
+
+/** Per release: how many runs, how many failed, p95, for the last five releases with check runs. */
+export async function perReleaseHistory(serviceId: string, since = new Date(Date.now() - 30 * DAY)) {
+  const rows = await prisma.watchSample.groupBy({ by: ["executionId"], where: { serviceId, at: { gte: since }, executionId: { not: null } }, _count: { _all: true }, _min: { at: true }, _max: { at: true }, orderBy: { _max: { at: "desc" } }, take: 5 });
+  const ids = rows.map((r) => r.executionId!).filter(Boolean);
+  const [failed, executions, latencies] = await Promise.all([
+    prisma.watchSample.groupBy({ by: ["executionId"], where: { serviceId, executionId: { in: ids }, ok: false, at: { gte: since } }, _count: { _all: true } }),
+    prisma.deploymentExecution.findMany({ where: { id: { in: ids } }, select: { id: true, sourceCommitSha: true, completedAt: true } }),
+    Promise.all(ids.map((id) => prisma.watchSample.findMany({ where: { serviceId, executionId: id, ok: true, latencyMs: { not: null }, at: { gte: since } }, select: { latencyMs: true }, orderBy: { at: "desc" }, take: 500 }))),
+  ]);
+  return rows.map((r, i) => {
+    const e = executions.find((x) => x.id === r.executionId);
+    return { executionId: r.executionId!, commitSha: e?.sourceCommitSha ?? null, liveSince: e?.completedAt ?? r._min.at, runs: r._count._all, failed: failed.find((f) => f.executionId === r.executionId)?._count._all ?? 0, p95Ms: p95(latencies[i]!.map((l) => l.latencyMs!)) };
+  });
+}
+
+export type WatchError = "invalid_payload" | "not_found" | "too_many" | "environment_not_found" | "hosting_app_not_found" | "slug_taken" | "rollback_owner_required" | string;
+
+export async function saveService(ctx: Ctx & { canDeploy: boolean }, id: string | null, raw: Record<string, unknown>): Promise<{ ok: true; id: string } | { ok: false; error: WatchError }> {
+  const v = validateService(raw);
+  if (!v.ok) return v;
+  const env = await prisma.environment.findFirst({ where: { id: v.value.environmentId, organizationId: ctx.organizationId }, select: { id: true, name: true } });
+  if (!env) return { ok: false, error: "environment_not_found" };
+  if (v.value.hostingAppId && !(await prisma.hostingApp.findFirst({ where: { id: v.value.hostingAppId, organizationId: ctx.organizationId }, select: { id: true } }))) return { ok: false, error: "hosting_app_not_found" };
+  // Rolling back on its own acts as the person who turned it on: they must be able to deploy now, and are checked again each time.
+  if (v.value.rollbackMode === "rollback" && !ctx.canDeploy) return { ok: false, error: "rollback_owner_required" };
+  const data = { ...v.value, rollbackUserId: v.value.rollbackMode === "rollback" ? ctx.userId : null };
+  if (id) {
+    if (!ID_RE.test(id)) return { ok: false, error: "not_found" };
+    const updated = await prisma.watchService.updateMany({ where: { id, organizationId: ctx.organizationId }, data });
+    if (updated.count !== 1) return { ok: false, error: "not_found" };
+    await audit(ctx.organizationId, ctx.userId, "watch.service_updated", "watch_service", id, `Changed V19 Watch for ${v.value.name} in ${env.name}: ${v.value.rollbackMode === "rollback" ? `failing releases roll back within ${v.value.windowMinutes} minutes` : v.value.rollbackMode === "notify" ? "failing releases are announced" : "verdict only"}`, { fields: Object.keys(raw).sort() });
+    return { ok: true, id };
+  }
+  if ((await prisma.watchService.count({ where: { organizationId: ctx.organizationId } })) >= MAX_SERVICES) return { ok: false, error: "too_many" };
+  const created = await prisma.watchService.create({ data: { ...data, organizationId: ctx.organizationId, createdByUserId: ctx.userId } });
+  await audit(ctx.organizationId, ctx.userId, "watch.service_created", "watch_service", created.id, `Started V19 Watch for ${v.value.name} (${v.value.repositoryFullName} in ${env.name})`, { fields: Object.keys(raw).sort() });
+  return { ok: true, id: created.id };
+}
+
+export async function deleteService(ctx: Ctx, id: string): Promise<boolean> {
+  if (!ID_RE.test(id)) return false;
+  const s = await prisma.watchService.findFirst({ where: { id, organizationId: ctx.organizationId }, select: { id: true, name: true } });
+  if (!s) return false;
+  await prisma.$transaction([
+    prisma.watchCheck.deleteMany({ where: { serviceId: id, organizationId: ctx.organizationId } }),
+    prisma.watchSample.deleteMany({ where: { serviceId: id, organizationId: ctx.organizationId } }),
+    prisma.watchService.delete({ where: { id } }),
+  ]);
+  const pages = await prisma.watchStatusPage.findMany({ where: { organizationId: ctx.organizationId, serviceIds: { has: id } } });
+  for (const p of pages) await prisma.watchStatusPage.update({ where: { id: p.id }, data: { serviceIds: p.serviceIds.filter((x) => x !== id) } });
+  await audit(ctx.organizationId, ctx.userId, "watch.service_deleted", "watch_service", id, `Stopped V19 Watch for ${s.name} and removed its check results`);
+  return true;
+}
+
+export async function saveCheck(ctx: Ctx, serviceId: string, id: string | null, raw: Record<string, unknown>): Promise<{ ok: true; id: string } | { ok: false; error: WatchError }> {
+  if (!ID_RE.test(serviceId)) return { ok: false, error: "not_found" };
+  const service = await prisma.watchService.findFirst({ where: { id: serviceId, organizationId: ctx.organizationId }, select: { id: true, name: true } });
+  if (!service) return { ok: false, error: "not_found" };
+  const v = validateCheck(raw);
+  if (!v.ok) return v;
+  const enabled = raw.enabled === undefined ? true : raw.enabled === true;
+  if (id) {
+    if (!ID_RE.test(id)) return { ok: false, error: "not_found" };
+    const updated = await prisma.watchCheck.updateMany({ where: { id, serviceId, organizationId: ctx.organizationId }, data: { ...v.value, enabled } });
+    if (updated.count !== 1) return { ok: false, error: "not_found" };
+    await audit(ctx.organizationId, ctx.userId, "watch.check_updated", "watch_service", serviceId, `Changed the V19 Watch check ${v.value.name} on ${service.name}`, { fields: Object.keys(raw).sort() });
+    return { ok: true, id };
+  }
+  if ((await prisma.watchCheck.count({ where: { serviceId } })) >= MAX_CHECKS_PER_SERVICE) return { ok: false, error: "too_many" };
+  const created = await prisma.watchCheck.create({ data: { ...v.value, enabled, organizationId: ctx.organizationId, serviceId } });
+  await audit(ctx.organizationId, ctx.userId, "watch.check_created", "watch_service", serviceId, `Added the V19 Watch check ${v.value.name} to ${service.name} (every ${v.value.intervalMinutes} minutes)`, { fields: Object.keys(raw).sort() });
+  return { ok: true, id: created.id };
+}
+
+export async function deleteCheck(ctx: Ctx, serviceId: string, id: string): Promise<boolean> {
+  if (!ID_RE.test(id) || !ID_RE.test(serviceId)) return false;
+  const c = await prisma.watchCheck.findFirst({ where: { id, serviceId, organizationId: ctx.organizationId }, select: { name: true } });
+  if (!c) return false;
+  await prisma.watchCheck.delete({ where: { id } });
+  await audit(ctx.organizationId, ctx.userId, "watch.check_deleted", "watch_service", serviceId, `Removed the V19 Watch check ${c.name}`);
+  return true;
+}
+
+export async function saveStatusPage(ctx: Ctx, id: string | null, raw: Record<string, unknown>): Promise<{ ok: true; id: string; slug: string } | { ok: false; error: WatchError }> {
+  const own = (await prisma.watchService.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true } })).map((s) => s.id);
+  const v = validateStatusPage(raw, own);
+  if (!v.ok) return v;
+  const taken = await prisma.watchStatusPage.findUnique({ where: { slug: v.value.slug }, select: { id: true } });
+  if (taken && taken.id !== id) return { ok: false, error: "slug_taken" };
+  if (id) {
+    if (!ID_RE.test(id)) return { ok: false, error: "not_found" };
+    const updated = await prisma.watchStatusPage.updateMany({ where: { id, organizationId: ctx.organizationId }, data: v.value });
+    if (updated.count !== 1) return { ok: false, error: "not_found" };
+    await audit(ctx.organizationId, ctx.userId, "watch.status_page_updated", "watch_status_page", id, `${v.value.published ? "Published" : "Saved unpublished"} the status page /watch/${v.value.slug}`, { fields: Object.keys(raw).sort() });
+    return { ok: true, id, slug: v.value.slug };
+  }
+  if ((await prisma.watchStatusPage.count({ where: { organizationId: ctx.organizationId } })) >= 20) return { ok: false, error: "too_many" };
+  const created = await prisma.watchStatusPage.create({ data: { ...v.value, organizationId: ctx.organizationId } });
+  await audit(ctx.organizationId, ctx.userId, "watch.status_page_created", "watch_status_page", created.id, `Made the status page /watch/${v.value.slug}${v.value.published ? " (published)" : ""}`, { fields: Object.keys(raw).sort() });
+  return { ok: true, id: created.id, slug: v.value.slug };
+}
+
+export async function deleteStatusPage(ctx: Ctx, id: string): Promise<boolean> {
+  if (!ID_RE.test(id)) return false;
+  const p = await prisma.watchStatusPage.findFirst({ where: { id, organizationId: ctx.organizationId }, select: { slug: true } });
+  if (!p) return false;
+  await prisma.watchStatusPage.delete({ where: { id } });
+  await audit(ctx.organizationId, ctx.userId, "watch.status_page_deleted", "watch_status_page", id, `Removed the status page /watch/${p.slug}`);
+  return true;
+}

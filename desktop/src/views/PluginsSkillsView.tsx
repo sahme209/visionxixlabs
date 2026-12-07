@@ -1,3 +1,5 @@
+import { Notice } from "../components/Notice";
+import { BatchProviderConnections } from "../components/BatchProviderConnections";
 import {OutlookIntegrationCard} from '../components/OutlookIntegrationCard';
 import {SlackNotificationPanel} from '../components/SlackNotificationPanel';
 import {ConnectedActionsPanel} from '../components/ConnectedActionsPanel';
@@ -10,6 +12,7 @@ import { connectionStatusLabel } from "../lib/integrationStatusPresentation";
 import { z } from "zod";
 import { ProviderLogo, SkillIcon } from "../components/CatalogIcon";
 import { DesktopMcpTools } from "../components/DesktopMcpTools";
+import { ConnectorMarketplace } from "../components/ConnectorMarketplace";
 import { DesktopDialog } from "../components/DesktopDialog";
 import { SkeletonRows } from "../components/SkeletonRows";
 import "./PluginsSkillsView.css";
@@ -371,10 +374,11 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
         {onReturnToBot&&<button type="button" className="mb-4 text-sm text-zinc-300 underline" onClick={()=>{if(owns())onReturnToBot()}}>Back to Runbooks</button>}
         <div className="studio-catalog-heading flex flex-wrap items-center justify-between gap-6">
           <div><h1>Apps &amp; Skills</h1><p className="mt-1.5 max-w-2xl text-sm leading-6 text-zinc-500">Connect systems and give V19 precisely scoped capabilities.</p></div>
-          <button type="button" onClick={onOpenSettings} className="btn-secondary">Manage connections</button>
+          <button type="button" onClick={onOpenSettings} className="btn-primary">Manage connections</button>
         </div>
 
-        <dl className="delivery-pulse-cards studio-catalog-pulse" aria-label="Catalogue summary">
+        {/* With nothing readable the four cards would only repeat "unavailable"; the notices below say it once. */}
+        {[connectionCount, enabledSkillCount, readOnlyCloudCount, validationOverdue].some(value => value !== null && value !== undefined) && <dl className="delivery-pulse-cards studio-catalog-pulse" aria-label="Catalogue summary">
           {([
             ["Connected catalogue apps", connectionCount, "blue", "Show installed apps", () => setFilter("installed"), connectionCount ? "Apps V19 can reach now" : "Connect an app to start"],
             ["Enabled skills", enabledSkillCount, "green", "Show enabled skills", () => setFilter("enabled"), skills && enabledSkillCount !== null ? `${enabledSkillCount} of ${skills.length} saved skills on` : "Skills could not be read"],
@@ -386,18 +390,18 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
             <p className="delivery-pulse-foot">{value === null || value === undefined ? "Status unavailable, retry to verify" : foot}</p>
             {value !== null && value !== undefined && <button type="button" className="delivery-pulse-open" aria-label={action} onClick={open}><span aria-hidden="true">→</span></button>}
           </div>)}
-        </dl>
+        </dl>}
 
         <p className="studio-catalog-access mt-3 text-xs text-zinc-500" aria-label="Active access">
           {roleLabel ? <>Role: <span className="text-zinc-300">{roleLabel}</span> · {canManage ? "manages skills and consent" : "inspection only"}</> : "Role unavailable"}
           {" · "}{activeAccess === null ? "connection access unavailable" : activeAccess.length ? activeAccess.join(" · ") : "no active provider access"}
         </p>
         {!canManage && <p role="status" className="mt-4 text-xs text-zinc-400">A workspace administrator manages skill installation and provider consent. You can inspect available capabilities.</p>}
-        {integrationIssue && <p role="status" className="mt-4 text-xs text-amber-300">{integrationIssue}</p>}
+        {integrationIssue && <Notice tone="warning" className="mt-4">{integrationIssue}</Notice>}
         <div role="group" aria-label="Choose catalogue view" aria-describedby="catalogue-view-help" className="studio-catalog-filters">
           <div className="flex flex-wrap items-center gap-x-6">
             <div role="group" aria-label="Browse capabilities" className="flex flex-wrap items-center gap-1">{(["all", "plugins", "skills", "mcp"] as const).map(item =>
-              <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)}>{item === "mcp" ? "Developer tools (MCP)" : item === "plugins" ? "Apps" : item}</button>)}</div>
+              <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)}>{item === "mcp" ? "Connectors" : item === "plugins" ? "Apps" : item}</button>)}</div>
             <div role="group" aria-label="Saved catalogue views" className="flex flex-wrap items-center gap-1">{(["installed", "enabled", "disabled"] as const).map(item =>
               <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)}>{item === "enabled" ? "Enabled" : item === "disabled" ? "Disabled" : item}</button>)}</div>
           </div>
@@ -410,16 +414,17 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
               value={query} onChange={event => setQuery(event.target.value)} placeholder="Search apps and skills" />
             <kbd aria-hidden="true">/</kbd>
           </label>
-          <button ref={refreshCapabilitiesButton} type="button" onClick={() => void load()} className="btn-secondary">Refresh capabilities</button>
+          <button ref={refreshCapabilitiesButton} type="button" onClick={() => void load()} className="btn-secondary btn-quiet">Refresh capabilities</button>
         </div>
-        {catalogIssue && <div role="status" className="mt-5 flex items-center justify-between gap-4 rounded-xl border border-white/8 bg-white/3 px-4 py-3"><p className="text-xs text-zinc-300">{catalogIssue}</p><button type="button" onClick={() => void load()} className="shrink-0 rounded-lg border border-white/10 px-3 py-1.5 text-xs text-zinc-200 hover:bg-white/6">Retry</button></div>}
-        {notice && <div role="status" className="mt-5 rounded-xl border border-white/8 bg-white/3 px-4 py-3 text-xs text-zinc-300">{notice}</div>}
+        {catalogIssue && <Notice tone="warning" className="mt-4" retryLabel="Retry" onRetry={() => void load()}>{catalogIssue}</Notice>}
+        {notice && <div role="status" className="mt-4 rounded-xl border border-white/8 bg-white/3 px-4 py-3 text-xs text-zinc-300">{notice}</div>}
 
         {slackReviews&&<SlackNotificationPanel reviewOnly/>}
         {slackManager&&canManage&&integrations?.collaboration.some(item=>item.provider==='slack'&&item.status==='active')&&<SlackConnectionManager/>}
 
         {actionManager&&<ConnectedActionsPanel key={actionManager} provider={actionManager} canManage={canManage} onClose={()=>setActionManager(undefined)}/>}
 
+        {(filter === "mcp" || filter === "all") && <ConnectorMarketplace query={query} compact={filter === "all"} onShowAll={() => setFilter("mcp")} onOpenSettings={onOpenSettings} onOpenApps={() => setFilter("plugins")} />}
         {filter === "mcp" && <DesktopMcpTools enabled={skillChangesAvailable && skills?.some(skill => skill.id === "microsoft-learn-docs" && skill.status === "enabled") === true} />}
 
         {visibleProviders.length > 0 && <section aria-label="App connections" className="mt-4">
@@ -455,12 +460,12 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
           const displayState = providerStatusLabel(provider.id, state);
           const evidence = providerEvidence(provider.id, state);
           const readVerified = hasVerifiedGitHubRead(provider.id, state);
-          let action: ReactNode = <button type="button" disabled={!canManage || working !== null || !integrations || integrationIssue !== null} onClick={() => void connectProvider(provider.id as BrowserProvider)} className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-black disabled:opacity-50">{working === `provider:${provider.id}` ? "Opening…" : "Connect ↗"}</button>;
-          if (provider.id === "airflow") action = <button type="button" onClick={onOpenAirflow} className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-black">Open</button>;
+          let action: ReactNode = <button type="button" disabled={!canManage || working !== null || !integrations || integrationIssue !== null} onClick={() => void connectProvider(provider.id as BrowserProvider)} className="btn-primary disabled:opacity-50">{working === `provider:${provider.id}` ? "Opening…" : "Connect ↗"}</button>;
+          if (provider.id === "airflow") action = <button type="button" onClick={onOpenAirflow} className="btn-primary">Open</button>;
           else if (state === "unavailable" || state === "checking") action = null;
-          else if (!configured) action = <div className="shrink-0 text-right"><button type="button" disabled aria-label={`Connect ${provider.name}`} title="The service connection is not configured." className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-500">Connect</button><p className="mt-1 text-[10px] text-zinc-500">Not connected · not offered on this V19 service yet</p></div>;
-          else if (provider.id === "aws" || provider.id === "azure" || provider.id === "gcp" || connected) action = <button type="button" aria-label={provider.id === "aws" && !connected && !cloudReadOnly ? "Connect AWS" : undefined} onClick={onOpenSettings} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6">{connected || cloudReadOnly ? "Manage" : provider.id === "aws" ? "Connect" : "Configure"}</button>;
-          else if (needsValidation) action = <button type="button" disabled={!canManage || working !== null} onClick={() => void validateProvider(provider.id as BrowserProvider)} className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-black disabled:opacity-50">{working === `provider:${provider.id}` ? "Verifying…" : "Verify access"}</button>;
+          else if (!configured) action = <div className="shrink-0 text-right"><button type="button" disabled aria-label={`Connect ${provider.name}`} title="The service connection is not configured." className="btn-secondary">Connect</button><p className="mt-1 text-[12px] text-zinc-500">Not connected · not offered on this V19 service yet</p></div>;
+          else if (provider.id === "aws" || provider.id === "azure" || provider.id === "gcp" || connected) action = <button type="button" aria-label={provider.id === "aws" && !connected && !cloudReadOnly ? "Connect AWS" : undefined} onClick={onOpenSettings} className="btn-secondary">{connected || cloudReadOnly ? "Manage" : provider.id === "aws" ? "Connect" : "Configure"}</button>;
+          else if (needsValidation) action = <button type="button" disabled={!canManage || working !== null} onClick={() => void validateProvider(provider.id as BrowserProvider)} className="btn-primary disabled:opacity-50">{working === `provider:${provider.id}` ? "Verifying…" : "Verify access"}</button>;
           if(provider.id==='slack'&&connected&&canManage)action=<button type="button" className="btn-secondary" onClick={()=>setSlackManager(value=>!value)}>{slackManager?'Close Slack manager':'Manage'}</button>;
           if((provider.id==='teams'||provider.id==='linear')&&connected){const id=provider.id;action=<button type="button" className="btn-secondary" onClick={()=>setActionManager(value=>value===id?undefined:id)}>{actionManager===id?'Close actions':'Actions'}</button>;}
           if(provider.id==='slack'&&connected)action=<div className="flex flex-wrap gap-2">{action}<button type="button" className="btn-secondary" onClick={()=>setSlackReviews(v=>!v)}>{slackReviews?'Close reviews':'Notification reviews'}</button></div>;
@@ -486,8 +491,9 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
         })}</tbody>
               </Fragment>;
             })}</table></div></section>}
+        {visibleProviders.length > 0 && (activeCategory === null || activeCategory === "Batch automation") && <BatchProviderConnections />}
 
-        {showOutlook&&<section aria-label="Outlook app" className="mt-6 rounded-2xl border border-white/[0.07] bg-white/[0.018] p-5"><div className="flex items-center justify-between gap-4"><div className="flex items-center gap-3"><ProviderLogo provider="outlook"/><div><h2 className="text-sm font-medium text-zinc-100">Outlook</h2><p className="mt-1 text-xs text-zinc-500">Your existing mailbox and calendar connection. Reads and separately governed actions keep their current access checks.</p></div></div><button type="button" className="btn-secondary shrink-0 whitespace-nowrap" aria-expanded={outlookManager} onClick={()=>setOutlookManager(v=>!v)}>{outlookManager?'Close Outlook':'Open Outlook'}</button></div>{outlookManager&&<div className="mt-4"><OutlookIntegrationCard embedded/></div>}</section>}
+        {showOutlook&&<section aria-label="Outlook app" className="mt-6 rounded-2xl border border-white/[0.07] bg-white/[0.018] p-4"><div className="flex items-center justify-between gap-4"><div className="flex items-center gap-3"><ProviderLogo provider="outlook"/><div><h2 className="text-sm font-medium text-zinc-100">Outlook</h2><p className="mt-1 text-xs text-zinc-500">Your existing mailbox and calendar connection. Reads and separately governed actions keep their current access checks.</p></div></div><button type="button" className="btn-secondary shrink-0 whitespace-nowrap" aria-expanded={outlookManager} onClick={()=>setOutlookManager(v=>!v)}>{outlookManager?'Close Outlook':'Open Outlook'}</button></div>{outlookManager&&<div className="mt-4"><OutlookIntegrationCard embedded/></div>}</section>}
 
         {skills === null && filter !== "plugins" && <section aria-label="Reusable skills loading" className="mt-6">
           <SkeletonRows rows={5} label="Loading skills…" />
@@ -513,7 +519,7 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
                   {skill.status === "not_installed"
                     ? <button type="button" className="btn-primary" disabled={!canManage || working !== null || !skillChangesAvailable} onClick={() => void updateSkill(skill, "install")}>{working === skill.id ? "Adding…" : "Add"}</button>
                     : <>
-                      <span className="inline-flex items-center gap-1 text-[10px]"><Check className="h-3 w-3" />{skill.status === "enabled" ? "Installed · enabled" : "Installed · disabled"}</span>
+                      <span className="inline-flex items-center gap-1 text-[12px]"><Check className="h-3 w-3" />{skill.status === "enabled" ? "Installed · enabled" : "Installed · disabled"}</span>
                       <button type="button" className="btn-secondary" disabled={!canManage || working !== null || !skillChangesAvailable} onClick={() => void updateSkill(skill, skill.status === "enabled" ? "disable" : "enable")}>{skill.status === "enabled" ? "Disable" : "Enable"}</button>
                       <button type="button" className="btn-secondary" disabled={!canManage || working !== null || !skillChangesAvailable} onClick={() => void updateSkill(skill, "remove")}>Remove</button>
                     </>}
@@ -627,7 +633,7 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
 
         {visibleProviders.length === 0 && visibleSkills.length === 0 && !showOutlook && (filter !== "plugins" && skills === null
           ? null
-          : (filter === "plugins" || !catalogIssue) && <div className="mt-10 rounded-2xl border border-white/[0.07] p-10 text-center"><p className="text-sm text-zinc-300">No matching capabilities</p><p className="mt-2 text-xs text-zinc-400">Try a different search or filter.</p></div>)}
+          : (filter === "plugins" || !catalogIssue) && <div className="mt-8 rounded-2xl border border-white/[0.07] p-8 text-center"><p className="craft-empty-line">No matching capabilities</p><p className="mt-2 text-xs text-zinc-400">Try a different search or filter.</p></div>)}
       </div>
     </ViewShell>
   );

@@ -1,0 +1,46 @@
+/* Cover: branch deploy rules as rings on a repository by environment grid (lib/releaseops/ruleCover.ts).
+   Own stylesheet. Colour is status only; sizes, radii and motion follow docs/product/design-tokens.md. */
+.cv {
+  --cv-ink: #ededee; --cv-ink2: #a4a4a8; --cv-ink3: #6c6c72;
+  --cv-line: rgb(255 255 255 / .14); --cv-faint: rgb(255 255 255 / .06); --cv-surface: #131314;
+  --cv-ok: #3ecf8e; --cv-bad: #f0616d; --cv-wait: #e3b655;
+  border: 1px solid var(--cv-line); border-radius: 12px; padding: 16px; margin: 16px 0; color: var(--cv-ink); background: var(--cv-surface);
+}
+html[data-theme="light"] .cv {
+  --cv-ink: #1f1d19; --cv-ink2: #5d5a52; --cv-ink3: #8b877d;
+  --cv-line: rgb(31 29 25 / .2); --cv-faint: rgb(31 29 25 / .08); --cv-surface: #fffefa;
+  --cv-ok: #128a57; --cv-bad: #cf3341; --cv-wait: #a87708;
+}
+.cv-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 24px; margin-bottom: 12px; }
+.cv-titles { min-width: 0; }
+.cv-eyebrow { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--cv-ink3); }
+.cv-headline { margin: 4px 0 0; font-size: 15px; font-weight: 600; color: var(--cv-ink); }
+.cv-sub, .cv-more { margin: 4px 0 0; max-width: 72ch; font-size: 12px; color: var(--cv-ink2); }
+.cv-keys { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--cv-ink2); }
+.cv-key { display: inline-flex; align-items: center; gap: 8px; }
+.cv-key i { display: block; box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; border: 1.5px dotted var(--cv-wait); }
+.cv-key i.cv-key-on { width: 16px; height: 0; border: 0; border-top: 3px solid var(--cv-ok); border-radius: 2px; }
+.cv-key i.cv-key-refused { border: 1.5px solid var(--cv-bad); }
+.cv-scroll { overflow-x: auto; }
+.cv-svg { display: block; }
+.cv-svg text { font-family: inherit; }
+.cv-col { font-size: 13px; font-weight: 500; fill: var(--cv-ink); }
+.cv-tier { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; fill: var(--cv-ink3); }
+.cv-tier[data-production="true"] { fill: var(--cv-ink2); }
+.cv-repo { font-size: 13px; font-weight: 500; fill: var(--cv-ink); }
+.cv-rowline { stroke: var(--cv-faint); }
+.cv-arc { fill: none; stroke: var(--cv-line); stroke-width: 3; stroke-linecap: round; }
+.cv-arc[data-on="true"] { stroke: var(--cv-ok); }
+.cv-count { font-size: 12px; font-weight: 600; fill: var(--cv-ink); }
+.cv-caption { font-size: 12px; fill: var(--cv-ink2); }
+.cv-caption[data-state="refused"] { fill: var(--cv-bad); }
+.cv-caption[data-state="open"] { fill: var(--cv-wait); }
+.cv-empty { fill: none; stroke-width: 1.5; }
+.cv-empty[data-state="open"] { stroke: var(--cv-wait); stroke-dasharray: 1 5; stroke-linecap: round; }
+.cv-empty[data-state="refused"] { stroke: var(--cv-bad); }
+.cv-bar { fill: none; stroke: var(--cv-bad); stroke-width: 2; stroke-linecap: round; }
+.cv-cell { transition: opacity .12s cubic-bezier(.2, 0, 0, 1); }
+.cv-cell[data-pick="true"] { cursor: pointer; outline: none; }
+.cv-cell[data-pick="true"]:hover .cu-hit, .cv-cell[data-selected="true"] .cu-hit { fill-opacity: .06; }
+.cv-cell:focus-visible .cu-hit { stroke: var(--cv-ink); stroke-width: 1.5; }
+@media (prefers-reduced-motion: reduce) { .cv-cell { transition: none; } }

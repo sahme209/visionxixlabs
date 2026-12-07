@@ -7,10 +7,37 @@ import {DESKTOP_VIEW_SHORTCUTS, shortcutLabel} from "../lib/customerNavigation";
 import {setNavigationIntent, type NavigationIntent} from "../lib/navigationIntent";
 import type {NeedsYouCounts} from "../lib/needsYouCounts";
 import {needsYouBadges} from "../lib/needsYouBadges";
+import {SETTINGS_SEARCH, type SettingsSection} from "../views/SettingsView";
+import {COCKPIT_ONLY_PAGES, COCKPIT_SETUP_PAGES} from "../lib/cockpitParity";
+import {openCockpitPage} from "../lib/cockpitLinks";
 
 type ReleaseHit = {id: string; version: number; title: string; status: string; environment: string | null};
 type RunHit = {id: string; repository: string; ref: string | null; status: string; conclusion: string | null; createdAt: string};
-type ResultGroup = "Needs you" | "Recent" | "Go to" | "Releases" | "Runs";
+type ResultGroup = "Needs you" | "Recent" | "Go to" | "Do" | "Settings" | "Web cockpit" | "Releases" | "Runs";
+
+/** Extra words people type for cockpit pages, so ⌘K finds admin features that live only there. */
+const COCKPIT_KEYWORDS: Record<string, string> = {
+  "/control/insights": "reports metrics dora four keys lead time",
+  "/control/audit-security": "auditor room regulator audit evidence pack sox soc2 change report",
+  "/control/runners": "runner runners tests own server github actions ci",
+  "/control/hosting": "servers server v19-run managed docker domains tls apps host",
+  "/control/code": "v19 code forge pull requests repositories review merge",
+  "/control/webhooks": "webhook events endpoint slack discord google chat",
+  "/control/trust-tools": "seal verify audit log replay rule preview",
+  "/control/services": "secrets promotion service settings",
+  "/control/import": "migrate harness octopus github actions gitlab jenkins pipelines",
+  "/control/changes": "cloud change watch setup",
+  "/control/usage-billing": "buy credits invoices payment card",
+  "/control/settings": "browser sessions two-step mfa security alerts",
+};
+
+/** Things to do, not just places to go. Each opens the exact screen where the work starts. */
+const ACTIONS: Array<{key: string; label: string; keywords: string; description: string; intent: NavigationIntent}> = [
+  {key: "action-deploy", label: "Start a deploy", keywords: "deploy ship release environment readiness rollout now", description: "Deployments → Deploy: pick an environment and check readiness", intent: {view: "deployment-requests", filter: "deploy"}},
+  {key: "action-change-request", label: "Plan a change request", keywords: "change request plan release window rollback cab owners", description: "Tickets → Change requests: window, owners, validation and rollback plan", intent: {view: "deployment-requests", filter: "releases"}},
+  {key: "action-approvals", label: "Review approvals waiting on me", keywords: "approve approval waiting review decide sign off", description: "Deployments → Deploy → Approvals", intent: {view: "deployment-requests", filter: "approvals_waiting"}},
+  {key: "action-failed-runs", label: "Open the latest failed run", keywords: "failed failure broken red run error investigate", description: "Deployments → Runs → Run history, opened on the newest failure", intent: {view: "deployment-requests", filter: "failed_runs"}},
+];
 
 /** "3 min ago" style age for run rows; empty when the time cannot be read. */
 export function commandAge(iso: string, now = Date.now()): string {
@@ -32,8 +59,10 @@ const COMMANDS: Array<{view: CustomerView; label: string; keywords: string; key?
   {view: "repository-workspace", label: "Open Repositories", keywords: "github repository git files editor changes diff worktree"},
   {view: "deployment-requests", label: "Open Deployments", keywords: "release workspace deploy approvals recovery"},
   {view: "deployment-requests", key: "deployments-runs", label: "Deployments: Runs", keywords: "running runs workflow history follow", description: "Running and recent deployments", intent: {view: "deployment-requests", filter: "runs"}},
-  {view: "deployment-requests", key: "deployments-releases", label: "Deployments: Planned releases", keywords: "planned release change window rollback plan", description: "Releases with a change window and rollback plan", intent: {view: "deployment-requests", filter: "releases"}},
+  {view: "deployment-requests", key: "deployments-scheduled", label: "Deployments: Calendar", keywords: "calendar change calendar freeze window book scheduled approved change window deploy in window", description: "Approved change requests waiting for their window", intent: {view: "deployment-requests", filter: "scheduled"}},
+  {view: "deployment-requests", key: "tickets-change-requests", label: "Tickets: Change requests", keywords: "change request planned release change window rollback plan", description: "Plan a change with a window, scope, validation and rollback", intent: {view: "deployment-requests", filter: "releases"}},
   {view: "tickets", label: "Open Tickets", keywords: "incident case change tickets"},
+  {view: "changes", label: "Open Changes", keywords: "production changes cloud console drift outside unexplained review mark reviewed governed config flags firewall database"},
   {view: "airflow-automation", label: "Open Batches", keywords: "airflow automation batch dags workflows"},
   {view: "plugins-skills", label: "Open Apps & Skills", keywords: "apps plugins skills connectors integrations outlook capabilities customization MCP"},
   {view: "docs", label: "Open documentation", keywords: "help guidance"},
@@ -43,10 +72,10 @@ const COMMANDS: Array<{view: CustomerView; label: string; keywords: string; key?
 const DESCRIPTIONS:Record<CustomerView,string>={
  agent:"Research, code and review", "axiom-bot":"Runbooks and reviewed app actions",
  "repository-workspace":"Files, diffs and repository sync", "deployment-requests":"Scope, approvals and delivery evidence",
- tickets:"Recorded deployment incidents and change tickets", "airflow-automation":"Airflow runs and batch operations", "plugins-skills":"Connections and reusable skills",
+ tickets:"Recorded deployment incidents and change tickets", changes:"Production changes nobody approved, and governed non-code changes", "airflow-automation":"Airflow runs and batch operations", "plugins-skills":"Connections and reusable skills",
  docs:"Guides and operating references", settings:"Account, models and preferences",
 };
-export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease, needsYou}: {open: boolean; onOpenChange: (open: boolean) => void; onNavigate: (view: CustomerView) => void; onOpenRelease?: (release: {id: string; version: number}) => void; needsYou?: NeedsYouCounts}) {
+export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease, onOpenSettings, needsYou}: {open: boolean; onOpenChange: (open: boolean) => void; onNavigate: (view: CustomerView) => void; onOpenRelease?: (release: {id: string; version: number}) => void; /** Opens one Settings section; without it, Settings sections are not listed. */ onOpenSettings?: (section: SettingsSection) => void; needsYou?: NeedsYouCounts}) {
   const [query, setQuery] = useState(""), [selected, setSelected] = useState(0);
   const [releases, setReleases] = useState<ReleaseHit[] | null | undefined>();
   const [runs, setRuns] = useState<RunHit[] | null | undefined>();
@@ -54,16 +83,21 @@ export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease
   const field = useRef<HTMLInputElement>(null), dialog = useRef<HTMLDivElement>(null);
   const needle = query.trim().toLowerCase();
   const destinations = COMMANDS.filter(command => matchesWords(`${command.label} ${command.keywords} ${command.description ?? DESCRIPTIONS[command.view]}`, needle));
+  const actionHits = ACTIONS.filter(action => matchesWords(`${action.label} ${action.keywords} ${action.description}`, needle));
+  // Settings sections only when typing, so the empty menu stays short.
+  const settingsHits = onOpenSettings && needle ? SETTINGS_SEARCH.filter(entry => matchesWords(`${entry.label} ${entry.group} settings ${entry.keywords}`, needle)).slice(0, 5) : [];
   const releaseHits = onOpenRelease && releases ? releases.filter(release => matchesWords(`${release.title} ${release.environment ?? ""} ${release.status} v${release.version} release`, needle)).slice(0, needle ? 6 : 3) : [];
   const runHits = runs ? runs.filter(run => matchesWords(`${run.repository} ${run.ref ?? ""} ${runStatusLabel(run.status, run.conclusion)} run deploy`, needle)).slice(0, needle ? 6 : 3) : [];
+  // Cockpit-only pages and the admin half of shared pages, only when typing; they open in the browser.
+  const cockpitHits = needle ? [...COCKPIT_ONLY_PAGES, ...COCKPIT_SETUP_PAGES].filter(page => matchesWords(`${page.title} ${page.detail} cockpit web ${COCKPIT_KEYWORDS[page.path] ?? ""}`, needle)).slice(0, 4) : [];
   // With nothing typed, places opened from this menu before come first (destinations only, never data).
   const recentKeys = needle ? [] : recent.filter(key => destinations.some(command => (command.key ?? command.view) === key));
   const recentDestinations = recentKeys.map(key => destinations.find(command => (command.key ?? command.view) === key)!);
   const otherDestinations = destinations.filter(command => !recentKeys.includes(command.key ?? command.view));
   // What is waiting on this person comes first, and opens the exact filtered list behind it.
-  const waiting = (["deployment-requests", "tickets"] as const).flatMap(view => needsYouBadges(view, needsYou))
+  const waiting = (["deployment-requests", "tickets", "changes"] as const).flatMap(view => needsYouBadges(view, needsYou))
     .filter(badge => !needle || `${badge.label} needs you review waiting`.toLowerCase().includes(needle));
-  type Result = {key: string; group: ResultGroup; label: string; description: string; release?: ReleaseHit; run?: RunHit; view?: CustomerView; intent?: NavigationIntent; shortcut?: string; ariaShortcut?: string; tone?: "amber" | "red"; remember?: boolean};
+  type Result = {key: string; group: ResultGroup; label: string; description: string; settings?: SettingsSection; cockpitPath?: string; release?: ReleaseHit; run?: RunHit; view?: CustomerView; intent?: NavigationIntent; shortcut?: string; ariaShortcut?: string; tone?: "amber" | "red"; remember?: boolean};
   const destinationResult = (command: typeof COMMANDS[number], group: ResultGroup): Result => {
     const key = command.intent ? undefined : (DESKTOP_VIEW_SHORTCUTS as Record<string, string>)[command.view];
     return {key: command.key ?? command.view, group, label: command.label, description: command.description ?? DESCRIPTIONS[command.view], view: command.view, intent: command.intent, shortcut: key ? shortcutLabel(key) : undefined, ariaShortcut: key ? `Meta+${key} Control+${key}` : undefined, remember: true};
@@ -72,6 +106,9 @@ export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease
     ...waiting.map(badge => ({key: `needs-${badge.key}`, group: "Needs you" as const, label: badge.label.charAt(0).toUpperCase() + badge.label.slice(1), description: "Needs you · open the list", view: badge.intent.view, intent: badge.intent, tone: badge.tone})),
     ...recentDestinations.map(command => destinationResult(command, "Recent")),
     ...otherDestinations.map(command => destinationResult(command, "Go to")),
+    ...actionHits.map(action => ({key: action.key, group: "Do" as const, label: action.label, description: action.description, view: action.intent.view, intent: action.intent, remember: true})),
+    ...settingsHits.map(entry => ({key: `settings-${entry.section}`, group: "Settings" as const, label: `Settings: ${entry.label}`, description: `Settings → ${entry.group} → ${entry.label}`, settings: entry.section, remember: true})),
+    ...cockpitHits.map(page => ({key: `cockpit-${page.path}`, group: "Web cockpit" as const, label: `${page.title} in the web cockpit`, description: `${page.detail} Opens in your browser.`, cockpitPath: page.path})),
     ...releaseHits.map(release => ({key: `release-${release.id}-${release.version}`, group: "Releases" as const, label: `Open release ${release.title}`, description: `Version ${release.version}${release.environment ? ` · ${release.environment}` : ""} · ${release.status}`, release})),
     ...runHits.map(run => ({key: `run-${run.id}`, group: "Runs" as const, label: `Open run ${run.repository}${run.ref ? ` · ${run.ref}` : ""}`, description: [runStatusLabel(run.status, run.conclusion), commandAge(run.createdAt)].filter(Boolean).join(" · "), run, view: "deployment-requests" as const, intent: {view: "deployment-requests" as const, filter: "run" as const, runId: run.id}})),
   ];
@@ -113,7 +150,7 @@ export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease
     setQuery(""); setSelected(0); setRecent(readRecentCommands()); field.current?.focus();
     return () => {if (previous?.isConnected) previous.focus();};
   }, [open]);
-  function choose(index: number) {const item = results[index]; if (!item) return; if (item.remember) rememberCommand(item.key); if (item.release) onOpenRelease?.({id: item.release.id, version: item.release.version}); else if (item.view) { if (item.intent) setNavigationIntent(item.intent); onNavigate(item.view); } onOpenChange(false);}
+  function choose(index: number) {const item = results[index]; if (!item) return; if (item.remember) rememberCommand(item.key); if (item.settings) onOpenSettings?.(item.settings); else if (item.cockpitPath) void openCockpitPage(item.cockpitPath).catch(() => undefined); else if (item.release) onOpenRelease?.({id: item.release.id, version: item.release.version}); else if (item.view) { if (item.intent) setNavigationIntent(item.intent); onNavigate(item.view); } onOpenChange(false);}
   if (!open) return null;
   return <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-6 pt-[12vh]" onMouseDown={event => {if (event.target === event.currentTarget) onOpenChange(false);}}>
     <div ref={dialog} role="dialog" aria-modal="true" aria-label="Desktop commands" className="w-full max-w-xl overflow-hidden rounded-xl border border-white/15 bg-[#1a1b1e] shadow-2xl" onKeyDown={event => {
@@ -128,9 +165,9 @@ export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease
         else if (!event.shiftKey && document.activeElement === last) {event.preventDefault(); first?.focus();}
       }
     }}>
-      <div className="flex items-center gap-3 border-b border-white/8 px-4 py-3"><input ref={field} role="combobox" aria-label="Search desktop commands" aria-expanded="true" aria-controls="desktop-command-results" aria-autocomplete="list" aria-activedescendant={results[selected] ? `desktop-command-${results[selected].key}` : undefined} value={query} onChange={event => {setQuery(event.target.value); setSelected(0);}} placeholder="Where would you like to go?" className="min-w-0 flex-1 bg-transparent text-sm text-zinc-100 outline-hidden placeholder:text-zinc-500"/><button type="button" onClick={() => onOpenChange(false)} aria-label="Close commands" className="rounded-sm border border-white/10 px-1.5 py-0.5 text-[10px] text-zinc-500">Esc</button></div>
-      <div id="desktop-command-results" role="listbox" aria-label="Desktop destinations" className="max-h-80 overflow-y-auto p-2">{results.map((command, index) => <div key={command.key}>{(index === 0 || results[index - 1].group !== command.group) && (index > 0 || command.group !== "Go to") && <p className={`px-3 pb-1 ${index === 0 ? "pt-2" : "pt-3"} text-[10px] font-medium uppercase tracking-wider text-zinc-500`} aria-hidden="true">{!needle && command.group === "Releases" ? "Recent releases" : !needle && command.group === "Runs" ? "Recent runs" : command.group}</p>}<button type="button" role="option" aria-label={command.label} aria-describedby={`desktop-command-description-${command.key}`} aria-selected={index === selected} aria-keyshortcuts={command.ariaShortcut} id={`desktop-command-${command.key}`} tabIndex={-1} onMouseMove={() => setSelected(index)} onClick={() => choose(index)} className={`flex w-full items-start gap-2.5 rounded-md px-3 py-2.5 text-left text-xs transition-colors ${index === selected ? "bg-white/10 text-white" : "text-zinc-400"}`}>{command.tone && <span className="mt-0.5"><StatusIconChip tone={command.tone} shape={command.tone === "red" ? "failure" : "waiting"} size={12}/></span>}{command.release && (() => { const t = releaseRequestTone(command.release.status); return <span className="mt-0.5"><StatusIconChip tone={t.tone} shape={t.shape} size={12}/></span>; })()}{command.run && (() => { const t = runResultTone(command.run.status, command.run.conclusion); return <span className="mt-0.5"><StatusIconChip tone={t.tone} shape={t.shape} size={12}/></span>; })()}<span className="min-w-0"><span className="block truncate text-sm">{command.release ? command.release.title : command.run ? `${command.run.repository}${command.run.ref ? ` · ${command.run.ref}` : ""}` : command.label}</span><span id={`desktop-command-description-${command.key}`} className="mt-1 block text-xs text-zinc-500">{command.description}</span></span>{command.shortcut && <kbd aria-hidden="true" className="ml-auto shrink-0 self-center rounded-sm border border-white/10 px-1.5 py-0.5 text-[10px] text-zinc-500">{command.shortcut}</kbd>}</button></div>)}{results.length === 0 && <p role="status" className="px-3 py-5 text-xs text-zinc-500">No matching commands.</p>}{onOpenRelease && releases === undefined && <p role="status" className="px-3 py-2 text-[11px] text-zinc-500">Loading releases…</p>}{onOpenRelease && releases === null && <p role="status" className="px-3 py-2 text-[11px] text-zinc-500">Releases could not be loaded. Destinations still work.</p>}{runs === null && <p role="status" className="px-3 py-2 text-[11px] text-zinc-500">Runs could not be loaded. Destinations still work.</p>}</div>
-      <p className="border-t border-white/6 px-4 py-2 text-[10px] text-zinc-500">↑ ↓ navigate · Enter open · Esc close · {shortcutLabel("1")}–{shortcutLabel("8")} jump to a view</p>
+      <div className="flex items-center gap-3 border-b border-white/8 px-4 py-3"><input ref={field} role="combobox" aria-label="Search desktop commands" aria-expanded="true" aria-controls="desktop-command-results" aria-autocomplete="list" aria-activedescendant={results[selected] ? `desktop-command-${results[selected].key}` : undefined} value={query} onChange={event => {setQuery(event.target.value); setSelected(0);}} placeholder="Where would you like to go?" className="min-w-0 flex-1 bg-transparent text-sm text-zinc-100 outline-hidden placeholder:text-zinc-500"/><button type="button" onClick={() => onOpenChange(false)} aria-label="Close commands" className="rounded-sm border border-white/10 px-1.5 py-0.5 text-[12px] text-zinc-500">Esc</button></div>
+      <div id="desktop-command-results" role="listbox" aria-label="Desktop destinations" className="max-h-80 overflow-y-auto p-2">{results.map((command, index) => <div key={command.key}>{(index === 0 || results[index - 1].group !== command.group) && (index > 0 || command.group !== "Go to") && <p className={`px-3 pb-1 ${index === 0 ? "pt-2" : "pt-3"} text-[11px] font-medium uppercase tracking-wider text-zinc-500`} aria-hidden="true">{!needle && command.group === "Releases" ? "Recent releases" : !needle && command.group === "Runs" ? "Recent runs" : command.group}</p>}<button type="button" role="option" aria-label={command.label} aria-describedby={`desktop-command-description-${command.key}`} aria-selected={index === selected} aria-keyshortcuts={command.ariaShortcut} id={`desktop-command-${command.key}`} tabIndex={-1} onMouseMove={() => setSelected(index)} onClick={() => choose(index)} className={`flex w-full items-start gap-2.5 rounded-md px-3 py-2.5 text-left text-xs transition-colors ${index === selected ? "bg-white/10 text-white" : "text-zinc-400"}`}>{command.tone && <span className="mt-0.5"><StatusIconChip tone={command.tone} shape={command.tone === "red" ? "failure" : "waiting"} size={12}/></span>}{command.release && (() => { const t = releaseRequestTone(command.release.status); return <span className="mt-0.5"><StatusIconChip tone={t.tone} shape={t.shape} size={12}/></span>; })()}{command.run && (() => { const t = runResultTone(command.run.status, command.run.conclusion); return <span className="mt-0.5"><StatusIconChip tone={t.tone} shape={t.shape} size={12}/></span>; })()}<span className="min-w-0"><span className="block truncate text-sm">{command.release ? command.release.title : command.run ? `${command.run.repository}${command.run.ref ? ` · ${command.run.ref}` : ""}` : command.label}</span><span id={`desktop-command-description-${command.key}`} className="mt-1 block text-xs text-zinc-500">{command.description}</span></span>{command.shortcut && <kbd aria-hidden="true" className="ml-auto shrink-0 self-center rounded-sm border border-white/10 px-1.5 py-0.5 text-[11px] text-zinc-500">{command.shortcut}</kbd>}</button></div>)}{results.length === 0 && <p role="status" className="px-3 py-4 text-xs text-zinc-500">No matching commands.</p>}{onOpenRelease && releases === undefined && <p role="status" className="craft-loading px-3 py-2">Loading releases…</p>}{onOpenRelease && releases === null && <p role="status" className="px-3 py-2 text-[11px] text-zinc-500">Releases could not be loaded. Destinations still work.</p>}{runs === null && <p role="status" className="px-3 py-2 text-[11px] text-zinc-500">Runs could not be loaded. Destinations still work.</p>}</div>
+      <p className="border-t border-white/6 px-4 py-2 text-[12px] text-zinc-500">↑ ↓ navigate · Enter open · Esc close · {shortcutLabel("1")}–{shortcutLabel("8")} jump to a view</p>
     </div>
   </div>;
 }

@@ -30,7 +30,7 @@ export default function GettingStartedPage() {
             </Callout>
 
             <Callout variant="safe" title="See it work first: three sample scenarios">
-                After you sign up, Overview offers <Link href="/control/first-deploy">the sample first deploy</Link> (also on the desktop app&apos;s Home). Pick a scenario: an approved release (deploy to staging, request production, watch V19 refuse your own approval, approve as a second sample person), a bad release that fails its production health check and rolls itself back, or a change freeze that refuses production until the release manager lifts it. Each ends with a hash-chained receipt: Verify the chain recomputes it, Tamper with the record shows verification catching an edited event, and What an auditor can check maps the events to change-management controls. Below the receipt, Now do it for real shows your workspace&apos;s own setup steps and links to <Link href="/control/setup">the setup guide</Link>, where an owner or admin can connect GitHub, create Staging and Production (Production gets a one-approver rule) and invite an approver from one page. After your first real deploy, the guide and Overview show Your first governed deploy with a link to download its receipt: the release evidence pack for that commit. The sample uses sample data only: nothing is deployed, and the one workspace record is an audit note that you finished it.
+                After you sign up, Overview offers <Link href="/control/first-deploy">the sample first deploy</Link> (also on the desktop app&apos;s Home). Pick a scenario: an approved release (deploy to staging, request production, watch V19 refuse your own approval, approve as a second sample person), a bad release that fails its production health check and rolls itself back, or a change freeze that refuses production until the release manager lifts it. Each pipeline step shows its state as a shape (a check, a cross, a spinner or a dashed circle), so it reads the same in any theme. Each ends with a hash-chained receipt, one click away with See the receipt: Verify the chain recomputes it, Tamper with the record shows verification catching an edited event, and What an auditor can check maps the events to change-management controls. Below the receipt, Now do it for real shows your workspace&apos;s own setup steps and links to <Link href="/control/setup">the setup guide</Link>, where an owner or admin can connect GitHub, create Staging and Production (Production gets a one-approver rule) and invite an approver from one page. After your first real deploy, the guide and Overview show Your first governed deploy with a link to download its receipt: the release evidence pack for that commit. The sample uses sample data only: nothing is deployed, and the one workspace record is an audit note that you finished it.
             </Callout>
             <DocFigure src="/docs/walkthrough/first-deploy-1-staging.webp" alt="Step 1 of the sample first deploy: deploy payments-api v2.4.0 to staging" caption="Step 1: ship the new version to staging. Sample service and people; nothing is deployed." width={1600} height={796} />
             <DocFigure src="/docs/walkthrough/first-deploy-2-request.webp" alt="Step 2: v2.4.0 passed staging and can be requested for production" caption="Step 2: the version passed staging, so production can be requested. Production waits for a second person." width={1600} height={807} />
@@ -114,7 +114,7 @@ export default function GettingStartedPage() {
                 ))}
                 <p>In desktop builds containing this guide, Documentation provides buttons to open each of these screens. Missing credentials, policy approval or provider validation remain blockers.</p>
                 <ol className="list-decimal list-inside space-y-2 text-zinc-400">
-                    <li>For an everyday change, choose <strong>Deploy</strong> in Deployments. For a release that needs a change window, named owners and a rollback plan, choose <strong>Plan a release</strong> and capture its operational context.</li>
+                    <li>For an everyday change, choose <strong>Deploy</strong> in Deployments. For a release that needs a change window, named owners and a rollback plan, open <strong>Tickets → Change requests</strong>, choose <strong>Plan a release</strong> and capture its operational context. Once submitted, it appears in <strong>Deployments → Calendar</strong> until its window ends.</li>
                     <li>Resolve readiness checks, missing permissions, and dependencies.</li>
                     <li>Generate or select the versioned playbook.</li>
                     <li>Collect required approvals and separation-of-duties decisions.</li>
@@ -153,13 +153,13 @@ export default function GettingStartedPage() {
             <DocSection id="next" title="Next steps">
                 <ul className="space-y-2">
                     <li>
-                        <Link href="/docs/desktop-install" className="text-orange-300 hover:text-orange-200 font-medium">→ Desktop installation details</Link>
+                        <Link href="/docs/desktop-install" className="text-zinc-300 hover:text-zinc-200 font-medium">→ Desktop installation details</Link>
                     </li>
                     <li>
-                        <Link href="/docs/aws-setup" className="text-orange-300 hover:text-orange-200 font-medium">→ AWS setup and permissions</Link>
+                        <Link href="/docs/aws-setup" className="text-zinc-300 hover:text-zinc-200 font-medium">→ AWS setup and permissions</Link>
                     </li>
                     <li>
-                        <Link href="/demo" className="text-orange-300 hover:text-orange-200 font-medium">→ Explore the isolated product sandbox</Link>
+                        <Link href="/demo" className="text-zinc-300 hover:text-zinc-200 font-medium">→ Explore the isolated product sandbox</Link>
                     </li>
                 </ul>
             </DocSection>

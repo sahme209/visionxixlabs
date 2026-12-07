@@ -1,9 +1,15 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHero } from "@/components/marketing/PageHero";
 import { ArrowRightIcon, ShieldCheckIcon } from "@heroicons/react/24/outline";
 import { CinematicAxiomDemo } from "@/components/marketing/CinematicAxiomDemo";
 import { Footer } from "@/components/Footer";
 import { Navigation } from "@/components/Navigation";
+
+export const metadata: Metadata = {
+  title: "Product demos",
+  description: "Click through V19 with sample data. Every demo says what is simulated; nothing connects to your cloud or repositories.",
+};
 
 export const dynamic = "force-dynamic";
 
@@ -72,7 +78,7 @@ export default function DemoLanding() {
                     <p className="mt-1 max-w-2xl text-sm leading-6 text-zinc-400">{outcome.detail}</p>
                     <p className="mt-2 text-[10px] font-medium uppercase tracking-[0.15em] text-zinc-400">{outcome.meta}</p>
                   </div>
-                  <ArrowRightIcon className="h-4 w-4 text-zinc-400 transition group-hover:translate-x-0.5 group-hover:text-orange-300" />
+                  <ArrowRightIcon className="h-4 w-4 text-zinc-400 transition group-hover:translate-x-0.5 group-hover:text-zinc-300" />
                 </Link>
               ))}
             </div>
@@ -82,7 +88,7 @@ export default function DemoLanding() {
         <section className="mx-auto max-w-[1280px] px-5 pb-16 sm:px-8 lg:px-10">
           <div className="flex flex-col gap-6 rounded-xl border border-white/8 bg-[#151515] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
             <div className="flex max-w-2xl gap-4">
-              <ShieldCheckIcon className="mt-0.5 h-6 w-6 shrink-0 text-orange-400" />
+              <ShieldCheckIcon className="mt-0.5 h-6 w-6 shrink-0 text-zinc-300" />
               <div>
                 <h2 className="text-lg font-medium text-zinc-100">This tour has no action authority.</h2>
                 <p className="mt-2 text-sm leading-6 text-zinc-400">This scripted tour does not request connector credentials, call AI services or run provider actions. Other account and product surfaces have their own access checks; this statement applies only to the tour.</p>

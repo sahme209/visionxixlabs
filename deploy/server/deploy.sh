@@ -7,11 +7,18 @@
 #   ./deploy.sh rollback production   start the image that ran before the current one
 #   ./deploy.sh status
 # Image tags live in .env (PRODUCTION_TAG, STAGING_TAG) with the previous ones kept beside them.
+# V19_IMAGE=<registry>/<path> (from the release workflow) switches the registry, e.g. to V19 Code's own;
+# it is kept in .env so rollbacks and docker compose use the same one. Default: GitHub's registry.
 set -euo pipefail
 cd "$(dirname "$0")"
 touch .env
 get() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- || true; }
 put() { grep -vE "^$1=" .env > .env.tmp || true; echo "$1=$2" >> .env.tmp; mv .env.tmp .env; }
+if [ -n "${V19_IMAGE:-}" ]; then
+  [[ "$V19_IMAGE" =~ ^[a-z0-9.:-]+/[a-z0-9._/-]+$ ]] || { echo "V19_IMAGE must be <registry>/<path>" >&2; exit 2; }
+  [ "$(get V19_IMAGE)" = "$V19_IMAGE" ] || put V19_IMAGE "$V19_IMAGE"
+fi
+IMAGE=$(get V19_IMAGE); IMAGE=${IMAGE:-ghcr.io/sahme209/visionxixlabs}
 
 wait_healthy() { # service
   local id state
@@ -27,15 +34,24 @@ wait_healthy() { # service
 start() { # stage tag [digest]
   local stage=$1 tag=$2 want=${3:-} var services got
   var=$(tr a-z A-Z <<<"$stage")_TAG
-  docker pull "ghcr.io/sahme209/visionxixlabs:$tag" >/dev/null || return 1
+  docker pull "$IMAGE:$tag" >/dev/null || return 1
   if [ -n "$want" ]; then
-    got=$(docker image inspect -f '{{join .RepoDigests " "}}' "ghcr.io/sahme209/visionxixlabs:$tag")
+    got=$(docker image inspect -f '{{join .RepoDigests " "}}' "$IMAGE:$tag")
     grep -q "@$want" <<<"$got" || { echo "image $tag is not $want (registry has: $got)" >&2; return 3; }
   fi
   put "$var" "$tag"
   services="$stage"; [ "$stage" = production ] && services="production cron"
   docker compose up -d --remove-orphans $services caddy
   wait_healthy "$stage"
+}
+
+prune() { # keep only images some stage runs now or can roll back to; the small disk would fill otherwise
+  local keep img
+  keep=$(grep -E '^(PREVIOUS_)?(PRODUCTION|STAGING)_TAG=' .env | cut -d= -f2- | sort -u)
+  docker image ls --format '{{.Repository}}:{{.Tag}}' "$IMAGE" | while read -r img; do
+    grep -qxF "${img##*:}" <<<"$keep" || docker image rm "$img" >/dev/null 2>&1 || true
+  done
+  docker image prune -f >/dev/null 2>&1 || true
 }
 
 case "${1:-}" in
@@ -49,6 +65,7 @@ case "${1:-}" in
     if [ "$rc" = 0 ]; then
       [ -n "$prev" ] && [ "$prev" != "$tag" ] && put "PREVIOUS_$var" "$prev"
       echo "$stage is running $tag"
+      prune
     else
       echo "$stage did not become healthy on $tag" >&2
       docker compose logs --no-color --tail 80 "$stage" >&2 || true

@@ -18,11 +18,12 @@ export async function RolloutsSection({ organizationId, canManage, result }: { o
   const rows = await listActiveRollouts(prisma as never, organizationId).catch(() => null);
   const message = result ? RESULT[result] ?? null : null;
   return (
-    <section id="rollouts" aria-labelledby="rollouts-heading" className="mt-10 rounded-xl border border-white/8 p-4">
+    <section id="rollouts" aria-labelledby="rollouts-heading" className="mt-8 rounded-xl border border-white/8 p-4">
       <h2 id="rollouts-heading" className="text-base font-medium">Live rollouts</h2>
-      <p className="mt-1 max-w-2xl text-sm text-zinc-400">Canary and blue-green deployments V19 is steering. Tag an environment <span className="font-mono text-xs">rollout:canary</span> or <span className="font-mono text-xs">rollout:blue-green</span> and deploy it with the &ldquo;Canary driven by V19&rdquo; template: the workflow reports error counts each minute and V19 decides whether to hold, shift more traffic, promote or roll back. Without enough traffic or metrics, V19 holds and then rolls back rather than promote blind.</p>
+      <p className="mt-1 max-w-2xl text-sm text-zinc-400">Canary and blue-green deployments V19 is steering.</p>
+      <details className="cockpit-how"><summary>How it works</summary><p>Tag an environment <span className="font-mono text-xs">rollout:canary</span> or <span className="font-mono text-xs">rollout:blue-green</span> and deploy it with the &ldquo;Canary driven by V19&rdquo; template: the workflow reports error counts each minute and V19 decides whether to hold, shift more traffic, promote or roll back. Without enough traffic or metrics, V19 holds and then rolls back rather than promote blind.</p></details>
       {message && <p role="status" className="mt-2 text-sm text-zinc-300">{message}</p>}
-      {rows === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Rollouts could not be read.</p> : rows.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No rollouts are running.</p> : (
+      {rows === null ? <p role="status" className="cockpit-unread mt-3">Rollouts could not be read.</p> : rows.length === 0 ? <p className="cockpit-empty-line mt-3">No rollouts are running.</p> : (
         <ul className="mt-3 divide-y divide-white/[0.07] rounded-lg border border-white/8 text-sm">
           {rows.map((r) => {
             const finished = r.progress.phase === "finished";
@@ -39,10 +40,10 @@ export async function RolloutsSection({ organizationId, canManage, result }: { o
                   <form method="post" action="/api/control/services/rollouts" className="flex flex-wrap gap-2">
                     <input type="hidden" name="executionId" value={r.executionId} />
                     {r.manual === "pause"
-                      ? <button type="submit" name="control" value="resume" className="rounded-full border border-white/15 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Resume</button>
-                      : <button type="submit" name="control" value="pause" className="rounded-full border border-white/15 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Pause</button>}
-                    <button type="submit" name="control" value="promote" className="rounded-full border border-white/15 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Promote now</button>
-                    <button type="submit" name="control" value="abort" className="rounded-full border border-red-400/30 px-3 py-1 text-xs text-red-200 hover:bg-red-500/10">Abort and roll back</button>
+                      ? <button type="submit" name="control" value="resume" className="cockpit-btn cockpit-btn-sm">Resume</button>
+                      : <button type="submit" name="control" value="pause" className="cockpit-btn cockpit-btn-sm">Pause</button>}
+                    <button type="submit" name="control" value="promote" className="cockpit-btn cockpit-btn-sm">Promote now</button>
+                    <button type="submit" name="control" value="abort" className="cockpit-btn cockpit-btn-sm cockpit-btn-danger">Abort and roll back</button>
                   </form>)}
               </li>);
           })}

@@ -98,6 +98,8 @@ export interface PullReviewData {
   environments: string[];
   verdict: MergeCheckVerdict | null;
   codeOwners: CodeOwnersEvidence | null;
+  /** Commit authors and committers (server logins), read when a V19 rule covers the target branch. */
+  contributors: { complete: boolean; logins: string[] } | null;
   risk: PullRiskResult;
   botLogin: string | null;
   approvals: MergeApprovalRow[];
@@ -136,6 +138,7 @@ export async function loadPullReview(
     const checkPull = toCheckPull(pull);
     let verdict: MergeCheckVerdict | null = null;
     let codeOwners: CodeOwnersEvidence | null = null;
+    let contributors: { complete: boolean; logins: string[] } | null = null;
     if (pull.state === "open") {
       const evaluated = await evaluatePull(checkClient, checkPull, rules, {
         botLogin,
@@ -143,6 +146,7 @@ export async function loadPullReview(
       });
       verdict = evaluated.verdict;
       codeOwners = evaluated.codeOwners;
+      contributors = evaluated.contributors ? { complete: evaluated.contributors.complete, logins: [...evaluated.contributors.logins] } : null;
     }
     // Show owners on each file even when no rule requires them.
     if (!codeOwners) codeOwners = await collectCodeOwners(checkClient, checkPull).catch(() => null);
@@ -172,6 +176,7 @@ export async function loadPullReview(
         environments,
         verdict,
         codeOwners,
+        contributors,
         risk,
         botLogin,
         approvals: await loadMergeApprovals(organizationId, userId, registered.owner, registered.name, pull.headSha),

@@ -14,7 +14,9 @@ it('draws each card from its data and links to the page behind it', () => {
   expect(pulse.getByText('2 agent actions')).toBeTruthy();
   expect(pulse.getByText('1 failed on the latest run')).toBeTruthy();
   expect(pulse.getByRole('link', { name: 'Open runs' }).getAttribute('href')).toBe('/control/runs');
-  expect(pulse.getByRole('link', { name: 'Open approvals and governance' }).getAttribute('href')).toBe('/control/governance');
+  // The most urgent waiting kind opens the exact section where it is decided; each kind links to its own.
+  expect(pulse.getByRole('link', { name: 'Open agent actions' }).getAttribute('href')).toBe('/control/governance#pending-approvals-heading');
+  expect(pulse.getByRole('link', { name: '1 policy change' }).getAttribute('href')).toBe('/control/governance#policy-as-code-heading');
   expect(pulse.getByRole('link', { name: 'Open deployment checks' }).getAttribute('href')).toBe('/control/checks');
   expect(pulse.getByRole('link', { name: 'Open integrations' }).getAttribute('href')).toBe('/control/integrations');
 });
@@ -23,13 +25,26 @@ it('never turns an unread value into zero', () => {
   expect(screen.getAllByText('Unavailable')).toHaveLength(4);
   expect(screen.queryByText('0')).toBeNull();
 });
-import { GovernancePulse } from '@/components/cockpit/GovernancePulse';
-it('jumps from each governance card to the section that decides it', () => {
-  render(createElement(GovernancePulse, { deploys: [{ id: 'd1', label: 'web → Production', approvals: 1, required: 2 }], risks: { high: 1, medium: 0, low: 2 }, gateway: 0, environments: { total: 3, withRule: 1, prodWithoutRule: 1 } }));
-  const pulse = within(screen.getByLabelText('Governance pulse'));
-  expect(pulse.getByText('1/2')).toBeTruthy();
-  expect(pulse.getByText('Agent actions').nextElementSibling?.textContent).toBe('3');
-  expect(pulse.getByText('1 production without a rule')).toBeTruthy();
-  expect(pulse.getByRole('link', { name: 'Go to deployments waiting for approval' }).getAttribute('href')).toBe('#deploy-approvals-heading');
-  expect(pulse.getByRole('link', { name: 'Go to environment approval rules' }).getAttribute('href')).toBe('#environment-approvals-heading');
+import { GovernanceGates } from '@/components/cockpit/GovernanceGates';
+it('draws governance as gates that open the section that decides or changes them', () => {
+  render(createElement(GovernanceGates, { gates: [
+    { id: 'e1', name: 'Dev', tier: 'dev', approvals: 0, group: null, waiting: [] },
+    { id: 'e2', name: 'Staging', tier: 'staging', approvals: 1, group: null, waiting: [] },
+    { id: 'e3', name: 'Production', tier: 'prod', approvals: 2, group: 'Change board', waiting: [{ id: 'd1', label: 'web', approvals: 1, required: 2 }] },
+  ], risks: { high: 1, medium: 0, low: 2 }, gateway: 0 }));
+  const path = within(screen.getByLabelText('Release path and its gates'));
+  expect(path.getByText('4 decisions are waiting')).toBeTruthy();
+  expect(path.getByText('1/2')).toBeTruthy();
+  expect(path.getByRole('link', { name: 'Production: 2 approvals · Change board, 1 waiting' }).getAttribute('href')).toBe('#deploy-approvals-heading');
+  expect(path.getByRole('link', { name: 'Staging: 1 approval · owners and admins' }).getAttribute('href')).toBe('#environment-approvals-heading');
+  expect(path.getByRole('link', { name: 'Agent actions (3)' }).getAttribute('href')).toBe('#pending-approvals-heading');
+});
+it('says when a production gate asks for no approval, and when there are no environments yet', () => {
+  const { unmount } = render(createElement(GovernanceGates, { gates: [{ id: 'e3', name: 'Production', tier: 'prod', approvals: 0, group: null, waiting: [] }], risks: { high: 0, medium: 0, low: 0 }, gateway: 0 }));
+  expect(screen.getByText('Nothing is waiting for a decision')).toBeTruthy();
+  expect(screen.getByText(/A production gate is open/)).toBeTruthy();
+  unmount();
+  render(createElement(GovernanceGates, { gates: [], risks: { high: 0, medium: 0, low: 0 }, gateway: 0 }));
+  expect(screen.getByText(/No environments yet/)).toBeTruthy();
+  expect(screen.queryByRole('list', { name: 'Environment gates' })).toBeNull();
 });

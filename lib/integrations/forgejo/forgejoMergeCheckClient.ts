@@ -8,6 +8,7 @@ import {
   decideMergeCheck,
   MERGE_CHECK_CONTEXT,
   type CodeOwnersEvidence,
+  type ContributorEvidence,
   type MergeCheckRule,
   type MergeCheckVerdict,
 } from "./mergeCheck";
@@ -26,6 +27,8 @@ const MAX_PULLS = 50;
 /** Code owners are checked on at most this many changed files; beyond it the check says it couldn't verify. */
 const MAX_CHANGED_FILES = 300;
 const MAX_TEAMS = 20;
+/** Commits read for separation of duties; a longer pull request fails closed. */
+const MAX_COMMITS = 250;
 const PAGE = 50;
 const READ_LIMIT = 1024 * 1024;
 const segment = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$/;
@@ -59,6 +62,15 @@ const combinedSchema = z.object({
   }).passthrough()).nullish(),
 }).passthrough();
 
+const personSchema = z.object({ login: z.string().max(255).nullish() }).passthrough().nullish();
+const signatureSchema = z.object({ email: z.string().max(320).nullish() }).passthrough().nullish();
+const pullCommitSchema = z.object({
+  sha: z.string().max(64),
+  author: personSchema,
+  committer: personSchema,
+  commit: z.object({ author: signatureSchema, committer: signatureSchema }).passthrough().nullish(),
+}).passthrough();
+
 const changedFileSchema = z.object({ filename: z.string().min(1).max(4096) }).passthrough();
 const contentsSchema = z.object({ type: z.string().max(40), encoding: z.string().max(40).nullish(), content: z.string().max(1_500_000).nullish() }).passthrough();
 const teamSearchSchema = z.object({ data: z.array(z.object({ id: z.number().int().positive(), name: z.string().max(255) }).passthrough()).max(PAGE).nullish() }).passthrough();
@@ -78,12 +90,19 @@ export interface ForgejoOpenPullRequest {
   labels: string[];
 }
 
+/** Commit authors and committers, with the email addresses on the commits (for approvals given in V19). */
+export interface PullContributors extends ContributorEvidence {
+  emails: readonly string[];
+}
+
 export interface MergeCheckOutcome {
   number: number;
   headSha: string;
   verdict: MergeCheckVerdict;
   /** posted = new status written; unchanged = same verdict already on the commit. */
   result: "posted" | "unchanged";
+  /** The pull request the verdict is for (title, author, target), for follow-up such as asking for approval. */
+  pull?: ForgejoOpenPullRequest;
 }
 
 export interface ForgejoMergeCheckClientOptions {
@@ -191,6 +210,37 @@ export function createForgejoMergeCheckClient(
       }
     },
 
+    /**
+     * Who wrote or committed the pull request's commits: server logins (when the
+     * commit email belongs to a server account) and the commit email addresses.
+     * More than MAX_COMMITS commits, or a read that fails, comes back incomplete.
+     */
+    async listCommitContributors(number: number): Promise<PullContributors> {
+      const logins = new Set<string>();
+      const emails = new Set<string>();
+      let seen = 0;
+      for (let page = 1; ; page += 1) {
+        let rows: Array<z.infer<typeof pullCommitSchema>>;
+        try {
+          rows = await read(`/pulls/${number}/commits`, { limit: String(PAGE), page: String(page), stat: "false", verification: "false", files: "false" }, z.array(pullCommitSchema).max(PAGE * 2));
+        } catch (error) {
+          // A bad token stops the run as everywhere else; any other read failure fails this pull request closed.
+          if (error instanceof Error && error.message === "forgejo_auth_failed") throw error;
+          return { complete: false, logins: [...logins], emails: [...emails] };
+        }
+        for (const row of rows) {
+          for (const person of [row.author, row.committer]) if (person?.login) logins.add(person.login.toLowerCase());
+          for (const signature of [row.commit?.author, row.commit?.committer]) {
+            const email = signature?.email?.trim().toLowerCase();
+            if (email) emails.add(email);
+          }
+        }
+        seen += rows.length;
+        if (seen > MAX_COMMITS) return { complete: false, logins: [...logins], emails: [...emails] };
+        if (rows.length < PAGE) return { complete: true, logins: [...logins], emails: [...emails] };
+      }
+    },
+
     /** The first CODEOWNERS file on `ref`, in the order Forgejo reads them. */
     async readCodeOwners(ref: string): Promise<{ path: string; text: string; dialect: "forgejo" | "github" } | null> {
       for (const candidate of CODE_OWNERS_PATHS) {
@@ -261,11 +311,14 @@ export function createForgejoMergeCheckClient(
 export type ForgejoMergeCheckClient = ReturnType<typeof createForgejoMergeCheckClient>;
 
 type MergeCheckClientPart = Pick<ForgejoMergeCheckClient, "listOpenPullRequests" | "listReviews" | "readStatuses" | "postStatus">
-  & Partial<Pick<ForgejoMergeCheckClient, "listChangedFiles" | "readCodeOwners" | "teamMembers" | "tokenLogin">>;
+  & Partial<Pick<ForgejoMergeCheckClient, "listChangedFiles" | "readCodeOwners" | "teamMembers" | "tokenLogin" | "listCommitContributors">>;
+
+/** The pull request plus the email addresses on its commits, for checking approvals given in V19. */
+export type PullForApproval = ForgejoOpenPullRequest & { contributorEmails?: readonly string[] };
 
 export interface RunMergeChecksOptions {
   /** Environments whose merge approval was given inside V19 for this pull request's head commit. */
-  v19ApprovedEnvironments?: (pull: ForgejoOpenPullRequest) => Promise<string[]>;
+  v19ApprovedEnvironments?: (pull: PullForApproval) => Promise<string[]>;
 }
 
 /**
@@ -315,13 +368,17 @@ export async function evaluatePull(
   pull: ForgejoOpenPullRequest,
   rules: readonly MergeCheckRule[],
   options: RunMergeChecksOptions & { botLogin?: string | null; teamCache?: Map<string, string[] | null> } = {},
-): Promise<{ verdict: MergeCheckVerdict; statuses: Array<{ context: string; state: string; description: string }>; codeOwners: CodeOwnersEvidence | null }> {
+): Promise<{ verdict: MergeCheckVerdict; statuses: Array<{ context: string; state: string; description: string }>; codeOwners: CodeOwnersEvidence | null; contributors: PullContributors | null }> {
   const [allReviews, statuses] = await Promise.all([client.listReviews(pull.number), client.readStatuses(pull.headSha)]);
   const botLogin = options.botLogin ?? null;
   const reviews = botLogin ? allReviews.filter((review) => review.reviewerLogin.toLowerCase() !== botLogin) : allReviews;
   const applying = rules.filter((rule) => matchesPattern(pull.targetBranch, rule.branchPattern));
   const codeOwners = applying.some((rule) => rule.requireCodeOwners) ? await collectCodeOwners(client, pull, options.teamCache ?? new Map()) : null;
-  const v19ApprovedEnvironments = applying.length > 0 && options.v19ApprovedEnvironments ? await options.v19ApprovedEnvironments(pull) : [];
+  // Separation of duties: nobody who wrote or committed part of the change approves it.
+  const contributors = applying.length > 0 && client.listCommitContributors ? await client.listCommitContributors(pull.number) : null;
+  const v19ApprovedEnvironments = applying.length > 0 && options.v19ApprovedEnvironments
+    ? await options.v19ApprovedEnvironments({ ...pull, contributorEmails: contributors?.emails ?? [] })
+    : [];
   const verdict = decideMergeCheck({
     targetBranch: pull.targetBranch,
     headSha: pull.headSha,
@@ -333,9 +390,10 @@ export async function evaluatePull(
     statuses,
     rules,
     codeOwners,
+    contributors,
     v19ApprovedEnvironments,
   });
-  return { verdict, statuses, codeOwners };
+  return { verdict, statuses, codeOwners, contributors };
 }
 
 /**
@@ -356,11 +414,11 @@ export async function runMergeChecks(
     const { verdict, statuses } = await evaluatePull(client, pull, rules, { ...options, botLogin, teamCache });
     const current = statuses.find((status) => status.context === MERGE_CHECK_CONTEXT);
     if (current && current.state === verdict.state && current.description === verdict.description) {
-      outcomes.push({ number: pull.number, headSha: pull.headSha, verdict, result: "unchanged" });
+      outcomes.push({ number: pull.number, headSha: pull.headSha, verdict, result: "unchanged", pull });
       continue;
     }
     await client.postStatus(pull.headSha, verdict, typeof targetUrl === "function" ? targetUrl(pull) : targetUrl);
-    outcomes.push({ number: pull.number, headSha: pull.headSha, verdict, result: "posted" });
+    outcomes.push({ number: pull.number, headSha: pull.headSha, verdict, result: "posted", pull });
   }
   return outcomes;
 }

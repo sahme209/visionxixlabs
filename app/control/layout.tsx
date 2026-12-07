@@ -1,5 +1,8 @@
-import { readWorkspaceNames, workspaceDisplayLabel } from "@/lib/workspace/workspaceNames";
+import { distinctWorkspaceLabels, readWorkspaceNames, readWorkspaceOwnerNames, workspaceDisplayLabel } from "@/lib/workspace/workspaceNames";
+import { isPlatformAdmin } from "@/lib/auth/platformAdmin";
+import { backOfficeEntryUrl } from "@/lib/backOffice/backOfficeKernel";
 import "@/components/cockpit/cockpit.css";
+import "@/components/cockpit/setupAssist.css";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { currentContext } from "@/lib/auth/currentContext";
@@ -21,10 +24,12 @@ export default async function ControlLayout({children}: {children: React.ReactNo
       const memberships = await prisma.orgMembership.findMany({ where: { userId: String(context.sessionUserId), acceptedAt: { not: null } }, select: { organizationId: true, role: true }, orderBy: { createdAt: "asc" } });
       const personal = String(deriveWorkspaceIdFromEmail(context.email));
       const names = await readWorkspaceNames(memberships.map(member => member.organizationId));
-      workspaceOptions = memberships.map(member => ({ id: member.organizationId, label: workspaceDisplayLabel(member.organizationId, names, String(personal)), role: member.role }));
+      const labelled = memberships.map(member => ({ id: member.organizationId, label: workspaceDisplayLabel(member.organizationId, names, String(personal)), role: member.role }));
+      const repeated = labelled.filter((o, i) => labelled.some((p, j) => j !== i && p.label === o.label)).map(o => o.id);
+      workspaceOptions = repeated.length ? distinctWorkspaceLabels(labelled, await readWorkspaceOwnerNames(repeated), String(personal)) : labelled;
     } catch { /* Unverified choices are never offered. Membership checks still fail closed. */ }
   }
   // Best-effort: the bell in the top bar hides itself if these counts cannot be read.
   const reviewQueue = context.organizationId ? await readReviewQueue(String(context.organizationId)).catch(() => undefined) : undefined;
-  return <CockpitShell reviewQueue={reviewQueue} workspaceOptions={workspaceOptions} currentWorkspace={String(context.organizationId ?? "")} email={context.email} workspace={context.workspaceLabel} roles={context.roles}>{context.organizationId ? children : <section className="max-w-xl rounded-lg border border-white/10 p-5"><h1>Choose an available workspace</h1><p className="mt-2 text-sm text-zinc-400">Access to the previously selected workspace could not be verified. Use the workspace selector to open a workspace where your membership is active.</p></section>}</CockpitShell>;
+  return <CockpitShell backOfficeHref={isPlatformAdmin(context.email) ? backOfficeEntryUrl(process.env, "/founder", "") ?? undefined : undefined} reviewQueue={reviewQueue} workspaceOptions={workspaceOptions} currentWorkspace={String(context.organizationId ?? "")} email={context.email} workspace={workspaceOptions.find(option => option.id === String(context.organizationId ?? ""))?.label ?? context.workspaceLabel} roles={context.roles}>{context.organizationId ? children : context.networkBlocked ? <section className="max-w-xl rounded-lg border border-white/10 p-4"><h1>This workspace isn&apos;t available from this network</h1><p className="mt-2 text-sm text-zinc-400">Its owners only allow access from approved networks, and you&apos;re connecting from {context.networkBlocked.ip ?? "an address V19 couldn't read"}. Connect from your company network or VPN and reload, or use the workspace selector to open another workspace. Your sign-in is unchanged.</p></section> : <section className="max-w-xl rounded-lg border border-white/10 p-4"><h1>Choose an available workspace</h1><p className="mt-2 text-sm text-zinc-400">Access to the previously selected workspace could not be verified. Use the workspace selector to open a workspace where your membership is active.</p></section>}</CockpitShell>;
 }

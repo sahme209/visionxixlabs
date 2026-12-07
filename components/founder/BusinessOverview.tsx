@@ -3,6 +3,7 @@ import type { BusinessOverview as Overview } from "@/lib/founder/founderBusiness
 import { roadmapCandidates } from "@/lib/founder/business";
 import { AutoRefresh } from "./AutoRefresh";
 import { SupportDrafts } from "./SupportDrafts";
+import { formatUtcDay } from "@/lib/status/statusHistory";
 import { ARR_GOAL_CENTS, REVENUE_MULTIPLE, formatMonths, growthPlan, valuationEstimate } from "@/lib/founder/growth";
 
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: cents < 10_000 ? 2 : 0 }).format(cents / 100);
@@ -54,7 +55,7 @@ function Section({ id, title, intro, children, unavailable }: { id: string; titl
     <section aria-labelledby={id} className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
       <h2 id={id} className="text-base font-medium text-zinc-50">{title}</h2>
       <p className="mt-0.5 text-xs text-zinc-500">{intro}</p>
-      {unavailable ? <p role="status" className="mt-4 text-sm text-amber-300">These records could not be read right now. Nothing is shown rather than an estimate.</p> : children}
+      {unavailable ? <p role="status" className="mt-4 text-sm text-zinc-300">These records could not be read right now. Nothing is shown rather than an estimate.</p> : children}
     </section>
   );
 }
@@ -65,7 +66,7 @@ function Table({ caption, head, rows }: { caption: string; head: string[]; rows:
     <table className="mt-3 w-full text-left text-xs">
       <caption className="sr-only">{caption}</caption>
       <thead className="text-zinc-500"><tr>{head.map((h, i) => <th key={h} scope="col" className={`pb-1.5 font-normal ${i ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
-      <tbody className="divide-y divide-white/[0.06]">{rows.map((r, i) => <tr key={i}>{r.map((c, j) => j === 0 ? <th key={j} scope="row" className="py-1.5 pr-3 font-normal text-zinc-200">{c}</th> : <td key={j} className="py-1.5 text-right tabular-nums text-zinc-300">{c}</td>)}</tr>)}</tbody>
+      <tbody className="divide-y divide-white/[0.06]">{rows.map((r, i) => <tr key={i}>{r.map((c, j) => j === 0 ? <th key={j} scope="row" className="py-1.5 pr-3 font-normal text-zinc-200">{c}</th> : <td key={j} className="whitespace-nowrap py-1.5 pl-3 text-right tabular-nums text-zinc-300">{c}</td>)}</tr>)}</tbody>
     </table>
   );
 }
@@ -93,19 +94,19 @@ export function BusinessOverview({ data, autopilot, lead }: { data: Overview; au
 
       {r && <GrowthPath plan={{ paidWorkspaces: r.paidWorkspaces, ...growthPlan({ mrrListCents: r.mrrListCents, last30Cents: r.last30Cents, previous30Cents: r.previous30Cents, paidWorkspaces: r.paidWorkspaces, activeWorkspaces: c?.funnel.steps[3]?.count ?? 0, aiCostCents: ai?.costCents ?? 0, aiBilledCents: ai?.billedCents ?? 0 }) }} />}
 
-      <section aria-labelledby="agents-heading" className="rounded-2xl border border-sky-400/20 bg-sky-400/[0.04] p-5">
+      <section aria-labelledby="agents-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="agents-heading" className="text-base font-medium text-zinc-50">Agents running the company</h2><Link href="/founder/blueprint" className="text-xs text-zinc-300 underline underline-offset-4">Open the operations map</Link></div>
         <p className="mt-0.5 text-xs text-zinc-400">{autopilot === null ? "The autopilot state could not be read." : autopilot.paused ? "The autopilot is paused. Resume it on the operations map." : "The autopilot runs every hour on its own. Steps that spend money or contact people outside the company wait for you."}</p>
         <div className="mt-3 grid gap-4 lg:grid-cols-2">
           <div>
             <h3 className="text-xs font-medium text-zinc-300">What the agents propose next</h3>
             {roadmap.length === 0 ? <p className="mt-2 text-sm text-zinc-400">Nothing to propose from the last 30 days of questions, feedback and accounts.</p> : (
-              <ol className="mt-2 space-y-1.5">{roadmap.map((x, i) => <li key={i} className="rounded-lg border border-white/8 bg-black/20 px-3 py-2 text-xs"><span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] ${x.kind === "follow_up" ? "bg-amber-300/15 text-amber-100" : x.kind === "fix_page" ? "bg-rose-400/15 text-rose-100" : "bg-sky-400/15 text-sky-100"}`}>{x.kind === "doc_gap" ? "Answer gap" : x.kind === "fix_page" ? "Fix" : "Follow up"}</span><span className="text-zinc-100">{x.title}</span><span className="block pt-0.5 text-zinc-400">{x.reason}</span></li>)}</ol>)}
+              <ol className="mt-2 space-y-1.5">{roadmap.map((x, i) => <li key={i} className="rounded-lg border border-white/8 bg-black/20 px-3 py-2 text-xs"><span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] ${x.kind === "follow_up" ? "bg-white/[0.04] text-zinc-100" : x.kind === "fix_page" ? "bg-rose-400/15 text-rose-100" : "bg-sky-400/15 text-sky-100"}`}>{x.kind === "doc_gap" ? "Answer gap" : x.kind === "fix_page" ? "Fix" : "Follow up"}</span><span className="text-zinc-100">{x.title}</span><span className="block pt-0.5 text-zinc-400">{x.reason}</span></li>)}</ol>)}
           </div>
           <div>
             <h3 className="text-xs font-medium text-zinc-300">What the autopilot did</h3>
             {!autopilot || autopilot.runs.length === 0 ? <p className="mt-2 text-sm text-zinc-400">No changes yet.</p> : <ol className="mt-2 space-y-1 text-xs">{autopilot.runs.slice(0, 6).map((x) => <li key={x.version} className="flex justify-between gap-3"><span className="text-zinc-300">{x.summary}</span><time dateTime={x.createdAt} className="shrink-0 text-zinc-500">{new Date(x.createdAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</time></li>)}</ol>}
-            {ai && ai.pendingAgentRequests > 0 && <p className="mt-3 text-xs text-amber-200">{ai.pendingAgentRequests} customer agent request{ai.pendingAgentRequests === 1 ? " is" : "s are"} waiting for approval in their workspaces.</p>}
+            {ai && ai.pendingAgentRequests > 0 && <p className="mt-3 text-xs text-zinc-300">{ai.pendingAgentRequests} customer agent request{ai.pendingAgentRequests === 1 ? " is" : "s are"} waiting for approval in their workspaces.</p>}
           </div>
         </div>
       </section>
@@ -128,7 +129,7 @@ export function BusinessOverview({ data, autopilot, lead }: { data: Overview; au
             <h3 className="mt-4 text-xs font-medium text-zinc-300">Activation</h3>
             <ol className="mt-2 space-y-1.5">{c.funnel.steps.map((st) => <li key={st.label} className="text-xs"><div className="flex justify-between text-zinc-300"><span>{st.label}</span><span className="tabular-nums">{num(st.count)}{st.pct !== null ? ` · ${st.pct}%` : ""}</span></div><div className="mt-0.5 h-1.5 rounded-full bg-white/5"><div className="h-1.5 rounded-full bg-sky-400/70" style={{ width: `${st.pct ?? 0}%` }} /></div></li>)}</ol>
             <h3 className="mt-4 text-xs font-medium text-zinc-300">Personal and company workspaces</h3>
-            {c.audiences === null ? <p className="mt-1 text-sm text-amber-300">Workspace owners could not be read.</p> : (
+            {c.audiences === null ? <p className="mt-1 text-sm text-zinc-300">Workspace owners could not be read.</p> : (
               <>
                 <p className="mt-1 text-[11px] leading-4 text-zinc-500">Personal means the workspace owner signed up with a personal email (Gmail, Outlook and similar). Personal workspaces are judged by how many invite a teammate and become company accounts, not by how many pay. New in 30 days: {num(c.audiences.personalNew30)} personal, {num(c.audiences.companyNew30)} company{c.audiences.unknown > 0 ? `; ${num(c.audiences.unknown)} without a usable owner email are left out` : ""}.</p>
                 <div className="mt-2 grid gap-4 sm:grid-cols-2">
@@ -142,11 +143,11 @@ export function BusinessOverview({ data, autopilot, lead }: { data: Overview; au
               </>
             )}
             <h3 className="mt-4 text-xs font-medium text-zinc-300">Where sign-ups came from, last 90 days <a href="/founder/channels" className="ml-1 font-normal text-zinc-400 underline decoration-white/20 underline-offset-4 hover:text-white">Which ones pay</a></h3>
-            {c.signupSources === null ? <p className="mt-1 text-sm text-amber-300">Sign-up sources could not be read.</p> : c.signupSources.length === 0 ? <p className="mt-1 text-sm text-zinc-500">No recorded sources yet. A source is recorded only when the visitor allowed site measurement.</p> : (
+            {c.signupSources === null ? <p className="mt-1 text-sm text-zinc-300">Sign-up sources could not be read.</p> : c.signupSources.length === 0 ? <p className="mt-1 text-sm text-zinc-500">No recorded sources yet. A source is recorded only when the visitor allowed site measurement.</p> : (
               <ul className="mt-2 space-y-1 text-xs">{c.signupSources.map((src) => <li key={src.channel} className="flex justify-between gap-3 text-zinc-300"><span>{src.label}</span><span className="tabular-nums">{num(src.count)}</span></li>)}</ul>
             )}
             <h3 className="mt-4 text-xs font-medium text-zinc-300">Weekly retention</h3>
-            {c.retention === null ? <p className="mt-1 text-sm text-amber-300">Activity could not be read.</p> : c.retention.length === 0 ? <p className="mt-1 text-sm text-zinc-500">No signups in the last 8 weeks.</p> : (
+            {c.retention === null ? <p className="mt-1 text-sm text-zinc-300">Activity could not be read.</p> : c.retention.length === 0 ? <p className="mt-1 text-sm text-zinc-500">No signups in the last 8 weeks.</p> : (
               <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[420px] text-center text-[11px] tabular-nums">
                 <caption className="sr-only">Share of each weekly signup cohort active in each following week</caption>
                 <thead className="text-zinc-500"><tr><th scope="col" className="pb-1 text-left font-normal">Signup week</th><th scope="col" className="pb-1 font-normal">Size</th>{c.retention[0].retained.map((_, k) => <th key={k} scope="col" className="pb-1 font-normal">W{k}</th>)}</tr></thead>
@@ -154,7 +155,7 @@ export function BusinessOverview({ data, autopilot, lead }: { data: Overview; au
               </table></div>)}
             <p className="mt-1 text-[11px] text-zinc-500">Active means a recorded deployment or AI use that week.</p>
             <h3 className="mt-4 text-xs font-medium text-zinc-300">At risk</h3>
-            {c.atRisk.length === 0 ? <p className="mt-1 text-sm text-zinc-500">No paying workspace looks at risk.</p> : <ul className="mt-1 space-y-1 text-xs">{c.atRisk.map((a, i) => <li key={i} className="flex justify-between gap-3"><span className="text-zinc-200">{a.label}</span><span className="text-amber-200">{a.reason}</span></li>)}</ul>}
+            {c.atRisk.length === 0 ? <p className="mt-1 text-sm text-zinc-500">No paying workspace looks at risk.</p> : <ul className="mt-1 space-y-1 text-xs">{c.atRisk.map((a, i) => <li key={i} className="flex justify-between gap-3"><span className="text-zinc-200">{a.label}</span><span className="text-zinc-300">{a.reason}</span></li>)}</ul>}
           </>}
         </Section>
 
@@ -192,8 +193,8 @@ export function BusinessOverview({ data, autopilot, lead }: { data: Overview; au
 
         <Section id="enterprise-heading" title="Enterprise and reliability" intro="What enterprise buyers check: uptime from the hourly status checks over 30 days, and how many workspaces use company sign-on, SCIM, enterprise accounts and chat approvals." unavailable={e === null}>
           {e && <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-            <div><dt className="text-xs text-zinc-500">Uptime, 30 days</dt><dd className="tabular-nums text-zinc-50">{e.uptime30Percent === null ? "No checks yet" : `${e.uptime30Percent}%`}</dd>{e.uncheckedHours30 > 0 && <dd className="text-[11px] text-zinc-500">{num(e.uncheckedHours30)} hours not checked</dd>}</div>
-            <div><dt className="text-xs text-zinc-500">Open status incidents</dt><dd className={`tabular-nums ${e.openStatusIncidents ? "text-amber-300" : "text-zinc-50"}`}>{num(e.openStatusIncidents)}</dd></div>
+            <div><dt className="text-xs text-zinc-500">{e.uptime30Since ? `Uptime since ${formatUtcDay(e.uptime30Since)}` : "Uptime, 30 days"}</dt><dd className="tabular-nums text-zinc-50">{e.uptime30Percent === null ? "No checks yet" : `${e.uptime30Percent}%`}</dd>{e.uncheckedHours30 > 0 && <dd className="text-[11px] text-zinc-500">{num(e.uncheckedHours30)} hours not checked</dd>}</div>
+            <div><dt className="text-xs text-zinc-500">Open status incidents</dt><dd className={`tabular-nums ${e.openStatusIncidents ? "text-zinc-300" : "text-zinc-50"}`}>{num(e.openStatusIncidents)}</dd></div>
             <div><dt className="text-xs text-zinc-500">Workspaces with company sign-on</dt><dd className="tabular-nums text-zinc-50">{num(e.ssoWorkspaces)}</dd></div>
             <div><dt className="text-xs text-zinc-500">Workspaces using SCIM</dt><dd className="tabular-nums text-zinc-50">{num(e.scimWorkspaces)}</dd></div>
             <div><dt className="text-xs text-zinc-500">Enterprise accounts</dt><dd className="tabular-nums text-zinc-50">{num(e.enterpriseAccounts)} <span className="text-xs text-zinc-500">({num(e.enterpriseWorkspaces)} workspaces)</span></dd></div>
@@ -235,7 +236,7 @@ const POSITION_TEXT = { upper: "Growing 10% a month or more: the upper half of t
 function Valuation({ plan }: { plan: ReturnType<typeof growthPlan> & { paidWorkspaces: number } }) {
   const v = valuationEstimate(plan.arrCents, plan.monthlyGrowth, plan.paidWorkspaces);
   return (
-    <div className="mt-4 rounded-xl border border-sky-400/20 bg-sky-400/[0.04] px-4 py-3">
+    <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-xs text-zinc-400">Rough company value now · {v.stage}</p>
         <p className="text-[11px] text-zinc-500">{v.multiples ? `${v.multiples.low}–${v.multiples.high}× annual run-rate` : "Typical pre-seed range before revenue"}</p>

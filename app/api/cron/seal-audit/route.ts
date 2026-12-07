@@ -10,6 +10,7 @@ import { loadAppEnv } from "@/lib/config/env";
 import { prisma } from "@/lib/db";
 import { sealOrganizationAudit } from "@/lib/audit/sealService";
 import { auditRetention } from "@/lib/audit/retentionServer";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -23,7 +24,7 @@ export const POST = (req: NextRequest) => handle(req);
 async function handle(req: NextRequest) {
   const env = loadAppEnv();
   if (!env.cronSecret) return NextResponse.json({ ok: false, reason: "cron_not_configured" }, { status: 503 });
-  if ((req.headers.get("authorization") ?? "") !== `Bearer ${env.cronSecret}`) return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
+  if (!cronBearerMatches(req.headers.get("authorization"), env.cronSecret)) return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
   // Every workspace with audit events or workforce records in the last two days (an hourly run keeps
   // up; a backlog seals in chunks). Pages through all of them, stopping early only near the time limit.
   const since = new Date(Date.now() - 2 * 86_400_000);

@@ -49,6 +49,27 @@ and the saving is about 0.65 min per job).
 Self-hosted runners would remove the concurrency limit but cost money; they belong to the
 "Move off Vercel gradually" plan.
 
+## Round 3: fewer jobs competing for runners (Dec 5)
+
+V19's own "What to fix" advisor, run on this repository for 7 days, found one cost: jobs on
+`ubuntu-latest` waited a median of 6.1 min (15 at p90, 227 jobs) for a runner. Measured Dec 1-5
+(500 runs, 1,207 jobs): of 700 Linux jobs that waited over 2 min, 658 (94%) waited while this
+repository already ran 15 or more jobs (385 at 19 or more). A free account runs at most 20 jobs at
+once, so the wait is our own job count, not GitHub's capacity. In Test runs on pull requests the
+required "Typecheck + Vitest" result came a median 5.7 min (p90 11.4, 20 runs) after the last real
+job finished, waiting for a runner for a job of a few seconds.
+
+Changes, all free:
+- `test.yml`: the type check runs in Vitest shard 1, and Vitest runs in 2 shards instead of 3. Five
+  heavy jobs per run become three. Each removed job also spent about a minute in `npm ci`
+  (Dec 1-5: 265 runner-min of installs in 255 PR shard jobs). The build job (about 8 min) stays the
+  longest, so a run does not take longer. Same commands, same required check name.
+- `website-visual.yml` and `self-hosted.yml`: a newer push to the same pull request replaces the
+  older run (neither is a required check).
+- Desktop CI on main is unchanged: desktop releases need every CI run on the tagged commit.
+
+Re-measure with the Dec 12 comparison; no claim until then.
+
 ## In the product: Pipeline speed
 
 Cockpit: top of Control → Runs. Desktop: Deployments → Runs → Speed. For one connected GitHub
@@ -83,8 +104,40 @@ repository, over the last 7 days (`lib/pipelineRuns/pipelineSpeed.ts`, pure; rea
     same commit was built by both.
   - `slow_runner_start`: a GitHub-hosted runner label whose jobs waited a median of 5 min or more
     for a runner (from job created to started, over at least 3 jobs). Self-hosted labels are left out.
+    It also measures the cause, which GitHub's own pages don't show: how many of the repository's
+    own jobs of the same runner family (macOS counted apart) were running halfway through each wait.
+    With a median of 10 or more (macOS: 3), it says the repository's own jobs fill the account's
+    limit (GitHub Free: 20 jobs at once, 5 macOS) and names the workflows with the most runner time
+    and their jobs per run. Otherwise it says the queue is likely other repositories on the account
+    or GitHub's shared pool, never the repository's job count.
+    On Linux labels it also names the V19 runner (`link` to `/control/runners`): with no passing
+    V19 runner job in the window it says where to add one; with 3 or more whose median wait is
+    shorter than GitHub's it quotes that measured wait; a runner that waited as long, or macOS and
+    Windows labels, get no mention.
+  - `flaky_job`: a job that failed and then passed when the same run was re-run (same commit, no
+    code change) in at least 2 runs. Runs re-run in the window are read with every attempt
+    (`filter=all`). It names the step that failed most often, the runner minutes the failed attempts
+    used, and how much later the result came (median, from the first failed attempt's end to the
+    passing attempt's end). A job that only failed because another job of the same attempt had
+    already failed (a summary or `needs` job) is not counted. V19 then reads the failed attempts'
+    logs (up to 3 per finding, 9 in all) and lists the test names the test runner itself printed
+    (Vitest, Jest, pytest, Go, RSpec, Maven/JUnit). The fix never suggests skipping the test.
   V19 shows the YAML and a link to the file; it does not commit workflow changes (the V19 GitHub App
   has no `workflows` permission).
+
+Round 6 (flaky jobs), measured on this repository Dec 3-5: 20 runs were re-run in about 2.4
+days. "Vitest (3/3)" in Test failed and then passed on the same commit 4 times (29 runner-min of
+failed attempts, results a median 14 min later); 3 of those logs named the same test,
+`WorkspaceAIUsageBudgetPanel > withholds edits on a stale revision...`, which checked focus before
+the effect that moves it had run. Fixed in the same PR by waiting for the focus, as the sibling
+test in that file already did. The required "Typecheck + Vitest" summary job failed with it each
+time; the advisor correctly does not call that job flaky.
+
+Rates use the time the measured runs actually cover. V19 reads jobs for the newest 120 finished
+runs; on a busy repository those can cover a few hours, not the whole 7 days. Under a day, the
+card shows the total for those hours ("12 runner-min in the last 2.5 hours") instead of a rate a
+day; from a day up, the total divided by the days covered. Never scaled up from a few hours, never
+spread over days the runs don't cover.
 
 Honesty rules: every number says how many runs it measured; runs without readable jobs are
 counted as seen, never estimated. No website claim of "faster than GitHub" until we have a

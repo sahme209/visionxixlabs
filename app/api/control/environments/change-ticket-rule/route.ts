@@ -1,5 +1,5 @@
 /**
- * PUT { environmentId, rule: { provider: "jira" | "servicenow", keyPattern? } | null }
+ * PUT { environmentId, rule: { provider: "v19" | "jira" | "servicenow", keyPattern? } | null }
  * Require (or stop requiring) an approved change ticket for every deploy to one environment.
  * Owners and admins may add or tighten a rule; only owners may remove, switch or loosen one. Audited with before and after.
  */
@@ -34,7 +34,7 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
     if (!isOwner && !ticketRuleTightens(before === "unreadable" ? null : before, rule)) return fail("workspace_owner_required_to_remove", 403);
     const r = await prisma.environment.updateMany({ where: { id: env.id, organizationId, updatedAt: env.updatedAt }, data: { changeTicketRule: rule === null ? Prisma.DbNull : (rule as unknown as Prisma.InputJsonValue) } });
     if (r.count !== 1) return fail("environment_changed", 409);
-    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "environment.update", subjectKind: "environment", subjectId: env.id, summary: rule ? `Deploys to ${env.name} now need an approved ${rule.provider === "jira" ? "Jira" : "ServiceNow"} change ticket` : `Deploys to ${env.name} no longer need a change ticket`, actorUserId: String(c.userId), detailJson: { changeTicketRule: { before: env.changeTicketRule ?? null, after: rule } } }).catch(() => undefined);
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "environment.update", subjectKind: "environment", subjectId: env.id, summary: rule ? `Deploys to ${env.name} now need an approved ${rule.provider === "jira" ? "Jira" : rule.provider === "v19" ? "V19" : "ServiceNow"} change ticket` : `Deploys to ${env.name} no longer need a change ticket`, actorUserId: String(c.userId), detailJson: { changeTicketRule: { before: env.changeTicketRule ?? null, after: rule } } }).catch(() => undefined);
     return NextResponse.json({ ok: true, data: { rule } }, { headers: noStore });
   } catch {
     return fail("environments_unavailable", 503);

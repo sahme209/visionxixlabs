@@ -20,9 +20,16 @@
   --craft-card-shadow: var(--craft-edge), 0 1px 2px rgb(0 0 0 / .35), 0 12px 28px -18px rgb(0 0 0 / .7);
   --craft-lift-shadow: var(--craft-edge), 0 2px 4px rgb(0 0 0 / .35), 0 18px 36px -16px rgb(0 0 0 / .8);
   --craft-ring: 0 0 0 3px color-mix(in srgb, var(--status-blue) 22%, transparent);
-  --craft-ease: cubic-bezier(.2, .8, .2, 1);
+  --craft-ease: cubic-bezier(.2, 0, 0, 1);
   --craft-radius: 12px;
-  --craft-control: 8px;
+  --craft-control: 6px;
+  /* Design tokens (see docs/product/design-tokens.md). Three radii: 6 controls, 12 cards and menus, full pills. */
+  --radius-xs: 4px; --radius-sm: 6px; --radius-md: 6px; --radius-lg: 6px;
+  --radius-xl: 12px; --radius-2xl: 12px; --radius-3xl: 12px;
+  /* Motion: 120ms hover and press, 180ms menus and panels, 240ms windows and layout. */
+  --craft-fast: .12s; --craft-base: .18s; --craft-slow: .24s;
+  /* Control heights: 32 default, 28 compact, 40 hero. */
+  --craft-control-h: 32px; --craft-control-h-sm: 28px; --craft-control-h-lg: 40px;
   --craft-gutter: 32px;
 }
 html[data-theme="light"] {
@@ -61,12 +68,12 @@ html[data-theme="light"] {
   border: 1px solid var(--craft-line); border-radius: var(--craft-radius);
   background: var(--craft-surface); box-shadow: var(--craft-card-shadow);
 }
-#studio-workspace-content .delivery-pulse-card { padding: 15px 16px 14px; transition: border-color .18s ease, transform .22s var(--craft-ease), box-shadow .22s var(--craft-ease), background-color .18s ease; }
+#studio-workspace-content .delivery-pulse-card { padding: 15px 16px 14px; transition: border-color .18s ease, transform .24s var(--craft-ease), box-shadow .24s var(--craft-ease), background-color .18s ease; }
 #studio-workspace-content .delivery-pulse-card:has(.delivery-pulse-open):hover { border-color: var(--craft-line-strong); background: var(--craft-raised); transform: translateY(-2px); box-shadow: var(--craft-lift-shadow); }
 #studio-workspace-content .delivery-pulse-card:has(.delivery-pulse-open):active { transform: translateY(0); transition-duration: .06s; }
 #studio-workspace-content .delivery-pulse-card::after {
   content: ""; position: absolute; left: 16px; right: 16px; top: -1px; height: 1px; pointer-events: none;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--tone) 55%, transparent), transparent); opacity: .0; transition: opacity .25s ease;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--tone) 55%, transparent), transparent); opacity: .0; transition: opacity .24s ease;
 }
 #studio-workspace-content .delivery-pulse-card[data-tone]::after { opacity: .55; }
 #studio-workspace-content .delivery-pulse-card:hover::after { opacity: 1; }
@@ -78,8 +85,10 @@ html[data-theme="light"] {
 /* ── 3. Controls ─────────────────────────────────────────────────────────── */
 #studio-workspace-content :is(.btn-primary, .btn-secondary) {
   min-height: 32px; padding: 5px 12px; border-radius: var(--craft-control); font-size: 13px; line-height: 20px; font-weight: 500; white-space: nowrap;
-  transition: background-color .14s ease, border-color .14s ease, box-shadow .14s ease, transform .1s ease, color .14s ease;
+  transition: background-color .12s ease, border-color .12s ease, box-shadow .12s ease, transform .12s ease, color .12s ease;
 }
+/* Compact size for actions that sit inside a row or a list. */
+#studio-workspace-content :is(.btn-primary, .btn-secondary).btn-sm { min-height: 28px; padding: 3px 10px; font-size: 12px; line-height: 18px; }
 #studio-workspace-content .btn-primary {
   color: #111; background: linear-gradient(180deg, #ffffff, #e7e6e3); border: 1px solid transparent;
   box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgb(0 0 0 / .4), 0 0 0 1px rgb(0 0 0 / .2);
@@ -99,7 +108,7 @@ html[data-theme="light"] #studio-workspace-content .btn-secondary { box-shadow: 
 
 #studio-workspace-content :is(input, select, textarea)[class*="border"]:not([type="checkbox"], [type="radio"]) {
   border-radius: var(--craft-control); border: 1px solid var(--craft-line-strong); background-color: var(--craft-sunken); color: var(--craft-ink);
-  transition: border-color .14s ease, box-shadow .14s ease, background-color .14s ease;
+  transition: border-color .12s ease, box-shadow .12s ease, background-color .12s ease;
 }
 #studio-workspace-content :is(input, select, textarea)[class*="border"]:not([type="checkbox"], [type="radio"]):hover:not(:disabled, :focus) { border-color: color-mix(in srgb, var(--craft-line-strong) 60%, var(--craft-ink)); }
 #studio-workspace-content :is(input, select, textarea)[class*="border"]:not([type="checkbox"], [type="radio"]):focus-visible {
@@ -116,10 +125,10 @@ html[data-theme="light"] #studio-workspace-content .btn-secondary { box-shadow: 
 
 /* ── 4. Tabs ─────────────────────────────────────────────────────────────── */
 #studio-workspace-content .studio-page-tabs:not(.studio-sub-tabs) { border-bottom-color: var(--craft-line); }
-#studio-workspace-content .studio-page-tabs:not(.studio-sub-tabs) > button { font-size: 13px; font-weight: 500; color: var(--craft-ink-3); transition: color .14s ease; }
+#studio-workspace-content .studio-page-tabs:not(.studio-sub-tabs) > button { font-size: 13px; font-weight: 500; color: var(--craft-ink-3); transition: color .12s ease; }
 #studio-workspace-content .studio-page-tabs:not(.studio-sub-tabs) > button:hover { color: var(--craft-ink); }
 #studio-workspace-content .studio-page-tabs:not(.studio-sub-tabs) > button[aria-selected="true"] { color: var(--craft-ink); }
-#studio-workspace-content .studio-sub-tabs.studio-page-tabs { background: var(--craft-sunken); border-color: var(--craft-line); padding: 3px; border-radius: 10px; }
+#studio-workspace-content .studio-sub-tabs.studio-page-tabs { background: var(--craft-sunken); border-color: var(--craft-line); padding: 3px; border-radius: 12px; }
 #studio-workspace-content .studio-sub-tabs.studio-page-tabs > button { color: var(--craft-ink-2); font-weight: 500; }
 #studio-workspace-content .studio-sub-tabs.studio-page-tabs > button[aria-selected="true"] { background: var(--craft-raised); color: var(--craft-ink); box-shadow: var(--craft-edge), 0 1px 2px rgb(0 0 0 / .35), 0 0 0 1px var(--craft-line); }
 
@@ -127,7 +136,7 @@ html[data-theme="light"] #studio-workspace-content .btn-secondary { box-shadow: 
 .craft-pill {
   --pill: var(--craft-ink-3);
   display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px 0 7px; border-radius: 999px; white-space: nowrap;
-  font-size: 11.5px; line-height: 1; font-weight: 500; color: color-mix(in srgb, var(--pill) 82%, var(--craft-ink));
+  font-size: 12px; line-height: 1; font-weight: 500; color: color-mix(in srgb, var(--pill) 82%, var(--craft-ink));
   background: color-mix(in srgb, var(--pill) 11%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pill) 26%, transparent);
 }
 .craft-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--pill); flex: none; }
@@ -141,8 +150,8 @@ html[data-theme="light"] #studio-workspace-content .btn-secondary { box-shadow: 
 /* ── 6. Designed empty / unavailable state ───────────────────────────────── */
 .craft-state {
   display: grid; justify-items: center; gap: 6px; margin: 28px auto; padding: 36px 24px; max-width: 520px; text-align: center;
-  border: 1px dashed var(--craft-line-strong); border-radius: 16px; background:
-    radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--state-tone, var(--craft-ink-3)) 7%, transparent), transparent 60%), var(--craft-surface);
+  border: 1px dashed var(--craft-line-strong); border-radius: 12px; background:
+    var(--craft-surface);
   animation: craft-rise .32s var(--craft-ease) both;
 }
 .craft-state[data-tone="amber"] { --state-tone: var(--status-amber); }
@@ -171,7 +180,7 @@ html[data-reduce-motion="true"] :is(.craft-state, .delivery-pulse-cards > *, .st
 
 /* ── 8. Status badge: one shape for every recorded state ─────────────────── */
 #studio-workspace-content .status-badge {
-  gap: 5px; height: 22px; padding: 0 9px 0 7px; font-size: 11.5px; line-height: 1; font-weight: 500;
+  gap: 5px; height: 22px; padding: 0 9px 0 7px; font-size: 12px; line-height: 1; font-weight: 500;
   color: color-mix(in srgb, var(--badge, var(--craft-ink-3)) 80%, var(--craft-ink)); background: color-mix(in srgb, var(--badge, var(--craft-ink-3)) 11%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--badge, var(--craft-ink-3)) 24%, transparent);
 }
@@ -188,25 +197,25 @@ html[data-reduce-motion="true"] :is(.craft-state, .delivery-pulse-cards > *, .st
 
 /* The composer is the page's one hero: a raised sheet that lights up on focus. */
 #studio-workspace-content .studio-home-planner {
-  margin-top: 18px; padding: 4px 18px 14px; border-radius: 16px; background: linear-gradient(180deg, var(--craft-raised), var(--craft-surface));
-  transition: border-color .2s ease, box-shadow .25s var(--craft-ease);
+  margin-top: 18px; padding: 4px 18px 14px; border-radius: 12px; background: linear-gradient(180deg, var(--craft-raised), var(--craft-surface));
+  transition: border-color .18s ease, box-shadow .24s var(--craft-ease);
 }
 #studio-workspace-content .studio-home-planner:focus-within { border-color: color-mix(in srgb, var(--status-blue) 45%, var(--craft-line-strong)); box-shadow: var(--craft-lift-shadow), 0 0 0 4px color-mix(in srgb, var(--status-blue) 10%, transparent); }
 #studio-workspace-content .studio-home-planner-modes { gap: 2px; padding-block: 8px 0; border-bottom: 0; }
 #studio-workspace-content .studio-home-planner-modes button {
-  min-height: 28px; margin: 0; padding: 0 11px; border: 0; border-radius: 7px; font-size: 12.5px; font-weight: 500; color: var(--craft-ink-3);
-  transition: background-color .14s ease, color .14s ease;
+  min-height: 28px; margin: 0; padding: 0 11px; border: 0; border-radius: 6px; font-size: 12.5px; font-weight: 500; color: var(--craft-ink-3);
+  transition: background-color .12s ease, color .12s ease;
 }
 #studio-workspace-content .studio-home-planner-modes button:hover { color: var(--craft-ink); background: color-mix(in srgb, var(--craft-ink) 6%, transparent); }
 #studio-workspace-content .studio-home-planner-modes button[aria-pressed="true"] { color: var(--craft-ink); background: color-mix(in srgb, var(--craft-ink) 10%, transparent); }
 #studio-workspace-content .studio-home-planner-draft { min-height: 64px; padding: 14px 2px 6px; font-size: 16px; line-height: 24px; letter-spacing: -.01em; color: var(--craft-ink); border: 0; outline: 0; box-shadow: none; }
 #studio-workspace-content .studio-home-planner-draft::placeholder { color: var(--craft-ink-3); }
-#studio-workspace-content .studio-home-context-chip { min-height: 28px; border-radius: 7px; border-color: var(--craft-line-strong); background: var(--craft-sunken); font-size: 12px; transition: border-color .14s ease, background-color .14s ease; }
+#studio-workspace-content .studio-home-context-chip { min-height: 28px; border-radius: 6px; border-color: var(--craft-line-strong); background: var(--craft-sunken); font-size: 12px; transition: border-color .12s ease, background-color .12s ease; }
 #studio-workspace-content .studio-home-context-chip:hover { border-color: color-mix(in srgb, var(--craft-line-strong) 60%, var(--craft-ink)); }
 
 /* First governed deploy: identity on top, what the pack holds as a quiet footer strip. */
 #studio-workspace-content .studio-home-setup { margin-top: 18px; padding: 16px 18px; }
-#studio-workspace-content .studio-home-first-receipt-kicker { font-size: 10.5px; font-weight: 600; letter-spacing: .09em; color: var(--status-green); }
+#studio-workspace-content .studio-home-first-receipt-kicker { font-size: 12px; font-weight: 600; letter-spacing: .09em; color: var(--status-green); }
 #studio-workspace-content .studio-home-first-receipt-lead { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--craft-line); color: var(--craft-ink-3); }
 #studio-workspace-content .studio-home-first-receipt-list { margin-top: 8px; gap: 6px 18px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 #studio-workspace-content .studio-home-first-receipt-list li { padding-left: 20px; color: var(--craft-ink-2); line-height: 18px; }
@@ -222,16 +231,16 @@ html[data-theme="light"] #studio-workspace-content .studio-home-first-receipt-li
 #studio-workspace-content .studio-home .studio-home-activity-heading { padding: 12px 16px; border-bottom: 1px solid var(--craft-line); }
 #studio-workspace-content .studio-home .studio-home-activity-heading h2 { font-size: 13px; line-height: 20px; font-weight: 600; letter-spacing: -.005em; color: var(--craft-ink); }
 #studio-workspace-content .studio-home-release-grid { padding: 0 16px; gap: 14px; grid-template-columns: minmax(0, 1fr) 112px 128px 132px; }
-#studio-workspace-content .studio-home-release-head { height: 32px; font-size: 11px; font-weight: 500; letter-spacing: .02em; color: var(--craft-ink-3); background: color-mix(in srgb, var(--craft-ink) 2.5%, transparent); border-bottom: 1px solid var(--craft-line); }
+#studio-workspace-content .studio-home-release-head { height: 32px; font-size: 12px; font-weight: 500; letter-spacing: .02em; color: var(--craft-ink-3); background: color-mix(in srgb, var(--craft-ink) 2.5%, transparent); border-bottom: 1px solid var(--craft-line); }
 #studio-workspace-content .studio-home-release-row { min-height: 48px; border-top: 0; font-size: 13px; transition: background-color .12s ease; }
 #studio-workspace-content .studio-home-table li + li .studio-home-release-row { box-shadow: inset 0 1px 0 var(--craft-line); }
 #studio-workspace-content :is(.studio-home-release-row, .studio-home-next-actions button, .studio-home-actions button):hover { background: color-mix(in srgb, var(--craft-ink) 4.5%, transparent); }
 #studio-workspace-content .studio-home-release-title { gap: 10px; min-width: 0; }
 #studio-workspace-content .studio-home-release-title > span { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--craft-ink); }
-#studio-workspace-content .studio-home-release-title small { display: inline; margin: 0; font-size: 11px; font-weight: 400; color: var(--craft-ink-3); }
+#studio-workspace-content .studio-home-release-title small { display: inline; margin: 0; font-size: 12px; font-weight: 400; color: var(--craft-ink-3); }
 #studio-workspace-content .studio-home-release-title svg { color: var(--craft-ink-3); }
 #studio-workspace-content .studio-home-release-row time { color: var(--craft-ink-2); font-size: 12px; }
-#studio-workspace-content .studio-home-environment { height: 22px; padding: 0 8px; border-radius: 6px; border-color: var(--craft-line-strong); background: var(--craft-sunken); font-family: var(--font-mono); font-size: 11px; line-height: 20px; color: var(--craft-ink-2); }
+#studio-workspace-content .studio-home-environment { height: 22px; padding: 0 8px; border-radius: 6px; border-color: var(--craft-line-strong); background: var(--craft-sunken); font-family: var(--font-mono); font-size: 12px; line-height: 20px; color: var(--craft-ink-2); }
 #studio-workspace-content .studio-home-audit ul { padding: 0; }
 #studio-workspace-content .studio-home-audit li { padding: 10px 16px; border-top: 0; font-size: 13px; }
 #studio-workspace-content .studio-home-audit li + li { box-shadow: inset 0 1px 0 var(--craft-line); }
@@ -240,7 +249,7 @@ html[data-theme="light"] #studio-workspace-content .studio-home-first-receipt-li
 #studio-workspace-content .studio-home-next-actions li + li button { box-shadow: inset 0 1px 0 var(--craft-line); }
 #studio-workspace-content .studio-home-next-actions small { font-size: 12px; color: var(--craft-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #studio-workspace-content .studio-home-next-actions button > span { min-width: 0; }
-#studio-workspace-content .studio-home-next-actions button > svg:last-child { transition: transform .18s var(--craft-ease), color .14s ease; }
+#studio-workspace-content .studio-home-next-actions button > svg:last-child { transition: transform .18s var(--craft-ease), color .12s ease; }
 #studio-workspace-content .studio-home-next-actions button:hover > svg:last-child { transform: translateX(3px); color: var(--craft-ink); }
 /* Shortcuts: a 2×2 of tiles instead of a link list. */
 #studio-workspace-content .studio-home-actions { display: grid; grid-template-columns: 1fr 1fr; }
@@ -249,7 +258,7 @@ html[data-theme="light"] #studio-workspace-content .studio-home-first-receipt-li
 #studio-workspace-content .studio-home-actions button:nth-of-type(odd) { box-shadow: inset 0 -1px 0 var(--craft-line), inset -1px 0 0 var(--craft-line); }
 #studio-workspace-content .studio-home-actions button:nth-last-of-type(-n+2) { box-shadow: none; }
 #studio-workspace-content .studio-home-actions button:nth-last-of-type(2):nth-of-type(odd) { box-shadow: inset -1px 0 0 var(--craft-line); }
-#studio-workspace-content .studio-home-actions button svg { color: var(--craft-ink-3); transition: color .14s ease; }
+#studio-workspace-content .studio-home-actions button svg { color: var(--craft-ink-3); transition: color .12s ease; }
 #studio-workspace-content .studio-home-actions button:hover svg { color: var(--craft-ink); }
 #studio-workspace-content .studio-home > .studio-page-tabs { margin-top: 14px; }
 #studio-workspace-content .studio-home .studio-home-pulse { margin-top: 16px; }
@@ -257,7 +266,7 @@ html[data-theme="light"] #studio-workspace-content .studio-home-first-receipt-li
 
 /* Search fields share one shell: sunken, with a ring when the field inside has focus. */
 #studio-workspace-content :is(.studio-ticket-search, .studio-settings-tabs-search, .studio-repository-search, label:has(> input[type="search"])) {
-  border: 1px solid var(--craft-line-strong); border-radius: var(--craft-control); background: var(--craft-sunken); transition: border-color .14s ease, box-shadow .14s ease;
+  border: 1px solid var(--craft-line-strong); border-radius: var(--craft-control); background: var(--craft-sunken); transition: border-color .12s ease, box-shadow .12s ease;
 }
 #studio-workspace-content :is(.studio-ticket-search, .studio-settings-tabs-search, .studio-repository-search, label:has(> input[type="search"])):focus-within { border-color: color-mix(in srgb, var(--status-blue) 70%, transparent); box-shadow: var(--craft-ring); }
 #studio-workspace-content :is(.studio-ticket-search, .studio-settings-tabs-search, .studio-repository-search, label:has(> input[type="search"])) input:focus-visible { outline: none; }
@@ -266,11 +275,11 @@ html[data-theme="light"] #studio-workspace-content .studio-home-first-receipt-li
 p.craft-state { font-size: 13px; line-height: 20px; color: var(--craft-ink-2); text-wrap: balance; }
 p.craft-state::before {
   content: "";
-  width: 36px; height: 36px; margin-bottom: 6px; border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--state-tone, var(--craft-ink-3)) 34%, transparent);
+  width: 36px; height: 36px; margin-bottom: 6px; border-radius: 12px;
+  border: 1px solid var(--craft-line);
   background:
     radial-gradient(circle at 50% 50%, var(--state-tone, var(--craft-ink-3)) 0 3px, transparent 3.5px),
-    color-mix(in srgb, var(--state-tone, var(--craft-ink-3)) 12%, transparent);
+    var(--craft-raised);
 }
 
 /* ── 11. Repositories: the table reads as one surface, rows respond, values line up ── */
@@ -282,24 +291,24 @@ p.craft-state::before {
 .studio-repository-directory .studio-repository-table thead th {
   position: sticky; top: 0; z-index: 1; padding-block: 10px;
   background: var(--craft-raised); color: var(--craft-ink-3);
-  font-size: 11px; font-weight: 500; letter-spacing: .02em; white-space: nowrap;
+  font-size: 12px; font-weight: 500; letter-spacing: .02em; white-space: nowrap;
   border-bottom: 1px solid var(--craft-line);
 }
 .studio-repository-directory .studio-repository-table thead th:first-child { border-top-left-radius: var(--craft-radius); }
 .studio-repository-directory .studio-repository-table thead th:last-child { border-top-right-radius: var(--craft-radius); }
 .studio-repository-directory .studio-repository-table :is(th, td) { border-bottom-color: var(--craft-line); }
 .studio-repository-directory .studio-repository-table :is(th, td):first-child { padding-inline-start: 18px; }
-.studio-repository-directory .studio-repository-table tbody tr { transition: background-color .14s var(--craft-ease); }
+.studio-repository-directory .studio-repository-table tbody tr { transition: background-color .12s var(--craft-ease); }
 .studio-repository-directory .studio-repository-table tbody tr:hover { background: color-mix(in srgb, var(--craft-ink) 4%, transparent); }
 .studio-repository-directory .studio-repository-table tbody td { color: var(--craft-ink-2); }
 .studio-repository-directory .studio-repository-name strong { color: var(--craft-ink); font-weight: 550; }
 .studio-repository-directory .studio-repository-name > svg { color: var(--craft-ink-3); }
-.studio-repository-directory .studio-repository-table td:last-child button { opacity: .72; transition: opacity .14s var(--craft-ease); }
+.studio-repository-directory .studio-repository-table td:last-child button { opacity: .72; transition: opacity .12s var(--craft-ease); }
 .studio-repository-directory .studio-repository-table tr:is(:hover, :focus-within) td:last-child button { opacity: 1; }
 .studio-repository-directory .craft-pill { text-transform: capitalize; }
 .studio-repository-directory .studio-repository-branch {
   padding: 2px 7px; border: 1px solid var(--craft-line); border-radius: 6px;
-  background: var(--craft-sunken); color: var(--craft-ink-2); font-size: 11.5px;
+  background: var(--craft-sunken); color: var(--craft-ink-2); font-size: 12px;
 }
 .studio-repository-directory .studio-repository-grid > li {
   border-color: var(--craft-line); background: var(--craft-surface); box-shadow: var(--craft-card-shadow);
@@ -314,8 +323,8 @@ p.craft-state::before {
 }
 .studio-tickets .studio-tickets-workbench nav { padding: 6px; border-right-color: var(--craft-line); background: var(--craft-sunken); }
 .studio-tickets .studio-tickets-workbench nav button {
-  min-height: 92px; padding: 12px; border: 1px solid transparent; border-radius: 9px;
-  transition: background-color .14s var(--craft-ease), border-color .14s var(--craft-ease);
+  min-height: 92px; padding: 12px; border: 1px solid transparent; border-radius: 12px;
+  transition: background-color .12s var(--craft-ease), border-color .12s var(--craft-ease);
 }
 .studio-tickets .studio-tickets-workbench nav button + button { margin-top: 2px; }
 .studio-tickets .studio-tickets-workbench nav button:hover { background: color-mix(in srgb, var(--craft-ink) 4%, transparent); }
@@ -326,20 +335,20 @@ p.craft-state::before {
 .studio-tickets .studio-tickets-workbench h2 { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -.02em; }
 .studio-tickets .studio-ticket-chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-color: transparent;
-  font-size: 11.5px; line-height: 18px; font-weight: 500; text-transform: capitalize; white-space: nowrap;
+  font-size: 12px; line-height: 18px; font-weight: 500; text-transform: capitalize; white-space: nowrap;
 }
 .studio-tickets .studio-ticket-chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .9; }
 .studio-tickets .studio-ticket-reference { color: var(--craft-ink-3); letter-spacing: .01em; }
 
 /* ── 13. Batches and Runbooks join the shared canvas and page frame ── */
-html:not([data-theme="light"]) #studio-workspace-content :is(.studio-batches-workspace, .studio-batches-airflow > .workspace-view, .studio-batches-dependencies, .bot-workspace) { background: var(--craft-canvas); }
+#studio-workspace-content :is(.studio-batches-workspace, .studio-batches-airflow > .workspace-view, .studio-batches-dependencies, .bot-workspace) { background: var(--craft-canvas); }
 #studio-workspace-content .studio-batches-switcher {
   align-self: flex-start; gap: 2px; margin: 20px var(--craft-inline) 0; padding: 3px;
-  border: 1px solid var(--craft-line); border-radius: 10px; background: var(--craft-sunken);
+  border: 1px solid var(--craft-line); border-radius: 12px; background: var(--craft-sunken);
 }
 #studio-workspace-content .studio-batches-switcher button {
-  min-height: 28px; padding: 4px 12px; border-radius: 7px; color: var(--craft-ink-2); font-size: 12.5px; font-weight: 500;
-  transition: color .14s var(--craft-ease), background-color .14s var(--craft-ease);
+  min-height: 28px; padding: 4px 12px; border-radius: 6px; color: var(--craft-ink-2); font-size: 12.5px; font-weight: 500;
+  transition: color .12s var(--craft-ease), background-color .12s var(--craft-ease);
 }
 #studio-workspace-content .studio-batches-switcher button:hover { color: var(--craft-ink); }
 #studio-workspace-content .studio-batches-switcher button[aria-pressed="true"] {
@@ -349,13 +358,13 @@ html:not([data-theme="light"]) #studio-workspace-content :is(.studio-batches-wor
 #studio-workspace-content .studio-batches-airflow .desktop-view-heading h1 { font-size: 18px; line-height: 28px; font-weight: 600; letter-spacing: -.015em; }
 #studio-workspace-content .studio-batches-airflow [role="alert"].text-amber-200 {
   display: flex; align-items: center; gap: 10px; max-width: none; padding: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--status-amber) 26%, transparent); border-radius: 10px;
-  background: color-mix(in srgb, var(--status-amber) 8%, var(--craft-surface)); color: var(--craft-ink); font-size: 12.5px;
+  border: 1px solid var(--craft-line); border-radius: 12px;
+  background: var(--craft-surface); color: var(--craft-ink); font-size: 12.5px;
 }
 #studio-workspace-content .studio-batches-airflow [role="alert"].text-amber-200::before {
   content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--status-amber);
 }
-#studio-workspace-content .studio-batches-airflow div[role="alert"] {
+#studio-workspace-content .studio-batches-airflow div[role="alert"]:not(.read-notice) {
   border-color: var(--craft-line); border-radius: var(--craft-radius); background: var(--craft-surface); box-shadow: var(--craft-card-shadow); padding: 20px;
 }
 #studio-workspace-content .studio-batches-dependencies { padding-inline: var(--craft-inline); }
@@ -366,7 +375,7 @@ html:not([data-theme="light"]) #studio-workspace-content :is(.studio-batches-wor
 html:not([data-theme="light"]) #studio-workspace-content .bot-workspace :is(.studio-task-list, .studio-task-summary) { background: var(--craft-sunken); }
 #studio-workspace-content .studio-batches-airflow .workspace-content { max-width: none; padding-inline: var(--craft-inline); padding-top: 20px; }
 #studio-workspace-content .bot-workspace > details[data-procedure-runbooks] {
-  margin-inline: var(--craft-inline); padding: 10px 14px; border-color: var(--craft-line); border-radius: 10px; background: var(--craft-surface);
+  margin-inline: var(--craft-inline); padding: 10px 14px; border-color: var(--craft-line); border-radius: 12px; background: var(--craft-surface);
 }
 #studio-workspace-content .bot-workspace > details[data-procedure-runbooks] > summary { font-size: 13px; color: var(--craft-ink-2); }
 #studio-workspace-content .studio-batches-workspace[data-dependencies="true"] .studio-batches-switcher { position: static; padding: 3px; border: 1px solid var(--craft-line); }
@@ -374,10 +383,723 @@ html:not([data-theme="light"]) #studio-workspace-content .bot-workspace :is(.stu
 #studio-workspace-content .studio-batches-heading h1 { font-size: 18px; line-height: 28px; font-weight: 600; letter-spacing: -.015em; }
 
 /* ── 14. Apps & Skills on the shared canvas and frame ── */
-html:not([data-theme="light"]) #studio-workspace-content .workspace-view.studio-capabilities { --studio-catalog-canvas: var(--craft-canvas); }
+#studio-workspace-content .workspace-view.studio-capabilities { --studio-catalog-canvas: var(--craft-canvas); }
 #studio-workspace-content .studio-capabilities .workspace-content { max-width: none; padding-inline: var(--craft-inline); }
 #studio-workspace-content .studio-capabilities .workspace-content > p[role="alert"] {
   display: flex; align-items: center; gap: 10px; max-width: none; padding: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--status-amber) 26%, transparent); border-radius: 10px;
-  background: color-mix(in srgb, var(--status-amber) 8%, var(--craft-surface)); color: var(--craft-ink); font-size: 12.5px;
+  border: 1px solid var(--craft-line); border-radius: 12px;
+  background: var(--craft-surface); color: var(--craft-ink); font-size: 12.5px;
+}
+
+/* ── Read notice: a value we could not check. Calm, never an orange glare. */
+.read-notice {
+  display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 14px;
+  border: 1px solid var(--craft-line); border-radius: 12px; background: var(--craft-surface);
+  color: var(--craft-ink); font-size: 12.5px; line-height: 1.45;
+}
+.read-notice { flex-wrap: wrap; }
+.read-notice p, #studio-workspace-content .read-notice p { flex: 1 1 160px; min-width: 0; max-width: none; margin: 0; }
+.read-notice-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--status-amber); }
+.read-notice[data-tone="danger"] .read-notice-dot { background: var(--status-red); }
+.read-notice-retry {
+  flex: none; padding: 5px 11px; border-radius: 6px; border: 1px solid var(--craft-line);
+  background: transparent; color: var(--craft-ink); font-size: 12px; font-weight: 550;
+  transition: background-color .12s ease, border-color .12s ease;
+}
+.read-notice-retry:not(:disabled):hover { background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .18); }
+html[data-theme='light'] .read-notice-retry:not(:disabled):hover { background: rgb(0 0 0 / .05); border-color: rgb(0 0 0 / .18); }
+.read-notice-retry:disabled { opacity: .5; cursor: progress; }
+/* ── Warnings without glare ──
+   A warning sentence reads in normal ink with a small amber dot as its colour key, never as amber text or a tinted box. */
+#studio-workspace-content p:is([class*="text-amber-"], [class*="text-yellow-"]) { max-width: none; color: var(--craft-ink-2); }
+#studio-workspace-content p:is([class*="text-amber-"], [class*="text-yellow-"]):not(:empty)::before {
+  content: ""; display: inline-block; flex: none; width: 7px; height: 7px; margin-inline-end: 8px; border-radius: 50%; background: var(--status-amber); vertical-align: 1px;
+}
+#studio-workspace-content .btn-secondary.btn-danger { color: var(--status-red); }
+#studio-workspace-content .btn-secondary.btn-danger:not(:disabled):hover { border-color: color-mix(in srgb, var(--status-red) 45%, transparent); }
+
+/* ── One outline per region ───────────────────────────────────────────────
+   A bordered group inside a bordered card is drawn as a quiet fill, not a second outline,
+   so hierarchy reads from surface lightness (docs/product/design-tokens.md, rule 7). */
+#studio-workspace-content :is(div, section, article, li, form)[class*="border-white/"][class*="rounded-"]
+  :is(div, section, article, li, details, form)[class~="border"][class*="border-white/"][class*="rounded-"]:not([class*="border-dashed"], [role="alert"], [role="status"]) {
+  border-color: transparent;
+  background-color: color-mix(in srgb, var(--craft-ink) 3.5%, transparent);
+}
+
+/* Quiet button: utilities in a page header (Refresh, Export, links to another page) so the
+   one primary action stands out (docs/product/design-tokens.md, rule 6). */
+#studio-workspace-content .btn-secondary.btn-quiet { color: var(--craft-ink-2); background: transparent; border-color: transparent; box-shadow: none; }
+#studio-workspace-content .btn-secondary.btn-quiet:not(:disabled, [aria-disabled="true"]):hover { color: var(--craft-ink); background: color-mix(in srgb, var(--craft-ink) 7%, transparent); border-color: transparent; }
+
+/* ── Loading state: one calm pattern ──────────────────────────────────────
+   The sentence stays (for screen readers and tests) and three soft bars under it show the
+   shape of the content that is coming (docs/product/design-tokens.md, rule 11). */
+#studio-workspace-content p.craft-loading { display: flex; flex-direction: column; gap: 12px; max-width: none; font-size: 12px; line-height: 16px; color: var(--craft-ink-3); }
+#studio-workspace-content p.craft-loading::after {
+  content: ""; display: block; height: 40px; width: min(100%, 520px); border-radius: 4px;
+  background:
+    linear-gradient(color-mix(in srgb, var(--craft-ink) 8%, transparent), color-mix(in srgb, var(--craft-ink) 8%, transparent)) 0 0 / 100% 8px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--craft-ink) 8%, transparent), color-mix(in srgb, var(--craft-ink) 8%, transparent)) 0 16px / 82% 8px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--craft-ink) 8%, transparent), color-mix(in srgb, var(--craft-ink) 8%, transparent)) 0 32px / 58% 8px no-repeat;
+  animation: craft-loading-pulse 1.4s ease-in-out infinite;
+}
+@keyframes craft-loading-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #studio-workspace-content p.craft-loading::after { animation: none; } }
+
+/* ── Empty line: one quiet pattern ────────────────────────────────────────
+   "No … yet" sentences inside cards and lists share one size, ink and a small hollow mark,
+   so nothing-here reads the same on every page (docs/product/design-tokens.md). */
+#studio-workspace-content p.craft-empty-line { font-size: 13px; line-height: 20px; color: var(--craft-ink-3); }
+#studio-workspace-content p.craft-empty-line::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 8px; border-radius: 50%;
+  border: 1.5px solid currentColor; opacity: .7; vertical-align: 1px;
+}
+
+/* ── Bare status sentences ────────────────────────────────────────────────
+   A status or alert sentence written without any class still reads as one system:
+   13px quiet ink, and an alert carries a small red dot as its colour key. */
+#studio-workspace-content p:is([role="status"], [role="alert"]):not([class]) { font-size: 13px; line-height: 20px; color: var(--craft-ink-2); }
+#studio-workspace-content p[role="alert"]:not([class]):not(:empty)::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 8px; border-radius: 50%; background: var(--status-red); vertical-align: 1px;
+}
+
+/* ── Page-sized empty state ───────────────────────────────────────────────
+   A whole page with nothing in it gets a line figure, one title, one sentence and at most
+   one action (components/CraftEmpty.tsx). Lists and cards keep the quiet empty line above. */
+#studio-workspace-content .craft-empty {
+  display: grid; justify-items: center; gap: 6px; padding: 40px 24px; text-align: center;
+  border: 1px dashed var(--craft-line); border-radius: 12px;
+}
+#studio-workspace-content .craft-empty-figure { width: 184px; height: 152px; margin-bottom: 4px; color: var(--craft-ink-3); stroke: currentColor; stroke-width: 1.25; }
+#studio-workspace-content .craft-empty-figure > * { stroke-dasharray: 420; stroke-dashoffset: 420; animation: craft-empty-draw .9s cubic-bezier(.2,0,0,1) .05s forwards; }
+#studio-workspace-content .craft-empty-figure-soft { opacity: .45; }
+#studio-workspace-content .craft-empty-title { font-size: 15px; line-height: 22px; font-weight: 500; color: var(--craft-ink); }
+#studio-workspace-content .craft-empty-text { max-width: 52ch; font-size: 13px; line-height: 20px; color: var(--craft-ink-3); }
+#studio-workspace-content .craft-empty-action { margin-top: 10px; }
+@keyframes craft-empty-draw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { #studio-workspace-content .craft-empty-figure > * { animation: none; stroke-dashoffset: 0; } }
+
+/* Light theme: every page sits on the same canvas (no lighter or darker bands between
+   the header, tab strip and body). */
+html[data-theme="light"] #studio-workspace-content .workspace-view.bg-axiom-bg { background: var(--craft-canvas); }
+html[data-theme="light"] #studio-workspace-content .workspace-view.studio-capabilities { --studio-catalog-canvas: var(--craft-canvas); }
+html[data-theme="light"] #studio-workspace-content .btn-secondary.btn-quiet { box-shadow: none; }
+
+/* ── Recent runs card lines up with its neighbours ────────────────────────
+   Same top edge and label weight as the other summary cards; squares grow a little so the card is not mostly air. */
+#studio-workspace-content .delivery-pulse-runs { display: flex; flex-direction: column; justify-content: flex-start; align-self: stretch; }
+#studio-workspace-content .delivery-pulse-runs .run-grid { margin: 0; }
+#studio-workspace-content .delivery-pulse-runs .run-grid-title { margin: 0 0 12px; font-weight: 500; line-height: 16px; }
+#studio-workspace-content .delivery-pulse-runs .run-grid ul { gap: 5px; }
+#studio-workspace-content .delivery-pulse-runs .run-grid li > * { width: 16px; height: 16px; border-radius: 4px; }
+#studio-workspace-content .delivery-pulse-runs .run-grid figcaption { margin-top: 12px; }
+
+/* ── Change requests list: dates stay on one line ─────────────────────────── */
+#studio-workspace-content .release-focus-item-updated { white-space: nowrap; }
+
+/* ── Settings → General facts: one field height ───────────────────────────
+   A fact that carries a button (Rename) is as tall as a plain one. */
+#studio-workspace-content .studio-settings-facts dd { display: flex; align-items: center; min-height: 36px; padding-block: 4px; }
+#studio-workspace-content .studio-settings-facts dd > span.flex { flex: 1; min-width: 0; }
+#studio-workspace-content .studio-settings-facts dd > span.flex > .btn-secondary.btn-sm { margin-inline-start: auto; height: 26px; min-height: 26px; padding-block: 0; }
+#studio-workspace-content .studio-settings-facts dd > button:last-child { margin-inline-start: auto; }
+
+/* Round 15: Change requests lines up with Tickets. The section switch sits at the same height on both
+   pages, the "Updated" time rides on the filter row instead of floating above it, and the selected
+   release is a card inside the page gutter instead of a slab running off the right edge. */
+#studio-workspace-content .release-workspace-heading + .studio-sub-tabs { margin-block-start: -6px; }
+@media (min-width: 1221px) {
+  #studio-workspace-content .studio-deployments .release-focus-directory { position: relative; }
+  #studio-workspace-content .studio-deployments .release-focus-directory > .release-directory-freshness {
+    position: absolute; inset-block-start: 6px; inset-inline-end: 0; margin: 0;
+    font-size: 12px; color: var(--craft-ink-3); font-variant-numeric: tabular-nums; pointer-events: none;
+  }
+  #studio-workspace-content .studio-deployments .release-focus-layout { grid-template-columns: minmax(0, 1fr) minmax(336px, 26%); column-gap: 24px; }
+  #studio-workspace-content .studio-deployments .release-focus-detail {
+    margin-inline-end: 0;
+    border: 1px solid var(--craft-line);
+    border-radius: 12px;
+    padding-inline: 20px;
+  }
+}
+
+/* Round 16: Batches "Run on V19" joins the shared canvas and page gutter like the other two Batches
+   views, and the Airflow Refresh button sits on the tab row's baseline. */
+#studio-workspace-content .studio-batches-v19 { flex: 1; background: var(--craft-canvas); padding: 20px var(--craft-inline) 28px; margin: 0; }
+#studio-workspace-content .studio-batches-airflow .studio-page-tabs.flex-1 + button { align-self: center; margin-block-end: 6px; }
+#studio-workspace-content .studio-incident-updates > .read-notice { margin: 0; }
+
+/* Round 17: on Batches the title comes first and the view switch sits under it, the same order as
+   Tickets. The switch is lifted out of the flow and the heading keeps room for it. */
+#studio-workspace-content .studio-batches-workspace:has(> .studio-batches-airflow:not(.hidden)) { position: relative; }
+#studio-workspace-content .studio-batches-workspace:has(> .studio-batches-airflow:not(.hidden)) > .studio-batches-switcher {
+  position: absolute; inset-block-start: 66px; inset-inline-start: var(--craft-inline); margin: 0; z-index: 11; /* above .workspace-content (z-10) so the switch stays clickable */
+}
+#studio-workspace-content .studio-batches-airflow .desktop-view-heading { padding-block-end: 66px; }
+
+/* Round 18: the Change requests environment filter matches the other 32px controls (own chevron,
+   no native arrow box). */
+#studio-workspace-content .release-focus-toolbar select {
+  appearance: none; -webkit-appearance: none; height: 32px; padding: 0 30px 0 12px;
+  border: 1px solid var(--craft-line); border-radius: 6px; background-color: var(--craft-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center;
+  color: var(--craft-ink-2); font-size: 13px; cursor: pointer;
+}
+#studio-workspace-content .release-focus-toolbar select:hover { color: var(--craft-ink); }
+
+/* Round 19: every Batches view opens the same way: the "Batches" title, then the view switch under
+   it at one height. Run on V19 and Other schedulers get the shared title; Batches by release keeps
+   its own and the switch moves under it. */
+#studio-workspace-content .studio-batches-title { padding: 20px var(--craft-inline) 0; background: var(--craft-canvas); }
+#studio-workspace-content .studio-batches-title + .studio-batches-switcher { margin-block-start: 18px; }
+#studio-workspace-content .studio-batches-title ~ .studio-batches-v19 { padding-block-start: 24px; }
+@media (min-width: 1101px) {
+  #studio-workspace-content .studio-batches-workspace[data-dependencies="true"] > .studio-batches-switcher {
+    position: absolute; inset-block-start: 66px; inset-inline: var(--craft-inline) auto; margin: 0; z-index: 11;
+  }
+  #studio-workspace-content .studio-batches-dependencies > .studio-batches-heading { align-items: flex-start; min-height: 28px; margin-block-end: 70px; }
+  #studio-workspace-content .studio-batches-dependencies > .studio-batches-heading .btn-secondary { margin-block-start: -2px; }
+}
+/* Batches by release with nothing declared: one centred empty state, not an empty two-pane frame. */
+#studio-workspace-content .studio-batches-detail-layout:has(> .studio-batches-dependency-list > .craft-empty) { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+#studio-workspace-content .studio-batches-dependency-list:has(> .craft-empty) { border: 0; }
+#studio-workspace-content .studio-batches-dependency-list:has(> .craft-empty) .studio-batches-dependency-search { display: none; }
+#studio-workspace-content .studio-batches-dependency-list:has(> .craft-empty) .studio-batches-dependency-controls { justify-content: flex-end; }
+#studio-workspace-content .studio-batches-detail-layout:has(> .studio-batches-dependency-list > .craft-empty) { border: 0; background: none; box-shadow: none; }
+#studio-workspace-content .studio-batches-dependency-list:has(> .craft-empty) { padding: 0; background: none; position: relative; }
+#studio-workspace-content .studio-batches-dependency-list:has(> .craft-empty) .studio-batches-dependency-controls { position: absolute; inset-block-start: 12px; inset-inline-end: 12px; z-index: 1; margin: 0; }
+
+/* Round 23: the environment picker drawn as the path a release takes. One gate per environment, left to
+   right, saying whether it asks for approval; the chosen gate is lit. Same picture as cockpit Governance. */
+#studio-workspace-content .release-path { display: flex; gap: 28px; padding: 14px 16px; overflow-x: auto; scrollbar-width: thin; }
+#studio-workspace-content .release-path-gate { position: relative; flex: 1 1 0; min-width: 176px; max-width: 320px; display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--craft-line-strong); border-radius: 12px; background: var(--craft-surface); text-align: start; transition: border-color .12s ease, background-color .12s ease, transform .12s ease; }
+#studio-workspace-content .release-path-gate + .release-path-gate::before { content: ""; position: absolute; top: 50%; left: -28px; width: 26px; height: 1px; background: var(--craft-line-strong); }
+#studio-workspace-content .release-path-gate + .release-path-gate::after { content: ""; position: absolute; top: calc(50% - 3px); left: -9px; width: 6px; height: 6px; border-top: 1px solid var(--craft-ink-2); border-right: 1px solid var(--craft-ink-2); transform: rotate(45deg); opacity: .6; }
+#studio-workspace-content .release-path-gate:hover { border-color: rgb(255 255 255 / .24); transform: translateY(-1px); }
+#studio-workspace-content .release-path-gate[aria-checked="true"] { border-color: var(--craft-ink); background: var(--craft-raised); box-shadow: 0 0 0 1px var(--craft-ink) inset; }
+#studio-workspace-content .release-path-gate:focus-visible { outline: 2px solid var(--craft-ink-2); outline-offset: 2px; }
+#studio-workspace-content .release-path-tier { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--craft-ink-2); }
+#studio-workspace-content .release-path-frozen { padding: 1px 8px; border: 1px solid var(--craft-line-strong); border-radius: 999px; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--craft-ink); white-space: nowrap; }
+#studio-workspace-content .release-path-name { font-size: 14px; font-weight: 550; color: var(--craft-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#studio-workspace-content .release-path-rule { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--craft-ink-2); }
+#studio-workspace-content .release-path-rule > i { flex: none; width: 16px; height: 5px; border-radius: 999px; border: 1px solid rgb(255 255 255 / .28); }
+#studio-workspace-content .release-path-gate[data-state="guarded"] .release-path-rule > i { border-color: transparent; background: #4ade80; }
+#studio-workspace-content .release-path-gate[data-state="frozen"] .release-path-rule > i { border-color: transparent; background: #fbbf24; }
+:root[data-theme="light"] #studio-workspace-content .release-path-rule > i { border-color: rgb(0 0 0 / .3); }
+@media (prefers-reduced-motion: reduce) { #studio-workspace-content .release-path-gate { transition: none; } #studio-workspace-content .release-path-gate:hover { transform: none; } }
+
+/* Approvals: each request drawn as source, the gate it waits at (a pip per approval), and the environment behind it. */
+#studio-workspace-content .approval-path { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 14px; line-height: 20px; color: var(--craft-ink); }
+#studio-workspace-content .approval-path-kind { padding: 1px 8px; border: 1px solid var(--craft-line-strong); border-radius: 999px; font-size: 12px; color: var(--craft-ink-2); }
+#studio-workspace-content .approval-path-kind[data-danger] { border-color: color-mix(in srgb, #f87171 45%, transparent); color: #fca5a5; }
+#studio-workspace-content .approval-path-source { min-width: 0; overflow-wrap: anywhere; }
+#studio-workspace-content .approval-path-gate { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 56px; height: 20px; padding-inline: 10px; }
+#studio-workspace-content .approval-path-gate::before { content: ""; position: absolute; inset: 50% 0 auto 0; height: 1px; background: var(--craft-line-strong); }
+#studio-workspace-content .approval-path-gate::after { content: ""; position: absolute; right: 0; top: 50%; width: 6px; height: 6px; border-top: 1px solid var(--craft-ink-2); border-right: 1px solid var(--craft-ink-2); transform: translateY(-50%) rotate(45deg); }
+#studio-workspace-content .approval-path-gate > i { position: relative; width: 8px; height: 8px; border-radius: 999px; border: 1px solid var(--craft-ink-2); background: var(--craft-surface); transition: background-color .18s ease, border-color .18s ease; }
+#studio-workspace-content .approval-path-gate > i[data-on] { border-color: #4ade80; background: #4ade80; }
+#studio-workspace-content .approval-path-env { padding: 1px 10px; border: 1px solid var(--craft-line-strong); border-radius: 6px; background: var(--craft-raised); font-size: 13px; font-weight: 500; }
+#studio-workspace-content .approval-path[data-state="open"] .approval-path-env { border-color: color-mix(in srgb, #4ade80 45%, transparent); }
+#studio-workspace-content .approval-path[data-state="open"] .approval-path-gate::before { background: color-mix(in srgb, #4ade80 60%, transparent); }
+#studio-workspace-content .approval-path[data-state="closed"] { color: var(--craft-ink-2); }
+#studio-workspace-content .approval-path[data-state="closed"] .approval-path-gate::before { background: none; border-top: 1px dashed var(--craft-line-strong); }
+html[data-theme="light"] #studio-workspace-content .approval-path-gate > i[data-on] { border-color: #16a34a; background: #16a34a; }
+html[data-theme="light"] #studio-workspace-content .approval-path-kind[data-danger] { color: #b91c1c; }
+
+/* Approvals queue (ApprovalQueue.tsx): grouped rows that say what each request is, a confirm strip with the reason, bulk bar. */
+#studio-workspace-content .aq { display: grid; gap: 0; }
+#studio-workspace-content .aq-flash { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 10px 16px; border-bottom: 1px solid var(--craft-line); font-size: 13px; color: var(--craft-ink); background: color-mix(in srgb, #4ade80 7%, transparent); }
+#studio-workspace-content .aq-flash[data-error] { background: color-mix(in srgb, #f87171 8%, transparent); }
+#studio-workspace-content .aq-flash > button { display: inline-flex; padding: 4px; border-radius: 6px; color: var(--craft-ink-3); }
+#studio-workspace-content .aq-flash > button:hover { color: var(--craft-ink); background: var(--craft-raised); }
+#studio-workspace-content .aq-bulk { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--craft-line-strong); background: var(--craft-raised); box-shadow: var(--craft-card-shadow); }
+#studio-workspace-content .aq-bulk-count { font-size: 13px; font-weight: 550; color: var(--craft-ink); margin-inline-end: 4px; }
+#studio-workspace-content .aq-input { flex: 1 1 220px; min-width: 180px; height: var(--craft-control-h-sm); padding: 0 10px; border: 1px solid var(--craft-line-strong); border-radius: var(--craft-control); background: var(--craft-sunken); font-size: 13px; color: var(--craft-ink); transition: border-color var(--craft-fast) var(--craft-ease), box-shadow var(--craft-fast) var(--craft-ease); }
+#studio-workspace-content .aq-input:focus { outline: none; border-color: color-mix(in srgb, var(--status-blue) 60%, transparent); box-shadow: var(--craft-ring); }
+#studio-workspace-content .aq-group + .aq-group { border-top: 1px solid var(--craft-line-strong); }
+#studio-workspace-content .aq-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--craft-line); background: color-mix(in srgb, var(--craft-raised) 55%, transparent); }
+#studio-workspace-content .aq-group-head h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--craft-ink); }
+#studio-workspace-content .aq-count { min-width: 20px; padding: 0 7px; border-radius: 999px; background: var(--craft-line-strong); font-size: 12px; line-height: 18px; text-align: center; color: var(--craft-ink); font-variant-numeric: tabular-nums; }
+#studio-workspace-content .aq-group-note { margin-inline-start: auto; font-size: 12px; color: var(--craft-ink-3); }
+#studio-workspace-content .aq-check { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; }
+#studio-workspace-content .aq-check input { width: 15px; height: 15px; accent-color: var(--status-blue); cursor: pointer; }
+#studio-workspace-content .aq-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: start; gap: 4px 14px; padding: 14px 16px; border-bottom: 1px solid var(--craft-line); transition: background-color var(--craft-fast) var(--craft-ease); }
+#studio-workspace-content .aq-row:last-child { border-bottom: 0; }
+#studio-workspace-content .aq-row:hover { background: color-mix(in srgb, var(--craft-raised) 50%, transparent); }
+#studio-workspace-content .aq-row[data-selected] { background: color-mix(in srgb, var(--status-blue) 7%, transparent); }
+#studio-workspace-content .aq-row[data-open] { background: var(--craft-raised); }
+#studio-workspace-content .aq-row > .aq-check { margin-top: 1px; }
+#studio-workspace-content .aq-body { min-width: 0; display: grid; gap: 3px; }
+#studio-workspace-content .aq-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; font-size: 14px; line-height: 20px; font-weight: 550; color: var(--craft-ink); }
+#studio-workspace-content .aq-title-text { min-width: 0; overflow-wrap: anywhere; }
+#studio-workspace-content .aq-number { font-weight: 400; color: var(--craft-ink-3); font-variant-numeric: tabular-nums; }
+#studio-workspace-content .aq-chip { align-self: center; padding: 0 8px; border: 1px solid var(--craft-line-strong); border-radius: 999px; font-size: 12px; line-height: 18px; font-weight: 500; color: var(--craft-ink-2); }
+#studio-workspace-content .aq-chip[data-danger] { border-color: color-mix(in srgb, #f87171 45%, transparent); color: #fca5a5; }
+#studio-workspace-content .aq-meta { margin: 0; font-size: 12px; line-height: 18px; color: var(--craft-ink-3); overflow-wrap: anywhere; }
+#studio-workspace-content .aq-meta .font-mono { color: var(--craft-ink-2); }
+#studio-workspace-content .aq-note { margin: 4px 0 0; padding: 7px 10px; border-left: 2px solid var(--craft-line-strong); font-size: 12px; line-height: 18px; color: var(--craft-ink-2); }
+#studio-workspace-content .aq-note[data-tone="info"] { border-left-color: var(--status-blue); background: color-mix(in srgb, var(--status-blue) 7%, transparent); }
+#studio-workspace-content .aq-error { margin: 4px 0 0; font-size: 12px; line-height: 18px; color: #fca5a5; }
+#studio-workspace-content .aq-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+#studio-workspace-content .aq-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--craft-control); color: var(--craft-ink-3); transition: background-color var(--craft-fast) var(--craft-ease), color var(--craft-fast) var(--craft-ease); }
+#studio-workspace-content .aq-icon:hover:not(:disabled) { background: var(--craft-line-strong); color: var(--craft-ink); }
+#studio-workspace-content .aq-icon:focus-visible { outline: none; box-shadow: var(--craft-ring); }
+#studio-workspace-content .aq-needs { padding: 0 10px; font-size: 12px; line-height: 28px; color: var(--craft-ink-3); border: 1px dashed var(--craft-line-strong); border-radius: var(--craft-control); }
+#studio-workspace-content .aq-confirm { display: grid; gap: 8px; margin-top: 8px; padding: 12px; border: 1px solid var(--craft-line-strong); border-radius: 12px; background: var(--craft-surface); box-shadow: var(--craft-edge); animation: aq-in var(--craft-base) var(--craft-ease); }
+#studio-workspace-content .aq-confirm-what { margin: 0; font-size: 13px; line-height: 19px; color: var(--craft-ink); }
+#studio-workspace-content .aq-confirm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#studio-workspace-content .aq-reasons { display: flex; flex-wrap: wrap; gap: 6px; }
+#studio-workspace-content .aq-reasons > button { padding: 2px 10px; border: 1px solid var(--craft-line); border-radius: 999px; font-size: 12px; line-height: 18px; color: var(--craft-ink-2); transition: border-color var(--craft-fast) var(--craft-ease), color var(--craft-fast) var(--craft-ease); }
+#studio-workspace-content .aq-reasons > button:hover { border-color: var(--craft-line-strong); color: var(--craft-ink); }
+#studio-workspace-content .aq-voted { margin: 0; padding: 10px 16px; border-top: 1px solid var(--craft-line); font-size: 12px; color: var(--craft-ink-3); }
+@keyframes aq-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #studio-workspace-content .aq-confirm { animation: none; } }
+@media (max-width: 760px) { #studio-workspace-content .aq-row { grid-template-columns: 20px minmax(0, 1fr); } #studio-workspace-content .aq-actions { grid-column: 2; justify-content: flex-start; } #studio-workspace-content .aq-group-note { margin-inline-start: 0; flex-basis: 100%; } }
+html[data-theme="light"] #studio-workspace-content .aq-chip[data-danger], html[data-theme="light"] #studio-workspace-content .aq-error { color: #b91c1c; }
+
+/* Runs by environment: the release path as equal lanes, each with a pip per repository's latest run. */
+#studio-workspace-content .environment-flow { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; margin-bottom: 16px; }
+#studio-workspace-content .environment-flow > li { gap: 0; }
+#studio-workspace-content .environment-flow-arrow { flex: none; width: 28px; text-align: center; color: var(--craft-ink-2); }
+#studio-workspace-content .environment-flow-node { flex: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 10px; max-width: none; min-height: 84px; padding: 12px 14px; border-color: var(--craft-line-strong); border-radius: 12px; background: var(--craft-raised); transition: border-color .12s ease; }
+#studio-workspace-content .environment-flow-node strong { font-size: 14px; }
+#studio-workspace-content .environment-flow-node small { font-size: 12px; }
+#studio-workspace-content .environment-flow-node { text-align: start; align-content: center; }
+#studio-workspace-content .environment-flow-node > span:nth-child(2) { display: flex; flex-direction: column; min-width: 0; }
+#studio-workspace-content .environment-flow-node > .environment-flow-pips { grid-column: 1 / -1; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+#studio-workspace-content .environment-flow-pips > i { width: 14px; height: 6px; border-radius: 999px; background: var(--craft-line-strong); }
+#studio-workspace-content .environment-flow-pips > i[data-tone="green"] { background: #4ade80; }
+#studio-workspace-content .environment-flow-pips > i[data-tone="red"] { background: #f87171; }
+#studio-workspace-content .environment-flow-pips > i[data-tone="blue"] { background: #60a5fa; }
+#studio-workspace-content .environment-flow-pips > i[data-tone="amber"] { background: #fbbf24; }
+#studio-workspace-content .environment-flow-pips > em { margin-inline-start: 6px; font-style: normal; font-size: 12px; color: var(--craft-ink-2); font-variant-numeric: tabular-nums; }
+#studio-workspace-content .environment-board thead th span { font-size: 12px; }
+@media (max-width: 900px) { #studio-workspace-content .environment-flow { grid-auto-flow: row; gap: 8px; } #studio-workspace-content .environment-flow-arrow { display: none; } }
+html[data-theme="light"] #studio-workspace-content .environment-flow-pips > i[data-tone="green"] { background: #16a34a; }
+html[data-theme="light"] #studio-workspace-content .environment-flow-pips > i[data-tone="red"] { background: #dc2626; }
+html[data-theme="light"] #studio-workspace-content .environment-flow-pips > i[data-tone="blue"] { background: #2563eb; }
+
+/* Changes: one sentence and four compact facts instead of number cards; each change drawn as who, did what, to what. */
+#studio-workspace-content .changes-brief { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 14px 16px; border: 1px solid var(--craft-line-strong); border-radius: 12px; background: var(--craft-raised); }
+#studio-workspace-content .changes-brief-headline { --tone: var(--craft-ink-2); display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 16px; font-weight: 550; letter-spacing: -.01em; color: var(--craft-ink); }
+#studio-workspace-content .changes-brief-headline::before { content: ""; align-self: center; width: 8px; height: 8px; border-radius: 999px; background: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 18%, transparent); }
+#studio-workspace-content .changes-brief-headline[data-tone="red"] { --tone: #f87171; }
+#studio-workspace-content .changes-brief-headline[data-tone="green"] { --tone: #4ade80; }
+#studio-workspace-content .changes-brief-headline small { font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--craft-ink-2); }
+#studio-workspace-content .changes-brief-facts { display: flex; flex-wrap: wrap; gap: 8px; }
+#studio-workspace-content .changes-brief-facts > div { --tone: var(--craft-ink-2); position: relative; display: flex; align-items: baseline; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--craft-line-strong); border-radius: 6px; background: var(--craft-surface); line-height: 30px; transition: border-color .12s ease; }
+#studio-workspace-content .changes-brief-facts > div:hover { border-color: var(--craft-ink-2); }
+#studio-workspace-content .changes-brief-facts dd { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--craft-ink); }
+#studio-workspace-content .changes-brief-facts dt { font-size: 12px; color: var(--craft-ink-2); }
+#studio-workspace-content .changes-brief-facts > div[data-tone="red"] dd { color: #f87171; }
+#studio-workspace-content .changes-brief-facts > div[data-tone="amber"] dd { color: #fbbf24; }
+#studio-workspace-content .changes-brief-facts button { position: absolute; inset: 0; border-radius: inherit; cursor: pointer; }
+#studio-workspace-content .changes-brief-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 12px; font-size: 12px; color: var(--craft-ink-2); }
+#studio-workspace-content .changes-brief-note::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: #fbbf24; }
+#studio-workspace-content .change-path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; font-family: var(--font-mono); font-size: 12px; color: var(--craft-ink); }
+#studio-workspace-content .change-path > span:not(.change-path-arrow) { max-width: 100%; padding: 2px 8px; border: 1px solid var(--craft-line-strong); border-radius: 6px; background: var(--craft-surface); overflow-wrap: anywhere; }
+#studio-workspace-content .change-path[data-tone="red"] > span:last-child { border-color: color-mix(in srgb, #f87171 45%, transparent); }
+#studio-workspace-content .change-path-arrow { color: var(--craft-ink-2); white-space: pre; }
+html[data-theme="light"] #studio-workspace-content .changes-brief-facts > div[data-tone="red"] dd { color: #b91c1c; }
+html[data-theme="light"] #studio-workspace-content .changes-brief-facts > div[data-tone="amber"] dd { color: #b45309; }
+
+/* Ticket detail: the incident's life so far as a three-step rail. */
+#studio-workspace-content .incident-lifecycle { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); margin: 16px 0; padding: 14px 16px 12px; border: 1px solid var(--craft-line-strong); border-radius: 12px; background: var(--craft-raised); }
+#studio-workspace-content .incident-lifecycle-step { --tone: var(--craft-line-strong); position: relative; display: block; padding-top: 18px; font-size: 13px; font-weight: 500; color: var(--craft-ink-2); }
+#studio-workspace-content .incident-lifecycle-step::before { content: ""; position: absolute; top: 0; left: 0; width: 10px; height: 10px; border-radius: 999px; border: 2px solid var(--tone); background: var(--craft-raised); z-index: 1; }
+#studio-workspace-content .incident-lifecycle-step:not(:first-child) { border-top: 2px solid var(--tone); margin-top: 4px; padding-top: 14px; }
+#studio-workspace-content .incident-lifecycle-step:first-child { border-top: 2px solid transparent; margin-top: 4px; padding-top: 14px; }
+#studio-workspace-content .incident-lifecycle-step::before { top: -6px; left: 0; }
+#studio-workspace-content .incident-lifecycle-step:not(:first-child)::before { right: 0; left: auto; }
+#studio-workspace-content .incident-lifecycle-step:not(:first-child) { text-align: end; }
+#studio-workspace-content .incident-lifecycle-step::after { content: attr(data-label); }
+#studio-workspace-content .incident-lifecycle-step[data-took]::after { content: attr(data-label) " · " attr(data-took); }
+#studio-workspace-content .incident-lifecycle-step[data-state="done"] { --tone: #4ade80; color: var(--craft-ink); }
+#studio-workspace-content .incident-lifecycle-step[data-state="done"]::before { background: #4ade80; }
+#studio-workspace-content .incident-lifecycle-step[data-state="current"] { --tone: #60a5fa; color: var(--craft-ink); border-top-style: dashed; }
+#studio-workspace-content .incident-lifecycle-step[data-state="todo"] { border-top-style: dashed; }
+html[data-theme="light"] #studio-workspace-content .incident-lifecycle-step[data-state="done"] { --tone: #16a34a; }
+html[data-theme="light"] #studio-workspace-content .incident-lifecycle-step[data-state="done"]::before { background: #16a34a; }
+
+/* Round 28: decision inputs on Approvals and Changes are one control in both themes; light theme reds for the new pictures. */
+#studio-workspace-content #deploy-approvals input[aria-label="Reason for your decision"],
+#studio-workspace-content .studio-production-changes input[id^="production-change-note-"] { height: 28px; padding: 0 10px; border: 1px solid var(--craft-line-strong); border-radius: 6px; background: var(--craft-surface); font-size: 12px; color: var(--craft-ink); transition: border-color .12s ease; }
+#studio-workspace-content .studio-production-changes input[id^="production-change-note-"] { height: 32px; font-size: 13px; }
+#studio-workspace-content #deploy-approvals input[aria-label="Reason for your decision"] { width: 200px; }
+#studio-workspace-content #deploy-approvals input[aria-label="Reason for your decision"]:focus-visible,
+#studio-workspace-content .studio-production-changes input[id^="production-change-note-"]:focus-visible { border-color: var(--craft-ink-2); outline: 2px solid color-mix(in srgb, var(--craft-ink) 24%, transparent); outline-offset: 1px; }
+html[data-theme="light"] #studio-workspace-content .changes-brief-headline[data-tone="red"] { --tone: #dc2626; }
+html[data-theme="light"] #studio-workspace-content .changes-brief-headline[data-tone="green"] { --tone: #16a34a; }
+html[data-theme="light"] #studio-workspace-content .change-path[data-tone="red"] > span:last-child { border-color: color-mix(in srgb, #dc2626 50%, transparent); }
+html[data-theme="light"] #studio-workspace-content .approval-path-kind[data-danger] { border-color: color-mix(in srgb, #dc2626 45%, transparent); }
+html[data-theme="light"] #studio-workspace-content .approval-path[data-state="open"] .approval-path-env { border-color: color-mix(in srgb, #16a34a 55%, transparent); }
+html[data-theme="light"] #studio-workspace-content .incident-lifecycle-step[data-state="current"] { --tone: #2563eb; }
+
+/* Round 31: Tickets reaches its list sooner. Filters, search and actions share one row; the recovery cards are
+   one line tall (number left, picture right) instead of a tall block. */
+@media (min-width: 1201px) {
+  #studio-workspace-content .studio-tickets-controls { flex-wrap: nowrap; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--craft-line); }
+  #studio-workspace-content .studio-tickets-controls > [role="group"] { flex: none; flex-wrap: nowrap; width: auto; margin-inline-end: 8px; border-bottom: 0; }
+  #studio-workspace-content .studio-tickets-controls > .studio-ticket-search { flex: 0 1 320px; }
+  #studio-workspace-content .studio-tickets-controls > .studio-ticket-filter-actions { margin-inline-start: auto; }
+  #studio-workspace-content .studio-ticket-pulse .delivery-pulse-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 20px; padding-block: 12px; }
+  #studio-workspace-content .studio-ticket-pulse .delivery-pulse-card > dt { grid-column: 1 / -1; }
+  #studio-workspace-content .studio-ticket-pulse .delivery-pulse-card > dd { grid-column: 1; margin: 0; white-space: nowrap; }
+  #studio-workspace-content .studio-ticket-pulse .delivery-pulse-card > :is(.studio-ticket-severity-mix, .delivery-pulse-columns, .delivery-pulse-list) { grid-column: 2; grid-row: 2; min-width: 0; margin: 0; }
+  #studio-workspace-content .studio-ticket-pulse .delivery-pulse-card > .delivery-pulse-list { justify-self: end; text-align: end; }
+  #studio-workspace-content .studio-ticket-pulse .delivery-pulse-card > .delivery-pulse-columns { justify-self: end; width: 72px; height: 28px; }
+  #studio-workspace-content .studio-ticket-pulse .delivery-pulse-foot { display: none; }
+}
+
+/* Round 32: Repositories opens with one brief (headline, one pip per repository, four facts that filter) instead of four tall cards. */
+#studio-workspace-content .repo-brief { margin-bottom: 12px; }
+#studio-workspace-content .repo-brief .changes-brief-facts dt { order: 2; }
+#studio-workspace-content .repo-brief .changes-brief-facts > div[data-active] { border-color: var(--craft-ink-2); }
+#studio-workspace-content .repo-brief-pips { display: flex; flex: 1 1 120px; flex-wrap: wrap; gap: 4px; min-width: 0; }
+#studio-workspace-content .repo-brief-pips > i { width: 10px; height: 18px; border-radius: 6px; background: var(--craft-line-strong); }
+#studio-workspace-content .repo-brief-pips > i[data-tone="green"] { background: #4ade80; }
+#studio-workspace-content .repo-brief-pips > i[data-tone="red"] { background: #f87171; }
+html[data-theme="light"] #studio-workspace-content .repo-brief-pips > i[data-tone="green"] { background: #16a34a; }
+html[data-theme="light"] #studio-workspace-content .repo-brief-pips > i[data-tone="red"] { background: #dc2626; }
+#studio-workspace-content .repo-brief ~ .studio-repository-filters { display: none; }
+
+/* Round 33: Deployments summary is one low strip. The number sits left, its picture fills the rest of the card, the context line moves up beside the title. */
+@media (min-width: 1201px) {
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto auto; align-content: start; align-items: center; gap: 4px 20px; padding: 12px 14px; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > dt { grid-column: 1 / -1; grid-row: 1; margin-bottom: 4px; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-value { grid-column: 1; grid-row: 2; margin: 0; white-space: nowrap; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-window { grid-column: 1; grid-row: 3; margin: 0; white-space: nowrap; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > :is(.delivery-pulse-visual, .delivery-pulse-columns, .delivery-pulse-list) { grid-column: 2; grid-row: 2 / span 2; min-width: 0; margin: 0; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-columns { align-self: stretch; height: auto; min-height: 44px; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-durations { justify-content: flex-end; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-foot { grid-column: 1 / -1; grid-row: 4; margin: 4px 0 0; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-legend { gap: 2px 5px; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-legend > span::before { margin-inline-end: 4px; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-visual { grid-row: 2; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-visual ~ .delivery-pulse-foot:not(.delivery-pulse-legend) { grid-column: 2; grid-row: 3; margin: 0; text-align: end; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-legend > span { white-space: nowrap; }
+  #studio-workspace-content .delivery-pulse { grid-template-columns: minmax(0, 1fr) 224px; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card:not(:has(> .delivery-pulse-window)) > .delivery-pulse-legend { grid-row: 4; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-runs { padding-block: 12px; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-runs .run-grid-title { margin-bottom: 10px; text-wrap: balance; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-runs .run-grid figcaption { margin-top: 10px; }
+}
+/* Round 33, light theme: a field is a white well with a clear edge, not a grey block on a white card. */
+html[data-theme="light"] #studio-workspace-content :is(:is(input, select, textarea):is([class*="bg-black/"], [class*="bg-axiom-bg-elev"]), .studio-ticket-search, .studio-tickets-controls select, .studio-repository-toolbar label:has(> input[type="search"])):not(:disabled) { background-color: var(--craft-raised); border-color: var(--craft-line-strong); }
+
+/* Round 35, balance: nothing leaves a dead corner. The release path spans its whole row, and every summary card ends on the same bottom line with its picture filling the middle. */
+#studio-workspace-content .release-path-gate { max-width: none; }
+@media (min-width: 1201px) {
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card { grid-template-rows: auto minmax(0, 1fr) auto auto; align-content: stretch; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-foot { align-self: end; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-cards > .delivery-pulse-card > .delivery-pulse-list { align-self: center; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-runs { display: flex; flex-direction: column; }
+  #studio-workspace-content .studio-ticket-pulse .delivery-pulse-card { grid-template-rows: auto minmax(0, 1fr); align-content: stretch; }
+  #studio-workspace-content .studio-ticket-pulse .delivery-pulse-card > .delivery-pulse-columns { justify-content: flex-end; }
+  #studio-workspace-content .delivery-pulse > .delivery-pulse-runs .run-grid { flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+}
+
+/* Round 36, balance: Home summary cards are the same low strip as Deployments (number left, picture right, last line on one shared bottom edge), so no card is half empty. */
+@media (min-width: 1201px) {
+  #studio-workspace-content .studio-home-pulse > .delivery-pulse-card { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; align-items: center; gap: 4px 20px; padding: 12px 14px; }
+  #studio-workspace-content .studio-home-pulse > .delivery-pulse-card > dt { grid-column: 1 / -1; grid-row: 1; margin-bottom: 4px; }
+  #studio-workspace-content .studio-home-pulse > .delivery-pulse-card > .delivery-pulse-value { grid-column: 1; grid-row: 2; margin: 0; white-space: nowrap; }
+  #studio-workspace-content .studio-home-pulse > .delivery-pulse-card > .delivery-pulse-window { grid-column: 1; grid-row: 3; margin: 0; white-space: nowrap; }
+  #studio-workspace-content .studio-home-pulse > .delivery-pulse-card > :is(.delivery-pulse-visual, .delivery-pulse-columns, .delivery-pulse-list) { grid-column: 2; grid-row: 2 / span 2; min-width: 0; margin: 0; }
+  #studio-workspace-content .studio-home-pulse > .delivery-pulse-card > .delivery-pulse-columns { align-self: stretch; height: auto; min-height: 44px; }
+  #studio-workspace-content .studio-home-pulse > .delivery-pulse-card > .delivery-pulse-foot { grid-column: 1 / -1; grid-row: 4; align-self: end; margin: 4px 0 0; }
+}
+#studio-workspace-content .connector-head p { max-width: none; }
+@media (min-width: 1201px) {
+  #studio-workspace-content .studio-app-connections thead th:nth-child(4) { width: 30%; }
+  #studio-workspace-content .studio-app-connections :is(th, td):last-child:not(:first-child) { text-align: end; }
+  #studio-workspace-content .studio-app-connections td:last-child .studio-capability-actions { justify-content: flex-end; }
+}
+
+/* Round 37, balance: Home's right column ends level with the left one (Go to takes the spare height), and Settings General is an even two-by-two of fields (owner is a field like the others, not a loose line). */
+@media (min-width: 1201px) {
+  #studio-workspace-content .studio-home-side-column { display: flex; flex-direction: column; }
+  #studio-workspace-content .studio-home-activity-layout { align-items: stretch; }
+  #studio-workspace-content .studio-home-side-column > .studio-home-actions:last-child button { flex-direction: column; align-items: flex-start; justify-content: space-between; padding-block: 14px; font-size: 14px; }
+  #studio-workspace-content .studio-home-side-column > .studio-home-actions:last-child button svg { width: 20px; height: 20px; }
+  #studio-workspace-content .studio-home-side-column > .studio-home-actions:last-child { flex: 1; align-self: stretch; grid-template-rows: auto; grid-auto-rows: minmax(46px, 1fr); }
+}
+#studio-workspace-content .studio-settings-facts > .studio-settings-owner-fact { display: block; grid-column: auto; }
+#studio-workspace-content .studio-settings-facts > .studio-settings-owner-fact dt { margin-bottom: 8px; }
+#studio-workspace-content .studio-settings-facts > .studio-settings-owner-fact dd { padding: 4px 10px; border: 1px solid rgb(var(--axiom-border)); background: rgb(var(--neutral-white) / .045); }
+
+/* Round 39: Runbooks — the empty prompt and the library link use the column they sit in. */
+#studio-workspace-content .bot-task-empty p { max-width: none; }
+#studio-workspace-content [data-help-id="bot.workspace.runbook-library"] { text-align: start; }
+
+/* Round 40: intro sentences use the width of the page they introduce, so the right
+   third of a heading block is not left empty on wide windows. */
+@media (min-width: 1100px) {
+  #studio-workspace-content p:is(.max-w-xl, .max-w-2xl, .max-w-3xl):not(.mx-auto, .text-center, .craft-empty *) { max-width: none; }
+  body #studio-workspace-content .studio-settings-window-layer .studio-settings-content .settings-section-heading p { max-width: none; }
+}
+
+/* Round 42: the deploy calendar and lane intros use the page width; the change tickets
+   card keeps its action on the title row. */
+@media (min-width: 1100px) {
+  #studio-workspace-content .dl-intro { max-width: none; }
+}
+#studio-workspace-content [aria-labelledby="v19-change-tickets-title"] > div:first-child > button { flex: none; }
+
+/* Round 43: booked slots sit two across as cards (a lone one fills the row), so the
+   calendar's list is not a column of full-width rows with an empty middle. */
+@media (min-width: 1100px) {
+  #studio-workspace-content .dl-rows:has(> .dc-slot) { display: flex; flex-wrap: wrap; gap: 12px; border: 0; }
+  #studio-workspace-content .dl-rows > .dc-slot {
+    flex: 1 1 calc(50% - 6px);
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--craft-line);
+    border-radius: 12px;
+    background: var(--craft-surface);
+  }
+}
+
+/* Round 44: change tickets read as aligned columns (title, environment, window, risk, state) so every
+   row fills the width the same way; only the first ticket waiting on you carries the white Approve. */
+@media (min-width: 1100px) {
+  #studio-workspace-content .change-ticket-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+    align-items: center;
+    gap: 16px;
+    min-height: 28px;
+  }
+  #studio-workspace-content .change-ticket-meta {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1.1fr) 112px minmax(0, 1.2fr);
+    gap: 12px;
+    margin-top: 0;
+  }
+  #studio-workspace-content .change-ticket-actions {
+    min-width: 152px;
+    justify-content: flex-end;
+  }
+}
+
+/* Round 45: deploy calendar and deploy lanes in the light theme. Their quiet text and h3 kept the
+   dark theme's pale greys, which nearly vanished on the light canvas. */
+html[data-theme="light"] #studio-workspace-content .deploy-lanes h3 { color: var(--craft-ink); }
+html[data-theme="light"] #studio-workspace-content :is(.dl-sub, .dl-muted, .dl-mode, .dl-intro, .dl-empty, .dl-tier, .dl-dot, .dl-place, .dl-timeline time, .dl-range button:not([aria-pressed="true"])) { color: var(--craft-ink-2); }
+
+/* Round 46: an open change ticket shows its facts in one inset panel, two even columns with the
+   note across both, instead of loose text with a half-empty left side. */
+#studio-workspace-content .change-ticket-detail {
+  padding: 14px 16px;
+  border: 1px solid var(--craft-line);
+  border-radius: 12px;
+  background: var(--craft-raised);
+  color: var(--craft-ink-2);
+}
+
+/* Round 48: On-call. Each page carries a state dot (red waiting, blue acknowledged, green closed),
+   schedules show how far through the shift they are, and Open pages sits beside Recently closed
+   instead of two wide rows with empty right halves. */
+#studio-workspace-content .oncall-page,
+#studio-workspace-content .oncall-shift {
+  padding: 14px 16px;
+  border-color: var(--craft-line);
+  border-radius: 12px;
+  background: var(--craft-surface);
+}
+#studio-workspace-content .oncall-page > div > p:first-child::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 999px;
+  background: var(--status-blue, #38bdf8);
+  vertical-align: 1px;
+}
+#studio-workspace-content .oncall-page[data-status="triggered"] > div > p:first-child::before { background: var(--status-red); }
+#studio-workspace-content .oncall-page[data-status="resolved"] > div > p:first-child::before { background: var(--status-green, #34d399); }
+#studio-workspace-content .oncall-shift[data-me="true"] { border-color: var(--craft-line-strong); }
+#studio-workspace-content .oncall-shift-bar {
+  display: block;
+  height: 4px;
+  margin-top: 12px;
+  border-radius: 999px;
+  background: var(--craft-line);
+  overflow: hidden;
+}
+#studio-workspace-content .oncall-shift-bar > i { display: block; height: 100%; border-radius: 999px; background: var(--craft-ink-2); }
+#studio-workspace-content .oncall-pair { display: grid; gap: 24px 12px; align-items: start; }
+@media (min-width: 1100px) {
+  #studio-workspace-content .oncall-pair:has(> section + section) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+#studio-workspace-content ul:has(> .oncall-shift) { gap: 12px; }
+
+/* Round 49: Tickets → Recovery. The picture sits one step under the sub-tabs, like the lists on the other
+   Tickets pages (its own 16px margin stacked on the wrapper's left a 40px band). */
+#studio-workspace-content .studio-tickets .rc { margin-block-start: 6px; }
+
+/* Round 50: long release paths wrap into even rows (balancedColumns sets --cols for wide windows and
+   --cols-mid for laptops) instead of scrolling sideways and pushing the page wider than the window. The
+   track arrow is not drawn before the first gate of a row. */
+#studio-workspace-content .release-path { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 176px), 1fr)); gap: 12px 28px; overflow: visible; }
+#studio-workspace-content .release-path-gate { min-width: 0; }
+#studio-workspace-content .environment-flow { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 8px 0; }
+#studio-workspace-content .environment-flow-node { min-width: 0; }
+#studio-workspace-content .environment-board { min-width: 0; }
+@media (max-width: 1279px) {
+  #studio-workspace-content .release-path-gate::before, #studio-workspace-content .release-path-gate::after { display: none; }
+  #studio-workspace-content .environment-flow { gap: 8px; }
+  #studio-workspace-content .environment-flow-arrow { display: none; }
+}
+@media (min-width: 1280px) {
+  #studio-workspace-content .release-path, #studio-workspace-content .environment-flow { grid-template-columns: repeat(var(--cols-mid, 5), minmax(0, 1fr)); }
+  #studio-workspace-content .release-path-gate[data-row-start-mid]::before, #studio-workspace-content .release-path-gate[data-row-start-mid]::after { display: none; }
+  #studio-workspace-content .environment-flow > li[data-row-start-mid] > .environment-flow-arrow { display: none; }
+}
+@media (min-width: 1500px) {
+  #studio-workspace-content .release-path, #studio-workspace-content .environment-flow { grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); }
+  #studio-workspace-content .release-path-gate[data-row-start-mid]::before, #studio-workspace-content .release-path-gate[data-row-start-mid]::after { display: block; }
+  #studio-workspace-content .release-path-gate[data-row-start]::before, #studio-workspace-content .release-path-gate[data-row-start]::after { display: none; }
+  #studio-workspace-content .environment-flow > li[data-row-start-mid] > .environment-flow-arrow { display: inline; }
+  #studio-workspace-content .environment-flow > li[data-row-start] > .environment-flow-arrow { display: none; }
+}
+#studio-workspace-content .environment-flow > li { align-items: stretch; }
+#studio-workspace-content .environment-flow-arrow { align-self: center; }
+
+/* Round 51: hover tips (lib/ui/hoverTips.ts). One quick tooltip for every title and every cut-off label:
+   dark in both themes, small, never wider than 320px, above the target unless there is no room. */
+.v19-tip { position: fixed; z-index: 2147483000; max-width: min(320px, calc(100vw - 16px)); padding: 6px 10px; border: 1px solid rgb(255 255 255 / .14); border-radius: 6px; background: #1c1c1f; color: #f4f4f5; font-size: 12px; line-height: 1.45; font-weight: 450; letter-spacing: 0; white-space: pre-line; overflow-wrap: anywhere; box-shadow: 0 8px 24px rgb(0 0 0 / .45), 0 1px 0 rgb(255 255 255 / .04) inset; animation: v19-tip-in .12s ease both; }
+.v19-tip[data-side="bottom"] { --v19-tip-from: -3px; }
+@keyframes v19-tip-in { from { opacity: 0; transform: translateY(var(--v19-tip-from, 3px)); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .v19-tip { animation: none; } }
+
+/* Round 52: many environments read as two columns in Settings, so twelve of them fit on one screen.
+   An open environment and a lone last one take the full width. */
+@media (min-width: 1201px) {
+  .settings-group-body:has(> .settings-environment-item ~ .settings-environment-item ~ .settings-environment-item ~ .settings-environment-item) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 32px;
+  }
+  .settings-group-body:has(> .settings-environment-item) > * { grid-column: 1 / -1; }
+  .settings-group-body > .settings-environment-item:not([data-open], [data-last-odd]) { grid-column: auto; }
+  .settings-group-body > .settings-environment-item { border-bottom-width: 1px; }
+}
+
+/* Round 61: a card says what it is in one sentence; the rest of the explanation waits behind "How it
+   works" (same idea as the cockpit's .cockpit-how). */
+.craft-how { margin-top: 4px; font-size: 12px; }
+p:has(+ .craft-how:not([open])) { display: inline-block; vertical-align: baseline; }
+.craft-how:not([open]) { display: inline-block; margin: 0 0 0 8px; vertical-align: baseline; }
+.craft-how:not([open]) > summary { min-height: 0; }
+.craft-how > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; cursor: pointer; list-style: none; color: var(--craft-ink-2); border-radius: 6px; transition: color .12s ease; }
+.craft-how > summary::-webkit-details-marker { display: none; }
+.craft-how > summary::after { content: "›"; font-size: 12px; transition: transform .12s ease; }
+.craft-how[open] > summary::after { transform: rotate(90deg); }
+.craft-how > summary:hover, .craft-how[open] > summary { color: var(--craft-ink); }
+.craft-how > p { margin-top: 4px; max-width: 80ch; font-size: 12px; line-height: 20px; color: var(--craft-ink-2); }
+
+/* Round 62: the Home "Go to" tiles say where each one leads. The line is painted from data-hint, so the
+   button keeps its plain name. */
+@media (min-width: 1201px) {
+  #studio-workspace-content .studio-home-side-column > .studio-home-actions:last-child button { justify-content: flex-start; gap: 2px; text-align: left; }
+  #studio-workspace-content .studio-home-side-column > .studio-home-actions:last-child button svg { margin-bottom: auto; }
+  #studio-workspace-content .studio-home-side-column > .studio-home-actions:last-child button[data-hint]::after { content: attr(data-hint); font-size: 12px; line-height: 18px; font-weight: 400; color: var(--craft-ink-3); }
+}
+
+/* Round 63: the connectors "couldn't be reached" row reads like every other calm notice: a small status
+   dot, the sentence, then Retry. */
+.connector-issue::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--status-amber); }
+#studio-workspace-content .connector-issue > p, .connector-issue > p { flex: 1 1 160px; min-width: 0; max-width: none; margin: 0; text-align: left; font-size: 13px; color: var(--craft-ink); }
+
+/* Round 68: the Runbooks side column uses the same controls as the rest of the app: the runbook picker is
+   the shared 32px select, the library import is a quiet full-width button and Refresh a quiet text button. */
+#studio-workspace-content .studio-task-runbook select {
+  appearance: none; -webkit-appearance: none; height: 32px; padding: 0 30px 0 12px; margin-block-start: 6px;
+  border: 1px solid var(--craft-line-strong); border-radius: 6px; background-color: var(--craft-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center;
+  color: var(--craft-ink-2); font-size: 13px; cursor: pointer; transition: border-color .12s ease, color .12s ease;
+}
+#studio-workspace-content .studio-task-runbook select:hover:not(:disabled) { color: var(--craft-ink); }
+#studio-workspace-content .studio-task-runbook select:disabled { opacity: .55; cursor: not-allowed; }
+#studio-workspace-content button[data-help-id="bot.workspace.runbook-library"] {
+  display: block; width: 100%; padding: 7px 12px; border: 1px dashed var(--craft-line-strong); border-radius: 6px;
+  color: var(--craft-ink-2); font-size: 12px; line-height: 16px; text-align: left; text-decoration: none;
+  transition: border-color .12s ease, color .12s ease, background-color .12s ease;
+}
+#studio-workspace-content button[data-help-id="bot.workspace.runbook-library"]:hover:not(:disabled) { color: var(--craft-ink); background: rgb(128 128 128 / .08); }
+#studio-workspace-content button[data-help-id="bot.workspace.tasks-refresh"] {
+  padding: 3px 8px; margin-inline-end: -8px; border-radius: 6px; text-decoration: none; transition: color .12s ease, background-color .12s ease;
+}
+#studio-workspace-content button[data-help-id="bot.workspace.tasks-refresh"]:hover:not(:disabled) { color: var(--craft-ink); background: rgb(128 128 128 / .1); }
+/* Light theme: the task instructions field is a white well with a clear edge, like every other field. */
+html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-prompt-surface > textarea { background-color: var(--craft-raised); border: 1px solid var(--craft-line-strong); border-radius: 6px; }
+
+/* Round 73: a one-line problem sentence is calm ink with a small amber dot, never a line of amber text. */
+#studio-workspace-content :is(p, span)[role="alert"][class*="text-amber-300"] { color: var(--craft-ink); }
+#studio-workspace-content :is(p, span)[role="alert"][class*="text-amber-300"]::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 8px; border-radius: 999px;
+  background: var(--status-amber); vertical-align: middle; position: relative; top: -1px;
+}
+
+/* Round 75: the same calm ink and small amber dot for every amber paragraph, not only alerts. */
+#studio-workspace-content p[class*="text-amber-300"] { color: var(--craft-ink); }
+#studio-workspace-content p[class*="text-amber-300"]::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 8px; border-radius: 999px;
+  background: var(--status-amber); vertical-align: middle; position: relative; top: -1px;
+}
+
+/* Round 76: Runbooks "Refresh AI setup" is the same quiet text button as "Refresh runbooks", not an underlined link. */
+#studio-workspace-content button[data-help-id="bot.workspace.ai-setup-refresh"] {
+  padding: 3px 8px; margin-inline-start: -8px; border-radius: 6px; text-decoration: none; transition: color .12s ease, background-color .12s ease;
+}
+#studio-workspace-content button[data-help-id="bot.workspace.ai-setup-refresh"]:hover:not(:disabled) { color: var(--craft-ink); background: rgb(128 128 128 / .1); }
+/* A problem sentence in muted grey gets the same ink and dot, so it reads as a notice rather than loose text. */
+#studio-workspace-content p[role="alert"]:is([class*="text-zinc-400"], [class*="text-zinc-500"]) { color: var(--craft-ink); font-size: 13px; }
+#studio-workspace-content p[role="alert"]:is([class*="text-zinc-400"], [class*="text-zinc-500"])::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 8px; border-radius: 999px;
+  background: var(--status-amber); vertical-align: middle; position: relative; top: -1px;
+}
+
+/* Round 77: AI calls. The Calls card shows the mix of outcomes as one thin bar. */
+.ai-call-mix { display: flex; gap: 2px; height: 6px; margin-top: 12px; border-radius: 999px; overflow: hidden; }
+.ai-call-mix > i { flex-basis: 0; min-width: 4px; background: var(--status-green); }
+.ai-call-mix > i[data-part="error"] { background: var(--status-red); }
+.ai-call-mix > i[data-part="timeout"] { background: var(--status-amber); }
+.ai-call-mix > i[data-part="paused"] { background: rgb(128 128 128 / .45); }
+
+/* Round 82: every AI call summary card carries its share of all calls as a bar
+   on one baseline, so the row reads as one picture with no empty lower halves. */
+.studio-stat:has(.ai-call-mix, .ai-call-share) { display: flex; flex-direction: column; }
+.studio-stat:has(.ai-call-mix, .ai-call-share) > dd { display: flex; flex: 1; flex-direction: column; }
+.studio-stat > dd > :is(.ai-call-mix, .ai-call-share) { margin-top: auto; }
+.ai-call-share { display: block; height: 6px; border-radius: 999px; background: rgb(128 128 128 / .18); overflow: hidden; }
+.ai-call-share > i { display: block; height: 100%; min-width: 4px; border-radius: 999px; background: rgb(128 128 128 / .6); }
+.studio-stat[data-tone="green"] .ai-call-share > i { background: var(--status-green); }
+.studio-stat[data-tone="amber"] .ai-call-share > i { background: var(--status-amber); }
+.studio-stat[data-tone="red"] .ai-call-share > i { background: var(--status-red); }
+.studio-stat > dd > span:has(+ :is(.ai-call-mix, .ai-call-share)) { margin-bottom: 12px; }
+
+/* Round 92: the Tickets search takes the free space on its row, so its hint is no longer cut off. */
+@media (min-width: 1201px) {
+  #studio-workspace-content .studio-tickets-controls > .studio-ticket-search { flex: 1 1 320px; max-width: 520px; }
+}
+
+/* Round 93: four or more registered repositories read as two columns in Settings, like environments. */
+@media (min-width: 1201px) {
+  .settings-repository-list:has(> :nth-child(4)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+  .settings-repository-list:has(> :nth-child(4)) > .settings-row { border-bottom-width: 1px; }
+  .settings-repository-list:has(> :nth-child(4)) > .settings-row:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .settings-repository-list:has(> :nth-child(4)) + div { border-top-width: 0; }
+}
+
+/* Round 96: Settings Profile facts sit in two columns so values stay next to their labels. */
+@media (min-width: 1201px) {
+  .settings-profile-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+  .settings-profile-facts > div { border-bottom-width: 1px; }
+  .settings-profile-facts > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }

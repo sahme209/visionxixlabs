@@ -28,18 +28,18 @@ export default async function CodeCommitPage({ params, searchParams }: { params:
   const now = new Date();
   const origin = new URL(remoteUrl).origin;
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <CodeRepoHeader owner={owner} name={repo} repo={meta} active="code" trail={[{ label: "Commits", href: codeCommitsPath(owner, repo, meta.defaultBranch) }, { label: shortSha(commit.sha) }]} />
       <section className="overflow-hidden rounded-xl border border-white/10">
-        <div className="space-y-2 px-5 py-4">
+        <div className="space-y-2 px-4 py-4">
           <div className="flex flex-wrap items-start gap-3">
             <h1 className="min-w-0 flex-1 text-[18px] font-semibold text-zinc-100">{commit.title}</h1>
-            <Link href={codeTreePath(owner, repo, commit.sha)} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><FileCode2 aria-hidden className="h-3.5 w-3.5" />Browse files</Link>
+            <Link href={codeTreePath(owner, repo, commit.sha)} className="cockpit-btn cockpit-btn-sm gap-1.5"><FileCode2 aria-hidden className="h-3.5 w-3.5" />Browse files</Link>
           </div>
           {body && <pre className="whitespace-pre-wrap font-sans text-[13px] leading-6 text-zinc-300">{body}</pre>}
           {pull && <p className="text-[12px]"><Link href={codePullPath(owner, repo, pull.number)} className="inline-flex items-center gap-1 text-violet-200 hover:underline"><GitPullRequest aria-hidden className="h-3.5 w-3.5" />Merged in #{pull.number} {pull.title}</Link></p>}
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/10 bg-white/[0.02] px-5 py-2.5 text-[12px] text-zinc-400">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/10 bg-white/[0.02] px-4 py-2.5 text-[12px] text-zinc-400">
           <span><span className="font-medium text-zinc-200">{commit.authorName}</span> authored {relativeTime(commit.date, now)}{commit.committerName && commit.committerName !== commit.authorName ? <> · <span className="text-zinc-200">{commit.committerName}</span> committed {relativeTime(commit.committedAt, now)}</> : null}</span>
           {commit.verified && (commit.verified.ok
             ? <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 px-2 py-px text-emerald-200" title={commit.verified.reason}><BadgeCheck aria-hidden className="h-3.5 w-3.5" />Verified{commit.verified.signer ? ` · ${commit.verified.signer}` : ""}</span>
@@ -55,7 +55,7 @@ export default async function CodeCommitPage({ params, searchParams }: { params:
               const v19 = v19RunPathForTarget(status.targetUrl, origin, owner, repo);
               const state = status.state.toLowerCase();
               return (
-                <li key={status.context} className="flex items-center gap-2 px-5 py-1.5">
+                <li key={status.context} className="flex items-center gap-2 px-4 py-1.5">
                   {state === "success" ? <CheckCircle2 aria-label="Passed" className="h-4 w-4 text-emerald-300" /> : state === "failure" || state === "error" ? <XCircle aria-label="Failed" className="h-4 w-4 text-rose-300" /> : <CircleDashed aria-label="Running" className="h-4 w-4 text-amber-200" />}
                   {v19 ? <Link href={v19} className="font-medium text-zinc-200 hover:underline">{status.context}</Link> : <span className="font-medium text-zinc-200">{status.context}</span>}
                   <span className="truncate text-zinc-500">{status.description}</span>
@@ -69,7 +69,7 @@ export default async function CodeCommitPage({ params, searchParams }: { params:
         <p className="inline-flex items-center gap-2 text-[13px] text-zinc-300"><GitCommitHorizontal aria-hidden className="h-4 w-4 text-zinc-500" />{commit.files.length} file{commit.files.length === 1 ? "" : "s"} changed <span className="text-emerald-300">+{commit.additions}</span> <span className="text-rose-300">−{commit.deletions}</span></p>
         <span className="ml-auto"><DiffLayoutToggle layout={layout} /></span>
       </div>
-      {diff === null ? <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.06] px-4 py-3 text-[13px] text-amber-100">This commit&apos;s diff is too large to show here. The file list above is complete; open it on the server to read it.</p> : (
+      {diff === null ? <p className="rounded-xl border border-white/10 bg-white/4 px-4 py-3 text-[13px] text-amber-100">This commit&apos;s diff is too large to show here. The file list above is complete; open it on the server to read it.</p> : (
         <div className="space-y-3">
           {diff.files.length > 1 && (
             <nav aria-label="Files in this commit" className="flex flex-wrap gap-x-3 gap-y-1 text-[12px]">

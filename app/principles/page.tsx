@@ -4,7 +4,7 @@
  * /manifesto = what we believe about the product.
  * /principles = how we make visual + interaction decisions.
  *
- * Apple-style declarative content. Each principle is a single
+ * Declarative content. Each principle is a single
  * statement with a brief explanation. No bordered cards on the
  * statements themselves — only the example screenshots get framed.
  */
@@ -37,7 +37,7 @@ const PRINCIPLES: readonly Principle[] = [
     num: "01",
     title: "Restraint",
     rule: "Remove what doesn't earn its place.",
-    detail: "Every accent, every animation, every gradient is asked: 'what would the page lose if this were gone?' If the answer is 'not much', it goes. Jony Ive's first edit is always a subtraction.",
+    detail: "Every accent, every animation, every gradient is asked: 'what would the page lose if this were gone?' If the answer is 'not much', it goes. The first edit is almost always a subtraction.",
   },
   {
     num: "02",
@@ -55,13 +55,13 @@ const PRINCIPLES: readonly Principle[] = [
     num: "04",
     title: "Hierarchy",
     rule: "Three font sizes per screen. No more.",
-    detail: "Display headline. Body. Mono label. Anything else is decoration. The .font-display utility tightens letter-spacing and enables SF-Pro-leaning OpenType features so the headline does the work without a second size to help it.",
+    detail: "Display headline. Body. Mono label. Anything else is decoration. The .font-display utility tightens letter-spacing and enables tighter OpenType features so the headline does the work without a second size to help it.",
   },
   {
     num: "05",
     title: "Motion",
     rule: "Slow-out, deliberate arrival.",
-    detail: "cubic-bezier(0.16, 1, 0.30, 1). Slower than spring physics, more intentional than ease-out. Apple's product-video curve. Click flashes pulse once, slowly, then wait — they don't strobe.",
+    detail: "cubic-bezier(0.16, 1, 0.30, 1). Slower than spring physics, more intentional than ease-out. It arrives quickly and settles slowly. Click flashes pulse once, slowly, then wait — they don't strobe.",
   },
   {
     num: "06",
@@ -72,7 +72,7 @@ const PRINCIPLES: readonly Principle[] = [
   {
     num: "07",
     title: "Density",
-    rule: "Apple-grade vertical rhythm.",
+    rule: "Generous, even vertical rhythm.",
     detail: "py-28 for major sections. py-12 for sub-sections. Line-height 1.75 for body, 1.04 for display. Whitespace is the design — every page should feel like it can breathe without scrolling.",
   },
   {
@@ -128,7 +128,7 @@ export default function PrinciplesPage() {
         <div className="mt-32 pt-16 border-t border-white/6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
           <div>
             <p className="mono-label mb-2">Companion piece</p>
-            <p className="font-display text-xl font-semibold text-white">Our manifesto &mdash; what we believe about the product.</p>
+            <p className="font-display text-xl font-semibold text-white">Our manifesto: what we believe about the product.</p>
           </div>
           <Link
             href="/manifesto"

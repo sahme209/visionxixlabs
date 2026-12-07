@@ -1,0 +1,37 @@
+/**
+ * Words and shapes shared by the desktop Deployments → Calendar tab and the cockpit Governance → Deploy
+ * calendar tab. Pure; safe to import from the desktop app.
+ */
+import type { CalendarDeploy, CalendarEnvironment, CalendarPolicy, CalendarSlot, UpcomingSlot } from "./calendarKernel";
+import { calendarTime, clockTime } from "./calendarKernel";
+import type { OwBooked } from "../releaseops/openWater";
+
+export interface DeployCalendarData {
+  environments: CalendarEnvironment[];
+  slots: CalendarSlot[];
+  deploys: CalendarDeploy[] | null;
+  policy: CalendarPolicy;
+  myFeed: { id: string; createdAt: string; lastReadAt: string | null } | null;
+  me: string;
+  meId: string;
+  readAt: string;
+  canManage: boolean;
+}
+
+/** Booked slots as bars on the Open water picture; a slot that needs a look carries its first sentence. */
+export function slotsAsBooked(upcoming: readonly UpcomingSlot[], firstWarning: (u: UpcomingSlot) => string | undefined): OwBooked[] {
+  return upcoming.map((u) => ({ environmentId: u.slot.environmentId, at: u.slot.startsAt, until: u.slot.endsAt, label: u.slot.title, id: u.slot.id, by: u.slot.bookedBy, warn: firstWarning(u) }));
+}
+
+/** "Thu 10 Dec, 14:00 to 15:00" — the end shows only the clock when it is the same day. */
+export function slotWhen(slot: Pick<CalendarSlot, "startsAt" | "endsAt">, timeZone?: string): string {
+  const a = new Date(slot.startsAt); const b = new Date(slot.endsAt);
+  const sameDay = a.toLocaleDateString("en-GB", timeZone ? { timeZone } : {}) === b.toLocaleDateString("en-GB", timeZone ? { timeZone } : {});
+  return `${calendarTime(slot.startsAt, timeZone)} to ${sameDay ? clockTime(slot.endsAt, timeZone) : calendarTime(slot.endsAt, timeZone)}`;
+}
+
+export const POLICY_WORDS = {
+  feeds: { on: "Members can subscribe in their own calendar", off: "Calendar subscriptions are off" },
+  feedDetail: { full: "Subscribed calendars show titles, repositories and who booked", busy: "Subscribed calendars show only that an environment is booked" },
+  overlap: { warn: "Overlapping slots are allowed, with a warning to both", refuse: "A slot can't overlap another on the same environment" },
+} as const;

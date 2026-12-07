@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-import { RunTheBusiness, rolloutText } from "../RunTheBusiness";
+import { RunTheBusiness, rolloutText, stripeEventText } from "../RunTheBusiness";
 import type { FounderOperations } from "@/lib/founder/founderOperations";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -13,7 +13,7 @@ const data: FounderOperations = {
   money: { openInvoices: 2, openInvoiceCents: 120_000, overdueInvoices: 1, overdueInvoiceCents: 20_000, pastDuePlans: 0, trialsEndingSoon: 3, cancellingPlans: 1, refunds30: 1, refunds30Cents: 1_500, openDisputes: 0, openDisputeCents: 0, lostDisputes: 0, lastStripeEventAt: now, stripeEvents7: 12, stripeEventTypes7: [{ type: "invoice.paid", count: 9 }] },
   platform: null,
   checklist: { state: { done: { w9: { at: now, by: "founder@example.test" } } }, version: 4 },
-  customers: { rows: [{ organizationId: "org_paying_abc123", score: 30, band: "at_risk", reasons: ["Card payment failed", "No activity in 30 days"], paying: true, tier: "pro", lastActiveAt: null, deployments30: 0, aiCalls30: 0, members: 2 }], bands: { healthy: 4, watch: 1, at_risk: 1, new: 2 }, payingAtRisk: 1 },
+  customers: { rows: [{ organizationId: "org_paying_abc123", score: 30, band: "at_risk", reasons: ["Card payment failed", "No activity for over 30 days"], paying: true, tier: "pro", lastActiveAt: null, deployments30: 0, aiCalls30: 0, members: 2 }], bands: { healthy: 4, watch: 1, at_risk: 1, new: 2 }, payingAtRisk: 1 },
   releases: { latest: { version: "0.1.31", publishedAt: now, url: "https://example.test/r", downloads: 42, byPlatform: [{ platform: "Mac", downloads: 30 }, { platform: "Windows", downloads: 12 }] }, daysSinceLatest: 0, releases30: 3, downloadsAllTime: 120, recent: [{ version: "0.1.31", publishedAt: now, url: "https://example.test/r", downloads: 42, byPlatform: [{ platform: "Mac", downloads: 30 }, { platform: "Windows", downloads: 12 }] }] },
   updateRollout: {},
   website: { commit: "abc1234", ref: "main", deploymentId: "dpl_x" },
@@ -39,7 +39,7 @@ describe("RunTheBusiness", () => {
     expect(within(attention).getByText(/1 paying workspace at risk/)).toBeTruthy();
     const health = screen.getByRole("region", { name: "Customer health" });
     expect(within(health).getByText("Workspace …abc123")).toBeTruthy();
-    expect(within(health).getByText("Card payment failed · No activity in 30 days")).toBeTruthy();
+    expect(within(health).getByText("Card payment failed · No activity for over 30 days")).toBeTruthy();
     expect(within(health).getByRole("link", { name: "See every workspace" }).getAttribute("href")).toBe("/founder/workspaces");
     const costs = screen.getByRole("region", { name: "Monthly costs and margin" });
     expect(within(costs).getByText("−$25.00")).toBeTruthy();
@@ -68,6 +68,9 @@ describe("RunTheBusiness", () => {
     expect(within(box).getByText("1 waiting for you, oldest first. V19 Support answered the rest on its own.")).toBeTruthy();
     expect(within(box).getByText(/waiting 30 hours/)).toBeTruthy();
     expect(within(box).getByRole("link", { name: "Reply by email" }).getAttribute("href")).toBe("mailto:dana@example.test");
+    // The reply is the one thing the request asks for, so it is the solid primary button; marking is secondary.
+    expect(within(box).getByRole("link", { name: "Reply by email" }).className).toContain("bg-white text-black");
+    expect(within(box).getByRole("button", { name: "Mark answered" }).className).toContain("border-white/15");
     fireEvent.click(within(box).getByRole("button", { name: "Mark answered" }));
     await waitFor(() => expect(within(box).getByText(/^Every request has been answered\./)).toBeTruthy());
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ leadId: "lead_old", answered: true, expectedVersion: 2 });
@@ -132,5 +135,12 @@ describe("in-app update rollout line", () => {
     expect(rolloutText({ "0.1.34": { ...base, status: "live", percent: 10, nextStepAt: "2026-12-05T12:00:00Z", nextStepPercent: 50 } }, "0.1.34")).toBe("10% of installs, 50% from Dec 5");
     expect(rolloutText({ "0.1.34": { ...base, status: "paused", percent: 0, reason: "crash on launch" } }, "0.1.34")).toBe("Paused: crash on launch");
     expect(rolloutText({ "0.1.34": { ...base, status: "pulled", percent: 0 } }, "0.1.34")).toBe("Withdrawn");
+  });
+  it("names Stripe events in plain words", () => {
+    expect(stripeEventText("invoice.paid")).toBe("invoices paid");
+    expect(stripeEventText("customer.subscription.deleted")).toBe("plans ended");
+    expect(stripeEventText("payout.created")).toBe("payout created");
+    render(createElement(RunTheBusiness, { data }));
+    expect(screen.getByText("Stripe this week: invoices paid 9")).toBeTruthy();
   });
 });

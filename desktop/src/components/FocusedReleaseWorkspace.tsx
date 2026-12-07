@@ -1,8 +1,9 @@
 import { AlertTriangle, ArrowLeft, ArrowRight, Box, Search, X } from "lucide-react";
 import { StatusBadge, releaseRequestTone } from "./StatusBadge";
-import { useEffectEvent, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useEffectEvent, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
 import { orderActionFirst, releaseRequestStage } from "../../../lib/ui/actionFirst";
+import { sentenceCase } from "../lib/releaseLabels";
 
 export interface ReleaseWorkspaceItem {
   id: string;
@@ -35,6 +36,7 @@ const filters = [
   { id: "submitted", label: "Submitted" },
   { id: "closed", label: "Closed" },
 ] as const;
+export type ReleaseStateFilter = (typeof filters)[number]["id"];
 
 function focusReleaseDetails(panelId: string) {
   const panel = document.getElementById(panelId);
@@ -44,7 +46,7 @@ function focusReleaseDetails(panelId: string) {
 }
 
 /** Keep opened request panels mounted through filtering and selection changes. */
-export function FocusedReleaseWorkspace({ items, children, directoryContext, requestedRelease, requestedReleaseAvailable, focusRequestedRow = true, preserveDirectoryContext = false, renderSelectedActivity, searchShortcutActive = true, retainDisplayedRelease, observedAt }: {
+export function FocusedReleaseWorkspace({ items, children, directoryContext, requestedRelease, requestedReleaseAvailable, focusRequestedRow = true, preserveDirectoryContext = false, renderSelectedActivity, searchShortcutActive = true, retainDisplayedRelease, observedAt, statusRequest }: {
   items: ReleaseWorkspaceItem[];
   searchShortcutActive?: boolean;
   children: (item: ReleaseWorkspaceItem, closeButton: ReactNode, isOpen: boolean) => ReactNode;
@@ -56,11 +58,14 @@ export function FocusedReleaseWorkspace({ items, children, directoryContext, req
   preserveDirectoryContext?: boolean;
   retainDisplayedRelease?: Ref<() => void>;
   observedAt?: Date;
+  /** Show this release state (e.g. Submitted from a summary card). A new seq applies it again. */
+  statusRequest?: { status: ReleaseStateFilter; seq: number };
 }) {
   const prefix = useId();
   const [selected, setSelected] = useState<Pick<ReleaseWorkspaceItem, "id" | "version">>();
   const [detailsClosed, setDetailsClosed] = useState(false);
   const [status, setStatus] = useState<(typeof filters)[number]["id"]>("all");
+  useEffect(() => { if (statusRequest) { setStatus(statusRequest.status); setPage(0); } }, [statusRequest?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
   const [search, setSearch] = useState("");
   const [environment, setEnvironment] = useState("");
   const [page, setPage] = useState<number>();
@@ -215,7 +220,7 @@ export function FocusedReleaseWorkspace({ items, children, directoryContext, req
             <span className="release-focus-item-title"><Box size={17} aria-hidden /><span>{item.title}{item.version !== undefined && <> <small>Version {item.version}</small></>}</span></span>
             <span><span className="release-focus-item-environment">{item.environment || "Unspecified"}</span></span>
             <span className="release-focus-item-state">
-              <span className="release-focus-state-line">{(() => { const t = releaseRequestTone(item.status); return <StatusBadge tone={t.tone} shape={t.shape}><span className="capitalize">{item.status.replaceAll("_", " ")}</span></StatusBadge>; })()}{item.busy ? <span className="ml-1">· Working</span> : null}</span>
+              <span className="release-focus-state-line">{(() => { const t = releaseRequestTone(item.status); return <StatusBadge tone={t.tone} shape={t.shape}>{sentenceCase(item.status)}</StatusBadge>; })()}{item.busy ? <span className="ml-1">· Working</span> : null}</span>
               <small>{item.nextStep}</small>
               {item.attention && <small className="release-focus-attention status-text" data-tone="amber"><AlertTriangle size={11} aria-hidden="true" className="mr-1 inline align-[-1px]"/>Needs attention</small>}
             </span>

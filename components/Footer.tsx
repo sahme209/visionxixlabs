@@ -1,17 +1,18 @@
 import Image from "next/image";
 import Link from "next/link";
+import { PrivacyChoicesLink } from "@/components/PrivacyChoicesLink";
 
 const columns = [
   {
     title: "Product",
     links: [
       ["Explore V19", "/product"],
-      ["Integrations", "/integrations"],
-      ["Apps & Skills guide", "/docs/plugins"],
-      ["Access and pricing", "/plans"],
-      ["Moving from Harness or Octopus", "/switch"],
+      ["Why V19", "/why"],
       ["Change safety for regulated companies", "/change-safety"],
       ["Free for personal projects", "/personal"],
+      ["Integrations", "/integrations"],
+      ["Pricing", "/plans"],
+      ["Moving from Harness or Octopus", "/switch"],
       ["Download", "/download"],
     ],
   },
@@ -29,8 +30,9 @@ const columns = [
   {
     title: "Developers",
     links: [
+      ["Apps & Skills guide", "/docs/plugins"],
       ["API keys", "/docs/api-keys"],
-      ["MCP tools", "/docs/mcp-tools"],
+      ["Connectors", "/docs/mcp-tools"],
       ["GitLab setup guide", "/docs/integration-setup#gitlab"],
     ],
   },
@@ -44,7 +46,7 @@ const columns = [
   },
   {
     title: "Company",
-    links: [["Founding Supporters", "/support"]],
+    links: [["Founding Supporters", "/supporters"]],
   },
   {
     title: "Trust",
@@ -68,8 +70,8 @@ export function Footer({showCta = true}: {showCta?: boolean} = {}) {
               <p className="mt-3 max-w-[46ch] text-sm leading-relaxed text-zinc-400">Free to start, with unlimited users. Review, approve and record your first production change today.</p>
             </div>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-              <Link href="/product" prefetch={false} className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-4 text-sm font-semibold text-zinc-950 hover:bg-white">Explore V19</Link>
-              <Link href="/support" prefetch={false} className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-zinc-300 hover:text-white hover:underline">Founding Supporters</Link>
+              <Link href="/download" prefetch={false} className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-4 text-sm font-semibold text-zinc-950 hover:bg-white">Download V19</Link>
+              <Link href="/plans" prefetch={false} className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-zinc-300 hover:text-white hover:underline">See pricing</Link>
             </div>
           </div>
         </section>
@@ -79,8 +81,8 @@ export function Footer({showCta = true}: {showCta?: boolean} = {}) {
         <div className="mx-auto max-w-[1200px]">
           <div className="site-footer-grid">
           <div className="site-footer-brand">
-            <Link href="/" prefetch={false} aria-label="Vision XIX Labs home" className="inline-flex min-h-11 shrink-0 items-center rounded-sm">
-              <Image src="/brand/vxix-wordmark.svg" alt="" width={103} height={26} />
+            <Link href="/" prefetch={false} aria-label="V19 home" className="inline-flex min-h-11 shrink-0 items-center rounded-sm">
+              <Image src="/brand/v19-mark.svg" alt="" width={40} height={32} />
             </Link>
             <p className="mt-3 max-w-[30ch] text-sm leading-relaxed text-zinc-400">Change safety for regulated teams. Every production change reviewed, approved and on record.</p>
             <div className="mt-5 flex flex-wrap gap-2">
@@ -114,6 +116,7 @@ export function Footer({showCta = true}: {showCta?: boolean} = {}) {
             <nav aria-label="Footer utilities" className="flex w-full flex-wrap items-center gap-x-4 sm:w-auto sm:gap-x-6">
               <Link href="/status" prefetch={false} className={footerLink}>Service status</Link>
               <Link href="/privacy" prefetch={false} className={footerLink}>Privacy</Link>
+              <PrivacyChoicesLink className={footerLink} />
               <Link href="/terms" prefetch={false} className={footerLink}>Terms</Link>
               <Link href="/accessibility" prefetch={false} className={footerLink}>Accessibility</Link>
             </nav>

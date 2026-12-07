@@ -29,16 +29,42 @@ interface DocSection {
   items: DocLink[];
 }
 
+/**
+ * In the order a team adopts V19: start, install the app and connect, ship a governed change, set up
+ * clouds and release checks, hand evidence to an auditor, add agents and extensions, then run the
+ * workspace. Previous/Next follows this order.
+ */
 export const DOC_SECTIONS: DocSection[] = [
   {
     title: "Start here",
     items: [
       { href: "/docs", label: "Overview", icon: BookOpenIcon },
-      { href: "/docs/whats-new", label: "What's new, explained", icon: BookOpenIcon },
-      { href: "/docs/quickstart-checklist", label: "Quickstart checklist", icon: RocketLaunchIcon },
       { href: "/docs/getting-started", label: "Getting started", icon: RocketLaunchIcon },
-      { href: "/docs/source-modes", label: "Source modes", icon: BookOpenIcon },
+      { href: "/docs/quickstart-checklist", label: "Quickstart checklist", icon: RocketLaunchIcon },
       { href: "/docs/surfaces", label: "Product surfaces", icon: MapIcon },
+      { href: "/docs/source-modes", label: "Source modes", icon: BookOpenIcon },
+      { href: "/docs/whats-new", label: "What's new, explained", icon: BookOpenIcon },
+    ],
+  },
+  {
+    title: "Desktop",
+    items: [
+      { href: "/docs/desktop-install", label: "Install the desktop app", icon: CommandLineIcon },
+      { href: "/docs/integration-setup", label: "Integration setup", icon: PuzzlePieceIcon },
+      { href: "/docs/enterprise-deployment", label: "Deploy across your company", icon: ShieldCheckIcon },
+    ],
+  },
+  {
+    title: "Ship changes",
+    items: [
+      { href: "/docs/approval-workflow", label: "Approval workflow", icon: LockClosedIcon },
+      { href: "/docs/governance-approvals", label: "Governance approvals", icon: BookOpenIcon },
+      { href: "/docs/change-requests", label: "Change requests", icon: BookOpenIcon },
+      { href: "/docs/pull-requests", label: "Pull requests and merge check", icon: ShieldCheckIcon },
+      { href: "/docs/changes", label: "Changes nobody approved", icon: ShieldCheckIcon },
+      { href: "/docs/execution-plans", label: "Execution plans", icon: RocketLaunchIcon },
+      { href: "/docs/rollback", label: "AWS ECS rollback", icon: WrenchScrewdriverIcon },
+      { href: "/docs/break-glass", label: "Break-glass runbook", icon: WrenchScrewdriverIcon },
     ],
   },
   {
@@ -47,14 +73,10 @@ export const DOC_SECTIONS: DocSection[] = [
       { href: "/docs/aws-setup", label: "AWS ECS setup", icon: CloudIcon },
       { href: "/docs/azure-setup", label: "Azure setup", icon: CloudIcon },
       { href: "/docs/gcp-setup", label: "GCP setup", icon: CloudIcon },
-    ],
-  },
-  {
-    title: "Operate",
-    items: [
-      { href: "/docs/approval-workflow", label: "Approval workflow", icon: LockClosedIcon },
-      { href: "/docs/execution-plans", label: "Execution plans", icon: RocketLaunchIcon },
-      { href: "/docs/rollback", label: "AWS ECS rollback", icon: WrenchScrewdriverIcon },
+      { href: "/docs/hosting", label: "V19 Hosting", icon: CloudIcon },
+      { href: "/docs/runners", label: "V19 Runner", icon: CommandLineIcon },
+      { href: "/docs/watch", label: "V19 Watch", icon: ShieldCheckIcon },
+      { href: "/docs/v19-batch", label: "V19 Batch", icon: CommandLineIcon },
     ],
   },
   {
@@ -66,35 +88,31 @@ export const DOC_SECTIONS: DocSection[] = [
     ],
   },
   {
-    title: "Desktop",
+    title: "Audit & evidence",
     items: [
-      { href: "/docs/desktop-install", label: "Install the desktop app", icon: CommandLineIcon },
-      { href: "/docs/enterprise-deployment", label: "Deploy across your company", icon: ShieldCheckIcon },
-      { href: "/docs/integration-setup", label: "Integration setup", icon: PuzzlePieceIcon },
-    ],
-  },
-  {
-    title: "Trust & security",
-    items: [
-      { href: "/docs/security-model", label: "Security model", icon: ShieldCheckIcon },
-      { href: "/docs/permissions-model", label: "Permissions model", icon: LockClosedIcon },
-      { href: "/docs/oauth-setup", label: "OAuth setup", icon: LockClosedIcon },
+      { href: "/docs/audit-logs", label: "Audit evidence", icon: BookOpenIcon },
       { href: "/docs/trust-center", label: "Trust Center for reviewers", icon: ShieldCheckIcon },
+      { href: "/docs/trust-tools", label: "Trust tools", icon: BookOpenIcon },
     ],
   },
   {
-    title: "Agents & trust",
+    title: "AI agents",
     items: [
       { href: "/docs/agent-gateway", label: "Agent gateway", icon: BookOpenIcon },
       { href: "/docs/offline-ai", label: "Offline AI", icon: BookOpenIcon },
-      { href: "/docs/trust-tools", label: "Trust tools", icon: BookOpenIcon },
+      { href: "/docs/ask-v19", label: "Ask V19", icon: BookOpenIcon },
+    ],
+  },
+  {
+    title: "Extend V19",
+    items: [
+      { href: "/docs/v19-code", label: "V19 Code", icon: CommandLineIcon },
+      { href: "/docs/plugins", label: "Apps and skills", icon: PuzzlePieceIcon },
+      { href: "/docs/mcp-tools", label: "Connectors and MCP tools", icon: BookOpenIcon },
+      { href: "/docs/plugin-manifest", label: "Plugin manifest", icon: BookOpenIcon },
       { href: "/docs/api-keys", label: "API keys", icon: BookOpenIcon },
       { href: "/docs/webhooks", label: "Webhooks", icon: BookOpenIcon },
       { href: "/docs/batch-providers", label: "Batch providers", icon: BookOpenIcon },
-      { href: "/docs/ask-v19", label: "Ask V19", icon: BookOpenIcon },
-      { href: "/docs/plugins", label: "Apps and skills", icon: PuzzlePieceIcon },
-      { href: "/docs/mcp-tools", label: "MCP documentation tools", icon: BookOpenIcon },
-      { href: "/docs/plugin-manifest", label: "Plugin manifest", icon: BookOpenIcon },
     ],
   },
   {
@@ -103,16 +121,22 @@ export const DOC_SECTIONS: DocSection[] = [
       { href: "/docs/workspaces", label: "Workspaces", icon: BookOpenIcon },
       { href: "/docs/members", label: "Members and roles", icon: BookOpenIcon },
       { href: "/docs/sso-setup", label: "Set up company sign-in", icon: LockClosedIcon },
-      { href: "/docs/governance-approvals", label: "Governance approvals", icon: BookOpenIcon },
       { href: "/docs/usage-billing", label: "Usage and billing", icon: BookOpenIcon },
       { href: "/docs/settings", label: "Settings and sessions", icon: BookOpenIcon },
+    ],
+  },
+  {
+    title: "Trust & security",
+    items: [
+      { href: "/docs/security-model", label: "Security model", icon: ShieldCheckIcon },
+      { href: "/docs/permissions-model", label: "Permissions model", icon: LockClosedIcon },
+      { href: "/docs/oauth-setup", label: "OAuth setup", icon: LockClosedIcon },
     ],
   },
   {
     title: "Reference",
     items: [
       { href: "/docs/troubleshooting", label: "Troubleshooting", icon: WrenchScrewdriverIcon },
-      { href: "/docs/audit-logs", label: "Audit evidence", icon: BookOpenIcon },
       { href: "/docs/status-notifications", label: "Status page notifications", icon: BookOpenIcon },
       { href: "/docs/faq", label: "FAQ", icon: QuestionMarkCircleIcon },
       { href: "/docs/glossary", label: "Glossary", icon: BookOpenIcon },
@@ -144,8 +168,8 @@ export function DocsSidebar({ onNavigate }: { onNavigate?: (href: string) => voi
         <input ref={field} id={`${prefix}-query`} type="search" value={query}
           aria-describedby={`${prefix}-scope`} aria-controls={`${prefix}-results`}
           onChange={event => setQuery(event.target.value)} placeholder="Task, heading or guide title"
-          className="min-h-11 w-full rounded-lg border border-white/15 bg-white/3 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-400 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-300" />
-        {query && <button type="button" onClick={() => { setQuery(""); field.current?.focus(); }} className="min-h-11 rounded-lg px-2 text-xs text-zinc-300 underline underline-offset-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-orange-300">Clear guide filter</button>}
+          className="min-h-11 w-full rounded-lg border border-white/15 bg-white/3 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-400 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/40" />
+        {query && <button type="button" onClick={() => { setQuery(""); field.current?.focus(); }} className="min-h-11 rounded-lg px-2 text-xs text-zinc-300 underline underline-offset-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-white/40">Clear guide filter</button>}
         <p role="status" aria-live="polite" aria-atomic="true" className="text-xs leading-5 text-zinc-400">{resultCount ? `${resultCount} ${resultCount === 1 ? "guide" : "guides"} shown` : "No guides match."}</p>
       </div>
       <div id={`${prefix}-results`} className="space-y-6">
@@ -181,11 +205,11 @@ export function DocsSidebar({ onNavigate }: { onNavigate?: (href: string) => voi
                       aria-current={isActive ? "page" : undefined}
                       className={`flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm transition-colors ${
                         isActive
-                          ? "bg-orange-500/10 text-orange-300 border border-orange-500/20"
+                          ? "bg-white/8 text-white border border-white/15"
                           : "text-zinc-400 hover:text-white hover:bg-white/4 border border-transparent"
                       }`}
                     >
-                      <Icon className={`h-3.5 w-3.5 shrink-0 ${isActive ? "text-orange-400" : ""}`} />
+                      <Icon className={`h-3.5 w-3.5 shrink-0 ${isActive ? "text-zinc-300" : ""}`} />
                       <span className="truncate">{item.label}</span>
                     </Link>
                   )}

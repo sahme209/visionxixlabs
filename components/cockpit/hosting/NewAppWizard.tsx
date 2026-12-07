@@ -9,6 +9,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { api, errorText, SERVER_HEALTH, StatusDot } from "./hostingUi";
+import { SetupAssist } from "@/components/cockpit/SetupAssist";
+import type { SetupValues } from "@/lib/setupAssist/setupAssist";
 import type { Overview } from "./HostingOverview";
 
 const REPO_RE = /^[\w.-]{1,100}\/[\w.-]{1,100}$/;
@@ -55,7 +57,7 @@ export function NewAppWizard({ initialRepo, initialRef }: { initialRepo: string;
   const servers = (data?.servers ?? []).filter((s) => s.status !== "revoked");
   const chosen = Object.entries(placements).filter(([, p]) => p.on);
 
-  if (loadError) return <p className="mt-8 text-sm text-amber-200">Hosting couldn&apos;t be loaded. Refresh to try again.</p>;
+  if (loadError) return <div role="alert" className="cockpit-notice mt-6"><p>Hosting couldn&apos;t be loaded. Refresh to try again.</p></div>;
   if (!data) return <div className="hosting-card mt-8 h-64 animate-pulse" aria-busy="true" aria-label="Loading" />;
   if (!data.canEdit) return <p className="mt-8 text-sm text-zinc-300">Only workspace owners and admins can create apps. Ask one of them, or <Link className="underline" href="/control/hosting">go back to Hosting</Link>.</p>;
   if (servers.length === 0) return (
@@ -82,14 +84,40 @@ export function NewAppWizard({ initialRepo, initialRef }: { initialRepo: string;
     router.push(`/control/hosting/apps/${appId}`);
   }
 
+  function applyAgent(v: SetupValues) {
+    if (typeof v.repositoryFullName === "string") setRepo(v.repositoryFullName);
+    if (typeof v.name === "string") setName(v.name);
+    if (typeof v.slug === "string") { setSlug(v.slug); setSlugTouched(true); }
+    if (typeof v.ref === "string") setRef(v.ref);
+    if (v.buildMode === "auto" || v.buildMode === "dockerfile" || v.buildMode === "image") setBuildMode(v.buildMode);
+    if (typeof v.dockerfilePath === "string") setDockerfilePath(v.dockerfilePath);
+    if (typeof v.imageRepository === "string") setImageRepository(v.imageRepository);
+    if (typeof v.port === "number") setPort(String(v.port));
+    if (typeof v.healthPath === "string") setHealthPath(v.healthPath);
+    if (typeof v.previewsEnabled === "boolean") setPreviewsEnabled(v.previewsEnabled);
+    const envIds = Array.isArray(v.environmentIds) ? v.environmentIds.filter((x): x is string => typeof x === "string") : null;
+    const serverId = typeof v.serverId === "string" ? v.serverId : null;
+    const domains = typeof v.domains === "string" ? v.domains : null;
+    if (envIds || serverId || domains) setPlacements((all) => Object.fromEntries(Object.entries(all).map(([id, p]) => {
+      const on = envIds ? envIds.includes(id) : p.on;
+      return [id, { on, serverId: on && serverId ? serverId : p.serverId, domains: on && domains !== null && envIds?.[0] === id ? domains : p.domains }];
+    })));
+  }
+
   const canSubmit = REPO_RE.test(repo) && chosen.length > 0 && chosen.every(([, p]) => p.serverId) && (buildMode === "auto" || (buildMode === "dockerfile" ? dockerfilePath.trim() : imageRepository.trim()));
 
   return (
     <form className="hosting mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]" onSubmit={(e) => { e.preventDefault(); void submit(true); }}>
       <div className="space-y-6">
-        {message && <p role="alert" className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-100">{message}</p>}
+        {message && <p role="alert" className="rounded-lg border border-white/10 bg-white/4 p-3 text-sm text-amber-100">{message}</p>}
 
-        <section className="hosting-card space-y-4 p-5" aria-labelledby="new-app-source">
+        <SetupAssist task="hosting_new_app" onApply={applyAgent} options={{
+          repositoryFullName: (data.repositories ?? []).map((r) => ({ value: r.fullName, label: `${r.fullName} (default branch ${r.defaultBranch})` })),
+          environmentIds: data.environments.map((e) => ({ value: e.id, label: `${e.name} (${e.tier})` })),
+          serverId: servers.map((s) => ({ value: s.id, label: `${s.name} (${(SERVER_HEALTH[s.health] ?? SERVER_HEALTH.waiting_for_agent).label.toLowerCase()}${s.facts.architecture ? `, ${s.facts.architecture}` : ""})` })),
+        }} />
+
+        <section className="hosting-card space-y-4 p-4" aria-labelledby="new-app-source">
           <h2 id="new-app-source" className="text-sm font-medium">Repository</h2>
           <label className="hosting-field">GitHub repository (owner/name)
             <input className="hosting-input hosting-mono" list="hosting-repos" value={repo} onChange={(e) => setRepo(e.target.value.trim().toLowerCase())} placeholder="acme/web" required autoFocus={!initialRepo} />
@@ -102,7 +130,7 @@ export function NewAppWizard({ initialRepo, initialRef }: { initialRepo: string;
           <label className="hosting-field">Branch or tag to deploy first<input className="hosting-input hosting-mono" value={ref} onChange={(e) => setRef(e.target.value)} placeholder={known?.defaultBranch ?? "main"} /></label>
         </section>
 
-        <section className="hosting-card space-y-4 p-5" aria-labelledby="new-app-build">
+        <section className="hosting-card space-y-4 p-4" aria-labelledby="new-app-build">
           <h2 id="new-app-build" className="text-sm font-medium">Build</h2>
           <div className="hosting-segment" role="group" aria-label="How the app is built">
             <button type="button" aria-pressed={buildMode === "auto"} onClick={() => setBuildMode("auto")}>Automatic</button>
@@ -123,7 +151,7 @@ export function NewAppWizard({ initialRepo, initialRef }: { initialRepo: string;
           </div>
         </section>
 
-        <section className="hosting-card space-y-3 p-5" aria-labelledby="new-app-where">
+        <section className="hosting-card space-y-3 p-4" aria-labelledby="new-app-where">
           <h2 id="new-app-where" className="text-sm font-medium">Where it runs</h2>
           <p className="text-xs text-zinc-400">Choose the environments this app runs in. Each one gets its own HTTPS address right away; add your own domain now or later. Every rule of the environment (approvals, freezes, change tickets) applies to its deploys.</p>
           {data.environments.length === 0 && <p className="text-sm text-amber-100">This workspace has no environments yet. Create one under Deployments → Environments.</p>}
@@ -162,7 +190,7 @@ export function NewAppWizard({ initialRepo, initialRef }: { initialRepo: string;
         </div>
         <button type="submit" disabled={busy || !canSubmit} className="hosting-btn hosting-btn-primary w-full">{busy ? "Working…" : "Create and deploy"}</button>
         <button type="button" disabled={busy || !canSubmit} className="hosting-btn w-full" onClick={() => void submit(false)}>Create without deploying</button>
-        <p className="text-[11px] leading-4 text-zinc-500">GitHub must be connected for this workspace so V19 can read the commit. Secrets can be attached on the app&apos;s Environment tab.</p>
+        <p className="text-[12px] leading-4 text-zinc-500">GitHub must be connected for this workspace so V19 can read the commit. Secrets can be attached on the app&apos;s Environment tab.</p>
       </aside>
     </form>
   );

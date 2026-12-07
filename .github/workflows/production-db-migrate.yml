@@ -31,6 +31,14 @@ jobs:
       - name: Check out the approved source revision
         uses: actions/checkout@v7
 
+      # GitHub holds this job for the production environment's reviewers. V19 Code (Forgejo/Gitea) has no
+      # environment reviewers, so there a person approves this exact run in V19 before any secret is used.
+      - name: Ask V19 for a person's approval (servers without environment reviewers)
+        if: github.server_url != 'https://github.com'
+        env:
+          V19_API_KEY: ${{ secrets.V19_API_KEY }}
+        run: scripts/v19-gate/gate.sh request production-db-migrate production "Apply pending Prisma migrations to the production database"
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
@@ -60,3 +68,9 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: npx prisma migrate status --schema prisma/schema.prisma
+
+      - name: Report the outcome to V19
+        if: always() && github.server_url != 'https://github.com'
+        env:
+          V19_API_KEY: ${{ secrets.V19_API_KEY }}
+        run: scripts/v19-gate/gate.sh outcome "$([ "${{ job.status }}" = success ] && echo succeeded || echo failed)" "production-db-migrate run ${{ github.run_id }}"

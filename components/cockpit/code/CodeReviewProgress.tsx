@@ -52,7 +52,7 @@ export function ViewedCheckbox({ storageKey, path, digest }: { storageKey: strin
   const [viewed, set] = useViewed(storageKey, digests);
   const on = viewed.has(path);
   return (
-    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-white/10 px-1.5 py-0.5 text-[11px] text-zinc-400 hover:text-white" onClick={(event) => event.stopPropagation()}>
+    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-white/10 px-1.5 py-0.5 text-[12px] text-zinc-400 hover:text-white" onClick={(event) => event.stopPropagation()}>
       <input
         type="checkbox"
         checked={on}
@@ -124,7 +124,7 @@ export function DiffLayoutToggle({ layout }: { layout: "unified" | "split" }) {
     router.refresh();
   };
   return (
-    <div role="group" aria-label="Diff layout" className="inline-flex overflow-hidden rounded-md border border-white/10 text-[11px]">
+    <div role="group" aria-label="Diff layout" className="inline-flex overflow-hidden rounded-md border border-white/10 text-[12px]">
       {(["unified", "split"] as const).map((option) => (
         <button key={option} type="button" aria-pressed={layout === option} onClick={() => choose(option)} className={`px-2 py-0.5 capitalize ${layout === option ? "bg-white/10 text-zinc-100" : "text-zinc-400 hover:text-white"}`}>{option}</button>
       ))}

@@ -255,3 +255,18 @@ export function interleaveWrites<T extends { createdAt?: string | null }>(turns:
   for (const event of pending) output.push({ kind: "write", event });
   return output;
 }
+
+/**
+ * Pure: where "Rewind code to before this message" would act — the Agent work branch of the first
+ * file write after the message. Null when nothing was written after it, or it was not an Agent
+ * v19/ branch (the main branch is never rewound from here).
+ */
+export function rewindTargetAfter(turnCreatedAt: string | null | undefined, events: readonly BuildWriteEvent[]): { repository: string; branch: string; before: string; files: number } | null {
+  const turnTime = turnCreatedAt ? Date.parse(turnCreatedAt) : NaN;
+  if (!Number.isFinite(turnTime)) return null;
+  const after = events.filter(event => event.kind === "files" && event.createdAt !== null && Date.parse(event.createdAt) > turnTime) as Array<Extract<BuildWriteEvent, { kind: "files" }>>;
+  const first = after[0];
+  if (!first || !/^(v19|axiom)\/./.test(first.branch)) return null;
+  const files = new Set(after.filter(event => event.repository === first.repository && event.branch === first.branch).flatMap(event => event.files.map(file => file.path)));
+  return { repository: first.repository, branch: first.branch, before: new Date(turnTime).toISOString(), files: files.size };
+}

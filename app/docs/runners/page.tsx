@@ -1,0 +1,83 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Callout, DocFigure, DocFooterNav, DocHeader, DocSection } from "@/components/docs/DocPrimitives";
+
+export const metadata: Metadata = {
+ title: "Run tests on your own server — V19 Documentation",
+ description: "V19 Runner tests a repository's commits on a server you rent, posts the result on GitHub as v19/tests, and shows the time next to GitHub Actions for the same commit.",
+ alternates: { canonical: "/docs/runners" },
+};
+
+const M = "/docs/whats-new/2026-12-05";
+
+export default function RunnersDocsPage() {
+ return <>
+  <DocHeader kicker="Configure delivery" title="Run tests on your own server."
+   summary="V19 Runner runs a repository's tests on a server you rent instead of GitHub Actions. GitHub keeps storing the code. V19 picks the commits to test, the runner tests them in a locked-down container, and V19 posts the result on GitHub as the commit status v19/tests. Nothing runs until an owner or admin switches a server on." />
+
+  <DocSection id="set-up" kicker="01" title="Set it up">
+   <ol className="list-decimal space-y-2 pl-5 text-zinc-300">
+    <li>Add a server under <Link href="/control/hosting">Cockpit → Hosting → Add server</Link>. For a machine that only runs tests, add <code>--runner-only</code> to the install command it shows. That mode starts no web server and opens no ports.</li>
+    <li>Open <Link href="/control/runners">Cockpit → Runners</Link>, set the CPUs and memory test jobs may use on that server, and choose <strong>Run test jobs here</strong>. Only owners and admins can do this; <strong>Stop running test jobs</strong> switches it off again.</li>
+    <li>Add <code>.v19/ci.json</code> to the repository and push a commit.</li>
+   </ol>
+   <pre className="overflow-x-auto rounded-lg border border-white/10 bg-black p-4 text-xs text-zinc-300">{`{
+  "image": "node:24-bookworm",
+  "timeoutMinutes": 45,
+  "packages": ["jq"],
+  "steps": [
+    { "name": "Install dependencies", "run": "npm ci", "timeoutMinutes": 15 },
+    { "name": "Test", "run": "npm test" }
+  ]
+}`}</pre>
+   <ul className="list-disc space-y-1 pl-5 text-zinc-400">
+    <li><code>image</code> must be an official Node.js image on Debian, such as <code>node:24</code> or <code>node:24-bookworm-slim</code>, optionally pinned with <code>@sha256:</code>. Alpine images are refused.</li>
+    <li>Up to 20 steps. Each step has its own timeout of at most 60 minutes, and no step runs longer than the job&apos;s <code>timeoutMinutes</code>.</li>
+    <li><code>packages</code> lists up to 20 Debian packages installed before the first step. The Node.js image already has <code>git</code>, <code>curl</code>, <code>gpg</code> and <code>openssl</code>; list anything else your tests call.</li>
+    <li><code>env</code> holds plain settings only. Secrets aren&apos;t supported, so don&apos;t put them in the file.</li>
+   </ul>
+  </DocSection>
+
+  <DocSection id="which-commits" kicker="02" title="Which commits run">
+   <ul className="list-disc space-y-1 pl-5 text-zinc-300">
+    <li>Every new head of a pull request from a branch of the same repository (opened, reopened, new commits, marked ready).</li>
+    <li>Every push to the default branch.</li>
+    <li>Pull requests from forks never run on your server.</li>
+    <li>Each commit is tested once. If <code>.v19/ci.json</code> is invalid, V19 records a failed job and the status on GitHub says why.</li>
+   </ul>
+   <p>The V19 merge check counts <code>v19/tests</code> like any other test, so a failing run blocks the merge in V19. Once you add <code>v19/tests</code> as a required check in your branch protection, it blocks the merge on github.com too. If the V19 GitHub App hasn&apos;t been granted <strong>Commit statuses: read and write</strong>, jobs still run and show in V19, marked &quot;not shown on GitHub yet&quot;.</p>
+  </DocSection>
+
+  <DocSection id="runners-page" kicker="03" title="Jobs, logs, cancel, run again and speed against GitHub">
+   <p><strong>Runners</strong> lists every job with its result and time. Open a job to see its steps and the last 200 KB of its log. People who may apply changes can <strong>Cancel</strong> a job: a queued job stops at once, a running one within about 3 seconds. They can also <strong>Run again</strong> a job that failed, timed out or was cancelled by a person (for example a flaky test or a runner that died): the same commit goes back in the queue, <code>v19/tests</code> on GitHub goes back to pending and the merge check waits for the new result. A job stopped because a newer commit arrived, or one whose <code>.v19/ci.json</code> was invalid, can't run again: test the newer commit, or fix the file in a new commit. The desktop app offers the same on a pull request as <strong>Run tests again</strong>.</p>
+   <p>Each job shows where its time went: how long it <strong>waited for a runner</strong> and how long it <strong>ran</strong>. If the wait is the bigger number, add a second server or raise the limits; if the run is, look at the steps.</p>
+   <p>When a pull request gets a new commit, V19 stops testing the older one by itself: a queued job is cancelled and a running one stops within about 3 seconds, marked &quot;stopped because a newer commit was pushed&quot;. Pushes to the default branch are never stopped this way and are picked up before pull requests, so a release isn&apos;t held up behind a queue of branches.</p>
+   <p>After a job finishes, V19 looks up the GitHub Actions runs for the same commit and shows the two times side by side, both measured from the push so both include waiting for a machine. The box at the top compares the median of recent passing runs. When V19 is slower, the page says so.</p>
+   <DocFigure src={`${M}/cockpit-runners.webp`} width={1600} height={894} alt="Cockpit Runners page with one server running test jobs, a speed comparison against GitHub Actions and five test jobs" caption="Runners with Northwind Bank's sample data: one server switched on, the speed against GitHub, and test jobs that passed, failed and are still running." />
+  </DocSection>
+
+  <DocSection id="isolation" kicker="04" title="What a test job can and can't do">
+   <ul className="list-disc space-y-1 pl-5 text-zinc-300">
+    <li>It runs in a fresh container on its own network. It can&apos;t reach the hosting network or databases on the same machine, and the cloud metadata address is blocked.</li>
+    <li>Steps run as a normal user with CPU, memory, process-count and time limits. The container is removed when the job ends.</li>
+    <li>The job never gets a GitHub token, the server agent&apos;s credential or any V19 secret. The runner downloads the code through a link that works for a few minutes and only for that commit.</li>
+    <li>A shared cache folder keeps the npm cache between jobs on the same server, which makes later runs faster.</li>
+    <li>A runner that stops reporting for 3 minutes loses its job, and a job no runner picks up within 6 hours is cancelled. The status on GitHub says why.</li>
+   </ul>
+   <p>Every server change, finished job, cancel request and run-again request is in the audit log.</p>
+   <Callout variant="info" title="Limits today">Linux only. One job at a time per server; more servers in the workspace share the queue. Jobs don&apos;t get services such as Postgres yet. Builds for macOS and Windows stay on GitHub Actions.</Callout>
+  </DocSection>
+  <DocSection id="agent-runs" kicker="05" title="Let the Agent run commands">
+   <p>The V19 Agent can use the same container to check its own work: install dependencies, run the tests, the type check or a build on a branch it wrote, read the result and fix what failed. An owner or admin allows it per server with <strong>Allow Agent runs</strong> on a server that already runs test jobs, and ticks the two tools under <Link href="/docs/permissions-model" className="underline">AI agents</Link> with <strong>Let the Agent run commands</strong>. It works in Build mode only.</p>
+   <ul className="list-disc space-y-1 pl-5 text-zinc-300">
+    <li>A run is at most 8 commands and 30 minutes, on one of the Agent&apos;s own <code>v19/</code> branches at its current commit. The Agent can&apos;t choose a commit, an image, environment values or secrets.</li>
+    <li>It uses the image, packages and plain values from <code>.v19/ci.json</code> when the branch has one, never its secrets or steps.</li>
+    <li>It gets no V19 secret, no GitHub token and no deploy access, and has the same isolation as a test job.</li>
+    <li>It is not the repository&apos;s tests: it never posts <code>v19/tests</code> and never counts toward a merge.</li>
+    <li>Each person can have 2 runs waiting or running, and a workspace 40 runs in 24 hours. Test jobs go first.</li>
+   </ul>
+   <p>Runners lists every Agent run with its commands and result, and roles that can apply changes can cancel one. Requests, results, cancels and the server switch are in the audit log.</p>
+  </DocSection>
+  <DocFooterNav />
+ </>;
+}

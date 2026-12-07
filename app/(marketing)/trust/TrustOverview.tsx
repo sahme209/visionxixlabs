@@ -11,6 +11,7 @@ import Link from "next/link";
 import { TRUST_SEARCH_SUGGESTIONS, searchTrust, trustSearchKindLabel } from "@/lib/trust/trustSearch";
 import { SECURITY_UPDATES, securityUpdateKindLabel } from "@/lib/trust/securityUpdates";
 import { useEffect, useMemo, useState } from "react";
+import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import {
   CONTROL_CATEGORIES,
   CONTROL_LIBRARY_LAST_REVIEWED,
@@ -24,6 +25,8 @@ import {
 import {
   DOCUMENT_LIBRARY_LAST_REVIEWED,
   SUBPROCESSOR_CHANGES,
+  subprocessorChangeTiming,
+  upcomingSubprocessorAdditions,
   TRUST_DOCUMENTS,
   documentAccessLabel,
   documentRequestHref,
@@ -40,7 +43,7 @@ const VERDICT_TEXT: Record<Verdict, string> = {
 };
 const VERDICT_DOT: Record<Verdict, string> = {
   operational: "bg-emerald-400",
-  degraded: "bg-amber-300",
+  degraded: "bg-zinc-200",
   down: "bg-rose-400",
   unknown: "bg-zinc-400",
 };
@@ -78,7 +81,7 @@ export function TrustLiveStatus() {
 const STATUS_TONE: Record<ControlStatus, string> = {
   in_place: "text-emerald-300 border-emerald-500/30 bg-emerald-500/6",
   partial: "text-zinc-200 border-white/20 bg-white/4",
-  not_yet: "text-amber-300 border-amber-400/30 bg-amber-400/5",
+  not_yet: "text-zinc-400 border-dashed border-white/20 bg-transparent",
 };
 
 export function ControlBoard() {
@@ -92,18 +95,19 @@ export function ControlBoard() {
   return (
     <div>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-[1.2fr_2fr]">
-        <div className="surface-glass rounded-2xl p-5">
+        {/* The ring above already gives this count on phones, so the card shows from tablet up. */}
+        <div className="surface-glass hidden rounded-2xl p-5 md:block">
           <p className="text-[12px] text-zinc-400">Controls in place</p>
           <p className="mt-1 text-4xl font-semibold text-white tabular-nums">{counts.in_place}<span className="text-xl text-zinc-500"> / {counts.total}</span></p>
           <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-white/8" role="img" aria-label={`${counts.in_place} in place, ${counts.partial} partly in place, ${counts.not_yet} not yet`}>
             <span className="bg-emerald-400/80" style={{ width: `${(counts.in_place / counts.total) * 100}%` }} />
             <span className="bg-zinc-300/60" style={{ width: `${(counts.partial / counts.total) * 100}%` }} />
-            <span className="bg-amber-300/70" style={{ width: `${(counts.not_yet / counts.total) * 100}%` }} />
+            <span className="bg-white/15" style={{ width: `${(counts.not_yet / counts.total) * 100}%` }} />
           </div>
           <p className="mt-2 text-[12px] text-zinc-400 tabular-nums">{inPlacePercent}% in place · {counts.partial} partly · {counts.not_yet} not yet</p>
           <p className="mt-3 text-[11.5px] leading-relaxed text-zinc-500">Self-assessed {CONTROL_LIBRARY_LAST_REVIEWED}. Not audited. The gaps are listed on purpose.</p>
         </div>
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <ul tabIndex={0} aria-label="Filter by area" className="phone-swipe gap-3 max-md:[&>li]:!basis-[46%] md:grid md:grid-cols-3 lg:grid-cols-5">
           {CONTROL_CATEGORIES.map((c) => {
             const list = TRUST_CONTROLS.filter((t) => t.category === c.id);
             const done = list.filter((t) => t.status === "in_place").length;
@@ -124,9 +128,9 @@ export function ControlBoard() {
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <label className="sr-only" htmlFor="control-search">Search controls</label>
         <input id="control-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search controls, e.g. encryption or CC6.1" className="min-h-10 w-full max-w-sm rounded-full border border-white/10 bg-transparent px-4 text-[13px] text-zinc-100 placeholder:text-zinc-500 focus:border-white/30 focus:outline-none" />
-        <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-2">
+        <div role="group" aria-label="Filter by status" className="flex gap-2 max-md:-mx-1 max-md:w-[calc(100%+0.5rem)] max-md:overflow-x-auto max-md:px-1 max-md:pb-1 max-md:[scrollbar-width:none] md:flex-wrap">
           {(["all", "in_place", "partial", "not_yet"] as const).map((s) => (
-            <button key={s} type="button" aria-pressed={status === s} onClick={() => setStatus(s)} className={`min-h-10 rounded-full border px-4 text-[12.5px] transition ${status === s ? "border-white/40 bg-white/10 text-white" : "border-white/10 text-zinc-300 hover:bg-white/5"}`}>
+            <button key={s} type="button" aria-pressed={status === s} onClick={() => setStatus(s)} className={`min-h-10 shrink-0 whitespace-nowrap rounded-full border px-3 text-[12.5px] transition md:px-4 ${status === s ? "border-white/40 bg-white/10 text-white" : "border-white/10 text-zinc-300 hover:bg-white/5"}`}>
               {s === "all" ? `All (${counts.total})` : `${controlStatusLabel(s)} (${counts[s]})`}
             </button>
           ))}
@@ -138,7 +142,7 @@ export function ControlBoard() {
       {visible.length === 0 ? (
         <p className="mt-3 rounded-2xl border border-white/8 px-4 py-6 text-center text-[13px] text-zinc-400">No control matches. Try another word or clear the filters.</p>
       ) : (
-        <ul className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="mt-3"><PhoneCollapse key={`${category}-${status}-${query}`} total={visible.length} noun="controls" limit={3}><ul className="phone-collapse-items grid grid-cols-1 gap-3 md:grid-cols-2">
           {visible.map((c) => (
             <li key={c.id} id={`control-${c.id}`} className="rounded-2xl border border-white/8 p-4">
               <div className="flex flex-wrap items-center gap-2">
@@ -154,7 +158,7 @@ export function ControlBoard() {
               </div>
             </li>
           ))}
-        </ul>
+        </ul></PhoneCollapse></div>
       )}
       <p className="mt-4 text-[11.5px] text-zinc-500">The SOC 2 and ISO 27001 references are our own mapping to help your review. V19 holds neither certification.</p>
     </div>
@@ -164,13 +168,13 @@ export function ControlBoard() {
 const ACCESS_TONE = {
   download: "text-emerald-300",
   on_request: "text-zinc-200",
-  not_available: "text-amber-300",
+  not_available: "text-zinc-500",
 } as const;
 
 export function DocumentLibrary() {
   return (
     <div>
-      <ul className="overflow-hidden rounded-2xl border border-white/8">
+      <PhoneCollapse total={TRUST_DOCUMENTS.length} noun="documents" limit={5}><ul className="phone-collapse-items overflow-hidden rounded-2xl border border-white/8">
         {TRUST_DOCUMENTS.map((d) => (
           <li key={d.id} className="grid grid-cols-1 gap-1 border-t border-white/6 px-4 py-3 first:border-t-0 md:grid-cols-[1fr_8rem_9rem] md:items-center md:gap-4">
             <span className="text-[13px]">
@@ -186,8 +190,28 @@ export function DocumentLibrary() {
             </span>
           </li>
         ))}
-      </ul>
+      </ul></PhoneCollapse>
       <p className="mt-3 text-[12px] text-zinc-400">Requests go to V19 Support, which sends documents that can be shared and passes signatures to the founder. Last reviewed {DOCUMENT_LIBRARY_LAST_REVIEWED}.</p>
+    </div>
+  );
+}
+
+/**
+ * Subprocessors announced but not yet in use, so a reviewer sees what they can still object to.
+ * Says plainly when there are none instead of leaving the reader to infer it.
+ */
+export function UpcomingSubprocessors({ today = new Date().toISOString().slice(0, 10) }: { today?: string }) {
+  const upcoming = upcomingSubprocessorAdditions(today);
+  return (
+    <div id="subprocessors-upcoming" className="mt-6 rounded-2xl border border-white/8 px-4 py-3 text-[12.5px]">
+      <span className="font-medium text-zinc-100">Announced, not yet in use</span>
+      {upcoming.length === 0 ? (
+        <span className="block text-zinc-400">None right now. Every subprocessor above is already in use.</span>
+      ) : (
+        <ul className="mt-1 space-y-1">
+          {upcoming.map((c) => <li key={c.id} className="text-zinc-300">{c.subprocessors.join(", ")}: {subprocessorChangeTiming(c)}</li>)}
+        </ul>
+      )}
     </div>
   );
 }
@@ -195,14 +219,15 @@ export function DocumentLibrary() {
 export function SubprocessorChangeLog() {
   return (
     <div>
-      <ol className="space-y-2">
+      <PhoneCollapse total={SUBPROCESSOR_CHANGES.length} noun="changes" limit={3}><ol className="phone-collapse-items space-y-2">
         {SUBPROCESSOR_CHANGES.map((c) => (
           <li key={c.id} id={`subprocessor-change-${c.id}`} className="rounded-2xl border border-white/8 px-4 py-3 text-[12.5px]">
             <span className="font-mono text-[11px] text-zinc-500">{c.date} · {c.kind}</span>
             <span className="block text-zinc-300">{c.summary}</span>
+            {subprocessorChangeTiming(c) ? <span className="mt-1 block text-zinc-400">{subprocessorChangeTiming(c)}</span> : null}
           </li>
         ))}
-      </ol>
+      </ol></PhoneCollapse>
       <p className="mt-3 text-[12px] text-zinc-400">
         Subscribe with the <a href="/trust/subprocessors.xml" className="underline underline-offset-2 hover:text-white">subprocessor feed</a> in any feed reader, or give a notice email when you sign the <Link href="/trust/dpa#subprocessors" className="underline underline-offset-2 hover:text-white">DPA</Link>.
       </p>
@@ -218,11 +243,11 @@ export function TrustSearch() {
   return (
     <div className="surface-glass rounded-2xl p-5">
       <label htmlFor="trust-search" className="text-[14px] font-semibold text-white">Ask the Trust Center</label>
-      <p className="mt-1 text-[12.5px] text-zinc-400">Searches the published questionnaire answers, controls, documents, subprocessors and policies. It only finds what this page already says.</p>
+      <p className="mt-1 text-[12.5px] text-zinc-400">Searches the published questionnaire answers, controls, documents, subprocessors, policies and change-safety framework mappings. It only finds what V19 already publishes.</p>
       <input id="trust-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="e.g. Do you support SSO? Where is data hosted?" autoComplete="off" className="mt-3 min-h-11 w-full rounded-full border border-white/10 bg-transparent px-4 text-[13.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-white/30 focus:outline-none" />
-      <div role="group" aria-label="Common questions" className="mt-3 flex flex-wrap gap-2">
+      <div role="group" aria-label="Common questions" className="mt-3 flex gap-2 max-md:overflow-x-auto max-md:pb-1 max-md:[scrollbar-width:none] md:flex-wrap">
         {TRUST_SEARCH_SUGGESTIONS.map((s) => (
-          <button key={s} type="button" onClick={() => setQuery(s)} className="min-h-9 rounded-full border border-white/10 px-3 text-[12px] text-zinc-300 hover:bg-white/5">{s}</button>
+          <button key={s} type="button" onClick={() => setQuery(s)} className="min-h-9 shrink-0 whitespace-nowrap rounded-full border border-white/10 px-3 text-[12px] text-zinc-300 hover:bg-white/5">{s}</button>
         ))}
       </div>
       <div aria-live="polite">
@@ -259,7 +284,7 @@ export function TrustSearch() {
 /** Dated security and trust changes, newest first. */
 export function SecurityUpdatesLog() {
   return (
-    <ol className="relative space-y-3 border-l border-white/10 pl-5">
+    <PhoneCollapse total={SECURITY_UPDATES.length} noun="updates" limit={4}><ol className="phone-collapse-items relative space-y-3 border-l border-white/10 pl-5">
       {SECURITY_UPDATES.map((u) => (
         <li key={u.id} id={`security-update-${u.id}`} className="relative">
           <span aria-hidden="true" className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full bg-zinc-300" />
@@ -268,6 +293,6 @@ export function SecurityUpdatesLog() {
           <span className="block text-[12.5px] text-zinc-400 leading-relaxed">{u.body}</span>
         </li>
       ))}
-    </ol>
+    </ol></PhoneCollapse>
   );
 }

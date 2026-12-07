@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { SetupAssist } from "./SetupAssist";
 import { VARIABLE_ERROR_TEXT, type VariableInputError } from "@/lib/releaseops/scopedVariableMessages";
 import { compareResolved } from "@/lib/releaseops/scopedVariableCompare";
 import { parseSecretReference, SECRET_PROVIDERS } from "@/lib/releaseops/secretReferences";
@@ -56,14 +57,14 @@ export function VariablesBoard() {
     finally { setBusy(false); }
   }
 
-  if (loadError) return <p role="alert" className="mt-8 text-sm text-amber-300">Variables could not be loaded. Refresh to try again.</p>;
-  if (!board) return <p className="mt-8 text-sm text-zinc-400">Loading variables…</p>;
+  if (loadError) return <div role="alert" className="cockpit-notice mt-8"><p>Variables could not be loaded. Refresh to try again.</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
+  if (!board) return <p role="status" className="cockpit-loading mt-8">Loading variables…</p>;
   const columns = [{ id: "", label: "Workspace default", scopeKey: "workspace" }, ...(board.sets ?? []).map((v) => ({ id: "", label: `Set: ${v.name}`, scopeKey: `set:${v.slug}` })), ...board.environments.map((e) => ({ id: e.id, label: e.name, scopeKey: `env:${e.id}` }))];
   const editing = draft.expectedVersion !== undefined;
 
   return (
     <div className="mt-8 space-y-8">
-      {board.gaps.length > 0 && <div className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-4 text-sm">
+      {board.gaps.length > 0 && <div className="rounded-lg border border-white/10 bg-white/4 p-4 text-sm">
         <p className="font-medium text-amber-200">Set only in some environments</p>
         <ul className="mt-1 list-disc pl-5 text-amber-100/90">{board.gaps.map((g) => <li key={g.key}><span className="font-mono">{g.key}</span> has no workspace default and is missing in {g.missingIn.map((id) => board.environments.find((e) => e.id === id)?.name ?? id).join(", ")}.</li>)}</ul>
       </div>}
@@ -78,7 +79,7 @@ export function VariablesBoard() {
                 <th scope="row" className="px-4 py-3 font-mono text-xs font-normal text-zinc-200">{key}</th>
                 {columns.map((c) => { const v = cell(key, c.scopeKey); const fromSet = !v && c.id ? board.resolved.find((r) => r.environmentId === c.id)?.variables.find((x) => x.key === key && x.source === "set")?.set : undefined; const inherited = !v && c.id && cell(key, "workspace");
                   return <td key={c.scopeKey} className="px-4 py-3 align-top">
-                    {v ? <div className="flex items-start gap-2"><span className="break-all font-mono text-xs text-zinc-100">{v.value || <em className="text-zinc-400">empty</em>}{(() => { const ref = parseSecretReference(v.value); return ref ? <span className="mt-1 block font-sans text-[11px] text-zinc-400">Secret reference · {SECRET_PROVIDERS[ref.provider]} · resolved in your CI, never by V19</span> : null; })()}</span>
+                    {v ? <div className="flex items-start gap-2"><span className="break-all font-mono text-xs text-zinc-100">{v.value || <em className="text-zinc-400">empty</em>}{(() => { const ref = parseSecretReference(v.value); return ref ? <span className="mt-1 block font-sans text-[12px] text-zinc-400">Secret reference · {SECRET_PROVIDERS[ref.provider]} · resolved in your CI, never by V19</span> : null; })()}</span>
                       {board.canEdit && <span className="ml-auto flex shrink-0 gap-2 text-xs">
                         <button type="button" className="text-zinc-300 underline-offset-2 hover:underline" aria-label={`Edit ${key} in ${c.label}`} onClick={() => setDraft({ key, scope: c.scopeKey, value: v.value, description: v.description ?? "", expectedVersion: v.version })}>Edit</button>
                         <button type="button" className="text-zinc-300 underline-offset-2 hover:underline" aria-label={`Remove ${key} from ${c.label}`} disabled={busy} onClick={() => void send("DELETE", { key, ...scopePayload(c.scopeKey), expectedVersion: v.version })}>Remove</button>
@@ -103,8 +104,15 @@ export function VariablesBoard() {
       {board.environments.length >= 2 && <ComparePanel board={board} compare={compare} setCompare={setCompare} />}
 
       {board.canEdit ? (
-        <form className="rounded-xl border border-white/8 bg-[#111111] p-5" onSubmit={(e) => { e.preventDefault(); void send("POST", { key: draft.key.trim(), value: draft.value, ...scopePayload(draft.scope), description: draft.description.trim() || null, ...(editing ? { expectedVersion: draft.expectedVersion } : {}) }); }}>
+        <form className="rounded-xl border border-white/8 bg-[#111111] p-4" onSubmit={(e) => { e.preventDefault(); void send("POST", { key: draft.key.trim(), value: draft.value, ...scopePayload(draft.scope), description: draft.description.trim() || null, ...(editing ? { expectedVersion: draft.expectedVersion } : {}) }); }}>
           <h2 className="text-base font-medium">{editing ? `Edit ${draft.key}` : "Add a variable"}</h2>
+          {!editing && <SetupAssist task="environment_variable" className="mt-3" options={{ scope: columns.map((c) => ({ value: c.scopeKey, label: c.label })) }} onApply={(v) => setDraft((d) => ({
+            ...d,
+            ...(typeof v.key === "string" ? { key: v.key } : {}),
+            ...(typeof v.value === "string" ? { value: v.value } : {}),
+            ...(typeof v.scope === "string" && columns.some((c) => c.scopeKey === v.scope) ? { scope: v.scope } : {}),
+            ...(typeof v.description === "string" ? { description: v.description } : {}),
+          }))} />}
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <label className="text-xs text-zinc-400">Name<input required value={draft.key} readOnly={editing} onChange={(e) => setDraft({ ...draft, key: e.target.value.toUpperCase() })} placeholder="API_BASE_URL" className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-100" /></label>
             <label className="text-xs text-zinc-400">Scope<select value={draft.scope} disabled={editing} onChange={(e) => setDraft({ ...draft, scope: e.target.value })} className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100">
@@ -113,8 +121,8 @@ export function VariablesBoard() {
             <label className="text-xs text-zinc-400 sm:col-span-2">Description (optional)<input value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100" /></label>
           </div>
           <div className="mt-4 flex gap-3">
-            <button type="submit" disabled={busy || !draft.key.trim()} className="inline-flex min-h-9 items-center rounded-lg bg-zinc-100 px-3 text-sm font-medium text-zinc-950 disabled:opacity-50">{busy ? "Saving…" : editing ? "Save change" : "Add variable"}</button>
-            {editing && <button type="button" onClick={() => { setDraft(EMPTY); setMessages([]); }} className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-sm text-zinc-200">Cancel</button>}
+            <button type="submit" disabled={busy || !draft.key.trim()} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">{busy ? "Saving…" : editing ? "Save change" : "Add variable"}</button>
+            {editing && <button type="button" onClick={() => { setDraft(EMPTY); setMessages([]); }} className="cockpit-btn">Cancel</button>}
           </div>
           <div aria-live="polite">{messages.length > 0 && <ul className="mt-3 list-disc pl-5 text-sm text-amber-300">{messages.map((m) => <li key={m}>{m}</li>)}</ul>}</div>
         </form>
@@ -221,8 +229,8 @@ function VariableSetsPanel({ board, onChanged }: { board: Board; onChanged: () =
     <section aria-labelledby="variable-sets-heading">
       <h2 id="variable-sets-heading" className="text-base font-medium">Variable sets</h2>
       <p className="mt-1 text-sm text-zinc-400">A set is a shared group of variables. It applies to every environment whose tags match its selector, so a new environment tagged region:eu picks up the EU set without copying values. An environment override still wins over a set; a set wins over the workspace default.</p>
-      {conflicts.length > 0 && <ul className="mt-3 list-disc rounded-lg border border-amber-400/30 bg-amber-400/5 p-4 pl-8 text-sm text-amber-100/90">{conflicts.map((c) => <li key={`${c.env}-${c.key}`}><span className="font-mono">{c.key}</span> has different values in sets {c.sets.join(" and ")} for {c.env}; the set listed last applies. Add an environment override or remove one value.</li>)}</ul>}
-      {sets.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No variable sets yet.</p> : (
+      {conflicts.length > 0 && <ul className="mt-3 list-disc rounded-lg border border-white/10 bg-white/4 p-4 pl-8 text-sm text-amber-100/90">{conflicts.map((c) => <li key={`${c.env}-${c.key}`}><span className="font-mono">{c.key}</span> has different values in sets {c.sets.join(" and ")} for {c.env}; the set listed last applies. Add an environment override or remove one value.</li>)}</ul>}
+      {sets.length === 0 ? <p className="cockpit-empty-line mt-3">No variable sets yet.</p> : (
         <ul className="mt-3 divide-y divide-white/[0.07] rounded-xl border border-white/8">{sets.map((v) => (
           <li key={v.slug} className="flex flex-wrap items-start gap-3 px-4 py-3 text-sm">
             <div className="min-w-0 flex-1"><p className="text-zinc-100">{v.name} <span className="font-mono text-xs text-zinc-400">set:{v.slug}</span></p>
@@ -236,8 +244,8 @@ function VariableSetsPanel({ board, onChanged }: { board: Board; onChanged: () =
         <label className="text-xs text-zinc-400">Set short name<input required value={draft.slug} readOnly={editing} onChange={(e) => setDraft({ ...draft, slug: e.target.value.toLowerCase() })} placeholder="eu" className="mt-1 block w-28 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-100" /></label>
         <label className="text-xs text-zinc-400">Set name<input required value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="EU region" className="mt-1 block w-44 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100" /></label>
         <label className="text-xs text-zinc-400">Environment tags<input required value={draft.selector} onChange={(e) => setDraft({ ...draft, selector: e.target.value })} placeholder="region:eu" spellCheck={false} className="mt-1 block w-44 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-100" /></label>
-        <button type="submit" disabled={busy} className="inline-flex min-h-9 items-center rounded-lg bg-zinc-100 px-3 text-sm font-medium text-zinc-950 disabled:opacity-50">{editing ? "Save set" : "Add set"}</button>
-        {editing && <button type="button" onClick={() => setDraft({ slug: "", name: "", selector: "" })} className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-sm text-zinc-200">Cancel</button>}
+        <button type="submit" disabled={busy} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">{editing ? "Save set" : "Add set"}</button>
+        {editing && <button type="button" onClick={() => setDraft({ slug: "", name: "", selector: "" })} className="cockpit-btn">Cancel</button>}
         <p aria-live="polite" className="basis-full text-sm text-amber-300">{message}</p>
       </form>}
     </section>);

@@ -35,6 +35,11 @@ interface PolicyRow {
   requireTestsPassing: boolean;
   /// When set, GitHub must have verified the resolved commit's signature.
   requireSignedCommits?: boolean;
+  /// When set, nobody who wrote or committed the change may be one of its deploy approvers
+  /// (checked by the deploy against the approvals, see independentApprovalGate).
+  requireIndependentApprover?: boolean;
+  /// The same, applied when an AI coding agent worked on the change (agentAuthorship.ts).
+  requireHumanReviewForAgentChanges?: boolean;
   requiredCheckNames?: string[];
   priority: number;
 }
@@ -88,8 +93,13 @@ export interface DeploymentPolicyInput {
 }
 
 export type DeploymentPolicyDecision =
-  | { ok: true; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null }
+  | { ok: true; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; requireIndependentApprover?: boolean; requireHumanReviewForAgentChanges?: boolean }
   | { ok: false; error: string; policyId?: string; message?: string };
+
+/** The separation-of-duties flags the deploy checks against its approval (independentApprovalGate). */
+function separationFlags(policy: PolicyRow): { requireIndependentApprover?: true; requireHumanReviewForAgentChanges?: true } {
+  return { ...(policy.requireIndependentApprover ? { requireIndependentApprover: true as const } : {}), ...(policy.requireHumanReviewForAgentChanges ? { requireHumanReviewForAgentChanges: true as const } : {}) };
+}
 
 function validSourceRef(value: string): boolean {
   return value.length > 0
@@ -230,7 +240,7 @@ export async function evaluateDeploymentPolicy(
 
   const needsPullRequest = policy.requirePrLink || policy.requireCodeowners || policy.requireChangeTicket;
   if (!needsPullRequest) {
-    return { ok: true, policyId: policy.id, sourceCommitSha: reference.data.commitSha, pullRequestUrl: null };
+    return { ok: true, policyId: policy.id, sourceCommitSha: reference.data.commitSha, pullRequestUrl: null, ...separationFlags(policy) };
   }
   // No PR number given: use the one merged PR that produced this commit, if there is exactly one.
   // It is then checked exactly like a number the person typed.
@@ -266,6 +276,7 @@ export async function evaluateDeploymentPolicy(
     policyId: policy.id,
     sourceCommitSha: reference.data.commitSha,
     pullRequestUrl: evidence.data.htmlUrl,
+    ...separationFlags(policy),
   };
 }
 

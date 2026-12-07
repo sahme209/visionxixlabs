@@ -4,10 +4,20 @@
 #   cp production.env.example production.env   # and staging.env, then fill them in
 #   ./deploy.sh production <commit>
 name: v19
+
+# The free server has 1 CPU and 6 GB, shared with V19 Code (deploy/forge). Every service has a memory
+# cap so staging or a runaway job can never starve production, and rotating logs so the disk can't fill.
+x-logs: &logs
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
 services:
   caddy:
     image: caddy:2.10.2-alpine
     restart: unless-stopped
+    mem_limit: 256m
+    <<: *logs
     ports: ["80:80", "443:443", "443:443/udp"]
     environment:
       PRODUCTION_HOSTS: ${PRODUCTION_HOSTS:?set PRODUCTION_HOSTS in .env}
@@ -19,9 +29,11 @@ services:
       - caddy-config:/config
 
   production:
-    image: ghcr.io/sahme209/visionxixlabs:${PRODUCTION_TAG:-not-deployed}
+    image: ${V19_IMAGE:-ghcr.io/sahme209/visionxixlabs}:${PRODUCTION_TAG:-not-deployed}
     restart: unless-stopped
     env_file: production.env
+    mem_limit: 2g
+    <<: *logs
     environment:
       V19_RELEASE_COMMIT: ${PRODUCTION_TAG:-}
     healthcheck:
@@ -32,9 +44,11 @@ services:
       start_period: 30s
 
   staging:
-    image: ghcr.io/sahme209/visionxixlabs:${STAGING_TAG:-not-deployed}
+    image: ${V19_IMAGE:-ghcr.io/sahme209/visionxixlabs}:${STAGING_TAG:-not-deployed}
     restart: unless-stopped
     env_file: staging.env
+    mem_limit: 1280m
+    <<: *logs
     environment:
       V19_RELEASE_COMMIT: ${STAGING_TAG:-}
     healthcheck:
@@ -47,12 +61,14 @@ services:
   # Runs the crons from vercel.json against production. Off unless V19_CRON_ENABLED=true in
   # production.env: only one host (this one OR Vercel) may run them, or top-ups and emails run twice.
   cron:
-    image: ghcr.io/sahme209/visionxixlabs:${PRODUCTION_TAG:-not-deployed}
+    image: ${V19_IMAGE:-ghcr.io/sahme209/visionxixlabs}:${PRODUCTION_TAG:-not-deployed}
     restart: unless-stopped
     env_file: production.env
     environment:
       V19_CRON_BASE_URL: http://production:3000
     command: ["node", "deploy/self-hosted/cron.mjs"]
+    mem_limit: 256m
+    <<: *logs
     depends_on:
       production:
         condition: service_healthy

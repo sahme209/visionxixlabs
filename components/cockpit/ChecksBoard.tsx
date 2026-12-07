@@ -94,8 +94,8 @@ export function ChecksBoard() {
     finally { setBusy(false); }
   }
 
-  if (loadError) return <p role="alert" className="mt-8 text-sm text-amber-300">Checks could not be loaded. Refresh to try again.</p>;
-  if (!board) return <p className="mt-8 text-sm text-zinc-400">Loading checks…</p>;
+  if (loadError) return <div role="alert" className="cockpit-notice mt-8"><p>Checks could not be loaded. Refresh to try again.</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
+  if (!board) return <p role="status" className="cockpit-loading mt-8">Loading checks…</p>;
   const editing = draft.expectedVersion !== undefined;
   const input = "mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100";
 
@@ -108,7 +108,7 @@ export function ChecksBoard() {
             <p className="mt-2 text-sm text-zinc-100">{s.blocking + s.advisory === 0 ? "No checks" : `${s.blocking} blocking · ${s.advisory} advisory`}</p>
           </li>))}
       </ol>
-      {board.coverage.uncovered.includes("verify") && <p className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-200">Nothing is checked at Verify, so a release can be marked complete without any recorded proof that it works.</p>}
+      {board.coverage.uncovered.includes("verify") && <p className="rounded-lg border border-white/10 bg-white/4 p-3 text-sm text-amber-200">Nothing is checked at Verify, so a release can be marked complete without any recorded proof that it works.</p>}
 
       {board.checks.length === 0 ? <p className="text-sm text-zinc-400">No checks yet.{board.canEdit ? " Add one below." : ""}</p> : (
         <ul className="divide-y divide-white/[0.07] rounded-xl border border-white/8">
@@ -129,7 +129,7 @@ export function ChecksBoard() {
         </ul>)}
 
       {board.canEdit ? (
-        <form className="rounded-xl border border-white/8 bg-[#111111] p-5" onSubmit={(e) => { e.preventDefault(); void send("POST", { check: { key: draft.key.trim(), name: draft.name.trim(), kind: draft.kind, stage: draft.stage, mode: draft.mode, spec: specFrom(draft) }, enabled: draft.enabled, ...(editing ? { expectedVersion: draft.expectedVersion } : {}) }); }}>
+        <form className="rounded-xl border border-white/8 bg-[#111111] p-4" onSubmit={(e) => { e.preventDefault(); void send("POST", { check: { key: draft.key.trim(), name: draft.name.trim(), kind: draft.kind, stage: draft.stage, mode: draft.mode, spec: specFrom(draft) }, enabled: draft.enabled, ...(editing ? { expectedVersion: draft.expectedVersion } : {}) }); }}>
           <h2 className="text-base font-medium">{editing ? `Edit ${draft.name}` : "Add a check"}</h2>
           {!editing && <CheckLibraryPicker existing={new Set(board.checks.map((c) => c.key))} onPick={(e) => { setMessages(e.edit?.length ? [`Change the example ${e.edit.join(" and ")} before adding this check.`] : []); setDraft({ key: e.check.key, name: e.check.name, kind: e.check.kind, stage: e.check.stage, mode: e.check.mode, enabled: true, fields: fieldsFrom({ ...e.check, enabled: true, version: 1 } as Check) }); }} />}
           {!editing && <DraftWithAi onDraft={(d) => setDraft({ key: d.key, name: d.name, kind: d.kind, stage: d.stage, mode: d.mode, enabled: true, fields: fieldsFrom({ ...d, enabled: true, version: 1 } as Check) })} />}
@@ -148,8 +148,8 @@ export function ChecksBoard() {
               </label>))}
           </div>
           <div className="mt-4 flex gap-3">
-            <button type="submit" disabled={busy} className="inline-flex min-h-9 items-center rounded-lg bg-zinc-100 px-3 text-sm font-medium text-zinc-950 disabled:opacity-50">{busy ? "Saving…" : editing ? "Save change" : "Add check"}</button>
-            {editing && <button type="button" onClick={() => { setDraft(EMPTY); setMessages([]); }} className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-sm text-zinc-200">Cancel</button>}
+            <button type="submit" disabled={busy} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">{busy ? "Saving…" : editing ? "Save change" : "Add check"}</button>
+            {editing && <button type="button" onClick={() => { setDraft(EMPTY); setMessages([]); }} className="cockpit-btn">Cancel</button>}
           </div>
           <div aria-live="polite">{messages.length > 0 && <ul className="mt-3 list-disc pl-5 text-sm text-amber-300">{messages.map((m) => <li key={m}>{m}</li>)}</ul>}</div>
         </form>
@@ -170,7 +170,7 @@ function WorkflowPreview({ revision }: { revision: string }) {
     fetch("/api/control/checks/workflow", { cache: "no-store" }).then((r) => r.json()).then((b) => b?.ok ? setState({ kind: "ready", yaml: b.data.yaml, path: b.data.path, skipped: b.data.skipped }) : setState({ kind: "error" })).catch(() => setState({ kind: "error" }));
   }, [open, state.kind]);
   return (
-    <details className="rounded-xl border border-white/8 bg-[#111111] p-5" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+    <details className="rounded-xl border border-white/8 bg-[#111111] p-4" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary className="cursor-pointer text-base font-medium">CI workflow for these checks</summary>
       <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">A GitHub Actions workflow that runs the CI-runnable checks in your repository when you start it for a stage. Review it and add it through a pull request; V19 does not write it to your repository.</p>
       {state.kind === "loading" && <p className="mt-3 text-sm text-zinc-400">Generating…</p>}
@@ -178,8 +178,8 @@ function WorkflowPreview({ revision }: { revision: string }) {
       {state.kind === "ready" && <div className="mt-4">
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <code className="font-mono text-xs text-zinc-300">{state.path}</code>
-          <button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-zinc-200" onClick={() => { void navigator.clipboard?.writeText(state.yaml).then(() => setCopied(true), () => setCopied(false)); }}>{copied ? "Copied" : "Copy"}</button>
-          <a href="/api/control/checks/workflow?format=yaml" className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-zinc-200">Download</a>
+          <button type="button" className="cockpit-btn" onClick={() => { void navigator.clipboard?.writeText(state.yaml).then(() => setCopied(true), () => setCopied(false)); }}>{copied ? "Copied" : "Copy"}</button>
+          <a href="/api/control/checks/workflow?format=yaml" className="cockpit-btn">Download</a>
         </div>
         <AgentPullRequestPrompt path={state.path} />
         {state.skipped.length > 0 && <ul className="mt-3 list-disc pl-5 text-xs leading-5 text-zinc-400">{state.skipped.map((s) => <li key={s.key}><span className="font-mono">{s.key}</span>: not in this file, {s.reason}.</li>)}</ul>}
@@ -190,7 +190,7 @@ function WorkflowPreview({ revision }: { revision: string }) {
 
 function LatestResultLine({ check, latest }: { check: Check; latest: LatestResult | "unavailable" | undefined }) {
   if (latest === "unavailable") return <p className="mt-1 text-xs text-zinc-400">Results could not be read.</p>;
-  if (!latest) return <p className="mt-1 text-xs text-zinc-400">No result recorded yet.</p>;
+  if (!latest) return <p className="cockpit-empty-line mt-1">No result recorded yet.</p>;
   const when = new Date(latest.reportedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   return <p className="mt-1 text-xs text-zinc-400">Last result: <StatusDot tone={toneFor(latest.status)} label={latest.status} className="text-xs" /> · {when}{latest.checkVersion !== check.version && <> · <span className="text-amber-300">ran version {latest.checkVersion}, current is {check.version}</span></>}{latest.runUrl && <> · <a href={latest.runUrl} className="underline underline-offset-2" target="_blank" rel="noreferrer">CI run</a></>}{latest.monthlyCostCents !== undefined && <><br /><span className="text-zinc-300">Estimated {formatCents(latest.monthlyCostCents)}/month</span>{latest.previousMonthlyCostCents !== undefined && <> · {formatDelta(latest.monthlyCostCents - latest.previousMonthlyCostCents)} from the previous commit</>}</>}{latest.statusReason === "over_cost_limit" && <> · <span className="text-rose-300">over the increase limit, so V19 recorded it as failed</span></>}{latest.statusReason === "cost_missing" && <> · <span className="text-amber-300">no cost was reported, so V19 recorded an error</span></>}{latest.artifactDigest && <><br /><span className="text-zinc-300">Deployed <code>{shortDigest(latest.artifactDigest)}</code>{latest.environmentSlug ? ` to ${latest.environmentSlug}` : ""}</span></>}{latest.statusReason === "digest_changed" && <> · <span className="text-rose-300">a different image than this release used before, so V19 recorded it as failed</span></>}{latest.statusReason === "digest_missing" && <> · <span className="text-amber-300">no image digest was reported, so V19 recorded an error</span></>}{latest.migrations && Array.isArray(latest.migrations.findings) && <><br /><span className="text-zinc-300">{latest.migrations.files} new migration{latest.migrations.files === 1 ? "" : "s"}: {latest.migrations.destructive} destructive, {latest.migrations.locking} locking{latest.migrations.allowed ? `, ${latest.migrations.allowed} allowed by marker` : ""}</span>{latest.migrations.findings.filter((f) => !f.allowed).slice(0, 5).map((f) => <span key={`${f.file}:${f.line}:${f.rule}`} className="block text-zinc-400">{f.file}:{f.line} · {f.rule.replaceAll("_", " ")} · {f.advice}</span>)}</>}{latest.statusReason === "destructive_migration" && <> · <span className="text-rose-300">destructive SQL without an allow marker, so V19 recorded it as failed</span></>}{latest.statusReason === "locking_migration" && <> · <span className="text-rose-300">table-locking SQL, which this check blocks</span></>}{latest.statusReason === "migrations_missing" && <> · <span className="text-amber-300">CI did not send the migrations, so V19 recorded an error</span></>}</p>;
 }
@@ -218,7 +218,7 @@ function ConfirmChecklist({ check, onRecorded }: { check: Check; onRecorded: () 
         {items.map((item, i) => <label key={i} className="flex items-start gap-2"><input type="checkbox" checked={ticked[i] ?? false} onChange={(e) => setTicked(ticked.map((t, j) => (j === i ? e.target.checked : t)))} />{item}</label>)}
       </fieldset>
       <label className="mt-2 block text-zinc-400">Commit SHA (40 characters)<input value={sha} onChange={(e) => setSha(e.target.value.toLowerCase())} spellCheck={false} className="mt-1 block w-full max-w-md rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-xs text-zinc-100" /></label>
-      <button type="button" disabled={!ready || state.kind === "busy"} onClick={() => void confirm()} className="mt-2 inline-flex min-h-8 items-center rounded-lg bg-zinc-100 px-3 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Recording…" : "Confirm all items"}</button>
+      <button type="button" disabled={!ready || state.kind === "busy"} onClick={() => void confirm()} className="cockpit-btn cockpit-btn-primary mt-2 disabled:opacity-50">{state.kind === "busy" ? "Recording…" : "Confirm all items"}</button>
       <span aria-live="polite" className="ml-2">{state.kind === "done" ? "Recorded for this commit." : state.kind === "error" ? <span className="text-amber-300">{state.message}</span> : null}</span>
     </details>);
 }
@@ -242,7 +242,7 @@ function DraftWithAi({ onDraft }: { onDraft: (d: Omit<Check, "enabled" | "versio
         <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Fail the release if /health on staging is slower than 500 ms" className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100" />
       </label>
       <div className="mt-2 flex items-center gap-3">
-        <button type="button" disabled={!text.trim() || state.kind === "busy"} onClick={() => void draft()} className="inline-flex min-h-8 items-center rounded-lg border border-white/12 px-3 text-xs text-zinc-200 disabled:opacity-50">{state.kind === "busy" ? "Drafting…" : "Fill the form"}</button>
+        <button type="button" disabled={!text.trim() || state.kind === "busy"} onClick={() => void draft()} className="cockpit-btn disabled:opacity-50">{state.kind === "busy" ? "Drafting…" : "Fill the form"}</button>
         <span aria-live="polite" className={`text-xs ${state.kind === "error" ? "text-amber-300" : "text-zinc-400"}`}>{state.kind === "filled" ? "Draft filled below. Review it, then add the check." : state.kind === "error" ? state.message : "Uses your workspace's governed AI. Nothing is saved until you add the check."}</span>
       </div>
     </details>);
@@ -267,7 +267,7 @@ function CheckLibraryPicker({ existing, onPick }: { existing: ReadonlySet<string
                   <p className="text-sm text-zinc-100">{e.check.name} <span className="text-xs text-zinc-500">{STAGE_LABEL[e.check.stage]} · {KIND_LABEL[e.check.kind]}</span></p>
                   <p className="text-xs text-zinc-400">{e.summary}{e.source && <> Release <a href={e.source.url} target="_blank" rel="noreferrer" className="underline underline-offset-2">{e.source.release}</a>.</>}</p>
                 </div>
-                <button type="button" onClick={() => onPick(e)} aria-label={`Use ${e.check.name}`} className="inline-flex min-h-8 items-center rounded-lg border border-white/12 px-3 text-xs text-zinc-200">Use</button>
+                <button type="button" onClick={() => onPick(e)} aria-label={`Use ${e.check.name}`} className="cockpit-btn">Use</button>
               </li>))}</ul>
           </div>);
       })}
@@ -284,8 +284,8 @@ function AgentPullRequestPrompt({ path }: { path: string }) {
     <div className="mt-3 rounded-lg border border-white/8 p-3 text-xs">
       <p className="text-zinc-200">Have the Agent open it as a pull request</p>
       <p className="mt-1 leading-5 text-zinc-400">In the desktop app, ask the Agent with the prompt below and put your repository in place of the placeholder. It reads this workflow, then proposes a branch, a commit and a pull request; each one waits for a person&apos;s approval, like any other change.</p>
-      <pre className="mt-2 whitespace-pre-wrap rounded-md bg-black/40 p-2 font-mono text-[11px] text-zinc-300">{text}</pre>
-      <button type="button" className="mt-2 inline-flex min-h-8 items-center rounded-lg border border-white/12 px-3 text-zinc-200" onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => setCopied(false)); }}>{copied ? "Copied" : "Copy prompt"}</button>
+      <pre className="mt-2 whitespace-pre-wrap rounded-md bg-black/40 p-2 font-mono text-[12px] text-zinc-300">{text}</pre>
+      <button type="button" className="cockpit-btn mt-2" onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => setCopied(false)); }}>{copied ? "Copied" : "Copy prompt"}</button>
     </div>
   );
 }

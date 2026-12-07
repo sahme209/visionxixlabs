@@ -1,0 +1,50 @@
+#cloud-config
+# One-time setup for V19's build machine (Oracle Cloud Always Free, Ampere arm64, Ubuntu 24.04, Ashburn).
+# Created by .github/workflows/oracle-free-server-retry.yml as "v19-runner" (3 OCPU / 18 GB, 100 GB disk),
+# next to the website server "v19-server" (1 OCPU / 6 GB). Together they use the whole Always Free
+# allowance (4 OCPU / 24 GB, 150 of 200 GB), so neither can create charges.
+# It only prepares the machine: deploy user (SSH key only), Docker, swap, log rotation and nightly
+# security updates. No ports are opened: a runner only makes outbound connections to fetch jobs.
+# The runner itself (V19's own pull agent in CI-only mode) is installed once over SSH by
+# deploy/hosting/install.sh --runner-only (no Caddy, no open ports) with a one-time V19 token.
+users:
+  - default
+  - name: deploy
+    groups: [docker]
+    shell: /bin/bash
+    lock_passwd: true
+    ssh_authorized_keys:
+      - REPLACE_WITH_THE_DEPLOY_PUBLIC_KEY
+package_update: true
+packages: [ca-certificates, curl, git, jq, unattended-upgrades]
+write_files:
+  - path: /etc/ssh/sshd_config.d/60-v19.conf
+    content: |
+      PasswordAuthentication no
+      PermitRootLogin no
+  - path: /etc/apt/apt.conf.d/52v19-auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "05:00";
+  # Build containers log a lot; rotate at 10 MB x 3 so they can never fill the disk.
+  - path: /etc/docker/daemon.json
+    content: |
+      {"log-driver": "json-file", "log-opts": {"max-size": "10m", "max-file": "3"}}
+  # Old build images and caches are cleared every night so the disk stays free.
+  - path: /etc/cron.daily/v19-docker-prune
+    permissions: "0755"
+    content: |
+      #!/bin/sh
+      docker system prune -af --filter "until=72h" >/dev/null 2>&1 || true
+runcmd:
+  # 4 GB swap: big builds slow down instead of being killed.
+  - fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  - echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  - sysctl -w vm.swappiness=10 && echo 'vm.swappiness=10' > /etc/sysctl.d/60-v19.conf
+  - curl -fsSL https://get.docker.com | sh
+  - usermod -aG docker deploy
+  - systemctl enable --now docker
+  - install -d -o deploy -g deploy -m 750 /opt/v19-runner
+  - systemctl restart ssh

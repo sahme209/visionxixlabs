@@ -33,7 +33,7 @@ describe("autonomy status evidence", () => {
     expect(report.overall).toBe("operational");
     expect(report.components.find(component => component.id === "autonomy_loop")).toMatchObject({
       verdict: "unknown",
-      detail: "No decision was recorded in the last 24 hours. Scheduler health is unverified.",
+      detail: "No agent decisions in the last 24 hours. This depends on customer activity, so it is shown for information only.",
     });
   });
 
@@ -46,7 +46,7 @@ describe("autonomy status evidence", () => {
     });
     expect(report.components.find(component => component.id === "autonomy_loop")).toMatchObject({
       verdict: "operational",
-      detail: "A decision was recorded in the last 24 hours.",
+      detail: "An agent recorded a decision in the last 24 hours.",
     });
     expect(JSON.stringify(report)).not.toContain("synthetic-private-decision");
   });
@@ -56,7 +56,7 @@ describe("autonomy status evidence", () => {
     const report = await buildPublicStatus();
     expect(report.components.find(component => component.id === "autonomy_loop")).toMatchObject({
       verdict: "unknown",
-      detail: "Could not query rationale store.",
+      detail: "The agent activity log could not be read just now.",
     });
     expect(JSON.stringify(report)).not.toContain("private storage detail");
   });
@@ -68,10 +68,10 @@ describe("status headline", () => {
     expect(statusHeadline({ overall: "operational", components: [ok("a"), ok("b")] })).toEqual({ title: "All systems operational" });
   });
   it("doesn't claim everything is fine when an informational component reads unknown", () => {
-    const h = statusHeadline({ overall: "operational", components: [ok("a"), { id: "autonomy_loop", label: "Agent decision records", verdict: "unknown", detail: "", informational: true }] });
+    const h = statusHeadline({ overall: "operational", components: [ok("a"), { id: "autonomy_loop", label: "Agent activity", verdict: "unknown", detail: "", informational: true }] });
     expect(h.title).toBe("Services operational");
     expect(h.title).not.toMatch(/All systems/);
-    expect(h.note).toMatch(/Agent decision records has no recent data/);
+    expect(h.note).toMatch(/Agent activity has no recent data/);
   });
   it("names unknown checks when the overall status can't be confirmed", () => {
     const h = statusHeadline({ overall: "unknown", components: [ok("a"), { id: "billing_plane", label: "Billing", verdict: "unknown", detail: "" }] });

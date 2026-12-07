@@ -194,6 +194,23 @@ export async function processQueue(agentRunId: string): Promise<QueueProcessResu
       continue;
     }
 
+    // Claim the task before running it. Two requests for the same run used to
+    // both execute every task (double cloud actions). Only one claim wins; a
+    // task left "running" by a crashed worker becomes claimable again after
+    // STALE_RUNNING_MS. If someone else holds it, stop here: later tasks may
+    // depend on it, and the holder will carry on with the rest of the queue.
+    if (!(await claimTask(task.id, ["pending", "failed"]))) {
+      taskResults.push({
+        taskId: task.id,
+        taskType,
+        status: "running",
+        attempts: task.attempts,
+        errorMessage: "Already running elsewhere.",
+        durationMs: 0,
+      });
+      break;
+    }
+
     // Execute with retry
     const result = await executeWithRetry(task.id, {
       taskId: task.id,
@@ -248,6 +265,11 @@ export async function retryTask(taskId: string): Promise<TaskHandlerResult> {
 
   if (task.attempts >= task.maxAttempts) {
     return { status: "failed", errorMessage: `Max attempts (${task.maxAttempts}) exhausted.` };
+  }
+
+  // Two retry clicks at once must not run the task twice.
+  if (!(await claimTask(task.id, ["failed"]))) {
+    return { status: "skipped", errorMessage: "Task is already being retried." };
   }
 
   const ctx: TaskContext = {
@@ -339,6 +361,22 @@ async function executeSingleTask(
 // ---------------------------------------------------------------------------
 // DB helpers
 // ---------------------------------------------------------------------------
+
+/** A task "running" longer than this is treated as abandoned by a crashed worker. */
+export const STALE_RUNNING_MS = 30 * 60 * 1000;
+
+/** Atomically move a task to "running". Returns false if another worker holds it. */
+async function claimTask(taskId: string, from: AgentTaskStatus[], now: Date = new Date()): Promise<boolean> {
+  const staleBefore = new Date(now.getTime() - STALE_RUNNING_MS);
+  const { count } = await prisma.axiomAgentTask.updateMany({
+    where: {
+      id: taskId,
+      OR: [{ status: { in: from } }, { status: "running", startedAt: { lt: staleBefore } }],
+    },
+    data: { status: "running", startedAt: now },
+  });
+  return count === 1;
+}
 
 async function updateTaskStatus(
   taskId: string,

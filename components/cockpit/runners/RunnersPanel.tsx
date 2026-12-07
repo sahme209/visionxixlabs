@@ -1,0 +1,203 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { CI_SUPERSEDED_REASON, ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "@/lib/ci/ciKernel";
+
+type Server = { id: string; name: string; health: string; facts: { architecture?: string; memoryMb?: number }; ciEnabled: boolean; ciCpus: number; ciMemoryMb: number; ciScope?: "all" | "newest_main"; agentRunsEnabled?: boolean };
+type AgentRun = { id: string; repository: string; branch: string; commitSha: string; status: string; reason: string | null; createdAt: string; finishedAt: string | null; durationMs: number | null; commands: string[] };
+type Job = { id: string; owner: string; name: string; commitSha: string; ref: string; prNumber: number | null; event: string; status: string; createdAt: string; claimedAt: string | null; finishedAt: string | null; durationMs: number | null; reason: string | null; statusPosted: string | null; githubDurationMs: number | null; githubWorkflow: string | null };
+type Data = { canManage: boolean; canCancel: boolean; servers: Server[]; jobs: Job[]; agentRuns?: AgentRun[] };
+
+const STATUS: Record<string, { label: string; className: string; tone: "ok" | "bad" | "live" | "neutral" }> = {
+  queued: { label: "Queued", className: "text-zinc-300", tone: "neutral" },
+  running: { label: "Running", className: "text-sky-300", tone: "live" },
+  succeeded: { label: "Passed", className: "text-emerald-300", tone: "ok" },
+  failed: { label: "Failed", className: "text-rose-300", tone: "bad" },
+  timed_out: { label: "Timed out", className: "text-rose-300", tone: "bad" },
+  cancelled: { label: "Cancelled", className: "text-zinc-400", tone: "neutral" },
+};
+const ERRORS: Record<string, string> = {
+  workspace_admin_required: "Only owners and admins switch servers on for test jobs.",
+  forbidden_role: "Your role can't cancel test jobs.",
+  invalid_payload: "Use 1 to 64 CPUs and 2,048 to 262,144 MB of memory.",
+  job_finished: "That job has already finished.",
+  job_not_finished: "That job hasn't finished yet.",
+  job_passed: "Those tests already passed on this commit.",
+  job_superseded: "A newer commit replaced this one. Its tests are the ones that count.",
+  pipeline_invalid: "The commit's .v19/ci.json is invalid. Fix it in a new commit; running again won't help.",
+  test_jobs_required: "Switch the server on for test jobs first. Agent runs use the same locked-down container.",
+  no_runner: "No server takes this job: none has test jobs switched on, or they only test the newest commit on main.",
+};
+
+function RunnerRow({ server, canManage, onSaved }: { server: Server; canManage: boolean; onSaved: (message?: string) => void }) {
+  const [cpus, setCpus] = useState(server.ciCpus);
+  const [memoryMb, setMemoryMb] = useState(server.ciMemoryMb);
+  const [scope, setScope] = useState<"all" | "newest_main">(server.ciScope ?? "all");
+  const [busy, setBusy] = useState(false);
+  async function save(enabled: boolean) {
+    setBusy(true);
+    const res = await fetch("/api/control/runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "set_ci", serverId: server.id, enabled, cpus, memoryMb, scope }) }).catch(() => null);
+    const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
+    setBusy(false);
+    onSaved(res?.ok && body?.ok ? undefined : ERRORS[body?.error ?? ""] ?? "The runner setting couldn't be saved. Try again.");
+  }
+  async function saveAgentRuns(enabled: boolean) {
+    setBusy(true);
+    const res = await fetch("/api/control/runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "set_agent_runs", serverId: server.id, enabled }) }).catch(() => null);
+    const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
+    setBusy(false);
+    onSaved(res?.ok && body?.ok ? undefined : ERRORS[body?.error ?? ""] ?? "The Agent runs setting couldn't be saved. Try again.");
+  }
+  return (
+    <li className="flex flex-wrap items-end justify-between gap-3 border-t border-white/5 px-4 py-3 first:border-t-0">
+      <div className="min-w-0">
+        <p className="text-sm text-zinc-100"><span className="cockpit-state-dot" data-tone={server.health === "online" ? (server.ciEnabled ? "green" : undefined) : "amber"} aria-hidden="true" />{server.name}</p>
+        <p className="text-xs text-zinc-400">{server.health === "online" ? "Online" : server.health === "waiting_for_agent" ? "Waiting for its agent" : "Offline"}{server.facts.architecture ? ` · ${server.facts.architecture}` : ""}{server.facts.memoryMb ? ` · ${Math.round(server.facts.memoryMb / 1024)} GB` : ""} · {server.ciEnabled ? (server.ciScope === "newest_main" ? "Tests the newest commit on the main branch" : "Runs test jobs") : "Doesn't run test jobs"}</p>
+      </div>
+      {canManage && (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="text-xs text-zinc-400">CPUs<input type="number" min={1} max={64} value={cpus} onChange={(e) => setCpus(Number(e.target.value))} className="cockpit-runner-input mt-1 block w-20" /></label>
+          <label className="text-xs text-zinc-400">Memory (MB)<input type="number" min={2048} max={262144} step={1024} value={memoryMb} onChange={(e) => setMemoryMb(Number(e.target.value))} className="cockpit-runner-input mt-1 block w-28" /></label>
+          <label className="text-xs text-zinc-400">Tests
+            <select value={scope} onChange={(e) => setScope(e.target.value === "newest_main" ? "newest_main" : "all")} title="Choose the second option for a machine that is rented by the hour and starts on demand: it tests the main branch only, and when several commits wait it tests the newest." className="mt-1 block">
+              <option value="all">Pull requests and the main branch</option>
+              <option value="newest_main">Newest commit on the main branch only</option>
+            </select>
+          </label>
+          <button type="button" disabled={busy} onClick={() => void save(true)} className={`cockpit-btn ${server.ciEnabled ? "" : "cockpit-btn-primary "}disabled:opacity-50`}>{server.ciEnabled ? "Save" : "Run test jobs here"}</button>
+          {server.ciEnabled && <button type="button" disabled={busy} onClick={() => void save(false)} className="cockpit-btn disabled:opacity-50">Stop running test jobs</button>}
+          {server.ciEnabled && <button type="button" disabled={busy} aria-pressed={server.agentRunsEnabled === true} onClick={() => void saveAgentRuns(!server.agentRunsEnabled)} title="The V19 Agent can run install, test and build commands here on its own v19/ branches, in the same locked-down container as test jobs, with no secrets." className="cockpit-btn disabled:opacity-50">{server.agentRunsEnabled ? "Stop Agent runs" : "Allow Agent runs"}</button>}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** V19 Runner: which servers run test jobs, and every job with its time next to GitHub's for the same commit. */
+export function RunnersPanel() {
+  const [data, setData] = useState<Data | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [message, setMessage] = useState<string>();
+  const load = useCallback(async () => {
+    const res = await fetch("/api/control/runners", { cache: "no-store" }).catch(() => null);
+    const body = res ? await res.json().catch(() => null) as { ok?: boolean; data?: Data } | null : null;
+    if (res?.ok && body?.ok && body.data) { setData(body.data); setFailed(false); } else setFailed(true);
+  }, []);
+  useEffect(() => { void load(); const t = setInterval(() => void load(), 10_000); return () => clearInterval(t); }, [load]);
+
+  async function rerun(jobId: string) {
+    const res = await fetch("/api/control/runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "rerun", jobId }) }).catch(() => null);
+    const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
+    setMessage(res?.ok && body?.ok ? undefined : (body?.error === "forbidden_role" ? "Your role can't run test jobs again." : ERRORS[body?.error ?? ""]) ?? "The job couldn't be queued again. Try again.");
+    await load();
+  }
+
+  async function cancel(jobId: string) {
+    const res = await fetch("/api/control/runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel", jobId }) }).catch(() => null);
+    const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
+    setMessage(res?.ok && body?.ok ? undefined : ERRORS[body?.error ?? ""] ?? "The job couldn't be cancelled. Try again.");
+    await load();
+  }
+
+  async function cancelAgentRun(runId: string) {
+    const res = await fetch("/api/control/runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel_agent_run", runId }) }).catch(() => null);
+    const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
+    setMessage(res?.ok && body?.ok ? undefined : (body?.error === "job_finished" ? "That run has already finished." : body?.error === "forbidden_role" ? "Your role can't cancel Agent runs." : "The run couldn't be cancelled. Try again."));
+    await load();
+  }
+
+  if (failed && !data) return <div role="alert" className="cockpit-notice mt-6"><p>Runners couldn&apos;t be read right now.</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
+  if (!data) return <p role="status" className="cockpit-loading mt-6" aria-live="polite">Loading runners…</p>;
+
+  const finished = data.jobs.filter((j) => j.durationMs && j.githubDurationMs && j.status === "succeeded");
+  const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)]! : null; };
+  const v19Median = median(finished.map((j) => j.durationMs!));
+  const githubMedian = median(finished.map((j) => j.githubDurationMs!));
+  const overall = speedComparison(v19Median, githubMedian);
+  const raceMax = Math.max(v19Median ?? 0, githubMedian ?? 0, 1);
+  // One scale for every row's time bar, so a long job is visibly longer than a short one.
+  const spans = data.jobs.filter((j) => j.finishedAt).map((j) => { const t = waitAndRun(j.createdAt, j.claimedAt, j.finishedAt); return Math.max((t.waitMs ?? 0) + (t.runMs ?? 0), j.githubDurationMs ?? 0); });
+  const scale = Math.max(...spans, 1);
+  const counts = { ok: data.jobs.filter((j) => j.status === "succeeded").length, bad: data.jobs.filter((j) => j.status === "failed" || j.status === "timed_out").length, live: data.jobs.filter((j) => j.status === "running" || j.status === "queued").length };
+
+  return (
+    <div className="mt-6 space-y-6">
+      {overall && (
+        <section aria-label="Speed against GitHub" className="cockpit-brief cockpit-race">
+          <div className="cockpit-gates-head">
+            <p className="cockpit-gates-headline" data-tone={overall.faster ? "green" : undefined}>{overall.label.replace(/ \(.*\)$/, "")}</p>
+            <p className="cockpit-gates-detail">Median of the last {finished.length} passing runs, from push to result, on the same commits.</p>
+          </div>
+          <dl className="cockpit-race-lanes">
+            <div data-lane="v19"><dt>V19 Runner</dt><dd><span aria-hidden="true" style={{ "--w": `${(v19Median! / raceMax) * 100}%` } as CSSProperties} /><b>{formatDuration(v19Median!)}</b></dd></div>
+            <div data-lane="github"><dt>GitHub Actions</dt><dd><span aria-hidden="true" style={{ "--w": `${(githubMedian! / raceMax) * 100}%` } as CSSProperties} /><b>{formatDuration(githubMedian!)}</b></dd></div>
+          </dl>
+        </section>
+      )}
+      <section aria-label="Servers" className="cockpit-card cockpit-card-flush">
+        <h2 className="border-b border-white/8 px-4 py-3 text-sm text-zinc-200">Servers</h2>
+        {data.servers.length === 0 && <p className="px-4 py-3 text-sm text-zinc-400">Add a server under <Link href="/control/hosting" className="underline">Hosting</Link> first, then switch it on for test jobs here.</p>}
+        <ul>{data.servers.map((s) => <RunnerRow key={`${s.id}:${s.ciEnabled}:${s.ciCpus}:${s.ciMemoryMb}:${s.ciScope ?? "all"}:${s.agentRunsEnabled === true}`} server={s} canManage={data.canManage} onSaved={(m) => { setMessage(m); void load(); }} />)}</ul>
+      </section>
+      <section aria-label="Test jobs" className="cockpit-card cockpit-card-flush">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-white/8 px-4 py-3">
+          <h2 className="text-sm text-zinc-200">Test jobs</h2>
+          {data.jobs.length > 0 && <p className="text-xs text-zinc-400"><b className="font-medium text-zinc-100">{counts.ok}</b> passed · <b className="font-medium text-zinc-100">{counts.bad}</b> failed{counts.live ? <> · <b className="font-medium text-zinc-100">{counts.live}</b> in progress</> : null}</p>}
+        </div>
+        {data.jobs.length > 0 && <ol aria-label="Recent test jobs, oldest to newest" className="cockpit-audit-strip px-4 pt-3">{[...data.jobs].reverse().map((j) => <li key={j.id} data-tone={(STATUS[j.status] ?? STATUS.queued!).tone} title={`${(STATUS[j.status] ?? STATUS.queued!).label} · ${j.owner}/${j.name} ${j.commitSha.slice(0, 7)}`} />)}</ol>}
+        {data.jobs.length === 0 && <p className="cockpit-empty-line px-4 py-3">No test jobs yet. Add <span className="font-mono">.v19/ci.json</span> to a repository and push a commit.</p>}
+        <ul>
+          {data.jobs.map((job) => {
+            const status = STATUS[job.status] ?? STATUS.queued!;
+            const speed = speedComparison(job.durationMs, job.githubDurationMs);
+            const time = waitAndRun(job.createdAt, job.claimedAt, job.finishedAt);
+            const split = waitAndRunLabel(time, job.status);
+            const reason = job.status === "cancelled" || job.status === "timed_out" ? ciReasonLabel(job.reason) : null;
+            return (
+              <li key={job.id} className="cockpit-job-row">
+                <Link href={`/control/runners/${job.id}`} className="min-w-0 flex-1 hover:text-white">
+                  <p className="text-sm text-zinc-100"><span className="font-mono">{job.owner}/{job.name}</span> {job.prNumber ? `#${job.prNumber}` : job.ref} <span className="font-mono text-xs text-zinc-400">{job.commitSha.slice(0, 7)}</span></p>
+                  <p className="text-xs text-zinc-400"><span className="cockpit-state-dot" data-tone={status.tone === "ok" ? "green" : status.tone === "bad" ? "red" : status.tone === "live" ? "blue" : undefined} aria-hidden="true" /><span className="text-zinc-200">{status.label}</span>{job.durationMs ? ` in ${formatDuration(job.durationMs)}` : ""}{reason ? `, ${reason}` : ""}{speed ? ` · ${speed.label}` : ""}{job.statusPosted === "not_posted" ? " · not shown on GitHub yet" : ""}</p>
+                  {split && <p className="text-xs text-zinc-500">{split}</p>}
+                </Link>
+                <span className="cockpit-job-time" data-tone={status.tone} aria-hidden="true" data-tip={split ?? undefined}>
+                  <span className="cockpit-job-time-bar"><i data-part="wait" style={{ width: `${Math.min(100, ((time.waitMs ?? 0) / scale) * 100)}%` }} /><i data-part="run" style={{ width: `${Math.min(100, ((time.runMs ?? 0) / scale) * 100)}%` }} /></span>
+                  {job.githubDurationMs ? <span className="cockpit-job-time-bar" data-lane="github"><i style={{ width: `${(job.githubDurationMs / scale) * 100}%` }} /></span> : null}
+                </span>
+                {data.canCancel && (job.status === "queued" || job.status === "running") && <button type="button" onClick={() => void cancel(job.id)} className="cockpit-btn cockpit-btn-sm">Cancel</button>}
+                {data.canCancel && (job.status === "failed" || job.status === "timed_out" || (job.status === "cancelled" && job.reason !== CI_SUPERSEDED_REASON)) && <button type="button" onClick={() => void rerun(job.id)} className="cockpit-btn cockpit-btn-sm">Run again</button>}
+              </li>
+            );
+          })}
+        </ul>
+        {data.jobs.length > 0 && <p className="cockpit-job-key" aria-hidden="true"><span data-part="wait" /> waiting for a runner <span data-part="run" /> running <span data-part="github" /> the same commit on GitHub</p>}
+      </section>
+      {((data.agentRuns?.length ?? 0) > 0 || data.servers.some((s) => s.agentRunsEnabled)) && (
+        <section aria-label="Agent runs" className="cockpit-card cockpit-card-flush">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-white/8 px-4 py-3">
+            <h2 className="text-sm text-zinc-200">Agent runs</h2>
+            <p className="text-xs text-zinc-400">Commands the V19 Agent ran on its own branches. No secrets, and never counted as the repository&apos;s tests.</p>
+          </div>
+          {(data.agentRuns?.length ?? 0) === 0 && <p className="cockpit-empty-line px-4 py-3">No Agent runs yet. In Build mode, ask the Agent to run the tests on its branch.</p>}
+          <ul>
+            {(data.agentRuns ?? []).map((run) => {
+              const status = STATUS[run.status] ?? STATUS.queued!;
+              const reason = run.status === "cancelled" || run.status === "timed_out" ? ciReasonLabel(run.reason) : null;
+              return (
+                <li key={run.id} className="cockpit-job-row">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-zinc-100"><span className="font-mono">{run.repository}</span> {run.branch} <span className="font-mono text-xs text-zinc-400">{run.commitSha.slice(0, 7)}</span></p>
+                    <p className="text-xs text-zinc-400"><span className="cockpit-state-dot" data-tone={status.tone === "ok" ? "green" : status.tone === "bad" ? "red" : status.tone === "live" ? "blue" : undefined} aria-hidden="true" /><span className="text-zinc-200">{status.label}</span>{run.durationMs ? ` in ${formatDuration(run.durationMs)}` : ""}{reason ? `, ${reason}` : ""}{run.commands.length ? ` · ${run.commands.join(", ")}` : ""}</p>
+                  </div>
+                  {data.canCancel && (run.status === "queued" || run.status === "running") && <button type="button" onClick={() => void cancelAgentRun(run.id)} className="cockpit-btn cockpit-btn-sm">Cancel</button>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      {message && <div role="alert" className="cockpit-notice"><p>{message}</p></div>}
+    </div>
+  );
+}

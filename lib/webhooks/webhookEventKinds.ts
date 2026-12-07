@@ -38,6 +38,8 @@ export type WebhookEventKind =
   // API key lifecycle
   | "api_key.created"
   | "api_key.revoked"
+  | "api_key.rotated"
+  | "api_key.expiring"
   // Billing + entitlements
   | "billing.threshold_crossed"
   | "billing.quota_exhausted"
@@ -65,18 +67,25 @@ export type WebhookEventKind =
   | "certificate.expiring"
   | "certificate.expired"
   | "deployment.cancelled"
+  // Deploy lanes: one deploy at a time per environment (lib/deployLanes)
+  | "deploy_lane.turn"
+  | "deploy_lane.conflict"
   | "deployment.retried"
   // A deployment finished: succeeded (with the environments that promote from it) or failed
   | "deployment.succeeded"
   | "deployment.failed"
   // A service started spending its error budget fast right after a deployment: roll it back
   | "deployment.error_budget_burn"
+  // V19 Watch found a new release failing (checks down, server errors up) and told subscribers or started a rollback
+  | "deployment.watch_failing"
   // An owner or admin reset a service's error budget with a reason
   | "slo.budget_reset"
   // Just-in-time privileged access and access review campaigns
   | "access.elevation_requested"
   | "access.elevation_activated"
   | "access.break_glass"
+  | "access.review_started"
+  | "access.review_overdue"
   | "access.review_completed"
   // Audit retention and legal holds
   | "audit.retention_purged"
@@ -89,6 +98,9 @@ export type WebhookEventKind =
   | "identity.scim_provisioned"
   | "identity.scim_deprovisioned"
   | "identity.scim_reactivated"
+  | "security.network_access_blocked"
+  // A sensitive change was made (new owner/admin, company sign-in removed, break-glass, new API key...)
+  | "security.alert_raised"
   // V19's own public status page: an incident opened/updated/resolved, or a maintenance notice
   | "status.incident_updated"
   | "status.maintenance_updated"
@@ -115,6 +127,8 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "airflow.automation_failed",
   "api_key.created",
   "api_key.revoked",
+  "api_key.rotated",
+  "api_key.expiring",
   "billing.threshold_crossed",
   "billing.quota_exhausted",
   "agent_gateway.request_pending",
@@ -133,14 +147,19 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "certificate.expiring",
   "certificate.expired",
   "deployment.cancelled",
+  "deploy_lane.turn",
+  "deploy_lane.conflict",
   "deployment.retried",
   "deployment.error_budget_burn",
+  "deployment.watch_failing",
   "deployment.succeeded",
   "deployment.failed",
   "slo.budget_reset",
   "access.elevation_requested",
   "access.elevation_activated",
   "access.break_glass",
+  "access.review_started",
+  "access.review_overdue",
   "access.review_completed",
   "audit.retention_purged",
   "audit.legal_hold_placed",
@@ -150,6 +169,8 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "identity.scim_provisioned",
   "identity.scim_deprovisioned",
   "identity.scim_reactivated",
+  "security.network_access_blocked",
+  "security.alert_raised",
   "status.incident_updated",
   "status.maintenance_updated",
   "webhook.ping",

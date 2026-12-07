@@ -1,0 +1,50 @@
+/**
+ * Desktop wrapper for the Gravity picture on Home: everything behind the bell, drawn as distance from
+ * you. The layout (lib/needsYou/gravity.ts) and drawing (gravityRender.ts) are shared with the cockpit;
+ * this owns the clock and turns a row into the navigation hint that opens the exact thing.
+ * Hidden when nothing is waiting and every list could be read.
+ */
+import { createElement, useEffect, useMemo, useState } from "react";
+import "../../../lib/needsYou/gravity.css";
+import "../../../lib/closeUp/closeUp.css";
+import { buildGravity, gvCloseUp, type GvSector } from "../../../lib/needsYou/gravity";
+import { renderGravity, type GvH } from "../../../lib/needsYou/gravityRender";
+import type { NeedsYouCounts, NeedsYouItem } from "../lib/needsYouCounts";
+import type { NavigationIntent } from "../lib/navigationIntent";
+
+const SECTORS: readonly GvSector[] = [
+  { id: "approval", label: "Approvals", tone: "wait" },
+  { id: "failed_run", label: "Failed deploys", tone: "bad" },
+  { id: "ticket", label: "Your tickets and pages", tone: "run" },
+  { id: "change", label: "Unapproved changes", tone: "bad" },
+];
+
+/** Where a waiting thing opens: the failed run itself, otherwise the list filtered to what needs you. */
+export function needsYouIntent(item: Pick<NeedsYouItem, "id" | "kind">): NavigationIntent {
+  if (item.kind === "failed_run") return { view: "deployment-requests", filter: "run", runId: item.id.replace(/^run:/, "") };
+  if (item.kind === "approval") return { view: "deployment-requests", filter: "approvals_waiting" };
+  if (item.kind === "ticket") return { view: "tickets", filter: "assigned_to_me" };
+  if (item.kind === "page") return { view: "tickets", filter: "on_call" };
+  return { view: "changes", filter: "review" };
+}
+
+export function Gravity({ counts, onOpen }: { counts: NeedsYouCounts; onOpen: (intent: NavigationIntent) => void }) {
+  const [now, setNow] = useState(() => new Date());
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const known = counts.approvals !== undefined || counts.failedRuns !== undefined || counts.tickets !== undefined || counts.changes !== undefined || counts.pages !== undefined;
+  const unread = useMemo(() => [
+    ...(counts.approvals === undefined ? ["approval"] : []), ...(counts.failedRuns === undefined ? ["failed_run"] : []),
+    ...(counts.tickets === undefined ? ["ticket"] : []), ...(counts.changes === undefined ? ["change"] : []),
+  ], [counts.approvals, counts.failedRuns, counts.tickets, counts.changes]);
+  if (!known || counts.items.length === 0) return null;
+  const scene = buildGravity({ sectors: SECTORS, unread, now, items: counts.items.map(item => ({ id: item.id, sector: item.kind === "page" ? "ticket" : item.kind, title: item.title, detail: item.detail, since: item.since, by: item.by, expiresAt: item.expiresAt, facts: item.facts })) });
+  const closeUp = picked ? gvCloseUp(scene, picked, new Date()) : null;
+  return renderGravity(createElement as unknown as GvH, scene, {
+    centreLabel: "need you", selectedId: closeUp ? picked : null, onSelect: setPicked, closeUp,
+    onOpen: id => { const item = counts.items.find(entry => entry.id === id); if (item) onOpen(needsYouIntent(item)); },
+  });
+}

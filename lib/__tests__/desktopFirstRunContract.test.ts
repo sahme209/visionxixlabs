@@ -140,11 +140,11 @@ describe("desktop first-run contract", () => {
 
   it("does not expose legacy customer credential and scan controls in Settings", () => {
     const settings = readFileSync(join(root, "desktop/src/views/SettingsView.tsx"), "utf8");
-    expect(settings).toContain("Account & session");
+    expect(settings).toContain("Your name and email come from your V19 account");
     expect(settings).toContain("Access & usage");
     expect(settings).toContain("Current plan and AI allowance come from the same billing service as the web cockpit");
     expect(settings).not.toContain("Pilot access is no-charge");
-    expect(settings).toContain('Group label="Repositories"');
+    expect(settings).toContain('"Repositories"}>');
     expect(settings).toContain("A return from Checkout does not grant access by itself");
     expect(settings).not.toContain("Paste desktop pairing JSON");
     expect(settings).not.toContain("Save API key");
@@ -202,7 +202,8 @@ describe("desktop first-run contract", () => {
     // surfaces below.
     expect(app).toContain('useState<CustomerView>("agent")');
     expect(sidebar).toContain('import type { CustomerView } from "../App"');
-    expect(app).toContain("<AgentChatView ");
+    // The Agent tab hosts one or more agent chats through the Agents fleet.
+    expect(app).toContain("<AgentFleet ");
     expect(app).toContain("<DeploymentRequestsView ");
     expect(app).not.toContain('from "./lib/mockData"');
     expect(existsSync(join(root, "desktop/src/lib/mockData.ts"))).toBe(false);
@@ -210,7 +211,10 @@ describe("desktop first-run contract", () => {
     expect(app).not.toContain("<AgiCockpitView");
     expect(app).not.toContain("<BillingView");
     const navigation = readFileSync(join(root, "desktop/src/lib/customerNavigation.ts"), "utf8");
-    expect(sidebar).toContain("CUSTOMER_NAVIGATION.map");
+    // The tab row lists every customer page; the ☰ menu never repeats it.
+    const topBar = readFileSync(join(root, "desktop/src/components/TopBar.tsx"), "utf8");
+    expect(topBar).toContain("CUSTOMER_NAVIGATION.filter");
+    expect(sidebar).not.toContain("CUSTOMER_NAVIGATION.map");
     expect(navigation).toContain('id: "agent", label: "Agent"');
     expect(navigation).toContain('id: "deployment-requests", label: "Deployments"');
     for (const hiddenLabel of ["AGI cockpit", "GitHub App", "Billing & usage", "Simulations", "Connector health"]) {

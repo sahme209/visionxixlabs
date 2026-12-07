@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
+import { balancedColumns } from "../../../lib/cockpit/balancedColumns";
 import { evaluateChangeWindow, formatInRuleZone, parseChangeWindowRule } from "../../../lib/releaseops/environmentChangeWindow";
 import { buildEnvironmentBoard, type BoardEnvironment } from "../../../lib/desktop/environmentBoard";
 import { desktopClient, type DeploymentExecution } from "../lib/desktopClient";
 import { StatusIconChip, runResultTone } from "./StatusBadge";
+import { runStateLabel } from "../lib/releaseLabels";
 
 /** Latest recorded workflow run per repository and environment, in lifecycle order. Not the live deployed version. */
 /** Short label for an environment's change window right now; null when it has no window. */
@@ -50,15 +52,21 @@ export function EnvironmentBoard({ executions, onSelectRun }: { executions: Depl
   });
   return (
     <section className="environment-board" aria-labelledby="environment-board-title">
-      <ol className="environment-flow" aria-label="Promotion flow, newest recorded run in each environment">
+      <ol className="environment-flow" style={{ "--cols": balancedColumns(flow.length, 6), "--cols-mid": balancedColumns(flow.length, 5) } as CSSProperties} aria-label="Promotion flow, newest recorded run in each environment">
         {flow.map(({ env, latest }, index) => {
+          const placed = board.rows.flatMap(row => { const cell = row.cells[index]; return cell ? [{ row, cell }] : []; });
+          const trails = board.rows.filter(row => row.gaps.some(gap => gap.to === env.name)).length;
           const tone = latest ? runResultTone(latest.cell.status, latest.cell.conclusion) : null;
-          const result = latest ? (latest.cell.conclusion ?? latest.cell.status).replaceAll("_", " ") : "no recorded run";
+          const result = latest ? runStateLabel(latest.cell.status, latest.cell.conclusion).toLowerCase() : "no recorded run";
           const body = <>
             {tone ? <StatusIconChip tone={tone.tone} shape={tone.shape} size={12}/> : <span className="environment-flow-empty" aria-hidden="true"/>}
             <span><strong>{env.name}</strong><small>{latest ? `${latest.row.repository} · ${result}` : "No recorded run"}</small></span>
+            {board.rows.length > 1 && placed.length > 0 && <span className="environment-flow-pips" aria-hidden="true">
+              {placed.map(({ row, cell }) => <i key={row.repository} data-tone={runResultTone(cell.status, cell.conclusion).tone} title={`${row.repository}: ${runStateLabel(cell.status, cell.conclusion).toLowerCase()}`}/>)}
+              <em>{placed.length} of {board.rows.length} repositories{trails ? ` · ${trails} trailing` : ""}</em>
+            </span>}
           </>;
-          return <li key={env.id}>
+          return <li key={env.id} data-row-start={index % balancedColumns(flow.length, 6) === 0 ? "" : undefined} data-row-start-mid={index % balancedColumns(flow.length, 5) === 0 ? "" : undefined}>
             {index > 0 && <span className="environment-flow-arrow" aria-hidden="true">→</span>}
             {latest && onSelectRun && latest.cell.executionId
               ? <button type="button" className="environment-flow-node" data-tone={tone?.tone}
@@ -68,7 +76,7 @@ export function EnvironmentBoard({ executions, onSelectRun }: { executions: Depl
           </li>;
         })}
       </ol>
-      <details>
+      <details open>
       <summary>
         <h2 id="environment-board-title">Environment board</h2>
         <span className="environment-board-count">{board.rows.length} repositor{board.rows.length === 1 ? "y" : "ies"} · {board.environments.length} environment{board.environments.length === 1 ? "" : "s"}{trailing ? ` · ${trailing} trailing` : ""}</span>
@@ -84,7 +92,7 @@ export function EnvironmentBoard({ executions, onSelectRun }: { executions: Depl
             {row.cells.map((cell, index) => <td key={board.environments[index].id}>{cell ? (() => {
               const tone = runResultTone(cell.status, cell.conclusion);
               const Cell = onSelectRun && cell.executionId ? "button" : "div";
-              return <Cell {...(Cell === "button" ? { type: "button" as const, onClick: () => onSelectRun!(cell.executionId!), "aria-label": `Open ${row.repository} run in ${board.environments[index].name}: ${(cell.conclusion ?? cell.status).replaceAll("_", " ")}`, title: "Open this run's evidence" } : {})} className="environment-board-cell" data-tone={tone.tone}>
+              return <Cell {...(Cell === "button" ? { type: "button" as const, onClick: () => onSelectRun!(cell.executionId!), "aria-label": `Open ${row.repository} run in ${board.environments[index].name}: ${runStateLabel(cell.status, cell.conclusion).toLowerCase()}`, title: "Open this run's evidence" } : {})} className="environment-board-cell" data-tone={tone.tone}>
                 <StatusIconChip tone={tone.tone} shape={tone.shape} size={12}/>
                 <span><code>{cell.commit ?? "no commit"}</code>{cell.ref && <small>{cell.ref}</small>}{cell.config && <small title="Configuration fingerprint recorded when this run was dispatched">config {cell.config}</small>}{cell.sha && checks[cell.sha] && checks[cell.sha].total > 0 && <small title="Blocking deployment checks reported for this commit">{checks[cell.sha].failed ? `checks ${checks[cell.sha].failed} failed` : checks[cell.sha].missing ? `checks ${checks[cell.sha].passed}/${checks[cell.sha].total}` : "checks passed"}</small>}</span>
                 <time dateTime={cell.at}>{new Date(cell.at).toLocaleDateString([], { month: "short", day: "numeric" })}</time>

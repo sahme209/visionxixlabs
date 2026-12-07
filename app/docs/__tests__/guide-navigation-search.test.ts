@@ -17,10 +17,10 @@ it("filters existing guide titles with trimmed case-insensitive text and retains
   expect(screen.getByText(/Filters guide titles, section names, summaries and headings/)).toBeDefined();
   fireEvent.change(field, { target: { value: "  pErMiSsIoNs  " } });
   const nav = screen.getByRole("navigation", { name: "Documentation navigation" });
-  expect(within(nav).getAllByRole("link").map(link=>link.getAttribute("href"))).toEqual(["/docs/quickstart-checklist", "/docs/security-model", "/docs/permissions-model", "/docs/api-keys", "/docs/workspaces"]);
+  expect(within(nav).getAllByRole("link").map(link=>link.getAttribute("href"))).toEqual(["/docs/quickstart-checklist", "/docs/api-keys", "/docs/workspaces", "/docs/security-model", "/docs/permissions-model"]);
   const link = within(nav).getByRole("link", { name: "Permissions model", current: "page" });
   expect(link.getAttribute("href")).toBe("/docs/permissions-model");
-  expect(link.className).toContain("bg-orange-500/10");
+  expect(link.className).toContain("bg-white/8");
   expect(screen.getByText("Trust & security")).toBeDefined();
   expect(screen.queryByText("Configure delivery")).toBeNull();
   expect(screen.getByRole("status").textContent).toBe("5 guides shown");
@@ -42,8 +42,8 @@ it("reports an empty title match, then clears the filter and returns focus to it
   clear.focus(); fireEvent.click(clear);
   expect((field as HTMLInputElement).value).toBe("");
   expect(document.activeElement).toBe(field);
-  expect(screen.getAllByRole("link")).toHaveLength(43);
-  expect(screen.getByRole("status").textContent).toBe("43 guides shown");
+  expect(screen.getAllByRole("link")).toHaveLength(52);
+  expect(screen.getByRole("status").textContent).toBe("52 guides shown");
   expect(screen.queryByRole("button", { name: "Clear guide filter" })).toBeNull();
 });
 it("retains mobile Escape and route-change close behavior while filtering", () => {

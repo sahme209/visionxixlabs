@@ -23,6 +23,8 @@ import { evaluateChangeWindow, parseChangeWindowRule } from "@/lib/releaseops/en
 import { firewallPosture } from "@/lib/agentGateway/agentFirewallPosture";
 import { deploymentOutcomeLabel } from "@/lib/releaseops/deploymentOutcomeLabel";
 import { OverviewPulse } from "@/components/cockpit/OverviewPulse";
+import { Gravity } from "@/components/cockpit/Gravity";
+import { readReviewWaits } from "@/lib/cockpit/reviewWaits";
 
 type Overview = {
   pendingActions: number;
@@ -90,7 +92,7 @@ export default async function ControlOverviewPage() {
   if (!context.isAuthenticated || !context.organizationId) redirect("/auth/signin?callbackUrl=/control");
   if (!context.roles.length) return <p role="alert" className="text-sm text-zinc-300">A current workspace membership is required. Refresh to verify access.</p>;
   const organizationId = String(context.organizationId);
-  const [overview, billing, allowance, attention, stability, deployments, sampleDone, setupFacts, firstDeploy] = await Promise.all([
+  const [overview, billing, allowance, attention, stability, deployments, sampleDone, setupFacts, firstDeploy, waits] = await Promise.all([
     readOverview(organizationId),
     readBillingPlanWithAvailability(organizationId).catch(() => null),
     withIsolatedWorkspaceScope(context, "read", () => readCurrentAIAllowance(prisma, organizationId)).catch(() => ({ available: false } as const)),
@@ -100,6 +102,7 @@ export default async function ControlOverviewPage() {
     sampleDeployDone(prisma as unknown as AuditEventRepo, organizationId),
     readFirstDeployFacts(organizationId),
     readFirstDeploy(organizationId),
+    readReviewWaits(organizationId).catch(() => null),
   ]);
   const plan = billing?.available ? billing.plan : null;
   // Same plan name as Usage & billing, so the two pages never disagree (for example "14-day trial" beside "Free · no plan").
@@ -118,84 +121,76 @@ export default async function ControlOverviewPage() {
       {onboarding && showFirstDeploySteps(onboarding) && <FirstDeployChecklist steps={onboarding} sampleDone={sampleDone} />}
       {showFirstReceipt(firstDeploy, new Date()) && <div className="mt-6"><FirstReceiptCard deploy={firstDeploy} /></div>}
       <CustomerJourneyEntry/>
+      {overview && (() => {
+        const failing = attention?.checksFailingLatest ?? 0;
+        const needs = (overview.pendingActions > 0 ? 1 : 0) + (attention ? (attention.pendingPolicyChanges > 0 ? 1 : 0) + (failing > 0 ? 1 : 0) + (attention.firewallWarnings > 0 ? 1 : 0) : 0) + (stability?.level === "elevated" ? 1 : 0);
+        const rows = attention && (attention.pendingPolicyChanges > 0 || attention.blockingChecks > 0 || attention.frozen.length > 0 || attention.firewallWarnings > 0);
+        return (
+          <section aria-labelledby="decision-heading" className="cockpit-brief cockpit-needs">
+            <div className="cockpit-needs-head">
+              <div className="min-w-0">
+                <h2 id="decision-heading" className="cockpit-gates-headline" data-tone={failing > 0 ? "red" : needs > 0 ? "amber" : "green"}>{needs > 0 ? `${needs} ${needs === 1 ? "thing needs" : "things need"} you` : "Nothing needs you"}</h2>
+                <p className="mt-1 text-[13px] text-zinc-400">{needs > 0 ? "Each line opens the exact place where it is decided." : "No approval, failed check or warning is waiting. Every action follows your workspace policy and approval rules."}</p>
+              </div>
+              {overview.pendingActions > 0 && <Link href="/control/governance#pending-approvals-heading" className="cockpit-btn" data-variant="primary">Review approvals</Link>}
+            </div>
+            {(overview.pendingActions > 0 || rows || stability?.level === "elevated") && (
+              <ul id="release-governance-heading" aria-label="Release governance" className="cockpit-needs-rows">
+                {overview.pendingActions > 0 && <li data-tone="amber"><Link href="/control/governance#pending-approvals-heading">{overview.pendingActions} agent {overview.pendingActions === 1 ? "action awaits" : "actions await"} review</Link></li>}
+                {attention && attention.pendingPolicyChanges > 0 && <li data-tone="amber"><Link href="/control/governance#policy-as-code-heading">{attention.pendingPolicyChanges} policy change {attention.pendingPolicyChanges === 1 ? "request awaits" : "requests await"} a second approver</Link></li>}
+                {attention && attention.blockingChecks > 0 && <li data-tone={failing > 0 ? "red" : "green"}><span>{attention.blockingChecks} blocking deployment {attention.blockingChecks === 1 ? "check" : "checks"}{failing > 0 ? <>; <Link href="/control/checks">{failing} failed on {failing === 1 ? "its" : "their"} latest reported run</Link></> : <> · <Link href="/control/checks">Review checks</Link></>}</span></li>}
+                {attention && attention.firewallWarnings > 0 && <li data-tone="amber"><Link href="/control/agent-gateway#agent-firewall-heading">{attention.firewallWarnings} agent firewall {attention.firewallWarnings === 1 ? "warning" : "warnings"} to review</Link></li>}
+                {stability?.level === "elevated" && <li data-tone="amber" role="status"><span><b className="font-medium text-zinc-200">Stability warning.</b> {stability.message} Production deployments ask for a reason while this warning is active. <Link href="/control/insights#insights-stability">See Insights</Link></span></li>}
+                {attention?.frozen.map((f) => <li key={f.name} data-tone="blue"><span><a href="#deployment-freeze-heading">{f.name} is frozen</a>: {f.reason}, until {new Date(f.until).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}. Deployments there are refused.</span></li>)}
+              </ul>
+            )}
+          </section>
+        );
+      })()}
       <OverviewPulse
         runs={deployments ? deployments.rows : null}
         review={overview && attention ? { agentActions: overview.pendingActions, policyChanges: attention.pendingPolicyChanges, firewallWarnings: attention.firewallWarnings } : null}
         checks={attention ? { blocking: attention.blockingChecks, failingLatest: attention.checksFailingLatest, frozen: attention.frozen.length } : null}
         workspace={overview ? { members: overview.members, activeIntegrations: overview.activeIntegrations, environments: overview.environments, alerts: overview.integrationsNeedingAttention } : null}
       />
-      <div className="mt-6 grid gap-4 md:grid-cols-2">
-        <section aria-labelledby="current-plan-heading" className="flex min-h-48 flex-col rounded-2xl bg-[#111111] p-4">
-          <div className="flex items-center justify-between gap-3"><h2 id="current-plan-heading" className="text-xs font-normal text-zinc-400">Current plan</h2><Link href="/control/plans" className="inline-flex min-h-8 items-center rounded-full bg-white/5 px-3.5 text-[13px] text-zinc-200 hover:bg-white/10">Review plans</Link></div>
-          <p className="mt-4 text-2xl">{planName}</p>
-          <p className="mt-2 text-xs text-zinc-400">{plan ? "Free to explore. AI usage is prepaid and shown before each action." : "Billing status could not be verified."}</p>
-          <Link href="/control/usage-billing" className="mt-auto pt-5 text-xs text-zinc-300 underline underline-offset-4">View usage &amp; billing</Link>
-        </section>
-        <section aria-labelledby="account-allowance-heading" className="rounded-2xl bg-[#111111] p-4">
-          <h2 id="account-allowance-heading" className="text-xs font-normal text-zinc-400">AI allowance remaining</h2>
-          <p className="mt-4 text-2xl tabular-nums">{allowance.available ? money(allowance.includedRemainingCents) : "Unavailable"}</p>
-          <p className="mt-2 text-xs leading-5 text-zinc-400">{allowance.available ? `${money(allowance.poolCents)} current allowance · ${money(allowance.heldCents)} held for unresolved requests` : "Allowance could not be verified. No zero balance is inferred."}</p>
-          <Link href="/control/usage-billing" className="mt-5 inline-flex text-xs text-zinc-300 underline underline-offset-4">Review allowance &amp; transactions</Link>
-        </section>
-      </div>
-      {stability?.level === "elevated" && (
-        <section aria-labelledby="stability-warning-heading" role="status" className="mt-6 rounded-2xl border border-amber-400/30 bg-amber-400/5 p-4">
-          <h2 id="stability-warning-heading" className="text-sm font-medium text-amber-200">Stability warning</h2>
-          <p className="mt-2 text-sm text-amber-100/90">{stability.message}</p>
-          <p className="mt-2 text-xs text-zinc-400">Production deployments ask for a reason while this warning is active. <Link href="/control/insights#insights-stability" className="underline underline-offset-4">See Insights</Link></p>
-        </section>
-      )}
-      {attention && (attention.pendingPolicyChanges > 0 || attention.blockingChecks > 0 || attention.frozen.length > 0 || attention.firewallWarnings > 0) && (
-        <section aria-labelledby="release-governance-heading" className="mt-6 rounded-2xl bg-[#111111] p-4">
-          <h2 id="release-governance-heading" className="text-xs font-normal text-zinc-400">Release governance</h2>
-          <ul className="mt-3 space-y-2 text-sm">
-            {attention.pendingPolicyChanges > 0 && <li><Link href="/control/governance#policy-as-code-heading" className="underline underline-offset-4">{attention.pendingPolicyChanges} policy change {attention.pendingPolicyChanges === 1 ? "request awaits" : "requests await"} a second approver</Link></li>}
-            {attention.blockingChecks > 0 && <li className="text-zinc-300">{attention.blockingChecks} blocking deployment {attention.blockingChecks === 1 ? "check" : "checks"}{attention.checksFailingLatest > 0 ? <>; <Link href="/control/checks" className="text-amber-300 underline underline-offset-4">{attention.checksFailingLatest} failed on {attention.checksFailingLatest === 1 ? "its" : "their"} latest reported run</Link></> : <> · <Link href="/control/checks" className="underline underline-offset-4">Review checks</Link></>}</li>}
-            {attention.firewallWarnings > 0 && <li><Link href="/control/agent-gateway#agent-firewall-heading" className="text-amber-300 underline underline-offset-4">{attention.firewallWarnings} agent firewall {attention.firewallWarnings === 1 ? "warning" : "warnings"} to review</Link></li>}
-            {attention.frozen.map((f) => <li key={f.name} className="text-zinc-300">{f.name} is frozen: {f.reason}, until {new Date(f.until).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}. Deployments there are refused.</li>)}
-          </ul>
-        </section>
+      {waits && waits.items.length > 0 && <div className="mt-5"><Gravity items={waits.items} unread={waits.unread} readAt={new Date().toISOString()} /></div>}
+      {!overview && (
+        <div role="alert" className="cockpit-notice mt-5">
+          <p><b className="font-medium text-zinc-200">Organization status is temporarily unavailable.</b> We don't show old or made-up numbers. Refresh once the connection is back.</p>
+        </div>
       )}
       {deployments && (
-        <section aria-labelledby="recent-deployments-heading" className="mt-6 rounded-2xl bg-[#111111] p-4">
-          <h2 id="recent-deployments-heading" className="text-xs font-normal text-zinc-400">Recent deployments</h2>
+        <section aria-labelledby="recent-deployments-heading" className="cockpit-card mt-4">
+          <div className="flex items-center justify-between gap-3"><h2 id="recent-deployments-heading" className="cockpit-card-title">Recent deployments</h2><Link href="/control/insights" className="cockpit-link">Delivery insights</Link></div>
           {deployments.rows.length === 0 ? <p className="mt-3 text-sm text-zinc-300">No deployment has been recorded yet. Deploy from the desktop app; each run appears here with its outcome. To see how it works first, <Link href="/control/first-deploy" className="underline underline-offset-4">try the sample deploy</Link>.</p> : <RecentDeploymentsPanel deployments={deployments.rows} environments={deployments.environments} />}
-          <Link href="/control/insights" className="mt-3 inline-flex text-xs text-zinc-300 underline underline-offset-4">Delivery insights</Link>
         </section>
       )}
       <DeploymentFreezePanel />
-      <section aria-label="V19 products and connections" className="mt-6 grid gap-3 sm:grid-cols-3">
-        <article className="rounded-2xl bg-[#111111] p-4"><h2 className="text-sm font-medium">V19</h2><p className="mt-2 text-xs text-zinc-300">{desktopAccess?.title ?? "Access status unavailable"}</p><p className="mt-1 text-xs leading-5 text-zinc-400">Workspace access is checked by the desktop service. Paired devices are managed separately.</p><Link href="/control/settings?section=sessions" className="mt-4 inline-flex text-xs text-zinc-200 underline underline-offset-4">Manage desktop sessions</Link></article>
-        <article className="rounded-2xl bg-[#111111] p-4"><h2 className="text-sm font-medium">Integrations</h2><p className="mt-2 text-xs leading-5 text-zinc-400">Connect workspace services and review their validated permissions.</p><Link href="/control/integrations" className="mt-4 inline-flex text-xs text-zinc-200 underline underline-offset-4">Connect services</Link></article>
-        <article className="rounded-2xl bg-[#111111] p-4"><h2 className="text-sm font-medium">Apps &amp; skills</h2><p className="mt-2 text-xs leading-5 text-zinc-400">Explore capabilities and the skills available to your Agent.</p><Link href="/control/plugins" className="mt-4 inline-flex text-xs text-zinc-200 underline underline-offset-4">Browse capabilities</Link></article>
-      </section>
-
-      {!overview ? (
-        <div role="alert" className="mt-10 border-y border-white/8 py-6">
-          <p className="text-sm font-medium">Organization status is temporarily unavailable.</p>
-          <p className="mt-2 text-sm text-zinc-500">We don't show old or made-up numbers. Refresh once the connection is back.</p>
-        </div>
-      ) : (
-        <>
-          <section aria-labelledby="decision-heading" className="mt-6 rounded-2xl bg-[#111111] p-4">
-            <p className="text-xs text-zinc-500">Most important next action</p>
-            <div className="mt-2 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-              <div>
-                <h2 id="decision-heading" className="text-base font-medium tracking-tight">
-                  {overview.pendingActions > 0 ? `${overview.pendingActions} agent ${overview.pendingActions === 1 ? "action awaits" : "actions await"} review` : "No agent actions await review"}
-                </h2>
-                <p className="mt-2 text-sm text-zinc-500">Every action follows your workspace policy and approval rules.</p>
-              </div>
-              {overview.pendingActions > 0 && <Link href="/control/governance" className="shrink-0 rounded-lg bg-[#f54e00] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#ff6424]">Review approvals</Link>}
-            </div>
-          </section>
-
-        </>
-      )}
-
-      <section aria-label="Organization and desktop" className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#111111] p-4">
-        <div><h2 className="text-sm font-medium">Your organization</h2><p className="mt-1 text-xs text-zinc-400">{overview ? `${overview.members} accepted ${overview.members === 1 ? "member" : "members"}` : "Member count unavailable"} · workspace permissions apply to every action.</p></div>
-        <div className="flex flex-wrap gap-3"><Link href="/control/members" className="inline-flex min-h-8 items-center rounded-full border border-white/15 px-3.5 text-xs hover:bg-white/5">Manage members</Link><Link href="/control/governance" className="inline-flex min-h-8 items-center rounded-full border border-white/15 px-3.5 text-xs hover:bg-white/5">Open governance</Link><Link href="/control/desktop" className="inline-flex min-h-8 items-center text-xs text-orange-300 hover:text-orange-200">Download or update the V19 app ↗</Link></div>
+      <div className="cockpit-overview-trio mt-4">
+        <section aria-labelledby="current-plan-heading" className="cockpit-card flex flex-col">
+          <h2 id="current-plan-heading" className="cockpit-card-title">Current plan</h2>
+          <p className="cockpit-card-value">{planName}</p>
+          <p className="mt-1 text-xs leading-5 text-zinc-400">{plan ? "Free to explore. AI usage is prepaid and shown before each action." : "Billing status could not be verified."}</p>
+          <p className="mt-auto flex flex-wrap gap-x-4 gap-y-1 pt-4"><Link href="/control/usage-billing" className="cockpit-link">View usage &amp; billing</Link><Link href="/control/plans" className="cockpit-link">Review plans</Link></p>
+        </section>
+        <section aria-labelledby="account-allowance-heading" className="cockpit-card flex flex-col">
+          <h2 id="account-allowance-heading" className="cockpit-card-title">AI allowance remaining</h2>
+          <p className="cockpit-card-value tabular-nums">{allowance.available ? money(allowance.includedRemainingCents) : "Unavailable"}</p>
+          {allowance.available && allowance.poolCents > 0 && <span className="cockpit-meter" role="img" aria-label={`${Math.round((allowance.includedRemainingCents / allowance.poolCents) * 100)}% of the allowance remains`}><i style={{ width: `${Math.min(100, Math.max(0, (allowance.includedRemainingCents / allowance.poolCents) * 100))}%` }} />{allowance.heldCents > 0 && <i data-held="" style={{ width: `${Math.min(100, (allowance.heldCents / allowance.poolCents) * 100)}%` }} />}</span>}
+          <p className="mt-1 text-xs leading-5 text-zinc-400">{allowance.available ? `${money(allowance.poolCents)} current allowance · ${money(allowance.heldCents)} held for unresolved requests` : "Allowance could not be verified. No zero balance is inferred."}</p>
+          <Link href="/control/usage-billing" className="cockpit-link mt-auto pt-4">Review allowance &amp; transactions</Link>
+        </section>
+        <section aria-label="Organization and desktop" className="cockpit-card flex flex-col">
+          <h2 className="cockpit-card-title">Your organization</h2>
+          <p className="cockpit-card-value tabular-nums">{overview ? overview.members : "Unavailable"}{overview && <small>{overview.members === 1 ? "member" : "members"}</small>}</p>
+          <p className="mt-1 text-xs leading-5 text-zinc-400">{overview ? "Accepted invitations only. Workspace permissions apply to every action." : "Member count unavailable. Workspace permissions apply to every action."}</p>
+          <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-4"><Link href="/control/members" className="cockpit-link">Manage members</Link><Link href="/control/governance" className="cockpit-link">Open governance</Link></div>
+        </section>
+      </div>
+      <section aria-label="V19 products and connections" className="cockpit-card cockpit-shortcuts mt-4">
+        <article><h2 className="text-[13px] font-medium">V19 <span className="cockpit-chip">{desktopAccess?.title ?? "Access status unavailable"}</span></h2><p className="mt-1 text-xs leading-5 text-zinc-400">Workspace access is checked by the desktop service. Paired devices are managed separately.</p><div className="mt-2 flex flex-wrap gap-x-4 gap-y-1"><Link href="/control/settings?section=sessions" className="cockpit-link">Manage desktop sessions</Link><Link href="/control/desktop" className="cockpit-link">Download or update the V19 app</Link></div></article>
+        <article><h2 className="text-[13px] font-medium">Integrations</h2><p className="mt-1 text-xs leading-5 text-zinc-400">Connect workspace services and review their validated permissions.</p><Link href="/control/integrations" className="cockpit-link mt-2">Connect services</Link></article>
+        <article><h2 className="text-[13px] font-medium">Apps &amp; skills</h2><p className="mt-1 text-xs leading-5 text-zinc-400">Explore capabilities and the skills available to your Agent.</p><Link href="/control/plugins" className="cockpit-link mt-2">Browse capabilities</Link></article>
       </section>
     </div>
   );

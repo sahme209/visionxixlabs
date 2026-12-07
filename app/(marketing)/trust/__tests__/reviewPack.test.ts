@@ -4,6 +4,7 @@ import { GET as getReviewPack } from "../review-pack.zip/route";
 import { GET as getPolicy } from "../policies/[slug]/route";
 import { REVIEW_PACK_FILENAME, reviewPackFiles, subprocessorsCsv } from "@/lib/trust/reviewPack";
 import { controlLibraryCsv } from "@/lib/trust/controlLibrary";
+import { sharedResponsibilityCsv } from "@/lib/trust/sharedResponsibility";
 import { questionnaireCsv } from "@/lib/trust/securityQuestionnaire";
 import { dpaMarkdown } from "@/lib/trust/dpaTemplate";
 import { SECURITY_POLICIES, SUBPROCESSORS } from "@/lib/trust/trustCenter";
@@ -16,6 +17,7 @@ describe("security review pack", () => {
 
   it("holds the same documents as the individual downloads", async () => {
     expect(files["security-controls.csv"]).toBe(controlLibraryCsv());
+    expect(files["shared-responsibility.csv"]).toBe(sharedResponsibilityCsv());
     expect(files["security-questionnaire.csv"]).toBe(questionnaireCsv());
     expect(files["dpa-template.md"]).toBe(dpaMarkdown());
     for (const p of SECURITY_POLICIES) {
@@ -23,6 +25,10 @@ describe("security review pack", () => {
       expect(files[`policies/${p.id}-${p.file}`]).toBe(await res.text());
     }
     expect(subprocessorsCsv().split("\r\n").length - 2).toBe(SUBPROCESSORS.length);
+    const csv = subprocessorsCsv();
+    expect(csv.split("\r\n")[0]).toBe("name,purpose,data,location,in_use_from");
+    for (const line of csv.trim().split("\r\n").slice(1)) expect(line).toMatch(/,(\d{4}-\d{2}-\d{2}|already in use)$/);
+    expect(csv).toMatch(/^Amazon Web Services,.*,2026-12-21$/m);
   });
 
   it("has a manifest that matches every file", () => {
@@ -49,5 +55,12 @@ describe("security review pack", () => {
     expect([...bytes.slice(0, 2)]).toEqual([0x50, 0x4b]);
     const b = new Uint8Array(await (await getReviewPack()).arrayBuffer());
     expect(createHash("sha256").update(b).digest("hex")).toBe(createHash("sha256").update(bytes).digest("hex"));
+  });
+  it("points to the live incident list and uptime history instead of bundling them", () => {
+    const files = reviewPackFiles();
+    expect(files["README.md"]).toContain("https://visionxixlabs.com/status/incidents.csv");
+    expect(files["README.md"]).toContain("https://visionxixlabs.com/status/history.csv");
+    expect(Object.keys(files).some((f) => f.endsWith("incidents.csv") || f.endsWith("history.csv"))).toBe(false);
+    expect(TRUST_DOCUMENTS.find((d) => d.id === "incidents")?.href).toBe("/status/incidents.csv");
   });
 });

@@ -15,6 +15,8 @@ import { readBillingPlanWithAvailability } from "@/lib/billing/tenantBillingStor
 import { readCurrentAIAllowance } from "@/lib/billing/currentAIAllowance";
 import type { DesktopBillingSnapshot, DesktopServiceUsage } from "@/lib/desktop/desktopBillingSummary";
 import { readProductionServiceUsage } from "@/lib/billing/productionServiceUsage";
+import { serviceSavingsCents } from "@/lib/billing/servicePricing";
+import { readDesktopStatementExtras } from "@/lib/billing/desktopStatementRead";
 
 import { workspaceAIUsageBudgetsEnabled } from "@/lib/billing/workspaceAIUsageBudget";
 import { readWorkspaceBudgetSettings } from "@/lib/billing/workspaceAIUsageBudgetSettings";
@@ -51,7 +53,7 @@ export async function GET(request: NextRequest): Promise<Response> {
     : undefined;
   const now = new Date();
   const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
-  const [usage, billing, allowance, budgetResult, services, members] = await Promise.all([
+  const [usage, billing, allowance, budgetResult, services, members, extras] = await Promise.all([
     buildUsageSummaryResponse(prisma as unknown as UsageSummaryRepo, organizationId),
     readBillingPlanWithAvailability(organizationId).catch(() => null),
     readCurrentAIAllowance(prisma, organizationId).catch(() => ({ available: false } as const)),
@@ -59,6 +61,8 @@ export async function GET(request: NextRequest): Promise<Response> {
     // Same reads as the cockpit's Usage & billing page; a failed read is "unavailable", never zero.
     Promise.resolve().then(() => readProductionServiceUsage(organizationId, month)).catch(() => null),
     Promise.resolve().then(() => prisma.orgMembership.count({ where: { organizationId, acceptedAt: { not: null } } })).catch(() => null),
+    // What "This month so far" and "Add credit" need beyond the figures above; optional by design.
+    readDesktopStatementExtras(organizationId, { canManageBilling, now }).catch(() => undefined),
   ]);
   const productionServices: DesktopServiceUsage = services
     ? { available: true, services: services.services, freeServices: services.freeServices, listCents: services.listCents, chargedCents: services.chargedCents, reason: services.reason }
@@ -85,7 +89,8 @@ export async function GET(request: NextRequest): Promise<Response> {
     } : { available: false },
     allowance,
   };
-  return NextResponse.json({ ok: true, data: { ...usage.body.data, members, productionServices, billingSnapshot } }, {
+  const statement = extras ? { ...extras, savingsCents: services ? serviceSavingsCents(services) : 0 } : undefined;
+  return NextResponse.json({ ok: true, data: { ...usage.body.data, members, productionServices, billingSnapshot, ...(statement ? { statement } : {}) } }, {
     status: usage.status, headers,
   });
 }

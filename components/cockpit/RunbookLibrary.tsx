@@ -5,6 +5,23 @@ import { APPROVAL_LABEL, RUNBOOK_TEMPLATES, RUNBOOK_TRIGGERS, STEP_APPROVALS, TR
 interface Stored extends RunbookSpec { version: number; updatedAt: string }
 interface Run { id: string; runbookKey: string; runbookTitle: string; environment: string; reason: string; requestedBy: string; requiredApprovals: number; approvals: number; approverIds?: string[]; status: string; conclusion: string | null; workflowUrl: string | null; createdAt: string }
 import { RUN_ERRORS } from "@/lib/releaseops/runbookRunMessages";
+import { SetupAssist } from "./SetupAssist";
+import type { SetupRow, SetupValues } from "@/lib/setupAssist/setupAssist";
+
+/** Put the Agent's proposal into the runbook draft; empty fields keep what the draft had. */
+function applyRunbook(d: Draft, v: SetupValues): Draft {
+  const text = (x: unknown) => (typeof x === "string" ? x : "");
+  const steps = Array.isArray(v.steps) ? (v.steps as SetupRow[]).map((s) => ({ title: text(s.title), detail: text(s.detail), approval: (STEP_APPROVALS as readonly unknown[]).includes(s.approval) ? s.approval as StepApproval : "none" as StepApproval })) : null;
+  const repository = text(v.repository);
+  return {
+    ...d,
+    ...(text(v.title) ? { title: text(v.title) } : {}),
+    ...(text(v.key) && !d.expectedVersion ? { key: text(v.key) } : {}),
+    ...((RUNBOOK_TRIGGERS as readonly unknown[]).includes(v.trigger) ? { trigger: v.trigger as RunbookTrigger } : {}),
+    ...(steps?.length ? { steps } : {}),
+    ...(repository ? { execution: { ref: "main", workflowFile: "", environments: [], ...d.execution, repository, ...(text(v.workflowFile) ? { workflowFile: text(v.workflowFile) } : {}), ...(text(v.ref) ? { ref: text(v.ref) } : {}), ...(Array.isArray(v.environments) ? { environments: v.environments.filter((x): x is string => typeof x === "string") } : {}) } } : {}),
+  };
+}
 type Draft = RunbookSpec & { expectedVersion?: number };
 const EMPTY: Draft = { key: "", title: "", trigger: "manual", enabled: true, steps: [{ title: "", detail: "", approval: "none" }] };
 const ERRORS: Record<string, string> = {
@@ -79,11 +96,11 @@ export function RunbookLibrary() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="runbooks-heading" className="text-base font-medium">Library</h2>
         <div className="flex flex-wrap gap-2 text-sm">
-          <a href="/api/control/runbooks/export" className="inline-flex min-h-9 items-center rounded-full border border-white/15 px-4 text-zinc-200 hover:bg-white/5">Download runbooks file</a>
-          {data?.canEdit && !draft && <button type="button" onClick={() => { setDraft({ ...EMPTY, steps: [...EMPTY.steps] }); setStatus(null); }} className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-black hover:bg-white">New runbook</button>}
+          <a href="/api/control/runbooks/export" className="cockpit-btn">Download runbooks file</a>
+          {data?.canEdit && !draft && <button type="button" onClick={() => { setDraft({ ...EMPTY, steps: [...EMPTY.steps] }); setStatus(null); }} className="cockpit-btn cockpit-btn-primary">New runbook</button>}
         </div>
       </div>
-      {loadError && <p role="status" className="mt-3 text-sm text-zinc-400">Runbooks could not be read.</p>}
+      {loadError && <p role="status" className="cockpit-unread mt-3">Runbooks could not be read.</p>}
       {status?.kind === "saved" && <p role="status" className="mt-3 text-sm text-emerald-300">Saved {status.key}.</p>}
       {data && data.runbooks.length === 0 && !draft && <p className="mt-3 text-sm text-zinc-400">No runbooks yet.{data.canEdit ? " Start from a template below or write your own." : ""}</p>}
 
@@ -91,11 +108,15 @@ export function RunbookLibrary() {
         <div className="mt-4">
           <p className="text-xs text-zinc-500">Start from a template (nothing is saved until you choose Save)</p>
           <ul className="mt-2 flex flex-wrap gap-2">{RUNBOOK_TEMPLATES.filter((t) => !existing.has(t.key)).map((t) => (
-            <li key={t.key}><button type="button" onClick={() => { setDraft(structuredClone(t)); setStatus(null); }} className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-zinc-200 hover:bg-white/5">{t.title}</button></li>))}</ul>
+            <li key={t.key}><button type="button" onClick={() => { setDraft(structuredClone(t)); setStatus(null); }} className="cockpit-btn">{t.title}</button></li>))}</ul>
         </div>)}
 
       {draft && (
         <form onSubmit={(e) => { e.preventDefault(); void save(); }} aria-label={draft.expectedVersion ? `Edit ${draft.key}` : "New runbook"} className="mt-4 space-y-4 rounded-xl border border-white/10 p-4">
+          <SetupAssist task="runbook" onApply={(v) => setDraft((d) => d && applyRunbook(d, v))} options={{
+            trigger: RUNBOOK_TRIGGERS.map((t) => ({ value: t, label: TRIGGER_LABEL[t] })),
+            "steps.approval": STEP_APPROVALS.map((a) => ({ value: a, label: APPROVAL_LABEL[a] })),
+          }} />
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="text-xs text-zinc-400">Title<input required maxLength={120} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100" /></label>
             <label className="text-xs text-zinc-400">Key<input required disabled={Boolean(draft.expectedVersion)} pattern="[a-z0-9][a-z0-9-]{0,62}" value={draft.key} onChange={(e) => setDraft({ ...draft, key: e.target.value })} className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-100 disabled:opacity-60" /></label>
@@ -109,24 +130,24 @@ export function RunbookLibrary() {
               <label className="text-xs text-zinc-400">Branch<input disabled={!draft.execution} value={draft.execution?.ref ?? "main"} onChange={(e) => draft.execution && setDraft({ ...draft, execution: { ...draft.execution, ref: e.target.value } })} className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-100 disabled:opacity-50" /></label>
               <label className="text-xs text-zinc-400">Environments (slugs, comma separated)<input disabled={!draft.execution} value={(draft.execution?.environments ?? []).join(", ")} placeholder="production-dr" onChange={(e) => draft.execution && setDraft({ ...draft, execution: { ...draft.execution, environments: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) } })} className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-100 disabled:opacity-50" /></label>
             </div>
-            <p className="mt-2 text-[11px] text-zinc-500">The workflow must declare the inputs runbook, environment, v19_runbook_run and reason. It runs with your own credentials; V19 only starts it after the approvals the steps need, and follows the run.</p>
+            <p className="mt-2 text-[12px] text-zinc-500">The workflow must declare the inputs runbook, environment, v19_runbook_run and reason. It runs with your own credentials; V19 only starts it after the approvals the steps need, and follows the run.</p>
           </fieldset>
           <ol className="space-y-3">{draft.steps.map((s, i) => (
             <li key={i} className="rounded-lg border border-white/8 p-3">
               <div className="flex flex-wrap items-end gap-3">
                 <label className="min-w-0 flex-1 text-xs text-zinc-400">Step {i + 1}<input required maxLength={160} value={s.title} onChange={(e) => setStep(i, { title: e.target.value })} className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100" /></label>
                 <label className="text-xs text-zinc-400">Approval<select value={s.approval} onChange={(e) => setStep(i, { approval: e.target.value as StepApproval })} className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100">{STEP_APPROVALS.map((a) => <option key={a} value={a}>{APPROVAL_LABEL[a]}</option>)}</select></label>
-                <button type="button" disabled={draft.steps.length === 1} onClick={() => setDraft({ ...draft, steps: draft.steps.filter((_, j) => j !== i) })} aria-label={`Remove step ${i + 1}`} className="min-h-9 rounded-lg border border-white/10 px-3 text-xs text-zinc-300 disabled:opacity-40">Remove</button>
+                <button type="button" disabled={draft.steps.length === 1} onClick={() => setDraft({ ...draft, steps: draft.steps.filter((_, j) => j !== i) })} aria-label={`Remove step ${i + 1}`} className="cockpit-btn disabled:opacity-40">Remove</button>
               </div>
               <label className="mt-2 block text-xs text-zinc-400">What to do<textarea maxLength={2000} rows={2} value={s.detail} onChange={(e) => setStep(i, { detail: e.target.value })} className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100" /></label>
             </li>))}
           </ol>
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" disabled={draft.steps.length >= 30} onClick={() => setDraft({ ...draft, steps: [...draft.steps, { title: "", detail: "", approval: "none" }] })} className="min-h-9 rounded-full border border-white/15 px-4 text-sm text-zinc-200 disabled:opacity-40">Add step</button>
+            <button type="button" disabled={draft.steps.length >= 30} onClick={() => setDraft({ ...draft, steps: [...draft.steps, { title: "", detail: "", approval: "none" }] })} className="cockpit-btn disabled:opacity-40">Add step</button>
             <label className="flex items-center gap-2 text-sm text-zinc-300"><input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} />Enabled</label>
             <span className="flex-1" />
             <button type="button" onClick={() => { setDraft(null); setStatus(null); }} className="min-h-9 rounded-full px-4 text-sm text-zinc-300">Cancel</button>
-            <button type="submit" disabled={status?.kind === "busy"} className="min-h-9 rounded-full bg-[#f3f3f3] px-4 text-sm text-black disabled:opacity-50">Save</button>
+            <button type="submit" disabled={status?.kind === "busy"} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">Save</button>
           </div>
           {status?.kind === "error" && <div role="alert" className="text-sm text-rose-300">{status.message}{status.issues && <ul className="mt-1 list-disc pl-5 text-xs">{status.issues.map((x) => <li key={x}>{x}</li>)}</ul>}</div>}
         </form>)}
@@ -137,18 +158,18 @@ export function RunbookLibrary() {
           return (
             <li key={r.key} className={`rounded-xl border p-4 ${r.enabled ? "border-white/8" : "border-white/5 opacity-60"}`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div><p className="text-sm text-zinc-100">{r.title}{!r.enabled && <span className="ml-2 text-xs text-zinc-500">disabled</span>}</p><p className="font-mono text-[11px] text-zinc-500">{r.key} · version {r.version} · {TRIGGER_LABEL[r.trigger as RunbookTrigger] ?? r.trigger}</p></div>
+                <div><p className="text-sm text-zinc-100">{r.title}{!r.enabled && <span className="ml-2 text-xs text-zinc-500">disabled</span>}</p><p className="font-mono text-[12px] text-zinc-500">{r.key} · version {r.version} · {TRIGGER_LABEL[r.trigger as RunbookTrigger] ?? r.trigger}</p></div>
                 <div className="flex items-center gap-3 text-xs"><span className="text-zinc-400">{r.steps.length} steps · {a.gated ? `${a.gated} need${a.gated === 1 ? "s" : ""} approval` : "no approvals"}</span>
-                  {r.execution && r.enabled && runs?.canRun && <button type="button" onClick={() => { setRunForm({ key: r.key, environment: r.execution!.environments[0] ?? "", reason: "" }); setRunMessage(undefined); }} className="rounded-full border border-white/10 px-3 py-1 text-zinc-200">Run</button>}
-                  {data.canEdit && !draft && <button type="button" onClick={() => { setDraft({ key: r.key, title: r.title, trigger: r.trigger, enabled: r.enabled, steps: r.steps.map((s) => ({ ...s })), ...(r.execution ? { execution: { ...r.execution, environments: [...r.execution.environments] } } : {}), expectedVersion: r.version }); setStatus(null); }} className="rounded-full border border-white/10 px-3 py-1 text-zinc-200">Edit</button>}</div>
+                  {r.execution && r.enabled && runs?.canRun && <button type="button" onClick={() => { setRunForm({ key: r.key, environment: r.execution!.environments[0] ?? "", reason: "" }); setRunMessage(undefined); }} className="cockpit-btn cockpit-btn-sm">Run</button>}
+                  {data.canEdit && !draft && <button type="button" onClick={() => { setDraft({ key: r.key, title: r.title, trigger: r.trigger, enabled: r.enabled, steps: r.steps.map((s) => ({ ...s })), ...(r.execution ? { execution: { ...r.execution, environments: [...r.execution.environments] } } : {}), expectedVersion: r.version }); setStatus(null); }} className="cockpit-btn cockpit-btn-sm">Edit</button>}</div>
               </div>
-              {r.execution && <p className="mt-2 font-mono text-[11px] text-zinc-500">runs {r.execution.repository}/.github/workflows/{r.execution.workflowFile}@{r.execution.ref} in {r.execution.environments.join(", ")}</p>}
+              {r.execution && <p className="mt-2 font-mono text-[12px] text-zinc-500">runs {r.execution.repository}/.github/workflows/{r.execution.workflowFile}@{r.execution.ref} in {r.execution.environments.join(", ")}</p>}
               {runForm?.key === r.key && (
                 <div className="mt-3 flex flex-wrap items-end gap-2 rounded-lg border border-white/10 p-3 text-xs">
                   <label className="text-zinc-400">Environment<select value={runForm.environment} onChange={(e) => setRunForm({ ...runForm, environment: e.target.value })} className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-sm text-zinc-100">{r.execution!.environments.map((e) => <option key={e} value={e}>{e}</option>)}</select></label>
                   <label className="min-w-0 flex-1 text-zinc-400">Why<input value={runForm.reason} onChange={(e) => setRunForm({ ...runForm, reason: e.target.value })} placeholder="Primary region is down (INC-42)" className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-sm text-zinc-100" /></label>
                   <label className="text-zinc-400">Change ticket (if required)<input value={runForm.changeTicket ?? ""} onChange={(e) => setRunForm({ ...runForm, changeTicket: e.target.value })} placeholder="CHG0012345" className="mt-1 block w-36 rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-sm text-zinc-100" /></label>
-                  <button type="button" disabled={runForm.reason.trim().length < 10} onClick={() => void startRun()} className="min-h-8 rounded-full bg-[#f3f3f3] px-3 text-black disabled:opacity-50">{a.gated ? "Request run" : "Run now"}</button>
+                  <button type="button" disabled={runForm.reason.trim().length < 10} onClick={() => void startRun()} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">{a.gated ? "Request run" : "Run now"}</button>
                   <button type="button" onClick={() => setRunForm(null)} className="min-h-8 px-2 text-zinc-400">Cancel</button>
                 </div>)}
               <ol className="mt-3 space-y-1.5 text-sm">{r.steps.map((s, i) => (
@@ -169,11 +190,11 @@ export function RunbookLibrary() {
               </div>
               <span className="flex items-center gap-2">
                 {run.workflowUrl && <a href={run.workflowUrl} target="_blank" rel="noreferrer" className="text-zinc-300 underline underline-offset-2">Workflow run</a>}
-                {run.workflowUrl && run.status !== "completed" && <button type="button" onClick={() => void refreshRun(run.id)} className="rounded-full border border-white/10 px-2.5 py-1 text-zinc-200">Refresh</button>}
+                {run.workflowUrl && run.status !== "completed" && <button type="button" onClick={() => void refreshRun(run.id)} className="cockpit-btn cockpit-btn-sm">Refresh</button>}
                 {run.status === "awaiting_approval" && runs.canDecide && run.requestedBy !== runs.userId && run.approverIds?.includes(runs.userId ?? "") && <span className="text-zinc-400">You approved · waiting for {run.requiredApprovals - run.approvals} more</span>}
                 {run.status === "awaiting_approval" && runs.canDecide && run.requestedBy !== runs.userId && !run.approverIds?.includes(runs.userId ?? "") && <>
-                  <button type="button" onClick={() => void decideRun(run.id, "approve")} className="rounded-full bg-zinc-100 px-2.5 py-1 text-zinc-950">Approve</button>
-                  <button type="button" onClick={() => void decideRun(run.id, "reject")} className="rounded-full border border-white/12 px-2.5 py-1 text-zinc-200">Reject</button>
+                  <button type="button" onClick={() => void decideRun(run.id, "approve")} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm">Approve</button>
+                  <button type="button" onClick={() => void decideRun(run.id, "reject")} className="cockpit-btn cockpit-btn-sm">Reject</button>
                 </>}
               </span>
             </li>))}

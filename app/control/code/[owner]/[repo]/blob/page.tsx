@@ -44,12 +44,12 @@ export default async function CodeBlobPage({ params, searchParams }: { params: P
       return joined ? codeBlobPath(owner, repo, ref, joined) : null;
     };
     return (
-      <div className="space-y-5">
+      <div className="space-y-4">
         <CodeRepoHeader owner={owner} name={repo} repo={meta} active="code" trail={crumbs} />
         <GoToFileShortcut href={codeFindPath(owner, repo, ref)} />
         <div className="flex flex-wrap items-center gap-2">
           <BranchPicker branches={branches} current={ref} hrefFor={hrefFor} />
-          {last && <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-zinc-400"><History aria-hidden className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{last.authorName}: <Link href={codeCommitPath(owner, repo, last.sha)} className="hover:text-white hover:underline">{last.title}</Link></span><Link href={codeCommitPath(owner, repo, last.sha)} className="font-mono text-zinc-500 hover:text-white">{shortSha(last.sha)}</Link><span>{relativeTime(last.date)}</span><Link href={codeCommitsPath(owner, repo, ref, path)} className="ml-1 rounded-lg border border-white/12 px-2 py-0.5 text-[11px] text-zinc-200 hover:bg-white/5">History</Link></span>}
+          {last && <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-zinc-400"><History aria-hidden className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{last.authorName}: <Link href={codeCommitPath(owner, repo, last.sha)} className="hover:text-white hover:underline">{last.title}</Link></span><Link href={codeCommitPath(owner, repo, last.sha)} className="font-mono text-zinc-500 hover:text-white">{shortSha(last.sha)}</Link><span>{relativeTime(last.date)}</span><Link href={codeCommitsPath(owner, repo, ref, path)} className="cockpit-btn cockpit-btn-sm ml-1">History</Link></span>}
         </div>
         {!file ? (
           <CodeUnavailable title="File not found" message={`There is no file “${path}” on ${ref}.`} action={{ href: codeTreePath(owner, repo, ref), label: `Browse ${ref}` }} />
@@ -61,16 +61,16 @@ export default async function CodeBlobPage({ params, searchParams }: { params: P
               <span>{formatBytes(file.size)}</span>
               {file.kind === "text" && <span>{file.text.split("\n").length.toLocaleString("en-US")} lines</span>}
               <span className="ml-auto flex items-center gap-2">
-                {/\.(md|markdown|mdx)$/i.test(path) && <a href={`${codeBlobPath(owner, repo, ref, path)}${isMarkdown ? "&plain=1" : ""}`} className="rounded-lg border border-white/12 px-2 py-0.5 text-[11px] text-zinc-200 hover:bg-white/5">{isMarkdown ? "Source" : "Preview"}</a>}
-                <a href={codeFindPath(owner, repo, ref)} className="inline-flex items-center gap-1 rounded-lg border border-white/12 px-2 py-0.5 text-[11px] text-zinc-200 hover:bg-white/5"><FileSearch aria-hidden className="h-3 w-3" />Go to file</a>
-                {file.kind === "text" && <a href={codeBlamePath(owner, repo, ref, path)} className="inline-flex items-center gap-1 rounded-lg border border-white/12 px-2 py-0.5 text-[11px] text-zinc-200 hover:bg-white/5"><ScanText aria-hidden className="h-3 w-3" />Blame</a>}
-                {file.kind === "text" && branches.some((branch) => branch.name === ref) && <a href={codeEditPath(owner, repo, ref, path)} className="inline-flex items-center gap-1 rounded-lg border border-white/12 px-2 py-0.5 text-[11px] text-zinc-200 hover:bg-white/5"><Pencil aria-hidden className="h-3 w-3" />Edit</a>}
-                {branches.some((branch) => branch.name === ref) && <a href={codeDeletePath(owner, repo, ref, path)} aria-label={`Delete ${path}`} className="inline-flex items-center gap-1 rounded-lg border border-rose-400/25 px-2 py-0.5 text-[11px] text-rose-200 hover:bg-rose-400/10"><Trash2 aria-hidden className="h-3 w-3" />Delete</a>}
+                {/\.(md|markdown|mdx)$/i.test(path) && <a href={`${codeBlobPath(owner, repo, ref, path)}${isMarkdown ? "&plain=1" : ""}`} className="cockpit-btn cockpit-btn-sm">{isMarkdown ? "Source" : "Preview"}</a>}
+                <a href={codeFindPath(owner, repo, ref)} className="cockpit-btn cockpit-btn-sm gap-1"><FileSearch aria-hidden className="h-3 w-3" />Go to file</a>
+                {file.kind === "text" && <a href={codeBlamePath(owner, repo, ref, path)} className="cockpit-btn cockpit-btn-sm gap-1"><ScanText aria-hidden className="h-3 w-3" />Blame</a>}
+                {file.kind === "text" && branches.some((branch) => branch.name === ref) && <a href={codeEditPath(owner, repo, ref, path)} className="cockpit-btn cockpit-btn-sm gap-1"><Pencil aria-hidden className="h-3 w-3" />Edit</a>}
+                {branches.some((branch) => branch.name === ref) && <a href={codeDeletePath(owner, repo, ref, path)} aria-label={`Delete ${path}`} className="inline-flex items-center gap-1 rounded-lg border border-rose-400/25 px-2 py-0.5 text-[12px] text-rose-200 hover:bg-rose-400/10"><Trash2 aria-hidden className="h-3 w-3" />Delete</a>}
                 {file.kind === "text" && <CopyText text={file.text} label="Copy" />}
-                <a href={serverUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-[11px] hover:text-white">On server<ExternalLink aria-hidden className="h-3 w-3" /></a>
+                <a href={serverUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-[12px] hover:text-white">On server<ExternalLink aria-hidden className="h-3 w-3" /></a>
               </span>
             </div>
-            {file.kind === "text" ? (isMarkdown ? <div className="px-6 py-5"><CodeMarkdown source={file.text.slice(0, 200_000)} resolveLink={resolveLink} /></div> : <FileLines path={path} text={file.text} />)
+            {file.kind === "text" ? (isMarkdown ? <div className="px-6 py-4"><CodeMarkdown source={file.text.slice(0, 200_000)} resolveLink={resolveLink} /></div> : <FileLines path={path} text={file.text} />)
               : file.kind === "binary" ? <p className="px-4 py-8 text-center text-[13px] text-zinc-500">Binary file ({formatBytes(file.size)}). Open it on the server to download it.</p>
               : <p className="px-4 py-8 text-center text-[13px] text-zinc-500">This file is too large to show here ({formatBytes(file.size)}). Open it on the server.</p>}
           </section>

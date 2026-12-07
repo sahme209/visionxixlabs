@@ -21,6 +21,7 @@ export interface TrustChange {
 }
 
 export const TRUST_CHANGES_PATH = "/trust/changes";
+export const TRUST_CHANGES_FEED_PATH = "/trust/changes.xml";
 
 const SOURCE_LABEL: Record<TrustChangeSource, string> = {
   update: "Security update",
@@ -83,6 +84,18 @@ export function trustChangesSince(since: string | null | undefined, changes: Rea
   return isReviewDate(since) ? changes.filter((c) => c.date >= since) : [...changes];
 }
 
+export const TRUST_CHANGE_SOURCES: ReadonlyArray<TrustChangeSource> = ["update", "subprocessor", "document"];
+
+/** A change type from a URL such as ?type=subprocessor; anything else means every type. */
+export function isTrustChangeSource(value: string | null | undefined): value is TrustChangeSource {
+  return value === "update" || value === "subprocessor" || value === "document";
+}
+
+/** Only one type of change, or every change when no valid type is given. */
+export function trustChangesOfType(type: string | null | undefined, changes: ReadonlyArray<TrustChange>): TrustChange[] {
+  return isTrustChangeSource(type) ? changes.filter((c) => c.source === type) : [...changes];
+}
+
 export function trustChangeCounts(changes: ReadonlyArray<TrustChange>): Record<TrustChangeSource, number> {
   const counts: Record<TrustChangeSource, number> = { update: 0, subprocessor: 0, document: 0 };
   for (const c of changes) counts[c.source] += 1;
@@ -112,4 +125,37 @@ export function trustChangesCsv(changes: ReadonlyArray<TrustChange>, origin = "h
     /^https?:\/\//.test(c.href) ? c.href : `${origin}${c.href}`,
   ]);
   return [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
+}
+
+const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+
+/**
+ * Every Trust Center change as one Atom feed, for a vendor-risk team that wants to hear about
+ * security updates, subprocessor changes and document revisions without re-checking the page.
+ * An entry's id includes its date, so a document revised again shows up as a new entry.
+ */
+export function trustChangesFeed(siteUrl: string, changes: ReadonlyArray<TrustChange> = trustChanges()): string {
+  const origin = siteUrl.replace(/\/$/, "");
+  const updated = `${changes[0]?.date ?? latestTrustChangeDate(changes)}T00:00:00Z`;
+  const entries = changes.map((c) => `  <entry>
+    <id>${xml(`${origin}${TRUST_CHANGES_PATH}#${c.id}-${c.date}`)}</id>
+    <title>${xml(`${trustChangeSourceLabel(c.source)}: ${c.title}`)}</title>
+    <link href="${xml(/^https?:\/\//.test(c.href) ? c.href : `${origin}${c.href}`)}"/>
+    <category term="${c.source}" label="${xml(c.label)}"/>
+    <published>${c.date}T00:00:00Z</published>
+    <updated>${c.date}T00:00:00Z</updated>
+    <content type="text">${xml(c.detail)}</content>
+  </entry>`).join("\n");
+  return `<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <id>${xml(`${origin}${TRUST_CHANGES_FEED_PATH}`)}</id>
+  <title>V19 Trust Center changes</title>
+  <subtitle>Security updates, subprocessor changes and document revisions published on the V19 Trust Center.</subtitle>
+  <link rel="self" href="${xml(`${origin}${TRUST_CHANGES_FEED_PATH}`)}"/>
+  <link href="${xml(`${origin}${TRUST_CHANGES_PATH}`)}"/>
+  <updated>${updated}</updated>
+  <author><name>Vision XIX Labs LLC</name></author>
+${entries}
+</feed>
+`;
 }

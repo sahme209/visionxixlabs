@@ -89,8 +89,9 @@ export function workspaceHealth(w: WorkspaceSignals, now: Date): WorkspaceHealth
   if (w.planStatus === "past_due") take(30, "Card payment failed");
   if (w.cancelAtPeriodEnd) take(40, "Set to cancel");
   const idle = days(w.lastActiveAt);
-  if (idle > 30) take(35, w.lastActiveAt ? "No activity in 30 days" : "Never active");
-  else if (idle > 14) take(20, "No activity in 14 days");
+  if (idle > 30) take(35, w.lastActiveAt ? "No activity for over 30 days" : "Never active");
+  // Quiet for two weeks is a warning sign, not healthy: it lands an otherwise clean account in "Watch".
+  else if (idle > 14) take(25, "No activity for over 14 days");
   if (w.deployments30 >= 3 && w.failedDeployments30 / w.deployments30 >= 0.3) take(15, "Many failed deployments");
   if (w.openIncidents > 0) take(10, `${w.openIncidents} open incident${w.openIncidents === 1 ? "" : "s"}`);
   if (w.negativeFeedback30 > 0) take(Math.min(15, 5 * w.negativeFeedback30), "Negative feedback");

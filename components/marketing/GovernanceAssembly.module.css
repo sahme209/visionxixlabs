@@ -22,3 +22,9 @@
 .assembly:not(.compact) .intro{display:block;text-align:center}
 .assembly:not(.compact) .instruction{margin-top:12px;font-size:clamp(1.9rem,3.2vw,2.5rem);line-height:1.1;letter-spacing:-0.04em;color:#f1f1ed}
 .assembly:not(.compact) .caption{margin:12px auto 28px;text-align:center}
+
+/* Balance: seven object buttons fill their last row instead of leaving an empty cell. */
+.objectControls .objectButton:last-child:nth-child(4n+3){grid-column:span 2}
+.compact .objectControls .objectButton:last-child:nth-child(n){grid-column:auto}
+.compact .objectControls .objectButton:last-child:nth-child(3n+1){grid-column:1/-1}
+@media(max-width:520px){.objectControls .objectButton:last-child:nth-child(n),.compact .objectControls .objectButton:last-child:nth-child(n){grid-column:auto}.objectControls .objectButton:last-child:nth-child(odd),.compact .objectControls .objectButton:last-child:nth-child(odd){grid-column:1/-1}}

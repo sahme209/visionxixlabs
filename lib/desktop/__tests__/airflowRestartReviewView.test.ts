@@ -263,7 +263,7 @@ it("refuses running or refreshing history for a DAG removed by the refreshed cat
 it.each(["password", "token"] as const)("clears the submitted %s after a confirmed connection save", async (mode) => {
   mock.saveConnection.mockResolvedValue({ ok: true });
   render(createElement(AirflowAutomationView));
-  fireEvent.click(screen.getByRole("tab", { name: "Connections" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Airflow connection" }));
   await screen.findByText("Secure Airflow connection");
   if (mode === "token") fireEvent.change(screen.getByLabelText("Authentication"), { target: { value: "token" } });
   fireEvent.change(screen.getByLabelText("Airflow HTTPS deployment URL"), {target:{value:"https://airflow.example.com"}});
@@ -276,7 +276,7 @@ it.each(["password", "token"] as const)("clears the submitted %s after a confirm
 });
 it("retains a corrected credential typed while an older connection save is pending", async () => {
   const pending = deferred(); mock.saveConnection.mockReturnValue(pending.promise);
-  render(createElement(AirflowAutomationView)); fireEvent.click(screen.getByRole("tab", { name: "Connections" }));
+  render(createElement(AirflowAutomationView)); fireEvent.click(screen.getByRole("tab", { name: "Airflow connection" }));
   await screen.findByText("Secure Airflow connection");
   fireEvent.change(screen.getByLabelText("Airflow HTTPS deployment URL"), {target:{value:"https://airflow.example.com"}});
   if (screen.queryByLabelText("Username")) fireEvent.change(screen.getByLabelText("Username"), {target:{value:"fixture"}});
@@ -289,7 +289,7 @@ it("retains a corrected credential typed while an older connection save is pendi
 });
 it("retains the editable credential when connection validation fails without replaying the save", async () => {
   mock.saveConnection.mockResolvedValue({ ok: false, error: "connection_validation_failed" });
-  render(createElement(AirflowAutomationView)); fireEvent.click(screen.getByRole("tab", { name: "Connections" }));
+  render(createElement(AirflowAutomationView)); fireEvent.click(screen.getByRole("tab", { name: "Airflow connection" }));
   await screen.findByText("Secure Airflow connection");
   fireEvent.change(screen.getByLabelText("Airflow HTTPS deployment URL"), {target:{value:"https://airflow.example.com"}});
   if (screen.queryByLabelText("Username")) fireEvent.change(screen.getByLabelText("Username"), {target:{value:"fixture"}});
@@ -330,7 +330,7 @@ it.each(["http", "network"])("invalidates the DAG catalog after a failed %s refr
   if(failure === "http") mock.dags.mockResolvedValue({ok:false,error:"private-provider-diagnostic"});
   else mock.dags.mockRejectedValue(new Error("private-provider-diagnostic"));
   fireEvent.click(screen.getByRole("button",{name:"Refresh Airflow workspace"}));
-  await screen.findByText(/DAG catalog could not be verified/);
+  await screen.findByText(/Couldn’t check the DAG catalog/);
   expect(screen.queryByRole("option",{name:"Batch DAG"})).toBeNull();
   expect((screen.getByRole("button",{name:"Run now"})as HTMLButtonElement).disabled).toBe(true);
   expect(screen.queryByText("private-provider-diagnostic")).toBeNull();
@@ -340,7 +340,7 @@ it("distinguishes an unavailable approval read from an empty approval queue and 
   fireEvent.click(screen.getByRole("tab",{name:/^Approvals/})); await screen.findByText("Synthetic restart");
   mock.automations.mockResolvedValue({ok:false,error:"private-history-diagnostic"});
   fireEvent.click(screen.getByRole("button",{name:"Refresh Airflow workspace"}));
-  await screen.findByText(/Automation history could not be verified/);
+  await screen.findByText(/Couldn’t check automation history/);
   expect(screen.queryByText("No actions are waiting for approval.")).toBeNull();
   expect(screen.queryByRole("button",{name:"Approve service restart"})).toBeNull();
 });
@@ -348,7 +348,7 @@ it("labels failed run history and refreshes real history after one reviewed manu
   mock.connection.mockResolvedValue({ok:true,data:{connected:true,status:"connected"}});
   mock.runs.mockResolvedValueOnce({ok:false,error:"upstream-secret"}).mockResolvedValue({ok:true,data:{runs:[{dagId:"batch-dag",dagRunId:"fresh-run",state:"queued"}]}});
   mock.trigger.mockResolvedValue({ok:true});
-  render(createElement(AirflowAutomationView)); await screen.findByText(/Run history could not be verified/);
+  render(createElement(AirflowAutomationView)); await screen.findByText(/Couldn’t check run history/);
   fireEvent.click(screen.getByRole("button",{name:"Run now"}));
   expect(mock.trigger).not.toHaveBeenCalled();
   expect(screen.getByRole("alertdialog",{name:"Run Airflow DAG"})).toBeTruthy();
@@ -358,7 +358,7 @@ it("labels failed run history and refreshes real history after one reviewed manu
   expect(screen.queryByText("upstream-secret")).toBeNull();
 });
 it("keeps incomplete or non-HTTPS connection forms from submitting credentials",async()=>{
- render(createElement(AirflowAutomationView)); fireEvent.click(screen.getByRole("tab",{name:"Connections"}));await screen.findByText("Secure Airflow connection");
+ render(createElement(AirflowAutomationView)); fireEvent.click(screen.getByRole("tab",{name:"Airflow connection"}));await screen.findByText("Secure Airflow connection");
  const connect=screen.getByRole("button",{name:"Validate & connect"})as HTMLButtonElement;expect(connect.disabled).toBe(true);
  fireEvent.change(screen.getByLabelText("Airflow HTTPS deployment URL"),{target:{value:"http://airflow.example.com"}});
  fireEvent.change(screen.getByLabelText("Username"),{target:{value:"fixture"}});fireEvent.change(screen.getByLabelText("Password"),{target:{value:"synthetic"}});
@@ -403,7 +403,7 @@ it("retains an automation draft through pending, failed and recovered catalog re
  fireEvent.click(screen.getByRole('button',{name:'Refresh Airflow workspace'}));
  expect((screen.getByLabelText('Name')as HTMLInputElement).value).toBe('Preserve this rule draft');
  expect((screen.getByRole('button',{name:'Create automation'})as HTMLButtonElement).disabled).toBe(true);
- await act(async()=>pending.resolve({ok:false,error:'provider_unavailable'}));await screen.findByText(/DAG catalog could not be verified/);
+ await act(async()=>pending.resolve({ok:false,error:'provider_unavailable'}));await screen.findByText(/Couldn’t check the DAG catalog/);
  expect((screen.getByLabelText('Name')as HTMLInputElement).value).toBe('Preserve this rule draft');
  fireEvent.click(screen.getByRole('button',{name:'Refresh Airflow workspace'}));await screen.findByRole('option',{name:'Batch DAG'});
  expect((screen.getByLabelText('Name')as HTMLInputElement).value).toBe('Preserve this rule draft');expect(mock.create).not.toHaveBeenCalled();
@@ -436,12 +436,12 @@ it("counts only unique recent runs for the selected DAG and clears the count on 
   fireEvent.click(refresh);
   expect(screen.queryByText("2 recent runs shown · 1 failed")).toBeNull();
   await act(async () => pending.resolve({ok:true,data:{runs:[first, first]}}));
-  await screen.findByText(/Run history could not be verified/);
+  await screen.findByText(/Couldn’t check run history/);
   expect(screen.queryByText("fixture-failure")).toBeNull();
   expect(document.activeElement).toBe(refresh);
   fireEvent.click(refresh);
   await waitFor(() => expect(mock.runs).toHaveBeenCalledTimes(3));
-  await screen.findByText(/Run history could not be verified/);
+  await screen.findByText(/Couldn’t check run history/);
   expect(screen.queryByText("foreign-run")).toBeNull();
   expect(mock.trigger).not.toHaveBeenCalled();
 });

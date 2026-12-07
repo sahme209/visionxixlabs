@@ -30,7 +30,9 @@ describe("mobile website contract", () => {
 
     expect(navigation).toContain("const mobileLinks = [");
     expect(navigation).toContain('{ href: "/product", label: "Product" }');
-    expect(navigation).toContain('{ href: "/demo", label: "Demo" }');
+    expect(navigation).toContain('{ href: "/demo", label: "Demo"');
+    expect(navigation).toContain('{ href: "/why", label: "Why" }');
+    expect(navigation).toContain('{ href: "/plans", label: "Pricing" }');
     expect(navigation).toContain('{ href: "/integrations", label: "Integrations" }');
     expect(navigation).toContain('{ href: "/security", label: "Security" }');
     expect(navigation).toContain("...primaryLinks");
@@ -39,8 +41,8 @@ describe("mobile website contract", () => {
     expect(navigation).toContain('{ href: "/account/help", label: "Support (account required)"');
     expect(navigation).toContain('{ href: "/contact", label: "Contact"');
     expect(navigation).toContain('{ href: "/status", label: "Status"');
-    expect(navigation).toContain('{ href: "/plans", label: "Get started"');
-    expect(navigation).toContain('{ href: "/support", label: "Founding Supporters" }');
+    // The donation page is a quiet footer link only, never in the product menu.
+    expect(navigation).not.toContain('label: "Founding Supporters"');
     expect(navigation).toContain('document.body.style.overflow = "hidden"');
     expect(navigation).toContain('document.documentElement.style.overflow = "hidden"');
     expect(navigation).toContain('h-16');

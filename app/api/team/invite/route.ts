@@ -27,6 +27,7 @@ import { recordRequiredAudit as auditRecord } from "@/lib/audit/requiredAudit";
 import { id as ids } from "@/lib/domain/ids";
 import type { CorrelationId } from "@/lib/domain/ids";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
+import { checkInviteDomain } from "@/lib/iam/emailDomainPolicyServer";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -77,6 +78,12 @@ export async function POST(req: Request) {
   }
   if (!canInvite) {
     return NextResponse.redirect(publicUrl("/dashboard/team?error=insufficient_permission", req), 303);
+  }
+
+  // An owner can limit invitations to company email domains; a mistyped or personal address never gets a link.
+  const domainCheck = await checkInviteDomain(org, email);
+  if (!domainCheck.ok) {
+    return NextResponse.redirect(publicUrl(`/dashboard/team?error=${domainCheck.error}`, req), 303);
   }
 
   // Inviting someone who is already in the workspace (including yourself) issues a link that can only

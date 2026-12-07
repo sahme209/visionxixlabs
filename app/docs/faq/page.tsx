@@ -22,7 +22,7 @@ export default function FaqPage() {
           <div className="space-y-3">
             {group.items.map((item) => (
               <details key={item.q} className="rounded-xl bg-white/2 border border-white/6 p-4 group">
-                <summary className="cursor-pointer flex items-center justify-between gap-3 text-sm font-semibold text-white hover:text-orange-300 transition-colors list-none">
+                <summary className="cursor-pointer flex items-center justify-between gap-3 text-sm font-semibold text-white hover:text-zinc-300 transition-colors list-none">
                   <span>{item.q}</span>
                   <svg className="h-4 w-4 text-zinc-500 transition-transform group-open:rotate-180 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <polyline points="6 9 12 15 18 9" />
@@ -37,8 +37,8 @@ export default function FaqPage() {
 
       <DocSection id="more" title="Need a specific answer?">
         <p className="text-zinc-400">
-          See <Link href="/docs/troubleshooting" className="text-orange-300 underline underline-offset-2 hover:text-orange-200">troubleshooting</Link> for connection errors,
-          review the <Link href="/plans" className="text-orange-300 underline underline-offset-2 hover:text-orange-200">plan proposal</Link>, or open the in-product documentation from the desktop app.
+          See <Link href="/docs/troubleshooting" className="text-zinc-300 underline underline-offset-2 hover:text-zinc-200">troubleshooting</Link> for connection errors,
+          review the <Link href="/plans" className="text-zinc-300 underline underline-offset-2 hover:text-zinc-200">plan proposal</Link>, or open the in-product documentation from the desktop app.
         </p>
       </DocSection>
 

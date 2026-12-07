@@ -12,11 +12,11 @@ export default async function FounderInvestorsPage() {
   const draft = investorUpdate(overview, ops, now);
   return (
     <div className="space-y-5 pb-10">
-      <div><h1 className="text-2xl font-semibold tracking-tight">Investor update</h1><p className="mt-1 text-sm text-zinc-400">A monthly update drafted from this month's recorded numbers. Edit it, copy it and send it from your own email. Nothing is sent from here.</p></div>
+      <div><h1 className="text-2xl font-semibold tracking-tight">Investor update</h1><p className="mt-1 text-sm text-zinc-400">A monthly update drafted from this month&apos;s recorded numbers. Edit it, copy it and send it from your own email. Nothing is sent from here.</p></div>
       <section aria-labelledby="draft-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
         <h2 id="draft-heading" className="text-base font-medium text-zinc-50">Draft for this month</h2>
         <p className="mt-0.5 text-xs text-zinc-500">Lines in brackets are for you to fill in. Edits stay on this page until you leave it.</p>
-        {draft.missing.length > 0 && <p role="status" className="mt-2 text-sm text-amber-300">Left out because the records could not be read: {draft.missing.join(", ")}.</p>}
+        {draft.missing.length > 0 && <p role="status" className="mt-2 text-sm text-zinc-300">Left out because the records could not be read: {draft.missing.join(", ")}.</p>}
         <InvestorUpdateDraft subject={draft.subject} body={draft.body} />
       </section>
     </div>

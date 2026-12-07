@@ -92,7 +92,7 @@ export function IncidentAssignmentPicker({incident,workspaceId,actorId,revision,
       {!attempt && options?.limited && <small>Showing the first 100 eligible members.</small>}
       {message && <p role="status">{message}</p>}
       {!attempt && options === null && !message && <p role="status">Incident assignment is unavailable.</p>}
-      {!attempt && options === undefined && <p role="status">Loading eligible workspace members…</p>}
+      {!attempt && options === undefined && <p role="status" className="craft-loading">Loading eligible workspace members…</p>}
       {(attempt || options) && <button className="btn-secondary" type="submit" aria-disabled={busy || (!attempt && !choice)}>
         {busy ? "Saving…" : attempt ? "Retry same owner update" : "Save owner"}
       </button>}

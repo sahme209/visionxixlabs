@@ -33,7 +33,7 @@ export function OperationalEcsDelegationPanel({actionId,currentUserId,canDelegat
  }
  if(revision!==owner.revision||!owns())return <p role="status">Account or action changed. Reopen the exact saved review.</p>;
  const m=preview?.manifest;
- return <section aria-label="Exact ECS delegation" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-5 space-y-5">
+ return <section aria-label="Exact ECS delegation" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-4 space-y-4">
   <header><p className="text-xs uppercase tracking-wider text-zinc-400">Platform deployment · prepared locally</p><h2 className="mt-2 text-xl font-medium">Delegate one exact workflow run</h2><p className="mt-2 text-sm text-zinc-400">Confirm the approved target and already-created workflow run. This records delegation only; it does not dispatch the workflow or issue credentials.</p></header>
   <button type="button" className="btn-secondary" disabled={busy} onClick={()=>void run('load')}>Load approved workflow run</button>
   {m&&preview&&<>

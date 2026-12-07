@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 const io=vi.hoisted(()=>({context:vi.fn(),member:vi.fn(),members:vi.fn(),users:vi.fn()}));
 vi.mock("@/lib/auth/currentContext",()=>({currentContext:io.context}));
 vi.mock("next/navigation",()=>({redirect:(url:string)=>{throw Error(url);}}));
@@ -21,6 +21,7 @@ it("refuses to query organization members without a current role",async()=>{
 });
 it("shows what each role can do from the same capability table the desktop enforces",async()=>{
  io.members.mockResolvedValue([]);io.users.mockResolvedValue([]);render(await MembersPage({}));
+ fireEvent.click(screen.getByRole("tab",{name:"Roles"}));
  const table=screen.getByRole("table",{name:/What each role can do/});
  const row=(label:string)=>[...table.querySelectorAll("tr")].find((r)=>r.querySelector("th")?.textContent===label)!;
  expect(row("Deploy").textContent).toBe("DeployYes: Owner can deployYes: Admin can deployYes: Operator can deployNoNoNo");

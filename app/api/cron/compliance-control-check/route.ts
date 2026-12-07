@@ -12,6 +12,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { loadAppEnv } from "@/lib/config/env";
 import { prisma } from "@/lib/db";
 import { runScheduledControlChecks } from "@/lib/compliance/scheduledControlChecks";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -38,7 +39,7 @@ async function handle(req: NextRequest) {
     return NextResponse.json({ ok: false, reason: "cron_not_configured", detail: "CRON_SECRET is not set." }, { status: 503 });
   }
   const auth = req.headers.get("authorization") ?? "";
-  if (auth !== `Bearer ${env.cronSecret}`) {
+  if (!cronBearerMatches(auth, env.cronSecret)) {
     return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
   }
 

@@ -1,7 +1,7 @@
 import {useEffect, useRef} from "react";
 import { useTabIndicator } from "../lib/useTabIndicator";
 import { workspaceLabel } from "../lib/workspaceLabel";
-import {Bell, BookOpen, Bookmark, CircleHelp, Command, GitBranch, House, Layers, LayoutGrid, LifeBuoy, LogOut, Menu, Search, Settings, Sparkles, Ticket, UserRound, Zap} from "lucide-react";
+import {Bell, BookOpen, Bookmark, GitCompareArrows, CircleHelp, Command, GitBranch, House, Layers, LayoutGrid, LifeBuoy, LogOut, Menu, Search, Settings, Sparkles, Ticket, UserRound, Zap} from "lucide-react";
 import {useDismissibleDetails} from "../lib/useDismissibleDetails";
 import type { CustomerView, View } from "../App";
 import type { VerifiedDesktopIdentity } from "../lib/desktopClient";
@@ -16,7 +16,8 @@ const VIEW_TITLES: Partial<Record<View, { title: string; subtitle: string }>> = 
   "axiom-bot": { title: "Runbooks", subtitle: "Reusable instructions saved in your workspace" },
   agent: { title: "Agent", subtitle: "Work with code, local files and research" },
   "deployment-requests": { title: "Deployments", subtitle: "Scope, evidence and approvals for delivery" },
-  tickets: { title: "Tickets", subtitle: "Recorded incidents and changes" },
+  tickets: { title: "Tickets", subtitle: "Recorded incidents and change tickets" },
+  changes: { title: "Changes", subtitle: "Production changes nobody approved" },
   "airflow-automation": { title: "Batches", subtitle: "Monitor Airflow workflows and review batch operations" },
   "repository-workspace": { title: "Repositories", subtitle: "Connect and govern the source behind every release" },
   "plugins-skills": { title: "Apps & Skills", subtitle: "Connected apps and reusable skills" },
@@ -25,7 +26,7 @@ const VIEW_TITLES: Partial<Record<View, { title: string; subtitle: string }>> = 
 };
 
 const TAB_ICONS: Record<CustomerView, typeof House> = {
-  agent: Sparkles, "axiom-bot": Bookmark, "deployment-requests": Layers, tickets: Ticket, "airflow-automation": LayoutGrid,
+  agent: Sparkles, "axiom-bot": Bookmark, "deployment-requests": Layers, tickets: Ticket, changes: GitCompareArrows, "airflow-automation": LayoutGrid,
   "repository-workspace": GitBranch, "plugins-skills": Zap, docs: BookOpen, settings: Settings,
 };
 
@@ -71,10 +72,10 @@ export function TopBar({ activeView, identity, onOpenCommands, onToggleSplit, sp
   }
 
   // Needs you: what is waiting on this person across every screen, most urgent first.
-  const needs = [...needsYouBadges("deployment-requests", needsYou), ...needsYouBadges("tickets", needsYou)]
+  const needs = [...needsYouBadges("deployment-requests", needsYou), ...needsYouBadges("tickets", needsYou), ...needsYouBadges("changes", needsYou)]
     .sort((a, b) => (a.tone === "red" ? 0 : 1) - (b.tone === "red" ? 0 : 1));
   const needsTotal = needs.reduce((sum, badge) => sum + badge.count, 0);
-  const needsKnown = !!needsYou && (needsYou.approvals !== undefined || needsYou.failedRuns !== undefined || needsYou.tickets !== undefined);
+  const needsKnown = !!needsYou && (needsYou.approvals !== undefined || needsYou.failedRuns !== undefined || needsYou.tickets !== undefined || needsYou.changes !== undefined || needsYou.pages !== undefined);
   const needsTone = needs[0]?.tone;
   const needsSummary = needsTotal ? `Needs you: ${plural(needsTotal, "item", "items")}` : "Nothing needs you";
 
@@ -130,7 +131,7 @@ export function TopBar({ activeView, identity, onOpenCommands, onToggleSplit, sp
               </summary>
               <div className="workspace-access-panel studio-access-panel studio-needs-panel" role="group" aria-label="Needs you">
                 <p className="studio-menu-title">Needs you</p>
-                {needs.length === 0 ? <p className="studio-menu-muted">Nothing is waiting on you. Failed deploys, approvals and tickets assigned to you show here.</p> : (
+                {needs.length === 0 ? <p className="studio-menu-muted">Nothing is waiting on you. Failed deploys, approvals, tickets assigned to you and production changes nobody approved show here.</p> : (
                   <ul>
                     {needs.map(badge => (
                       <li key={badge.key}>

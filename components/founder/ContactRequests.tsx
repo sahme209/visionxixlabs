@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { describeWait, followUps, V19_SUPPORT_ACTOR, type FollowUpState, type LeadFollowUp } from "@/lib/founder/leadFollowUps";
+import { BTN_PRIMARY, BTN_SECONDARY } from "./buttons";
 
 const SOURCE_LABEL: Record<string, string> = {
   "website-request": "Website form",
@@ -54,22 +55,22 @@ export function ContactRequests({ initial, initialVersion, now }: { initial: Lea
       {error && <p role="alert" className="mt-2 text-xs text-rose-300">{error}</p>}
       <ul className="mt-3 space-y-1.5">
         {rows.map((r) => (
-          <li key={r.id} className={`rounded-lg border px-3 py-2 text-xs ${r.answered ? "border-white/5 bg-black/10" : r.waitingHours >= 24 ? "border-amber-300/25 bg-amber-300/[0.04]" : "border-white/8 bg-black/20"}`}>
+          <li key={r.id} className={`rounded-lg border px-3 py-2 text-xs ${r.answered ? "border-white/5 bg-black/10" : r.waitingHours >= 24 ? "border-white/20 bg-black/20" : "border-white/8 bg-black/20"}`}>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className={r.answered ? "text-zinc-400" : "font-medium text-zinc-100"}>
                   {r.name ?? r.email}{r.company && <span className="font-normal text-zinc-400"> · {r.company}</span>}
                   <span className="ml-2 rounded bg-white/5 px-1.5 py-0.5 text-[10px] font-normal text-zinc-400">{sourceLabel(r.source)}</span>
-                  {!r.answered && r.support?.escalation && <span className="ml-1 rounded bg-amber-300/10 px-1.5 py-0.5 text-[10px] font-normal text-amber-200">V19 Support passed to you: {ESCALATION[r.support.escalation] ?? r.support.escalation}</span>}
+                  {!r.answered && r.support?.escalation && <span className="ml-1 rounded border border-white/12 px-1.5 py-0.5 text-[10px] font-normal text-zinc-200">V19 Support passed to you: {ESCALATION[r.support.escalation] ?? r.support.escalation}</span>}
                 </p>
                 {r.message && !r.answered && <p className="mt-0.5 text-zinc-400">{r.message}</p>}
-                <p className="mt-0.5 text-zinc-500">
+                <p className={`mt-0.5 ${!r.answered && r.waitingHours >= 24 ? "text-zinc-200" : "text-zinc-500"}`}>
                   {r.answered ? `Sent ${date(r.createdAt)} · answered ${r.answered.by === V19_SUPPORT_ACTOR ? "by V19 Support (AI)" : date(r.answered.at)}` : `Sent ${date(r.createdAt)} · waiting ${describeWait(r.waitingHours).toLowerCase()}`}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                {!r.answered && <a href={`mailto:${r.email}`} className="rounded-md border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/5">Reply by email</a>}
-                {r.answered?.by !== V19_SUPPORT_ACTOR && <button type="button" disabled={busy !== null} onClick={() => mark(r.id, !r.answered)} className="rounded-md border border-white/10 px-2 py-1 text-zinc-300 hover:bg-white/5 disabled:opacity-50">
+                {!r.answered && <a href={`mailto:${r.email}`} className={BTN_PRIMARY}>Reply by email</a>}
+                {r.answered?.by !== V19_SUPPORT_ACTOR && <button type="button" disabled={busy !== null} onClick={() => mark(r.id, !r.answered)} className={BTN_SECONDARY}>
                   {busy === r.id ? "Saving…" : r.answered ? "Mark waiting" : "Mark answered"}
                 </button>}
               </div>

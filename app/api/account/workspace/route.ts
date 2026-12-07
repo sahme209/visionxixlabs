@@ -15,6 +15,10 @@ export async function POST(request: NextRequest) {
   const form = await request.formData().catch(() => null);
   const organizationId = form?.get("organizationId");
   if (typeof organizationId !== "string" || !/^[A-Za-z0-9_-]{1,200}$/.test(organizationId)) return NextResponse.json({ ok: false, error: "invalid_workspace" }, { status: 400 });
+  // One fixed page may be asked for after switching (the Agent gateway's "Open that workspace").
+  const next = form?.get("next") ?? null;
+  if (next !== null && next !== "/control/agent-gateway") return NextResponse.json({ ok: false, error: "invalid_navigation_intent" }, { status: 400 });
+  if (next !== null && (form?.has("returnIntent") || BROWSER_NAVIGATION_FIELDS.filter(key => key !== "organizationId").some(key => form?.has(key)))) return NextResponse.json({ ok: false, error: "invalid_navigation_intent" }, { status: 400 });
   const extended = form?.has("returnIntent") || BROWSER_NAVIGATION_FIELDS.filter(key => key !== "organizationId").some(key => form?.has(key));
   let intent = null;
   if (extended) {
@@ -37,7 +41,7 @@ export async function POST(request: NextRequest) {
       if (!matchesBrowserNavigationMembership(intent, freshMember) || !parseBrowserNavigationIntent(intent, Date.now())) return NextResponse.json({ ok: false, error: "navigation_context_changed" }, { status: 409 });
     }
   } catch { return NextResponse.json({ ok: false, error: "workspace_membership_unavailable" }, { status: 503 }); }
-  const response = NextResponse.redirect(publicUrl(intent ? browserNavigationIntentPath(intent) : "/control", request), 303);
+  const response = NextResponse.redirect(publicUrl(intent ? browserNavigationIntentPath(intent) : next ?? "/control", request), 303);
   response.cookies.set(WORKSPACE_COOKIE, JSON.stringify({ userId, organizationId }), { httpOnly: true, secure: request.nextUrl.protocol === "https:", sameSite: "lax", path: "/", maxAge: 30 * 24 * 60 * 60 });
   return response;
 }

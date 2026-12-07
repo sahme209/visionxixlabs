@@ -3,10 +3,10 @@ import {createElement} from "react";
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {cleanup, fireEvent, render, screen, within} from "@testing-library/react";
 
-const m = vi.hoisted(() => ({deploy: vi.fn(), gateway: vi.fn(), runs: vi.fn(), tickets: vi.fn()}));
+const m = vi.hoisted(() => ({deploy: vi.fn(), gateway: vi.fn(), runs: vi.fn(), tickets: vi.fn(), changes: vi.fn()}));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({desktopClient: {
   config: {apiBase: "https://workspace.example.test", sessionToken: "t"},
-  listDeployApprovalsToDecide: m.deploy, listGatewayRequestsToDecide: m.gateway, listDeploymentExecutions: m.runs,
+  listDeployApprovalsToDecide: m.deploy, listGatewayRequestsToDecide: m.gateway, listDeploymentExecutions: m.runs, getProductionChanges: m.changes,
 }}));
 vi.mock("../../../desktop/src/lib/ticketDirectoryClient", () => ({readTicketDirectory: m.tickets}));
 
@@ -42,6 +42,17 @@ it("counts pending approvals, failed runs still failing and open tickets assigne
   expect(counts.items.map(item => item.id)).toEqual(["approval:a1", "gateway:g1", "run:r1", "ticket:i1"]);
 });
 
+it("counts unexplained production changes nobody has reviewed, for this workspace only", async () => {
+  const observed = (id: string, over: Record<string, unknown> = {}) => ({id, provider: "aws", environment: "prod", actor: "ana", action: "PutRule", resource: "sg-1", occurredAt: "2030-01-02T10:00:00Z", explained: false, explainedBy: null, reason: "", acknowledgedNote: null, acknowledgedAt: null, ...over});
+  m.changes.mockResolvedValue({ok: true, data: {canAcknowledge: true, workspaceId: "ws", counts: {}, changes: [], observed: [observed("c1"), observed("c2", {explained: true}), observed("c3", {acknowledgedAt: "2030-01-02T11:00:00Z"})]}});
+  const counts = await readNeedsYou(identity, new AbortController().signal, NOW);
+  expect(counts.changes).toBe(1);
+  expect(counts.items.find(item => item.kind === "change")).toEqual({id: "change:c1", kind: "change", title: "ana changed sg-1 in prod", since: "2030-01-02T10:00:00Z", detail: "no V19 deploy explains it", by: "ana", facts: [{label: "Environment", value: "prod"}, {label: "What changed", value: "sg-1"}]});
+  expect(needsYouBadges("changes", counts)).toEqual([expect.objectContaining({count: 1, tone: "red", intent: {view: "changes", filter: "review"}})]);
+  m.changes.mockResolvedValue({ok: true, data: {canAcknowledge: true, workspaceId: "other", counts: {}, changes: [], observed: [observed("c1")]}});
+  expect((await readNeedsYou(identity, new AbortController().signal, NOW)).changes).toBeUndefined();
+});
+
 it("leaves a count unknown (never 0) when its read fails or is not for this person", async () => {
   m.deploy.mockResolvedValue({ok: false});
   m.runs.mockRejectedValue(new Error("offline"));
@@ -62,15 +73,10 @@ it("only counts failures from the last day and recognises running runs", () => {
   expect(isRunningRun({status: "completed", conclusion: "success"})).toBe(false);
 });
 
-it("shows counts beside Deployments and Tickets in the menu and opens the filtered screen", () => {
-  const onNavigate = vi.fn(), onOpenNeedsYou = vi.fn();
-  render(createElement(Sidebar, {activeView: "agent", onNavigate, onOpenNeedsYou, identity, open: true, needsYou: {approvals: 2, failedRuns: 1, tickets: 3, items: []}}));
-  fireEvent.click(screen.getByRole("button", {name: "2 approvals waiting on you. Open Deployments"}));
-  expect(onOpenNeedsYou).toHaveBeenLastCalledWith({view: "deployment-requests", filter: "approvals_waiting"});
-  fireEvent.click(screen.getByRole("button", {name: "1 failed deploy in the last day. Open Deployments"}));
-  expect(onOpenNeedsYou).toHaveBeenLastCalledWith({view: "deployment-requests", filter: "failed_runs"});
-  fireEvent.click(screen.getByRole("button", {name: "3 open tickets assigned to you. Open Tickets"}));
-  expect(onOpenNeedsYou).toHaveBeenLastCalledWith({view: "tickets", filter: "assigned_to_me"});
+it("keeps needs-you counts on the tabs and bell, not repeated in the menu", () => {
+  render(createElement(Sidebar, {identity, open: true, onOpenSettings: vi.fn(), onOpenDocs: vi.fn()}));
+  expect(screen.queryByRole("button", {name: /waiting on you|assigned to you|failed deploy/})).toBeNull();
+  expect(screen.queryByRole("button", {name: "Deployments"})).toBeNull();
 });
 
 it("shows no badge when a count is unknown or zero", () => {

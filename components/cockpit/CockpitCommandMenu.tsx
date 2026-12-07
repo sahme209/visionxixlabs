@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { COCKPIT_NAV_ITEMS, type CockpitNavItem } from "./cockpitNavigation";
+import { COCKPIT_SECTIONS, sectionHref } from "./cockpitSections";
 import type { CockpitReviewItem } from "@/lib/cockpit/reviewQueueItems";
 import type { RunListItem } from "@/lib/pipelineRuns/runGraph";
 
@@ -21,7 +22,7 @@ export const SINGLE_KEY_STORAGE_KEY = "v19.cockpit.singleKeyShortcuts";
 export const RECENT_COMMANDS_STORAGE_KEY = "v19.cockpit.commands.recent";
 const GO_WINDOW_MS = 1500;
 const RECENT_LIMIT = 5;
-const COMMAND_GROUPS = ["Needs you", "Recent", "Do", "Go to", "Runs", "Account"] as const;
+const COMMAND_GROUPS = ["Needs you", "Recent", "Do", "Go to", "Sections", "Runs", "Account"] as const;
 
 type CommandGroup = typeof COMMAND_GROUPS[number];
 type RunTone = "ok" | "bad" | "live" | "wait" | "idle";
@@ -32,6 +33,7 @@ type Command =
 
 /** Where each waiting item is decided, so ⌘K lands on the exact section, not just the page. */
 const REVIEW_TARGET: Record<CockpitReviewItem["key"], string> = {
+  unexplainedChanges: "/control/changes#review",
   deployApprovals: "/control/governance#deploy-approvals-heading",
   agentActions: "/control/governance#pending-approvals-heading",
   gatewayRequests: "/control/agent-gateway",
@@ -120,9 +122,10 @@ export function cockpitCommands(review: CockpitReviewItem[] = [], recent: string
 
 function cockpitBaseCommands(review: CockpitReviewItem[]): Command[] {
   return [
-    ...review.map(item => ({ kind: "open" as const, group: "Needs you" as const, key: `review-${item.key}`, label: item.label, description: "Review now", href: REVIEW_TARGET[item.key], keywords: "approve review waiting pending" })),
+    ...review.map(item => ({ kind: "open" as const, group: "Needs you" as const, key: `review-${item.key}`, label: item.label, description: "Review now", href: REVIEW_TARGET[item.key], keywords: item.key === "unexplainedChanges" ? "review unapproved production change cloud console drift audit log outside v19" : "approve review waiting pending" })),
     ...QUICK_ACTIONS.map(action => ({ kind: "open" as const, group: "Do" as const, ...action })),
     ...COCKPIT_NAV_ITEMS.map(item => ({ kind: "navigate" as const, group: "Go to" as const, key: item.href, label: `Go to ${item.label}`, description: item.goKey ? `Shortcut: g then ${item.goKey}` : item.href, item })),
+    ...COCKPIT_SECTIONS.map(section => ({ kind: "open" as const, group: "Sections" as const, key: `section-${section.id}`, label: section.label, description: `${section.pageLabel} → ${section.label}`, href: sectionHref(section), keywords: `${section.pageLabel} ${section.keywords ?? ""}` })),
     { kind: "action", group: "Account", key: "shortcuts", label: "Show keyboard shortcuts", description: "Shortcut: ?", run: "shortcuts" },
     { kind: "action", group: "Account", key: "signout", label: "Sign out of this browser", description: "Paired desktop sessions stay signed in", run: "signout" },
   ];
@@ -213,9 +216,11 @@ export function CockpitCommandMenu({ onSignOut, openRequest = 0, review = [] }: 
   const needle = query.trim().toLowerCase();
   const all = cockpitCommands(review, needle ? [] : recent);
   const runHits = (runs ?? []).filter(command => matches(command, needle)).slice(0, needle ? 6 : 3);
-  const listed = all.filter(command => matches(command, needle));
+  // Page sections only appear once something is typed, so the empty menu stays short.
+  const listed = all.filter(command => command.group !== "Sections" && matches(command, needle));
+  const sectionHits = needle ? all.filter(command => command.group === "Sections" && matches(command, needle)).slice(0, 6) : [];
   // Group order: runs sit after destinations and before account actions.
-  const results = COMMAND_GROUPS.flatMap(group => group === "Runs" ? runHits : listed.filter(command => command.group === group));
+  const results = COMMAND_GROUPS.flatMap(group => group === "Runs" ? runHits : group === "Sections" ? sectionHits : listed.filter(command => command.group === group));
   const active = results[Math.min(selected, Math.max(0, results.length - 1))];
 
   function choose(command: Command | undefined) {
@@ -226,6 +231,8 @@ export function CockpitCommandMenu({ onSignOut, openRequest = 0, review = [] }: 
       const href = command.kind === "navigate" ? command.item.href : command.href;
       // The Runs page reads its run from the address once, so a different run on the same page needs a full load.
       if (command.group === "Runs" && window.location.pathname === "/control/runs") window.location.assign(href);
+      // A section on this page: change the hash so its tab opens and it scrolls into view.
+      else if (command.group === "Sections" && href.split("#")[0] === window.location.pathname) window.location.hash = href.split("#")[1];
       else router.push(href);
       return;
     }
@@ -251,7 +258,7 @@ export function CockpitCommandMenu({ onSignOut, openRequest = 0, review = [] }: 
       }}>
         <div className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
           <input ref={field} role="combobox" aria-label="Search cockpit commands" aria-expanded="true" aria-controls="cockpit-command-results" aria-autocomplete="list" aria-activedescendant={active ? `cockpit-command-${active.key}` : undefined} value={query} onChange={event => { setQuery(event.target.value); setSelected(0); }} placeholder="Go to a page or run a command" className="min-w-0 flex-1 bg-transparent text-sm text-zinc-100 outline-hidden placeholder:text-zinc-400" autoComplete="off" spellCheck={false} />
-          <button type="button" onClick={closeMenu} aria-label="Close commands" className="rounded-sm border border-white/15 px-1.5 py-0.5 text-[11px] text-zinc-300 hover:bg-white/5">Esc</button>
+          <button type="button" onClick={closeMenu} aria-label="Close commands" className="cockpit-btn cockpit-btn-sm">Esc</button>
         </div>
         {results.length ? <div id="cockpit-command-results" role="listbox" aria-label="Cockpit destinations and actions" className="max-h-80 overflow-y-auto p-2">
           {COMMAND_GROUPS.map(group => {
@@ -265,19 +272,19 @@ export function CockpitCommandMenu({ onSignOut, openRequest = 0, review = [] }: 
               </button>)}
             </div>;
           })}
-        </div> : <p id="cockpit-command-results" role="status" className="px-5 py-6 text-sm text-zinc-400">No matching commands.</p>}
-        {runs === null && <p role="status" className="border-t border-white/10 px-4 py-2 text-[11px] text-zinc-400">Runs could not be loaded. Pages and actions still work.</p>}
-        <p aria-hidden="true" className="border-t border-white/10 px-4 py-2 text-[11px] text-zinc-400">↑ ↓ move · Enter open · Esc close · ? all shortcuts</p>
+        </div> : <p id="cockpit-command-results" role="status" className="px-4 py-6 text-sm text-zinc-400">No matching commands.</p>}
+        {runs === null && <p role="status" className="border-t border-white/10 px-4 py-2 text-[12px] text-zinc-400">Runs could not be loaded. Pages and actions still work.</p>}
+        <p aria-hidden="true" className="border-t border-white/10 px-4 py-2 text-[12px] text-zinc-400">↑ ↓ move · Enter open · Esc close · ? all shortcuts</p>
       </div>
     </div>}
     {sheetOpen && <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-[10vh]" onMouseDown={event => { if (event.target === event.currentTarget) closeSheet(); }}>
-      <div ref={sheet} role="dialog" aria-modal="true" aria-labelledby="cockpit-shortcuts-title" className="w-full max-w-lg rounded-xl border border-white/15 bg-[#151517] p-5 shadow-2xl" onKeyDown={event => {
+      <div ref={sheet} role="dialog" aria-modal="true" aria-labelledby="cockpit-shortcuts-title" className="w-full max-w-lg rounded-xl border border-white/15 bg-[#151517] p-4 shadow-2xl" onKeyDown={event => {
         if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeSheet(); }
         else trapTab(event, sheet.current);
       }}>
         <div className="flex items-center justify-between gap-3">
           <h2 id="cockpit-shortcuts-title" className="text-base font-medium text-white">Keyboard shortcuts</h2>
-          <button type="button" onClick={closeSheet} className="rounded-sm border border-white/15 px-2 py-1 text-xs text-zinc-300 hover:bg-white/5">Close</button>
+          <button type="button" onClick={closeSheet} className="cockpit-btn cockpit-btn-sm">Close</button>
         </div>
         <table className="mt-4 w-full text-sm">
           <caption className="sr-only">Cockpit keyboard shortcuts</caption>

@@ -11,11 +11,26 @@ What runs here: `production` and `staging` (the same Docker image as `deploy/sel
 
 1. Create the instance with `cloud-init.yaml` as its cloud-init script, after putting the deploy
    public key in it. It creates the `deploy` user (key only), installs Docker, opens 80 and 443 in the
-   instance firewall and prepares `/opt/v19`. On Oracle, also allow 80 and 443 in the VCN security list.
+   instance firewall, adds 2 GB swap, rotating container logs and nightly security updates, and
+   prepares `/opt/v19`. On Oracle, also allow 80 and 443 in the VCN security list (the retry workflow
+   does this itself). On AWS (Future Startup, us-east-2), run `deploy/aws/create-website-server.sh`
+   once in CloudShell instead: it creates a t4g.small (about $18.30 a month with disk and IP), the
+   security group, an Elastic IP and a $20/month budget with email alerts, and prints the host and
+   known_hosts values from the server's own boot log.
 2. Add the repository secrets `V19_SERVER_HOST`, `V19_SERVER_SSH_KEY` (the deploy private key) and
    `V19_SERVER_KNOWN_HOSTS` (`ssh-keyscan <host>`).
 3. Point `next.visionxixlabs.com` and `staging.visionxixlabs.com` at the server. Production
    (`visionxixlabs.com`) is NOT touched until the cutover.
+
+The same retry workflow (`.github/workflows/oracle-free-server-retry.yml`) also asks for a second free
+machine, `v19-runner` (3 OCPU / 18 GB Arm, 100 GB disk, `deploy/runner/cloud-init.yaml`): the arm64
+build runner for V19 Code. The website server (1 OCPU / 6 GB) is always asked for first, and the two
+together use exactly Oracle's Always Free allowance (4 OCPU / 24 GB), so neither costs anything. The
+workflow prints each machine's address and host keys when it is created, and stops once both exist.
+
+Each service has a memory cap (production 2 GB, staging 1.25 GB, cron and Caddy 256 MB) so it can share
+the 6 GB free machine with V19 Code without starving production, and each deploy removes images that no
+stage runs or can roll back to.
 
 Nothing else is copied by hand: every V19 deploy sends the commit's `docker-compose.yml`, `Caddyfile`
 and `deploy.sh`, writes the slot's settings from Vercel's production settings (with `NEXTAUTH_URL` for
@@ -32,11 +47,12 @@ and starts `.github/workflows/v19-server-release.yml`.
 | `server-image` | Builds the commit's image (Arm + x86) on GitHub's free runners and publishes it. Deploys nothing. |
 | `server-staging` | Builds the image if it isn't published yet, then runs it as staging on the server. |
 | `server-production` | Runs the image staging already runs. Never rebuilds; refuses an image whose digest differs from the one V19 sent. Until the DNS cutover this is the hidden copy at `next.visionxixlabs.com`. |
+| `server-preview` | Same production slot and the same rules as `server-production`, without its second approver, for the hidden copy only. Refuses once the slot could be live: `V19_SERVER_CRON_ENABLED` is `true`, or `visionxixlabs.com` (variable `V19_SERVER_LIVE_DOMAIN`) resolves to the server or can't be resolved. After the cutover only `server-production` deploys there. |
 
-All three point at the workflow target `v19-server-release.yml`. Give `server-production` V19's
+All four point at the workflow target `v19-server-release.yml`. Give `server-production` V19's
 pre-deploy approval. The workflow reaches the server over SSH with the repository secrets
 `V19_SERVER_HOST`, `V19_SERVER_SSH_KEY` (the `deploy` user's key) and `V19_SERVER_KNOWN_HOSTS`;
-until they exist the two deploy environments refuse and `server-image` still works.
+until they exist the deploy environments refuse and `server-image` still works.
 
 **Build machines.** Builds run on GitHub's free runners while the repository is public ($0). The
 repository variables `V19_RUNNER_ARM64` and `V19_RUNNER_AMD64` switch each architecture to a

@@ -48,7 +48,7 @@ function slug(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-").slice(0, 80);
 }
 
-const HEADING_CLASS = ["", "mt-6 border-b border-white/10 pb-2 text-xl font-semibold", "mt-6 border-b border-white/10 pb-1.5 text-lg font-semibold", "mt-5 text-base font-semibold", "mt-4 text-sm font-semibold", "mt-4 text-sm font-semibold", "mt-4 text-xs font-semibold uppercase tracking-wide text-zinc-400"];
+const HEADING_CLASS = ["", "mt-6 border-b border-white/10 pb-2 text-xl font-semibold", "mt-6 border-b border-white/10 pb-1.5 text-lg font-semibold", "mt-4 text-base font-semibold", "mt-4 text-sm font-semibold", "mt-4 text-sm font-semibold", "mt-4 text-xs font-semibold uppercase tracking-wide text-zinc-400"];
 
 export function CodeMarkdown({ source, resolveLink, maxBlocks = 400 }: { source: string; resolveLink?: Resolve; maxBlocks?: number }) {
   const lines = source.replace(/\r\n/g, "\n").split("\n");
@@ -65,7 +65,7 @@ export function CodeMarkdown({ source, resolveLink, maxBlocks = 400 }: { source:
       i += 1;
       while (i < lines.length && !lines[i].startsWith(fence[1])) { body.push(lines[i]); i += 1; }
       i += 1;
-      blocks.push(<pre key={key} className="mt-3 overflow-x-auto rounded-lg border border-white/10 bg-black/40 p-3 font-mono text-[12px] leading-5 text-zinc-200">{fence[2] && <span className="mb-1 block text-[10px] uppercase tracking-wide text-zinc-500">{fence[2]}</span>}{body.join("\n")}</pre>);
+      blocks.push(<pre key={key} className="mt-3 overflow-x-auto rounded-lg border border-white/10 bg-black/40 p-3 font-mono text-[12px] leading-5 text-zinc-200">{fence[2] && <span className="mb-1 block text-[11px] uppercase tracking-wide text-zinc-500">{fence[2]}</span>}{body.join("\n")}</pre>);
       continue;
     }
     const heading = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
@@ -76,7 +76,7 @@ export function CodeMarkdown({ source, resolveLink, maxBlocks = 400 }: { source:
       i += 1;
       continue;
     }
-    if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { blocks.push(<hr key={key} className="my-5 border-white/10" />); i += 1; continue; }
+    if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { blocks.push(<hr key={key} className="my-4 border-white/10" />); i += 1; continue; }
     if (/^>\s?/.test(line)) {
       const body: string[] = [];
       while (i < lines.length && /^>\s?/.test(lines[i])) { body.push(lines[i].replace(/^>\s?/, "")); i += 1; }

@@ -10,6 +10,11 @@
 #                      rebuilt: production refuses a commit staging is not running, and an image whose
 #                      digest differs from the one V19 sent. Until the DNS cutover this is the hidden copy
 #                      (next.visionxixlabs.com); visitors still reach Vercel.
+#   server-preview     the same production slot and the same rules (never builds, only what staging runs,
+#                      digest checked), for the hidden copy before anyone can be the second approver
+#                      server-production asks for. It refuses as soon as the slot could be live: when
+#                      V19_SERVER_CRON_ENABLED is true, or when visionxixlabs.com resolves to the server
+#                      (or can't be resolved). After the cutover only server-production deploys there.
 #
 # Build machines: GitHub's free runners today. The repository variables V19_RUNNER_ARM64 and
 # V19_RUNNER_AMD64 move the builds to our own self-hosted runners with no workflow change.
@@ -24,7 +29,7 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: V19 environment (server-image, server-staging or server-production; sent by V19)
+        description: V19 environment (server-image, server-staging, server-preview or server-production; sent by V19)
         required: true
         type: string
       commit:
@@ -32,7 +37,7 @@ on:
         required: true
         type: string
       digest:
-        description: Image digest V19 checked (sha256:...; production refuses any other image)
+        description: Digest V19 checked (sha256:...; the commit's signed source archive or its image; any other digest is refused)
         required: false
         type: string
         default: ""
@@ -50,7 +55,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/sahme209/visionxixlabs
+  # Same registry setting as v19-server-image.yml (GitHub's by default, or V19 Code's own).
+  REGISTRY: ${{ vars.V19_IMAGE_REGISTRY || 'ghcr.io' }}
+  IMAGE: ${{ vars.V19_IMAGE_REGISTRY || 'ghcr.io' }}/${{ vars.V19_IMAGE_PATH || 'sahme209/visionxixlabs' }}
+  REGISTRY_USER: ${{ vars.V19_REGISTRY_USER || github.actor }}
   STAGE: ${{ inputs.environment }}
   COMMIT: ${{ inputs.commit }}
   DIGEST: ${{ inputs.digest }}
@@ -64,20 +72,36 @@ jobs:
       slot: ${{ steps.inputs.outputs.slot }}
       published: ${{ steps.image.outputs.published }}
       digest: ${{ steps.image.outputs.digest }}
+      source: ${{ steps.source.outputs.digest }}
     steps:
       - name: Inputs
         id: inputs
         env:
           EXECUTION: ${{ inputs.v19_execution }}
           HAS_SERVER: ${{ secrets.V19_SERVER_HOST != '' && secrets.V19_SERVER_SSH_KEY != '' && secrets.V19_SERVER_KNOWN_HOSTS != '' }}
+          HOST: ${{ secrets.V19_SERVER_HOST }}
+          LIVE_DOMAIN: ${{ vars.V19_SERVER_LIVE_DOMAIN || 'visionxixlabs.com' }}
+          CUTOVER: ${{ vars.V19_SERVER_CRON_ENABLED == 'true' }}
         run: |
           set -euo pipefail
+          [[ "$REGISTRY" =~ ^[a-z0-9.-]+(:[0-9]+)?$ && "$IMAGE" =~ ^[a-z0-9.:-]+/[a-z0-9._/-]+$ && "$REGISTRY_USER" =~ ^[A-Za-z0-9._-]+(\[bot\])?$ ]] \
+            || { echo "::error::V19_IMAGE_REGISTRY, V19_IMAGE_PATH or V19_REGISTRY_USER is not a plain registry host, image path or user name."; exit 1; }
           case "$STAGE" in
             server-image) slot="" ;;
             server-staging) slot=staging ;;
-            server-production) slot=production ;;
-            *) echo "::error::environment must be server-image, server-staging or server-production (got '$STAGE')"; exit 1 ;;
+            server-production|server-preview) slot=production ;;
+            *) echo "::error::environment must be server-image, server-staging, server-preview or server-production (got '$STAGE')"; exit 1 ;;
           esac
+          if [ "$STAGE" = server-preview ]; then
+            # The hidden copy has no visitors, so it doesn't need server-production's second approver.
+            # Once the slot can be live, it does: refuse and send the release to server-production.
+            [ "${CUTOVER:-}" != true ] || { echo "::error::Scheduled jobs are on for the production slot (cutover). Release to server-production instead."; exit 1; }
+            addrs=$(getent ahosts "${LIVE_DOMAIN:-visionxixlabs.com}" | awk '{print $1}' | sort -u) || addrs=""
+            [ -n "$addrs" ] || { echo "::error::Could not resolve ${LIVE_DOMAIN:-visionxixlabs.com}, so V19 can't tell whether the production slot is live. Release to server-production instead."; exit 1; }
+            if [ -n "${HOST:-}" ] && grep -qxF "$HOST" <<<"$addrs"; then
+              echo "::error::${LIVE_DOMAIN:-visionxixlabs.com} points at the server, so the production slot is live. Release to server-production instead."; exit 1
+            fi
+          fi
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full SHA"; exit 1; }
           [ -z "$DIGEST" ] || [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::digest must be sha256:<64 hex>"; exit 1; }
           [ -z "$EXECUTION" ] || [[ "$EXECUTION" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "::error::v19_execution is not a V19 deployment record"; exit 1; }
@@ -106,17 +130,29 @@ jobs:
             echo "Waiting for $pending CI run(s) on $COMMIT..."; sleep 30
           done
           echo "CI on $COMMIT passed."
+      # V19 checks the build-once digest CI reported for the commit: the source archive from test.yml
+      # (git archive of the commit). Recompute it here so the deploy can tell it apart from the image digest.
+      - name: Check out the commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ inputs.commit }}", persist-credentials: false, fetch-depth: 1 }
+      - name: Source-archive digest of the commit
+        id: source
+        run: |
+          set -euo pipefail
+          digest="sha256:$(git archive --format=tar "$COMMIT" | sha256sum | cut -d' ' -f1)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Source archive of $COMMIT is $digest."
       - name: Is the image already published?
         id: image
         run: |
           set -euo pipefail
-          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
+          echo "${{ secrets.V19_REGISTRY_TOKEN || github.token }}" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin >/dev/null
           if digest=$(docker buildx imagetools inspect "$IMAGE:$COMMIT" --format '{{json .Manifest}}' 2>/dev/null | jq -r .digest) && [[ "$digest" =~ ^sha256: ]]; then
             echo "published=true" >> "$GITHUB_OUTPUT"; echo "digest=$digest" >> "$GITHUB_OUTPUT"
             echo "$IMAGE:$COMMIT is published ($digest)."
           else
             echo "published=false" >> "$GITHUB_OUTPUT"
-            [ "$STAGE" != server-production ] || { echo "::error::$COMMIT has no published image. Release it to server-staging first; production never builds."; exit 1; }
+            case "$STAGE" in server-production|server-preview) echo "::error::$COMMIT has no published image. Release it to server-staging first; production never builds."; exit 1 ;; esac
             echo "$IMAGE:$COMMIT is not published yet; building it."
           fi
 
@@ -146,6 +182,7 @@ jobs:
       PUBLIC_URL: ${{ needs.preflight.outputs.slot == 'production' && (vars.V19_SERVER_PRODUCTION_URL || 'https://next.visionxixlabs.com') || (vars.V19_SERVER_STAGING_URL || 'https://staging.visionxixlabs.com') }}
       CRON_ENABLED: ${{ needs.preflight.outputs.slot == 'production' && vars.V19_SERVER_CRON_ENABLED == 'true' && 'true' || 'false' }}
       BUILT: ${{ needs.image.outputs.digest || needs.preflight.outputs.digest }}
+      SOURCE: ${{ needs.preflight.outputs.source }}
       HOST: ${{ secrets.V19_SERVER_HOST }}
       USER_NAME: ${{ vars.V19_SERVER_USER || 'deploy' }}
     steps:
@@ -153,8 +190,9 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$BUILT" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::No image digest for $COMMIT."; exit 1; }
-          if [ -n "$DIGEST" ] && [ "$DIGEST" != "$BUILT" ]; then
-            echo "::error::V19 checked $DIGEST but $IMAGE:$COMMIT is $BUILT. Nothing was deployed."; exit 1
+          # V19 sends the digest it checked: the commit's source archive (what CI reports) or the image itself.
+          if [ -n "$DIGEST" ] && [ "$DIGEST" != "$BUILT" ] && [ "$DIGEST" != "${SOURCE:-}" ]; then
+            echo "::error::V19 checked $DIGEST, but $COMMIT's source archive is ${SOURCE:-unknown} and $IMAGE:$COMMIT is $BUILT. Nothing was deployed."; exit 1
           fi
           echo "Deploying $IMAGE:$COMMIT@$BUILT to $SLOT."
       - name: Connect to the server
@@ -198,7 +236,7 @@ jobs:
           ssh v19-server "umask 077 && cat > /opt/v19/$SLOT.env.new && mv /opt/v19/$SLOT.env.new /opt/v19/$SLOT.env" < "$RUNNER_TEMP/slot.env"
           rm -f "$RUNNER_TEMP/settings.env" "$RUNNER_TEMP/slot.env"
       - name: Registry login for this deploy only
-        run: echo "${{ github.token }}" | ssh v19-server 'docker login ghcr.io -u v19-deploy --password-stdin >/dev/null'
+        run: echo "${{ secrets.V19_REGISTRY_TOKEN || github.token }}" | ssh v19-server "docker login '$REGISTRY' -u '$REGISTRY_USER' --password-stdin >/dev/null"
       - name: Production runs only what staging ran
         if: needs.preflight.outputs.slot == 'production'
         run: |
@@ -206,9 +244,9 @@ jobs:
           staged=$(ssh v19-server /opt/v19/deploy.sh current staging)
           [ "$staged" = "$COMMIT" ] || { echo "::error::Staging on the server runs '${staged:-nothing}', not $COMMIT. Release $COMMIT to server-staging first."; exit 1; }
       - name: Deploy (waits for health; on failure the server goes back to the previous image)
-        run: ssh v19-server /opt/v19/deploy.sh "$SLOT" "$COMMIT" "$BUILT"
+        run: ssh v19-server "V19_IMAGE='$IMAGE' /opt/v19/deploy.sh '$SLOT' '$COMMIT' '$BUILT'"
       - name: Status
         if: always()
         run: |
-          ssh v19-server 'docker logout ghcr.io >/dev/null 2>&1 || true'
+          ssh v19-server "docker logout '$REGISTRY' >/dev/null 2>&1 || true"
           ssh v19-server /opt/v19/deploy.sh status || true

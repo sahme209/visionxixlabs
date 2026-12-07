@@ -659,6 +659,65 @@ func (c *Client) GetErrorBudget(ctx context.Context, environment string) (*Error
 	return &out.Data, nil
 }
 
+// WatchSignal is one watched service's V19 Watch verdict for the release live now.
+// Verdict is "healthy", "degraded", "failing" or "unknown" (too little data, never healthy).
+type WatchSignal struct {
+	ServiceID          string   `json:"serviceId"`
+	Service            string   `json:"service"`
+	EnvironmentID      string   `json:"environmentId"`
+	RepositoryFullName string   `json:"repositoryFullName"`
+	Verdict            string   `json:"verdict"`
+	Reasons            []string `json:"reasons"`
+	Release            *struct {
+		ExecutionID string  `json:"executionId"`
+		CommitSha   *string `json:"commitSha"`
+		LiveSince   string  `json:"liveSince"`
+	} `json:"release"`
+	Probes struct {
+		Runs   int  `json:"runs"`
+		Failed int  `json:"failed"`
+		P95Ms  *int `json:"p95Ms"`
+	} `json:"probes"`
+	Traffic *struct {
+		Requests int  `json:"requests"`
+		Errors   int  `json:"errors"`
+		P95Ms    *int `json:"p95Ms"`
+	} `json:"traffic"`
+	CheckedAt string `json:"checkedAt"`
+}
+
+// WatchSignals is the result of GetWatchSignal: every matching service (worst first) and the worst verdict.
+type WatchSignals struct {
+	Overall  string        `json:"overall"`
+	Services []WatchSignal `json:"services"`
+}
+
+// GetWatchSignal reads V19 Watch's release-health verdict. Each filter is optional ("" leaves it out):
+// service id, environment slug, repository (owner/name). Required scope: release_gate:read.
+func (c *Client) GetWatchSignal(ctx context.Context, service, environment, repository string) (*WatchSignals, error) {
+	q := url.Values{}
+	if service != "" {
+		q.Set("service", service)
+	}
+	if environment != "" {
+		q.Set("environment", environment)
+	}
+	if repository != "" {
+		q.Set("repository", repository)
+	}
+	path := "/api/v1/watch/signal"
+	if len(q) > 0 {
+		path += "?" + q.Encode()
+	}
+	var out struct {
+		Data WatchSignals `json:"data"`
+	}
+	if err := c.do(ctx, "GET", path, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 // SloEnvironmentHealth is one environment's error budget health, from ListErrorBudgets.
 type SloEnvironmentHealth struct {
 	Environment    string  `json:"environment"`
@@ -957,6 +1016,7 @@ type AccessReviewCampaign struct {
 	CompletedAt *string `json:"completedAt"`
 	Digest      *string `json:"digest"`
 	Signed      bool    `json:"signed"`
+	Scheduled   bool    `json:"scheduled"`
 	Progress    struct {
 		Total   int `json:"total"`
 		Decided int `json:"decided"`
@@ -1029,6 +1089,33 @@ func (c *Client) ListAccessReviews(ctx context.Context) ([]AccessReviewCampaign,
 		return nil, err
 	}
 	return out.Data.Campaigns, nil
+}
+
+// AccessReviewSchedule is the workspace's recurring access review schedule.
+type AccessReviewSchedule struct {
+	Enabled        bool    `json:"enabled"`
+	Cadence        string  `json:"cadence"` // monthly | quarterly | semiannual | annual
+	DueDays        int     `json:"dueDays"`
+	UnusedDays     int     `json:"unusedDays"`
+	NextRunAt      *string `json:"nextRunAt"`
+	LastRunAt      *string `json:"lastRunAt"`
+	LastStatus     *string `json:"lastStatus"` // opened | skipped_open_review | failed
+	LastCampaignID *string `json:"lastCampaignId"`
+	UpdatedAt      string  `json:"updatedAt"`
+}
+
+// GetAccessReviewSchedule reads the recurring access review schedule (nil when none was ever set).
+// Required scope: audit:read.
+func (c *Client) GetAccessReviewSchedule(ctx context.Context) (*AccessReviewSchedule, error) {
+	var out struct {
+		Data struct {
+			Schedule *AccessReviewSchedule `json:"schedule"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/access-reviews", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data.Schedule, nil
 }
 
 // GetAccessReviewCertification returns a completed review's signed certification report as raw JSON, so
@@ -1348,7 +1435,7 @@ func (c *Client) RecordChangeOutcome(ctx context.Context, id, outcome string, si
 
 // ObservedChangesInput delivers native audit-log records for bypass detection.
 type ObservedChangesInput struct {
-	Provider string `json:"provider"` // aws_cloudtrail, azure_activity, gcp_audit, kubernetes_audit, launchdarkly_audit, cloudflare_audit
+	Provider string `json:"provider"` // aws_cloudtrail, azure_activity, gcp_audit, kubernetes_audit, launchdarkly_audit, cloudflare_audit, github_audit
 	Records  []any  `json:"records"`
 	Cluster  string `json:"cluster,omitempty"` // kubernetes_audit only
 }
@@ -1525,6 +1612,24 @@ func (c *Client) RecordAgentOutcome(ctx context.Context, id, outcome, detail str
 	}
 	var out AgentRequestResponse
 	if err := c.do(ctx, "POST", "/api/v1/governance/requests/"+url.PathEscape(id)+"/outcome", body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// EmergencyChangeResponse — the emergency change V19 recorded, and any misuse flags.
+type EmergencyChangeResponse struct {
+	OK        bool     `json:"ok"`
+	ID        string   `json:"id"`
+	Duplicate bool     `json:"duplicate"`
+	Flags     []string `json:"flags"`
+}
+
+// ReportEmergencyChange — POST /api/v1/governance/emergency-changes. Reports a release let through under the
+// outage fallback rule while V19 could not be reached (the record scripts/v19-gate/gate.sh writes). Scope: governance:request.
+func (c *Client) ReportEmergencyChange(ctx context.Context, report map[string]any) (*EmergencyChangeResponse, error) {
+	var out EmergencyChangeResponse
+	if err := c.do(ctx, "POST", "/api/v1/governance/emergency-changes", report, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -1828,4 +1933,63 @@ func VerifyWebhookSignatureAt(
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(expected), []byte(provided)) == 1
+}
+
+// FlagChangeRequest asks to change what a V19 flag serves in one environment (RequestFlagChange).
+type FlagChangeRequest struct {
+	FlagKey      string `json:"flagKey"`
+	Environment  string `json:"environment"`
+	Enabled      bool   `json:"enabled"`
+	OnVariant    string `json:"onVariant,omitempty"`
+	OffVariant   string `json:"offVariant,omitempty"`
+	Steps        []int  `json:"steps,omitempty"`
+	StepMinutes  *int   `json:"stepMinutes,omitempty"`
+	AutoRevert   *bool  `json:"autoRevert,omitempty"`
+	ScheduledFor string `json:"scheduledFor,omitempty"`
+	Reason       string `json:"reason"`
+}
+
+// ListFlags returns every V19 flag with what each environment serves and any change in flight. To read flag
+// values in an app, use the OpenFeature OFREP provider. Required scope: flags:read.
+func (c *Client) ListFlags(ctx context.Context) (json.RawMessage, error) {
+	var out struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/flags", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
+// RequestFlagChange asks to change what a V19 flag serves, as the key's owner. Each step (e.g. Steps
+// []int{10, 50, 100}) passes the environment's freezes, change window, approvals and staged rollout; one
+// approval covers every step. Required scope: flags:flip.
+func (c *Client) RequestFlagChange(ctx context.Context, req FlagChangeRequest) (json.RawMessage, error) {
+	var out struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/flags/flips", req, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
+// ReportFlagHealth reports release health ("healthy", "degraded" or "unhealthy") for an environment.
+// "unhealthy" returns V19 flag changes rolling out there (or finished within the hour) with automatic revert
+// on to what they served before; flagKeys limits it to those flags. Required scope: flags:flip.
+func (c *Client) ReportFlagHealth(ctx context.Context, environment, verdict string, reasons, flagKeys []string) (json.RawMessage, error) {
+	body := map[string]any{"environment": environment, "verdict": verdict}
+	if len(reasons) > 0 {
+		body["reasons"] = reasons
+	}
+	if len(flagKeys) > 0 {
+		body["flagKeys"] = flagKeys
+	}
+	var out struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/flags/signals", body, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
 }

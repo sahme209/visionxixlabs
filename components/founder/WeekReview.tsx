@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Tone, WeekReview, WeekRow } from "@/lib/founder/weekReview";
 
-const TONE: Record<Tone, string> = { good: "text-emerald-200", bad: "text-rose-200", neutral: "text-zinc-400" };
+const TONE: Record<Tone, string> = { good: "text-emerald-300", bad: "text-rose-300", neutral: "text-zinc-400" };
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(cents / 100);
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 const value = (r: WeekRow, n: number) => (r.money ? usd(n) : n.toLocaleString("en-US"));
@@ -20,7 +20,7 @@ export function WeekReviewView({ review: w }: { review: WeekReview | null }) {
         <p className="mt-1 text-sm text-zinc-400">{w ? `${day(w.from)} to ${day(w.to)}, compared with the 7 days before.` : "The last 7 days compared with the 7 days before."} Green is better, red is worse; grey only shows volume.</p>
       </div>
       {w === null ? (
-        <p role="status" className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-5 text-sm text-amber-100">The week could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
+        <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-sm text-zinc-100">The week could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
       ) : (
         <>
           <section aria-labelledby="week-highlights-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">

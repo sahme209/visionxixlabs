@@ -23,6 +23,8 @@ export interface BranchEnvironmentPolicyRow {
   requirePromotionFromEnvironmentId: string | null;
   requireTestsPassing: boolean;
   requireSignedCommits?: boolean;
+  requireIndependentApprover?: boolean;
+  requireHumanReviewForAgentChanges?: boolean;
   requiredCheckNames?: string[];
   priority: number;
   enabled: boolean;
@@ -45,6 +47,8 @@ export interface BranchEnvironmentPolicyRepo {
         requirePromotionFromEnvironmentId: string | null;
         requireTestsPassing: boolean;
         requireSignedCommits: boolean;
+        requireIndependentApprover: boolean;
+        requireHumanReviewForAgentChanges: boolean;
         requiredCheckNames: string[];
         priority: number;
       };
@@ -83,6 +87,8 @@ export interface CreateInput {
   requirePromotionFromEnvironmentId?: string | null;
   requireTestsPassing?: boolean;
   requireSignedCommits?: boolean;
+  requireIndependentApprover?: boolean;
+  requireHumanReviewForAgentChanges?: boolean;
   requiredCheckNames?: string[];
   priority?: number;
 }
@@ -139,6 +145,8 @@ export async function buildBranchEnvironmentPolicyCreateResponse(
         requirePromotionFromEnvironmentId,
         requireTestsPassing: input.requireTestsPassing === true,
         requireSignedCommits: input.requireSignedCommits === true,
+        requireIndependentApprover: input.requireIndependentApprover === true,
+        requireHumanReviewForAgentChanges: input.requireHumanReviewForAgentChanges === true,
         requiredCheckNames: normalizeRequiredCheckNames(input.requiredCheckNames),
         priority: input.priority ?? 100,
       },

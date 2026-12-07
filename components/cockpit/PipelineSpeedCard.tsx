@@ -1,8 +1,11 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { formatDuration } from "@/lib/ci/ciKernel";
 import type { PipelineSpeedReport } from "@/lib/pipelineRuns/pipelineSpeedReader";
 import type { SpeedStat } from "@/lib/pipelineRuns/pipelineSpeed";
-import { CONCURRENCY_SNIPPET, formatRunnerMinutes as runnerMinutes, formatSpeedMinutes } from "@/lib/pipelineRuns/pipelineSpeedWording";
+import { rememberRepository, rememberedRepository, repositoryChoiceNote } from "@/lib/pipelineRuns/repositoryMemory";
+import type { RepositoryChoiceReason } from "@/lib/pipelineRuns/repositoryMemory";
+import { CONCURRENCY_SNIPPET, formatGiveBack, formatRunnerMinutes as runnerMinutes, formatSpanNote, formatSpeedMinutes } from "@/lib/pipelineRuns/pipelineSpeedWording";
 
 /**
  * Pipeline speed card for the cockpit. Push-to-result time of a repository's GitHub Actions runs
@@ -20,14 +23,14 @@ const ERRORS: Record<string, string> = {
   v19_cannot_control_runs: "The V19 GitHub App needs Actions write permission to cancel runs.",
 };
 
-type Data = { repositories: string[]; repository: string | null; report: PipelineSpeedReport | null; autoCancel?: boolean };
+type Data = { repositories: string[]; repository: string | null; chosenBecause?: RepositoryChoiceReason | null; report: PipelineSpeedReport | null; autoCancel?: boolean };
 type State = { kind: "loading" } | { kind: "error"; error: string } | { kind: "ready"; data: Data };
 
 const m = formatSpeedMinutes;
 const p90 = (s: SpeedStat | null) => (s ? `p90 ${m(s.p90)}` : "No finished runs yet");
 
-function Stat({ label, value, note }: { label: string; value: string; note: string }) {
-  return <div className="rounded-lg border border-white/8 bg-[#111] p-3"><dt className="text-xs text-zinc-400">{label}</dt><dd className="mt-1 text-xl tabular-nums text-zinc-100">{value}</dd><dd className="mt-0.5 text-[11px] text-zinc-400">{note}</dd></div>;
+function Stat({ label, value, note, part }: { label: string; value: string; note: string; part: "total" | "wait" | "run" | "approval" }) {
+  return <div data-part={part}><dt>{label}</dt><dd>{value}</dd><dd>{note}</dd></div>;
 }
 
 export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
@@ -38,7 +41,9 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
   const load = useCallback(async (repository?: string) => {
     setState({ kind: "loading" });
     try {
-      const res = await fetch(`/api/control/pipeline-speed${repository ? `?repository=${encodeURIComponent(repository)}` : ""}`, { cache: "no-store" });
+      const preferred = repository ? null : rememberedRepository();
+      const query = repository ? `?repository=${encodeURIComponent(repository)}` : preferred ? `?preferred=${encodeURIComponent(preferred)}` : "";
+      const res = await fetch(`/api/control/pipeline-speed${query}`, { cache: "no-store" });
       const body = await res.json() as { ok: boolean; data?: Data; error?: string };
       setState(body.ok && body.data ? { kind: "ready", data: body.data } : { kind: "error", error: body.error ?? "github_unavailable" });
     } catch {
@@ -84,32 +89,35 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
   const report = data?.report ?? null;
   const s = report?.summary;
   return (
-    <section aria-label="Pipeline speed" className="mb-6 rounded-xl border border-white/8 bg-[#0d0d0d] p-4">
+    <section aria-label="Pipeline speed" className="cockpit-card mb-6 mt-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-sm font-medium text-zinc-100">Pipeline speed · last 7 days</h2>
           <p className="mt-1 text-xs text-zinc-400">How long your GitHub Actions runs take from push to result, and how much of that is waiting.</p>
         </div>
         {data && data.repositories.length > 1 && (
-          <select aria-label="Repository" className="min-h-9 rounded-md border border-white/10 bg-[#111] px-2 text-sm text-zinc-100" value={data.repository ?? ""} onChange={(e) => void load(e.target.value)}>
+          <select aria-label="Repository" className="min-h-9 rounded-md border border-white/10 bg-[#111] px-2 text-sm text-zinc-100" value={data.repository ?? ""} onChange={(e) => { rememberRepository(e.target.value); void load(e.target.value); }}>
             {data.repositories.map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
         )}
+        {data && data.repositories.length === 1 && <span aria-label="Repository" className="font-mono text-xs text-zinc-400">{data.repository}</span>}
       </div>
-      {state.kind === "loading" && <p className="mt-3 text-xs text-zinc-400">Reading the last 7 days of runs from GitHub…</p>}
-      {state.kind === "error" && <p role="alert" className="mt-3 text-xs text-zinc-300">{ERRORS[state.error] ?? "Pipeline speed could not be read."}</p>}
+      {data && data.repositories.length > 1 && repositoryChoiceNote(data.chosenBecause) && <p className="mt-2 text-xs text-zinc-500">{repositoryChoiceNote(data.chosenBecause)}</p>}
+      {state.kind === "loading" && <p role="status" className="cockpit-loading mt-3">Reading the last 7 days of runs from GitHub…</p>}
+      {state.kind === "error" && <div role="alert" className="cockpit-notice mt-3"><p>{ERRORS[state.error] ?? "Pipeline speed could not be read."}</p><button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => void load()}>Try again</button></div>}
       {data && !data.repositories.length && <p className="mt-3 text-xs text-zinc-400">Connect a GitHub repository to see its pipeline speed.</p>}
       {report && s && (
         <div className="mt-4 grid gap-4">
-          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label="Push to result" value={m(s.toResult?.median)} note={p90(s.toResult)} />
-            <Stat label="Waiting to start" value={s.waitingShare !== null ? `${Math.round(s.waitingShare * 100)}% of run time` : "–"} note={s.waitingToStart ? `median ${m(s.waitingToStart.median)} · p90 ${m(s.waitingToStart.p90)}` : "No finished runs yet"} />
-            <Stat label="Running" value={m(s.running?.median)} note={p90(s.running)} />
-            <Stat label="Waiting on V19 approvals" value={m(report.approvalWait?.median)} note={report.approvalWait ? `${report.approvalWait.count} decided` : "No decided approvals"} />
+          <dl className="cockpit-speed">
+            {s.waitingToStart && s.running && <div className="cockpit-speed-bar" aria-hidden="true" data-tip={`Waiting to start ${m(s.waitingToStart.median)} · running ${m(s.running.median)}`}><i data-part="wait" style={{ flexGrow: Math.max(s.waitingToStart.median, 0.01) }} /><i data-part="run" style={{ flexGrow: Math.max(s.running.median, 0.01) }} /></div>}
+            <Stat part="total" label="Push to result" value={m(s.toResult?.median)} note={p90(s.toResult)} />
+            <Stat part="wait" label="Waiting to start" value={s.waitingShare !== null ? `${Math.round(s.waitingShare * 100)}% of run time` : "–"} note={s.waitingToStart ? `median ${m(s.waitingToStart.median)} · p90 ${m(s.waitingToStart.p90)}` : "No finished runs yet"} />
+            <Stat part="run" label="Running" value={m(s.running?.median)} note={p90(s.running)} />
+            <Stat part="approval" label="Waiting on V19 approvals" value={m(report.approvalWait?.median)} note={report.approvalWait ? `${report.approvalWait.count} decided` : "No decided approvals"} />
           </dl>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-300/25 bg-sky-300/[0.04] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 p-3">
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-sky-100">Runner time V19 can give back: {runnerMinutes(s.recoverableRunnerMinutesPerDay)} a day</p>
+              <p className="text-sm font-medium text-zinc-100">Runner time V19 can give back: {formatGiveBack(s)}</p>
               <p className="mt-1 text-xs text-zinc-400">{s.superseded.runs} run{s.superseded.runs === 1 ? "" : "s"} still ran after a newer push replaced them ({runnerMinutes(s.superseded.runnerMinutes)}); {s.repeatBuilds.runs} repeat build{s.repeatBuilds.runs === 1 ? "" : "s"} of the same commit ({runnerMinutes(s.repeatBuilds.runnerMinutes)}). V19 promotes one build from staging to production instead of rebuilding.</p>
               <p className="mt-1 text-xs text-zinc-400">Saved by V19 this week: {report.cancelledByV19} replaced run{report.cancelledByV19 === 1 ? "" : "s"} cancelled.</p>
               <label className="mt-2 flex items-center gap-2 text-xs text-zinc-200">
@@ -120,10 +128,19 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
             </div>
             {s.cancelCandidates.length > 0 && data?.repository
               ? (canCancel
-                ? <button type="button" disabled={busy} onClick={() => void cancel(data.repository!, s.cancelCandidates.length)} className="min-h-9 rounded-md border border-white/15 px-3 text-sm text-zinc-100 hover:border-white/30 disabled:opacity-50">{busy ? "Cancelling…" : `Cancel ${s.cancelCandidates.length} replaced run${s.cancelCandidates.length === 1 ? "" : "s"}`}</button>
+                ? <button type="button" disabled={busy} onClick={() => void cancel(data.repository!, s.cancelCandidates.length)} className="cockpit-btn disabled:opacity-50">{busy ? "Cancelling…" : `Cancel ${s.cancelCandidates.length} replaced run${s.cancelCandidates.length === 1 ? "" : "s"}`}</button>
                 : <span className="text-xs text-zinc-400">{s.cancelCandidates.length} replaced run{s.cancelCandidates.length === 1 ? "" : "s"} queued; an owner or admin can cancel</span>)
               : <span className="text-xs text-zinc-500">Nothing to cancel right now</span>}
           </div>
+          {report.v19Runner && (
+            <a href="/control/runners" aria-label="Tests on your V19 runner" className="block rounded-lg border border-white/10 p-3 hover:border-white/25">
+              <p className="text-sm font-medium text-zinc-100">Tests on your V19 runner: {formatDuration(report.v19Runner.toResultMs)} from push to result</p>
+              <p className="mt-1 text-xs text-zinc-400">Median of {report.v19Runner.jobs} passing run{report.v19Runner.jobs === 1 ? "" : "s"}: {formatDuration(report.v19Runner.waitMs)} waiting for a runner, {formatDuration(report.v19Runner.runMs)} running.</p>
+              {report.v19Runner.paired
+                ? <p className={`mt-1 text-xs ${report.v19Runner.paired.faster ? "text-emerald-300" : "text-zinc-300"}`}>{report.v19Runner.paired.label} on the same {report.v19Runner.paired.jobs} commit{report.v19Runner.paired.jobs === 1 ? "" : "s"} ({formatDuration(report.v19Runner.paired.v19Ms)} on V19).</p>
+                : <p className="mt-1 text-xs text-zinc-500">GitHub&apos;s time for the same commits isn&apos;t in yet.</p>}
+            </a>
+          )}
           {s.workflows.length > 0 && (
             <table className="w-full text-left text-xs">
               <caption className="sr-only">Median time per run by workflow</caption>
@@ -136,16 +153,22 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
               <h3 className="text-xs font-medium text-zinc-200">What to fix · from your workflow files and the runs above</h3>
               <ol className="grid gap-2">
                 {report.advice.map((f) => (
-                  <li key={`${f.kind}:${f.workflowPath ?? f.workflowName}`} className="rounded-lg border border-white/8 p-3">
+                  <li key={`${f.kind}:${f.workflowPath ?? f.workflowName}:${f.title}`} className="rounded-lg border border-white/8 p-3">
                     <p className="text-sm text-zinc-100">{f.title}</p>
                     <p className="mt-1 text-xs text-zinc-400">{f.measured}</p>
+                    {(f.flakyTests ?? []).length > 0 && (
+                      <ul aria-label="Tests named in the failed attempts" className="mt-1 grid gap-0.5 font-mono text-[12px] text-zinc-300">
+                        {f.flakyTests!.map((t) => <li key={t.name} className="break-all">{t.name} <span className="text-zinc-500">· {t.failures}×</span></li>)}
+                      </ul>
+                    )}
                     <p className="mt-1 text-xs text-zinc-300">{f.fix}</p>
                     {f.snippet && (
                       <details className="mt-2 text-xs text-zinc-400">
                         <summary className="cursor-pointer text-zinc-300">Show the YAML{f.workflowPath ? ` for ${f.workflowPath}` : ""}</summary>
-                        <pre className="mt-2 overflow-x-auto rounded-md bg-black/40 p-3 font-mono text-[11px] text-zinc-200"><code>{f.snippet}</code></pre>
+                        <pre className="mt-2 overflow-x-auto rounded-md bg-black/40 p-3 font-mono text-[12px] text-zinc-200"><code>{f.snippet}</code></pre>
                       </details>
                     )}
+                    {f.link && <a className="mt-2 inline-block text-xs text-zinc-300 underline underline-offset-2 hover:text-white" href={f.link.href}>{f.link.label}</a>}
                     {f.workflowPath && data?.repository && <a className="mt-2 inline-block text-xs text-zinc-300 underline underline-offset-2 hover:text-white" href={`https://github.com/${data.repository}/blob/HEAD/${f.workflowPath}`} target="_blank" rel="noreferrer">Open {f.workflowPath} on GitHub</a>}
                   </li>
                 ))}
@@ -155,10 +178,10 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
           {!(report.advice ?? []).some((f) => f.kind === "add_concurrency") && <details className="text-xs text-zinc-400">
             <summary className="cursor-pointer text-zinc-300">Stop replaced runs in the workflow itself</summary>
             <p className="mt-2">Add this to each workflow: a newer push to a pull request cancels the older run, and the default branch keeps every run.</p>
-            <pre className="mt-2 overflow-x-auto rounded-md bg-black/40 p-3 font-mono text-[11px] text-zinc-200"><code>{CONCURRENCY_SNIPPET}</code></pre>
+            <pre className="mt-2 overflow-x-auto rounded-md bg-black/40 p-3 font-mono text-[12px] text-zinc-200"><code>{CONCURRENCY_SNIPPET}</code></pre>
           </details>}
-          <p className="text-[11px] text-zinc-500">
-            Measured from GitHub&apos;s timestamps for {s.runsMeasured} of {s.runsSeen} runs{report.truncated ? " (older runs in the window were not read)" : ""}. Waiting to start covers a free runner and GitHub environment reviews. A default-branch run already in progress is never cancelled.
+          <p className="text-[12px] text-zinc-500">
+            Measured from GitHub&apos;s timestamps for {s.runsMeasured} of {s.runsSeen} runs{formatSpanNote(s)}{report.truncated ? " (older runs in the window were not read)" : ""}. Waiting to start covers a free runner and GitHub environment reviews. A default-branch run already in progress is never cancelled.
           </p>
         </div>
       )}

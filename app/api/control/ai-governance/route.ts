@@ -151,6 +151,13 @@ export async function PATCH(request: NextRequest) {
   if (section === "agent_identity") {
     const normalized = normalizeAgentIdentityInput(body ?? {});
     if (!normalized) return NextResponse.json({ ok: false, error: "invalid_agent_identity_policy" }, { status: 422 });
+    if (normalized.backgroundModel) {
+      // The background model must be one this workspace already approved; it never widens the list.
+      const loaded = await loadWorkspaceAIProviderPolicyWithState(ctx.organizationId).catch(() => null);
+      if (!loaded || loaded.storageState !== "ready") return NextResponse.json({ ok: false, error: "provider_policy_unavailable" }, { status: 503 });
+      const approved = gatewayPolicyModelIds(resolveWorkspaceAIProviderPolicy({ stored: loaded.policy, serviceEnabled: serviceProviders(await customerHostedAvailability(ctx.organizationId)) }));
+      if (!approved.includes(normalized.backgroundModel)) return NextResponse.json({ ok: false, error: "background_model_not_approved" }, { status: 422 });
+    }
     let identity;
     try {
       identity = await saveWorkspaceAgentIdentity({ organizationId: ctx.organizationId, ...normalized, updatedBy: ctx.userId });
@@ -161,7 +168,7 @@ export async function PATCH(request: NextRequest) {
       await recordAudit({
         organizationId: idFactory.organization(ctx.organizationId), actorUserId: idFactory.user(ctx.userId), actorKind: "user",
         action: "policy.update", outcome: "success", entityRef: "agent_identity:workspace", correlationId, source: "live",
-        detail: { enabled: identity.enabled, displayName: identity.displayName, allowedTools: identity.allowedTools.join(","), devBranchWrites: identity.devBranchWrites },
+        detail: { enabled: identity.enabled, displayName: identity.displayName, allowedTools: identity.allowedTools.join(","), devBranchWrites: identity.devBranchWrites, appControl: identity.appControl, backgroundGoals: identity.backgroundGoals, backgroundModel: identity.backgroundModel ?? "same_as_agent" },
       });
     } catch {
       // The identity may already be saved. Do not replay or claim an audited success.

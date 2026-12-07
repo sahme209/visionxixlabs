@@ -87,6 +87,41 @@ vxl guard config --for cursor        # save as .cursor/hooks.json
 vxl guard config --for copilot       # save as .github/hooks/v19-guard.json or ~/.copilot/hooks/v19-guard.json
 ```
 
+## Hold Azure DevOps deployments for a V19 decision: `/api/v1/gates/azure-devops`
+
+Azure DevOps calls this endpoint itself from an environment check ("Invoke REST API",
+completion event Callback), so there is no SDK method. Point a Generic service connection
+at it with a `governance:request` key as the password and send
+`{"environment": "<V19 environment>"}` as the body. The deployment becomes an agent gateway
+request decided by that environment's rules; V19 then passes or fails the check in Azure
+DevOps. Setup and limits: `docs/product/native-deploy-gating.md`.
+
+## Hold GitLab deployments for a V19 decision: `/api/v1/gates/gitlab`
+
+GitLab calls this endpoint as a project webhook (Deployment events, a `governance:request`
+key as the Secret token), so there is no SDK method. The protected environment requires an
+approval from the GitLab user connected on Control → Agent gateway; V19 approves or rejects
+the blocked deployment as that user once its own rules decide. Setup and limits:
+`docs/product/native-deploy-gating.md`.
+
+## Hold Harness and Octopus Deploy runs for a V19 decision: `/api/v1/gates/harness`, `/api/v1/gates/octopus`
+
+An HTTP step (Harness) or script step (Octopus) posts the waiting run's ids with a
+`governance:request` key as a Bearer token; the run then waits on a Harness Approval step or
+Octopus manual intervention that only the V19 service account (connected on Control → Agent
+gateway) can complete. No SDK method is needed. Body fields and setup:
+`docs/product/native-deploy-gating.md`.
+
+## Tell V19 an outside deploy finished: `/api/v1/gates/finished`
+
+Only needed when the gated V19 environment has one deploy at a time on. The pipeline's last step
+(run whether the deploy passed or failed) posts `{"provider": "azure_devops", "planId": ...}`,
+`{"provider": "harness", "executionId", "orgIdentifier", "projectIdentifier"}` or
+`{"provider": "octopus", "taskId", "spaceId"}`, plus an optional `"result": "succeeded" | "failed"`,
+with the gate's `governance:request` key as a Bearer token. V19 ends that run's hold so the next deploy
+can go. GitLab needs no call. Answers `{"ok": true, "runs": n, "freed": n}`. No SDK method is needed.
+Details: `docs/product/deploy-lanes.md`.
+
 ## Governed deploys from CI: `/api/v1/deployments`
 
 Start a deployment from any CI system or script and get exactly the gates a person
@@ -411,7 +446,11 @@ role, when they got it and when they last did something, with a keep / revoke / 
 recommendation. Reviewers keep, revoke or change each person's access (nobody reviews themselves; only an
 owner decides about an owner). Completing applies the removals and role changes in one step, refuses to
 leave the workspace without an owner, revokes API keys made by removed members, and produces a
-certification report signed with V19's published key.
+certification report signed with V19's published key. Reviews can also recur: an owner or admin sets a
+schedule (every month, quarter, half-year or year, due 3–60 days after opening) in the cockpit, and V19
+opens each review itself at the start of the period (14:00 UTC on the first day), never stacking one on
+top of a review that is still open, and sends one reminder when a review runs past its due date. The list
+response carries it as `data.schedule` (`null` when never set); Go has `GetAccessReviewSchedule()`.
 
 ```bash
 curl -H "Authorization: Bearer $V19_API_KEY" https://visionxixlabs.com/api/v1/privileged-access
@@ -530,7 +569,7 @@ can download it from Insights. SDKs: `getDowntimeAvoided()` /
 (scope `audit:read`) maps a period's changes to one framework's change-management
 controls: DORA (Delegated Regulation 2024/1774, Art. 17), SOX ITGC program change,
 SOC 2 CC8.1, PCI DSS v4.0.1 6.5.1 and 6.5.4, ISO 27001 A.8.32, HIPAA Security Rule
-(`hipaa`) or HITRUST CSF (`hitrust`). Each control
+(`hipaa`), HITRUST CSF (`hitrust`) or NIST SP 800-53 Rev. 5 CM-3 (`nist80053`). Each control
 (recorded, authorized, tested, independently reviewed, emergency changes agreed, a
 way back, changes made outside V19) has `covered`, `population`, `percent` and the
 exact `exceptions` (`deployment:<id>`, `change:<id>`, `observed:<id>`). The pack
@@ -581,6 +620,30 @@ SDKs: `reportSloSamples()` / `report_slo_samples()` / `ReportSloSamples(ctx)`,
 `getErrorBudget()` / `get_error_budget()` / `GetErrorBudget(ctx)`,
 `listErrorBudgets()` / `list_error_budgets()` / `ListErrorBudgets(ctx)` and
 `resetErrorBudget()` / `reset_error_budget()` / `ResetErrorBudget(ctx)`.
+
+## Release health from V19 Watch: `/api/v1/watch/signal`
+
+V19 Watch is V19's own release-health signal, an extra option beside the monitoring tools you connect
+(Datadog, Grafana, Checkly and others keep working). Set it up in the cockpit under **Watch**: a service is a
+repository deployed to an environment, with HTTPS checks every 5, 15 or 60 minutes. Each check result is tied
+to the release that was live when it ran; for a V19 Hosting app, real requests, server errors and latency count too.
+
+```
+GET /api/v1/watch/signal?environment=production&repository=acme/checkout
+→ { "ok": true, "data": { "overall": "failing", "services": [
+    { "serviceId": "...", "service": "Checkout API", "verdict": "failing",
+      "reasons": ["1 check has failed the last two runs."],
+      "release": { "executionId": "...", "commitSha": "9f2c...", "liveSince": "2026-12-06T13:02:11Z" },
+      "probes": { "runs": 6, "failed": 3, "p95Ms": 412 }, "traffic": null, "checkedAt": "..." } ] } }
+```
+
+Verdicts: `healthy`, `degraded`, `failing` and `unknown` (too little data, never treated as healthy). `overall`
+is the worst one returned. Filters `service`, `environment` (slug) and `repository` are optional. Scope:
+`release_gate:read`. When a new release fails inside its watch window, Watch sends
+`deployment.watch_failing` once and, if the service is set to roll back, starts the governed rollback to the
+last good release as the person who turned it on (approvals, change tickets and freezes still apply).
+
+SDKs: `getWatchSignal()` / `get_watch_signal()` / `GetWatchSignal(ctx)` / `getWatchSignal()` (Swift).
 
 ## Configuration as code (read)
 
@@ -687,11 +750,14 @@ SDKs: `submitChange()` / `submit_change()` / `SubmitChange(ctx)` /
 Forward your cloud audit logs and V19 flags production changes that no V19
 deployment or governed change explains. `POST /api/v1/changes/observed` (scope
 `change:observe`) takes `{ provider: "aws_cloudtrail" | "azure_activity" |
-"gcp_audit" | "kubernetes_audit" | "launchdarkly_audit" | "cloudflare_audit",
+"gcp_audit" | "kubernetes_audit" | "launchdarkly_audit" | "cloudflare_audit" | "github_audit",
 records: [up to 500 native records], cluster? }`. Tag the environment with the
 account it owns (`cloud:aws-<account>`, `cloud:azure-<subscription>`,
 `cloud:gcp-<project>`, `cloud:k8s-<cluster>`, `cloud:ld-<project>-<environment>`,
-`cloud:cf-<account id>`) and its deployment identities (`deployer:<role name>`).
+`cloud:cf-<account id>`, `cloud:gh-<GitHub org>`) and its deployment identities
+(`deployer:<role name>`). `github_audit` keeps only actions that remove or override
+a protection V19 relies on (a deployment protection rule, branch protection, a
+ruleset, an admin override); those are never explained by a deployment.
 A change by a deployment identity while a V19 deployment ran, or by a governed
 change's `executorIdentity` while it was applied, is explained. Anything else,
 including the deployment role used outside a V19 deployment, is recorded as
@@ -745,6 +811,37 @@ curl -fsS -H "Authorization: Bearer $VXL_API_KEY" \
 jq -r '.variables | to_entries[] | "\(.key)<<V19EOF\n\(.value)\nV19EOF"' v19-config.json >> "$GITHUB_ENV"
 echo "V19_CONFIG_DIGEST=$(jq -r .digest v19-config.json)" >> "$GITHUB_ENV"
 ```
+
+## V19 Flags: OpenFeature flags with governed changes
+
+V19 serves feature flags your app reads through [OpenFeature](https://openfeature.dev). Changing what a
+flag serves is a governed `feature_flag` change: each rollout step passes the environment's freezes,
+change window, change-ticket rule, approvals and staged rollout, and one approval covers every step of the
+plan it was given for. LaunchDarkly and Unleash connections keep working beside it.
+
+Read flags with a key holding `flags:read`. TypeScript has a dependency-free provider:
+
+```ts
+import { OpenFeature } from "@openfeature/server-sdk";
+import { V19FlagsProvider } from "./visionxixlabs";
+
+await OpenFeature.setProviderAndWait(new V19FlagsProvider({ apiKey: process.env.V19_FLAGS_KEY!, environment: "production" }));
+const on = await OpenFeature.getClient().getBooleanValue("new-checkout", false, { targetingKey: user.id });
+```
+
+Any other language uses its OpenFeature OFREP provider with base URL `https://visionxixlabs.com` and the
+headers `Authorization: Bearer <key>` and `X-V19-Environment: <environment slug>`:
+`POST /ofrep/v1/evaluate/flags/{key}` (one flag) and `POST /ofrep/v1/evaluate/flags` (all flags, with
+`ETag` / `If-None-Match`). A flag rolled out to part of an environment needs a `targetingKey`; the same key
+always gets the same answer, and widening from 10% to 50% keeps the first 10%. On any error the SDK uses
+your code default.
+
+Change a flag with a key holding `flags:flip` (its owner needs the owner, admin or operator role):
+`requestFlagChange({ flagKey, environment, enabled: true, steps: [10, 50, 100], stepMinutes: 15, reason })`
+(Python `request_flag_change`, Go `RequestFlagChange`, Swift `requestFlagChange`). Report release health
+with `reportFlagHealth({ environment, verdict: "unhealthy", reasons })`: every flag change there that is
+rolling out, or finished within the hour, with automatic revert on, goes back to what it served before,
+recorded as a governed change made by V19. `listFlags()` shows every flag and what each environment serves.
 
 ## Deployment check results
 
@@ -1043,6 +1140,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/governance/requests`| `governance:request`  | `requestAgentApproval()` / `request_agent_approval()` / `RequestAgentApproval()` |
 | `GET  /api/v1/governance/requests/{id}` | `governance:read` | `getAgentApproval(id)` / `get_agent_approval()` / `GetAgentApproval()` |
 | `POST /api/v1/governance/requests/{id}/outcome` | `governance:request` | `recordAgentOutcome()` / `record_agent_outcome()` / `RecordAgentOutcome()` |
+| `POST /api/v1/governance/emergency-changes` | `governance:request` | `reportEmergencyChange()` / `report_emergency_change()` / `ReportEmergencyChange()`: a release the V19 gate let through under the workspace's outage fallback rule while V19 was unreachable; V19 checks the signed rule and records an emergency change for an owner or admin to review (see /docs/break-glass) |
 | `POST /api/v1/governance/requests/{id}/credentials` | `governance:request` | `getAgentCredentials()` / `get_agent_credentials()` / `GetAgentCredentials()`: one short-lived OpenID Connect token (subject `org:<workspace>:env:<slug>:agent`, 10 minutes) for a person-approved `deploy`, `infra_change`, `data_migration` or `run_command` in a named environment, once per request, subject to freezes, change window and error budget |
 | `POST /api/v1/deploy-credentials/token` | `deploy:request` | `getDeployCredentials()` / `get_deploy_credentials()` / `GetDeployCredentials(ctx)` / `vxl deploy-token` |
 | `GET/PUT/DELETE /api/v1/config-contracts` | `change:submit` (read), `change:contracts` (write) | `listConfigContracts()` / `setConfigContract()` / `removeConfigContract()` (and Python/Go/Swift equivalents) |
@@ -1052,6 +1150,8 @@ Every subcommand supports `--json` for piping into `jq`.
 | `GET /api/v1/audit/retention` | `audit:read` | `getAuditRetention()` (and Python/Go/Swift equivalents) |
 | `GET /api/v1/compliance/evidence-schedules` | `audit:read` | `listEvidenceSchedules()` / `getEvidenceDelivery()` (and Python/Go equivalents; Swift `listEvidenceSchedules`) |
 | `GET/POST /api/v1/runbooks/runs` | `runbook:request` | `listRunbookRuns()` / `requestRunbookRun()` (and Python/Go/Swift equivalents); always waits for a person's approval |
+| `GET /api/v1/flags`, `POST /api/v1/flags/flips`, `POST /api/v1/flags/signals` | `flags:read` (list), `flags:flip` (change, signals) | `listFlags()` / `requestFlagChange()` / `reportFlagHealth()` (and Python/Go/Swift equivalents) |
+| `POST /ofrep/v1/evaluate/flags[/{key}]` | `flags:read` | `V19FlagsProvider` (TypeScript) or any OpenFeature OFREP provider |
 | `GET /api/v1/usage` | `usage:read` | `getUsage()` / `get_usage()` / `GetUsage(ctx)` / Swift `getUsageRecords()` |
 | `GET/PUT/DELETE /api/v1/badges` | `badge:manage` (writes need an owner or admin key) | `listBadges()` / `setBadge()` / `revokeBadge()` (and Python/Go/Swift equivalents) |
 | `GET /api/badges/{token}.svg` | none (public, token-addressed) | Embed the URL in a README |
@@ -1135,11 +1235,13 @@ coding.lint_failed                 coding.test_failed          airflow.action_pr
 airflow.automation_succeeded       airflow.automation_failed
 agent_gateway.request_pending      agent_gateway.request_decided
 agent_gateway.outcome_recorded     audit.integrity_failed
+api_key.rotated                    api_key.expiring
 workspace.access_requested         deployment.blocked          webhook.ping
 deployment.freeze_started          deployment.freeze_ended     deployment.rolled_back
 change.blocked                     change.halted               change.bypass_detected
 change.watch_silent
 deployment.cancelled               deployment.retried          deployment.error_budget_burn
+deployment.watch_failing
 deployment.succeeded               deployment.failed
 certificate.expiring               certificate.expired         slo.budget_reset
 access.elevation_requested         access.elevation_activated  access.break_glass
@@ -1147,7 +1249,16 @@ access.review_completed            audit.retention_purged      audit.legal_hold_
 audit.legal_hold_released          evidence.pack_delivered     evidence.delivery_failed
 identity.scim_provisioned          identity.scim_deprovisioned identity.scim_reactivated
 status.incident_updated            status.maintenance_updated
+access.review_started              access.review_overdue       security.network_access_blocked
+security.alert_raised              deploy_lane.turn            deploy_lane.conflict
 ```
+
+`deploy_lane.turn` and `deploy_lane.conflict` come from deploy lanes (one deploy at a time per
+environment). `deploy_lane.turn` fires when it is a deploy's turn: `{ environmentId, environment,
+claimId, actor, repositoryFullName, source ("v19_deploy" | "github_run" | "external_gate") }`. `deploy_lane.conflict`
+fires when deploys may have run over each other: `{ environmentId, environment, conflict ("overlap"
+| "hold_expired" | "released_by_admin"), summary, ... }` (`executionIds` for an overlap; `claimId`,
+`repositoryFullName`, `runId`, `actor` otherwise). An overlap is raised once per pair of V19 deploys.
 
 `status.incident_updated` and `status.maintenance_updated` report V19's own public status page
 (visionxixlabs.com/status) to every endpoint subscribed to them. An incident event fires when an
@@ -1179,6 +1290,12 @@ budget, risk) all apply. V19 never promotes without that request.
 spending its error budget at least 14.4x too fast within two hours of it:
 `{ deploymentExecutionId, environmentId, environment, repositoryFullName,
 commitSha, services }`. Roll it back.
+
+`deployment.watch_failing` fires once per service and deployment when V19 Watch finds a new release failing
+inside its watch window: `{ deploymentExecutionId, environmentId, repositoryFullName, commitSha, serviceId,
+service, reasons, action ("notify" | "rollback"), outcome, rollbackExecutionId }`. `outcome` is `notified`,
+`rollback_started`, `rollback_waiting_approval` (the rollback needs an approval for the earlier commit first),
+`rollback_refused`, `no_earlier_release` or `actor_unavailable`.
 
 `slo.budget_reset` fires when an owner or admin resets an error budget:
 `{ environmentId, environment, service, reason, resetAt, wasExhausted }` (`service` is
@@ -1231,7 +1348,10 @@ decides in Settings → Privileged access. `access.elevation_activated` fires wh
 approved and starts (`{ grantId, userId, role, expiresAt, approvedByUserId }`), and
 `access.break_glass` when someone activates break-glass access without an approver
 (`{ grantId, userId, role, expiresAt, reason }`); it stays flagged until reviewed.
-`access.review_completed` fires when an access review is completed:
+`access.review_started` fires when an access review opens, by hand or from the workspace's recurring
+schedule: `{ campaignId, name, dueAt, members, scheduled }`. `access.review_overdue` fires once when
+an open review passes its due date: `{ campaignId, name, dueAt, pending, total }` (owners and admins
+also get one email). `access.review_completed` fires when an access review is completed:
 `{ campaignId, name, kept, revoked, changed, digest, signed }`.
 
 `audit.retention_purged` fires when the hourly retention run removes audit history older than the
@@ -1252,6 +1372,21 @@ your identity provider's SCIM change is saved (never for a change that was rolle
 `{ identityId, externalId, userName, active }`. Deprovisioning adds `{ sessionsRevoked,
 membershipSuspended, keysRevoked }`; a user brought back after a delete adds `restoredAfterDelete`.
 Reactivation never restores access by itself; an owner or admin re-admits the person.
+
+`security.network_access_blocked` fires when the workspace network allow list is enforced and a
+person (cockpit or desktop app) or an API key connects from outside it: `{ subject, ip, surface
+("browser" | "desktop" | "api_key") }`. `subject` is a user id or `api_key:<id>`. It fires on the
+first refusal for that person, address and surface, then at most once an hour while it continues.
+
+`security.alert_raised` fires once per sensitive change, within about five minutes: someone made an
+owner or admin (or no longer one), a member removed, company sign-in set up, removed or no longer
+required, audit retention changed, a legal hold released, an audit stream switched off or removed,
+break-glass or approved elevated access, privileged access rules changed, the network allow list
+changed or turned off, an outage fallback or emergency change, an AI agent identity removed, a new
+API key, sign-in and session rules changed, or alert emails switched off: `{ alertId, kind, severity
+("high" | "medium"), title, summary, actorUserId, occurredAt }`. `kind` is a stable rule id such as
+`made_owner`, `sso_not_required` or `api_key_created`. Owners and admins also get one email digest
+per run unless an owner switched the emails off; the webhook fires either way.
 
 `pipeline.stage_decision_recorded` fires once per vote on a paused
 awaiting_approval stage — terminal or partial. Payload includes

@@ -50,14 +50,14 @@ export default async function CodeSearchPage({ searchParams }: { searchParams: P
         <span className="sr-only">Search</span>
         <input name="q" defaultValue={q} autoFocus={!q} placeholder={kind === "code" ? "Search code, e.g. retry lang:ts repo:api" : `Search ${kind === "pulls" ? "pull requests" : "issues"}, e.g. currency repo:api`} className="w-full bg-transparent text-[14px] text-zinc-100 outline-none placeholder:text-zinc-600" />
       </label>
-      <button type="submit" className="rounded-lg bg-white/10 px-3 py-1.5 text-[13px] text-zinc-100 hover:bg-white/15">Search</button>
+      <button type="submit" className="cockpit-btn">Search</button>
     </form>
   );
 
   const tabs = (
     <nav aria-label="What to search" className="flex flex-wrap items-center gap-1 border-b border-white/10">
       {KINDS.map((row) => (
-        <Link key={row.id} href={codeSearchPath(q, row.id)} aria-current={kind === row.id ? "page" : undefined} className={`-mb-px border-b-2 px-3 py-2 text-[13px] ${kind === row.id ? "border-orange-400 text-zinc-100" : "border-transparent text-zinc-400 hover:text-white"}`}>{row.label}</Link>
+        <Link key={row.id} href={codeSearchPath(q, row.id)} aria-current={kind === row.id ? "page" : undefined} className={`-mb-px border-b-2 px-3 py-2 text-[13px] ${kind === row.id ? "border-zinc-100 text-zinc-100" : "border-transparent text-zinc-400 hover:text-white"}`}>{row.label}</Link>
       ))}
       {kind !== "code" && (
         <span className="ml-auto flex gap-1 pb-1">
@@ -70,13 +70,13 @@ export default async function CodeSearchPage({ searchParams }: { searchParams: P
   let body: React.ReactNode = null;
   const onlyQualifiers = kind === "code" && q.trim() !== "" && q.trim().split(/\s+/).every((token) => /^repo:\S+$/i.test(token));
   if (!q.trim() || onlyQualifiers) {
-    body = <p className="rounded-xl border border-white/10 px-4 py-10 text-center text-[13px] text-zinc-400">Type what you&apos;re looking for. Press <kbd className="rounded border border-white/15 px-1">/</kbd> on any Code page to come back here.</p>;
+    body = <p className="rounded-xl border border-white/10 px-4 py-8 text-center text-[13px] text-zinc-400">Type what you&apos;re looking for. Press <kbd className="rounded border border-white/15 px-1">/</kbd> on any Code page to come back here.</p>;
   } else if (kind === "code") {
     const found = await searchWorkspaceCode(organizationId, q).catch(() => null);
     if (!found || (!found.ok && found.error === "forgejo_not_connected")) {
       body = <CodeUnavailable title="Connect your V19 Code server" message="Connect a Forgejo or Gitea server to search its code." action={canManage ? { href: "/control/integrations/forgejo", label: "Connect a server" } : undefined} />;
     } else if (!found.ok) {
-      body = <p role="alert" className="rounded-xl border border-amber-400/25 px-4 py-3 text-[13px] text-amber-100">{SEARCH_ERROR_TEXT[found.error] ?? "That search didn't work."}</p>;
+      body = <p role="alert" className="rounded-xl border border-white/10 px-4 py-3 text-[13px] text-amber-100">{SEARCH_ERROR_TEXT[found.error] ?? "That search didn't work."}</p>;
     } else {
       const data = found.data;
       body = (
@@ -87,7 +87,7 @@ export default async function CodeSearchPage({ searchParams }: { searchParams: P
           </p>
           {data.results.length > 0 && <CodeResults results={data.results} />}
           {(data.unreachable.length > 0 || data.tooLarge.length > 0 || data.partial.length > 0) && (
-            <p className="text-[11px] text-amber-200/80">
+            <p className="text-[12px] text-amber-200/80">
               {data.unreachable.length > 0 && <>The server didn&apos;t answer for {data.unreachable.join(", ")}. </>}
               {data.tooLarge.length > 0 && <>{data.tooLarge.join(", ")} {data.tooLarge.length === 1 ? "is" : "are"} too large to search here (over 25 MB compressed). </>}
               {data.partial.length > 0 && <>Only the first 20,000 files of {data.partial.join(", ")} were searched.</>}
@@ -101,9 +101,9 @@ export default async function CodeSearchPage({ searchParams }: { searchParams: P
     if (!found || (!found.ok && found.error === "forgejo_not_connected")) {
       body = <CodeUnavailable title="Connect your V19 Code server" message="Connect a Forgejo or Gitea server to search its pull requests and issues." action={canManage ? { href: "/control/integrations/forgejo", label: "Connect a server" } : undefined} />;
     } else if (!found.ok) {
-      body = <p role="alert" className="rounded-xl border border-amber-400/25 px-4 py-3 text-[13px] text-amber-100">The server didn&apos;t answer the search. Try again in a moment.</p>;
+      body = <p role="alert" className="rounded-xl border border-white/10 px-4 py-3 text-[13px] text-amber-100">The server didn&apos;t answer the search. Try again in a moment.</p>;
     } else if (found.data.hits.length === 0) {
-      body = <p className="rounded-xl border border-white/10 px-4 py-10 text-center text-[13px] text-zinc-400">No {state === "all" ? "" : `${state} `}{kind === "pulls" ? "pull requests" : "issues"} match.</p>;
+      body = <p className="rounded-xl border border-white/10 px-4 py-8 text-center text-[13px] text-zinc-400">No {state === "all" ? "" : `${state} `}{kind === "pulls" ? "pull requests" : "issues"} match.</p>;
     } else {
       body = (
         <div className="space-y-2">
@@ -115,7 +115,7 @@ export default async function CodeSearchPage({ searchParams }: { searchParams: P
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {header}
       {form}
       {tabs}

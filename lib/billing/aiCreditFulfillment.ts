@@ -50,7 +50,8 @@ function assertCheckoutBinding(session: CheckoutSession) {
     || !purchaseId
     || !organizationId
     || !addOn
-    || addOn.category !== "ai_credits"
+    // AI credit packs, or a one-time services add-on (Auditor Room) that delivers no credit.
+    || (addOn.category !== "ai_credits" && addOn.category !== "services")
     || !session.id
     || session.currency?.toLowerCase() !== "usd"
     || session.amount_total !== addOn.priceCents

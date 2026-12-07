@@ -34,6 +34,11 @@ describe("investorUpdate", () => {
     expect(u.body).toContain("2 paying workspaces at risk");
     expect(u.body).toContain("1 workspace set to cancel");
   });
+  it("labels uptime from when checks began instead of calling a shorter period 30 days", () => {
+    expect(investorUpdate(overview, ops, now).body).toContain("- Uptime, 30 days: 99.9%");
+    const since = investorUpdate({ ...overview, enterprise: { ...overview.enterprise!, uptime30Since: "2026-11-30" } }, ops, now);
+    expect(since.body).toContain("- Uptime, since Nov 30 (when hourly checks began): 99.9%");
+  });
   it("leaves out unreadable parts and says so", () => {
     const u = investorUpdate({ ...overview, revenue: null, ai: null, customers: null }, null, now);
     expect(u.missing).toEqual(["revenue", "customers", "AI usage"]);

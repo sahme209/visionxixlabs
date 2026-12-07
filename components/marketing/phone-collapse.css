@@ -1,0 +1,42 @@
+/* Phones only: hide list items / table rows after the limit until "Show all" is pressed. */
+@media screen and (max-width: 767px) {
+  .phone-collapse[data-open="false"][data-limit="3"] :is(.phone-collapse-items > *, tbody > tr):nth-child(n + 4),
+  .phone-collapse[data-open="false"][data-limit="4"] :is(.phone-collapse-items > *, tbody > tr):nth-child(n + 5),
+  .phone-collapse[data-open="false"][data-limit="5"] :is(.phone-collapse-items > *, tbody > tr):nth-child(n + 6),
+  .phone-collapse[data-open="false"][data-limit="6"] :is(.phone-collapse-items > *, tbody > tr):nth-child(n + 7) {
+    display: none;
+  }
+}
+@media print {
+  .phone-collapse-toggle { display: none !important; }
+}
+
+/* Phones only: a table reads as stacked cards instead of narrow columns that grow very tall. */
+@media screen and (max-width: 767px) {
+  table.phone-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  table.phone-stack, table.phone-stack tbody, table.phone-stack tr, table.phone-stack td, table.phone-stack tbody th { display: block; width: 100% !important; min-width: 0 !important; white-space: normal !important; }
+  table.phone-stack tbody th { padding-bottom: 2px !important; }
+  /* Column names come back as small labels, since the header row is hidden on phones. */
+  table.phone-stack td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; line-height: 16px; color: rgb(113 113 122); font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; }
+  table.phone-stack tr { padding: 10px 0; }
+  table.phone-stack td { padding-top: 2px !important; padding-bottom: 2px !important; font-size: 13px; line-height: 20px; }
+}
+
+/* Phones only: a short row of cards scrolls sideways (one card at a time) instead of stacking tall. */
+@media screen and (max-width: 767px) {
+  .phone-swipe { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 0; padding-bottom: 6px; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .phone-swipe::-webkit-scrollbar { display: none; }
+  .phone-swipe > * { flex: 0 0 86%; scroll-snap-align: start; }
+  .phone-swipe:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.6); outline-offset: 4px; border-radius: 16px; }
+}
+
+/* A stacked table whose rows swipe sideways: one row card at a time. */
+@media screen and (max-width: 767px) {
+  table.phone-stack tbody.phone-swipe { display: flex; gap: 12px; }
+  table.phone-stack tbody.phone-swipe > tr { flex: 0 0 86%; }
+}
+
+/* Phones only: the estimate form shows one group of figures at a time (chosen with the buttons above it). */
+@media screen and (max-width: 767px) {
+  .roi-groups > fieldset[data-current="false"] { display: none; }
+}

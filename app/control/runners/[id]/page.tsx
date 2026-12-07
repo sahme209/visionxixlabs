@@ -1,0 +1,42 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { currentContext } from "@/lib/auth/currentContext";
+import { prisma } from "@/lib/db";
+import { ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "@/lib/ci/ciKernel";
+
+export const dynamic = "force-dynamic";
+
+type Step = { name: string; status: string; durationMs: number | null };
+
+/** One V19 Runner test job: its steps, the end of its log and the GitHub comparison. */
+export default async function RunnerJobPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const context = await currentContext();
+  if (!context.isAuthenticated || !context.organizationId) redirect(`/auth/signin?callbackUrl=/control/runners/${encodeURIComponent(id)}`);
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) notFound();
+  const job = await prisma.ciJob.findFirst({ where: { id, organizationId: String(context.organizationId) } }).catch(() => null);
+  if (!job) notFound();
+  const steps = Array.isArray(job.steps) ? job.steps as Step[] : [];
+  const pipelineSteps = Array.isArray((job.pipeline as { steps?: unknown })?.steps) ? (job.pipeline as { steps: Array<{ name: string }> }).steps : [];
+  const speed = speedComparison(job.durationMs, job.githubDurationMs);
+  const split = waitAndRunLabel(waitAndRun(job.createdAt, job.claimedAt, job.finishedAt), job.status);
+  const reason = ciReasonLabel(job.reason);
+  return (
+    <div>
+      <p className="text-sm"><Link href="/control/runners" className="text-zinc-400 underline">Runners</Link></p>
+      <h1 className="mt-2 text-2xl font-semibold tracking-[-0.04em]"><span className="font-mono">{job.owner}/{job.name}</span> {job.prNumber ? `#${job.prNumber}` : job.ref}</h1>
+      <p className="mt-2 text-sm text-zinc-400">Commit <span className="font-mono text-zinc-300">{job.commitSha}</span> · {job.status.replace("_", " ")}{job.durationMs ? ` in ${formatDuration(job.durationMs)}` : ""}{reason ? ` · ${reason}` : ""}</p>
+      {split && <p className="mt-1 text-sm text-zinc-400">{split}</p>}
+      {speed && <p className={`mt-1 text-sm ${speed.faster ? "text-emerald-300" : "text-zinc-300"}`}>{speed.label}{job.githubWorkflow ? ` (GitHub workflow ${job.githubWorkflow})` : ""}</p>}
+      {job.statusPosted === "not_posted" && <p className="mt-1 text-sm text-zinc-300">GitHub didn&apos;t accept the v19/tests status. Approve the V19 GitHub App&apos;s Commit statuses permission so the result shows on the pull request.</p>}
+      <ol className="mt-6 space-y-1" aria-label="Steps">
+        {pipelineSteps.map((step, i) => {
+          const s = steps[i];
+          return <li key={i} className="flex justify-between gap-3 rounded-md border border-white/8 px-3 py-2 text-sm"><span className="text-zinc-200">{step.name}</span><span className="text-zinc-400">{s ? `${s.status.replace("_", " ")}${s.durationMs !== null ? ` · ${formatDuration(s.durationMs)}` : ""}` : "not started"}</span></li>;
+        })}
+      </ol>
+      <h2 className="mt-6 text-sm text-zinc-300">Log (last 200 KB)</h2>
+      <pre className="mt-2 max-h-[60vh] overflow-auto rounded-lg border border-white/8 bg-black p-3 text-xs leading-5 text-zinc-200">{job.logTail || "No output yet."}</pre>
+    </div>
+  );
+}

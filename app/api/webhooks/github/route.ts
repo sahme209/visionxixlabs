@@ -17,6 +17,12 @@ import { handlePreviewDeliveryNow } from "@/lib/releaseops/previewEnvironmentsSe
 import { handleHostingPreviewDelivery } from "@/lib/hosting/hostingApps";
 import { handleHostingPushDelivery } from "@/lib/hosting/hostingOpsStore";
 import { handleAutoCancelDelivery } from "@/lib/pipelineRuns/pipelineSpeedReader";
+import { handleGithubMergeCheckDelivery } from "@/lib/connectors/github/githubMergeCheckRun";
+import { purgeInstallationTokenCache } from "@/lib/connectors/github/githubAppAuth";
+import { mergeCheckTarget } from "@/lib/connectors/github/githubMergeCheckWebhook";
+import { ciTarget } from "@/lib/ci/ciKernel";
+import { enqueueCiForDelivery } from "@/lib/ci/ciJobs";
+import { handleLaneProtectionRequest, handleLaneWorkflowRunCompleted } from "@/lib/deployLanes/laneStore";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -67,9 +73,20 @@ export async function POST(req: NextRequest): Promise<Response> {
         if (eventKind === "push") { try { await handleHostingPushDelivery(eventKind, payload); } catch { /* recorded per environment */ } }
         // Pipeline speed: cancel runs a newer run replaced, for repositories that switched it on.
         if (eventKind === "workflow_run") { try { await handleAutoCancelDelivery(eventKind, payload); } catch { /* audited per run */ } }
+        // Deploy lanes: a finished run frees the environment it held, and the next deploy in line goes.
+        if (eventKind === "workflow_run") { try { await handleLaneWorkflowRunCompleted(payload); } catch { /* the every-minute sweep frees it at the hold limit */ } }
       });
     } catch (err) {
       console.error("[GitHub Webhook] Git triggers could not be scheduled:", err instanceof Error ? err.name : "unknown");
+    }
+  }
+  // Deploy lanes: a run held by the V19 protection rule joins its environment's line (first delivery only;
+  // a redelivery of the same run never takes a second place).
+  if (r.body.ok && r.body.data && !r.body.data.idempotent && r.body.data.outcome === "accepted" && eventKind === "deployment_protection_rule") {
+    try {
+      after(async () => { try { await handleLaneProtectionRequest(payload); } catch { /* the run waits on the run map as before */ } });
+    } catch (err) {
+      console.error("[GitHub Webhook] deploy lane could not be scheduled:", err instanceof Error ? err.name : "unknown");
     }
   }
   // Preview environments react to pull requests the same way: after the answer, first delivery only.
@@ -82,6 +99,24 @@ export async function POST(req: NextRequest): Promise<Response> {
       });
     } catch (err) {
       console.error("[GitHub Webhook] preview environments could not be scheduled:", err instanceof Error ? err.name : "unknown");
+    }
+  }
+  // V19 merge check: a pull request, review or finished check re-checks that pull request after the answer.
+  // Runs on every verified delivery (re-checking is harmless); V19's own status never triggers it.
+  if (r.status < 500 && mergeCheckTarget(eventKind, payload)) {
+    try {
+      after(async () => { try { await handleGithubMergeCheckDelivery(eventKind, payload); } catch { /* the 5-minute run catches up */ } });
+    } catch (err) {
+      console.error("[GitHub Webhook] merge check could not be scheduled:", err instanceof Error ? err.name : "unknown");
+    }
+  }
+  // V19 Runner: a new pull request head (same repository only) or a push to the default branch queues a test job
+  // in workspaces that switched a runner on and whose repository has .v19/ci.json at that commit.
+  if (r.status < 500 && ciTarget(eventKind, payload)) {
+    try {
+      after(async () => { try { await enqueueCiForDelivery(eventKind, payload); } catch { /* best-effort */ } });
+    } catch (err) {
+      console.error("[GitHub Webhook] test job could not be scheduled:", err instanceof Error ? err.name : "unknown");
     }
   }
   return NextResponse.json(r.body, { status: r.status });
@@ -97,6 +132,8 @@ async function recordInstallationLifecycle(payload: unknown): Promise<void> {
   const id = p.installation?.id;
   const installationId = typeof id === "number" && Number.isSafeInteger(id) && id > 0 ? String(id) : null;
   if (!installationId) return;
+  // A permission the owner just accepted (for example Commit statuses) isn't in tokens minted before it.
+  if (p.action === "new_permissions_accepted") { purgeInstallationTokenCache(Number(installationId)); return; }
   const now = new Date();
   const data =
     p.action === "deleted" ? { status: "revoked", revokedAt: now }

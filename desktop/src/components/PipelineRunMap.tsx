@@ -1,7 +1,17 @@
+import { humanError } from "../lib/errorMessages";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ExternalLink } from "./Primitives";
-import { desktopClient, type PipelineAnnotation, type PipelineGate, type PipelineJob, type PipelineJobLog, type PipelineNode, type PipelineEvidence, type PipelineEvidenceKind, type PipelineNodeStatus, type PipelineRunAction, type PipelineRunGraph, type PipelineRunList, type PipelineStep } from "../lib/desktopClient";
+import { desktopClient, type DeploymentExecution, type PipelineAnnotation, type PipelineGate, type PipelineJob, type PipelineJobLog, type PipelineNode, type PipelineEvidence, type PipelineEvidenceKind, type PipelineNodeStatus, type PipelineRunAction, type PipelineRunGraph, type PipelineRunList, type PipelineStep } from "../lib/desktopClient";
 import "./PipelineRunMap.css";
+import { PipelineFlight } from "./PipelineFlight";
+import { layersAvailable } from "../../../lib/pipelineRuns/layersScene";
+import { Notice } from "./Notice";
+import { rememberRepository, rememberedRepository, repositoryChoiceNote } from "../lib/runsRepository";
+
+type RunViewMode = "flight" | "layers" | "map" | "timeline";
+const RUN_VIEW_MODES: RunViewMode[] = ["flight", "layers", "map", "timeline"];
+const RUN_VIEW_LABEL: Record<RunViewMode, string> = { flight: "Flight path", layers: "Layers", map: "Stage map", timeline: "Timeline" };
+const RUN_VIEW_HINT: Record<RunViewMode, string> = { flight: "The run as one track at true time scale", layers: "The run as one floor per environment", map: "Every stage as a card, with its jobs", timeline: "When each stage ran" };
 
 /**
  * Live pipeline run map. The build runs on GitHub Actions; the desktop app shows every
@@ -37,6 +47,7 @@ const ERRORS: Record<string, string> = {
   not_pending: "This gate was already decided. The map has been refreshed.",
   expired: "This approval request expired. The run will need to ask again.",
   v19_not_protection_rule: "GitHub only accepts V19's answer once the V19 App is a deployment protection rule on this environment.",
+  environment_busy: "Another deploy holds this environment. Approve this run when it's its turn (Runs → Who's deploying).",
   run_still_running: "The run is still going. Cancel it first, or wait for it to finish.",
   run_already_finished: "The run already finished. The map has been refreshed.",
   v19_cannot_control_runs: "GitHub refused. The V19 GitHub App needs Actions read and write access on this repository.",
@@ -87,7 +98,7 @@ function Icon({ status }: { status: PipelineNodeStatus }) {
 
 // A client that cannot read runs shows the error state instead of failing the whole Deployments view.
 function fetchRunList(repo: string | null) {
-  return Promise.resolve().then(() => desktopClient.pipelineRuns(repo)).catch(() => ({ ok: false as const, error: "github_unavailable" }));
+  return Promise.resolve().then(() => desktopClient.pipelineRuns(repo, repo ? null : rememberedRepository())).catch(() => ({ ok: false as const, error: "github_unavailable" }));
 }
 function fetchRunGraph(repo: string, id: number) {
   return Promise.resolve().then(() => desktopClient.pipelineRun(repo, id)).catch(() => ({ ok: false as const, error: "github_unavailable" }));
@@ -114,18 +125,24 @@ function sendRunAction(repo: string, runId: number, action: PipelineRunAction, d
 
 type Load<T> = { kind: "loading" } | { kind: "error"; error: string } | { kind: "ready"; data: T };
 
-export function PipelineRunMap({ onConnectGithub }: { onConnectGithub?: () => void } = {}) {
+/** A run another view asked to open here (Run history, the Environment board). `nonce` makes a repeat request count. */
+export interface PipelineRunFocus { repository: string; runId: number; nonce: number }
+
+export function PipelineRunMap({ onConnectGithub, focus, records, onOpenRecord }: { onConnectGithub?: () => void; focus?: PipelineRunFocus | null; records?: readonly Pick<DeploymentExecution, "id" | "repositoryFullName" | "workflowRunId">[]; onOpenRecord?: (executionId: string) => void }) {
   const [list, setList] = useState<Load<PipelineRunList>>({ kind: "loading" });
   const [repository, setRepository] = useState<string | null>(null);
   const [runId, setRunId] = useState<number | null>(null);
   const [graph, setGraph] = useState<{ key: string; load: Load<PipelineRunGraph> } | null>(null);
   const [selected, setSelected] = useState<{ key: string; id: string } | null>(null);
+  // A run opened from another view stays selected even when it is older than the 20 runs listed.
+  const pinned = useRef<{ repository: string; runId: number } | null>(null);
 
   const applyList = useCallback((result: Awaited<ReturnType<typeof fetchRunList>>) => {
     if (!result.ok) { setList({ kind: "error", error: result.error }); return; }
     setList({ kind: "ready", data: result.data });
     setRepository(result.data.repository);
-    setRunId(current => current && result.data.runs.some(r => r.id === current) ? current : (result.data.runs.find(r => LIVE.has(r.status)) ?? result.data.runs[0])?.id ?? null);
+    const pin = pinned.current && result.data.repository && pinned.current.repository.toLowerCase() === result.data.repository.toLowerCase() ? pinned.current.runId : null;
+    setRunId(current => pin ?? (current && result.data.runs.some(r => r.id === current) ? current : (result.data.runs.find(r => LIVE.has(r.status)) ?? result.data.runs[0])?.id ?? null));
   }, []);
   const applyGraph = useCallback((key: string, result: Awaited<ReturnType<typeof fetchRunGraph>>) => {
     // A failed background refresh keeps the last good map instead of blanking it.
@@ -133,12 +150,17 @@ export function PipelineRunMap({ onConnectGithub }: { onConnectGithub?: () => vo
   }, []);
   const reloadList = useCallback((repo: string | null) => { void fetchRunList(repo).then(applyList); }, [applyList]);
   const reloadGraph = useCallback((repo: string, id: number) => { void fetchRunGraph(repo, id).then(r => applyGraph(`${repo}#${id}`, r)); }, [applyGraph]);
+  const pickRepository = (repo: string) => { rememberRepository(repo); pinned.current = null; setRunId(null); reloadList(repo); };
 
+  const focusNonce = focus?.nonce ?? null;
   useEffect(() => {
     let alive = true;
-    void fetchRunList(null).then(r => { if (alive) applyList(r); });
+    if (focus) { pinned.current = { repository: focus.repository, runId: focus.runId }; setRunId(focus.runId); }
+    void fetchRunList(focus?.repository ?? null).then(r => { if (alive) applyList(r); });
     return () => { alive = false; };
-  }, [applyList]);
+    // Only a new focus request reloads; the focus object itself is recreated on every parent render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [applyList, focusNonce]);
   const currentKey = repository && runId ? `${repository}#${runId}` : null;
   useEffect(() => {
     if (!repository || !runId) return;
@@ -155,6 +177,12 @@ export function PipelineRunMap({ onConnectGithub }: { onConnectGithub?: () => vo
     return () => clearInterval(timer);
   }, [live, repository, runId, reloadGraph]);
 
+  const ready = list.kind === "ready" ? list.data : null;
+  const runs = ready?.runs ?? [];
+  const unlisted = runId && !runs.some(r => r.id === runId) ? runId : null;
+  const record = runId && repository ? records?.find(r => r.workflowRunId === String(runId) && r.repositoryFullName.toLowerCase() === repository.toLowerCase()) : undefined;
+  const note = ready && ready.repositories.length > 1 ? repositoryChoiceNote(ready.chosenBecause) : null;
+
   return (
     <section className="run-map glass-card" aria-labelledby="run-map-title">
       <header className="run-map-head">
@@ -162,24 +190,28 @@ export function PipelineRunMap({ onConnectGithub }: { onConnectGithub?: () => vo
           <h2 id="run-map-title">Live pipeline runs</h2>
           <p>Every stage of your CI run, with gated stages decided here.</p>
         </div>
-        {list.kind === "ready" && list.data.repositories.length > 0 && (
+        {ready && ready.repositories.length > 0 && (
           <div className="run-map-pickers">
-            <select aria-label="Repository" value={repository ?? ""} onChange={e => { setRunId(null); reloadList(e.target.value); }}>
-              {list.data.repositories.map(r => <option key={r} value={r}>{r}</option>)}
-            </select>
-            <select aria-label="Run" value={runId ?? ""} onChange={e => setRunId(Number(e.target.value))}>
-              {list.data.runs.map(r => <option key={r.id} value={r.id}>{`${LABEL[r.status]} · ${r.workflowName}${r.runNumber ? ` #${r.runNumber}` : ""} · ${r.title}`}</option>)}
-            </select>
+            {ready.repositories.length > 1
+              ? <select aria-label="Repository" value={repository ?? ""} onChange={e => pickRepository(e.target.value)}>
+                  {ready.repositories.map(r => <option key={r} value={r}>{r}</option>)}
+                </select>
+              : <span className="run-map-repo" aria-label="Repository">{repository}</span>}
+            {runs.length > 0 && <select aria-label="Run" value={runId ?? ""} onChange={e => { pinned.current = null; setRunId(Number(e.target.value)); }}>
+              {unlisted ? <option value={unlisted}>{`Run ${unlisted} (opened from history)`}</option> : null}
+              {runs.map(r => <option key={r.id} value={r.id}>{`${LABEL[r.status]} · ${r.workflowName}${r.runNumber ? ` #${r.runNumber}` : ""} · ${r.title}`}</option>)}
+            </select>}
             <button type="button" className="btn-secondary" onClick={() => { reloadList(repository); if (repository && runId) reloadGraph(repository, runId); }}>Refresh</button>
           </div>
         )}
       </header>
+      {(note || (record && onOpenRecord)) && <p className="run-map-note">{note}{note && record && onOpenRecord ? " " : null}{record && onOpenRecord ? <>V19 dispatched this run. <button type="button" className="link" onClick={() => onOpenRecord(record.id)}>See its deploy record</button></> : null}</p>}
       {list.kind === "loading" && <p className="run-map-note">Loading runs…</p>}
-      {list.kind === "error" && <p role="alert" className="run-map-note">{ERRORS[list.error] ?? "Runs could not be loaded."}</p>}
-      {list.kind === "ready" && !list.data.repositories.length && <p className="run-map-note">No GitHub repositories are connected yet. Connect GitHub and your runs appear here.{onConnectGithub && <> <button type="button" className="btn-secondary ml-2" onClick={onConnectGithub}>Connect GitHub</button></>}</p>}
-      {list.kind === "ready" && list.data.repositories.length > 0 && !list.data.runs.length && <p className="run-map-note">No workflow runs yet in this repository.</p>}
+      {list.kind === "error" && <Notice onRetry={() => reloadList(repository)}>{ERRORS[list.error] ?? "Runs could not be loaded."}</Notice>}
+      {ready && !ready.repositories.length && <p className="run-map-note">No GitHub repositories are connected yet. Connect GitHub and your runs appear here.{onConnectGithub && <> <button type="button" className="btn-secondary ml-2" onClick={onConnectGithub}>Connect GitHub</button></>}</p>}
+      {ready && ready.repositories.length > 0 && !runs.length && !unlisted && <p className="run-map-note">No workflow runs yet in this repository.</p>}
       {view?.kind === "loading" && <p className="run-map-note">Reading the run from GitHub…</p>}
-      {view?.kind === "error" && <p role="alert" className="run-map-note">{ERRORS[view.error] ?? "This run could not be read."}</p>}
+      {view?.kind === "error" && <Notice onRetry={() => repository && runId && reloadGraph(repository, runId)}>{ERRORS[view.error] ?? "This run could not be read."}</Notice>}
       {view?.kind === "ready" && repository && currentKey && <RunView graph={view.data} repository={repository} selected={selectedId} onSelect={id => setSelected(id ? { key: currentKey, id } : null)} onDecided={() => reloadGraph(repository, view.data.run.id)} onRunChanged={() => { reloadList(repository); reloadGraph(repository, view.data.run.id); }} />}
     </section>
   );
@@ -187,7 +219,8 @@ export function PipelineRunMap({ onConnectGithub }: { onConnectGithub?: () => vo
 
 function RunView({ graph, repository, selected, onSelect, onDecided, onRunChanged }: { graph: PipelineRunGraph; repository: string; selected: string | null; onSelect: (id: string | null) => void; onDecided: () => void; onRunChanged: () => void }) {
   const run = graph.run;
-  const [mode, setMode] = useState<"map" | "timeline">("map");
+  const [mode, setMode] = useState<RunViewMode>("flight");
+  const modes = RUN_VIEW_MODES.filter(m => m !== "layers" || layersAvailable(graph));
   const [focusJob, setFocusJob] = useState<number | null>(null);
   const selectNode = (id: string | null) => { setFocusJob(null); onSelect(id); };
   const selectJob = (nodeId: string, jobId: number) => { setFocusJob(jobId); onSelect(nodeId); };
@@ -226,14 +259,14 @@ function RunView({ graph, repository, selected, onSelect, onDecided, onRunChange
         <p className="run-map-legend">
           <code>{run.workflowPath?.split("/").pop() ?? run.workflowName}</code>
           {run.event && <span>on: {run.event}</span>}
-          {graph.insights.criticalPath.length > 1 && <span><span className="run-map-critical-key" aria-hidden="true" />Critical path</span>}
+          {mode === "map" && graph.insights.criticalPath.length > 1 && <span><span className="run-map-critical-key" aria-hidden="true" />Critical path</span>}
           {!graph.layoutFromWorkflow && <span>Workflow file unavailable; stages shown in start order.</span>}
           {LIVE.has(run.status) && <span className="live">Live · updates every 5s</span>}
           <span role="group" aria-label="View" className="run-map-toggle">
-            {(["map", "timeline"] as const).map(m => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>{m === "map" ? "Stage map" : "Timeline"}</button>)}
+            {modes.map(m => <button key={m} type="button" aria-pressed={mode === m} title={RUN_VIEW_HINT[m]} onClick={() => setMode(m)}>{RUN_VIEW_LABEL[m]}</button>)}
           </span>
         </p>
-        {mode === "map" ? <Canvas graph={graph} selected={selected} onSelect={selectNode} onSelectJob={selectJob} /> : <div className="run-map-scroll"><Timeline graph={graph} selected={selected} onSelect={selectNode} /></div>}
+        {mode === "flight" || (mode === "layers" && modes.includes("layers")) ? <PipelineFlight graph={graph} view={mode} selected={selected} onSelect={selectNode} /> : mode === "timeline" ? <div className="run-map-scroll"><Timeline graph={graph} selected={selected} onSelect={selectNode} /></div> : <Canvas graph={graph} selected={selected} onSelect={selectNode} onSelectJob={selectJob} />}
       </div>
       </div>
       {node && <NodeDetail node={node} focusJob={focusJob} runId={run.id} repository={repository} canRerun={Boolean(run.canRerunJobs)} onClose={() => selectNode(null)} onRunChanged={onRunChanged} />}
@@ -489,7 +522,7 @@ function StepLog({ job, step, runId, repository }: { job: PipelineJob; step: Pip
     const timer = setInterval(() => { if (document.visibilityState === "visible") load(); }, POLL_MS);
     return () => { alive = false; clearInterval(timer); };
   }, [repository, runId, job.id, step.number, running, step.completedAt]);
-  if (log.kind === "loading") return <p className="sub run-map-log-note">Reading this step's log from GitHub…</p>;
+  if (log.kind === "loading") return <p role="status" className="craft-loading">Reading this step's log from GitHub…</p>;
   if (log.kind === "error") return <p role="alert" className="sub run-map-log-note">{log.error === "log_unavailable" && running ? "GitHub has not published this step's output yet. V19 checks again every 5 seconds." : ERRORS[log.error] ?? "The log could not be read."}</p>;
   return <LogView data={log.data} step={step} running={running} jobUrl={job.url} />;
 }
@@ -616,7 +649,7 @@ function GateCard({ gate, stage, runId, repository, onDecided }: { gate: Pipelin
     setBusy(decision); setMessage(null);
     const result = await desktopClient.decidePipelineGate(runId, { repository, decision, note, gate: gate.kind === "v19_approval" ? { kind: "v19_approval", requestId: gate.requestId ?? "" } : { kind: "github_environment", environment: gate.environment } });
     setBusy(null);
-    if (!result.ok) { setMessage({ text: ERRORS[result.error] ?? "The decision was not recorded.", link: result.error === "v19_not_protection_rule" ? `https://github.com/${repository}/settings/environments` : undefined }); return; }
+    if (!result.ok) { setMessage({ text: ERRORS[result.error] ?? humanError(result.error, "The decision was not recorded."), link: result.error === "v19_not_protection_rule" ? `https://github.com/${repository}/settings/environments` : undefined }); return; }
     setMessage({ text: result.data.state === "first_approval_recorded" ? "First approval recorded. A second owner or admin must approve." : decision === "approve" ? "Approved. The run continues." : "Rejected. The run stops at this stage." });
     onDecided();
   };

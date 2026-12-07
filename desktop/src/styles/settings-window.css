@@ -14,7 +14,7 @@ html[data-theme="light"] .studio-settings-window-layer { background: rgb(30 28 2
   --sw-surface: #1f1f1e; --sw-rail: #1f1f1e; --sw-line: rgb(255 255 255 / .08); --sw-line-strong: rgb(255 255 255 / .13);
   --sw-ink: #f4f4f2; --sw-ink-2: #b4b3ae; --sw-ink-3: #8a8983; --sw-control: #313130; --sw-control-hover: #3b3b3a; --sw-field: #2a2a29;
   flex: none; width: min(1360px, 100%); height: min(1060px, calc(100vh - 2 * var(--sw-pad-y))); min-height: 0; padding: 0;
-  border: 1px solid var(--sw-line-strong); border-radius: 16px; overflow: hidden;
+  border: 1px solid var(--sw-line-strong); border-radius: 12px; overflow: hidden;
   background: var(--sw-surface); color: var(--sw-ink);
   box-shadow: 0 0 0 1px rgb(0 0 0 / .4), 0 24px 70px -12px rgb(0 0 0 / .7), 0 8px 24px rgb(0 0 0 / .35);
   animation: settings-window-rise .2s cubic-bezier(.2, .8, .2, 1) both;
@@ -35,8 +35,8 @@ html[data-theme="light"] #studio-workspace-content .studio-settings-window-layer
 #studio-workspace-content .studio-settings-window-layer .studio-settings-heading h1 { font-size: 15px; line-height: 22px; font-weight: 600; letter-spacing: -.005em; color: var(--sw-ink); }
 #studio-workspace-content .studio-settings-window-layer .studio-settings-heading p { display: none; }
 .studio-settings-close {
-  display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--sw-ink-2);
-  transition: background-color .14s ease, color .14s ease;
+  display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; color: var(--sw-ink-2);
+  transition: background-color .12s ease, color .12s ease;
 }
 .studio-settings-close:hover { background: var(--sw-control, rgb(255 255 255 / .08)); color: var(--sw-ink, #fff); }
 .studio-settings-close svg { width: 18px; height: 18px; }
@@ -57,7 +57,7 @@ html[data-theme="light"] #studio-workspace-content .studio-settings-window-layer
 #studio-workspace-content .studio-settings-window-layer .studio-settings-tabs-workspace { display: none; }
 #studio-workspace-content .studio-settings-window-layer .studio-settings-tabs-search {
   width: 100%; min-height: 36px; margin: 0 0 10px; padding: 0 10px; gap: 9px;
-  border: 1px solid transparent; border-radius: 9px; background: var(--sw-field); color: var(--sw-ink-3); box-shadow: none;
+  border: 1px solid transparent; border-radius: 12px; background: var(--sw-field); color: var(--sw-ink-3); box-shadow: none;
 }
 #studio-workspace-content .studio-settings-window-layer .studio-settings-tabs-search:focus-within { border-color: color-mix(in srgb, var(--status-blue) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-blue) 18%, transparent); }
 #studio-workspace-content .studio-settings-window-layer .studio-settings-tabs-search svg { width: 16px; height: 16px; }
@@ -90,7 +90,7 @@ html[data-theme="light"] #studio-workspace-content .studio-settings-window-layer
 #studio-workspace-content .studio-settings-window-layer .studio-settings-sub-tabs > button,
 #studio-workspace-content .studio-settings-window-layer .studio-settings-search-group > button {
   display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; min-height: 34px; margin: 0; padding: 0 10px;
-  border: 0; border-radius: 8px; background: transparent; box-shadow: none;
+  border: 0; border-radius: 6px; background: transparent; box-shadow: none;
   color: var(--sw-ink); font-size: 14px; line-height: 20px; font-weight: 450; text-align: left; white-space: nowrap;
   transition: background-color .12s ease;
 }
@@ -106,7 +106,7 @@ html[data-theme="light"] #studio-workspace-content .studio-settings-window-layer
 .studio-settings-nav-footer { display: none; }
 #studio-workspace-content .studio-settings-window-layer .studio-settings-nav-footer {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin: auto 0 0; padding: 8px 10px; min-height: 34px;
-  border-radius: 8px; color: var(--sw-ink-2); font-size: 13px; text-align: left; transition: background-color .12s ease, color .12s ease;
+  border-radius: 6px; color: var(--sw-ink-2); font-size: 13px; text-align: left; transition: background-color .12s ease, color .12s ease;
 }
 #studio-workspace-content .studio-settings-window-layer .studio-settings-nav-footer:hover { background: color-mix(in srgb, var(--sw-control) 60%, transparent); color: var(--sw-ink); }
 #studio-workspace-content .studio-settings-window-layer .studio-settings-nav-footer svg { width: 16px; height: 16px; }
@@ -123,12 +123,12 @@ html[data-theme="light"] #studio-workspace-content .studio-settings-window-layer
 
 /* Controls take the window's quiet filled style */
 #studio-workspace-content .studio-settings-window-layer .studio-settings-content :is(.btn-secondary, .btn-primary) {
-  min-height: 32px; padding: 5px 12px; border-radius: 8px; font-size: 13.5px; font-weight: 500; box-shadow: none;
+  min-height: 32px; padding: 5px 12px; border-radius: 6px; font-size: 13.5px; font-weight: 500; box-shadow: none;
 }
 #studio-workspace-content .studio-settings-window-layer .studio-settings-content .btn-secondary { border-color: transparent; background: var(--sw-control); color: var(--sw-ink); }
 #studio-workspace-content .studio-settings-window-layer .studio-settings-content .btn-secondary:hover { background: var(--sw-control-hover); }
 #studio-workspace-content .studio-settings-window-layer .studio-settings-content :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea)[class*="border"] {
-  min-height: 34px; border-color: transparent; border-radius: 8px; background-color: var(--sw-field); color: var(--sw-ink); font-size: 13.5px; box-shadow: none;
+  min-height: 34px; border-color: transparent; border-radius: 6px; background-color: var(--sw-field); color: var(--sw-ink); font-size: 13.5px; box-shadow: none;
 }
 #studio-workspace-content .studio-settings-window-layer .studio-settings-content :is(input, select, textarea)[class*="border"]:focus-visible {
   outline: none; border-color: color-mix(in srgb, var(--status-blue) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-blue) 18%, transparent);
@@ -143,7 +143,7 @@ html[data-reduce-motion="true"] :is(.studio-settings-window-layer, .studio-setti
 #studio-workspace-content .studio-settings-window-layer .studio-settings-content :is(section, .studio-settings-configuration, .studio-settings-facts) { border-color: var(--sw-line); }
 #studio-workspace-content .studio-settings-window-layer .studio-settings-overview-column { border-top: 0; padding-top: 0; }
 #studio-workspace-content .studio-settings-window-layer .studio-settings-content button[class*="border-white"] {
-  min-height: 32px; padding: 5px 12px; border-color: transparent; border-radius: 8px; background: var(--sw-control); color: var(--sw-ink); font-size: 13.5px; font-weight: 500;
+  min-height: 32px; padding: 5px 12px; border-color: transparent; border-radius: 6px; background: var(--sw-control); color: var(--sw-ink); font-size: 13.5px; font-weight: 500;
 }
 #studio-workspace-content .studio-settings-window-layer .studio-settings-content button[class*="border-white"]:hover { background: var(--sw-control-hover); }
 #studio-workspace-content .studio-settings-window-layer .studio-settings-overview-links { border-block: 0; margin-block: 0 8px; }
@@ -154,7 +154,7 @@ html[data-reduce-motion="true"] :is(.studio-settings-window-layer, .studio-setti
 /* Rows: label (+ small badge) and description on the left, the control on the right, hairline between rows */
 .settings-row-badge {
   display: inline-block; margin-inline-start: 8px; padding: 1px 7px; border-radius: 6px; vertical-align: 1px;
-  background: rgb(127 127 127 / .16); color: rgb(var(--neutral-zinc-400)); font-size: 11px; line-height: 16px; font-weight: 500; white-space: nowrap;
+  background: rgb(127 127 127 / .16); color: rgb(var(--neutral-zinc-400)); font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap;
 }
 #studio-workspace-content .studio-settings-window-layer .settings-group { margin-bottom: 34px; }
 #studio-workspace-content .studio-settings-window-layer .settings-group-label { margin-bottom: 6px; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--sw-ink); }
@@ -163,9 +163,9 @@ html[data-reduce-motion="true"] :is(.studio-settings-window-layer, .studio-setti
 #studio-workspace-content .studio-settings-window-layer .settings-row-title { font-size: 14px; line-height: 21px; color: var(--sw-ink); }
 #studio-workspace-content .studio-settings-window-layer .settings-row-title + p { margin-top: 3px; font-size: 13.5px; line-height: 20px; color: var(--sw-ink-2); }
 #studio-workspace-content .studio-settings-window-layer .settings-row-badge { background: var(--sw-control); color: var(--sw-ink-2); }
-#studio-workspace-content .studio-settings-window-layer .settings-row select { min-width: 200px; min-height: 34px; padding-inline: 12px 30px; border-color: transparent; border-radius: 8px; background-color: var(--sw-control); color: var(--sw-ink); font-size: 13.5px; }
+#studio-workspace-content .studio-settings-window-layer .settings-row select { min-width: 200px; min-height: 34px; padding-inline: 12px 30px; border-color: transparent; border-radius: 6px; background-color: var(--sw-control); color: var(--sw-ink); font-size: 13.5px; }
 #studio-workspace-content .studio-settings-window-layer .settings-row [role="switch"][aria-checked="true"] { background: #3b78d8; border-color: transparent; }
 #studio-workspace-content .studio-settings-window-layer .studio-settings-content :is(.text-xs, .text-\[11px\], .text-\[12px\]):is(p, li, dd, dt, span, label) { font-size: 13px; line-height: 20px; }
 #studio-workspace-content .studio-settings-window-layer .studio-settings-content :is(.text-zinc-500, .text-zinc-400):is(p, li, dd, dt, span, label) { color: var(--sw-ink-2); }
 #studio-workspace-content .studio-settings-window-layer .studio-settings-content :is(.rounded-lg, .rounded-xl, .rounded-2xl)[class*="border-white"]:not(button, input, select, textarea, .settings-group-body) { border-color: var(--sw-line); background: color-mix(in srgb, var(--sw-control) 34%, transparent); }
-#studio-workspace-content .studio-settings-window-layer .studio-settings-preference-issue { margin: 0 0 16px; padding: 10px 14px; border-radius: 10px; background: color-mix(in srgb, var(--status-amber) 10%, transparent); color: var(--sw-ink); font-size: 13px; }
+#studio-workspace-content .studio-settings-window-layer .studio-settings-preference-issue { margin: 0 0 16px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--sw-line, rgb(255 255 255 / .1)); background: transparent; color: var(--sw-ink); font-size: 13px; }

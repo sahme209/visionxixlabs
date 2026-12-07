@@ -7,6 +7,7 @@ import { evaluateChangeWindow, formatInRuleZone, parseChangeWindowRule } from ".
 import { BYPASS_REASON_MIN_LENGTH } from "../../../../lib/releaseops/bypassReason";
 import type { DatabaseChangeEvidence, SbomChange, VerifiedDesktopIdentity } from "../../lib/desktopClient";
 import { humanError } from "../../lib/errorMessages";
+import { checkKindLabel } from "../../lib/releaseLabels";
 
 export { BYPASS_REASON_MIN_LENGTH };
 
@@ -90,13 +91,13 @@ export function DeployGroup({ label, children, id, collapsible, hint }: { label:
 
 export function BlockingChecksNote({ checks, commit, bypass }: { checks: Array<{ key: string; name: string; kind: string; stage: string; enforced: boolean }> | "unavailable" | null; commit: string | null; bypass: boolean }) {
   if (checks === null) return null;
-  if (checks === "unavailable") return <p className="mt-3 text-[11px] text-amber-300">Deployment checks could not be read. Dispatch is refused until they can be checked.</p>;
+  if (checks === "unavailable") return <p className="mt-3 text-[12px] text-amber-300">Deployment checks could not be read. Dispatch is refused until they can be checked.</p>;
   if (checks.length === 0) return null;
   const stageName = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   return (
     <div className="mt-3 rounded-lg border border-white/10 bg-white/[0.02] p-3 text-[12px] text-zinc-300" aria-label="Blocking deployment checks">
       <p>{bypass ? "The emergency bypass skips these blocking checks; the bypass is audited." : <>Before dispatch, these blocking checks must have passed {commit ? <>for <span className="font-mono">{commit.slice(0, 12)}</span></> : "for the source commit"} within the last 72 hours:</>}</p>
-      <ul className="mt-2 space-y-1">{checks.map((c) => <li key={c.key}><span className="text-zinc-100">{c.name}</span> <span className="text-zinc-500">· {stageName(c.stage)} · {c.kind.replaceAll("_", " ")}{c.enforced ? "" : " · not enforced yet"}</span></li>)}</ul>
+      <ul className="mt-2 space-y-1">{checks.map((c) => <li key={c.key}><span className="text-zinc-100">{c.name}</span> <span className="text-zinc-500">· {stageName(c.stage)} · {checkKindLabel(c.kind)}{c.enforced ? "" : " · not enforced yet"}</span></li>)}</ul>
     </div>);
 }
 
@@ -110,7 +111,7 @@ export function SbomChangeNote({ change }: { change: SbomChange }) {
   return (
     <details className="mt-2 rounded-lg border border-white/8 px-3 py-2 text-[12px] text-zinc-300">
       <summary className="cursor-pointer">Components vs running release: {change.added} added, {change.removed} removed, {change.changed} changed, {change.unchanged} unchanged</summary>
-      <ul className="mt-2 space-y-0.5 font-mono text-[11px] text-zinc-400">
+      <ul className="mt-2 space-y-0.5 font-mono text-[12px] text-zinc-400">
         {change.detail.added.map((c) => <li key={`a${label(c)}${c.version}`}>+ {label(c)} {c.version}</li>)}
         {change.detail.removed.map((c) => <li key={`r${label(c)}${c.version}`}>− {label(c)} {c.version}</li>)}
         {change.detail.changed.map((c) => <li key={`c${label(c)}`}>~ {label(c)} {c.from} → {c.to}</li>)}
@@ -123,14 +124,14 @@ export function SbomChangeNote({ change }: { change: SbomChange }) {
 export function DatabaseChangesNote({ evidence }: { evidence: DatabaseChangeEvidence }) {
   const short = (sha: string) => sha.slice(0, 12);
   if (evidence.status === "detected") return (
-    <div className="mt-3 rounded-lg border border-amber-500/25 bg-amber-500/5 p-3 text-[12px] text-amber-200" aria-label="Database changes">
+    <div className="mt-3 rounded-lg border border-white/10 bg-white/4 p-3 text-[12px] text-amber-200" aria-label="Database changes">
       <p>This commit changes database migrations since the last successful deployment here (<span className="font-mono">{short(evidence.since)}</span>). Review the migration and its rollback before dispatching.</p>
-      <ul className="mt-2 space-y-0.5 font-mono text-[11px] text-amber-100/90">{evidence.paths.slice(0, 10).map((p) => <li key={p}>{p}</li>)}{evidence.paths.length > 10 && <li>…and {evidence.paths.length - 10} more</li>}</ul>
-      {evidence.truncated && <p className="mt-1 text-[11px] text-amber-200/80">The comparison lists at most 300 files, so more may have changed.</p>}
+      <ul className="mt-2 space-y-0.5 font-mono text-[12px] text-amber-100/90">{evidence.paths.slice(0, 10).map((p) => <li key={p}>{p}</li>)}{evidence.paths.length > 10 && <li>…and {evidence.paths.length - 10} more</li>}</ul>
+      {evidence.truncated && <p className="mt-1 text-[12px] text-amber-200/80">The comparison lists at most 300 files, so more may have changed.</p>}
     </div>);
   const text = evidence.status === "none_detected" ? `No database migration files changed since the last successful deployment here (${short(evidence.since)})${evidence.truncated ? "; the comparison was truncated, so check large changes yourself" : ""}.`
     : evidence.status === "first_deployment" ? "First recorded deployment of this repository here, so database changes could not be compared."
     : evidence.status === "same_commit" ? "This commit is already the last successful deployment here."
     : "Database changes could not be compared for this commit.";
-  return <p className="mt-3 text-[11px] text-zinc-400" aria-label="Database changes">{text}</p>;
+  return <p className="mt-3 text-[12px] text-zinc-400" aria-label="Database changes">{text}</p>;
 }

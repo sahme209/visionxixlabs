@@ -75,7 +75,7 @@ export function BotReadinessReportPanel({task,dirty,active}:Props){
  if(!task)return <><h2 className="text-sm font-medium text-zinc-200">No task outputs yet.</h2><p className="mt-3 text-xs leading-6 text-zinc-500">Save a task draft to prepare a recorded workspace report. General AI and computer execution are separate capabilities.</p></>;
  return <section aria-label="Recorded readiness report" className="space-y-4">
   <div><h2 className="text-sm font-medium text-zinc-200">Recorded workspace metadata only</h2><p className="mt-2 text-xs leading-6 text-zinc-400">Current workspace access, recorded app connections and the latest 25 releases. No AI model or connected app is contacted. This does not execute your saved instructions.</p></div>
-  {!capabilities&&busy==='load'&&<p role="status" className="text-xs text-zinc-400">Checking report availability…</p>}
+  {!capabilities&&busy==='load'&&<p role="status" className="craft-loading">Checking report availability…</p>}
   {capabilities&&!capabilities.enabled&&<p className="text-xs text-zinc-400">Reports are not enabled for this service yet.</p>}
   {dirty&&<p className="text-xs text-zinc-400">Save your changes before creating a report.</p>}
   <label className="flex items-start gap-2 text-xs leading-5 text-zinc-400"><input type="checkbox" checked={confirmed} disabled={Boolean(busy)} onChange={event=>setConfirmed(event.target.checked)} />I confirm this report uses recorded workspace metadata only.</label>
@@ -83,7 +83,7 @@ export function BotReadinessReportPanel({task,dirty,active}:Props){
   {busy==='start'&&<p role="status" className="text-xs text-zinc-400">Creating the recorded report…</p>}
   {run&&<p role="status" className="text-xs text-zinc-400">{labels[run.status]} · runbook version {run.taskVersion}</p>}
   {error&&<p role="alert" className="text-xs leading-5 text-zinc-300">{plainError(error)}</p>}
-  {report?<article aria-label="Saved readiness report" className="rounded-xl border border-white/10 p-3"><p className="mb-3 text-xs text-zinc-500">Observed {new Date(report.observedAt).toLocaleString()}</p><RecordedReportContent content={report.content}/></article>:<p className="text-xs text-zinc-500">No task outputs yet.</p>}
+  {report?<article aria-label="Saved readiness report" className="rounded-xl border border-white/10 p-3"><p className="mb-3 text-xs text-zinc-500">Observed {new Date(report.observedAt).toLocaleString()}</p><RecordedReportContent content={report.content}/></article>:<p className="craft-empty-line">No task outputs yet.</p>}
   {runs.length>0&&<div className="space-y-2"><h3 className="text-xs font-medium text-zinc-400">Recent reports{truncated?' · latest five':''}</h3>{runs.map(item=><button key={item.id} type="button" className="block w-full rounded-lg border border-white/10 p-2 text-left text-xs text-zinc-400" disabled={Boolean(busy)} aria-label={`Open report from version ${item.taskVersion}`} onClick={()=>void check(item.id)}>Version {item.taskVersion} · {labels[item.status]} · {new Date(item.createdAt).toLocaleString()}</button>)}</div>}
  </section>;
 }

@@ -14,6 +14,7 @@ import { AnalyticsTab, UploadsPanel, type UploadRow } from "./DataTabs";
 import { api, DNS_STATE, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import type { OverviewServer } from "./HostingOverview";
 import { CanaryPanel, GradualRolloutCard, type CanaryView, type GradualRollout } from "./CanaryPanel";
+import { WatchForApp } from "@/components/cockpit/watch/WatchForApp";
 import { AlertsPanel, LogDrainPanel, RoutingPanel, AppVariablesPanel, AutomationPanel, FiringAlerts, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
 
 interface Rollout {
@@ -174,7 +175,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         </div>
       </header>
 
-      {message && <p role="status" className={`mt-4 rounded-lg border p-3 text-sm ${message.tone === "ok" ? "border-emerald-400/30 bg-emerald-400/5 text-emerald-100" : "border-amber-400/30 bg-amber-400/5 text-amber-100"}`}>{message.text}</p>}
+      {message && <p role="status" className={`mt-4 rounded-lg border p-3 text-sm ${message.tone === "ok" ? "border-emerald-400/30 bg-emerald-400/5 text-emerald-100" : "border-white/10 bg-white/4 text-amber-100"}`}>{message.text}</p>}
 
       <OpsStrip ops={strip} />
       <FiringAlerts ops={ops} onOpen={() => selectTab("observability")} />
@@ -190,7 +191,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
               <div className="flex items-center gap-2"><p className="hosting-eyebrow">{env.environmentName}</p><span className="ml-auto">{working ? <RolloutPill status={latest!.status} /> : latest?.status === "failed" ? <RolloutPill status="failed" /> : env.canary?.canary ? <StatusPill label={`Rolling out · ${env.canary.canary.percent}%`} tone="busy" live /> : env.current ? <StatusPill label="Live" tone="ok" live /> : <StatusPill label="Not deployed" tone="idle" />}</span></div>
               {env.current ? (
                 <p className="mt-3 text-sm text-zinc-100"><span className="hosting-mono">{shortSha(env.current.commitSha)}</span>{env.current.branch ? <span className="text-zinc-400"> · {env.current.branch}</span> : null}</p>
-              ) : <p className="mt-3 text-sm text-zinc-500">Nothing running</p>}
+              ) : <p className="cockpit-empty-line mt-3">Nothing running</p>}
               <p className="mt-1 truncate text-xs text-zinc-400">{env.current ? `${timeAgo(env.current.finishedAt ?? env.current.createdAt)}${env.current.triggeredBy ? ` by ${env.current.triggeredBy}` : ""}` : `on ${env.server?.name ?? "a removed server"}`}</p>
               {env.canary?.canary && (
                 <button type="button" className="mt-2 block w-full text-left text-xs text-zinc-300 hover:text-white" onClick={() => { setSelectedRollout(env.canary!.id); selectTab("deployments"); }}>
@@ -214,13 +215,13 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         {TABS.map(([id, label]) => (
           <button key={id} type="button" role="tab" id={`hosting-tab-${id}`} aria-selected={tab === id} aria-controls={`hosting-panel-${id}`} onClick={() => selectTab(id)}
             className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-[13px] transition ${tab === id ? "border-zinc-100 text-zinc-50" : "border-transparent text-zinc-400 hover:text-white"}`}>
-            {label}{id === "previews" && openPreviews > 0 ? <span className="ml-1.5 rounded-full bg-white/10 px-1.5 text-[11px]">{openPreviews}</span> : null}
+            {label}{id === "previews" && openPreviews > 0 ? <span className="ml-1.5 rounded-full bg-white/10 px-1.5 text-[12px]">{openPreviews}</span> : null}
           </button>
         ))}
       </div>
       <div role="tabpanel" id={`hosting-panel-${tab}`} aria-labelledby={`hosting-tab-${tab}`} className="mt-6">
         {tab === "deployments" && <Deployments data={data} selected={selectedRollout} onSelect={setSelectedRollout} onRollback={rollback} onCanary={canaryAct} busy={busy} />}
-        {tab === "observability" && <ObservabilityTab ops={ops} range={range} setRange={setRange} />}
+        {tab === "observability" && <><ObservabilityTab ops={ops} range={range} setRange={setRange} /><WatchForApp appId={appId} /></>}
         {tab === "analytics" && <AnalyticsTab appId={data.app.id} />}
         {tab === "scaling" && <ScalingTab ops={ops} act={opsAction} busy={busy} after={(env, canEdit) => env.gradualRollout ? <GradualRolloutCard key={`${env.targetId}:${JSON.stringify(env.gradualRollout)}`} envName={env.environmentName} targetId={env.targetId} value={env.gradualRollout} act={opsAction} busy={busy} canEdit={canEdit} /> : null} />}
         {tab === "jobs" && <JobsTab ops={ops} act={opsAction} busy={busy} />}
@@ -234,7 +235,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
 
       {deploy && (
         <div className="hosting-dialog" role="dialog" aria-modal="true" aria-labelledby="hosting-deploy-title" onKeyDown={(e) => { if (e.key === "Escape") setDeploy(null); }}>
-          <div className="hosting-card p-5">
+          <div className="hosting-card p-4">
             <h2 id="hosting-deploy-title" className="text-base font-medium">{deploy.promotedFromExecutionId ? "Promote" : "Deploy"} {app.name}</h2>
             <p className="mt-1 text-xs text-zinc-400">{deploy.promotedFromExecutionId ? `Runs ${deploy.fromLabel}, the same release, in the next environment.` : "V19 resolves the branch to one commit, checks the environment's rules, then the server builds (or pulls) and switches traffic only after the health check passes."}</p>
             <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); void runDeploy(deploy); }}>
@@ -265,7 +266,7 @@ function Deployments({ data, selected, onSelect, onRollback, onCanary, busy }: {
   const shownRollout = data.releases.find((r) => r.id === selected) ?? data.releases[0];
   const shownEnv = data.environments.find((e) => e.environmentId === shownRollout?.environmentId);
   const shown = selected && data.releases.some((r) => r.id === selected) ? selected : data.releases[0]?.id ?? null;
-  if (data.releases.length === 0) return <p className="text-sm text-zinc-400">No deployments yet. Press Deploy to run the first one.</p>;
+  if (data.releases.length === 0) return <p className="cockpit-empty-line">No deployments yet. Press Deploy to run the first one.</p>;
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <ol className="hosting-timeline space-y-1.5" aria-label="Deployments, newest first">
@@ -281,8 +282,8 @@ function Deployments({ data, selected, onSelect, onRollback, onCanary, busy }: {
               <div className={`rounded-lg border px-3 py-2 ${shown === r.id ? "border-white/20 bg-white/[0.04]" : "border-transparent hover:bg-white/[0.02]"}`}>
                 <button type="button" className="block w-full text-left" onClick={() => onSelect(r.id)} aria-pressed={shown === r.id}>
                   <span className="flex flex-wrap items-center gap-2 text-sm"><span className="hosting-mono text-zinc-100">{shortSha(r.commitSha)}</span><span className="text-zinc-400">{r.branch ?? ""}</span><span className="text-zinc-500">→ {envName(r.environmentId)}</span>
-                    {currentIds.has(r.id) && <span className="hosting-pill py-0 text-[11px]">current</span>}{r.rollback && <span className="hosting-pill py-0 text-[11px]">rollback</span>}{r.promoted && <span className="hosting-pill py-0 text-[11px]">promoted</span>}
-                    {r.canary && <span className="hosting-pill py-0 text-[11px]">{r.canary.state === "running" ? `gradual · ${r.canary.percent}%` : r.canary.state === "rolled_back" ? "gradual · rolled back" : "gradual"}</span>}</span>
+                    {currentIds.has(r.id) && <span className="hosting-pill py-0 text-[12px]">current</span>}{r.rollback && <span className="hosting-pill py-0 text-[12px]">rollback</span>}{r.promoted && <span className="hosting-pill py-0 text-[12px]">promoted</span>}
+                    {r.canary && <span className="hosting-pill py-0 text-[12px]">{r.canary.state === "running" ? `gradual · ${r.canary.percent}%` : r.canary.state === "rolled_back" ? "gradual · rolled back" : "gradual"}</span>}</span>
                   <span className="mt-1 block text-xs text-zinc-400">{canaryIds.has(r.id) ? "Rolling out gradually beside the live version" : r.canary?.state === "rolled_back" ? "Rolled back during its gradual rollout" : replaced ? "Ran, then replaced by a newer deploy" : (ROLLOUT_LABEL[r.status] ?? r.status)} · {timeAgo(r.createdAt)}{r.triggeredBy ? ` · ${r.triggeredBy}` : ""}{durationLabel(r.startedAt ?? r.createdAt, r.finishedAt) ? ` · took ${durationLabel(r.startedAt ?? r.createdAt, r.finishedAt)}` : ""}</span>
                   {(r.status === "failed" || r.canary?.state === "rolled_back") && r.reason && <span className="mt-1 block text-xs text-red-200">{r.reason}</span>}
                 </button>
@@ -343,7 +344,7 @@ function LiveLogs({ data }: { data: Detail }) {
   const running = data.environments.filter((e) => e.current);
   const [envId, setEnvId] = useState(running[0]?.environmentId ?? "");
   const env = running.find((e) => e.environmentId === envId) ?? running[0];
-  if (!env?.current) return <p className="text-sm text-zinc-400">Nothing is running yet. Live output appears here once a deploy is live.</p>;
+  if (!env?.current) return <p className="cockpit-empty-line">Nothing is running yet. Live output appears here once a deploy is live.</p>;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
@@ -356,7 +357,7 @@ function LiveLogs({ data }: { data: Detail }) {
 }
 
 function Section({ title, children, note }: { title: string; children: ReactNode; note?: ReactNode }) {
-  return <section className="hosting-card p-5"><h2 className="text-sm font-medium">{title}</h2>{note && <p className="mt-1 text-xs text-zinc-400">{note}</p>}<div className="mt-4">{children}</div></section>;
+  return <section className="hosting-card p-4"><h2 className="text-sm font-medium">{title}</h2>{note && <p className="mt-1 text-xs text-zinc-400">{note}</p>}<div className="mt-4">{children}</div></section>;
 }
 
 type Save = (payload: Record<string, unknown>, done: string) => Promise<boolean>;
@@ -377,7 +378,7 @@ function Domains({ data, busy, save }: { data: Detail; busy: boolean; save: Save
                 return (
                   <li key={d.domain} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
                     <a href={`https://${d.domain}`} target="_blank" rel="noreferrer" className="hosting-mono text-zinc-100 hover:underline">{d.domain}</a>
-                    {d.kind === "default" && <span className="hosting-pill py-0 text-[11px]">default address</span>}
+                    {d.kind === "default" && <span className="hosting-pill py-0 text-[12px]">default address</span>}
                     <span className="ml-auto flex flex-wrap gap-2">
                       {d.kind === "custom" && <StatusPill label={dns.label} tone={dns.tone} />}
                       <StatusPill label={https.label} tone={https.tone} />
@@ -416,7 +417,7 @@ function Environment({ data, busy, save, extra }: { data: Detail; busy: boolean;
         {data.availableSecrets.length === 0 ? <p className="text-sm text-zinc-400">No secrets in this workspace yet. Add them under <Link className="underline" href="/control/variables">Variables &amp; secrets</Link>.</p> : (
           <ul className="grid gap-2 sm:grid-cols-2">
             {data.availableSecrets.map((name) => (
-              <li key={name}><label className="hosting-raised flex items-center gap-2 px-3 py-2 text-sm"><input type="checkbox" disabled={!data.canEdit} checked={picked.includes(name)} onChange={(e) => setPicked(e.target.checked ? [...picked, name] : picked.filter((x) => x !== name))} /><span className="hosting-mono text-zinc-100">{name}</span><span className="hosting-mono ml-auto text-[11px] text-zinc-500">{envKey(name)}</span></label></li>
+              <li key={name}><label className="hosting-raised flex items-center gap-2 px-3 py-2 text-sm"><input type="checkbox" disabled={!data.canEdit} checked={picked.includes(name)} onChange={(e) => setPicked(e.target.checked ? [...picked, name] : picked.filter((x) => x !== name))} /><span className="hosting-mono text-zinc-100">{name}</span><span className="hosting-mono ml-auto text-[12px] text-zinc-500">{envKey(name)}</span></label></li>
             ))}
           </ul>
         )}
@@ -438,7 +439,7 @@ function Environment({ data, busy, save, extra }: { data: Detail; busy: boolean;
 
 function MetricsTab({ data }: { data: Detail }) {
   const slotEnv = useMemo(() => new Map(data.environments.map((e) => [e.slot, e.environmentName])), [data.environments]);
-  if (data.metrics.every((m) => m.points.length === 0)) return <p className="text-sm text-zinc-400">No samples yet. Servers report load every minute; the last 6 hours show here.</p>;
+  if (data.metrics.every((m) => m.points.length === 0)) return <p className="cockpit-empty-line">No samples yet. Servers report load every minute; the last 6 hours show here.</p>;
   return (
     <div className="space-y-4">
       {data.metrics.map((m) => {
@@ -447,7 +448,7 @@ function MetricsTab({ data }: { data: Detail }) {
         const disk = l && l.diskTotalMb ? (l.diskUsedMb / l.diskTotalMb) * 100 : 0;
         return (
           <Section key={m.serverId} title={`Server ${m.serverName}`} note="Last 6 hours, one sample a minute.">
-            <div className="grid gap-5 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-3">
               <div><p className="hosting-eyebrow">CPU</p><p className="hosting-kpi">{l ? Math.round(l.cpuPercent) : 0}%</p><Sparkline values={m.points.map((p) => p.cpuPercent)} max={100} label="Server CPU" /></div>
               <div><p className="hosting-eyebrow">Memory</p><p className="hosting-kpi">{Math.round(mem)}%</p><Sparkline values={m.points.map((p) => p.memoryPercent)} max={100} label="Server memory" /></div>
               <div><p className="hosting-eyebrow">Disk</p><p className="hosting-kpi">{Math.round(disk)}%</p><div className="mt-3"><Meter percent={disk} label="Disk used" /></div></div>
@@ -460,8 +461,8 @@ function MetricsTab({ data }: { data: Detail }) {
                     <li key={a.slot} className="hosting-raised p-3">
                       <p className="text-sm text-zinc-100">{slotEnv.get(a.slot) ?? (a.slot.includes("-pr-") ? `Preview ${a.slot.split("-pr-")[1]}` : a.slot)} <span className="hosting-mono text-xs text-zinc-500">{a.slot}</span></p>
                       <div className="mt-2 grid grid-cols-2 gap-3">
-                        <div><p className="text-[11px] text-zinc-400">CPU {Math.round(cpu[cpu.length - 1] ?? 0)}%</p><Sparkline values={cpu} label={`${a.slot} CPU`} /></div>
-                        <div><p className="text-[11px] text-zinc-400">Memory {Math.round(memSeries[memSeries.length - 1] ?? 0)} MB</p><Sparkline values={memSeries} label={`${a.slot} memory`} /></div>
+                        <div><p className="text-[12px] text-zinc-400">CPU {Math.round(cpu[cpu.length - 1] ?? 0)}%</p><Sparkline values={cpu} label={`${a.slot} CPU`} /></div>
+                        <div><p className="text-[12px] text-zinc-400">Memory {Math.round(memSeries[memSeries.length - 1] ?? 0)} MB</p><Sparkline values={memSeries} label={`${a.slot} memory`} /></div>
                       </div>
                     </li>
                   );

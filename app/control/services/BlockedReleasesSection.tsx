@@ -16,11 +16,11 @@ export async function BlockedReleasesSection({ organizationId, canManage, result
   const lifted = rows?.filter((r) => r.unblockedAt !== null).slice(0, 10) ?? [];
   const message = result ? RESULT[result] ?? null : null;
   return (
-    <section id="blocked-releases" aria-labelledby="blocked-releases-heading" className="mt-10 rounded-xl border border-white/8 p-4">
+    <section id="blocked-releases" aria-labelledby="blocked-releases-heading" className="mt-8 rounded-xl border border-white/8 p-4">
       <h2 id="blocked-releases-heading" className="text-base font-medium">Blocked releases</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-400">Stop a commit from being deployed anywhere, for example when a bug or vulnerability turns up in it after it reached staging. V19 refuses every deployment of a blocked commit: ordinary and automatic deploys, emergency bypasses and rollbacks. The block is recorded in the audit log, and unblocking keeps the record.</p>
       {message && <p role="status" className="mt-2 text-sm text-zinc-300">{message}</p>}
-      {rows === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Blocked releases could not be read.</p> : active.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No releases are blocked.</p> : (
+      {rows === null ? <p role="status" className="cockpit-unread mt-3">Blocked releases could not be read.</p> : active.length === 0 ? <p className="cockpit-empty-line mt-3">No releases are blocked.</p> : (
         <ul className="mt-3 divide-y divide-white/[0.07] rounded-lg border border-white/8 text-sm">
           {active.map((r) => (
             <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 px-3 py-2">
@@ -29,7 +29,7 @@ export async function BlockedReleasesSection({ organizationId, canManage, result
                 <span className="block text-xs text-zinc-300">{r.reason}</span>
                 <span className="block text-xs text-zinc-400">Blocked {r.createdAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span>
               </div>
-              {canManage && <form method="post" action="/api/control/services/blocked-releases"><input type="hidden" name="action" value="unblock" /><input type="hidden" name="id" value={r.id} /><button type="submit" className="rounded-full border border-white/15 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Unblock</button></form>}
+              {canManage && <form method="post" action="/api/control/services/blocked-releases"><input type="hidden" name="action" value="unblock" /><input type="hidden" name="id" value={r.id} /><button type="submit" className="cockpit-btn cockpit-btn-sm">Unblock</button></form>}
             </li>))}
         </ul>)}
       {lifted.length > 0 && <p className="mt-2 text-xs text-zinc-500">Recently unblocked: {lifted.map((r) => `${r.repositoryFullName}@${r.commitSha.slice(0, 7)}`).join(", ")}</p>}
@@ -39,7 +39,7 @@ export async function BlockedReleasesSection({ organizationId, canManage, result
           <label className="text-xs text-zinc-400">Repository<select name="repository" required className={input}>{repos.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
           <label className="text-xs text-zinc-400">Commit SHA (all 40 characters)<input name="commitSha" required minLength={40} maxLength={40} pattern="[0-9a-fA-F]{40}" className={`${input} font-mono`} /></label>
           <label className="text-xs text-zinc-400 sm:col-span-2">Reason<input name="reason" required minLength={3} maxLength={300} placeholder="Data loss bug in the billing migration (INC-412)" className={input} /></label>
-          <div className="sm:col-span-2"><button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Block this release</button></div>
+          <div className="sm:col-span-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Block this release</button></div>
         </form>))}
     </section>
   );

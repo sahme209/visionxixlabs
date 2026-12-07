@@ -51,7 +51,7 @@ export function ImageWorkflowPanel({actionId,expectedPlanDigest,currentUserId,ca
   finally{running.current=false;if(owns())setBusy(false)}
  }
  if(!owns())return <p role="status">Account or action changed. Reopen this exact image record.</p>;
- return <section aria-label="Exact image review" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-5 space-y-4">
+ return <section aria-label="Exact image review" aria-busy={busy} className="rounded-xl border border-white/10 bg-axiom-surface p-4 space-y-4">
   <header><p className="text-xs uppercase tracking-wider text-zinc-400">Managed image · prepared locally</p><h2 className="mt-2 text-xl font-medium">One image, two reviewed operations</h2><p className="mt-2 text-sm text-zinc-400">Review the exact image and account before initialization and upload. Publishing a post requires a separate later approval.</p></header>
   <div className="flex flex-wrap gap-3"><button className="btn-secondary" type="button" disabled={busy} onClick={()=>void run('preview')}>Load exact image preview</button><button className="btn-secondary" type="button" disabled={busy} onClick={()=>void run('history')}>Read saved image review</button></div>
   <p className="text-sm text-zinc-400">Native decoder, worker and upload-provider qualification remain unavailable. These prepared controls do not enable uploads.</p>

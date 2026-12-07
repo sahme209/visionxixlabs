@@ -63,9 +63,9 @@ export function RunWorkflowButton({ repository, workflows, branches, defaultBran
           <label className="block text-[12px] text-zinc-400">Inputs <span className="text-zinc-600">(optional, name=value per line)</span>
             <textarea value={inputs} onChange={(event) => setInputs(event.target.value)} rows={2} placeholder="suite=payments" className="mt-1 w-full rounded-md border border-white/10 bg-black/40 px-2 py-1 font-mono text-[12px] text-zinc-100 placeholder:text-zinc-600" />
           </label>
-          <p className="text-[11px] text-zinc-500">The workflow must have <code className="font-mono">on: workflow_dispatch</code>. Starting it is recorded in the audit log.</p>
+          <p className="text-[12px] text-zinc-500">The workflow must have <code className="font-mono">on: workflow_dispatch</code>. Starting it is recorded in the audit log.</p>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => void run()} disabled={busy || !workflow || !ref} className="rounded-lg bg-emerald-500 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-400 disabled:opacity-50">{busy ? "Starting…" : "Run"}</button>
+            <button type="button" onClick={() => void run()} disabled={busy || !workflow || !ref} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{busy ? "Starting…" : "Run"}</button>
             <button type="button" onClick={() => setOpen(false)} className="text-xs text-zinc-400 hover:text-white">Cancel</button>
           </div>
           <p aria-live="polite" className={`text-[12px] ${status?.tone === "error" ? "text-amber-200" : "text-emerald-200"}`}>{status?.text ?? ""}</p>
@@ -125,14 +125,14 @@ export function JobLogViewer({ sections, durations }: { sections: LogSection[]; 
                 {expanded ? <ChevronDown aria-hidden className="h-3.5 w-3.5 text-zinc-500" /> : <ChevronRight aria-hidden className="h-3.5 w-3.5 text-zinc-500" />}
                 <span aria-label={section.status} className={`w-3 text-center ${STEP_TONE[section.status]}`}>{STEP_MARK[section.status]}</span>
                 <span className="flex-1 truncate">{section.title}</span>
-                {q && <span className="text-[11px] text-zinc-500">{lines.length} match{lines.length === 1 ? "" : "es"}</span>}
-                <span className="text-[11px] tabular-nums text-zinc-500">{durations[index]}</span>
+                {q && <span className="text-[12px] text-zinc-500">{lines.length} match{lines.length === 1 ? "" : "es"}</span>}
+                <span className="text-[12px] tabular-nums text-zinc-500">{durations[index]}</span>
               </button>
               {expanded && (
                 <pre className="overflow-x-auto bg-black/40 py-1.5 font-mono text-[12px] leading-5">
                   {lines.length === 0 && <span className="block px-3 text-zinc-600">No output.</span>}
                   {lines.map((line) => (
-                    <span key={line.number} id={`log-L${line.number}`} className={`flex gap-3 px-3 ${line.kind === "error" ? "bg-rose-400/10 text-rose-100" : line.kind === "warning" ? "bg-amber-400/10 text-amber-100" : line.kind === "group" ? "font-semibold text-zinc-100" : line.kind === "runner" ? "text-zinc-600" : line.kind === "command" ? "text-sky-200" : "text-zinc-300"}`}>
+                    <span key={line.number} id={`log-L${line.number}`} className={`flex gap-3 px-3 ${line.kind === "error" ? "bg-rose-400/10 text-rose-100" : line.kind === "warning" ? "bg-white/4 text-amber-100" : line.kind === "group" ? "font-semibold text-zinc-100" : line.kind === "runner" ? "text-zinc-600" : line.kind === "command" ? "text-sky-200" : "text-zinc-300"}`}>
                       <a href={`#log-L${line.number}`} className="w-10 shrink-0 select-none text-right text-zinc-600 hover:text-zinc-300">{line.number}</a>
                       <span className="whitespace-pre-wrap break-all">{line.text}</span>
                     </span>

@@ -22,6 +22,11 @@
 // the app keeps serving. Scheduled jobs run the app's current image with the job's command, on the minute
 // (UTC), at most one run of a job at a time, each capped at 15 minutes.
 //
+// V19 Batch (docs/product/v19-batch.md): every 10 seconds the agent asks V19 for a batch task assigned to this
+// server and runs it in a fresh container of the flow's image with the approved command, up to 3 at a time, each
+// with 1 CPU and 2 GB, no added capabilities, stopped at its timeout or when V19 says it was cancelled. Output
+// streams to V19 every 3 seconds; the exit code decides success. V19 handles retries, dependencies and SLAs.
+//
 // Folder deployments (`vxl host deploy`) build like previews from the uploaded folder V19 hands over.
 //
 // Gradual rollouts: a release V19 sends with `canaryPercent` starts beside the live version instead of replacing
@@ -47,7 +52,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.5.0";
+const VERSION = "0.7.1";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -1104,6 +1109,288 @@ async function tendDatabases(desired) {
   }
 }
 
+// ---------- V19 Runner: test jobs ----------
+//
+// When V19 says this server runs test jobs (desired.ci.enabled), the agent claims one job at a time. For a job it:
+//   pulls the pinned Node.js image (official Debian images only, checked again here) -> asks V19 for a short-lived
+//   GitHub download link to the exact commit -> creates a container on its own network (v19-ci, not the hosting
+//   network on bridge v19ci0, so jobs can't reach Caddy's admin API or databases; install.sh blocks the cloud
+//   metadata address from that bridge) with CPU, memory and process limits, all
+//   capabilities dropped but the few needed to hand /work to uid 1000, and no-new-privileges -> copies the
+//   commit in -> runs every step as uid 1000 with its timeout -> streams the log to V19 every 3 seconds -> reports
+//   the outcome -> removes the container. The Docker socket, this agent's credential and any secret are never
+//   given to a job. Only V19 decides which commits run (same-repository pull requests and default-branch pushes).
+
+const CI_NETWORK = "v19-ci";
+const CI_CACHE_VOLUME = "v19-ci-cache";
+const CI_IMAGE_RE = /^node:(?:\d{1,2}(?:\.\d{1,3}){0,2}|lts|current)(?:-(?:bookworm|bullseye|trixie)(?:-slim)?)?(?:@sha256:[0-9a-f]{64})?$/;
+const CI_MAX_SOURCE_BYTES = 300 * 1024 * 1024;
+const CI_JOB_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const CI_PACKAGE_RE = /^[a-z0-9][a-z0-9+.-]{1,62}$/;
+// Colour and cursor codes from the job's terminal; logs are shown as plain text.
+const ANSI_RE = /\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
+const CI_SCRIPT = [
+  'set -u',
+  'set -- /tmp/*/',
+  'if [ "$#" -ne 1 ] || [ ! -d "$1" ]; then echo "##v19 the commit could not be unpacked"; exit 90; fi',
+  'mv "$1" /work && chown -R 1000:1000 /work && mkdir -p /cache/npm || { echo "##v19 could not prepare /work"; exit 91; }',
+  '[ "$(stat -c %u /cache/npm)" = 1000 ] || chown -R 1000:1000 /cache || { echo "##v19 could not prepare the cache"; exit 91; }',
+  // Packages the pipeline lists (names checked by V19 and again here) install as root before any repository code.
+  'if [ -n "${PACKAGES:-}" ]; then',
+  '  echo "##v19 installing $PACKAGES"',
+  '  export DEBIAN_FRONTEND=noninteractive',
+  '  { apt-get update -qq && apt-get install -y -qq --no-install-recommends $PACKAGES >/dev/null; } || { echo "##v19 the packages could not be installed"; exit 92; }',
+  'fi',
+  'i=0',
+  'while [ "$i" -lt "$STEP_COUNT" ]; do',
+  '  eval "run=\\$STEP_$i"; eval "minutes=\\$STEP_TIMEOUT_$i"',
+  '  echo "##v19-step $i start"',
+  '  STEP_RUN="$run" setpriv --reuid=1000 --regid=1000 --clear-groups -- timeout -k 10 "${minutes}m" sh -c \'cd /work && eval "$STEP_RUN"\'',
+  '  rc=$?',
+  '  echo "##v19-step $i end $rc"',
+  '  [ "$rc" -eq 0 ] || exit "$rc"',
+  '  i=$((i + 1))',
+  'done',
+].join("\n");
+
+let ciConfig = { enabled: false, cpus: 2, memoryMb: 10240 };
+let ciBusy = false;
+
+async function ensureCiNetwork() {
+  const found = await docker("GET", `/networks/${CI_NETWORK}`);
+  if (found.status === 200) return;
+  const made = await docker("POST", "/networks/create", { Name: CI_NETWORK, Driver: "bridge", CheckDuplicate: true, Labels: { "v19.ci": "1" }, Options: { "com.docker.network.bridge.name": "v19ci0" } });
+  if (made.status !== 201 && made.status !== 409) throw new Error(`could not create the ${CI_NETWORK} network (${made.status})`);
+}
+
+// V19 Secrets arrive as [ENV_KEY, value] pairs. They go into the container's environment and are masked in every
+// log line sent back to V19, so a step that prints one shows *** instead.
+function secretPairs(list) {
+  return (Array.isArray(list) ? list : []).filter((p) => Array.isArray(p) && /^[A-Z_][A-Z0-9_]{0,63}$/.test(p[0]) && typeof p[1] === "string").slice(0, 50);
+}
+function masker(pairs) {
+  const values = pairs.map((p) => p[1]).filter((v) => v.length >= 4).sort((a, b) => b.length - a.length);
+  return (line) => { let out = line; for (const v of values) out = out.split(v).join("***"); return out; };
+}
+
+async function runCiJob(job) {
+  const id = job.jobId;
+  const pipeline = job.pipeline;
+  const steps = pipeline.steps.map((s) => ({ status: "skipped", durationMs: null }));
+  let pending = "";
+  let cancelled = false, timedOut = false;
+  let stepIndex = -1, stepStartedAt = 0;
+  const secrets = secretPairs(job.secrets);
+  const mask = masker(secrets);
+  const say = (line) => { pending += `${mask(line)}\n`; };
+  const send = async (done) => {
+    const text = pending; pending = "";
+    const answer = await v19("POST", "/api/hosting/agent/ci/report", { jobId: id, log: text, steps: steps.slice(0, Math.max(0, stepIndex + 1)), ...(done ? { done } : {}) }, CRED).catch((e) => { pending = text + pending; log(`test job ${id}: report failed (${e.message})`); return { error: e.message }; });
+    return answer;
+  };
+  const containerName = `v19-ci-${id.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40)}`;
+  let containerId = null;
+  const finish = async (status, exitCode, reason) => {
+    if (containerId) await docker("DELETE", `/containers/${containerId}?force=1&v=1`).catch(() => undefined);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const answer = await send({ status, exitCode, reason });
+      if (!answer?.error || /job_not_found/.test(answer.error)) break;
+      await sleep(2000 * (attempt + 1));
+    }
+    log(`test job ${id}: ${status}`);
+  };
+  try {
+    if (!CI_JOB_RE.test(id) || !Array.isArray(pipeline?.steps) || !pipeline.steps.length || !CI_IMAGE_RE.test(pipeline.image)) return await finish("failed", null, "pipeline_refused_by_runner");
+    say(`##v19 V19 Runner ${VERSION} on ${os.arch()} · ${ciConfig.cpus} CPU · ${ciConfig.memoryMb} MB · ${pipeline.image}`);
+    await ensureCiNetwork();
+    const pulledAt = Date.now();
+    await pull(pipeline.image);
+    say(`##v19 image ready in ${Math.round((Date.now() - pulledAt) / 1000)}s`);
+    const { url } = await v19("GET", `/api/hosting/agent/ci/source?job=${encodeURIComponent(id)}`, undefined, CRED);
+    if (typeof url !== "string" || !/^https:\/\//.test(url)) return await finish("failed", null, "source_unavailable");
+    const downloadedAt = Date.now();
+    const res = await fetch(url, { signal: AbortSignal.timeout(180_000) });
+    if (!res.ok) return await finish("failed", null, "source_unavailable");
+    const gz = Buffer.from(await res.arrayBuffer());
+    if (gz.length > CI_MAX_SOURCE_BYTES) return await finish("failed", null, "source_too_large");
+    say(`##v19 commit ${job.commitSha.slice(0, 12)} downloaded (${Math.round(gz.length / 1048576)} MB) in ${Math.round((Date.now() - downloadedAt) / 1000)}s`);
+    const env = ["CI=true", "SHLVL=1", `V19_JOB=${id}`, "HOME=/home/node", "NPM_CONFIG_CACHE=/cache/npm", "NPM_CONFIG_UPDATE_NOTIFIER=false", `STEP_COUNT=${pipeline.steps.length}`];
+    for (const [k, v] of Object.entries(pipeline.env ?? {})) if (/^[A-Z][A-Z0-9_]{0,63}$/.test(k) && typeof v === "string") env.push(`${k}=${v}`);
+    for (const [k, v] of secrets) env.push(`${k}=${v}`);
+    if (Array.isArray(pipeline.secrets) && pipeline.secrets.length) say(`##v19 V19 Secrets: ${secrets.length ? secrets.map((p) => p[0]).join(", ") : "none given"}${secrets.length < pipeline.secrets.length ? " (pull requests and missing secrets get none)" : ""}`);
+    const packages = Array.isArray(pipeline.packages) ? pipeline.packages.filter((p) => typeof p === "string" && CI_PACKAGE_RE.test(p)).slice(0, 20) : [];
+    if (packages.length) env.push(`PACKAGES=${packages.join(" ")}`);
+    pipeline.steps.forEach((step, i) => { env.push(`STEP_${i}=${step.run}`); env.push(`STEP_TIMEOUT_${i}=${Math.max(1, Math.min(60, Number(step.timeoutMinutes) || 40))}`); });
+    await docker("DELETE", `/containers/${containerName}?force=1&v=1`).catch(() => undefined);
+    const created = await docker("POST", `/containers/create?name=${containerName}`, {
+      Image: pipeline.image, Cmd: ["sh", "-c", CI_SCRIPT], Env: env, Tty: true, WorkingDir: "/", User: "0:0",
+      Labels: { "v19.ci.job": id },
+      HostConfig: {
+        NetworkMode: CI_NETWORK,
+        NanoCpus: Math.round(ciConfig.cpus * 1e9),
+        Memory: ciConfig.memoryMb * 1048576, MemorySwap: Math.round(ciConfig.memoryMb * 1.25) * 1048576,
+        PidsLimit: 4096, ShmSize: 512 * 1048576,
+        CapDrop: ["ALL"], CapAdd: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID"],
+        SecurityOpt: ["no-new-privileges"],
+        Mounts: [{ Type: "volume", Source: CI_CACHE_VOLUME, Target: "/cache" }],
+        LogConfig: { Type: "json-file", Config: { "max-size": "20m", "max-file": "1" } },
+      },
+    });
+    if (created.status !== 201) return await finish("failed", null, `container_create_failed_${created.status}`);
+    containerId = created.json.Id;
+    const put = await docker("PUT", `/containers/${containerId}/archive?path=/tmp`, gz, { timeoutMs: 300_000 });
+    if (put.status !== 200) return await finish("failed", null, "source_copy_failed");
+    const started = await docker("POST", `/containers/${containerId}/start`);
+    if (started.status !== 204) return await finish("failed", null, "container_start_failed");
+    const deadline = setTimeout(() => { timedOut = true; docker("POST", `/containers/${containerId}/kill`).catch(() => undefined); }, (pipeline.timeoutMinutes + 2) * 60_000);
+    const ticker = setInterval(async () => {
+      const answer = await send();
+      if (answer?.cancel && !cancelled) { cancelled = true; say("##v19 cancelled in V19"); docker("POST", `/containers/${containerId}/kill`).catch(() => undefined); }
+    }, 3000);
+    try {
+      await docker("GET", `/containers/${containerId}/logs?follow=1&stdout=1&stderr=1`, undefined, {
+        raw: true, timeoutMs: (pipeline.timeoutMinutes + 5) * 60_000,
+        onLine: (raw) => {
+          const line = raw.replace(ANSI_RE, "").replace(/\r$/, "").replace(/^.*\r/, "");
+          const marker = /^##v19-step (\d+) (start|end)(?: (\d+))?$/.exec(line.trim());
+          if (marker) {
+            const i = Number(marker[1]);
+            if (i >= steps.length) return;
+            if (marker[2] === "start") { stepIndex = i; stepStartedAt = Date.now(); steps[i] = { status: "running", durationMs: null }; say(`##v19 ▶ ${pipeline.steps[i].name}`); }
+            else { const rc = Number(marker[3]); steps[i] = { status: rc === 0 ? "succeeded" : rc === 124 ? "timed_out" : "failed", durationMs: Date.now() - stepStartedAt }; say(`##v19 ${rc === 0 ? "✓" : "✗"} ${pipeline.steps[i].name} (${Math.round((Date.now() - stepStartedAt) / 1000)}s${rc ? `, exit ${rc}` : ""})`); }
+            return;
+          }
+          say(line.length > 4000 ? `${line.slice(0, 4000)}…` : line);
+          if (pending.length > 512 * 1024) pending = pending.slice(-512 * 1024);
+        },
+      });
+    } finally { clearInterval(ticker); clearTimeout(deadline); }
+    const waited = await docker("POST", `/containers/${containerId}/wait`, undefined, { timeoutMs: 120_000 });
+    const exitCode = Number(waited.json?.StatusCode ?? -1);
+    if (stepIndex >= 0 && steps[stepIndex].status === "running") steps[stepIndex] = { status: timedOut ? "timed_out" : "failed", durationMs: Date.now() - stepStartedAt };
+    const status = cancelled ? "cancelled" : timedOut ? "timed_out" : exitCode === 0 ? "succeeded" : steps.some((s) => s.status === "timed_out") ? "timed_out" : "failed";
+    return await finish(status, exitCode, status === "failed" && exitCode >= 90 && exitCode <= 92 ? "runner_setup_failed" : null);
+  } catch (e) {
+    say(`##v19 runner error: ${String(e.message).slice(0, 300)}`);
+    return await finish("failed", null, "runner_error");
+  }
+}
+
+// A test-job container left behind by an agent restart belongs to a job V19 has already given up on (its lease
+// ran out), so remove it before taking new work.
+async function removeOrphanCiContainers() {
+  const filters = encodeURIComponent(JSON.stringify({ label: ["v19.ci.job"] }));
+  const list = await docker("GET", `/containers/json?all=1&filters=${filters}`).catch(() => null);
+  for (const c of Array.isArray(list?.json) ? list.json : []) await docker("DELETE", `/containers/${c.Id}?force=1&v=1`).catch(() => undefined);
+}
+let ciOrphansRemoved = false;
+
+async function ciTick() {
+  if (!ciConfig.enabled || ciBusy || !CRED) return;
+  ciBusy = true;
+  try {
+    if (!ciOrphansRemoved) { await removeOrphanCiContainers(); ciOrphansRemoved = true; }
+    const { job } = await v19("POST", "/api/hosting/agent/ci/claim", {}, CRED);
+    if (job) { log(`test job ${job.jobId}: ${job.repository}@${String(job.commitSha).slice(0, 12)}`); await runCiJob(job); }
+  } catch (e) {
+    log(`test jobs: ${e.message}`);
+  } finally {
+    ciBusy = false;
+  }
+}
+setInterval(() => { ciTick().catch(() => undefined); }, 10_000).unref();
+
+// ---------- V19 Batch tasks ----------
+
+const BATCH_SLOTS = 3;
+const BATCH_TASK_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const BATCH_IMAGE_RE = /^(?:[a-z0-9]+(?:[._-][a-z0-9]+)*(?::\d{1,5})?\/)?[a-z0-9]+(?:[._-][a-z0-9]+)*(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)*(?::[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(?:@sha256:[0-9a-f]{64})?$/;
+const batchRunning = new Set();
+
+async function runBatchTask(task) {
+  const id = task.taskRunId;
+  let pending = "";
+  let cancelled = false, timedOut = false, containerId = null;
+  const secrets = secretPairs(task.secrets);
+  const mask = masker(secrets);
+  const say = (line) => { pending += `${mask(line)}\n`; if (pending.length > 512 * 1024) pending = pending.slice(-512 * 1024); };
+  const send = async (done) => {
+    const text = pending; pending = "";
+    return v19("POST", "/api/hosting/agent/batch/report", { taskRunId: id, log: text, ...(done ? { done } : {}) }, CRED).catch((e) => { pending = text + pending; return { error: e.message }; });
+  };
+  const finish = async (status, exitCode, reason) => {
+    if (containerId) await docker("DELETE", `/containers/${containerId}?force=1&v=1`).catch(() => undefined);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const answer = await send({ status, exitCode, reason });
+      if (!answer?.error || /task_not_found/.test(answer.error)) break;
+      await sleep(2000 * (attempt + 1));
+    }
+    log(`batch task ${task.flow}/${task.task} attempt ${task.attempt}: ${status}`);
+  };
+  try {
+    if (!BATCH_TASK_RE.test(id) || typeof task.command !== "string" || !task.command || !BATCH_IMAGE_RE.test(String(task.image))) return await finish("failed", null, "task_refused_by_agent");
+    const timeoutMinutes = Math.max(1, Math.min(360, Number(task.timeoutMinutes) || 30));
+    say(`##v19 V19 Batch ${VERSION} on ${os.arch()} · ${task.flow}/${task.task} attempt ${task.attempt} · ${task.image}`);
+    await pull(task.image);
+    const env = [];
+    for (const [k, v] of Object.entries(task.env ?? {})) if (/^[A-Z][A-Z0-9_]{0,63}$/.test(k) && typeof v === "string") env.push(`${k}=${v}`);
+    for (const [k, v] of secrets) env.push(`${k}=${v}`);
+    if (secrets.length) say(`##v19 V19 Secrets: ${secrets.map((p) => p[0]).join(", ")}`);
+    const name = `v19-batch-${id.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40)}-${task.attempt}`;
+    await docker("DELETE", `/containers/${name}?force=1&v=1`).catch(() => undefined);
+    const created = await docker("POST", `/containers/create?name=${name}`, {
+      Image: task.image, Cmd: ["sh", "-c", task.command], Env: env, Tty: true,
+      Labels: { "v19.batch.task": id },
+      HostConfig: {
+        NanoCpus: 1e9, Memory: 2048 * 1048576, MemorySwap: 2560 * 1048576, PidsLimit: 1024,
+        CapDrop: ["ALL"], SecurityOpt: ["no-new-privileges"],
+        LogConfig: { Type: "json-file", Config: { "max-size": "20m", "max-file": "1" } },
+      },
+    });
+    if (created.status !== 201) return await finish("failed", null, `container_create_failed_${created.status}`);
+    containerId = created.json.Id;
+    const started = await docker("POST", `/containers/${containerId}/start`);
+    if (started.status !== 204) return await finish("failed", null, "container_start_failed");
+    const deadline = setTimeout(() => { timedOut = true; say(`##v19 stopped after ${timeoutMinutes} minutes`); docker("POST", `/containers/${containerId}/kill`).catch(() => undefined); }, timeoutMinutes * 60_000);
+    const ticker = setInterval(async () => {
+      const answer = await send();
+      if (answer?.cancel && !cancelled) { cancelled = true; say("##v19 cancelled in V19"); docker("POST", `/containers/${containerId}/kill`).catch(() => undefined); }
+    }, 3000);
+    try {
+      await docker("GET", `/containers/${containerId}/logs?follow=1&stdout=1&stderr=1`, undefined, {
+        raw: true, timeoutMs: (timeoutMinutes + 5) * 60_000,
+        onLine: (raw) => { const line = raw.replace(ANSI_RE, "").replace(/\r$/, "").replace(/^.*\r/, ""); say(line.length > 4000 ? `${line.slice(0, 4000)}…` : line); },
+      });
+    } finally { clearInterval(ticker); clearTimeout(deadline); }
+    const waited = await docker("POST", `/containers/${containerId}/wait`, undefined, { timeoutMs: 120_000 });
+    const exitCode = Number(waited.json?.StatusCode ?? -1);
+    const status = cancelled ? "cancelled" : timedOut ? "timed_out" : exitCode === 0 ? "succeeded" : "failed";
+    return await finish(status, exitCode, null);
+  } catch (e) {
+    say(`##v19 agent error: ${String(e.message).slice(0, 300)}`);
+    return await finish("failed", null, "agent_error");
+  }
+}
+
+let batchOrphansRemoved = false;
+async function batchTick() {
+  if (!CRED || batchRunning.size >= BATCH_SLOTS) return;
+  if (!batchOrphansRemoved) {
+    // A task container left behind by an agent restart belongs to an attempt V19 has already given up on.
+    const filters = encodeURIComponent(JSON.stringify({ label: ["v19.batch.task"] }));
+    const list = await docker("GET", `/containers/json?all=1&filters=${filters}`).catch(() => null);
+    for (const c of Array.isArray(list?.json) ? list.json : []) await docker("DELETE", `/containers/${c.Id}?force=1&v=1`).catch(() => undefined);
+    batchOrphansRemoved = true;
+  }
+  while (batchRunning.size < BATCH_SLOTS) {
+    const { task } = await v19("POST", "/api/hosting/agent/batch/claim", {}, CRED);
+    if (!task) return;
+    batchRunning.add(task.taskRunId);
+    runBatchTask(task).catch(() => undefined).finally(() => batchRunning.delete(task.taskRunId));
+  }
+}
+setInterval(() => { batchTick().catch((e) => log(`batch tasks: ${e.message}`)); }, 10_000).unref();
+
 // ---------- main loop ----------
 
 async function loop() {
@@ -1117,6 +1404,11 @@ async function loop() {
     try {
       const desired = await v19("GET", "/api/hosting/agent/desired", undefined, CRED);
       pollSeconds = Math.min(Math.max(Number(desired.pollSeconds) || 15, 3), 300);
+      if (desired.ci && typeof desired.ci === "object") {
+        const cpus = Math.min(Math.max(Math.round(Number(desired.ci.cpus) || 2), 1), Math.max(1, os.cpus().length));
+        const memoryMb = Math.min(Math.max(Math.round(Number(desired.ci.memoryMb) || 10240), 2048), Math.max(2048, Math.floor(os.totalmem() / 1048576) - 1024));
+        ciConfig = { enabled: desired.ci.enabled === true, cpus, memoryMb };
+      }
       // Previews whose pull request closed: stop and delete their containers, drop their routes.
       for (const slot of Array.isArray(desired.remove) ? desired.remove : []) {
         if (!SLOT_RE.test(slot) || inflight.has(slot)) continue;

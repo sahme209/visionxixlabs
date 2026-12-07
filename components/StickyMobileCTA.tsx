@@ -28,7 +28,7 @@ export function StickyMobileCTA() {
             <button
               type="button"
               onClick={() => setDismissed(true)}
-              className="shrink-0 flex items-center justify-center w-11 h-11 rounded-xl bg-white/6 border border-white/8 text-zinc-300 hover:text-white hover:bg-white/10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-coral/70 transition-colors"
+              className="shrink-0 flex items-center justify-center w-11 h-11 rounded-xl bg-white/6 border border-white/8 text-zinc-300 hover:text-white hover:bg-white/10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white/35 transition-colors"
               aria-label="Dismiss download shortcut"
             >
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">

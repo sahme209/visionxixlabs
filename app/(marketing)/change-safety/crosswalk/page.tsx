@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import { CROSSWALK_FRAMEWORKS, CROSSWALK_LAST_REVIEWED, crosswalkRows } from "@/lib/marketing/regulationCrosswalk";
 
 export const metadata: Metadata = {
   title: "Change-management framework crosswalk — V19",
   alternates: { canonical: "/change-safety/crosswalk" },
   description:
-    "One table mapping the seven change controls V19 enforces and records to DORA Article 17, SOX ITGC, SOC 2 CC8.1, PCI DSS 6.5, ISO 27001 A.8.32, the HIPAA Security Rule and HITRUST. Our mapping, for your auditor to confirm.",
+    "One table mapping the seven change controls V19 enforces and records to DORA Article 17, SOX ITGC, SOC 2 CC8.1, PCI DSS 6.5, ISO 27001 A.8.32, the HIPAA Security Rule, HITRUST and NIST 800-53 CM-3. Our mapping, for your auditor to confirm.",
 };
 
 export default function CrosswalkPage() {
@@ -17,7 +18,7 @@ export default function CrosswalkPage() {
         <p className="text-sm text-zinc-400">
           <Link href="/change-safety" className="hover:text-zinc-200">Change safety</Link> · Framework crosswalk
         </p>
-        <h1 className="mt-5 max-w-3xl text-[clamp(2rem,4.5vw,3.5rem)] font-medium leading-[1.08] tracking-tighter text-zinc-100">One set of change controls, seven frameworks.</h1>
+        <h1 className="mt-5 max-w-3xl text-[clamp(2rem,4.5vw,3.5rem)] font-medium leading-[1.08] tracking-tighter text-zinc-100">One set of change controls, eight frameworks.</h1>
         <p className="mt-6 max-w-2xl text-base leading-7 text-zinc-400">
           Most regulated companies answer to more than one framework. V19 measures the same seven change controls once
           and maps them to each framework&apos;s own reference, so one evidence pack serves your SOX auditor, your SOC 2
@@ -63,7 +64,8 @@ export default function CrosswalkPage() {
       <section aria-labelledby="cw-detail" className="border-y border-white/8 bg-[var(--public-surface)]">
         <div className="mx-auto max-w-[1080px] px-5 py-16 sm:px-8">
           <h2 id="cw-detail" className="text-xl font-medium tracking-tight text-zinc-100">What each control means in V19</h2>
-          <ol className="mt-6 grid gap-4 md:grid-cols-2">
+          <PhoneCollapse total={rows.length} noun="controls" limit={3}>
+          <ol className="phone-collapse-items mt-6 grid gap-4 md:grid-cols-2">
             {rows.map((r) => (
               <li key={r.key} id={`control-${r.key}`} className="rounded-2xl border border-white/8 bg-[#111111] p-6">
                 <h3 className="text-base text-zinc-100">{r.control}</h3>
@@ -73,6 +75,7 @@ export default function CrosswalkPage() {
               </li>
             ))}
           </ol>
+          </PhoneCollapse>
         </div>
       </section>
 
@@ -84,6 +87,18 @@ export default function CrosswalkPage() {
           <li>V19 does not make you compliant with any framework, and Vision XIX Labs holds none of these certifications itself. Our own self-assessed controls are on the <Link href="/trust#controls" className="underline underline-offset-4 hover:text-zinc-200">Trust Center</Link>.</li>
           <li>SOX does not number change controls; PC-1 to PC-7 are V19&apos;s labels. Map them to your own control matrix.</li>
         </ul>
+        <p className="mt-6 max-w-3xl text-sm leading-6 text-zinc-400">
+          One-page brief for your auditor, per framework:{" "}
+          {CROSSWALK_FRAMEWORKS.filter((f) => f.href).map((f, i, all) => (
+            <span key={f.id}><Link href={`${f.href}/brief`} className="underline underline-offset-4 hover:text-zinc-200">{f.short}</Link>{i < all.length - 1 ? ", " : "."}</span>
+          ))}
+        </p>
+        <p className="mt-3 max-w-3xl text-sm leading-6 text-zinc-400">
+          Readiness self-check, one question per control (answers stay in your browser):{" "}
+          {CROSSWALK_FRAMEWORKS.filter((f) => f.href).map((f, i, all) => (
+            <span key={f.id}><Link href={`${f.href}#readiness`} className="underline underline-offset-4 hover:text-zinc-200">{f.short}</Link>{i < all.length - 1 ? ", " : "."}</span>
+          ))}
+        </p>
         <p className="mt-6 text-xs text-zinc-500">Last reviewed {CROSSWALK_LAST_REVIEWED}.</p>
       </section>
     </main>

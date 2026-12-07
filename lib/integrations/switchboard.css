@@ -1,0 +1,54 @@
+/* Switchboard: integrations as plugs on the path a change takes (lib/integrations/switchboard.ts). Own
+   stylesheet. Colour is status only; sizes, radii and motion follow docs/product/design-tokens.md. */
+.sb {
+  --sb-ink: #ededee; --sb-ink2: #a4a4a8; --sb-ink3: #6c6c72;
+  --sb-line: rgb(255 255 255 / .14); --sb-faint: rgb(255 255 255 / .08); --sb-surface: #131314; --sb-raised: #19191b;
+  --sb-ok: #3ecf8e; --sb-bad: #f0616d; --sb-wait: #e3b655;
+  border: 1px solid var(--sb-faint); border-radius: 12px; overflow: hidden; color: var(--sb-ink); background: var(--sb-surface);
+}
+html[data-theme="light"] .sb {
+  --sb-ink: #1f1d19; --sb-ink2: #5d5a52; --sb-ink3: #8b877d;
+  --sb-line: rgb(31 29 25 / .2); --sb-faint: rgb(31 29 25 / .1); --sb-surface: #fffefa; --sb-raised: #f4f2ec;
+  --sb-ok: #17915c; --sb-bad: #cf3341; --sb-wait: #a87708;
+}
+.sb-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; padding: 16px 16px 0; }
+.sb-head-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 640px; }
+.sb-eyebrow { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--sb-ink3); }
+.sb-headline { margin: 0; font-size: 15px; font-weight: 600; color: var(--sb-ink); }
+.sb-sub { margin: 0; font-size: 12px; color: var(--sb-ink2); }
+.sb-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--sb-ink2); }
+.sb-legend-item { display: inline-flex; align-items: center; }
+.sb-key { display: inline-block; flex: none; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--sb-ink3); }
+.sb-key[data-tone="ok"] { background: var(--sb-ok); }
+.sb-key[data-tone="attention"] { background: var(--sb-wait); }
+.sb-key[data-tone="bad"] { background: var(--sb-bad); }
+.sb-scroll { overflow-x: auto; padding: 8px 16px 12px; }
+.sb-svg { display: block; }
+.sb-svg text { font-family: inherit; }
+.sb-side-label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; fill: var(--sb-ink3); }
+.sb-spine { fill: none; stroke: var(--sb-ink); stroke-opacity: .6; stroke-width: 2; stroke-linecap: round; }
+.sb-node { fill: var(--sb-surface); stroke: var(--sb-ink); stroke-width: 1.5; }
+.sb-node-core { fill: var(--sb-ink); }
+.sb-station { font-size: 13px; font-weight: 600; fill: var(--sb-ink); }
+.sb-available { font-size: 12px; fill: var(--sb-ink3); }
+.sb-trunk, .sb-stub { fill: none; stroke: var(--sb-ink2); stroke-width: 1.5; stroke-linecap: round; }
+.sb-trunk[data-side="tells"], .sb-stub[data-side="tells"] { stroke-dasharray: 2 6; }
+.sb-trunk[data-side="tells"] { animation: sb-flow 1.8s linear infinite; }
+.sb-trunk[data-side="acts"], .sb-stub[data-side="acts"] { stroke: var(--sb-ink); stroke-opacity: .75; }
+@keyframes sb-flow { to { stroke-dashoffset: -16; } }
+.sb-stub[data-tone="attention"] { stroke: var(--sb-wait); }
+.sb-stub[data-tone="bad"] { stroke: var(--sb-bad); stroke-dasharray: 4 5; }
+.sb-gate { stroke: var(--sb-ink); stroke-width: 2; stroke-linecap: round; }
+.sb-chip { fill: var(--sb-raised); stroke: var(--sb-line); stroke-width: 1.25; }
+.sb-plug[data-tone="bad"] .sb-chip { stroke: var(--sb-bad); stroke-opacity: .6; }
+.sb-plug[data-pick="true"] .sb-chip { transition: stroke .12s cubic-bezier(.2, 0, 0, 1); }
+.sb-plug[data-pick="true"]:hover .sb-chip, .sb-plug[data-pick="true"]:focus-visible .sb-chip, .sb-plug[data-selected="true"] .sb-chip { stroke: var(--sb-ink); stroke-opacity: 1; }
+.sb-plug[data-pick="true"]:focus-visible { outline: none; }
+@media (prefers-reduced-motion: reduce) { .sb-plug[data-pick="true"] .sb-chip { transition: none; } }
+.sb-dot { fill: var(--sb-ok); }
+.sb-plug[data-tone="attention"] .sb-dot { fill: var(--sb-wait); }
+.sb-plug[data-tone="bad"] .sb-dot { fill: var(--sb-bad); }
+.sb-name { font-size: 12px; font-weight: 500; fill: var(--sb-ink); }
+.sb-attention { list-style: none; margin: 0; padding: 12px 16px; border-top: 1px solid var(--sb-faint); display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--sb-ink2); }
+.sb-attention b { font-weight: 500; color: var(--sb-ink); }
+@media (prefers-reduced-motion: reduce) { .sb-trunk[data-side="tells"] { animation: none; } }

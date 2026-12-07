@@ -2,7 +2,6 @@ import { RIVAL_COMPARISONS } from "@/lib/marketing/rivalComparisons";
 import { REGULATION_PAGES } from "@/lib/marketing/regulationPages";
 import { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/seo";
-import { getAllInsightSlugs } from "@/lib/insightsContent";
 
 /** Documentation pages that render directly (redirect stubs excluded). */
 const DOC_PAGES = [
@@ -14,6 +13,7 @@ const DOC_PAGES = [
   "aws-setup",
   "azure-setup",
   "batch-providers",
+  "break-glass",
   "desktop-install",
   "enterprise-deployment",
   "execution-plans",
@@ -46,6 +46,14 @@ const DOC_PAGES = [
   "whats-new",
   "trust-center",
   "status-notifications",
+  "runners",
+  "changes",
+  "pull-requests",
+  "v19-code",
+  "hosting",
+  "change-requests",
+  "watch",
+  "v19-batch",
 ] as const;
 
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -59,9 +67,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
     page("/download", "weekly", 0.95),
     page("/plans", "monthly", 0.9),
     page("/switch", "monthly", 0.85),
+    page("/why", "monthly", 0.85),
     page("/change-safety", "monthly", 0.85),
     page("/change-safety/crosswalk", "monthly", 0.8),
     ...REGULATION_PAGES.map((r) => page(`/change-safety/${r.slug}`, "monthly", 0.8)),
+    ...REGULATION_PAGES.map((r) => page(`/change-safety/${r.slug}/brief`, "monthly", 0.5)),
     page("/personal", "monthly", 0.75),
     page("/integrations", "monthly", 0.85),
     page("/compare", "monthly", 0.8),
@@ -74,12 +84,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
     page("/trust", "monthly", 0.7),
     page("/trust/dpa", "monthly", 0.5),
     page("/trust/summary", "monthly", 0.5),
+    page("/trust/leaving", "monthly", 0.5),
+    page("/trust/responsibility", "monthly", 0.5),
     page("/trust/questionnaire-assistant", "monthly", 0.5),
     page("/trust/changes", "monthly", 0.5),
     page("/enterprise-readiness", "monthly", 0.7),
     page("/resources", "monthly", 0.6),
     page("/changelog", "weekly", 0.6),
-    page("/insights", "weekly", 0.7),
     page("/status", "weekly", 0.5),
     page("/accessibility", "monthly", 0.3),
     page("/security", "yearly", 0.5),
@@ -89,12 +100,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   const docRoutes: MetadataRoute.Sitemap = DOC_PAGES.map((slug) => page(`/docs/${slug}`, "monthly", 0.6));
 
-  const insightRoutes: MetadataRoute.Sitemap = getAllInsightSlugs().map((slug) => ({
-    url: `${SITE_URL}/insights/${slug}`,
-    lastModified: new Date(),
-    changeFrequency: "yearly" as const,
-    priority: 0.7,
-  }));
 
-  return [...staticRoutes, ...docRoutes, ...insightRoutes];
+  return [...staticRoutes, ...docRoutes];
 }

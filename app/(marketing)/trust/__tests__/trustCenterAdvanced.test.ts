@@ -2,7 +2,7 @@
 import { createElement } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { TrustClient } from "../TrustClient";
 import { GET as getControlsCsv } from "../controls.csv/route";
 import { GET as getSubprocessorFeed } from "../subprocessors.xml/route";
@@ -10,7 +10,7 @@ import { GET as getCrosswalkCsv } from "../../change-safety/crosswalk.csv/route"
 import CrosswalkPage from "../../change-safety/crosswalk/page";
 import ContactPage from "../../contact/page";
 import { CONTROL_CATEGORIES, TRUST_CONTROLS, controlCounts, controlLibraryCsv, filterControls } from "@/lib/trust/controlLibrary";
-import { SUBPROCESSOR_CHANGES, TRUST_DOCUMENTS, documentRequestHref, subprocessorFeed, trustDocument } from "@/lib/trust/documentLibrary";
+import { SUBPROCESSOR_CHANGES, SUBPROCESSOR_NOTICE_DAYS, TRUST_DOCUMENTS, documentRequestHref, subprocessorFeed, trustDocument } from "@/lib/trust/documentLibrary";
 import { SOC2_SELF_ASSESSMENT } from "@/lib/trust/soc2SelfAssessment";
 import { SUBPROCESSORS } from "@/lib/trust/trustCenter";
 import { CROSSWALK_FRAMEWORKS, crosswalkCsv, crosswalkRows } from "@/lib/marketing/regulationCrosswalk";
@@ -20,11 +20,24 @@ import { DPA_ANNEXES, DPA_SECTIONS } from "@/lib/trust/dpaTemplate";
 import { TRUST_SEARCH_INDEX, TRUST_SEARCH_SUGGESTIONS, searchTrust } from "@/lib/trust/trustSearch";
 import { SECURITY_UPDATES } from "@/lib/trust/securityUpdates";
 import TrustSummaryPage from "../summary/page";
+import { SECURITY_QUESTIONNAIRE } from "@/lib/trust/securityQuestionnaire";
 
 globalThis.IntersectionObserver ??= class { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } root = null; rootMargin = ""; thresholds = []; } as unknown as typeof IntersectionObserver;
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const CERTIFICATION_CLAIM = /\b(SOC ?2 (Type I{1,2} )?(compliant|certified|report available)|ISO 27001 certified|STAR (certified|certification achieved)|audited by|we are compliant|guaranteed uptime)\b/i;
+
+/** Walks a URL path through the app folders, taking a [param] folder where no fixed one matches. */
+function resolveRouteDir(root: string, path: string): string | null {
+  let dir = root;
+  for (const seg of path.split("/").filter(Boolean)) {
+    if (existsSync(`${dir}/${seg}`)) { dir = `${dir}/${seg}`; continue; }
+    const dynamic = existsSync(dir) ? readdirSync(dir).find((d) => /^\[[^.].*\]$/.test(d)) : undefined;
+    if (!dynamic) return null;
+    dir = `${dir}/${dynamic}`;
+  }
+  return dir;
+}
 
 /** Every page path a control or document points at must exist, and every /trust anchor must be on the page. */
 function assertLinkTarget(href: string, trustIds: Set<string>) {
@@ -35,7 +48,7 @@ function assertLinkTarget(href: string, trustIds: Set<string>) {
   if (path === "/trust/dpa" && hash) { expect([...DPA_SECTIONS, ...DPA_ANNEXES].some((x) => x.id === hash), `missing #${hash} in the DPA`).toBe(true); return; }
   const policy = /^\/trust\/policies\/(pol-0[1-7]|all)$/.exec(path);
   if (policy) return;
-  const route = ["app", "app/(marketing)"].map((root) => `${root}${path}`).find((dir) => existsSync(`${dir}/page.tsx`) || existsSync(`${dir}/route.ts`));
+  const route = ["app", "app/(marketing)"].map((root) => resolveRouteDir(root, path)).find((dir) => dir && (existsSync(`${dir}/page.tsx`) || existsSync(`${dir}/route.ts`)));
   expect(route, `no page for ${path}`).toBeTruthy();
   if (hash && route) expect(readFileSync(`${route}/page.tsx`, "utf8"), `missing #${hash} on ${path}`).toMatch(new RegExp(`id(=|: )["\`{][^"\`]*${hash}`));
 }
@@ -154,6 +167,17 @@ describe("framework crosswalk", () => {
     expect(document.body.textContent).not.toMatch(CERTIFICATION_CLAIM);
     expect(await (await getCrosswalkCsv()).text()).toBe(crosswalkCsv());
   });
+
+  it("names every framework in its description and links each one-page brief and readiness self-check", async () => {
+    const { metadata } = await import("../../change-safety/crosswalk/page");
+    for (const f of CROSSWALK_FRAMEWORKS) expect(String(metadata.description)).toContain(f.short);
+    render(createElement(CrosswalkPage));
+    for (const f of CROSSWALK_FRAMEWORKS.filter((x) => x.href)) {
+      const briefs = screen.getAllByRole("link", { name: f.short }).map((a) => a.getAttribute("href"));
+      expect(briefs).toContain(`${f.href}/brief`);
+      expect(briefs).toContain(`${f.href}#readiness`);
+    }
+  });
 });
 
 describe("status badge", () => {
@@ -176,9 +200,39 @@ describe("trust search and security updates", () => {
     expect(searchTrust("pentest").map((r) => r.id)).toEqual(expect.arrayContaining(["GOV-02", "ENG-08"]));
     expect(searchTrust("AI training")[0].id).toBe("DAT-06");
     expect(searchTrust("")).toEqual([]);
+    // Availability and outage wording finds the measured uptime and incident answers, never a promise.
+    expect(searchTrust("What was your availability last quarter?").slice(0, 3).map((r) => r.id)).toContain("doc-uptime-history");
+    expect(searchTrust("How much downtime have you had?").slice(0, 3).map((r) => r.id)).toEqual(expect.arrayContaining(["BCP-02"]));
+    // Common questionnaire wording that used to return nothing now finds the published answer.
+    expect(searchTrust("Are you GDPR compliant?")[0].id).toBe("GOV-07");
+    expect(searchTrust("Do you sign a BAA?")[0].id).toBe("DAT-07");
+    expect(searchTrust("What is your RTO and RPO?").length).toBeGreaterThan(0);
+    expect(searchTrust("What happens to our data if we cancel?")[0].id).toBe("DAT-05");
+    expect(searchTrust("How do you handle secrets and keys?").slice(0, 3).map((r) => r.id)).toContain("DAT-03");
+    // A word nothing matches, with no synonym, still returns nothing.
+    expect(searchTrust("zebra quokka")).toEqual([]);
+    expect(searchTrust("Do you use AWS?")[0]?.id).toBe("sub-Amazon Web Services");
+    expect(searchTrust("Which cloud provider hosts the service?")[0]?.id).toBe("DAT-04");
+    expect(searchTrust("How do you notify customers of outages?").slice(0, 5).map((r) => r.id)).toEqual(expect.arrayContaining(["IR-01", "IR-02"]));
     expect(searchTrust("the of and")).toEqual([]);
+    expect(searchTrust("How are encryption keys managed and rotated?")[0]?.id).toBe("DAT-08");
+    expect(searchTrust("Can the AI agent deploy to production without approval?")[0]?.id).toBe("AI-01");
+    expect(searchTrust("Can we govern GitHub Copilot or Cursor agents?")[0]?.id).toBe("AI-03");
+    expect(searchTrust("Can a background agent merge or deploy while nobody is watching?")[0]?.id).toBe("AI-04");
     expect(searchTrust("zzzz qqqq")).toEqual([]);
     for (const s of TRUST_SEARCH_SUGGESTIONS) expect(searchTrust(s).length, s).toBeGreaterThan(0);
+  });
+
+  it("finds each change-safety framework page without outranking the questionnaire answers", () => {
+    expect(searchTrust("HIPAA")[0].href).toBe("/change-safety/hipaa");
+    expect(searchTrust("DORA change management")[0].href).toBe("/change-safety/dora");
+    expect(searchTrust("readiness self-check").some((r) => r.kind === "framework")).toBe(true);
+    expect(searchTrust("Do you have a SOC 2 report?")[0].kind).toBe("answer");
+    expect(searchTrust("Are you ISO 27001 certified?")[0].kind).toBe("answer");
+    for (const e of TRUST_SEARCH_INDEX.filter((x) => x.kind === "framework")) {
+      expect(e.body).toMatch(/holds no certification or authorization/);
+      expect(`${e.title} ${e.verdict} ${e.body}`).not.toMatch(CERTIFICATION_CLAIM);
+    }
   });
 
   it("indexes only existing pages, with unique keys", () => {
@@ -213,7 +267,47 @@ describe("trust search and security updates", () => {
   });
 });
 
+describe("trust at-a-glance AI agents card", () => {
+  it("links to the summary's AI agents section, which exists, and counts the questionnaire answers", () => {
+    render(createElement(TrustClient));
+    const card = screen.getAllByRole("link").find((a) => a.getAttribute("href") === "/trust/summary#summary-ai-agents");
+    expect(card).toBeTruthy();
+    const ai = SECURITY_QUESTIONNAIRE.filter((q) => q.domain === "AI agents");
+    expect(card!.textContent).toContain(`${ai.length} answers`);
+    expect(card!.textContent).toContain("Partial");
+    expect(ai.find((q) => q.id === "AI-03")?.answer).toBe("Partial");
+    expect(readFileSync("app/(marketing)/trust/summary/page.tsx", "utf8")).toContain('id="summary-ai-agents"');
+  });
+});
+
 describe("one-page trust summary", () => {
+  it("states incident notice, the untested plan and the incident list", () => {
+    render(createElement(TrustSummaryPage));
+    const section = screen.getByRole("heading", { name: "Incident response" }).parentElement?.textContent ?? "";
+    expect(section).toContain("within 72 hours");
+    expect(section).toContain("https://visionxixlabs.com/trust/dpa#incidents");
+    expect(section).toContain("https://visionxixlabs.com/status/incidents.csv");
+    expect(section).toContain("last 12 months");
+    const eng07 = TRUST_CONTROLS.find((c) => c.id === "ENG-07");
+    expect(section).toContain(eng07?.status === "in_place" ? "has been tested" : "has not been tested in a tabletop exercise yet");
+  });
+
+  it("states the subprocessor notice period from the same constant the DPA test checks", () => {
+    render(createElement(TrustSummaryPage));
+    const section = screen.getByRole("heading", { name: "Subprocessors" }).parentElement?.textContent ?? "";
+    expect(section).toContain(`at least ${SUBPROCESSOR_NOTICE_DAYS} days before it handles customer data`);
+    expect(section).toContain("https://visionxixlabs.com/trust/subprocessors.xml");
+  });
+
+  it("summarises the AI agent answers from the questionnaire with their honest answers", () => {
+    render(createElement(TrustSummaryPage));
+    const section = screen.getByRole("heading", { name: "AI agents" }).parentElement?.textContent ?? "";
+    for (const id of ["AI-01", "AI-02", "AI-03", "AI-04"]) expect(section).toContain(id);
+    expect(section).toContain("Partial.");
+    expect(section).toContain("https://visionxixlabs.com/docs/permissions-model#build-mode");
+    expect(section).toContain("https://visionxixlabs.com/docs/agent-gateway#guard-hook");
+  });
+
   it("summarises the same source with the gaps and no certification claims", () => {
     render(createElement(TrustSummaryPage));
     const text = document.body.textContent ?? "";
@@ -227,5 +321,23 @@ describe("one-page trust summary", () => {
     for (const sp of SUBPROCESSORS) expect(text).toContain(sp.name);
     expect(screen.getByRole("button", { name: "Print or save as PDF" })).toBeTruthy();
     expect(trustDocument("summary")?.href).toBe("/trust/summary");
+  });
+
+  it("points to the framework evidence, shared responsibility and change feed, claiming none of the certifications", () => {
+    render(createElement(TrustSummaryPage));
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("holds none of these certifications or authorizations");
+    expect(text).toContain("NIST 800-53");
+    expect(text).toContain("https://visionxixlabs.com/trust/responsibility");
+    expect(text).toContain("https://visionxixlabs.com/trust/changes.xml");
+    expect(text).toContain("https://visionxixlabs.com/change-safety/sox#readiness");
+    expect(text).toContain("it is a self-check, not an assessment");
+  });
+
+  it("gives an announced subprocessor's start date and objection deadline on paper", () => {
+    render(createElement(TrustSummaryPage));
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("Amazon Web Services");
+    expect(text).toContain("Announced 2026-12-07, handles customer data from 2026-12-21; objections by 2026-12-20.");
   });
 });

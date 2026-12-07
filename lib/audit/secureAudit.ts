@@ -13,6 +13,7 @@
 
 import type { OrganizationId, UserId, CorrelationId, AuditEventId } from "@/lib/domain/ids";
 import type { DataSource } from "@/lib/domain/source";
+import { after } from "next/server";
 import { redactDeep } from "@/lib/security/redaction";
 import { setCrossTenantSink } from "@/lib/security/tenantIsolation";
 
@@ -65,6 +66,20 @@ export type AuditAction =
   | "members.remove"
   // Audit data
   | "audit.export"
+  // Auditor Room (paid add-on): opened, viewed by the auditor, closed
+  | "auditor_room.requested"
+  | "auditor_room.viewed"
+  | "auditor_room.closed"
+  | "sealed_archive.requested"
+  | "sealed_archive.archived"
+  | "sealed_archive.refused"
+  | "sealed_archive.reminder_sent"
+  | "sealed_archive.downloaded"
+  | "managed_server.requested"
+  | "managed_server.launched"
+  | "managed_server.stopped"
+  | "managed_server.deleted"
+  | "managed_server.cancelled"
   // Copilot
   | "copilot.query"
   | "copilot.blocked"
@@ -180,6 +195,12 @@ export type AuditAction =
   | "connector.pause"
   | "connector.resume"
   | "mcp.documentation_read"
+  // Connector marketplace: sign-in, admin policy, member requests and every Agent tool call.
+  | "connector.connect"
+  | "connector.disconnect"
+  | "connector.policy_update"
+  | "connector.request"
+  | "connector.tool_call"
   | "skill.install"
   | "skill.enable"
   | "skill.disable"
@@ -280,8 +301,21 @@ export interface RecordInput {
  * Append an audit record. Audit failures are swallowed — they must never
  * break the user-facing action, but they emit a console error so operators
  * can spot a store outage.
+ *
+ * Inside a request the write is also registered with Next's `after()`, so a
+ * caller that fires and forgets (`void record(...)`) still gets its record
+ * written: the serverless function stays alive until the write settles
+ * instead of being frozen as soon as the response is sent.
  */
-export async function record(input: RecordInput): Promise<void> {
+export function record(input: RecordInput): Promise<void> {
+  const pending = recordNow(input);
+  try {
+    after(() => pending.then(() => undefined, () => undefined));
+  } catch { /* outside a request (jobs, scripts, tests): the caller's own lifetime applies */ }
+  return pending;
+}
+
+async function recordNow(input: RecordInput): Promise<void> {
   const store = await activeStore();
   if (!store) {
     if (process.env.NODE_ENV !== "production") {

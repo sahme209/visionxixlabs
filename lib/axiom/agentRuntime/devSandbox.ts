@@ -14,9 +14,13 @@
  * automation files (a workflow pushed to any branch can run with repository
  * secrets, which would be a path from dev to production credentials).
  *
- * Merging is not an Agent tool at all, so code only reaches the default
- * branch, staging or production through the repository's own pull-request
- * rules and V19's governed deployment gates.
+ * Shipping tools (merge_github_pull_request, deploy_hosting_app) also run
+ * in Build mode, because they carry their own gate on the exact commit:
+ * a merge always needs green checks plus a person's approval in V19, and a
+ * deploy to UAT, staging or production needs a person's approval. Only dev
+ * and test deploys go straight through. The Agent can ask for an approval
+ * but never decide one, so code still only reaches the default branch,
+ * staging or production through a person.
  */
 
 export const AGENT_WORK_BRANCH_PREFIXES = ["v19/", "axiom/"] as const;
@@ -37,6 +41,12 @@ const REPOSITORY_WRITES = new Set([
   "commit_github_file",
   "commit_github_files",
   "open_github_pull_request",
+]);
+
+/** Tools whose execution enforces its own per-commit approval gate. */
+export const SELF_GATED_SHIPPING_TOOLS: ReadonlySet<string> = new Set([
+  "merge_github_pull_request",
+  "deploy_hosting_app",
 ]);
 
 export function isAgentWorkBranch(value: unknown): value is string {
@@ -79,6 +89,7 @@ export function classifyDevSandboxWrite(input: {
 }): DevSandboxDecision {
   const { toolName, args } = input;
   if (!input.buildModeAllowed) return { kind: "needs_approval", reason: "build_mode_off" };
+  if (SELF_GATED_SHIPPING_TOOLS.has(toolName)) return { kind: "run_now" };
   if (!REPOSITORY_WRITES.has(toolName)) return { kind: "needs_approval", reason: "not_a_repository_write" };
   if (input.targetsProdEnvironment) return { kind: "needs_approval", reason: "targets_production" };
 

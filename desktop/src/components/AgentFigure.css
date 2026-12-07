@@ -1,0 +1,30 @@
+/* The V19 Agent figure (capsule on its track). Colour only on the inner light says the state. */
+.agent-figure { --agent-figure-ease: cubic-bezier(.2, 0, 0, 1); flex: none; overflow: visible; color: #ededee; }
+.agent-figure-stroke { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.agent-figure-track { opacity: .55; }
+.agent-figure-ahead { stroke-dasharray: .5 3; }
+.agent-figure-light { fill: currentColor; opacity: .6; transform-box: fill-box; transform-origin: center; transition: fill 180ms var(--agent-figure-ease), opacity 240ms var(--agent-figure-ease); }
+
+.agent-figure[data-state="idle"] .agent-figure-light { animation: agent-figure-breath 4s var(--agent-figure-ease) infinite; }
+.agent-figure[data-state="thinking"] .agent-figure-light { opacity: .9; animation: agent-figure-slide 1.6s var(--agent-figure-ease) infinite; }
+.agent-figure[data-state="working"] .agent-figure-light { fill: #6aa8ff; opacity: 1; animation: agent-figure-scan .8s var(--agent-figure-ease) infinite; }
+.agent-figure[data-state="working"] .agent-figure-ahead { animation: agent-figure-dash .8s linear infinite; }
+.agent-figure[data-state="waiting"] .agent-figure-light { fill: #e3b655; opacity: 1; animation: agent-figure-beat 1.8s var(--agent-figure-ease) infinite; }
+.agent-figure[data-state="waiting"] .agent-figure-capsule { stroke-dasharray: 2 4.3; }
+.agent-figure[data-state="done"] .agent-figure-light { fill: #3ecf8e; opacity: 1; }
+.agent-figure[data-state="done"] .agent-figure-ahead { stroke-dasharray: none; }
+.agent-figure[data-state="blocked"] .agent-figure-light { fill: #f0616d; opacity: 1; }
+.agent-figure[data-state="blocked"] .agent-figure-capsule { opacity: .4; }
+.agent-figure[data-state="blocked"] .agent-figure-ahead { opacity: 0; }
+
+html[data-theme="light"] .agent-figure { color: #1b1b1d; }
+
+@keyframes agent-figure-breath { 0%, 100% { opacity: .6; } 50% { opacity: .3; } }
+@keyframes agent-figure-slide { 0%, 100% { transform: translateX(-2.5px); } 50% { transform: translateX(2.5px); } }
+@keyframes agent-figure-scan { 0%, 100% { transform: translateX(-3px) scaleX(.7); } 50% { transform: translateX(3px) scaleX(1.2); } }
+@keyframes agent-figure-beat { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes agent-figure-dash { from { stroke-dashoffset: 7; } to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-figure .agent-figure-light, .agent-figure .agent-figure-ahead { animation: none !important; transform: none; }
+}

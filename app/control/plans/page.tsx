@@ -37,7 +37,7 @@ export default async function CockpitPlansPage({searchParams}: {searchParams?: P
       <h1 className="text-2xl font-medium tracking-tight">Plan and credits</h1>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">V19 is free to explore. Approvals, audit history and recovery are included for every workspace. AI usage is paid from a prepaid balance: its cost is shown before each action, and you are never charged more than you prepaid. From 1 July 2027, production services above your free ones are paid the same way; see the plans page for prices.</p>
       <section aria-label="How V19 is offered" className="mt-8 grid gap-4 lg:grid-cols-3">
-        <article className="flex flex-col rounded-xl border border-white/15 bg-[#111111] p-5">
+        <article className="flex flex-col rounded-xl border border-white/15 bg-[#111111] p-4">
           <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">Your workspace</p>
           <h2 className="mt-2 text-lg font-medium text-zinc-100">Free to explore</h2>
           <ul className="mt-4 space-y-2 text-sm leading-6 text-zinc-300">
@@ -47,7 +47,7 @@ export default async function CockpitPlansPage({searchParams}: {searchParams?: P
           </ul>
           <p className="mt-auto pt-6 text-xs text-zinc-400">{workspace.status === "ready" ? `${workspace.label} is on this plan.` : "Choose a workspace to see its plan."}</p>
         </article>
-        <article className="flex flex-col rounded-xl border border-white/9 bg-[#111111] p-5">
+        <article className="flex flex-col rounded-xl border border-white/9 bg-[#111111] p-4">
           <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">AI usage</p>
           <h2 className="mt-2 text-lg font-medium text-zinc-100">Prepaid credits</h2>
           <ul className="mt-4 space-y-2 text-sm leading-6 text-zinc-300">
@@ -57,12 +57,12 @@ export default async function CockpitPlansPage({searchParams}: {searchParams?: P
           </ul>
           <div className="mt-auto flex flex-col gap-2 pt-6">
             {creditPurchasesOpen
-              ? <Link href="/control/usage-billing" className="flex min-h-10 items-center justify-center rounded-lg bg-zinc-100 px-4 text-sm font-semibold text-zinc-950 hover:bg-white">Buy prepaid credits</Link>
+              ? <Link href="/control/usage-billing" className="cockpit-btn cockpit-btn-primary justify-center">Buy prepaid credits</Link>
               : <p className="text-xs leading-5 text-zinc-400">Credit purchases are not open yet. No charge can be started from this page.</p>}
             <Link href="/plans#ai-rates" className="text-center text-xs text-zinc-300 underline underline-offset-4">See AI rates</Link>
           </div>
         </article>
-        <article className="flex flex-col rounded-xl border border-white/9 bg-[#111111] p-5">
+        <article className="flex flex-col rounded-xl border border-white/9 bg-[#111111] p-4">
           <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">Companies</p>
           <h2 className="mt-2 text-lg font-medium text-zinc-100">Free evaluation</h2>
           <ul className="mt-4 space-y-2 text-sm leading-6 text-zinc-300">
@@ -75,8 +75,8 @@ export default async function CockpitPlansPage({searchParams}: {searchParams?: P
       </section>
       <p className="mt-6 text-xs text-zinc-400">Balance, holds and credit transactions are on <Link href="/control/usage-billing" className="underline underline-offset-4">Usage &amp; billing</Link>.</p>
       {isolated && (
-        <section aria-label="Owned TEST checkout rehearsal" className="mt-10 [&_section]:px-0 [&_section]:pb-0 [&_article]:min-h-0 [&_article]:rounded-xl [&_article]:p-5">
-          <p className="border-l-2 border-orange-400/70 pl-3 text-xs leading-5 text-zinc-400">Owned TEST checkout rehearsal · synthetic test runtime only · no live billing</p>
+        <section aria-label="Owned TEST checkout rehearsal" className="mt-8 [&_section]:px-0 [&_section]:pb-0 [&_article]:min-h-0 [&_article]:rounded-xl [&_article]:p-5">
+          <p className="border-l-2 border-white/10 pl-3 text-xs leading-5 text-zinc-400">Owned TEST checkout rehearsal · synthetic test runtime only · no live billing</p>
           <PublicPlansCatalog checkoutEnabled={isSelfServiceBillingEnabled()} initialSelection={selection} workspace={workspace}/>
         </section>
       )}

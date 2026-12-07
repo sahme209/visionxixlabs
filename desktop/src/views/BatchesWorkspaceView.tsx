@@ -1,3 +1,4 @@
+import { CraftEmpty } from "../components/CraftEmpty";
 import {batchHistoryExclusionLimit, type BatchHistoryCursor} from "../../../lib/desktop/batchHistoryContract";
 import { SkeletonRows } from "../components/SkeletonRows";
 import {useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent} from "react";
@@ -10,7 +11,10 @@ import {ReleaseBatchReadiness} from "../components/ReleaseBatchReadiness";
 import {useSearchShortcut} from "../lib/useSearchShortcut";
 import {desktopClient} from "../lib/desktopClient";
 import {AirflowAutomationView} from "./AirflowAutomationView";
+import {BatchSchedulersPanel} from "../components/BatchSchedulersPanel";
 import type {SavedReleaseLink} from "./WelcomeView";
+import {V19BatchPanel, type V19BatchApi} from "../../../components/shared/V19BatchPanel";
+import {openCockpitPage} from "../lib/cockpitLinks";
 import "./BatchesWorkspaceView.css";
 
 const rollbackLabels = {yes: "Available in release plan", no: "Unavailable", not_applicable: "Not applicable"} as const;
@@ -141,24 +145,40 @@ interface DependencyProps {
   onOpenRelease: (release: SavedReleaseLink, section?: "review" | "logs") => void;
 }
 
+type BatchesView = "airflow" | "v19" | "schedulers" | "release";
+
 export function BatchesWorkspaceView({onInspect, ...dependencyProps}: DependencyProps & {
   onInspect: (dagId: string, runId?: string) => void;
 }) {
-  const [showDependencies, setShowDependencies] = useState(Boolean(dependencyProps.requestedRelease));
+  const [view, setView] = useState<BatchesView>(dependencyProps.requestedRelease ? "release" : "airflow");
   useLayoutEffect(() => {
-    if (dependencyProps.requestedRelease) setShowDependencies(true);
+    if (dependencyProps.requestedRelease) setView("release");
   }, [dependencyProps.requestedRelease]);
+  const showDependencies = view === "release";
   return <div className="studio-batches-workspace" data-dependencies={showDependencies}>
+    {(view === "v19" || view === "schedulers") && <header className="studio-batches-heading studio-batches-title"><h1>Batches</h1></header>}
     <div role="group" aria-label="Batches views" className="studio-batches-switcher">
-      <button type="button" aria-pressed={!showDependencies} onClick={() => setShowDependencies(false)}>Airflow automation</button>
-      <button type="button" aria-pressed={showDependencies} onClick={() => setShowDependencies(true)}>Batches by release</button>
+      <button type="button" aria-pressed={view === "airflow"} onClick={() => setView("airflow")}>Airflow automation</button>
+      <button type="button" aria-pressed={view === "v19"} onClick={() => setView("v19")} data-help-id="batches.view.v19">Run on V19</button>
+      <button type="button" aria-pressed={view === "schedulers"} onClick={() => setView("schedulers")}>Other schedulers</button>
+      <button type="button" aria-pressed={showDependencies} onClick={() => setView("release")}>Batches by release</button>
     </div>
-    <div hidden={showDependencies} className={showDependencies ? "hidden" : "studio-batches-airflow"}>
-      <AirflowAutomationView onInspect={onInspect} active={(dependencyProps.active ?? true) && !showDependencies} />
+    <div hidden={view !== "airflow"} className={view !== "airflow" ? "hidden" : "studio-batches-airflow"}>
+      <AirflowAutomationView onInspect={onInspect} active={(dependencyProps.active ?? true) && view === "airflow"} />
     </div>
+    {view === "v19" && <div className="studio-batches-v19"><V19BatchPanel api={v19BatchApi} /></div>}
+    {view === "schedulers" && <div className="studio-batches-v19"><BatchSchedulersPanel active={dependencyProps.active ?? true} /></div>}
     <ReleaseDependencies {...dependencyProps} showing={showDependencies && (dependencyProps.active ?? true)} />
   </div>;
 }
+
+/** Run on V19 (docs/product/v19-batch.md) through the desktop session. */
+const v19BatchApi: V19BatchApi = {
+  surface: "desktop",
+  read: (query) => desktopClient.v19BatchRead(query),
+  act: (body) => desktopClient.v19BatchAction(body),
+  openHosting: () => { void openCockpitPage("/control/hosting"); },
+};
 
 function ReleaseDependencies({active = true, canRead, canCheckReadiness, ownerConfig, revision, requestedRelease, onOpenRelease, showing}: DependencyProps & {showing: boolean}) {
   const [data, setData] = useState<ReleaseRows | null>();
@@ -472,7 +492,7 @@ function ReleaseDependencies({active = true, canRead, canCheckReadiness, ownerCo
             <input ref={searchField} type="search" aria-label="Search release dependencies" aria-keyshortcuts="/" placeholder="Search releases" value={query} onChange={event => setQuery(event.target.value)} />
             <kbd aria-hidden="true">/</kbd>
           </label>
-          <button ref={refreshButton} type="button" className="btn-secondary studio-batches-refresh" aria-label="Refresh dependencies" title="Refresh dependencies" aria-disabled={current === undefined || checkingSelection} onClick={() => {
+          <button ref={refreshButton} type="button" className="btn-secondary btn-quiet studio-batches-refresh" aria-label="Refresh dependencies" title="Refresh dependencies" aria-disabled={current === undefined || checkingSelection} onClick={() => {
             if (current === undefined || checkingSelection) return;
             if (!selected && detail) setSelected({id: detail.row.id, version: detail.row.version});
             setData(undefined);
@@ -481,10 +501,10 @@ function ReleaseDependencies({active = true, canRead, canCheckReadiness, ownerCo
         </div>
         {current === undefined && <SkeletonRows rows={3} label="Loading release dependencies…" />}
         {current === null && <p ref={directoryError} tabIndex={-1} role="alert" className="craft-state" data-tone="amber">Release requests could not be verified. Refresh to try again.</p>}
-        {checkingSelection && <p role="status">Checking the selected release version…</p>}
-        {current && !visible.length && !checkingSelection && !selectionUnavailable && !selectionHidden && <p role="status">{linked.length
-          ? "No loaded dependencies match."
-          : "No declared Airflow runs were returned in the loaded requests."}</p>}
+        {checkingSelection && <p role="status" className="craft-loading">Checking the selected release version…</p>}
+        {current && !visible.length && !checkingSelection && !selectionUnavailable && !selectionHidden && (linked.length
+          ? <p role="status" className="craft-empty-line">No loaded dependencies match.</p>
+          : <CraftEmpty figure="changes" title="No batches on a release yet">No declared Airflow runs were returned in the loaded requests. Add Airflow runs to a release request and they appear here.</CraftEmpty>)}
         {selectionUnavailable && <p ref={unavailable} role="status" tabIndex={-1}>{selectionLookupFailed
           ? "The selected release version could not be verified. Refresh to retry, or select a current dependency."
           : "The selected release version is unavailable. Select a current dependency to continue."}</p>}

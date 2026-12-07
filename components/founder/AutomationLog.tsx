@@ -1,6 +1,6 @@
 import { AREA_LABEL, type AutomationArea, type AutomationSummary } from "@/lib/founder/automationLog";
 
-const AREA_TONE: Record<AutomationArea, string> = { billing: "bg-emerald-400/10 text-emerald-200", support: "bg-sky-400/10 text-sky-200", status: "bg-amber-300/10 text-amber-100", onboarding: "bg-violet-400/10 text-violet-200" };
+const AREA_TONE: Record<AutomationArea, string> = { billing: "bg-emerald-400/10 text-emerald-200", support: "bg-sky-400/10 text-sky-200", status: "bg-white/[0.04] text-zinc-100", onboarding: "bg-violet-400/10 text-violet-200", marketing: "bg-white/[0.04] text-zinc-100" };
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC" });
 
 /** What V19's automatic jobs did, from their own audit records. Null summary means the records could not be read. */
@@ -8,11 +8,11 @@ export function AutomationLog({ summary }: { summary: AutomationSummary | null }
   const areas = Object.keys(AREA_LABEL) as AutomationArea[];
   return (
     <div className="space-y-5 pb-10">
-      <div><h1 className="text-2xl font-semibold tracking-tight">Done automatically</h1><p className="mt-1 text-sm text-zinc-400">What V19 did on its own in the last 30 days: billing emails, customer support, status page incidents and onboarding reminders. Every line comes from the record the job wrote when it acted.</p></div>
-      {summary === null ? <p role="status" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5 text-sm text-amber-300">The records could not be read right now. Nothing is shown rather than an estimate.</p> : <>
+      <div><h1 className="text-2xl font-semibold tracking-tight">Done automatically</h1><p className="mt-1 text-sm text-zinc-400">What V19 did on its own in the last 30 days: billing emails, customer support, status page incidents, onboarding reminders and marketing posts. Every line comes from the record the job wrote when it acted.</p></div>
+      {summary === null ? <p role="status" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5 text-sm text-zinc-300">The records could not be read right now. Nothing is shown rather than an estimate.</p> : <>
         <section aria-labelledby="automation-totals-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
           <h2 id="automation-totals-heading" className="text-base font-medium text-zinc-50">By area</h2>
-          <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">{areas.map((a) => {
+          <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">{areas.map((a) => {
             const c = summary.byArea[a];
             return (
               <div key={a}>

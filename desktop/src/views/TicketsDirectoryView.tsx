@@ -1,3 +1,4 @@
+import { CraftEmpty } from "../components/CraftEmpty";
 import { cockpitOrigin } from "../lib/cockpitOrigin";
 import {SkeletonRows} from "../components/SkeletonRows";
 import { incidentRecoveryMetrics } from "../../../lib/desktop/incidentRecoveryMetrics";
@@ -30,6 +31,7 @@ import {useRememberedTab} from "../lib/rememberedTab";
 import {subscribeNavigationIntent, takeNavigationIntent} from "../lib/navigationIntent";
 import {orderActionFirst, ticketStage} from "../../../lib/ui/actionFirst";
 import "./TicketsDirectoryView.css";
+import { runStateLabel } from "../lib/releaseLabels";
 
 const key = (record: TicketRecord) => `${record.kind}:${record.id}`;
 const changeDraftKey = (source: {provider: string; id: string; reference: string}) => JSON.stringify([source.provider, source.id, source.reference]);
@@ -92,8 +94,10 @@ function inFilter(record: TicketRecord, filter: Filter, userId?:string) {
     : ["pending", "in_progress", "approved"].includes(record.status);
 }
 
-export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpenSavedDraft, onPrepareRemediation, onParkedDraftsChange, active = true, subTabs}: {
+export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpenSavedDraft, onPrepareRemediation, onParkedDraftsChange, active = true, subTabs, onShowTickets}: {
   active?: boolean;
+  /** Called when "Assigned to me" opens this list, so the Tickets page shows the Tickets sub-tab. */
+  onShowTickets?: () => void;
   /** Page sub-tabs (Tickets / Production changes), shown under the heading. */
   subTabs?: ReactNode;
   identity: VerifiedDesktopIdentity;
@@ -164,14 +168,15 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
   // owner reset above so a hint taken on mount is not cleared by it.
   useEffect(() => {
     const apply = () => {
-      if (!takeNavigationIntent("tickets")) return;
+      if (!takeNavigationIntent("tickets", "assigned_to_me")) return;
+      onShowTickets?.();
       setFilter("mine");
       setOwnerFilter("");
       setPageTab("open");
     };
     apply();
     return subscribeNavigationIntent(apply);
-  }, [setPageTab]);
+  }, [setPageTab, onShowTickets]);
   const activeFacetCount = Object.values(facets).filter(Boolean).length;
   const searchField = useRef<HTMLInputElement>(null);
   useSearchShortcut(searchField, active && canRead && !facetsOpen);
@@ -431,11 +436,11 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
     <header className="studio-tickets-heading">
       <div><h1>Tickets</h1><p>Review recorded deployment incidents and governed changes.</p></div>
       <div className="studio-ticket-header-actions">
-        {canRead && <button type="button" className="btn-secondary" aria-label="Export visible tickets"
+        {canRead && <button type="button" className="btn-secondary btn-quiet" aria-label="Export visible tickets"
           aria-disabled={exporting || !visible.length} onClick={() => void exportTickets()}>
           <Download aria-hidden="true" size={16}/>Export
         </button>}
-        <button type="button" className="btn-secondary" aria-label="Open Deployments" title="Open Deployments" onClick={onOpenReleases}><Layers aria-hidden="true" size={16}/>Deployments</button>
+        <button type="button" className="btn-secondary btn-quiet" aria-label="Open Deployments" title="Open Deployments" onClick={onOpenReleases}><Layers aria-hidden="true" size={16}/>Deployments</button>
         {canRead && canReadLinkedReleases && <button type="button" className="btn-secondary" data-help-id="tickets.release-draft"
           title="Start a release draft from a Jira or ServiceNow ticket. To start from a recorded change ticket, select it and choose Start release draft."
           onClick={() => setFreshDraft(current => ({open: true, generation: Math.max(1, current.generation)}))}>
@@ -574,7 +579,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
         : source.limited ? <p key={name} role="status">Only the latest loaded {label.toLowerCase()} are shown.</p> : null;
     })}
     {selectionUnavailable && <p role="status">The selected ticket could not be verified in the loaded records. Refresh or select another ticket.</p>}
-    {showNoRows && !selectionUnavailable && <p role="status" className="craft-state">{data.records.length ? "No loaded tickets match." : "No tickets yet. Deployment incidents and change tickets your team records appear here."}</p>}
+    {showNoRows && !selectionUnavailable && (data.records.length ? <p role="status" className="craft-empty-line">No loaded tickets match.</p> : <CraftEmpty figure="tickets" title="No tickets yet">Deployment incidents and change tickets your team records appear here.</CraftEmpty>)}
     {(recovery || severityMix.length > 0) && <dl className="delivery-pulse-cards studio-ticket-pulse" aria-label="Recovery from loaded incidents">
       {recovery && <div className="delivery-pulse-card" data-tone={recovery.open ? "red" : "green"}>
         <dt><span aria-hidden="true" className="delivery-pulse-dot" data-tone={recovery.open ? "red" : "green"}/>Open incidents</dt>
@@ -603,7 +608,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
         return <div key={key} className="delivery-pulse-card" data-tone={tone}>
           <dt><span aria-hidden="true" className="delivery-pulse-dot" data-tone={tone}/>{label}</dt>
           <dd className="delivery-pulse-value">{metric.medianSeconds === null ? "—" : formatRunElapsed(new Date(0), new Date(metric.medianSeconds * 1000))}<small>{metric.count} {verb}</small></dd>
-          {times.length > 1 && <div className="delivery-pulse-columns delivery-pulse-durations" aria-hidden="true">
+          {times.length > 0 && <div className="delivery-pulse-columns delivery-pulse-durations" aria-hidden="true">
             {times.map((entry, index) => <span key={entry.id} style={{"--h": `${Math.max(8, (entry.span / longest) * 100)}%`, "--i": index} as CSSProperties}/>)}
           </div>}
           <p className="delivery-pulse-foot" title={`From reported to ${verb}, across loaded incidents only`}>Reported → {verb} · loaded incidents</p>
@@ -727,6 +732,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
                 </dd></div>
               </>}
             </dl>
+            {record.kind === "incident" && <IncidentLifecycle reportedAt={record.reportedAt} mitigatedAt={record.mitigatedAt} resolvedAt={record.resolvedAt} closedWithoutFix={record.status === "wont_fix"}/>}
             {changeDraftAction}
             {record.kind === "incident" && <div className="studio-ticket-overview">
               <div>
@@ -1099,7 +1105,7 @@ function IncidentSourceLinks({sources}: {sources: IncidentRelease["sources"]}) {
           href={incidentWorkflowUrl(sources.repository,run.runId)}>
           <FileText size={16} aria-hidden="true"/>
           <span>View workflow logs on GitHub
-            <small>{run.name} · {stateLabel(run.conclusion ?? run.status)} · synced <time dateTime={run.observedAt}>{timeLabel(run.observedAt)}</time></small>
+            <small>{run.name} · {runStateLabel(run.status, run.conclusion)} · synced <time dateTime={run.observedAt}>{timeLabel(run.observedAt)}</time></small>
           </span>
           <ArrowRight size={14} aria-hidden="true"/>
         </ExternalLink>,
@@ -1199,5 +1205,30 @@ function ChangeTicketReleaseLinks({ticketId, identity, revision, active}: {
       </ul>
       {links.incomplete && <p role="status">Some recorded links are unavailable in this view.</p>}
     </>}
+  </div>;
+}
+
+
+const lifecycleSpan = (fromIso: string, toIso: string) => {
+  const minutes = Math.max(0, Math.round((Date.parse(toIso) - Date.parse(fromIso)) / 60_000));
+  return minutes < 60 ? `${minutes}m` : minutes < 2880 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${Math.round(minutes / 1440)}d`;
+};
+/**
+ * The incident drawn as its life so far: reported, mitigated, resolved, with the time each step took.
+ * A picture of the recorded timestamps only; labels are painted from data attributes so the words stay
+ * single in the page text (the Recorded timeline list below is the readable record).
+ */
+function IncidentLifecycle({ reportedAt, mitigatedAt, resolvedAt, closedWithoutFix }: { reportedAt: string; mitigatedAt?: string | null; resolvedAt?: string | null; closedWithoutFix: boolean }) {
+  const end = closedWithoutFix ? "Closed without a fix" : "Resolved";
+  const steps = [
+    { label: "Reported", done: true, took: null as string | null },
+    { label: "Mitigated", done: Boolean(mitigatedAt), took: mitigatedAt ? lifecycleSpan(reportedAt, mitigatedAt) : null },
+    { label: end, done: Boolean(resolvedAt), took: resolvedAt ? lifecycleSpan(mitigatedAt ?? reportedAt, resolvedAt) : null },
+  ];
+  const current = steps.findIndex(step => !step.done);
+  const summary = steps.map(step => `${step.label}: ${step.done ? (step.took ? `after ${step.took}` : "done") : "not yet"}`).join(", ");
+  return <div className="incident-lifecycle" role="img" aria-label={`Incident lifecycle. ${summary}`}>
+    {steps.map((step, index) => <span key={step.label} className="incident-lifecycle-step" data-label={step.label}
+      data-state={step.done ? "done" : index === current ? "current" : "todo"} data-took={step.took ?? (index === current ? "next" : undefined)}/>)}
   </div>;
 }

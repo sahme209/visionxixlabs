@@ -5,7 +5,7 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import { createReleaseClosureDrafts } from "../../../desktop/src/lib/releaseClosureDrafts";
 const m=vi.hoisted(()=>({config:{apiBase:'https://workspace-a.example.test'},revision:0,scope:'A',listeners:new Set<()=>void>(),requests:vi.fn(),executions:vi.fn(),observe:vi.fn(),close:vi.fn(),exact:vi.fn(),revisionSeed:vi.fn(),batchReadiness:vi.fn(),githubEvidence:vi.fn(),playbookGenerate:vi.fn(),playbookRead:vi.fn(),history:vi.fn(),operations:vi.fn(),openBrowser:vi.fn()}));
 vi.mock("@tauri-apps/plugin-shell", () => ({open: m.openBrowser}));
-vi.mock('../../../desktop/src/lib/desktopClient',()=>({desktopClient:{get config(){return m.config},getContextRevision:()=>m.revision,subscribeContext:(listener:()=>void)=>{m.listeners.add(listener);return()=>{m.listeners.delete(listener)}},deploymentRequests:m.requests,listDeploymentExecutions:m.executions,observeDeploymentExecution:m.observe,closeDeploymentRequest:m.close,savedDeploymentRequest:m.exact,deploymentRequestForRevision:m.revisionSeed,releaseBatchReadiness:m.batchReadiness,collectGitHubReleaseEvidence:m.githubEvidence,generateDeploymentPlaybook:m.playbookGenerate,latestDeploymentPlaybook:m.playbookRead,deploymentRequestHistory:m.history,deploymentOperations:m.operations}}));
+vi.mock('../../../desktop/src/lib/desktopClient',()=>({desktopClient:{getChangeTickets:async()=>({ok:false,error:'not_loaded'}),get config(){return m.config},getContextRevision:()=>m.revision,subscribeContext:(listener:()=>void)=>{m.listeners.add(listener);return()=>{m.listeners.delete(listener)}},deploymentRequests:m.requests,listDeploymentExecutions:m.executions,observeDeploymentExecution:m.observe,closeDeploymentRequest:m.close,savedDeploymentRequest:m.exact,deploymentRequestForRevision:m.revisionSeed,releaseBatchReadiness:m.batchReadiness,collectGitHubReleaseEvidence:m.githubEvidence,generateDeploymentPlaybook:m.playbookGenerate,latestDeploymentPlaybook:m.playbookRead,deploymentRequestHistory:m.history,deploymentOperations:m.operations,openWater:async()=>({ok:false,error:'not_loaded'}),deployCalendar:async()=>({ok:false,error:'deploy_calendar_unavailable'})}}));
 // Provider review/execution panels are outside this view-state ownership seam.
 vi.mock('../../../desktop/src/components/ReleaseTicketWorkspace',()=>({
  ReleaseTicketWorkspace:({version}:{version:number})=>createElement('section',{'aria-label':'Release ticket workspace', 'data-release-version':version},
@@ -712,7 +712,7 @@ it("shows request ledger times as machine-readable UTC and never guesses an inva
   ]});
   fireEvent.click(screen.getByRole("button",{name:"Review execution controls"}));
   const evidence = screen.getByRole("region",{name:"Release evidence"});
-  const entry = await within(evidence).findByText(/dispatch workflow · succeeded/);
+  const entry = await within(evidence).findByText(/Run deployment workflow · Succeeded/);
   const detail = entry.nextElementSibling!;
   expect(detail.querySelector('time[datetime="2026-11-24T08:05:09.000Z"]')?.textContent).toMatch(/8:05:09.*UTC/);
   expect(detail.textContent).toContain("reconciled time unavailable");
@@ -726,18 +726,25 @@ it("shows the recorded closure time as machine-readable UTC", async () => {
   expect(note.querySelector('time[datetime="2026-11-24T10:15:00.000Z"]')?.textContent).toMatch(/10:15:00.*UTC/);
 });
 
-it('makes Deploy the main action and explains when to plan a release instead', async () => {
-  render(createElement(DeploymentRequestsWorkspace, {deployArea: createElement('section', {'aria-label': 'Deploy fixture'}), ownerEmail: 'owner@example.test'}));
-  // Deploy is the first tab; planned releases live on their own tab.
+it('makes Deploy the main action, with the deploy calendar and scheduled changes beside it and planning in Change requests', async () => {
+  const onModeChange = vi.fn();
+  render(createElement(DeploymentRequestsWorkspace, {deployArea: createElement('section', {'aria-label': 'Deploy fixture'}), ownerEmail: 'owner@example.test', onModeChange}));
+  // Deploy is the first tab; Deployments has no planner (that lives in Tickets → Change requests).
+  expect(screen.getByRole('heading', {name: 'Deployments'})).toBeTruthy();
   expect(screen.getByRole('tab', {name: 'Deploy'}).getAttribute('aria-selected')).toBe('true');
   expect(screen.getByRole('region', {name: 'Deploy fixture'})).toBeTruthy();
-  fireEvent.click(screen.getByRole('tab', {name: /Planned releases/}));
-  await screen.findByRole('button', {name: /Release A/});
+  expect(screen.queryByRole('button', {name: 'Plan a release'})).toBeNull();
+  expect(screen.queryByRole('tab', {name: /Planned releases/})).toBeNull();
+  fireEvent.click(screen.getByRole('tab', {name: /Calendar/}));
+  expect(await screen.findByRole('heading', {name: 'Deploy calendar'})).toBeTruthy();
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(await screen.findByRole('heading', {name: 'Scheduled changes'})).toBeTruthy();
   expect(screen.queryByRole('region', {name: 'Deploy fixture'})).toBeNull();
+  const scheduled = screen.getByRole('heading', {name: 'Scheduled changes'}).closest('section')!;
+  fireEvent.click(within(scheduled).getByRole('button', {name: 'Open change requests'}));
+  expect(onModeChange).toHaveBeenCalledWith('changes');
   const deploy = screen.getByRole('button', {name: 'Deploy'});
-  const plan = screen.getByRole('button', {name: 'Plan a release'});
   expect(deploy.className).toContain('btn-primary');
-  expect(plan.className).toContain('btn-secondary');
   const scrolled = vi.fn();
   const region = screen.getByRole('region', {name: 'Deploy fixture', hidden: true}).parentElement!;
   region.scrollIntoView = scrolled;
@@ -746,11 +753,18 @@ it('makes Deploy the main action and explains when to plan a release instead', a
   await act(async () => { await new Promise(resolve => requestAnimationFrame(() => resolve(undefined))); });
   expect(scrolled).toHaveBeenCalled();
   expect(document.activeElement).toBe(region);
-  fireEvent.click(plan);
+});
+
+it('shows the release planner as Change requests, under the Tickets tab row', async () => {
+  render(createElement(DeploymentRequestsWorkspace, {mode: 'changes', changesNav: createElement('nav', {'aria-label': 'Tickets sections fixture'}), deployArea: createElement('section', {'aria-label': 'Deploy fixture'}), ownerEmail: 'owner@example.test'}));
+  expect(screen.getByRole('heading', {name: 'Change requests'})).toBeTruthy();
+  expect(screen.getByRole('navigation', {name: 'Tickets sections fixture'})).toBeTruthy();
+  await screen.findByRole('button', {name: /Release A/});
+  expect(screen.queryByRole('tab', {name: 'Deploy'})).toBeNull();
+  expect(screen.queryByRole('button', {name: 'Deploy'})).toBeNull();
   expect(screen.queryByRole('region', {name: 'Deploy fixture'})).toBeNull();
-  expect(screen.getByRole<HTMLButtonElement>('button', {name: 'Deploy'}).disabled).toBe(true);
-  expect(screen.getByRole('heading', {name: 'Plan a release'})).toBeTruthy();
-  expect(screen.getByText(/needs a change window, named owners, validation steps and a rollback plan. To ship a change now, use Deploy/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', {name: 'Plan a release'}));
+  expect(screen.getByRole('textbox', {name: 'Request title'})).toBeTruthy();
 });
 
 it('opens the Runs tab when a deployment starts, and the person can switch back', async () => {

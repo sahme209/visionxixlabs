@@ -20,6 +20,7 @@ import { CRON_CATALOG } from "@/lib/autonomy/cronHealthCatalog";
 import { readCronHealth } from "@/lib/autonomy/cronHealthTracker";
 import { runAgiSelfDiagnostic } from "@/lib/autonomy/agiSelfDiagnostic";
 import { getAIProviderManager } from "@/lib/ai/AIProviderManager";
+import { STATUS_COMPONENTS } from "@/lib/status/statusComponents";
 
 export type StatusVerdict = "operational" | "degraded" | "down" | "unknown";
 
@@ -62,7 +63,7 @@ export async function buildPublicStatus(): Promise<PublicStatusReport> {
 async function checkAutonomyLoop(): Promise<StatusComponent> {
   // Whether agents recorded a decision recently depends on customer activity, not on whether the
   // service is up, so it is shown but does not decide the overall status.
-  const component = { id: "autonomy_loop", label: "Agent decision records", informational: true };
+  const component = { id: "autonomy_loop", label: STATUS_COMPONENTS.autonomy_loop, informational: true };
   try {
     const since = new Date(Date.now() - DAY_MS);
     const decision = await prisma.autonomyDecisionRationale.findFirst({
@@ -70,10 +71,10 @@ async function checkAutonomyLoop(): Promise<StatusComponent> {
       select: { id: true },
     });
     return decision
-      ? { ...component, verdict: "operational", detail: "A decision was recorded in the last 24 hours." }
-      : { ...component, verdict: "unknown", detail: "No decision was recorded in the last 24 hours. Scheduler health is unverified." };
+      ? { ...component, verdict: "operational", detail: "An agent recorded a decision in the last 24 hours." }
+      : { ...component, verdict: "unknown", detail: "No agent decisions in the last 24 hours. This depends on customer activity, so it is shown for information only." };
   } catch {
-    return { ...component, verdict: "unknown", detail: "Could not query rationale store." };
+    return { ...component, verdict: "unknown", detail: "The agent activity log could not be read just now." };
   }
 }
 
@@ -88,9 +89,9 @@ async function checkOutboundChannel(): Promise<StatusComponent> {
     if (rows.length === 0) {
       return {
         id: "outbound_channel",
-        label: "Outbound notifications (Slack/Teams)",
+        label: STATUS_COMPONENTS.outbound_channel,
         verdict: "operational",
-        detail: "No send attempts in the last 24h — nothing to flag.",
+        detail: "No Slack or Teams messages needed sending in the last 24 hours.",
       };
     }
     const failed = rows.filter((r) => r.outcome === "failed").length;
@@ -98,27 +99,27 @@ async function checkOutboundChannel(): Promise<StatusComponent> {
     if (ratio >= 0.5) {
       return {
         id: "outbound_channel",
-        label: "Outbound notifications (Slack/Teams)",
+        label: STATUS_COMPONENTS.outbound_channel,
         verdict: "down",
-        detail: `${failed}/${rows.length} sends failed in the last 24h.`,
+        detail: `${failed} of ${rows.length} Slack and Teams messages failed to deliver in the last 24 hours.`,
       };
     }
     if (ratio >= 0.1) {
       return {
         id: "outbound_channel",
-        label: "Outbound notifications (Slack/Teams)",
+        label: STATUS_COMPONENTS.outbound_channel,
         verdict: "degraded",
-        detail: `${failed}/${rows.length} sends failed in the last 24h.`,
+        detail: `${failed} of ${rows.length} Slack and Teams messages failed to deliver in the last 24 hours.`,
       };
     }
     return {
       id: "outbound_channel",
-      label: "Outbound notifications (Slack/Teams)",
+      label: STATUS_COMPONENTS.outbound_channel,
       verdict: "operational",
-      detail: `${rows.length - failed}/${rows.length} sends succeeded in the last 24h.`,
+      detail: `${rows.length - failed} of ${rows.length} Slack and Teams messages delivered in the last 24 hours.`,
     };
   } catch {
-    return { id: "outbound_channel", label: "Outbound notifications (Slack/Teams)", verdict: "unknown", detail: "Could not query notification record store." };
+    return { id: "outbound_channel", label: STATUS_COMPONENTS.outbound_channel, verdict: "unknown", detail: "The delivery log could not be read just now." };
   }
 }
 
@@ -127,12 +128,12 @@ async function checkBillingPlane(): Promise<StatusComponent> {
     await prisma.tenantBillingPlan.count();
     return {
       id: "billing_plane",
-      label: "Billing",
+      label: STATUS_COMPONENTS.billing_plane,
       verdict: "operational",
-      detail: "Billing tables reachable.",
+      detail: "Plans, credits and invoices are reachable.",
     };
   } catch {
-    return { id: "billing_plane", label: "Billing", verdict: "unknown", detail: "Billing-plan store unreachable." };
+    return { id: "billing_plane", label: STATUS_COMPONENTS.billing_plane, verdict: "unknown", detail: "Billing records could not be reached just now." };
   }
 }
 
@@ -145,24 +146,24 @@ function checkCronSelfHeal(): StatusComponent {
   if (totalDown === 0) {
     return {
       id: "cron_self_heal",
-      label: "Scheduled jobs",
+      label: STATUS_COMPONENTS.cron_self_heal,
       verdict: "operational",
-      detail: `${CRON_CATALOG.length} cron(s) tracked. No self-heal skip in effect.`,
+      detail: `All ${CRON_CATALOG.length} background jobs are running normally.`,
     };
   }
   if (totalDown >= CRON_CATALOG.length / 2) {
     return {
       id: "cron_self_heal",
-      label: "Scheduled jobs",
+      label: STATUS_COMPONENTS.cron_self_heal,
       verdict: "down",
-      detail: `${totalDown} cron(s) are self-heal skipping (last 3 ticks errored).`,
+      detail: `${totalDown} of ${CRON_CATALOG.length} background jobs are paused after repeated errors. They retry on their own.`,
     };
   }
   return {
     id: "cron_self_heal",
-    label: "Scheduled jobs",
+    label: STATUS_COMPONENTS.cron_self_heal,
     verdict: "degraded",
-    detail: `${totalDown} of ${CRON_CATALOG.length} cron(s) currently skipping due to consecutive errors.`,
+    detail: `${totalDown} of ${CRON_CATALOG.length} background jobs ${totalDown === 1 ? "is" : "are"} paused after repeated errors. ${totalDown === 1 ? "It retries" : "They retry"} on ${totalDown === 1 ? "its" : "their"} own.`,
   };
 }
 
@@ -172,19 +173,19 @@ function checkAgiSpine(): StatusComponent {
     if (diag.failCount === 0) {
       return {
         id: "agi_spine",
-        label: "Agent runtime self-check",
+        label: STATUS_COMPONENTS.agi_spine,
         verdict: "operational",
-        detail: `${diag.passCount}/${diag.totalChecks} self-diagnostic checks pass.`,
+        detail: `All ${diag.totalChecks} runtime self-checks pass.`,
       };
     }
     return {
       id: "agi_spine",
-      label: "Agent runtime self-check",
+      label: STATUS_COMPONENTS.agi_spine,
       verdict: diag.failCount >= 3 ? "down" : "degraded",
-      detail: `${diag.failCount} of ${diag.totalChecks} self-diagnostic checks failing.`,
+      detail: `${diag.failCount} of ${diag.totalChecks} runtime self-checks ${diag.failCount === 1 ? "is" : "are"} failing.`,
     };
   } catch {
-    return { id: "agi_spine", label: "Agent runtime self-check", verdict: "unknown", detail: "Self-diagnostic threw." };
+    return { id: "agi_spine", label: STATUS_COMPONENTS.agi_spine, verdict: "unknown", detail: "The runtime self-check could not run just now." };
   }
 }
 
@@ -196,19 +197,19 @@ function checkAiProvider(): StatusComponent {
     if (realConfigured.length === 0) {
       return {
         id: "ai_provider",
-        label: "AI provider routing",
+        label: STATUS_COMPONENTS.ai_provider,
         verdict: "degraded",
-        detail: "No real AI provider is configured. Workspace AI requests remain unavailable until the service enables an approved provider.",
+        detail: "No AI model provider is switched on, so AI requests in workspaces are unavailable for now.",
       };
     }
     return {
       id: "ai_provider",
-      label: "AI provider routing",
+      label: STATUS_COMPONENTS.ai_provider,
       verdict: "operational",
-      detail: `${realConfigured.length === 1 ? "An AI provider is" : `${realConfigured.length} AI providers are`} configured.`,
+      detail: `${realConfigured.length === 1 ? "An AI model provider is" : `${realConfigured.length} AI model providers are`} available.`,
     };
   } catch {
-    return { id: "ai_provider", label: "AI provider routing", verdict: "unknown", detail: "AI provider manager threw on init." };
+    return { id: "ai_provider", label: STATUS_COMPONENTS.ai_provider, verdict: "unknown", detail: "AI model providers could not be checked just now." };
   }
 }
 

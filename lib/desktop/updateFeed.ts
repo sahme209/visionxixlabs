@@ -2,16 +2,15 @@
  * Desktop in-app update feed (I/O boundary).
  *
  * Reads the published desktop releases and the rollout overrides from the public release
- * repository, and the detached update signature for the chosen package. Everything is cached for a
+ * repository (GitHub by default, or V19 Code via V19_DESKTOP_RELEASE_HOST; see ./releaseSource), and the detached update signature for the chosen package. Everything is cached for a
  * minute, signatures for as long as the process lives (published assets never change).
  * Decisions live in ./updateRollout (pure).
  */
 
 import "server-only";
 import { parseRolloutFile, type FeedRelease, type RolloutFile } from "./updateRollout";
+import { assetDownloadPrefix, rawFileUrl, releaseApiHeaders, releasesListUrl, resolveReleaseSource } from "./releaseSource";
 
-const REPO_OWNER = process.env.AXIOM_DESKTOP_REPO_OWNER ?? "sahme209";
-const REPO_NAME = process.env.AXIOM_DESKTOP_REPO_NAME ?? "axiom-releases";
 /** Path of the rollout overrides inside the release repository's default branch. */
 export const ROLLOUT_FILE_PATH = "rollout/desktop-updates.json";
 const CACHE_MS = 60_000;
@@ -26,18 +25,15 @@ let releasesCache: { at: number; value: FeedRelease[] } | null = null;
 let rolloutCache: { at: number; value: RolloutFile } | null = null;
 const signatureCache = new Map<string, string>();
 
-function githubHeaders(): Record<string, string> {
-  const headers: Record<string, string> = { Accept: "application/vnd.github+json", "User-Agent": "v19-desktop-update-feed" };
-  const token = process.env.AXIOM_DESKTOP_RELEASES_READ_TOKEN;
-  if (token) headers.Authorization = `Bearer ${token}`;
-  return headers;
-}
+const USER_AGENT = "v19-desktop-update-feed";
+const readToken = () => process.env.AXIOM_DESKTOP_RELEASES_READ_TOKEN || undefined;
 
-/** Published desktop releases, newest first. Throws when GitHub cannot be read (the route answers 503). */
+/** Published desktop releases, newest first. Throws when the release host cannot be read (the route answers 503). */
 export async function readFeedReleases(now = Date.now()): Promise<FeedRelease[]> {
   if (releasesCache && now - releasesCache.at < CACHE_MS) return releasesCache.value;
-  const res = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases?per_page=30`, {
-    headers: githubHeaders(), cache: "no-store", signal: AbortSignal.timeout(5_000),
+  const source = resolveReleaseSource();
+  const res = await fetch(releasesListUrl(source), {
+    headers: releaseApiHeaders(source, USER_AGENT, readToken()), cache: "no-store", signal: AbortSignal.timeout(5_000),
   });
   if (!res.ok) throw new Error(`release_list_${res.status}`);
   const raw = (await res.json()) as GhRelease[];
@@ -57,8 +53,9 @@ export async function readFeedReleases(now = Date.now()): Promise<FeedRelease[]>
 /** Rollout overrides. A missing file means "no overrides": every release follows the schedule. */
 export async function readRolloutFile(now = Date.now()): Promise<RolloutFile> {
   if (rolloutCache && now - rolloutCache.at < CACHE_MS) return rolloutCache.value;
-  const res = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${ROLLOUT_FILE_PATH}`, {
-    headers: { ...githubHeaders(), Accept: "application/vnd.github.raw+json" }, cache: "no-store", signal: AbortSignal.timeout(5_000),
+  const source = resolveReleaseSource();
+  const res = await fetch(rawFileUrl(source, ROLLOUT_FILE_PATH), {
+    headers: releaseApiHeaders(source, USER_AGENT, readToken(), true), cache: "no-store", signal: AbortSignal.timeout(5_000),
   });
   let value: RolloutFile;
   if (res.status === 404) value = parseRolloutFile(null);
@@ -72,8 +69,8 @@ export async function readRolloutFile(now = Date.now()): Promise<RolloutFile> {
 export async function readUpdateSignature(url: string): Promise<string> {
   const cached = signatureCache.get(url);
   if (cached) return cached;
-  if (!url.startsWith(`https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/download/`)) throw new Error("signature_url_refused");
-  const res = await fetch(url, { headers: { "User-Agent": "v19-desktop-update-feed" }, cache: "no-store", signal: AbortSignal.timeout(5_000) });
+  if (!url.startsWith(assetDownloadPrefix(resolveReleaseSource()))) throw new Error("signature_url_refused");
+  const res = await fetch(url, { headers: { "User-Agent": USER_AGENT }, cache: "no-store", signal: AbortSignal.timeout(5_000) });
   if (!res.ok) throw new Error(`signature_${res.status}`);
   const text = (await res.text()).trim();
   if (!text || text.length > 4096 || !/^[A-Za-z0-9+/=\r\n]+$/.test(text)) throw new Error("signature_shape");

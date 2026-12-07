@@ -1,13 +1,20 @@
 import { useEffect, useState } from "react";
 import { desktopClient, type VerifiedDesktopIdentity } from "./desktopClient";
 import { readTicketDirectory } from "./ticketDirectoryClient";
+import { needsReview } from "../../../lib/changes/changesShared";
 
 /** How long a failed run keeps counting as "needs you" in the sidebar. */
 export const FAILED_RUN_WINDOW_MS = 24 * 60 * 60 * 1000;
 const REFRESH_MS = 60_000;
 
 /** Something that needs this person, with a stable id so alerts fire once per item. */
-export interface NeedsYouItem { id: string; kind: "approval" | "failed_run" | "ticket"; title: string }
+export interface NeedsYouItem {
+  id: string; kind: "approval" | "failed_run" | "ticket" | "change" | "page"; title: string;
+  /** When it started waiting, and one short line of context, for the Gravity picture on Home. */
+  since?: string; detail?: string;
+  /** Recorded with it, for its close-up: who asked, when it expires by itself, and a few facts. */
+  by?: string; expiresAt?: string; facts?: Array<{ label: string; value: string; mono?: boolean }>;
+}
 
 /**
  * Sidebar "needs you" counts. Each count is undefined when it could not be read,
@@ -17,6 +24,10 @@ export interface NeedsYouCounts {
   approvals?: number;
   failedRuns?: number;
   tickets?: number;
+  /** Production changes no V19 deploy explains that nobody has reviewed yet. */
+  changes?: number;
+  /** V19 On-call pages paging you that nobody has acknowledged yet. */
+  pages?: number;
   /** Every counted item, for alerts. Only items from reads that succeeded. */
   items: NeedsYouItem[];
 }
@@ -46,37 +57,52 @@ async function settle<T>(read: () => Promise<T>): Promise<T | undefined> {
   try { return await read(); } catch { return undefined; }
 }
 
-/** Reads all three counts once. Exported for tests. */
+/** Reads every count once. Exported for tests. */
 export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: AbortSignal, now = Date.now()): Promise<NeedsYouCounts> {
   const items: NeedsYouItem[] = [];
   const canRead = identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read");
   if (!canRead) return { items };
   const config = desktopClient.config;
-  const [deploy, gateway, runs, tickets] = await Promise.all([
+  const [deploy, gateway, runs, tickets, changes, onCall] = await Promise.all([
     settle(() => desktopClient.listDeployApprovalsToDecide()),
     settle(() => desktopClient.listGatewayRequestsToDecide()),
     settle(() => desktopClient.listDeploymentExecutions()),
     identity.userId ? settle(() => readTicketDirectory(config.apiBase, config.sessionToken, signal)) : Promise.resolve(undefined),
+    settle(() => desktopClient.getProductionChanges()),
+    settle(() => desktopClient.getOnCall()),
   ]);
   const result: NeedsYouCounts = { items };
   if (deploy?.ok) {
     const pending = deploy.data.requests.filter(request => request.status === "pending");
     const gatewayPending = gateway?.ok ? gateway.data.requests : [];
     result.approvals = pending.length + gatewayPending.length;
-    pending.forEach(request => items.push({ id: `approval:${request.id}`, kind: "approval", title: `Approve a deploy of ${request.repositoryFullName}` }));
-    gatewayPending.forEach(request => items.push({ id: `gateway:${request.id}`, kind: "approval", title: `${request.agentName} asks to ${request.summary}` }));
+    pending.forEach(request => items.push({ id: `approval:${request.id}`, kind: "approval", title: `Approve a deploy of ${request.repositoryFullName}`, since: request.createdAt, detail: request.requestedBy ? `asked by ${request.requestedBy}` : undefined, by: request.requestedBy, expiresAt: request.expiresAt,
+      facts: [...(request.commitSha ? [{ label: "Commit", value: request.commitSha.slice(0, 12), mono: true }] : []), ...(typeof request.requiredApprovals === "number" ? [{ label: "Approvals", value: `${request.approvals ?? 0} of ${request.requiredApprovals}` }] : [])] }));
+    gatewayPending.forEach(request => items.push({ id: `gateway:${request.id}`, kind: "approval", title: `${request.agentName} asks to ${request.summary}`, since: request.createdAt, detail: request.environment, by: request.agentName, expiresAt: request.expiresAt,
+      facts: [{ label: "Environment", value: request.environment }, ...(request.target ? [{ label: "Target", value: request.target.slice(0, 120) }] : []), ...(request.riskLevel ? [{ label: "Risk", value: request.riskLevel.replaceAll("_", " ") }] : [])] }));
   }
   if (runs?.ok) {
     const failed = recentFailedRuns(runs.data.executions, now);
     result.failedRuns = failed.length;
-    failed.forEach(run => items.push({ id: `run:${run.id}`, kind: "failed_run", title: `Deploy of ${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""} failed` }));
+    failed.forEach(run => items.push({ id: `run:${run.id}`, kind: "failed_run", title: `Deploy of ${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""} failed`, since: run.createdAt,
+      facts: [{ label: "Repository", value: run.repositoryFullName }, ...(run.sourceRef ? [{ label: "Source", value: run.sourceRef, mono: true }] : [])] }));
   }
   if (tickets && tickets.workspaceId === identity.organizationId && tickets.actorId === identity.userId
     && tickets.assignmentAvailable && tickets.sources.incidents.state === "available") {
     const mine = tickets.records.filter(record => record.kind === "incident" && record.owner?.state === "assigned"
       && record.owner.userId === identity.userId && (record.status === "open" || record.status === "mitigated"));
     result.tickets = mine.length;
-    mine.forEach(record => items.push({ id: `ticket:${record.id}`, kind: "ticket", title: record.title }));
+    mine.forEach(record => items.push({ id: `ticket:${record.id}`, kind: "ticket", title: record.title, since: record.kind === "incident" ? record.reportedAt : undefined, detail: record.status === "mitigated" ? "mitigated, not closed" : "open" }));
+  }
+  if (changes?.ok && (!changes.data.workspaceId || changes.data.workspaceId === identity.organizationId)) {
+    const unreviewed = changes.data.observed.filter(needsReview);
+    result.changes = unreviewed.length;
+    unreviewed.forEach(change => items.push({ id: `change:${change.id}`, kind: "change", title: `${change.actor} changed ${change.resource} in ${change.environment}`, since: change.occurredAt, detail: "no V19 deploy explains it", by: change.actor,
+      facts: [{ label: "Environment", value: change.environment }, { label: "What changed", value: change.resource }] }));
+  }
+  if (onCall?.ok) {
+    result.pages = onCall.data.myPages.length;
+    onCall.data.myPages.forEach(page => items.push({ id: `page:${page.id}`, kind: "page", title: page.incident?.title ?? "A deployment incident", since: page.triggeredAt, detail: page.cause?.label ?? `${page.incident?.severity ?? "unknown"} severity` }));
   }
   return result;
 }

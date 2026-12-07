@@ -16,25 +16,21 @@ beforeEach(() => { vi.resetAllMocks(); vi.stubGlobal("fetch", io.fetch); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("pricing navigation and explicit plan selection", () => {
-  // Current layout: "Get started" (formerly "Pricing") lives in the desktop "More" menu; the public support page is "Founding Supporters" (mobile + footer).
+  // Current layout: "Pricing" is a primary header link (desktop and mobile); the footer keeps "Pricing" and the small "Founding Supporters" link.
   it("routes desktop, mobile and footer plan links to the canonical plans page while preserving support", () => {
     const nav = render(createElement(Navigation));
     expect(screen.queryByRole("link", { name: "Get started" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Pricing" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^More/ }));
-    const more = within(screen.getByRole("group", { name: "More destinations" }));
-    expect(more.getAllByRole("link", { name: "Get started" })).toHaveLength(1);
-    expect(more.getByRole("link", { name: "Get started" }).getAttribute("href")).toBe("/plans");
+    expect(screen.getByRole("link", { name: "Pricing" }).getAttribute("href")).toBe("/plans");
     fireEvent.click(screen.getByRole("button", { name: "Open navigation menu" }));
     const mobile = within(screen.getByRole("dialog", { name: "Site navigation" }));
-    expect(mobile.getAllByRole("link", { name: "Get started" })).toHaveLength(1);
-    expect(mobile.getByRole("link", { name: "Get started" }).getAttribute("href")).toBe("/plans");
-    expect(mobile.getByRole("link", { name: "Founding Supporters" }).getAttribute("href")).toBe("/support");
+    expect(mobile.getAllByRole("link", { name: "Pricing" })).toHaveLength(1);
+    expect(mobile.getByRole("link", { name: "Pricing" }).getAttribute("href")).toBe("/plans");
+    expect(mobile.queryByRole("link", { name: "Founding Supporters" })).toBeNull();
     nav.unmount(); render(createElement(Footer));
-    expect(screen.getByRole("link", { name: "Access and pricing" }).getAttribute("href")).toBe("/plans");
+    expect(screen.getByRole("link", { name: "Pricing" }).getAttribute("href")).toBe("/plans");
     const supporters = screen.getAllByRole("link", { name: /Founding Supporters/ });
     expect(supporters.length).toBeGreaterThan(0);
-    for (const link of supporters) expect(link.getAttribute("href")).toBe("/support");
+    for (const link of supporters) expect(link.getAttribute("href")).toBe("/supporters");
   });
   it.each([{plan:"other",interval:"annual"},{plan:"pro",interval:"weekly"},{plan:["pro"],interval:"annual"},{plan:"enterprise",interval:["annual"]},{plan:"https://evil.test",interval:"monthly"},{}])("rejects unsupported query selection %j", (query) => {
     expect(parsePublicPlanSelection(query)).toBeNull();

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { DocumentTextIcon } from "@heroicons/react/24/outline";
 import { Navigation } from "../../components/Navigation";
 import { Footer } from "../../components/Footer";
+import { ReadingContents } from "@/components/marketing/ReadingContents";
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -19,7 +20,7 @@ const UL = ({ children }: { children: ReactNode }) => <ul className="list-disc l
 export default function TermsOfServicePage() {
   return (
     <div className="axiom-canvas public-reading-page min-h-screen text-white relative overflow-hidden">
-      <div className="absolute -top-40 left-0 w-96 h-96 rounded-full bg-amber-600/5 blur-[120px] pointer-events-none" aria-hidden />
+      <div className="absolute -top-40 left-0 w-96 h-96 rounded-full bg-white/2.5 blur-[120px] pointer-events-none" aria-hidden />
       <Navigation />
 
       <main className="max-w-6xl mx-auto px-6 md:px-10 pt-32 pb-16">
@@ -156,7 +157,7 @@ export default function TermsOfServicePage() {
 
           <section className="mb-8" id="copyright">
             <h2 className="text-2xl font-bold mb-4">Copyright Complaints (DMCA)</h2>
-            <p className="text-zinc-300 leading-relaxed mb-3">We respect intellectual property rights. If you believe material stored or shared through the Services infringes your copyright, send a written notice to our designated copyright agent at <a href="mailto:support@visionxixlabs.com?subject=Copyright%20notice" className="text-orange-400 underline underline-offset-4 hover:text-orange-300">support@visionxixlabs.com</a> with the subject &ldquo;Copyright notice&rdquo;, or by mail to the address below, and include:</p>
+            <p className="text-zinc-300 leading-relaxed mb-3">We respect intellectual property rights. If you believe material stored or shared through the Services infringes your copyright, send a written notice to our designated copyright agent at <a href="mailto:support@visionxixlabs.com?subject=Copyright%20notice" className="text-zinc-300 underline underline-offset-4 hover:text-zinc-300">support@visionxixlabs.com</a> with the subject &ldquo;Copyright notice&rdquo;, or by mail to the address below, and include:</p>
             <address className="not-italic text-zinc-300 leading-relaxed mb-3 ml-4">Designated agent: Samir Ahmed, Vision XIX Labs<br />262 Quay Dr, Lawrenceville, GA 30044, United States<br />support@visionxixlabs.com<br />U.S. Copyright Office DMCA designated agent registration DMCA-1087791</address>
             <ul className="list-disc list-inside space-y-2 text-zinc-300 ml-4">
               <li>Your physical or electronic signature</li>
@@ -173,11 +174,12 @@ export default function TermsOfServicePage() {
             <div className="bg-white/2 border border-white/6 rounded-lg p-4">
               <p className="text-white font-semibold mb-2">Vision XIX Labs LLC</p>
               <p className="text-zinc-300 mb-1">262 Quay Dr, Lawrenceville, GA 30044, United States</p>
-              <p className="text-zinc-300 mb-1">Email: <a href="mailto:support@visionxixlabs.com" className="text-orange-400 hover:text-orange-300">support@visionxixlabs.com</a></p>
+              <p className="text-zinc-300 mb-1">Email: <a href="mailto:support@visionxixlabs.com" className="text-zinc-300 hover:text-zinc-300">support@visionxixlabs.com</a></p>
               <p className="text-zinc-400 text-sm mt-2">For legal notices or contract questions, include &ldquo;Legal notice&rdquo; or &ldquo;Terms of Service&rdquo; in the subject line.</p>
             </div>
           </Section>
         </div>
+        <ReadingContents />
       </main>
       <Footer />
     </div>

@@ -1,9 +1,13 @@
+import { ALLOWED_IPS_HELP, ALLOWED_IPS_LABEL, ALLOWED_IPS_PLACEHOLDER, ROTATE_HELP, ROTATION_OVERLAP_CHOICES, apiKeyErrorText, keyHealthText, rotateErrorText } from "../../../lib/security/apiKeyCopy";
+import { Notice } from "./Notice";
+import { keyHealth } from "../../../lib/security/apiKeyRotation";
 import { useCallback, useEffect, useState } from "react";
 import { SkeletonRows } from "./SkeletonRows";
 import { API_KEY_SCOPE_LABELS } from "../../../lib/security/apiKeyScopeLabels";
 import { cockpitOrigin } from "../lib/cockpitOrigin";
 import { desktopClient, type WorkspaceApiKey, type WorkspaceDeploymentCheck, type WorkspaceRollout, type WorkspaceRunbook, type WorkspaceTenant } from "../lib/desktopClient";
 import { ExternalLink } from "./Primitives";
+import { runStateLabel } from "../lib/releaseLabels";
 
 /**
  * Desktop screens for API keys, deployment checks, workspace runbooks, tenants and live rollouts: the same records the web
@@ -34,30 +38,20 @@ const button = "rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-20
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : "never");
 
 function Problem({ what, onRetry }: { what: string; onRetry: () => void }) {
-  return <p className="text-xs text-amber-300">{what} couldn&apos;t be loaded. Nothing is assumed about them. <button type="button" onClick={onRetry} className="underline">Try again</button></p>;
+  return <Notice tone="warning" onRetry={onRetry}>{what} couldn&apos;t be loaded. Nothing is assumed about them.</Notice>;
 }
 
 function CockpitLink({ path, label }: { path: string; label: string }) {
   return <ExternalLink href={`${cockpitOrigin()}${path}`} className="text-xs text-zinc-300 underline">{label}</ExternalLink>;
 }
 
-const API_KEY_ERRORS: Record<string, string> = {
-  owner_or_admin_required: "Only workspace owners and admins can manage API keys.",
-  name_required: "Give the key a name (up to 80 characters).",
-  scopes_required: "Tick at least one permission.",
-  scope_not_allowed: "One of those permissions can't be given to a self-service key.",
-  expiry_invalid: "Keys last between 1 and 90 days.",
-  too_many_keys: "This workspace already has 20 active keys. Revoke one first.",
-  governance_enrolled_credential_increase: "This workspace is enrolled in Governance, so new keys wait until it is unenrolled. Revoking still works.",
-  allowed_ips_invalid: "Allowed IP addresses must be addresses or CIDR ranges, separated by commas.",
-};
 
 type ScopeId = (typeof API_KEY_SCOPE_LABELS)[number]["id"];
 /** The permissions grouped by what the key is for, so a person scans four short lists instead of one long one. */
 const GROUPED_SCOPES: ReadonlyArray<{ title: string; scopes: readonly ScopeId[] }> = [
   { title: "AI agents and approvals", scopes: ["governance:request", "governance:read", "runbook:request", "policy:propose"] },
   { title: "CI and deployments", scopes: ["deploy:request", "deploy:outputs", "deploy:annotate", "checks:report", "pipeline:read", "release_gate:read", "config:read", "secrets:read", "badge:manage"] },
-  { title: "Changes, incidents and reliability", scopes: ["change:submit", "change:record", "change:observe", "change:contracts", "freeze:start", "slo:report", "slo:manage", "cert:read", "cert:manage"] },
+  { title: "Changes, incidents and reliability", scopes: ["change:submit", "change:record", "change:observe", "change:contracts", "flags:flip", "flags:read", "freeze:start", "slo:report", "slo:manage", "cert:read", "cert:manage"] },
   { title: "Audit, identity, cost and webhooks", scopes: ["audit:read", "audit:streams", "scim:provision", "usage:read", "webhook:read"] },
 ];
 /** Any permission added later without a group still shows, under "Other", rather than silently disappearing. */
@@ -75,14 +69,14 @@ const SCOPE_PRESETS: ReadonlyArray<{ label: string; scopes: readonly ScopeId[] }
 const SCOPE_LABEL = new Map<string, string>(API_KEY_SCOPE_LABELS.map((s) => [s.id, s.label]));
 const DAY = 86_400_000;
 
-/** Expiry in words with a colour: amber inside a week, so a key about to stop working is noticed before CI breaks. */
+/** Expiry in words, emphasised inside a week, so a key about to stop working is noticed before CI breaks. */
 function expiryText(iso: string | null, now: number): { text: string; tone: string } {
   if (!iso) return { text: "no expiry", tone: "text-zinc-500" };
   const left = Date.parse(iso) - now;
   if (!Number.isFinite(left)) return { text: "expiry unknown", tone: "text-zinc-500" };
   const days = Math.ceil(left / DAY);
-  if (days <= 1) return { text: "expires within a day", tone: "text-amber-300" };
-  if (days <= 7) return { text: `expires in ${days} days`, tone: "text-amber-300" };
+  if (days <= 1) return { text: "expires within a day", tone: "font-medium text-zinc-100" };
+  if (days <= 7) return { text: `expires in ${days} days`, tone: "font-medium text-zinc-100" };
   return { text: `expires ${new Date(iso).toLocaleDateString()}`, tone: "text-zinc-500" };
 }
 
@@ -101,6 +95,9 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
   const [created, setCreated] = useState<{ name: string; plaintext: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
+  const [rotating, setRotating] = useState<string | null>(null);
+  const [overlap, setOverlap] = useState(24);
+  const [rotated, setRotated] = useState<{ name: string; plaintext: string; oldEndsAt: string } | null>(null);
   const reload = useCallback(() => setAttempt((a) => a + 1), []);
 
   if (!canManage) return <p className="text-sm text-zinc-400">Only workspace owners and admins can manage API keys.</p>;
@@ -109,7 +106,7 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
     setBusy(true); setError(null); setCreated(null); setCopied(false);
     try {
       const r = await desktopClient.createApiKey({ name: name.trim(), scopes, expiresInDays: days, env, ...(allowedIps.trim() ? { allowedIps: allowedIps.trim() } : {}) });
-      if (!r.ok) { setError(API_KEY_ERRORS[r.error] ?? "The key wasn't created. Try again shortly."); return; }
+      if (!r.ok) { setError(apiKeyErrorText(r.error)); return; }
       setCreated({ name: name.trim(), plaintext: r.data.apiKey.plaintext });
       setName(""); setCreating(false);
       reload();
@@ -124,9 +121,20 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
       reload();
     } finally { setBusy(false); }
   };
+  const rotate = async (key: WorkspaceApiKey) => {
+    setBusy(true); setError(null); setRotated(null); setCopied(false);
+    try {
+      const r = await desktopClient.rotateApiKey(key.id, overlap);
+      if (!r.ok) { setError(rotateErrorText(r.error)); return; }
+      setRotated({ name: key.name, plaintext: r.data.apiKey.plaintext, oldEndsAt: r.data.oldKeyEndsAt });
+      setRotating(null);
+      reload();
+    } finally { setBusy(false); }
+  };
   const copy = async () => {
-    if (!created) return;
-    try { await navigator.clipboard.writeText(created.plaintext); setCopied(true); } catch { setCopied(false); }
+    const secret = created?.plaintext ?? rotated?.plaintext;
+    if (!secret) return;
+    try { await navigator.clipboard.writeText(secret); setCopied(true); } catch { setCopied(false); }
   };
   const daysValid = Number.isInteger(days) && days >= 1 && days <= 90;
 
@@ -135,13 +143,21 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
   const ended = load.state === "ready" ? load.data.apiKeys.filter((k) => !active.includes(k)) : [];
 
   return (
-    <div data-settings-api-keys className="space-y-5">
-      <p className="text-xs leading-5 text-zinc-400">Keys let CI pipelines and AI agents ask V19 before acting. A key gets only the permissions you tick and always expires. Whoever creates a key can&apos;t approve requests made with it while the workspace has another owner or admin.</p>
+    <div data-settings-api-keys className="space-y-4">
+      <p className="text-xs leading-5 text-zinc-400">Keys let CI pipelines and AI agents ask V19 before acting.</p>
+      <details className="craft-how"><summary>How it works</summary><p>A key gets only the permissions you tick and always expires. Whoever creates a key can&apos;t approve requests made with it while the workspace has another owner or admin.</p></details>
       {created && (
         <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-xs text-emerald-100" aria-live="polite">
           <p><strong>{created.name}</strong> was created. Copy the secret now: V19 never shows it again.</p>
-          <code className="mt-2 block break-all rounded bg-black/40 p-2 font-mono text-[11px]">{created.plaintext}</code>
+          <code className="mt-2 block break-all rounded bg-black/40 p-2 font-mono text-[12px]">{created.plaintext}</code>
           <div className="mt-2 flex gap-2"><button type="button" className={button} onClick={() => void copy()}>{copied ? "Copied" : "Copy secret"}</button><button type="button" className={button} onClick={() => { setCreated(null); setCopied(false); }}>I&apos;ve stored it</button></div>
+        </div>
+      )}
+      {rotated && (
+        <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-xs text-emerald-100" aria-live="polite">
+          <p><strong>{rotated.name}</strong> was rotated. Copy the new secret now: V19 never shows it again. The old key {Date.parse(rotated.oldEndsAt) <= Date.now() + 60_000 ? "has stopped working" : `works until ${new Date(rotated.oldEndsAt).toLocaleString()}`}.</p>
+          <code className="mt-2 block break-all rounded bg-black/40 p-2 font-mono text-[12px]">{rotated.plaintext}</code>
+          <div className="mt-2 flex gap-2"><button type="button" className={button} onClick={() => void copy()}>{copied ? "Copied" : "Copy secret"}</button><button type="button" className={button} onClick={() => { setRotated(null); setCopied(false); }}>I&apos;ve stored it</button></div>
         </div>
       )}
       <section aria-labelledby="api-keys-active-title">
@@ -154,21 +170,30 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
           {load.state === "error" && <Problem what="This workspace's keys" onRetry={reload} />}
           {load.state === "ready" && (
             <div className={panel}>
-              {active.length === 0 ? <p className="p-4 text-xs text-zinc-500">No active keys. Create one for a CI pipeline or a coding agent with New key.</p> : active.map((k) => {
+              {active.length === 0 ? <p className="craft-empty-line p-4">No active keys. Create one for a CI pipeline or a coding agent with New key.</p> : active.map((k) => {
                 const expiry = expiryText(k.expiresAt, now);
+                const advice = keyHealthText(keyHealth({ createdAt: new Date(k.createdAt), expiresAt: k.expiresAt ? new Date(k.expiresAt) : null, revokedAt: null, rotatedAt: k.rotatedAt ? new Date(k.rotatedAt) : null, lastUsedAt: k.lastUsedAt ? new Date(k.lastUsedAt) : null }, new Date(now)));
                 return (
                   <div key={k.id} className="flex flex-wrap items-center gap-4 border-b border-white/4.5 px-4 py-3 last:border-b-0">
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm text-zinc-200">{k.name} <span className="font-mono text-xs text-zinc-500">{k.prefix}…</span>{k.env === "test" && <span className="ml-2 rounded border border-white/10 px-1.5 text-[11px] text-zinc-400">test</span>}</p>
+                      <p className="text-sm text-zinc-200">{k.name} <span className="font-mono text-xs text-zinc-500">{k.prefix}…</span>{k.env === "test" && <span className="ml-2 rounded border border-white/10 px-1.5 text-[12px] text-zinc-400">test</span>}</p>
                       <p className="mt-1 text-xs text-zinc-500"><span title={k.scopes.map((id) => `${id}: ${SCOPE_LABEL.get(id) ?? id}`).join("\n")}>{k.scopes.length === 1 ? k.scopes[0] : `${k.scopes.length} permissions`}</span> · created by {k.createdBy} · {k.lastUsedAt ? `last used ${when(k.lastUsedAt)}` : "never used"} · <span className={expiry.tone}>{expiry.text}</span>{k.allowedCidrs.length ? ` · only from ${k.allowedCidrs.join(", ")}` : ""}</p>
+                      {advice && <p data-key-advice className="mt-1 text-xs font-medium text-zinc-200">{advice}</p>}
+                      {rotating === k.id && (
+                        <div className="mt-3 space-y-2">
+                          <p className="text-xs text-zinc-400">{ROTATE_HELP}</p>
+                          <label className="block text-xs text-zinc-400">When the old key stops<select value={overlap} onChange={(e) => setOverlap(Number(e.target.value))} className={field}>{ROTATION_OVERLAP_CHOICES.map((c) => <option key={c.hours} value={c.hours}>{c.label}</option>)}</select></label>
+                          <div className="flex gap-2"><button type="button" disabled={busy} onClick={() => void rotate(k)} className={button}>Rotate now</button><button type="button" disabled={busy} onClick={() => setRotating(null)} className={button}>Cancel</button></div>
+                        </div>
+                      )}
                     </div>
                     {confirmRevoke === k.id
                       ? <div className="flex items-center gap-2"><span className="text-xs text-zinc-400">Anything using it stops working.</span><button type="button" disabled={busy} onClick={() => void revoke(k)} className="rounded-lg bg-red-500/90 px-3 py-2 text-xs font-medium text-white hover:bg-red-500 disabled:opacity-50">Revoke now</button><button type="button" disabled={busy} onClick={() => setConfirmRevoke(null)} className={button}>Keep</button></div>
-                      : <button type="button" disabled={busy} onClick={() => setConfirmRevoke(k.id)} className={button} aria-label={`Revoke ${k.name}`}>Revoke</button>}
+                      : <div className="flex gap-2">{!k.rotatedAt && <button type="button" disabled={busy} onClick={() => { setRotating(rotating === k.id ? null : k.id); setError(null); }} className={button} aria-expanded={rotating === k.id} aria-label={`Rotate ${k.name}`}>Rotate</button>}<button type="button" disabled={busy} onClick={() => setConfirmRevoke(k.id)} className={button} aria-label={`Revoke ${k.name}`}>Revoke</button></div>}
                   </div>
                 );
               })}
-              {ended.length > 0 && <p className="border-t border-white/4.5 px-4 py-2 text-[11px] text-zinc-500">{ended.length} revoked or expired {ended.length === 1 ? "key is" : "keys are"} kept for the audit trail.</p>}
+              {ended.length > 0 && <p className="border-t border-white/4.5 px-4 py-2 text-[12px] text-zinc-500">{ended.length} revoked or expired {ended.length === 1 ? "key is" : "keys are"} kept for the audit trail.</p>}
             </div>
           )}
         </div>
@@ -202,8 +227,9 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
             <label className="block text-xs text-zinc-400">Expires after (days, 1 to 90)<input type="number" min={1} max={90} value={days} onChange={(e) => setDays(Number(e.target.value))} className={field} /></label>
             <label className="block text-xs text-zinc-400">Mode<select value={env} onChange={(e) => setEnv(e.target.value === "test" ? "test" : "live")} className={field}><option value="live">Live</option><option value="test">Test</option></select></label>
           </div>
-          <label className="mt-3 block text-xs text-zinc-400">Only from these IP addresses (optional, comma separated)<input value={allowedIps} onChange={(e) => setAllowedIps(e.target.value)} placeholder="203.0.113.0/24" className={field} /></label>
-          {error && <p role="alert" className="mt-3 text-xs text-amber-300">{error}</p>}
+          <label className="mt-3 block text-xs text-zinc-400">{ALLOWED_IPS_LABEL}<input value={allowedIps} onChange={(e) => setAllowedIps(e.target.value)} maxLength={1200} placeholder={ALLOWED_IPS_PLACEHOLDER} aria-describedby="api-key-ips-help" spellCheck={false} className={`${field} font-mono`} /></label>
+          <p id="api-key-ips-help" className="mt-1 text-xs text-zinc-500">{ALLOWED_IPS_HELP}</p>
+          {error && <p role="alert" className="mt-3 flex items-center gap-2 text-xs text-zinc-200"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[color:var(--status-red)]" />{error}</p>}
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <button type="button" disabled={busy || !name.trim() || scopes.length === 0 || !daysValid} onClick={() => void create()} className={button}>{busy ? "Creating…" : "Create key"}</button>
             <button type="button" disabled={busy} onClick={() => { setCreating(false); setError(null); }} className={button}>Cancel</button>
@@ -231,7 +257,7 @@ export function DeploymentChecksSection() {
           {checks.state === "loading" && <SkeletonRows rows={3} label="Loading checks…" />}
           {checks.state === "error" && <Problem what="Checks" onRetry={reload} />}
           {checks.state === "ready" && (checks.data.checks.length === 0
-            ? <p className="text-xs text-zinc-500">No checks yet. Add one in the cockpit, or keep them in Git as checks as code.</p>
+            ? <p className="craft-empty-line">No checks yet. Add one in the cockpit, or keep them in Git as checks as code.</p>
             : <ul className={panel}>{checks.data.checks.map((c: WorkspaceDeploymentCheck) => (
                 <li key={c.key} className="border-b border-white/4.5 px-4 py-3 text-xs last:border-b-0">
                   <p className="text-sm text-zinc-200">{c.name} <span className="font-mono text-xs text-zinc-500">{c.key}</span></p>
@@ -264,7 +290,7 @@ export function WorkspaceRunbooksSection() {
           {runbooks.state === "loading" && <SkeletonRows rows={3} label="Loading runbooks…" />}
           {runbooks.state === "error" && <Problem what="Runbooks" onRetry={reload} />}
           {runbooks.state === "ready" && (runbooks.data.runbooks.length === 0
-            ? <p className="text-xs text-zinc-500">No runbooks yet.</p>
+            ? <p className="craft-empty-line">No runbooks yet.</p>
             : <ul className={panel}>{runbooks.data.runbooks.map((r: WorkspaceRunbook) => (
                 <li key={r.key} className="border-b border-white/4.5 px-4 py-3 text-xs last:border-b-0">
                   <p className="text-sm text-zinc-200">{r.title} <span className="font-mono text-xs text-zinc-500">{r.key} v{r.version}</span>{!r.enabled && <span className="ml-2 text-zinc-500">turned off</span>}</p>
@@ -272,7 +298,7 @@ export function WorkspaceRunbooksSection() {
                     <p className="mt-1 text-zinc-500">{r.steps.length} {r.steps.length === 1 ? "step" : "steps"}{r.approvals && r.approvals.gated > 0 ? `, ${r.approvals.gated} needing approval (${r.approvals.strongest === "two_admins" ? "two different admins" : "one admin"})` : ", no approvals"}{r.execution ? ` · runs ${r.execution.workflowFile} in ${r.execution.repository} for ${r.execution.environments.join(", ")}` : ""}</p>
                     <ol className="mt-2 list-decimal pl-5 text-zinc-400">{r.steps.map((s, i) => <li key={i}>{s.title}{s.approval !== "none" && <span className="text-zinc-500"> ({s.approval === "two_admins" ? "two admins approve" : "an admin approves"})</span>}</li>)}</ol>
                   </>}
-                  {r.recentRuns && r.recentRuns.length > 0 && <p className="mt-2 text-zinc-500">Recent runs: {r.recentRuns.map((run) => `${run.status.replace(/_/g, " ")} (${when(run.createdAt)})`).join("; ")}</p>}
+                  {r.recentRuns && r.recentRuns.length > 0 && <p className="mt-2 text-zinc-500">Recent runs: {r.recentRuns.map((run) => `${runStateLabel(run.status)} (${when(run.createdAt)})`).join("; ")}</p>}
                 </li>
               ))}</ul>)}
         </div>
@@ -289,7 +315,7 @@ export function TenantsSection() {
   return (
     <div data-settings-tenants className="space-y-4">
       <div className="flex items-baseline justify-between">
-        <p className="text-xs leading-5 text-zinc-400">Customers you run dedicated environments for. Their environments are tagged with the tenant and its rollout ring, so approvals, change windows, variable sets and ring-by-ring rollouts apply to them like any other environment.</p>
+        <div className="min-w-0"><p className="text-xs leading-5 text-zinc-400">Customers you run dedicated environments for.</p><details className="craft-how"><summary>How it works</summary><p>Their environments are tagged with the tenant and its rollout ring, so approvals, change windows, variable sets and ring-by-ring rollouts apply to them like any other environment.</p></details></div>
         <CockpitLink path="/control/tenants" label="Onboard tenants in the cockpit" />
       </div>
       {load.state === "loading" && <SkeletonRows rows={3} label="Loading tenants…" />}
@@ -298,10 +324,10 @@ export function TenantsSection() {
         const shown = load.data.tenants.filter((t: WorkspaceTenant) => showArchived || !t.archived);
         const archived = load.data.tenants.length - load.data.tenants.filter((t) => !t.archived).length;
         return <>
-          {shown.length === 0 ? <p className="text-xs text-zinc-500">No tenants yet.</p> : <ul className={panel}>{shown.map((t) => (
+          {shown.length === 0 ? <p className="craft-empty-line">No tenants yet.</p> : <ul className={panel}>{shown.map((t) => (
             <li key={t.slug} className="border-b border-white/4.5 px-4 py-3 text-xs last:border-b-0">
               <p className="text-sm text-zinc-200">{t.name} <span className="font-mono text-xs text-zinc-500">{t.slug}</span> <span className="text-zinc-500">{t.ring === null ? "no ring" : `ring ${t.ring}`}</span>{t.archived && <span className="ml-2 text-zinc-500">archived</span>}</p>
-              {t.environments.length === 0 ? <p className="mt-1 text-zinc-500">No environments.</p> : <ul className="mt-2 space-y-1">{t.environments.map((e) => (
+              {t.environments.length === 0 ? <p className="craft-empty-line mt-1">No environments.</p> : <ul className="mt-2 space-y-1">{t.environments.map((e) => (
                 <li key={e.slug} className="text-zinc-400"><span className="text-zinc-300">{e.name}</span> <span className="text-zinc-500">({e.tier})</span>: {e.releases.length === 0 ? <span className="text-zinc-500">nothing deployed yet</span> : e.releases.map((rel) => `${rel.repository} ${(rel.commit ?? rel.ref ?? "").slice(0, 12)}`).join(", ")}</li>
               ))}</ul>}
             </li>
@@ -341,13 +367,13 @@ export function RolloutsSection() {
   return (
     <div data-settings-rollouts className="space-y-4">
       <div className="flex items-baseline justify-between gap-3">
-        <p className="text-xs leading-5 text-zinc-400">Deployments to environments tagged rollout:canary or rollout:blue-green. Each minute the workflow reports error counts and V19 decides whether to hold, shift more traffic, promote or roll back. Without enough traffic or metrics it holds, then rolls back rather than promote blind.</p>
+        <div className="min-w-0"><p className="text-xs leading-5 text-zinc-400">Deployments to environments tagged rollout:canary or rollout:blue-green.</p><details className="craft-how"><summary>How it works</summary><p>Each minute the workflow reports error counts and V19 decides whether to hold, shift more traffic, promote or roll back. Without enough traffic or metrics it holds, then rolls back rather than promote blind.</p></details></div>
         <button type="button" onClick={() => setAttempt((a) => a + 1)} className={button}>Refresh</button>
       </div>
       {message && <p role="status" className="text-xs text-zinc-300">{message}</p>}
       {load.state === "loading" && <SkeletonRows rows={3} label="Loading rollouts…" />}
       {load.state === "error" && <Problem what="Rollouts" onRetry={() => setAttempt((a) => a + 1)} />}
-      {load.state === "ready" && (load.data.rollouts.length === 0 ? <p className="text-xs text-zinc-500">No rollouts are running.</p> : <ul className={panel}>{load.data.rollouts.map((r) => {
+      {load.state === "ready" && (load.data.rollouts.length === 0 ? <p className="craft-empty-line">No rollouts are running.</p> : <ul className={panel}>{load.data.rollouts.map((r) => {
         const finished = r.progress.phase === "finished";
         return (
           <li key={r.executionId} className="border-b border-white/4.5 px-4 py-3 text-xs last:border-b-0">

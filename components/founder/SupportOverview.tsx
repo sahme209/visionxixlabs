@@ -4,7 +4,7 @@ import { formatDuration, STATUS_TEXT, type Conversation, type ConversationStatus
 
 const STATUS_TONE: Record<ConversationStatus, string> = {
   resolved: "bg-emerald-400/15 text-emerald-200", needs_info: "bg-sky-400/15 text-sky-100", awaiting_confirmation: "bg-sky-400/15 text-sky-100",
-  escalated: "bg-amber-300/15 text-amber-100", ignored: "bg-white/5 text-zinc-400",
+  escalated: "border border-white/12 text-zinc-100", ignored: "bg-white/5 text-zinc-400",
 };
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const link = "text-zinc-200 underline decoration-white/20 underline-offset-4 hover:decoration-white/60";
@@ -30,7 +30,7 @@ function Counts({ caption, rows }: { caption: string; rows: CountRow[] }) {
       <caption className="sr-only">{caption}</caption>
       <thead className="text-xs text-zinc-500"><tr><th className="py-1 font-normal">{caption}</th><th className="py-1 text-right font-normal">Conversations</th><th className="py-1 text-right font-normal">Passed to you</th></tr></thead>
       <tbody className="divide-y divide-white/[0.06]">{rows.map((r) => (
-        <tr key={r.label}><td className="py-1.5 text-zinc-200">{r.label}</td><td className="py-1.5 text-right tabular-nums text-zinc-300">{r.conversations}</td><td className={`py-1.5 text-right tabular-nums ${r.passedToYou ? "text-amber-100" : "text-zinc-500"}`}>{r.passedToYou}</td></tr>
+        <tr key={r.label}><td className="py-1.5 text-zinc-200">{r.label}</td><td className="py-1.5 text-right tabular-nums text-zinc-300">{r.conversations}</td><td className={`py-1.5 text-right tabular-nums ${r.passedToYou ? "text-zinc-100" : "text-zinc-500"}`}>{r.passedToYou}</td></tr>
       ))}</tbody>
     </table>
   );
@@ -59,7 +59,7 @@ export function SupportOverviewView({ overview: o }: { overview: SupportOverview
         <p className="mt-1 max-w-3xl text-sm text-zinc-400">V19 Support is the AI assistant that answers email, in-app chat and the contact form on its own. This page shows its conversations from the last 30 days. It changes nothing: to mark something it passed to you as answered, use Contact requests on <Link href="/founder/operations#contact-requests-heading" className={link}>Run the business</Link>.</p>
       </div>
       {o === null ? (
-        <p role="status" className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-5 text-sm text-amber-100">Support conversations could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
+        <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-sm text-zinc-300">Support conversations could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
       ) : (
         <>
           <Card id="support-summary-heading" title="Last 30 days">
@@ -67,17 +67,17 @@ export function SupportOverviewView({ overview: o }: { overview: SupportOverview
               <Stat label="Conversations" value={String(o.conversations)} />
               <Stat label="Answered by V19 Support" value={String(o.resolved)} tone="text-emerald-200" />
               <Stat label="Waiting for the customer" value={String(o.waitingOnCustomer)} />
-              <Stat label="Passed to you" value={String(o.passedToYou)} tone={o.passedToYou ? "text-amber-100" : "text-zinc-50"} />
-              <Stat label="Still waiting on you" value={String(o.waitingOnYou)} tone={o.waitingOnYou ? "text-amber-100" : "text-zinc-50"} />
+              <Stat label="Passed to you" value={String(o.passedToYou)} tone={o.passedToYou ? "text-zinc-100" : "text-zinc-50"} />
+              <Stat label="Still waiting on you" value={String(o.waitingOnYou)} tone={o.waitingOnYou ? "text-zinc-100" : "text-zinc-50"} />
               <Stat label="Closed without you" value={o.selfResolvedPercent === null ? "No data" : `${o.selfResolvedPercent}%`} />
             </dl>
             <p className="mt-3 text-xs text-zinc-500">&ldquo;Closed without you&rdquo; counts finished conversations only: answered by V19 Support, out of those answered plus those passed to you. {o.ignored > 0 ? `${o.ignored} unsolicited sales ${o.ignored === 1 ? "message was" : "messages were"} ignored and are not counted.` : ""}</p>
           </Card>
           <Card id="support-quality-heading" title="How good the answers are" intro="Every answered email asks the customer &ldquo;Did this solve it?&rdquo;. A &ldquo;no&rdquo; with a note gets a fresh answer; a second &ldquo;no&rdquo; passes the conversation to you.">
             <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-              <Stat label="Customers said solved" value={o.solvedRatingPercent === null ? "No ratings yet" : `${o.solvedRatingPercent}%`} tone={o.solvedRatingPercent !== null && o.solvedRatingPercent < 70 ? "text-amber-100" : "text-zinc-50"} />
+              <Stat label="Customers said solved" value={o.solvedRatingPercent === null ? "No ratings yet" : `${o.solvedRatingPercent}%`} tone={o.solvedRatingPercent !== null && o.solvedRatingPercent < 70 ? "text-zinc-100" : "text-zinc-50"} />
               <Stat label="Rated solved" value={String(o.ratedSolved)} tone="text-emerald-200" />
-              <Stat label="Rated not solved" value={String(o.ratedNotSolved)} tone={o.ratedNotSolved ? "text-amber-100" : "text-zinc-50"} />
+              <Stat label="Rated not solved" value={String(o.ratedNotSolved)} tone={o.ratedNotSolved ? "text-zinc-100" : "text-zinc-50"} />
               <Stat label="Typical first reply" value={formatDuration(o.firstReplyMedianSeconds)} />
               <Stat label="Slowest 1 in 10" value={formatDuration(o.firstReplyP90Seconds)} />
               <Stat label={"Owed an \u201cit's fixed\u201d email"} value={String(o.awaitingIncidentFix)} />
@@ -87,7 +87,7 @@ export function SupportOverviewView({ overview: o }: { overview: SupportOverview
           {o.unusualActivity.length > 0 && (
             <Card id="support-unusual-heading" title="Unusual activity (last 7 days)" intro="The hourly ops watchdog compares each day with the two weeks before it and emails you at most once a day per item. It changes nothing.">
               <ul className="mt-3 divide-y divide-white/[0.06]">{o.unusualActivity.map((u, i) => (
-                <li key={i} className="flex flex-wrap items-baseline gap-x-3 py-2 text-sm"><span className="text-amber-100">{u.label}</span><span className="text-zinc-300">{u.detail}</span><span className="ml-auto text-xs text-zinc-500">{when(u.at)}</span></li>
+                <li key={i} className="flex flex-wrap items-baseline gap-x-3 py-2 text-sm"><span className="text-zinc-100">{u.label}</span><span className="text-zinc-300">{u.detail}</span><span className="ml-auto text-xs text-zinc-500">{when(u.at)}</span></li>
               ))}</ul>
             </Card>
           )}
@@ -136,7 +136,7 @@ export function SupportTranscript({ conversation: c, workspaces = [] }: { conver
     <div className="max-w-3xl space-y-5 pb-10">
       <Link href="/founder/support" className="text-xs text-zinc-400 hover:text-white">← V19 Support</Link>
       {c === null ? (
-        <p role="status" className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-5 text-sm text-amber-100">This conversation could not be read right now. Reload to try again.</p>
+        <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-sm text-zinc-300">This conversation could not be read right now. Reload to try again.</p>
       ) : (
         <>
           <div>
@@ -145,9 +145,9 @@ export function SupportTranscript({ conversation: c, workspaces = [] }: { conver
             <p className="mt-1 text-sm text-zinc-400">{workspaces.length ? <>Workspace{workspaces.length > 1 ? "s" : ""}: {workspaces.map((w, i) => <span key={w}>{i ? ", " : ""}<Link href={`/founder/workspaces/${w}`} className={link}>{workspaceLabel(w)}</Link></span>)}</> : "No V19 account with this email."}</p>
             <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
               <span className={`rounded px-2 py-0.5 text-xs ${STATUS_TONE[c.status]}`}>{STATUS_TEXT[c.status]}</span>
-              {c.escalation && <span className="text-amber-100">{c.escalation}</span>}
+              {c.escalation && <span className="text-zinc-100">{c.escalation}</span>}
               {c.status === "escalated" && <span className="text-xs text-zinc-400">{c.answeredAt ? `You marked it answered ${when(c.answeredAt)}.` : "Not marked answered yet."}</span>}
-              {c.rating && <span className={`rounded px-2 py-0.5 text-xs ${c.rating === "solved" ? "bg-emerald-400/15 text-emerald-200" : "bg-amber-300/15 text-amber-100"}`}>Customer rated: {c.rating === "solved" ? "solved" : "not solved"}</span>}
+              {c.rating && <span className={`rounded px-2 py-0.5 text-xs ${c.rating === "solved" ? "border border-white/12 text-emerald-200" : "border border-white/12 text-zinc-100"}`}>Customer rated: {c.rating === "solved" ? "solved" : "not solved"}</span>}
               {c.awaitingIncidentFix && <span className="text-xs text-zinc-400">Will get an &ldquo;it&apos;s fixed&rdquo; email when the problem clears.</span>}
             </p>
           </div>

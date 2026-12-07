@@ -1,4 +1,5 @@
 import "server-only";
+import { abandonLaneClaim, attachLaneExecution, enterLaneForV19Deploy } from "@/lib/deployLanes/laneStore";
 import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
 import { hostingTargetFor, reusableBuiltImage, startHostedRollout } from "@/lib/hosting/hostingStore";
 /**
@@ -70,6 +71,8 @@ import { readReleaseRequestId } from "@/lib/releaseops/releaseRequestLink";
 import { checkReleaseRequestLink } from "@/lib/releaseops/releaseRequestLinkServer";
 import { serializeDeploymentExecution } from "@/lib/releaseops/deploymentExecutionResponder";
 import { checkLegacyEcsPromotionRequirement, evaluateDeploymentPolicy, type DeploymentPolicyRepo } from "@/lib/releaseops/deploymentPolicyGuard";
+import { checkSeparation } from "@/lib/releaseops/independentApprovalGate";
+import { describeAgents } from "@/lib/releaseops/agentAuthorship";
 import {
   releaseDeploymentDispatch,
   reserveDeploymentDispatch,
@@ -347,7 +350,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
 
   // Blocking deployment checks for earlier stages must have passed in CI for this exact commit.
   // An audited emergency bypass skips them, as it skips branch policy.
-  let usableApproval: { id: string } | null = null;
+  let usableApproval: { id: string; approverUserIds: string[] } | null = null;
   // The change ticket this deploy is made under: only one the environment's rule checked is recorded.
   let acceptedTicket: string | null = null;
   let riskAssessment: DeployRiskAssessment | null = null;
@@ -405,6 +408,21 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
         return gateRefusal(organizationId, environmentId, repositoryFullName, { error: "deploy_approval_required", requiredApprovals, commitSha: policy.sourceCommitSha, ...(riskAssessment && riskAssessment.riskApprovals >= requiredApprovals ? { risk: { level: riskAssessment.risk.level, reasons: riskAssessment.risk.reasons } } : {}) }, 409, String(session.userId));
       }
     }
+    // Separation of duties (deploy rules "independent approver" and "AI agent changes"): nobody who wrote,
+    // committed or opened the change may be the approval that lets it through; for the agent rule, only
+    // when an AI coding agent worked on it. The rules need an approval rule to act on.
+    const separationRules = { independentApprover: "requireIndependentApprover" in policy && policy.requireIndependentApprover === true, agentChanges: "requireHumanReviewForAgentChanges" in policy && policy.requireHumanReviewForAgentChanges === true };
+    if (separationRules.independentApprover || separationRules.agentChanges) {
+      const separation = await checkSeparation({ organizationId, environmentId, owner: repo.owner, repo: repo.repo, commitSha: policy.sourceCommitSha, rules: separationRules, approverUserIds: usableApproval?.approverUserIds ?? [], requiredApprovals, installationToken: tokenResult.token });
+      const agents = separation.agents?.map((a) => a.vendor) ?? [];
+      if (!separation.ok) {
+        if (separation.error === "change_writers_unverifiable") return NextResponse.json({ ok: false, error: separation.error, message: separation.message }, { status: 503 });
+        return gateRefusal(organizationId, environmentId, repositoryFullName, { error: separation.error, message: separation.message, ...(agents.length ? { agents } : {}), ...("conflicts" in separation ? { conflicts: separation.conflicts.map((c) => ({ userId: c.userId, roles: c.roles })) } : {}) }, 409, String(session.userId));
+      }
+      if (separation.agents?.length) {
+        await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "release.agent_change_reviewed", subjectKind: "environment", subjectId: environmentId, summary: `AI coding agent change ${repositoryFullName}@${policy.sourceCommitSha.slice(0, 12)} cleared for deploy with ${"notRequired" in separation ? "no separate approval required" : "an approval from someone who didn't work on it"}: ${describeAgents(separation.agents)}`, actorUserId: String(session.userId), detailJson: { agents: separation.agents, approvalId: usableApproval?.id ?? null } }).catch(() => undefined);
+      }
+    }
   }
 
   // Two-person emergency bypass: a second owner or admin must have agreed to this exact commit within
@@ -445,6 +463,14 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     workflowVariables = { resolved, json };
   }
 
+  // Deploy lane: with one-at-a-time on for this environment, wait for the deploy already running (and
+  // anyone ahead in line) instead of deploying over it. Last gate before dispatch, so a refusal above
+  // never takes a place in line.
+  const lane = await enterLaneForV19Deploy({ organizationId, environmentId, userId: String(session.userId), repositoryFullName, ref: sourceRef, commitSha: policy.sourceCommitSha });
+  // Waiting in line is not a gate refusal: the place in line is the record (Deployments → Who's deploying).
+  if (!lane.ok) return NextResponse.json(lane.body, { status: lane.status });
+  const laneClaimId = lane.claimId;
+
   const reservationRepo = prisma as unknown as DeploymentReservationRepo;
   const reservation = await reserveDeploymentDispatch(reservationRepo, {
     organizationId,
@@ -461,10 +487,12 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     triggeredByUserId: String(session.userId),
   });
   if (!reservation.ok) {
+    await abandonLaneClaim(organizationId, environmentId, laneClaimId);
     const status = reservation.error === "deployment_already_in_progress" || reservation.error === "idempotency_key_conflict" ? 409 : 503;
     return NextResponse.json({ ok: false, error: reservation.error, quota: reservation }, { status });
   }
   if (reservation.reused) {
+    await abandonLaneClaim(organizationId, environmentId, laneClaimId);
     return NextResponse.json({
       ok: true,
       data: {
@@ -481,13 +509,16 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     });
   }
 
+  await attachLaneExecution(laneClaimId, reservation.reservation.id);
   // Claim the approval before dispatch so two deploys can't spend the same one.
   if (usableApproval && !(await markApprovalUsed(usableApproval.id, reservation.reservation.id).catch(() => false))) {
     await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+    await abandonLaneClaim(organizationId, environmentId, laneClaimId);
     return NextResponse.json({ ok: false, error: "deploy_approval_already_used" }, { status: 409 });
   }
   if (bypassApprovalId && !(await markApprovalUsed(bypassApprovalId, reservation.reservation.id).catch(() => false))) {
     await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+    await abandonLaneClaim(organizationId, environmentId, laneClaimId);
     return NextResponse.json({ ok: false, error: "deploy_approval_already_used" }, { status: 409 });
   }
 
@@ -497,6 +528,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     const linked = await prisma.deploymentExecution.updateMany({ where: { id: reservation.reservation.id, organizationId }, data: { releaseRequestId } }).then((r) => r.count === 1).catch(() => false);
     if (!linked) {
       await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+      await abandonLaneClaim(organizationId, environmentId, laneClaimId);
       return NextResponse.json({ ok: false, error: "release_requests_unavailable" }, { status: 503 });
     }
   }
@@ -514,6 +546,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     });
     if (!started) {
       await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+      await abandonLaneClaim(organizationId, environmentId, laneClaimId);
       if (usableApproval) await releaseApprovalClaim(usableApproval.id, reservation.reservation.id).catch(() => undefined);
       if (bypassApprovalId) await releaseApprovalClaim(bypassApprovalId, reservation.reservation.id).catch(() => undefined);
       return NextResponse.json({ ok: false, error: "hosting_unavailable" }, { status: 503 });
@@ -579,6 +612,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
       return NextResponse.json({ ok: false, error: "deployment_outcome_unknown", hint: "The provider may have accepted this deployment. Its reservation is retained; review the external outcome before retrying." }, { status: 502 });
     }
     await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+    await abandonLaneClaim(organizationId, environmentId, laneClaimId);
     if (usableApproval) await releaseApprovalClaim(usableApproval.id, reservation.reservation.id).catch(() => undefined);
     if (bypassApprovalId) await releaseApprovalClaim(bypassApprovalId, reservation.reservation.id).catch(() => undefined);
     return NextResponse.json({ ok: false, error: "dispatch_failed", hint: dispatchResult.error }, { status: 502 });

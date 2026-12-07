@@ -40,7 +40,7 @@ function TicketBrowserBoundary(){
   // deadline means unconfirmed outcome and never triggers an automatic retry.
   try{await Promise.race([open(destination),stopped])}catch{if(owns())setError('Browser opening could not be confirmed. Check your browser before trying again.')}finally{clearTimeout(timer);if(pendingOpen.current===operation)pendingOpen.current=null;opening.current=false;if(owns())setBusy(false)}
  }
- return <ViewShell><section aria-label="Change ticket browser handoff" className="max-w-2xl space-y-5">
+ return <ViewShell><section aria-label="Change ticket browser handoff" className="max-w-2xl space-y-4">
   <div><h1 className="text-xl font-semibold tracking-tight text-zinc-100">Change tickets</h1><p className="mt-2 text-sm leading-6 text-zinc-400">Review the existing Jira, Linear and ServiceNow ticket inbox in your browser.</p></div>
   <p className="text-sm leading-6 text-zinc-400">Native ticket creation, synchronization and closure are not available here. This screen does not read ticket data or run provider actions.</p>
   <p className="text-xs leading-6 text-zinc-500">The browser uses its own authenticated session. Verify the selected workspace in the browser before using its ticket controls. No desktop credential is transferred.</p>

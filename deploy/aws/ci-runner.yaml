@@ -1,0 +1,218 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  V19 test runner that is only on while tests wait. A scheduler (Lambda, once a minute) asks V19 whether jobs
+  wait, starts one machine, and counts its hours against a hard monthly cap. Created by
+  deploy/aws/create-ci-runner.sh; delete the stack to remove everything.
+
+Parameters:
+  V19Url: { Type: String, Default: "https://visionxixlabs.com" }
+  Subnets: { Type: CommaDelimitedList, Description: Default-VPC subnets (public IP on launch) }
+  VpcId: { Type: "AWS::EC2::VPC::Id" }
+  # Not a burstable (t4g) type: a test run uses every CPU fully, which on t4g is either throttled or billed extra.
+  InstanceType: { Type: String, Default: m6g.xlarge }
+  # "on-demand" is for accounts where spot is not allowed (an AWS Free plan account refuses every spot request).
+  Market: { Type: String, Default: spot, AllowedValues: [spot, on-demand] }
+  SpotMaxPrice: { Type: String, Default: "0.068", Description: Highest hourly spot price we accept (USD); spot only }
+  DiskGb: { Type: Number, Default: 30 }
+  CapHours: { Type: Number, Default: 22, Description: Machine hours per calendar month; nothing starts beyond it }
+  BurstHours: { Type: Number, Default: 2, Description: Hours usable ahead of the even daily pace }
+  MaxAgeMinutes: { Type: Number, Default: 75, Description: A machine older than this is terminated }
+  IdleMinutes: { Type: Number, Default: 6, Description: A machine with no test job for this long shuts down }
+  AgentCommit: { Type: String, AllowedPattern: "^[0-9a-f]{40}$", Description: Commit of deploy/hosting/agent.mjs to run }
+  AgentSha256: { Type: String, AllowedPattern: "^[0-9a-f]{64}$" }
+  ParamPrefix: { Type: String, Default: /v19/ci-runner }
+  Ami:
+    Type: "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>"
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+
+Conditions:
+  UseSpot: !Equals [!Ref Market, spot]
+
+Resources:
+  RunnerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: V19 test runner. No inbound; the agent connects out to V19.
+      VpcId: !Ref VpcId
+      Tags: [{ Key: Project, Value: v19-ci-runner }]
+
+  RunnerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: "sts:AssumeRole" }]
+      Policies:
+        - PolicyName: runner-credential
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ["ssm:GetParameter"]
+                Resource:
+                  - !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ParamPrefix}/credential"
+                  - !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ParamPrefix}/enrollment-token"
+              - Effect: Allow
+                Action: ["ssm:PutParameter"]
+                Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ParamPrefix}/credential"
+              - Effect: Allow
+                Action: ["ssm:DeleteParameter"]
+                Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ParamPrefix}/enrollment-token"
+  RunnerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref RunnerRole] }
+
+  RunnerTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: !Ref Ami
+        InstanceType: !Ref InstanceType
+        IamInstanceProfile: { Arn: !GetAtt RunnerProfile.Arn }
+        SecurityGroupIds: [!GetAtt RunnerSecurityGroup.GroupId]
+        InstanceInitiatedShutdownBehavior: terminate
+        InstanceMarketOptions: !If
+          - UseSpot
+          - MarketType: spot
+            SpotOptions: { MaxPrice: !Ref SpotMaxPrice, SpotInstanceType: one-time, InstanceInterruptionBehavior: terminate }
+          - !Ref AWS::NoValue
+        # Hop limit 1: containers (one network hop further) cannot read the machine's AWS role.
+        MetadataOptions: { HttpTokens: required, HttpEndpoint: enabled, HttpPutResponseHopLimit: 1 }
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs: { VolumeSize: !Ref DiskGb, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+        TagSpecifications:
+          - { ResourceType: instance, Tags: [{ Key: Project, Value: v19-ci-runner }, { Key: Name, Value: v19-ci-runner }] }
+          - { ResourceType: volume, Tags: [{ Key: Project, Value: v19-ci-runner }] }
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            # V19 test runner, on-demand. Whatever happens below, this machine turns itself off (= terminates).
+            shutdown -h +${MaxAgeMinutes}
+            set -uo pipefail
+            fail() { echo "v19-ci-runner: $1"; shutdown -h now; exit 1; }
+            export AWS_DEFAULT_REGION=${AWS::Region}
+            dnf install -y docker iptables-nft >/dev/null || fail "docker install failed"
+            systemctl enable --now docker || fail "docker did not start"
+            DIR=/opt/v19-hosting
+            install -d -m 700 "$DIR" "$DIR/env"
+            curl -fsSL "https://raw.githubusercontent.com/sahme209/visionxixlabs/${AgentCommit}/deploy/hosting/agent.mjs" -o "$DIR/agent.mjs" || fail "agent download failed"
+            [ "$(sha256sum "$DIR/agent.mjs" | cut -d' ' -f1)" = "${AgentSha256}" ] || fail "agent does not match the pinned hash"
+            docker network inspect v19-hosting >/dev/null 2>&1 || docker network create v19-hosting >/dev/null
+            # Test jobs run repository code: block the cloud metadata address for their bridge (same rule as install.sh).
+            iptables -I DOCKER-USER -i v19ci0 -d 169.254.0.0/16 -j DROP 2>/dev/null || true
+            TOKEN=""
+            CRED=$(aws ssm get-parameter --with-decryption --name "${ParamPrefix}/credential" --query Parameter.Value --output text 2>/dev/null || true)
+            if [ -n "$CRED" ] && [ "$CRED" != "None" ]; then
+              ( umask 077; printf '%s' "$CRED" > "$DIR/credential" )
+            else
+              TOKEN=$(aws ssm get-parameter --with-decryption --name "${ParamPrefix}/enrollment-token" --query Parameter.Value --output text 2>/dev/null || true)
+              [ -n "$TOKEN" ] && [ "$TOKEN" != "None" ] || fail "no credential and no enrollment token in Parameter Store"
+            fi
+            unset CRED
+            docker run -d --name v19-hosting-agent --restart unless-stopped --network v19-hosting \
+              -e V19_URL="${V19Url}" -e V19_ENROLLMENT_TOKEN="$TOKEN" \
+              -v /var/run/docker.sock:/var/run/docker.sock -v "$DIR:/data" \
+              node:22-alpine node /data/agent.mjs >/dev/null || fail "agent did not start"
+            if [ -n "$TOKEN" ]; then
+              # First start: the agent trades the one-time token for its credential. Keep it for the next machines.
+              for _ in $(seq 1 60); do [ -s "$DIR/credential" ] && break; sleep 5; done
+              [ -s "$DIR/credential" ] || fail "enrollment did not finish (token used or expired?)"
+              aws ssm put-parameter --name "${ParamPrefix}/credential" --type SecureString --overwrite --value "$(cat "$DIR/credential")" >/dev/null || fail "could not save the credential"
+              aws ssm delete-parameter --name "${ParamPrefix}/enrollment-token" >/dev/null 2>&1 || true
+            fi
+            unset TOKEN
+            # Off after ${IdleMinutes} minutes without a test container (anything besides the agent).
+            idle=0
+            while sleep 30; do
+              if [ "$(docker ps -q | wc -l)" -gt 1 ]; then idle=0; else idle=$((idle + 30)); fi
+              [ "$idle" -ge $((${IdleMinutes} * 60)) ] && shutdown -h now
+            done
+
+  StarterRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: "sts:AssumeRole" }]
+      Policies:
+        - PolicyName: start-and-stop-the-runner
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: ["ec2:DescribeInstances"], Resource: "*" }
+              # Only through our launch template (market, instance type and disk are fixed there).
+              - Effect: Allow
+                Action: ["ec2:RunInstances"]
+                Resource: "*"
+                Condition:
+                  ArnEquals: { "ec2:LaunchTemplate": !Sub "arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:launch-template/${RunnerTemplate}" }
+              - Effect: Allow
+                Action: ["ec2:CreateTags"]
+                Resource: "*"
+                Condition: { StringEquals: { "ec2:CreateAction": RunInstances } }
+              - Effect: Allow
+                Action: ["ec2:TerminateInstances"]
+                Resource: "*"
+                Condition: { StringEquals: { "ec2:ResourceTag/Project": v19-ci-runner } }
+              - { Effect: Allow, Action: ["iam:PassRole"], Resource: !GetAtt RunnerRole.Arn }
+              - Effect: Allow
+                Action: ["ssm:GetParameter", "ssm:PutParameter"]
+                Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ParamPrefix}/meter"
+              - Effect: Allow
+                Action: ["ssm:GetParameter"]
+                Resource:
+                  - !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ParamPrefix}/credential"
+                  - !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ParamPrefix}/enrollment-token"
+              - Effect: Allow
+                Action: ["logs:CreateLogStream", "logs:PutLogEvents"]
+                Resource: !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/v19-ci-runner-starter:*"
+
+  StarterLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /aws/lambda/v19-ci-runner-starter, RetentionInDays: 7 }
+
+  Starter:
+    Type: AWS::Lambda::Function
+    DependsOn: StarterLogs
+    Properties:
+      FunctionName: v19-ci-runner-starter
+      Runtime: python3.13
+      Handler: index.handler
+      Architectures: [arm64]
+      MemorySize: 128
+      Timeout: 50
+      Role: !GetAtt StarterRole.Arn
+      Environment:
+        Variables:
+          V19_URL: !Ref V19Url
+          PARAM_PREFIX: !Ref ParamPrefix
+          SUBNETS: !Join [",", !Ref Subnets]
+          LAUNCH_TEMPLATE: !Ref RunnerTemplate
+          CAP_HOURS: !Sub "${CapHours}"
+          BURST_HOURS: !Sub "${BurstHours}"
+          MAX_AGE_MINUTES: !Sub "${MaxAgeMinutes}"
+      Code:
+        # Placeholder: create-ci-runner.sh uploads deploy/aws/ci-runner-starter.py right after the stack exists.
+        ZipFile: |
+          def handler(event, context):
+              return {"reason": "code_not_uploaded_yet"}
+
+  EveryMinute:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: v19-ci-runner-every-minute
+      ScheduleExpression: rate(1 minute)
+      State: ENABLED
+      Targets: [{ Arn: !GetAtt Starter.Arn, Id: starter }]
+  EveryMinutePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Starter
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt EveryMinute.Arn
+
+Outputs:
+  Starter: { Value: !Ref Starter }
+  LaunchTemplate: { Value: !Ref RunnerTemplate }

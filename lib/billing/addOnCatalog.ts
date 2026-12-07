@@ -18,8 +18,12 @@
 
 import type { PricingPlan, PlanTier } from "./planRegistry";
 import { AI_RATE_CARD, deliveredCreditCentsForPrice, providerCostBudgetCentsForPrice } from "./aiRateCard";
+import { MANAGED_SERVER, MANAGED_SERVER_SIZES } from "@/lib/hosting/managedServers";
+import { AUDITOR_ROOM } from "./paidAddOns";
+import { SEALED_ARCHIVE } from "@/lib/audit/sealedArchive";
 
-export type AddOnCategory = "ai_credits" | "seats" | "connectors";
+/** "services": a one-time paid add-on such as the Auditor Room. It delivers no AI credit. */
+export type AddOnCategory = "ai_credits" | "seats" | "connectors" | "services";
 export type AddOnValidity = "current_month" | "permanent";
 
 export interface AddOnPackageDef {
@@ -121,6 +125,58 @@ const CONNECTOR_ADDON: AddOnPackageDef = {
   allowedTiers: ["starter", "growth", "business"],
 };
 
+/**
+ * Auditor Room (paid add-on, memo 2026-12-05). Bought from Audit & security only, and only when
+ * V19_PAID_ADDONS=on. It is never offered as a credit pack and delivers no credit, so it never
+ * changes the prepaid balance; a refund closes the room.
+ */
+const AUDITOR_ROOM_ADDON: AddOnPackageDef = {
+  sku: AUDITOR_ROOM.sku,
+  displayName: "Auditor Room",
+  category: "services",
+  tagline: `A read-only room for your auditor for one framework and period, open ${AUDITOR_ROOM.openDays} days. Paid once, no renewal.`,
+  priceCents: AUDITOR_ROOM.priceCents,
+  deliveredAICreditsCents: 0,
+  deliveredSeats: 0,
+  deliveredConnectors: 0,
+  validFor: "permanent",
+  allowedTiers: ["starter", "growth", "business"],
+};
+
+/**
+ * V19-run hosting servers: one purchase buys 30 days of one server. Like the Auditor Room these
+ * are "services" rows that deliver no credit, paid once by card, never renewed automatically.
+ */
+const MANAGED_SERVER_ADDONS: AddOnPackageDef[] = MANAGED_SERVER_SIZES.map((s) => ({
+  sku: s.sku,
+  displayName: `V19 server, ${s.label}`,
+  category: "services",
+  tagline: `${s.vcpus} vCPU, ${s.memoryGb} GB memory, ${s.diskGb} GB disk, run by V19 for ${MANAGED_SERVER.periodDays} days. No automatic renewal.`,
+  priceCents: s.priceCents,
+  deliveredAICreditsCents: 0,
+  deliveredSeats: 0,
+  deliveredConnectors: 0,
+  validFor: "permanent",
+  allowedTiers: ["starter", "growth", "business"],
+}));
+
+/**
+ * Sealed 7-year archive: one purchase buys 12 months of archiving new sealed audit windows into
+ * V19's write-once storage. Like the other services it delivers no credit and never renews itself.
+ */
+const SEALED_ARCHIVE_ADDON: AddOnPackageDef = {
+  sku: SEALED_ARCHIVE.sku,
+  displayName: "Sealed 7-year archive",
+  category: "services",
+  tagline: `Every sealed audit window kept write-once for ${SEALED_ARCHIVE.retainYears} years in V19's locked storage, archiving for 12 months. No automatic renewal.`,
+  priceCents: SEALED_ARCHIVE.priceCents,
+  deliveredAICreditsCents: 0,
+  deliveredSeats: 0,
+  deliveredConnectors: 0,
+  validFor: "permanent",
+  allowedTiers: ["starter", "growth", "business"],
+};
+
 export const ADD_ON_CATALOG: ReadonlyArray<AddOnPackageDef> = [
   AI_CREDITS_SMALL,
   AI_CREDITS_MEDIUM,
@@ -138,6 +194,9 @@ export const ADD_ON_CATALOG: ReadonlyArray<AddOnPackageDef> = [
   { ...AI_CREDITS_BONUS, sku: "invoice_credit", displayName: "AI credits · invoice", tagline: "AI credit billed on a net-30 invoice. Never expires; removed if the invoice is voided." },
   SEAT_ADDON,
   CONNECTOR_ADDON,
+  AUDITOR_ROOM_ADDON,
+  SEALED_ARCHIVE_ADDON,
+  ...MANAGED_SERVER_ADDONS,
 ];
 
 export function findAddOn(sku: string): AddOnPackageDef | null {

@@ -5,9 +5,10 @@
  */
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { api, errorText, gb, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
+import { api, errorText, gb, Meter, RolloutPill, ROLLOUT_STATUS, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import { fmtCount, fmtPct } from "./OpsTabs";
 import { DatabasesSection } from "./DataTabs";
+import { SetupAssist } from "@/components/cockpit/SetupAssist";
 
 interface Facts { architecture?: string; os?: string; dockerVersion?: string; agentVersion?: string; publicIp?: string; memoryMb?: number; diskFreeMb?: number }
 interface Load { cpuPercent: number; memoryUsedMb: number; memoryTotalMb: number; diskUsedMb: number; diskTotalMb: number }
@@ -17,6 +18,13 @@ export interface OverviewApp { id: string; name: string; slug: string; repositor
 interface Legacy { id: string; environmentId: string; repositoryFullName: string; serverId: string; slot: string; port: number; rollouts: Array<{ status: string; commitSha: string; createdAt: string }> }
 export interface OverviewEnv { id: string; name: string; slug: string; tier: string }
 export interface Overview { canEdit: boolean; servers: OverviewServer[]; environments: OverviewEnv[]; targets: Legacy[]; apps: OverviewApp[]; repositories?: Array<{ fullName: string; defaultBranch: string }> }
+
+function envState(env: AppEnv): "trouble" | "rolling" | "live" | "idle" {
+  const tone = env.last ? ROLLOUT_STATUS[env.last.status]?.tone : undefined;
+  if (tone === "bad") return "trouble";
+  if (env.canary || tone === "busy") return "rolling";
+  return env.running ? "live" : "idle";
+}
 
 export function HostingOverview() {
   const [data, setData] = useState<Overview | null>(null);
@@ -42,17 +50,25 @@ export function HostingOverview() {
     return r.data;
   }
 
-  if (loadError && !data) return <p className="mt-8 text-sm text-amber-200">Hosting couldn&apos;t be loaded. Refresh to try again.</p>;
+  if (loadError && !data) return <div role="alert" className="cockpit-notice mt-6"><p>Hosting couldn&apos;t be loaded.</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
   if (!data) return <div className="mt-8 grid gap-3 sm:grid-cols-2" aria-busy="true" aria-label="Loading hosting">{[0, 1, 2, 3].map((i) => <div key={i} className="hosting-card h-36 animate-pulse" />)}</div>;
 
   const servers = data.servers.filter((s) => s.status !== "revoked");
   const online = servers.filter((s) => s.health === "online").length;
   const liveEnvs = data.apps.reduce((n, a) => n + a.environments.filter((e) => e.running).length, 0);
   const previews = data.apps.reduce((n, a) => n + a.openPreviews, 0);
+  const placements = data.apps.flatMap((app) => app.environments.map((env) => ({ app, env })));
+  const troubled = placements.filter((p) => envState(p.env) === "trouble").length;
+  const offline = servers.filter((s) => s.health === "offline").length;
+  const requests = data.apps.reduce((n, a) => n + (a.traffic?.requests ?? 0), 0);
+  const headline = troubled > 0 ? `${troubled} environment${troubled === 1 ? "" : "s"} need${troubled === 1 ? "s" : ""} a look`
+    : offline > 0 ? `${offline} server${offline === 1 ? " is" : "s are"} offline`
+    : liveEnvs > 0 ? `Everything placed is live on ${online} server${online === 1 ? "" : "s"}`
+    : data.apps.length > 0 ? "Nothing is deployed yet" : "Servers are ready for a first app";
 
   return (
     <div className="hosting mt-6 space-y-8">
-      {message && <p role="status" className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-100">{message}</p>}
+      {message && <p role="status" className="rounded-lg border border-white/10 bg-white/4 p-3 text-sm text-amber-100">{message}</p>}
 
       <div className="flex flex-wrap items-center gap-2">
         {data.canEdit && <Link href="/control/hosting/new" className="hosting-btn hosting-btn-primary">New app</Link>}
@@ -60,14 +76,39 @@ export function HostingOverview() {
         {!data.canEdit && <p className="text-xs text-zinc-400">Only workspace owners and admins can add apps and servers. Anyone who can deploy can deploy, promote and roll back.</p>}
       </div>
 
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[["Apps", data.apps.length], ["Live environments", liveEnvs], ["Open previews", previews], ["Servers online", `${online}/${servers.length}`]].map(([k, v]) => (
-          <div key={String(k)} className="hosting-card px-4 py-3"><dt className="hosting-eyebrow">{k}</dt><dd className="hosting-kpi mt-1">{v}</dd></div>
-        ))}
-      </dl>
+      {(data.apps.length > 0 || servers.length > 0) && (
+        <section aria-label="What runs where" className="cockpit-brief cockpit-fleet">
+          <div className="cockpit-gates-head">
+            <p className="cockpit-gates-headline" data-tone={troubled > 0 || offline > 0 ? "amber" : liveEnvs > 0 ? "green" : undefined}>{headline}</p>
+            <p className="text-[13px] text-zinc-400">{[`${data.apps.length} app${data.apps.length === 1 ? "" : "s"}`, `${liveEnvs} live environment${liveEnvs === 1 ? "" : "s"}`, previews > 0 ? `${previews} open preview${previews === 1 ? "" : "s"}` : null, requests > 0 ? `${fmtCount(requests)} requests in 24 hours` : null].filter(Boolean).join(" · ")}</p>
+          </div>
+          {servers.length > 0 && (
+            <ol className="cockpit-fleet-lanes" aria-label="Servers and what runs on them">
+              {servers.map((s) => {
+                const placed = placements.filter((p) => p.env.serverName === s.name);
+                const health = SERVER_HEALTH[s.health] ?? SERVER_HEALTH.waiting_for_agent;
+                return (
+                  <li key={s.id} data-health={s.health}>
+                    <span className="cockpit-fleet-server"><StatusDot tone={health.tone} live={s.health === "online"} /><span className="truncate">{s.name}</span></span>
+                    <span className="cockpit-fleet-load" role="img" aria-label={s.load ? `CPU ${Math.round(s.load.cpuPercent)}%` : health.label}>{s.load ? <><i style={{ ["--w" as string]: `${Math.min(100, Math.round(s.load.cpuPercent))}%` }} /><b>{Math.round(s.load.cpuPercent)}% CPU</b></> : <b>{health.label}</b>}</span>
+                    <span className="cockpit-fleet-slots">
+                      {placed.length === 0 ? <span className="cockpit-fleet-none">Nothing placed here yet</span> : placed.map(({ app, env }) => (
+                        <Link key={env.targetId} href={`/control/hosting/apps/${app.id}`} className="cockpit-fleet-slot" data-state={envState(env)} data-tip={`${app.name} · ${env.environmentName} · ${{ live: "live", rolling: "rolling out", trouble: "needs attention", idle: "nothing deployed" }[envState(env)]}. Open the app.`}>
+                          <span>{app.name}</span><span>{env.environmentName}</span>
+                        </Link>
+                      ))}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </section>
+      )}
 
       {addingServer && data.canEdit && (
         <form className="hosting-card flex flex-wrap items-end gap-3 p-4" onSubmit={async (e) => { e.preventDefault(); const d = await act({ action: "add_server", name: serverName }); if (d) { setInstall({ serverId: String(d.serverId), command: String(d.installCommand) }); setServerName(""); setAddingServer(false); } }}>
+          <SetupAssist task="hosting_add_server" className="w-full" onApply={(v) => { if (typeof v.name === "string") setServerName(v.name); }} />
           <label className="hosting-field min-w-[16rem] flex-1">Server name<input className="hosting-input" value={serverName} onChange={(e) => setServerName(e.target.value)} placeholder="oracle-ashburn-1" autoFocus /></label>
           <button type="submit" disabled={busy || !serverName.trim()} className="hosting-btn hosting-btn-primary">Add and get install command</button>
           <p className="w-full text-xs text-zinc-400">Any rented Linux VM with Docker works (Ubuntu, Oracle Linux, Debian; Arm or x86). The agent connects out to V19; V19 never logs in to the server and holds no key for it.</p>
@@ -84,7 +125,7 @@ export function HostingOverview() {
               <li data-done={online > 0}><p className="text-zinc-100">Run the install command</p><p className="text-xs text-zinc-400">The agent installs Docker and Caddy for HTTPS, then checks in.</p></li>
               <li><p className="text-zinc-100">Create an app from a repository</p><p className="text-xs text-zinc-400">V19 builds the Dockerfile on your server, gives it an HTTPS address, and opens a preview for every pull request.</p></li>
             </ol>
-            {data.canEdit && <Link href="/control/hosting/new" className="hosting-btn hosting-btn-primary mt-5">New app</Link>}
+            {data.canEdit && <Link href="/control/hosting/new" className="hosting-btn hosting-btn-primary mt-4">New app</Link>}
           </div>
         ) : (
           <div className="mt-3 grid gap-3 lg:grid-cols-2">
@@ -129,7 +170,7 @@ export function HostingOverview() {
 
       <section aria-labelledby="hosting-servers-heading">
         <h2 id="hosting-servers-heading" className="text-base font-medium">Servers</h2>
-        {servers.length === 0 ? <p className="mt-2 text-sm text-zinc-400">No servers yet.</p> : (
+        {servers.length === 0 ? <p className="cockpit-empty-line mt-2">No servers yet.</p> : (
           <ul className="mt-3 grid gap-3 lg:grid-cols-2">
             {servers.map((s) => {
               const health = SERVER_HEALTH[s.health] ?? SERVER_HEALTH.waiting_for_agent;
@@ -151,13 +192,13 @@ export function HostingOverview() {
                     <div className="mt-4 grid grid-cols-3 gap-4">
                       <div><p className="hosting-eyebrow">CPU</p><p className="hosting-kpi text-lg">{Math.round(s.load.cpuPercent)}%</p><Sparkline values={s.cpuSeries} max={100} label={`${s.name} CPU over the last hour`} /></div>
                       <div><p className="hosting-eyebrow">Memory</p><p className="hosting-kpi text-lg">{Math.round(memPct)}%</p><Sparkline values={s.memorySeries} max={100} label={`${s.name} memory over the last hour`} /></div>
-                      <div><p className="hosting-eyebrow">Disk</p><p className="hosting-kpi text-lg">{Math.round(diskPct)}%</p><p className="mb-2 text-[11px] text-zinc-400">{gb(s.load.diskUsedMb)} of {gb(s.load.diskTotalMb)}</p><Meter percent={diskPct} label={`${s.name} disk used`} /></div>
+                      <div><p className="hosting-eyebrow">Disk</p><p className="hosting-kpi text-lg">{Math.round(diskPct)}%</p><p className="mb-2 text-[12px] text-zinc-400">{gb(s.load.diskUsedMb)} of {gb(s.load.diskTotalMb)}</p><Meter percent={diskPct} label={`${s.name} disk used`} /></div>
                     </div>
                   ) : <p className="mt-4 text-xs text-zinc-500">Load appears a minute after the agent checks in.</p>}
                   {install?.serverId === s.id && (
                     <div className="hosting-raised mt-4 p-3">
                       <p className="text-xs text-zinc-300">Run this once on the server. It works for 1 hour, only once, and isn&apos;t shown again:</p>
-                      <pre className="hosting-mono mt-2 overflow-x-auto whitespace-pre-wrap break-all text-[11px] text-zinc-100">{install.command}</pre>
+                      <pre className="hosting-mono mt-2 overflow-x-auto whitespace-pre-wrap break-all text-[12px] text-zinc-100">{install.command}</pre>
                       <button type="button" className="hosting-btn mt-2 text-xs" onClick={() => void navigator.clipboard?.writeText(install.command)}>Copy command</button>
                     </div>
                   )}

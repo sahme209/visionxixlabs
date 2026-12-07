@@ -1,4 +1,5 @@
 import { cockpitOrigin } from "../lib/cockpitOrigin";
+import { Notice } from "../components/Notice";
 import { SkeletonRows } from "../components/SkeletonRows";
 import { ReleaseClosureReceipt } from "../components/ReleaseClosureReceipt";
 import {changeDraftSourceSchema} from "../../../lib/tauri/ticketDirectoryContract";
@@ -7,7 +8,7 @@ import { open } from "@tauri-apps/plugin-shell";
 import { Check as CheckIcon, LockKeyhole, Plus, ShieldCheck } from "lucide-react";
 import type { DeploymentRequestSummary } from "../../../lib/tauri/deploymentRequestSummary";
 import type { SavedReleaseLink } from "./WelcomeView";
-import {FocusedReleaseWorkspace} from "../components/FocusedReleaseWorkspace";
+import {FocusedReleaseWorkspace, type ReleaseStateFilter} from "../components/FocusedReleaseWorkspace";
 import {CustomerJourneyPanel} from '../../../components/shared/CustomerJourneyPanel';
 import {prReviewNotRequired, recordedPrReview, releaseJourney, type ReleaseJourney} from '../../../lib/customerJourney/journey';
 import { intakeDateInputValue as dateInputValue } from "../lib/intakeDateInput";
@@ -35,12 +36,17 @@ import { AnimatedNumber } from "../components/motion/AnimatedNumber";
 import { TerraformPlanReview } from "../components/TerraformPlanReview";
 import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type Ref } from "react";
 import { PageTabPanel, PageTabs } from "../components/PageTabs";
+import { RolloutsSection } from "../components/WorkspaceAdminSections";
+import { ScheduledChanges, scheduledChanges } from "../components/ScheduledChanges";
+import { DeployCalendar } from "../components/DeployCalendar";
+import { V19ChangeTickets } from "../components/V19ChangeTickets";
+import { CHANGE_REQUEST_TABS_PREFIX } from "../lib/changeRequestTabs";
 import { DEPLOYMENT_STARTED_EVENT } from "../lib/deploymentEvents";
 import { readRememberedTab, writeRememberedTab } from "../lib/rememberedTab";
 import { subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigationIntent";
 import { isRunningRun, recentFailedRuns, type NeedsYouCounts } from "../lib/needsYouCounts";
 import { NeedsYouPanel } from "../components/deploy/NeedsYouPanel";
-import { openDeploySection } from "../lib/deploymentEvents";
+import { openDeployForChange, openDeploySection } from "../lib/deploymentEvents";
 import { ExternalLink, ViewShell } from "../components/Primitives";
 import { desktopClient, type DeploymentExecution, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
 import { canRollBackTo } from "../lib/rollbackEligibility";
@@ -48,10 +54,12 @@ import { RollbackControl, RunControl } from "../components/deploy/RunControls";
 import { EvidencePackButton } from "../components/EvidencePackDownload";
 import { StatusIconChip, runResultTone } from "../components/StatusBadge";
 import { RunGrid } from "../components/RunGrid";
-import { PipelineRunMap } from "../components/PipelineRunMap";
+import { PipelineRunMap, type PipelineRunFocus } from "../components/PipelineRunMap";
 import { PipelineSpeedPanel } from "../components/PipelineSpeedPanel";
+import { DeployLaneBoard } from "../components/DeployLaneBoard";
 import { createReleaseClosureDrafts, type ReleaseClosureDraft } from "../lib/releaseClosureDrafts";
 import { plainError } from "../lib/errorMessages";
+import { operationKindLabel, operationStatusLabel, playbookRoleLabel, rollbackLabel, runStateLabel, sentenceCase, signalLabel, stepActivationLabel } from "../lib/releaseLabels";
 import { defaultIntakeWindow, intakeServerIssue, isV19ManagedWorkflowInput, pullRequestUrlIssue, repositoryUrlIssue, windowIssue } from "../lib/releaseIntakeValidation";
 
 interface GeneratedPlaybook {
@@ -285,7 +293,7 @@ function friendlyLoadError(code: string): string {
   return KNOWN_LOAD_ERRORS[code] ?? plainError(code, "Deployment requests couldn't be loaded. Try again shortly.");
 }
 
-export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, onConnectGithub, onIntakeOpenChange, savedRelease, savedReleaseSection, resumeIntake, onReviewAgentPlans, onRecoverSavedRelease, activityWorkspace, onInspectReleaseBatches, pendingPlaybookAttempts, releaseClosureDrafts, deployArea, planBlockedReason, deployBlockedReason }: {
+export function DeploymentRequestsView({ mode: requestedMode, changesNav, onModeChange, active = true, needsYou, ownerEmail, onConnectGithub, onIntakeOpenChange, savedRelease, savedReleaseSection, resumeIntake, onReviewAgentPlans, onRecoverSavedRelease, activityWorkspace, onInspectReleaseBatches, pendingPlaybookAttempts, releaseClosureDrafts, deployArea, planBlockedReason, deployBlockedReason }: {
   /** Opens the GitHub connection (Settings → Integrations). */
   onConnectGithub?: () => void;
   active?: boolean;
@@ -309,7 +317,25 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
   planBlockedReason?: string;
   /** Set for a role that can't deploy: the Deploy shortcut stays disabled with this reason. */
   deployBlockedReason?: string;
+  /**
+   * "operate" is Deployments (Deploy, Runs, Scheduled). "changes" is Tickets → Change requests: the
+   * release planner and saved releases, shown under Tickets because raising a planned change is a
+   * ticket. Defaults to "changes" when there is no Deploy area, otherwise "operate".
+   */
+  mode?: "operate" | "changes";
+  /** The Tickets sub-tab row, shown on the change-request screen. */
+  changesNav?: React.ReactNode;
+  /** Asks the app to show the other screen (a saved release or a new plan opens Change requests). */
+  onModeChange?: (mode: "operate" | "changes") => void;
 }) {
+  const mode = requestedMode ?? (deployArea ? "operate" : "changes");
+  const showChanges = useCallback(() => { onModeChange?.("changes"); }, [onModeChange]);
+  /** Which release-state filter the change-request list should show next (a summary card's arrow can ask for one). */
+  const [releaseFilterRequest, setReleaseFilterRequest] = useState<{status: ReleaseStateFilter; seq: number}>();
+  const openChangeRequests = useCallback((status: ReleaseStateFilter) => {
+    setReleaseFilterRequest(previous => ({status, seq: (previous?.seq ?? 0) + 1}));
+    showChanges();
+  }, [showChanges]);
   const [closedReleases, setClosedReleases] = useState<ReadonlySet<string>>(() => new Set());
   const [requests, setRequests] = useState<DeploymentRequestSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -419,28 +445,35 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
   const [openedRunId, setOpenedRunId] = useState<string>();
   const [runEvidenceOpen, setRunEvidenceOpen] = useState(true);
   const [runFocusRequest, setRunFocusRequest] = useState(0);
-  type DeploymentPageTab = "deploy" | "runs" | "releases";
-  // Tabs keep the page to one stage at a time: Deploy (start a change), Runs (follow it), Planned releases.
+  const [pipelineFocus, setPipelineFocus] = useState<PipelineRunFocus | null>(null);
+  type DeploymentPageTab = "deploy" | "runs" | "scheduled";
+  // Tabs keep the page to one stage at a time: Deploy (start a change), Runs (follow it), Scheduled (approved changes waiting for their window).
   const pageTabsId = useId();
-  // The last tab is remembered on this device; a saved release always opens on Planned releases.
+  // The last tab is remembered on this device.
   const [pageTab, setPageTabState] = useState<DeploymentPageTab>(() => {
-    if (savedRelease) return "releases";
-    const remembered = readRememberedTab<DeploymentPageTab>(DEPLOYMENT_TAB_KEY, ["deploy", "runs", "releases"], deployArea ? "deploy" : "releases");
-    return remembered === "deploy" && !deployArea ? "releases" : remembered;
+    const remembered = readRememberedTab<DeploymentPageTab>(DEPLOYMENT_TAB_KEY, ["deploy", "runs", "scheduled"], deployArea ? "deploy" : "runs");
+    return remembered === "deploy" && !deployArea ? "runs" : remembered;
   });
-  const setPageTab = useCallback((tab: DeploymentPageTab) => { setPageTabState(tab); writeRememberedTab(DEPLOYMENT_TAB_KEY, tab); }, []);
+  const setPageTab = useCallback((tab: DeploymentPageTab | "releases") => {
+    if (tab === "releases") { showChanges(); return; }
+    setPageTabState(tab); writeRememberedTab(DEPLOYMENT_TAB_KEY, tab);
+  }, [showChanges]);
+  /** The panel on screen: the change-request screen always shows the releases panel. */
+  const shownTab: DeploymentPageTab | "releases" = mode === "changes" ? "releases" : pageTab;
   // The Runs count is what is running right now (not the history length), with a gentle pulse while above zero.
   const runningCount = executions.filter(isRunningRun).length;
+  const scheduledCount = scheduledChanges(requests, Date.now()).length;
+  const bookedMarks = useMemo(() => scheduledChanges(requests, Date.now()).flatMap(c => { const environment = c.request.releaseContext.scope.targetEnvironment; return environment ? [{ environment, at: new Date(c.start).toISOString(), label: c.request.title }] : []; }), [requests]);
   const pageTabs = useMemo(() => [
     ...(deployArea ? [{ id: "deploy" as const, label: "Deploy", hint: "Start a deployment, decide approvals and roll out by ring" }] : []),
     { id: "runs" as const, label: "Runs", count: runningCount || undefined, live: runningCount > 0,
       countLabel: runningCount ? `${runningCount} running now` : undefined, hint: runningCount ? `${runningCount} running now · follow running and recent deployments` : "Follow running and recent deployments" },
-    { id: "releases" as const, label: "Planned releases", count: requests.length || undefined, hint: "Releases with a change window, owners, validation and rollback plan" },
-  ], [deployArea, runningCount, requests.length]);
+    { id: "scheduled" as const, label: "Calendar", count: scheduledCount || undefined, countLabel: scheduledCount ? `${scheduledCount} approved ${scheduledCount === 1 ? "change" : "changes"} waiting for a window` : undefined, hint: "Who deploys where and when: booked slots, change windows, freezes and approved changes waiting for their window" },
+  ], [deployArea, runningCount, scheduledCount]);
   // Runs splits into its own sub-tabs so the page never turns into one long scroll.
-  type RunsSection = "pipeline" | "speed" | "environments" | "history";
+  type RunsSection = "pipeline" | "lanes" | "speed" | "environments" | "rollouts" | "history";
   const runsSectionsId = useId();
-  const [runsSection, setRunsSectionState] = useState<RunsSection>(() => readRememberedTab<RunsSection>(RUNS_SECTION_KEY, ["pipeline", "speed", "environments", "history"], "pipeline"));
+  const [runsSection, setRunsSectionState] = useState<RunsSection>(() => readRememberedTab<RunsSection>(RUNS_SECTION_KEY, ["pipeline", "lanes", "speed", "environments", "rollouts", "history"], "pipeline"));
   const setRunsSection = useCallback((next: RunsSection) => { setRunsSectionState(next); writeRememberedTab(RUNS_SECTION_KEY, next); }, []);
   /** Set by the sidebar's failed-run count: opens the newest failed run once runs have loaded. */
   const openFailedRunWhenLoaded = useRef(false);
@@ -454,6 +487,14 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
       if (approvals) { approvals.tabIndex = -1; approvals.focus({ preventScroll: true }); }
     });
   }, [deployArea, setPageTab]);
+  /** Jump from a recorded run to the same GitHub run in Live pipeline, already selected. */
+  const openLivePipeline = useCallback((repository: string, workflowRunId: string) => {
+    const runId = Number(workflowRunId);
+    if (!Number.isSafeInteger(runId) || runId <= 0) return;
+    setPipelineFocus({ repository, runId, nonce: Date.now() });
+    setPageTab("runs");
+    setRunsSection("pipeline");
+  }, [setPageTab, setRunsSection]);
   const openRun = useCallback((executionId: string) => { setPageTab("runs"); setRunsSection("history"); setOpenedRunId(executionId); setRunEvidenceOpen(true); setRunFocusRequest(n => n + 1); }, [setPageTab, setRunsSection]);
   // Sidebar counts and the command menu can open a specific part of this page.
   useEffect(() => {
@@ -464,6 +505,8 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
       if (intent.filter === "failed_runs") { openFailedRunWhenLoaded.current = true; setPageTab("runs"); setRunsSection("history"); return; }
       if (intent.filter === "runs") { setPageTab("runs"); return; }
       if (intent.filter === "releases") { setPageTab("releases"); return; }
+      if (intent.filter === "scheduled") { setPageTab("scheduled"); return; }
+      if (intent.filter === "deploy") { if (deployArea) { setPageTab("deploy"); openDeploySection("deploy"); } else setPageTab("runs"); return; }
       reviewApprovals();
     };
     apply();
@@ -491,12 +534,12 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
   }, [ownsView]);
   // When a deployment starts, move on to the Runs tab so the person can follow it; they can switch back any time.
   useEffect(() => {
-    const started = () => { if (!ownsView()) return; setPageTabState("runs"); void loadExecutions(); };
+    const started = () => { if (!ownsView()) return; setPageTabState("runs"); onModeChange?.("operate"); void loadExecutions(); };
     window.addEventListener(DEPLOYMENT_STARTED_EVENT, started);
     return () => window.removeEventListener(DEPLOYMENT_STARTED_EVENT, started);
-  }, [loadExecutions, ownsView]);
-  // Planning a release or opening a saved one happens on the Planned releases tab.
-  useEffect(() => { if (showForm || savedRelease) setPageTabState("releases"); }, [showForm, savedRelease]);
+  }, [loadExecutions, ownsView, onModeChange]);
+  // Planning a release or opening a saved one happens on Tickets → Change requests.
+  useEffect(() => { if (showForm || savedRelease) showChanges(); }, [showForm, savedRelease, showChanges]);
 
   const load = useCallback(async (refreshExecutions = true) => {
     if (!ownsView()) return;
@@ -867,11 +910,11 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
     <ViewShell wide className="studio-deployments">
       <div className="release-workspace-heading flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Deployments</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{mode === "changes" ? "Change requests" : "Deployments"}</h1>
           <p className="text-sm text-zinc-500 mt-0.5">
-            {deployArea
-              ? "Deploy a change now, or plan a release with a change window, owners and a rollback plan."
-              : "Plan, approve, release, and verify changes."}
+            {mode === "changes"
+              ? "Plan a change with a window, scope, validation and rollback. Approved ones wait in Deployments → Calendar."
+              : "Deploy a change now, follow its run, and deploy scheduled changes when their window opens."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -880,41 +923,49 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
           <button data-help-id="releases.workspace.refresh" ref={refreshButton} type="button" onClick={() => {
             focusWhenRefreshStarted.current = document.activeElement;
             void load();
-          }} className="btn-secondary">
+          }} className="btn-secondary btn-quiet">
             Refresh
           </button>
-          <button data-help-id="releases.workspace.intake-toggle" type="button" ref={newRelease} disabled={Boolean(planBlockedReason) && !showForm} aria-describedby={planBlockedReason ? "release-plan-blocked" : undefined} title="For a release that needs a change window, named owners, validation steps and a rollback plan" onClick={event => { if (!showForm) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setRevision(undefined); setShowForm((value) => !value); }} className={deployArea ? "btn-secondary" : "btn-primary"}>
+          {mode === "changes" && <button data-help-id="releases.workspace.intake-toggle" type="button" ref={newRelease} disabled={Boolean(planBlockedReason) && !showForm} aria-describedby={planBlockedReason ? "release-plan-blocked" : undefined} title="For a release that needs a change window, named owners, validation steps and a rollback plan" onClick={event => { if (!showForm) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setRevision(undefined); setShowForm((value) => !value); }} className={showForm ? "btn-secondary" : "btn-primary"}>
             {!showForm && !deployArea && <Plus size={15} aria-hidden="true" />}
             {showForm ? "Cancel plan" : "Plan a release"}
-          </button>
-          {deployArea && <button data-help-id="releases.workspace.deploy-jump" type="button" onClick={() => { setPageTab("deploy"); requestAnimationFrame(() => { const region = deployRegion.current; region?.scrollIntoView?.({ block: "start", behavior: "smooth" }); region?.focus({ preventScroll: true }); }); }} disabled={showForm || Boolean(deployBlockedReason)} aria-describedby={deployBlockedReason ? "release-deploy-blocked" : undefined} title={showForm ? "Finish or cancel the release plan first" : "Open the Deploy tab"} className="btn-primary">
+          </button>}
+          {deployArea && mode === "operate" && <button data-help-id="releases.workspace.deploy-jump" type="button" onClick={() => { setPageTab("deploy"); requestAnimationFrame(() => { const region = deployRegion.current; region?.scrollIntoView?.({ block: "start", behavior: "smooth" }); region?.focus({ preventScroll: true }); }); }} disabled={showForm || Boolean(deployBlockedReason)} aria-describedby={deployBlockedReason ? "release-deploy-blocked" : undefined} title={showForm ? "Finish or cancel the release plan first" : "Open the Deploy tab"} className="btn-primary">
             Deploy
           </button>}
           {(planBlockedReason || deployBlockedReason) && <p role="note" className="basis-full text-right text-xs text-zinc-400">{planBlockedReason && <span id="release-plan-blocked">{planBlockedReason}</span>}{planBlockedReason && deployBlockedReason && " "}{deployBlockedReason && <span id="release-deploy-blocked">{deployBlockedReason}</span>}</p>}
         </div>
       </div>
 
-      {!showForm && <NeedsYouPanel executions={executions} approvals={needsYou?.approvals} approvalTitles={needsYou?.items.filter(item => item.kind === "approval").map(item => item.title)} onOpenRun={openRun} onReviewApprovals={deployArea ? reviewApprovals : undefined} />}
-      {!loading && !loadError && !showForm && <LoadedReleaseSummary requests={requests} runs={executions} onOpenRun={openRun} onOpenTab={(tab, section) => { setPageTab(tab); if (section) setRunsSection(section); }} />}
-      <PageTabs idPrefix={pageTabsId} label="Deployment stages" current={pageTab} onChange={setPageTab} tabs={pageTabs} />
-      {deployArea && <PageTabPanel tabsPrefix={pageTabsId} id="deploy" current={pageTab}>
+      {!showForm && mode === "operate" && <NeedsYouPanel executions={executions} approvals={needsYou?.approvals} approvalTitles={needsYou?.items.filter(item => item.kind === "approval").map(item => item.title)} onOpenRun={openRun} onReviewApprovals={deployArea ? reviewApprovals : undefined} />}
+      {!loading && !loadError && !showForm && mode === "operate" && <LoadedReleaseSummary requests={requests} runs={executions} onOpenRun={openRun} onOpenTab={(tab, section, status) => { if (tab === "releases") { openChangeRequests(status ?? "all"); return; } setPageTab(tab); if (section) setRunsSection(section); }} />}
+      {mode === "operate" ? <PageTabs idPrefix={pageTabsId} label="Deployment stages" current={pageTab} onChange={setPageTab} tabs={pageTabs} /> : changesNav}
+      {deployArea && <PageTabPanel tabsPrefix={pageTabsId} id="deploy" current={shownTab}>
         {!showForm && deployArea && <div ref={deployRegion} tabIndex={-1} className="outline-hidden">{deployArea}</div>}
       </PageTabPanel>}
-      <PageTabPanel tabsPrefix={pageTabsId} id="runs" current={pageTab}>
+      <PageTabPanel tabsPrefix={pageTabsId} id="runs" current={shownTab}>
         <PageTabs idPrefix={runsSectionsId} label="Run views" className="studio-sub-tabs" current={runsSection} onChange={setRunsSection} tabs={[
           { id: "pipeline", label: "Live pipeline", hint: "Every stage of a CI run, with gated stages decided here" },
+          { id: "lanes", label: "Who's deploying", hint: "Who is deploying to each environment now, who is next in line, and who did what when" },
           { id: "speed", label: "Speed", hint: "Push to result over 7 days: waiting vs running, and runner time V19 can give back" },
           { id: "environments", label: "By environment", hint: "What is deployed to each environment right now" },
+          { id: "rollouts", label: "Live rollouts", hint: "Canary and blue-green rollouts in progress: pause, promote or abort" },
           { id: "history", label: "Run history", hint: "What GitHub reported for recent deploy runs, with rollback and evidence" },
         ]} />
         <PageTabPanel tabsPrefix={runsSectionsId} id="pipeline" current={runsSection}>
-          {!showForm && <PipelineRunMap onConnectGithub={onConnectGithub} />}
+          {!showForm && <PipelineRunMap onConnectGithub={onConnectGithub} focus={pipelineFocus} records={executions} onOpenRecord={openRun} />}
+        </PageTabPanel>
+        <PageTabPanel tabsPrefix={runsSectionsId} id="lanes" current={runsSection}>
+          {!showForm && runsSection === "lanes" && <DeployLaneBoard />}
         </PageTabPanel>
         <PageTabPanel tabsPrefix={runsSectionsId} id="speed" current={runsSection}>
           {!showForm && runsSection === "speed" && <PipelineSpeedPanel onConnectGithub={onConnectGithub} />}
         </PageTabPanel>
         <PageTabPanel tabsPrefix={runsSectionsId} id="environments" current={runsSection}>
           <EnvironmentBoard executions={executions} onSelectRun={openRun} />
+        </PageTabPanel>
+        <PageTabPanel tabsPrefix={runsSectionsId} id="rollouts" current={runsSection}>
+          {runsSection === "rollouts" && <RolloutsSection />}
         </PageTabPanel>
         <PageTabPanel tabsPrefix={runsSectionsId} id="history" current={runsSection}>
         {executions.length === 0 && <p className="glass-card p-4 text-sm text-zinc-400">No deploy runs yet. Runs show up here once you deploy from the Deploy tab.</p>}
@@ -923,9 +974,9 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-semibold text-white">Workflow execution evidence</p>
-                <p className="mt-0.5 text-[11px] text-zinc-500" title="These runs are not verified as evidence for a particular release; artifact delivery, application health and recovery remain unverified.">What GitHub reported for recent runs. Not proof that a release is healthy.</p>
+                <p className="mt-0.5 text-[12px] text-zinc-500" title="These runs are not verified as evidence for a particular release; artifact delivery, application health and recovery remain unverified.">What GitHub reported for recent runs. Not proof that a release is healthy.</p>
               </div>
-              <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Latest {Math.min(executions.length, 5)}</span>
+              <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500">Latest {Math.min(executions.length, 5)}</span>
             </div>
             <details className="mt-3" open={runEvidenceOpen} onToggle={event => setRunEvidenceOpen(event.currentTarget.open)}><summary data-help-id="releases.workspace.workflow-runs" className="cursor-pointer py-1 text-xs text-zinc-400">Browse recorded workflow runs</summary><div className="mt-3 space-y-2">
               {[...executions.slice(0, 5), ...executions.slice(5).filter(execution => execution.id === openedRunId)].map((execution) => (
@@ -935,18 +986,23 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
                       {execution.repositoryFullName}{execution.sourceRef ? `@${execution.sourceRef}` : ""}
                     </p>
                     {execution.sourceCommitSha && (
-                      <p className="mt-1 font-mono text-[10px] text-zinc-400">
+                      <p className="mt-1 font-mono text-[12px] text-zinc-400">
                         {execution.sourceKind ?? "ref"} · {execution.sourceCommitSha.slice(0, 12)}
                         {execution.branchPolicyId ? " · policy enforced" : ""}
                       </p>
                     )}
                     <DeploymentWorkflowEvidence execution={execution} />
-                    <p className="mt-1 text-[10px] text-zinc-500">{new Date(execution.createdAt).toLocaleString()}</p>
+                    <p className="mt-1 text-[12px] text-zinc-500">{new Date(execution.createdAt).toLocaleString()}</p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1.5">
+                    {execution.workflowRunId && /^[1-9]\d*$/.test(execution.workflowRunId) && (
+                      <button type="button" className="btn-secondary btn-sm" onClick={() => openLivePipeline(execution.repositoryFullName, execution.workflowRunId!)}>
+                        Open live pipeline
+                      </button>
+                    )}
                     {execution.workflowUrl && (
-                      <ExternalLink href={execution.workflowUrl} className="text-[11px] font-medium text-zinc-300 hover:text-white">
-                        Open workflow run ↗
+                      <ExternalLink href={execution.workflowUrl} className="text-[12px] font-medium text-zinc-300 hover:text-white">
+                        Open on GitHub ↗
                       </ExternalLink>
                     )}
                     {canRollBackTo(execution, executions) && <RollbackControl execution={execution} onDone={() => { void loadExecutions(); }} />}
@@ -960,7 +1016,12 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
         )}
         </PageTabPanel>
       </PageTabPanel>
-      <PageTabPanel tabsPrefix={pageTabsId} id="releases" current={pageTab}>
+      <PageTabPanel tabsPrefix={pageTabsId} id="scheduled" current={shownTab}>
+        {shownTab === "scheduled" && <DeployCalendar changeRequests={bookedMarks} footer={<ScheduledChanges requests={requests} loading={loading} loadError={Boolean(loadError)}
+          onDeploy={deployArea && !deployBlockedReason ? request => { setPageTab("deploy"); openDeployForChange({requestId: request.id, requestTitle: request.title, environment: request.releaseContext.scope.targetEnvironment}); } : undefined} onOpenChanges={() => openChangeRequests("all")} />} />}
+      </PageTabPanel>
+      <PageTabPanel tabsPrefix={mode === "changes" ? CHANGE_REQUEST_TABS_PREFIX : pageTabsId} id={mode === "changes" ? "change-requests" : "releases"} current={mode === "changes" ? "change-requests" : shownTab}>
+        {mode === "changes" && !showForm && <V19ChangeTickets active />}
         {resumeIntake && <p role="status" className="glass-card p-3 text-sm text-zinc-300">Your release plan is still in progress. Finish or leave it before opening another saved release.</p>}
         {savedRelease && !entryResolved && <StateCard>Checking the saved release version…</StateCard>}
         {exactUnavailable && <div ref={unavailableEntry} tabIndex={-1} role="region" aria-label="Saved release unavailable">
@@ -990,16 +1051,16 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
         {requests.length === 0 && directoryFreshness}
         {loading && requests.length === 0 && <SkeletonRows rows={4} label="Loading current workspace requests…"/>}
         {!loading && loadError && (
-          <StateCard tone="error">
+          <Notice onRetry={() => void load()}>
             {requests.length > 0
-              ? `Refresh failed: ${friendlyLoadError(loadError)} Showing the last successfully loaded records; they may be stale.`
+              ? `Refresh failed: ${friendlyLoadError(loadError)} Showing the last loaded records; they may be out of date.`
               : friendlyLoadError(loadError)}
-          </StateCard>
+          </Notice>
         )}
         {!loading && !loadError && !exactLookupFailed && requests.length === 0 && (
           <StateCard>
-            No planned releases yet. Use a planned release when a change needs a change window,
-            named owners, validation steps and a rollback plan. To ship a change now, use Deploy above.
+            No change requests yet. Raise one when a change needs a change window, named owners,
+            validation steps and a rollback plan. To ship a change now, use Deployments → Deploy.
           </StateCard>
         )}
           <FocusedReleaseWorkspace key={draftIdentity.current.key} retainDisplayedRelease={retainDisplayedRelease}
@@ -1007,6 +1068,7 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
             observedAt={lastSuccessfulLoadAt}
             searchShortcutActive={active && !showForm}
             requestedRelease={savedRelease}
+            statusRequest={releaseFilterRequest}
             renderSelectedActivity={ownsView() && !loading && !loadError ? item => {
               const request = requests.find(row => row.id === item.id && row.version === item.version);
               if (!request) return null;
@@ -1051,16 +1113,16 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
             const closureVersionChanged = closingRequest?.id === request.id && closingRequest.version !== request.version;
             const closureCheckRequired = closureNotice?.kind === "unconfirmed" && closureDraft?.busy !== "record";
             return (
-              <div key={request.id} className="release-request-card glass-card p-5">
+              <div key={request.id} className="release-request-card glass-card p-4">
                 <div className="studio-release-inspector-toolbar">
                   {closeButton}
                   <header className="studio-release-detail-header">
                     <h3 className="release-focus-detail-title">{request.title}</h3>
                     <div className="studio-release-detail-metadata">
                       <span className="studio-release-detail-version">Version {request.version}</span>
-                      <span className="capitalize">{request.status.replaceAll("_", " ")}</span>
+                      <span>{sentenceCase(request.status)}</span>
                     </div>
-                    <details className="mt-2 text-[11px] text-zinc-400">
+                    <details className="mt-2 text-[12px] text-zinc-400">
                       <summary data-help-id="releases.workspace.request-identifiers" className="cursor-pointer hover:text-zinc-300">Request identifiers</summary>
                       <p className="mt-2 break-all font-mono">Request {request.id}</p>
                       <p className="mt-1 break-all font-mono">Correlation {request.correlationId}</p>
@@ -1186,13 +1248,9 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
                     }}/>}
                   {!reviewUnavailable && <>
                     {(loadingHistory[evidenceKey] || loadingOperations[evidenceKey]) &&
-                      <p role="status">Loading recorded release history…</p>}
+                      <p role="status" className="craft-loading">Loading recorded release history…</p>}
                     {historyErrors[evidenceKey] && (
-                      <div className="mt-3">
-                        <p role="alert" className="mb-2 text-xs text-rose-300">{historyErrors[evidenceKey]}</p>
-                        <button type="button" className="btn-secondary"
-                          onClick={() => void loadReleaseHistory(request, "revision")}>Retry revision history</button>
-                      </div>
+                      <Notice className="mt-3" retryLabel="Retry revision history" onRetry={() => void loadReleaseHistory(request, "revision")}>{historyErrors[evidenceKey]}</Notice>
                     )}
                     {revisionHistory[evidenceKey]?.length > 0 && !historyErrors[evidenceKey] && (
                       <div className="mt-3 rounded-lg border border-white/15 bg-white/5 px-3 py-2">
@@ -1203,22 +1261,18 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
                         <ol className="mt-3 space-y-2">
                           {revisionHistory[evidenceKey].map((entry) => (
                             <li key={`${request.id}-${entry.version}`} className="rounded-md border border-white/5 bg-black/10 px-2.5 py-2">
-                              <p className="text-[11px] font-medium text-zinc-200">
+                              <p className="text-[12px] font-medium text-zinc-200">
                                 Version {entry.version} · {entry.author}
                                 <span className="font-normal text-zinc-500"> · <RecordedUtcTime value={entry.createdAt}/></span>
                               </p>
-                              <p className="mt-1 text-[10px] leading-4 text-zinc-400">{entry.changes.join(" · ")}</p>
+                              <p className="mt-1 text-[12px] leading-4 text-zinc-400">{entry.changes.join(" · ")}</p>
                             </li>
                           ))}
                         </ol>
                       </div>
                     )}
                     {operationErrors[evidenceKey] && (
-                      <div className="mt-3">
-                        <p role="alert" className="mb-2 text-xs text-rose-300">{operationErrors[evidenceKey]}</p>
-                        <button type="button" className="btn-secondary"
-                          onClick={() => void loadReleaseHistory(request, "operations")}>Retry operation history</button>
-                      </div>
+                      <Notice className="mt-3" retryLabel="Retry operation history" onRetry={() => void loadReleaseHistory(request, "operations")}>{operationErrors[evidenceKey]}</Notice>
                     )}
                     {operationLedger[evidenceKey] && !operationErrors[evidenceKey] && !loadingOperations[evidenceKey] && (
                       <div className="mt-3 rounded-lg border border-white/15 bg-white/5 px-3 py-2">
@@ -1230,15 +1284,15 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
                           Ledger entries are not bound to release version {request.version} or to a workflow attempt. Release dispatches, approvals and attempts are verified separately in Evidence and Logs.
                         </p>
                         {operationLedger[evidenceKey].length === 0 ? (
-                          <p className="mt-3 text-[11px] text-zinc-400">This request has no entries in the operation ledger. That does not show whether a release dispatch, approval or attempt occurred.</p>
+                          <p className="mt-3 text-[12px] text-zinc-400">This request has no entries in the operation ledger. That does not show whether a release dispatch, approval or attempt occurred.</p>
                         ) : (
                           <ol className="mt-3 space-y-2">
                             {operationLedger[evidenceKey].map((operation, index) => (
                               <li key={`${request.id}-${operation.kind}-${operation.createdAt}-${index}`} className="rounded-md border border-white/5 bg-black/10 px-2.5 py-2">
-                                <p className="text-[11px] font-medium text-zinc-200">
-                                  {operation.kind.replaceAll("_", " ")} · {operation.status.replaceAll("_", " ")}
+                                <p className="text-[12px] font-medium text-zinc-200">
+                                  {operationKindLabel(operation.kind)} · {operationStatusLabel(operation.status)}
                                 </p>
-                                <p className="mt-1 text-[10px] leading-4 text-zinc-500">
+                                <p className="mt-1 text-[12px] leading-4 text-zinc-500">
                                   Recorded <RecordedUtcTime value={operation.createdAt}/> · {operation.attemptCount} attempt{operation.attemptCount === 1 ? "" : "s"}
                                   {operation.lastReconciledAt ? <> · reconciled <RecordedUtcTime value={operation.lastReconciledAt}/></> : ""}
                                   {operation.externallyReferenced ? " · external outcome reference recorded" : ""}
@@ -1343,7 +1397,7 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
                       if (!closureDraftStore.getSnapshot().has(evidenceKey)) {
                         closureDraftStore.set(evidenceKey, {reference: "", summary: ""});
                       }
-                    }} className="mt-3 text-[11px] font-medium text-zinc-400 transition hover:text-white disabled:opacity-50">
+                    }} className="mt-3 text-[12px] font-medium text-zinc-400 transition hover:text-white disabled:opacity-50">
                     {closureDrafts.has(evidenceKey) ? "Resume closure draft" : "Record external outcome and close request →"}
                   </button>
                 )}
@@ -1352,14 +1406,14 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
                     <p className="text-xs text-zinc-100">
                       {request.latestPlaybook.status === "superseded"
                         ? `Previous playbook v${request.latestPlaybook.version} was superseded by a request revision.`
-                        : `Latest persisted playbook: v${request.latestPlaybook.version} · ${request.latestPlaybook.status.replaceAll("_", " ")}`}
+                        : `Latest persisted playbook: v${request.latestPlaybook.version} · ${sentenceCase(request.latestPlaybook.status).toLowerCase()}`}
                     </p>
-                    <p className="text-[10px] font-mono text-zinc-500 mt-1 break-all">
+                    <p className="text-[12px] font-mono text-zinc-500 mt-1 break-all">
                       SHA-256 {request.latestPlaybook.contentHash} · stored <RecordedUtcTime value={request.latestPlaybook.createdAt}/>
                     </p>
                     <button data-help-id="releases.workspace.playbook-read"
                       type="button"
-                      className="mt-2 text-[11px] font-medium text-zinc-200 transition hover:text-white disabled:opacity-50"
+                      className="mt-2 text-[12px] font-medium text-zinc-200 transition hover:text-white disabled:opacity-50"
                       disabled={playbookBusy}
                       onClick={() => void openPlaybook(request, "read")}
                     >
@@ -1374,9 +1428,7 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
                     </p>
                 )}
                 {!reviewUnavailable && generationErrors[evidenceKey] && (
-                  <p role="alert" className="text-xs text-rose-300 mt-3">
-                    {generationErrors[evidenceKey]}
-                  </p>
+                  <Notice className="mt-3">{generationErrors[evidenceKey]}</Notice>
                 )}
                 {playbook && (
                   <div className="mt-4 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
@@ -1384,14 +1436,14 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
                       <p className="text-sm font-semibold text-emerald-100">
                         Playbook v{playbook.version} {playbook.status === "superseded" ? "· superseded" : "persisted"}
                       </p>
-                      <span className="text-[10px] font-mono text-emerald-300">
+                      <span className="text-[12px] font-mono text-emerald-300">
                         {playbook.stepCount} steps
                       </span>
                     </div>
                     <p className="text-xs text-zinc-400 mt-1">
                       {playbook.scope}
                     </p>
-                    <p className="text-[10px] font-mono text-zinc-500 mt-2 break-all">
+                    <p className="text-[12px] font-mono text-zinc-500 mt-2 break-all">
                       SHA-256 {playbook.contentHash}
                     </p>
                     <ol className="mt-3 space-y-2">
@@ -1399,8 +1451,8 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
                         <li key={step.id} className="text-xs text-zinc-300 flex gap-2">
                           <span className="font-mono text-zinc-500">{step.order}.</span>
                           <span>
-                            {step.title} · {step.requiredRole.replaceAll("_", " ")}
-                            {step.activation !== "always" ? ` · ${step.activation.replaceAll("_", " ")}` : ""}
+                            {step.title} · {playbookRoleLabel(step.requiredRole)}
+                            {step.activation !== "always" ? ` · ${stepActivationLabel(step.activation)}` : ""}
                             {step.evidenceRequired ? " · evidence required" : ""}
                             {step.validationInstruction ? (
                               <span className="block text-zinc-500 mt-0.5">
@@ -1434,7 +1486,7 @@ export function formatOutcomeDuration(seconds: number): string {
 const DEPLOYMENT_TAB_KEY = "v19.deployments.tab";
 const RUNS_SECTION_KEY = "v19.deployments.runs-section";
 
-function LoadedReleaseSummary({requests, runs, onOpenRun, onOpenTab}: {requests: DeploymentRequestSummary[]; runs: DeploymentExecution[]; onOpenRun?: (executionId: string) => void; onOpenTab?: (tab: "runs" | "releases", section?: "pipeline" | "environments" | "history") => void}) {
+function LoadedReleaseSummary({requests, runs, onOpenRun, onOpenTab}: {requests: DeploymentRequestSummary[]; runs: DeploymentExecution[]; onOpenRun?: (executionId: string) => void; onOpenTab?: (tab: "runs" | "releases", section?: "pipeline" | "environments" | "history", status?: ReleaseStateFilter) => void}) {
   // Recorded workflow outcomes over a stated window; unavailable stays unavailable, never zero.
   const [outcomes, setOutcomes] = useState<DeploymentOutcomeSummaryDto | null | undefined>();
   const [outcomesRead, setOutcomesRead] = useState(0);
@@ -1479,15 +1531,15 @@ function LoadedReleaseSummary({requests, runs, onOpenRun, onOpenTab}: {requests:
   const longest = Math.max(1, ...durations.map(entry => entry.seconds));
   const gridItems = runs.slice(0, 30).reverse().map(run => {
     const look = runResultTone(run.status, run.conclusion);
-    const stateLabel = run.conclusion ?? run.status.replaceAll("_", " ");
-    return {key: run.id, label: `${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""}`, tone: look.tone, stateLabel: stateLabel.charAt(0).toUpperCase() + stateLabel.slice(1), ...(onOpenRun ? {onSelect: () => onOpenRun(run.id)} : {})};
+    const stateLabel = runStateLabel(run.status, run.conclusion);
+    return {key: run.id, label: `${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""}`, tone: look.tone, stateLabel, ...(onOpenRun ? {onSelect: () => onOpenRun(run.id)} : {})};
   });
-  const open = (label: string, tab: "runs" | "releases", section?: "pipeline" | "environments" | "history") =>
-    onOpenTab && <button type="button" className="delivery-pulse-open" aria-label={label} onClick={() => onOpenTab(tab, section)}><span aria-hidden="true">→</span></button>;
+  const open = (label: string, tab: "runs" | "releases", section?: "pipeline" | "environments" | "history", status?: ReleaseStateFilter) =>
+    onOpenTab && <button type="button" className="delivery-pulse-open" aria-label={label} onClick={() => onOpenTab(tab, section, status)}><span aria-hidden="true">→</span></button>;
   return <div className="delivery-pulse">
     <dl aria-label="Release request and recorded run summary" className="delivery-pulse-cards">
       <div className="delivery-pulse-card" data-tone="blue">
-        <dt><StatusIconChip tone="blue" shape="draft" size={12}/>Planned releases</dt>
+        <dt><StatusIconChip tone="blue" shape="draft" size={12}/>Change requests</dt>
         <dd className="delivery-pulse-value"><AnimatedNumber value={requests.length}/></dd>
         <div className="delivery-pulse-visual" aria-hidden="true">
           {releaseSplit.length > 0
@@ -1497,8 +1549,8 @@ function LoadedReleaseSummary({requests, runs, onOpenRun, onOpenTab}: {requests:
         {releaseSplit.length > 0 && <p className="delivery-pulse-foot delivery-pulse-legend">{releaseSplit.map(part => <span key={part.key} data-tone={part.tone}>{part.count} {part.label}</span>)}</p>}
         <p className="delivery-pulse-foot">{nextWindow
           ? <>Next window <b>{new Date(nextWindow.releaseContext.window!.startUtc).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"})}</b></>
-          : releaseSplit.length ? "No change window booked" : "No release planned yet"}</p>
-        {open("Open planned releases", "releases")}
+          : releaseSplit.length ? "No change window booked" : "No change request yet"}</p>
+        {open("Open change requests", "releases", undefined, "all")}
       </div>
       <div className="delivery-pulse-card" data-tone={submitted.length ? "amber" : "muted"}>
         <dt><StatusIconChip tone="amber" shape="waiting" size={12}/>Submitted</dt>
@@ -1509,7 +1561,7 @@ function LoadedReleaseSummary({requests, runs, onOpenRun, onOpenTab}: {requests:
           {submitted.length > 2 && <li className="delivery-pulse-quiet">+{submitted.length - 2} more</li>}
         </ul>
         {oldestSubmitted && <p className="delivery-pulse-foot">Waiting since <b>{new Date(oldestSubmitted).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"})}</b></p>}
-        {open("Open submitted releases", "releases")}
+        {open("Open submitted change requests", "releases", undefined, "submitted")}
       </div>
       <div className="delivery-pulse-card" data-tone="green" data-metric="rate" title={outcomes ? `${outcomes.succeeded} succeeded, ${outcomes.failed} failed of ${outcomes.recorded} recorded workflow runs${outcomes.truncated ? " (first 5,000)" : ""}` : undefined}>
         <dt>{outcomes?.successRate != null ? <ProgressRing percent={outcomes.successRate} tone="green" size={16}/> : <StatusIconChip tone="green" shape="success" size={12}/>}Run success rate</dt>
@@ -1711,7 +1763,7 @@ function ReleaseContext({ request, journey, stale, workflow, recordedChange, pro
   const approval = recordedPrReview(context.approval);
   const showApprovalGuidance = !stale && request.status === "submitted" && prerequisitesMet
     && !prReviewNotRequired(context.approval) && !providerDecision;
-  const rollback = context.recovery.rollbackAvailability.replaceAll("_", " ");
+  const rollback = rollbackLabel(context.recovery.rollbackAvailability);
   const validationCount = context.readiness.validationStepCount;
   const plannedValidation = validationCount > 0
     ? `${validationCount} step${validationCount === 1 ? "" : "s"}`
@@ -1791,7 +1843,7 @@ function ReleaseContext({ request, journey, stale, workflow, recordedChange, pro
           <div><dt>Backup evidence</dt><dd>{stale ? "Unavailable" : context.recovery.backupRequired ? "Required" : "Not required"}</dd></div>
           <div><dt>Post-release observation</dt><dd>Not connected</dd></div>
         </dl>
-        <p className="mt-2 rounded-lg border border-white/5 bg-white/1.5 px-3 py-2 text-[10px] leading-4 text-zinc-500">
+        <p className="mt-2 rounded-lg border border-white/5 bg-white/1.5 px-3 py-2 text-[12px] leading-4 text-zinc-500">
           Release decisions require exact review and current authority. This overview records evidence, and production health is unavailable.
         </p>
         <OpenGovernance />
@@ -1864,25 +1916,25 @@ function GitHubEvidenceCard({ evidence }: { evidence: GitHubReleaseEvidence }) {
   return (
     <div className="mt-3 rounded-lg border border-white/15 bg-white/5 px-3 py-3">
       <p className="text-xs font-medium text-zinc-100">GitHub release evidence</p>
-      <p className="mt-1 text-[10px] leading-4 text-zinc-500">
+      <p className="mt-1 text-[12px] leading-4 text-zinc-500">
         Read-only signals from the repositories and pull requests already recorded on this request. No workflow, pull request, deployment, or approval was changed.
       </p>
       <ul className="mt-3 space-y-2">
         {evidence.repositories.map((repository) => (
-          <li key={repository.repository} className="rounded-md border border-white/5 bg-black/10 px-2.5 py-2 text-[11px] text-zinc-300">
+          <li key={repository.repository} className="rounded-md border border-white/5 bg-black/10 px-2.5 py-2 text-[12px] text-zinc-300">
             <span className="font-medium text-zinc-100">{repository.repository}</span>
-            <span className="text-zinc-500"> · {repository.state === "observed" ? "read" : "not available"} · branch {repository.branchProtection.replaceAll("_", " ")} · workflow {repository.latestWorkflow.replaceAll("_", " ")}</span>
+            <span className="text-zinc-500"> · {repository.state === "observed" ? "read" : "not available"} · branch {signalLabel(repository.branchProtection)} · workflow {signalLabel(repository.latestWorkflow)}</span>
           </li>
         ))}
         {evidence.pullRequests.map((pullRequest) => (
-          <li key={`${pullRequest.repository}-${pullRequest.number}`} className="rounded-md border border-white/5 bg-black/10 px-2.5 py-2 text-[11px] text-zinc-300">
+          <li key={`${pullRequest.repository}-${pullRequest.number}`} className="rounded-md border border-white/5 bg-black/10 px-2.5 py-2 text-[12px] text-zinc-300">
             <span className="font-medium text-zinc-100">{pullRequest.repository} · PR #{pullRequest.number}</span>
-            <span className="text-zinc-500"> · {pullRequest.pullRequestState.replaceAll("_", " ")} · checks {pullRequest.checks.replaceAll("_", " ")}</span>
+            <span className="text-zinc-500"> · {signalLabel(pullRequest.pullRequestState)} · checks {signalLabel(pullRequest.checks)}</span>
           </li>
         ))}
       </ul>
       {evidence.pullRequests.length === 0 && (
-        <p className="mt-3 text-[11px] text-zinc-500">No matching production pull request was recorded for this request.</p>
+        <p className="craft-empty-line mt-3">No matching production pull request was recorded for this request.</p>
       )}
     </div>
   );
@@ -2078,9 +2130,9 @@ export function DeploymentIntakeForm({ onCreated, revision, ownerEmail }: { onCr
   const parsedSource = changeDraftSourceSchema.safeParse(revision?.intake.sourceTicket);
   const source = parsedSource.success ? parsedSource.data : undefined;
   return (
-    <form onSubmit={(event) => void submit(event)} aria-busy={submitting} className="glass-card p-5 space-y-5">
+    <form onSubmit={(event) => void submit(event)} aria-busy={submitting} className="glass-card p-4 space-y-4">
       {submitting && <p role="status" className="text-sm text-zinc-300">Saving release details. Editing is paused. Leaving does not cancel this save; check saved requests before starting another.</p>}
-      <fieldset disabled={submitting} aria-label="Release intake fields" className="min-w-0 space-y-5 border-0 p-0">
+      <fieldset disabled={submitting} aria-label="Release intake fields" className="min-w-0 space-y-4 border-0 p-0">
       {revision?.intake.kind === "resolution_draft" && <aside className="rounded-lg border border-white/10 p-3 text-xs text-zinc-300"><p className="font-semibold">Original ticket request</p>{source && <p className="mt-1">{source.provider === "jira" ? "Jira" : "ServiceNow"} · {source.reference}</p>}<p className="mt-1 whitespace-pre-wrap">{textValue(revision.intake.requestDetails)}</p>{textValue(revision.intake.ticketUrl) && <p className="mt-1 break-all">{textValue(revision.intake.ticketUrl)}</p>}<p className="mt-2 text-zinc-500">The original draft remains in the immutable record. Complete every required release control before submission.</p></aside>}
       <div>
         <div className="flex items-center justify-between gap-3">
@@ -2089,11 +2141,11 @@ export function DeploymentIntakeForm({ onCreated, revision, ownerEmail }: { onCr
             {!revision && <p className="mt-1 text-xs text-zinc-400">For a release that needs a change window, named owners, validation steps and a rollback plan. To ship a change now, use Deploy instead.</p>}
             <p ref={stepHeading} tabIndex={-1} className="mt-1 text-xs text-zinc-500">Step {step + 1} of {INTAKE_STEPS.length} · {INTAKE_STEPS[step]}</p>
           </div>
-          <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Complete each step before submitting</span>
+          <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500">Complete each step before submitting</span>
         </div>
         <div className="mt-4 grid grid-cols-5 gap-2" aria-label="Intake progress">
           {INTAKE_STEPS.map((label, index) => (
-            <button data-help-id="releases.workspace.intake-step" key={label} type="button" disabled={index > step || submitting} aria-current={index === step ? "step" : undefined} onClick={() => { if (index <= step) { setStep(index); setError(undefined); } }} className={`rounded-lg border px-2 py-2 text-[10px] font-mono transition-colors ${index === step ? "border-white/40 bg-white/10 text-zinc-200" : index < step ? "border-emerald-500/20 bg-emerald-500/5 text-emerald-300" : "cursor-default border-white/5 text-zinc-600"}`}>
+            <button data-help-id="releases.workspace.intake-step" key={label} type="button" disabled={index > step || submitting} aria-current={index === step ? "step" : undefined} onClick={() => { if (index <= step) { setStep(index); setError(undefined); } }} className={`rounded-lg border px-2 py-2 text-[12px] font-mono transition-colors ${index === step ? "border-white/40 bg-white/10 text-zinc-200" : index < step ? "border-emerald-500/20 bg-emerald-500/5 text-emerald-300" : "cursor-default border-white/5 text-zinc-600"}`}>
               {index + 1}. {label}
             </button>
           ))}
@@ -2203,7 +2255,7 @@ export function DeploymentIntakeForm({ onCreated, revision, ownerEmail }: { onCr
         <Field label="Confirmed by" value={draft.factConfirmedBy} onChange={(value) => update("factConfirmedBy", value)} required />
       </Section>}
 
-      {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+      {error && <Notice>{error}</Notice>}
       <div className="flex items-center justify-between gap-3">
         <button data-help-id="releases.workspace.intake-back" type="button" disabled={step === 0 || submitting} onClick={() => { setStep((current) => Math.max(0, current - 1)); setError(undefined); }} className="btn-secondary disabled:opacity-40">Back</button>
         <p className="text-xs text-zinc-500">{completingResolutionDraft ? "This submits the completed release request and preserves the original draft. It does not deploy." : revision ? "Saves a new version and keeps the request history. It does not deploy." : "Saves this request to your workspace. It does not deploy."}</p>
@@ -2244,7 +2296,7 @@ function TargetEnvironmentField({ value, onChange }: { value: string; onChange: 
   if (state.status === "unavailable" || (state.status === "ready" && state.environments.length === 0)) {
     return <div className="space-y-1">
       <Field label="Target environment" value={value} onChange={onChange} required />
-      <p className="text-[11px] text-zinc-500">{state.status === "ready" ? "This workspace has no environments set up yet. Add them in Environments, or type the exact name." : "Workspace environments couldn't be loaded. Type the exact environment name."}</p>
+      <p className="text-[12px] text-zinc-500">{state.status === "ready" ? "This workspace has no environments set up yet. Add them in Environments, or type the exact name." : "Workspace environments couldn't be loaded. Type the exact environment name."}</p>
     </div>;
   }
   const environments = state.status === "ready" ? state.environments : [];
@@ -2303,7 +2355,7 @@ function SelectField({ label, value, onChange, options }: {
       <span>{label}</span>
       <select data-help-id="releases.workspace.select-field" className="w-full rounded-lg bg-zinc-950 border border-white/10 px-3 py-2 text-sm text-white"
         value={value} onChange={(event) => onChange(event.target.value)}>
-        {options.map((option) => <option key={option} value={option}>{option.replaceAll("_", " ")}</option>)}
+        {options.map((option) => <option key={option} value={option}>{sentenceCase(option)}</option>)}
       </select>
     </label>
   );
@@ -2320,11 +2372,9 @@ function Check({ label, checked, onChange }: {
   );
 }
 
-function StateCard({ children, tone = "normal" }: {
-  children: React.ReactNode; tone?: "normal" | "error";
-}) {
+function StateCard({ children }: { children: React.ReactNode }) {
   return (
-    <div className={`glass-card p-5 text-sm border ${tone === "error" ? "text-rose-300 border-rose-500/20" : "text-zinc-400 border-white/5"}`}>
+    <div className="glass-card p-4 text-sm border text-zinc-400 border-white/5">
       {children}
     </div>
   );

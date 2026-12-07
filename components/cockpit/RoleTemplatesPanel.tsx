@@ -6,7 +6,7 @@ import { ROLE_TEMPLATES } from "@/lib/members/roleTemplates";
  */
 export function RoleTemplatesPanel({ canInvite }: { canInvite: boolean }) {
   return (
-    <section aria-labelledby="role-templates-heading" className="mb-6 rounded-xl border border-white/8 bg-white/1.5 p-5">
+    <section aria-labelledby="role-templates-heading" className="mb-6 rounded-xl border border-white/8 bg-white/1.5 p-4">
       <h2 id="role-templates-heading" className="text-sm font-medium text-zinc-100">Role templates</h2>
       <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">Pick the job someone does and V19 uses the matching built-in role. Templates add no extra power; the server checks the role on every request. Every role is free; there is no per-member charge.</p>
       <ul className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -23,7 +23,7 @@ export function RoleTemplatesPanel({ canInvite }: { canInvite: boolean }) {
           </li>
         ))}
       </ul>
-      {canInvite && <p className="mt-3 text-xs leading-5 text-zinc-500">To move an existing member, choose the role shown on the template in their row above.</p>}
+      {canInvite && <p className="mt-3 text-xs leading-5 text-zinc-500">To move an existing member, choose the role shown on the template in their row on the People tab.</p>}
     </section>
   );
 }

@@ -54,6 +54,7 @@ export async function POST(req: NextRequest) {
         subject,
         html,
       }),
+      signal: AbortSignal.timeout(15_000),
     });
 
     if (!res.ok) {

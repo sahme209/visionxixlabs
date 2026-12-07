@@ -6,7 +6,8 @@
  */
 import { BlockList, isIP } from "node:net";
 
-export const MAX_ALLOWED_CIDRS = 20;
+import { MAX_ALLOWED_CIDRS } from "./ipAllowlistLimits";
+export { MAX_ALLOWED_CIDRS };
 
 export type ParsedCidrs = { ok: true; cidrs: string[] } | { ok: false; error: "allowed_ips_invalid"; entry?: string };
 

@@ -1,7 +1,7 @@
 /**
  * One search box over every answer the Trust Center already publishes: the security
- * questionnaire, the control library, the document library, subprocessors, policies and the
- * vendor profile. It only re-finds published text; it never writes a new answer, so a search
+ * questionnaire, the control library, the document library, subprocessors, policies, the
+ * vendor profile and the change-safety framework pages. It only re-finds published text; it never writes a new answer, so a search
  * result can never say more than the page itself.
  */
 import { SECURITY_QUESTIONNAIRE } from "./securityQuestionnaire";
@@ -9,8 +9,9 @@ import { TRUST_CONTROLS, controlStatusLabel } from "./controlLibrary";
 import { TRUST_DOCUMENTS, documentAccessLabel } from "./documentLibrary";
 import { SECURITY_POLICIES, SUBPROCESSORS } from "./trustCenter";
 import { VENDOR_PROFILE, vendorStatusText } from "./vendorProfile";
+import { REGULATION_PAGES } from "@/lib/marketing/regulationPages";
 
-export type TrustSearchKind = "answer" | "control" | "document" | "subprocessor" | "policy" | "vendor";
+export type TrustSearchKind = "answer" | "control" | "document" | "subprocessor" | "policy" | "vendor" | "framework";
 
 export interface TrustSearchEntry {
   readonly id: string;
@@ -29,6 +30,7 @@ const KIND_LABEL: Record<TrustSearchKind, string> = {
   subprocessor: "Subprocessor",
   policy: "Policy",
   vendor: "Vendor profile",
+  framework: "Framework mapping",
 };
 
 export function trustSearchKindLabel(kind: TrustSearchKind): string {
@@ -39,14 +41,25 @@ export const TRUST_SEARCH_INDEX: ReadonlyArray<TrustSearchEntry> = [
   ...SECURITY_QUESTIONNAIRE.map((q) => ({ id: q.id, kind: "answer" as const, title: q.question, verdict: q.answer, body: q.detail, href: q.reference })),
   ...TRUST_CONTROLS.map((c) => ({ id: c.id, kind: "control" as const, title: c.title, verdict: controlStatusLabel(c.status), body: c.detail, href: c.evidence })),
   ...TRUST_DOCUMENTS.map((d) => ({ id: `doc-${d.id}`, kind: "document" as const, title: d.title, verdict: documentAccessLabel(d.access), body: d.detail, href: d.access === "download" && d.href ? d.href : "/trust#documents" })),
-  ...SUBPROCESSORS.map((s) => ({ id: `sub-${s.name}`, kind: "subprocessor" as const, title: s.name, verdict: s.location, body: `${s.purpose}. Data: ${s.data}.`, href: "/trust#subprocessors" })),
+  ...SUBPROCESSORS.map((s) => ({ id: `sub-${s.name}`, kind: "subprocessor" as const, title: s.name, verdict: s.location, body: `${s.purpose}. Data: ${s.data}. Location: ${s.location}.`, href: "/trust#subprocessors" })),
   ...SECURITY_POLICIES.map((p) => ({ id: p.id, kind: "policy" as const, title: `${p.id} ${p.title}`, verdict: "Adopted", body: p.summary, href: `/trust/policies/${p.slug}` })),
   ...VENDOR_PROFILE.map((v) => ({ id: `vendor-${v.label}`, kind: "vendor" as const, title: v.label, verdict: vendorStatusText(v.status), body: v.detail, href: v.href ?? "/trust#vendor-onboarding" })),
+  ...REGULATION_PAGES.map((p) => ({
+    id: `framework-${p.slug}`,
+    kind: "framework" as const,
+    title: `${p.short} change management evidence`,
+    verdict: "Our mapping",
+    body: `How V19's seven change controls map to ${p.short} for your own audit, with a printable brief and a readiness self-check whose answers stay in your browser. This is our mapping for your auditor to confirm; Vision XIX Labs holds no certification or authorization for it.`,
+    href: `/change-safety/${p.slug}`,
+  })),
 ];
 
 /** Words people type that the published text spells differently. Applied to the query only. */
 const SYNONYMS: Record<string, ReadonlyArray<string>> = {
   sso: ["sign-on", "saml", "oidc"],
+  aws: ["amazon"],
+  amazon: ["aws"],
+  cloud: ["hosted", "hosting"],
   mfa: ["multi-factor", "two-factor", "authenticator"],
   "2fa": ["two-factor", "multi-factor"],
   pentest: ["penetration"],
@@ -67,9 +80,28 @@ const SYNONYMS: Record<string, ReadonlyArray<string>> = {
   location: ["united", "states", "region"],
   residency: ["location", "region", "united"],
   ai: ["model", "prompt"],
+  availability: ["uptime", "status"],
+  uptime: ["availability", "status"],
+  outage: ["incident", "status", "uptime"],
+  outages: ["incident", "incidents", "status", "uptime"],
+  downtime: ["uptime", "incident", "status"],
+  sla: ["uptime", "response-time"],
+  notify: ["notice", "notification"],
+  rto: ["recovery", "restore", "backup"],
+  rpo: ["recovery", "restore", "backup"],
+  baa: ["hipaa", "phi", "health"],
+  hipaa: ["phi", "health"],
+  owasp: ["penetration", "scan", "reviewed"],
+  secrets: ["secret", "redaction", "encryption", "keys"],
+  retain: ["retention", "deleted", "kept"],
+  retention: ["retain", "deleted", "kept"],
+  cancel: ["export", "delete", "closing", "leave"],
+  vulnerabilities: ["vulnerability", "scan", "penetration", "dependencies"],
+  breach: ["incident", "notify", "notice"],
+  compliant: ["compliance", "certification", "self-assessment"],
 };
 
-const STOP = new Set(["a", "an", "and", "are", "can", "do", "does", "for", "have", "how", "i", "in", "is", "it", "of", "on", "or", "our", "the", "to", "we", "what", "where", "which", "who", "with", "you", "your"]);
+const STOP = new Set(["a", "an", "and", "are", "can", "do", "does", "for", "have", "how", "i", "in", "is", "it", "of", "on", "or", "our", "the", "to", "use", "uses", "using", "we", "what", "where", "which", "who", "with", "you", "your"]);
 
 function tokens(text: string): string[] {
   return text.toLowerCase().replace(/[^a-z0-9.\- ]+/g, " ").split(/\s+/).map((t) => t.replace(/^[.\-]+|[.\-]+$/g, "")).filter((t) => t.length > 1 && !STOP.has(t));
@@ -107,12 +139,19 @@ export interface ScoredTrustResult {
 /**
  * Ranks entries by how many query words start a word in the title (weighted) or body.
  * For a query of several words, a result must match at least one word as typed (not only a
- * synonym), so the list never fills with loosely related rows.
+ * synonym), so the list never fills with loosely related rows. Only when no row matches any word
+ * as typed (for example "Are you GDPR compliant?") are synonym matches shown, so a reviewer's
+ * wording never returns an empty page when the published answer exists.
  */
 export function searchTrustScored(query: string, limit = 8, index: ReadonlyArray<TrustSearchEntry> = TRUST_SEARCH_INDEX): ScoredTrustResult[] {
   const typed = tokens(query.slice(0, 300));
   if (typed.length === 0) return [];
   const groups = typed.map((t) => ({ own: [...new Set([t, stem(t)])], extra: (SYNONYMS[t] ?? []).flatMap((x) => tokens(x)) }));
+  const strict = rank(groups, limit, index, true);
+  return strict.length > 0 ? strict : rank(groups, limit, index, false);
+}
+
+function rank(groups: ReadonlyArray<{ own: string[]; extra: string[] }>, limit: number, index: ReadonlyArray<TrustSearchEntry>, requireTyped: boolean): ScoredTrustResult[] {
   const scored: Array<{ entry: TrustSearchEntry; score: number; coverage: number; order: number }> = [];
   index.forEach((entry, order) => {
     const { title, body } = wordsOf(entry);
@@ -128,7 +167,7 @@ export function searchTrustScored(query: string, limit = 8, index: ReadonlyArray
       if (best > 0) matchedWords += 1;
       score += best;
     }
-    if (score === 0 || (!typedHit && groups.length > 1)) return;
+    if (score === 0 || (requireTyped && !typedHit && groups.length > 1)) return;
     // Rows that match every typed word come first; answers outrank other kinds on ties.
     score += matchedWords === groups.length ? 5 : 0;
     score += entry.kind === "answer" ? 0.5 : 0;

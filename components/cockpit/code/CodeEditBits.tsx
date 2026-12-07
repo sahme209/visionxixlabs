@@ -143,7 +143,7 @@ export function FileEditor({ repository, owner, name, branch, path, dir = "", sh
           rows={Math.min(40, Math.max(14, splitLines(text).length + 2))}
           className="block w-full resize-y bg-transparent p-4 font-mono text-[12px] leading-5 text-zinc-100 outline-none"
         />
-        <p className="border-t border-white/10 px-4 py-1.5 text-[11px] text-zinc-500">Tab inserts two spaces. Press Esc then Tab to move on.</p>
+        <p className="border-t border-white/10 px-4 py-1.5 text-[12px] text-zinc-500">Tab inserts two spaces. Press Esc then Tab to move on.</p>
         </>)}
       </section>
 
@@ -173,10 +173,10 @@ export function FileEditor({ repository, owner, name, branch, path, dir = "", sh
           </label>
         </fieldset>
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" disabled={state.kind === "busy" || !changed || !target || (mode === "pull" && !newBranch.trim())} onClick={() => void save()} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[13px] font-medium disabled:opacity-50 ${deleting ? "bg-rose-500 text-rose-950 hover:bg-rose-400" : "bg-emerald-500 text-emerald-950 hover:bg-emerald-400"}`}>
+          <button type="button" disabled={state.kind === "busy" || !changed || !target || (mode === "pull" && !newBranch.trim())} onClick={() => void save()} className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium disabled:opacity-50 ${deleting ? "bg-rose-500 text-rose-950 hover:bg-rose-400" : "bg-emerald-500 text-emerald-950 hover:bg-emerald-400"}`}>
             {deleting ? <Trash2 aria-hidden className="h-4 w-4" /> : <FilePen aria-hidden className="h-4 w-4" />}{state.kind === "busy" ? "Saving…" : deleting ? (mode === "pull" ? "Delete and open pull request" : "Delete file") : mode === "pull" ? "Commit and open pull request" : "Commit changes"}
           </button>
-          <span className="text-[11px] text-zinc-500">Committed by V19 with you as the author. {deleting ? "V19 records the change in the audit trail." : "V19 checks the new lines for secrets first, and records the change in the audit trail."}</span>
+          <span className="text-[12px] text-zinc-500">Committed by V19 with you as the author. {deleting ? "V19 records the change in the audit trail." : "V19 checks the new lines for secrets first, and records the change in the audit trail."}</span>
         </div>
         {state.kind === "error" && (
           <div role="alert" className="text-xs text-amber-200">

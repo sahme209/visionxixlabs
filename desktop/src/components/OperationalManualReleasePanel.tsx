@@ -40,7 +40,7 @@ export function OperationalManualReleasePanel({client,currentUserId,canApprove,c
   finally{running.current=false;if(owns())setBusy(false)}
  }
  if(revision!==owner.revision||!owns())return <p role="status">Account context changed. Reopen the original manual release evidence.</p>;
- return <section aria-label="Manual production release evidence" className="rounded-xl border border-white/10 bg-axiom-surface p-5 space-y-5" aria-busy={busy}>
+ return <section aria-label="Manual production release evidence" className="rounded-xl border border-white/10 bg-axiom-surface p-4 space-y-4" aria-busy={busy}>
   <header><p className="text-xs uppercase tracking-wider text-zinc-400">Production release · prepared locally</p><h2 className="mt-2 text-xl font-medium">Review the release, keep the owner in control</h2><p className="mt-2 text-sm text-zinc-400">The owner must click the production deployment in Vercel. This screen records evidence and a handoff notice only.</p></header>
   <div className="flex flex-wrap gap-3"><label>Manual release reference<input value={reference} disabled={busy} onChange={e=>{setReference(e.target.value);setSaved(null);setResult(null);setChecked(false)}}/></label><button type="button" className="btn-secondary" disabled={busy} onClick={()=>void run('load')}>Load original release evidence</button></div>
   {saved&&<>

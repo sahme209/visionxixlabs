@@ -64,11 +64,11 @@ export function ThreadActions({ repository, number, headSha, path, side, line, r
       <div className="flex flex-wrap items-center gap-2">
         {replying ? (
           <>
-            <button type="button" disabled={state.kind === "busy" || !text.trim()} onClick={() => void reply()} className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Reply"}</button>
-            <button type="button" onClick={() => setReplying(false)} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
+            <button type="button" disabled={state.kind === "busy" || !text.trim()} onClick={() => void reply()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Reply"}</button>
+            <button type="button" onClick={() => setReplying(false)} className="cockpit-btn cockpit-btn-sm">Cancel</button>
           </>
         ) : canReply ? (
-          <button type="button" onClick={() => setReplying(true)} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-300 hover:bg-white/5">Reply</button>
+          <button type="button" onClick={() => setReplying(true)} className="cockpit-btn cockpit-btn-sm">Reply</button>
         ) : null}
         <button type="button" disabled={state.kind === "busy"} onClick={() => void toggle()} className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs disabled:opacity-50 ${resolved ? "border-white/12 text-zinc-300 hover:bg-white/5" : "border-emerald-400/30 text-emerald-100 hover:bg-emerald-400/10"}`}>
           {resolved ? <RotateCcw aria-hidden className="h-3.5 w-3.5" /> : <CheckCheck aria-hidden className="h-3.5 w-3.5" />}{resolved ? "Reopen conversation" : "Resolve conversation"}
@@ -109,12 +109,12 @@ export function ApplySuggestionButton({ repository, number, headSha, reviewId, c
   return (
     <div className="flex flex-wrap items-center gap-2">
       {!confirming ? (
-        <button type="button" onClick={() => setConfirming(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1 text-xs font-medium text-emerald-950 hover:bg-emerald-400"><FilePen aria-hidden className="h-3.5 w-3.5" />Apply suggestion</button>
+        <button type="button" onClick={() => setConfirming(true)} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm gap-1.5"><FilePen aria-hidden className="h-3.5 w-3.5" />Apply suggestion</button>
       ) : (
         <>
           <span className="text-xs text-zinc-300">Commit this change to <code className="font-mono">{headRef}</code> with your name?</span>
-          <button type="button" disabled={state.kind === "busy"} onClick={() => void apply()} className="rounded-lg bg-emerald-500 px-3 py-1 text-xs font-medium text-emerald-950 disabled:opacity-50">{state.kind === "busy" ? "Committing…" : "Commit change"}</button>
-          <button type="button" onClick={() => setConfirming(false)} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
+          <button type="button" disabled={state.kind === "busy"} onClick={() => void apply()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Committing…" : "Commit change"}</button>
+          <button type="button" onClick={() => setConfirming(false)} className="cockpit-btn cockpit-btn-sm">Cancel</button>
         </>
       )}
       {state.kind === "error" && <p role="alert" className="w-full text-xs text-amber-200">{state.text}</p>}
@@ -164,7 +164,7 @@ function IssueFormFields({ fields, answers, onChange }: { fields: CodeIssueFormF
         const id = `issue-field-${index}`;
         const answer = answers[key];
         const label = <label htmlFor={id} className="text-xs font-medium text-zinc-300">{field.label}{field.required && <span className="text-rose-300" aria-label="required"> *</span>}</label>;
-        const help = field.description ? <p className="mt-0.5 text-[11px] text-zinc-500">{field.description}</p> : null;
+        const help = field.description ? <p className="mt-0.5 text-[12px] text-zinc-500">{field.description}</p> : null;
         if (field.type === "markdown") return <div key={key} className="text-[13px] text-zinc-300"><CodeMarkdownLite source={field.value} /></div>;
         if (field.type === "input" || field.type === "textarea") {
           const common = { id, value: typeof answer === "string" ? answer : "", placeholder: field.placeholder, required: field.required, onChange: (event: { target: { value: string } }) => onChange(key, event.target.value), className: "mt-1.5 w-full rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-[13px] text-zinc-100 placeholder:text-zinc-600" };
@@ -226,7 +226,7 @@ export function NewIssueForm({ repository, labels, issueHrefPrefix, assignable =
   }
   const toggle = (name: string) => setChosen((current) => { const next = new Set(current); if (next.has(name)) next.delete(name); else next.add(name); return next; });
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
       <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-4">
         <div>
           <label htmlFor="issue-title" className="text-xs font-medium text-zinc-300">Title</label>
@@ -240,10 +240,10 @@ export function NewIssueForm({ repository, labels, issueHrefPrefix, assignable =
             <textarea id="issue-body" value={body} onChange={(event) => setBody(event.target.value)} rows={template ? 14 : 9} maxLength={60000} placeholder="Steps to reproduce, what you expected, what happened. Markdown works." className="mt-1.5 w-full resize-y rounded-lg border border-white/10 bg-black/30 p-2.5 text-[13px] text-zinc-100 placeholder:text-zinc-600" />
           </div>
         )}
-        {missing.length > 0 && <p className="text-[11px] text-zinc-500">Still needed: {missing.join(", ")}.</p>}
+        {missing.length > 0 && <p className="text-[12px] text-zinc-500">Still needed: {missing.join(", ")}.</p>}
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" disabled={state.kind === "busy" || !title.trim() || missing.length > 0} onClick={() => void open()} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-[13px] font-medium text-white hover:bg-emerald-400 disabled:opacity-50"><CircleDot aria-hidden className="h-4 w-4" />{state.kind === "busy" ? "Opening…" : "Open issue"}</button>
-          <span className="text-[11px] text-zinc-500">Opened by V19 with your name in the description, and recorded in the audit trail.</span>
+          <button type="button" disabled={state.kind === "busy" || !title.trim() || missing.length > 0} onClick={() => void open()} className="cockpit-btn cockpit-btn-primary gap-1.5 disabled:opacity-50"><CircleDot aria-hidden className="h-4 w-4" />{state.kind === "busy" ? "Opening…" : "Open issue"}</button>
+          <span className="text-[12px] text-zinc-500">Opened by V19 with your name in the description, and recorded in the audit trail.</span>
         </div>
         {state.kind === "error" && <p role="alert" className="text-xs text-amber-200">{state.text}</p>}
       </div>
@@ -282,14 +282,14 @@ export function IssueCommentForm({ repository, number, state: issueState }: { re
       <label htmlFor={`issue-comment-${number}`} className="text-xs font-medium text-zinc-300">Add a comment</label>
       <textarea id={`issue-comment-${number}`} value={text} onChange={(event) => setText(event.target.value)} rows={4} maxLength={20000} placeholder="Leave a comment. Markdown works." className="mt-2 w-full resize-y rounded-lg border border-white/10 bg-black/30 p-2 text-[13px] text-zinc-100 placeholder:text-zinc-600" onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && has) void send(); }} />
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[11px] text-zinc-500">Posted by V19 with your name at the top, and recorded in the audit trail.</p>
+        <p className="text-[12px] text-zinc-500">Posted by V19 with your name at the top, and recorded in the audit trail.</p>
         <div className="flex items-center gap-2">
           {issueState === "open" ? (
-            <button type="button" disabled={state.kind === "busy"} onClick={() => void send("closed")} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-50"><CircleCheck aria-hidden className="h-3.5 w-3.5 text-violet-300" />{has ? "Close with comment" : "Close issue"}</button>
+            <button type="button" disabled={state.kind === "busy"} onClick={() => void send("closed")} className="cockpit-btn cockpit-btn-sm gap-1.5 disabled:opacity-50"><CircleCheck aria-hidden className="h-3.5 w-3.5 text-violet-300" />{has ? "Close with comment" : "Close issue"}</button>
           ) : (
-            <button type="button" disabled={state.kind === "busy"} onClick={() => void send("open")} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-50"><CircleDot aria-hidden className="h-3.5 w-3.5 text-emerald-300" />{has ? "Reopen with comment" : "Reopen issue"}</button>
+            <button type="button" disabled={state.kind === "busy"} onClick={() => void send("open")} className="cockpit-btn cockpit-btn-sm gap-1.5 disabled:opacity-50"><CircleDot aria-hidden className="h-3.5 w-3.5 text-emerald-300" />{has ? "Reopen with comment" : "Reopen issue"}</button>
           )}
-          <button type="button" disabled={state.kind === "busy" || !has} onClick={() => void send()} className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Comment"}</button>
+          <button type="button" disabled={state.kind === "busy" || !has} onClick={() => void send()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Comment"}</button>
         </div>
       </div>
       {state.kind === "error" && <p role="alert" className="mt-2 text-xs text-amber-200">{state.text}</p>}
@@ -314,7 +314,7 @@ export function IssueLabelsEditor({ repository, number, labels, current }: { rep
     return (
       <div>
         {current.length === 0 ? <p className="text-[12px] text-zinc-500">None yet.</p> : (
-          <div className="flex flex-wrap gap-1.5">{current.map((name) => { const label = labels.find((entry) => entry.name === name); const color = swatch(label?.color ?? null); return <span key={name} className="rounded-full border px-2 py-px text-[11px]" style={color ? { borderColor: `${color}66`, color } : undefined}>{name}</span>; })}</div>
+          <div className="flex flex-wrap gap-1.5">{current.map((name) => { const label = labels.find((entry) => entry.name === name); const color = swatch(label?.color ?? null); return <span key={name} className="rounded-full border px-2 py-px text-[12px]" style={color ? { borderColor: `${color}66`, color } : undefined}>{name}</span>; })}</div>
         )}
         <button type="button" onClick={() => { setChosen(new Set(current)); setEditing(true); }} className="mt-2 text-[12px] text-sky-200 hover:underline">Edit labels</button>
       </div>
@@ -324,8 +324,8 @@ export function IssueLabelsEditor({ repository, number, labels, current }: { rep
     <div className="space-y-2">
       <LabelChecklist labels={labels} selected={chosen} onToggle={toggle} idPrefix={`labels-${number}`} />
       <div className="flex items-center gap-2">
-        <button type="button" disabled={state.kind === "busy"} onClick={() => void save()} className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Saving…" : "Save"}</button>
-        <button type="button" onClick={() => setEditing(false)} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
+        <button type="button" disabled={state.kind === "busy"} onClick={() => void save()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Saving…" : "Save"}</button>
+        <button type="button" onClick={() => setEditing(false)} className="cockpit-btn cockpit-btn-sm">Cancel</button>
       </div>
       {state.kind === "error" && <p role="alert" className="text-xs text-amber-200">{state.text}</p>}
     </div>
@@ -353,7 +353,7 @@ function PeopleChecklist({ people, selected, onToggle, idPrefix }: { people: str
 function MilestoneSelect({ id, milestones, value, onChange }: { id: string; milestones: MilestoneOption[]; value: number; onChange: (id: number) => void }) {
   const open = milestones.filter((row) => row.state === "open");
   const closed = milestones.filter((row) => row.state === "closed");
-  if (milestones.length === 0) return <p className="text-[12px] text-zinc-500">No milestones yet. Add them on the server.</p>;
+  if (milestones.length === 0) return <p className="cockpit-empty-line">No milestones yet. Add them on the server.</p>;
   return (
     <select id={id} value={value} onChange={(event) => onChange(Number(event.target.value))} className="w-full rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-[12px] text-zinc-100">
       <option value={0}>No milestone</option>
@@ -378,7 +378,7 @@ export function IssueAssigneesEditor({ repository, number, assignable, current }
   if (!editing) {
     return (
       <div>
-        {current.length === 0 ? <p className="text-[12px] text-zinc-500">No one yet.</p> : <ul className="space-y-0.5 text-[12px] text-zinc-200">{current.map((login) => <li key={login}>{login}</li>)}</ul>}
+        {current.length === 0 ? <p className="cockpit-empty-line">No one yet.</p> : <ul className="space-y-0.5 text-[12px] text-zinc-200">{current.map((login) => <li key={login}>{login}</li>)}</ul>}
         <button type="button" onClick={() => { setChosen(new Set(current)); setEditing(true); }} className="mt-2 text-[12px] text-sky-200 hover:underline">Edit assignees</button>
         {state.kind === "error" && <p role="alert" className="mt-1 text-xs text-amber-200">{state.text}</p>}
       </div>
@@ -388,8 +388,8 @@ export function IssueAssigneesEditor({ repository, number, assignable, current }
     <div className="space-y-2">
       <PeopleChecklist people={assignable} selected={chosen} onToggle={(login) => setChosen((set) => { const next = new Set(set); if (next.has(login)) next.delete(login); else if (next.size < 10) next.add(login); return next; })} idPrefix={`assignees-${number}`} />
       <div className="flex items-center gap-2">
-        <button type="button" disabled={state.kind === "busy"} onClick={() => void save([...chosen])} className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Saving…" : "Save"}</button>
-        <button type="button" onClick={() => setEditing(false)} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
+        <button type="button" disabled={state.kind === "busy"} onClick={() => void save([...chosen])} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Saving…" : "Save"}</button>
+        <button type="button" onClick={() => setEditing(false)} className="cockpit-btn cockpit-btn-sm">Cancel</button>
       </div>
       {state.kind === "error" && <p role="alert" className="text-xs text-amber-200">{state.text}</p>}
     </div>
@@ -413,7 +413,7 @@ export function IssueMilestoneEditor({ repository, number, milestones, current }
   return (
     <div>
       <MilestoneSelect id={`milestone-${number}`} milestones={milestones} value={value} onChange={(next) => void save(next)} />
-      {state.kind === "busy" && <p role="status" className="mt-1 text-[11px] text-zinc-500">Saving…</p>}
+      {state.kind === "busy" && <p role="status" className="mt-1 text-[12px] text-zinc-500">Saving…</p>}
       {state.kind === "error" && <p role="alert" className="mt-1 text-xs text-amber-200">{state.text}</p>}
     </div>
   );
@@ -449,14 +449,14 @@ export function SuggestionBatch({ repository, number, headSha, headRef, suggesti
           <li key={row.commentId}>
             <label htmlFor={`batch-${row.commentId}`} className="flex cursor-pointer items-start gap-2 rounded-md px-1.5 py-1 text-[12px] hover:bg-white/5">
               <input id={`batch-${row.commentId}`} type="checkbox" className="mt-0.5" checked={chosen.has(row.commentId)} onChange={() => setChosen((set) => { const next = new Set(set); if (next.has(row.commentId)) next.delete(row.commentId); else next.add(row.commentId); return next; })} />
-              <span className="min-w-0"><span className="font-mono text-zinc-200">{row.path}:{row.startLine ? `${row.startLine}–${row.line}` : row.line}</span> <span className="text-zinc-500">from {row.by}</span><span className="block truncate font-mono text-[11px] text-emerald-200/80">{row.preview}</span></span>
+              <span className="min-w-0"><span className="font-mono text-zinc-200">{row.path}:{row.startLine ? `${row.startLine}–${row.line}` : row.line}</span> <span className="text-zinc-500">from {row.by}</span><span className="block truncate font-mono text-[12px] text-emerald-200/80">{row.preview}</span></span>
             </label>
           </li>
         ))}
       </ul>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <button type="button" disabled={state.kind === "busy" || count < 2} onClick={() => void commit()} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1 text-xs font-medium text-emerald-950 hover:bg-emerald-400 disabled:opacity-50"><FilePen aria-hidden className="h-3.5 w-3.5" />{state.kind === "busy" ? "Committing…" : `Commit ${count} suggestions`}</button>
-        {count === 1 && <span className="text-[11px] text-zinc-500">For one suggestion, use Apply suggestion on its conversation.</span>}
+        <button type="button" disabled={state.kind === "busy" || count < 2} onClick={() => void commit()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm gap-1.5 disabled:opacity-50"><FilePen aria-hidden className="h-3.5 w-3.5" />{state.kind === "busy" ? "Committing…" : `Commit ${count} suggestions`}</button>
+        {count === 1 && <span className="text-[12px] text-zinc-500">For one suggestion, use Apply suggestion on its conversation.</span>}
       </div>
       {state.kind === "error" && <p role="alert" className="mt-2 text-xs text-amber-200">{state.text}</p>}
     </section>

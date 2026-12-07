@@ -2,7 +2,8 @@ import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const m = vi.hoisted(() => ({ updateMany: vi.fn(), dispatch: vi.fn() }));
+const m = vi.hoisted(() => ({ updateMany: vi.fn(), dispatch: vi.fn(), purge: vi.fn() }));
+vi.mock("@/lib/connectors/github/githubAppAuth", () => ({ purgeInstallationTokenCache: m.purge }));
 vi.mock("@/lib/db", () => ({ prisma: { gitHubInstallation: { updateMany: m.updateMany } } }));
 vi.mock("@/lib/releaseops/githubWebhookResponder", async (original) => ({
   ...(await original<typeof import("@/lib/releaseops/githubWebhookResponder")>()),
@@ -43,6 +44,13 @@ describe("GitHub App installation lifecycle", () => {
     await POST(delivery("installation", { action: "suspend", installation: { id: 7 } }));
     await POST(delivery("installation", { action: "unsuspend", installation: { id: 7 } }));
     expect(m.updateMany.mock.calls.map(([arg]) => arg.data.status)).toEqual(["suspended", "active"]);
+  });
+
+  it("drops cached tokens when the owner accepts new permissions, so the next status write uses them", async () => {
+    const { POST } = await import("../route");
+    await POST(delivery("installation", { action: "new_permissions_accepted", installation: { id: 168503711 } }));
+    expect(m.purge).toHaveBeenCalledWith(168503711);
+    expect(m.updateMany).not.toHaveBeenCalled();
   });
 
   it("ignores other events, unknown actions and unsigned deliveries", async () => {

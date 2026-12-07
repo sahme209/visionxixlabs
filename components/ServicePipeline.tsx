@@ -43,20 +43,20 @@ const PHASES = [
 
 const ACCENT_COLORS: Record<string, { dot: string; border: string; bg: string; text: string; num: string; dotColor: string }> = {
   orange: {
-    dot: "bg-orange-500",
-    border: "border-orange-500/20",
-    bg: "bg-orange-500/6",
-    text: "text-orange-400",
-    num: "bg-orange-500/10 text-orange-400 border-orange-500/20",
-    dotColor: "text-orange-500",
+    dot: "bg-zinc-300",
+    border: "border-white/12",
+    bg: "bg-white/3",
+    text: "text-zinc-300",
+    num: "bg-white/5 text-zinc-300 border-white/12",
+    dotColor: "text-zinc-400",
   },
   zinc: {
-    dot: "bg-amber-500",
-    border: "border-amber-500/20",
-    bg: "bg-amber-500/6",
-    text: "text-amber-400",
-    num: "bg-amber-500/10 text-amber-400 border-amber-500/20",
-    dotColor: "text-amber-500",
+    dot: "bg-zinc-300",
+    border: "border-white/12",
+    bg: "bg-white/3",
+    text: "text-zinc-300",
+    num: "bg-white/5 text-zinc-300 border-white/12",
+    dotColor: "text-zinc-400",
   },
   emerald: {
     dot: "bg-emerald-500",
@@ -105,8 +105,8 @@ export function ServicePipeline() {
         })}
         {/* Progress flow indicator — animated arrow */}
         <div className="absolute top-1/2 -translate-y-1/2 right-4 flex items-center gap-1">
-          <span className="block w-8 h-[2px] bg-linear-to-r from-orange-500/40 to-transparent rounded-full" />
-          <span className="block w-0 h-0 border-l-[6px] border-l-orange-500/40 border-y-4 border-y-transparent" />
+          <span className="block w-8 h-[2px] bg-linear-to-r from-white/20 to-transparent rounded-full" />
+          <span className="block w-0 h-0 border-l-[6px] border-l-white/24 border-y-4 border-y-transparent" />
         </div>
       </div>
 
@@ -135,7 +135,7 @@ export function ServicePipeline() {
               className={`text-left rounded-xl p-5 transition-all duration-300 ${
                 isExpanded
                   ? "surface-frost shadow-axiom-coral-glow"
-                  : "surface-glass hover:border-brand-coral/20"
+                  : "surface-glass hover:border-white/10"
               }`}
             >
               <div className="flex items-center gap-2 mb-4">

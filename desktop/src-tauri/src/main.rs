@@ -15,6 +15,8 @@ mod repository_create;
 mod http;
 mod local_model;
 mod menu;
+mod preview;
+mod preview_capture;
 mod secure;
 mod credential_backend;
 mod tray;
@@ -119,6 +121,11 @@ fn main() {
             updates::update_support,
             updates::update_check,
             updates::update_install,
+            preview::preview_open,
+            preview::preview_navigate,
+            preview::preview_close,
+            preview::preview_probe,
+            preview::preview_capture,
         ])
         .setup(|app| {
             // Opt-in crash reporter: a local note only; the web side decides whether it is sent.
@@ -162,8 +169,9 @@ fn main() {
             // the OS Force Quit panel.
             if let Some(main_window) = app.get_webview_window("main") {
                 let handle_for_close = main_window.clone();
+                let app_for_close = app.handle().clone();
                 main_window.on_window_event(move |event| {
-                    if matches!(event,WindowEvent::CloseRequested { .. }|WindowEvent::Destroyed) {computer_observation::revoke_all();computer_input::revoke_all();}
+                    if matches!(event,WindowEvent::CloseRequested { .. }|WindowEvent::Destroyed) {computer_observation::revoke_all();computer_input::revoke_all();preview::close_all(&app_for_close);}
                     if let WindowEvent::CloseRequested { api, .. } = event {
                         api.prevent_close();
                         let _ = handle_for_close.hide();

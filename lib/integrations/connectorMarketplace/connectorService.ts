@@ -1,0 +1,271 @@
+/**
+ * Connector marketplace I/O: what a workspace has connected, connecting (token or OAuth),
+ * disconnecting, admin modes, member requests and the OAuth callback. Routes call these; the
+ * pure rules live in catalog.ts, connectorPolicy.ts and connectorCredentials.ts.
+ *
+ * Owners and admins connect, disconnect and set modes. Members can browse and ask an admin to add
+ * a connector. Every change is written to the audit log.
+ */
+import "server-only";
+import { checkMcpServer, type McpCheckResult } from "@/lib/integrations/mcp/mcpConnectionCheck";
+import { CONNECTOR_CATALOG, findConnector, type ConnectorCatalogEntry } from "./catalog";
+import { DEFAULT_CONNECTOR_MODE, connectorPolicyKey, defaultModeFor, isConnectorMode, type ConnectorMode } from "./connectorPolicy";
+import {
+  authorizationHeader, connectorOAuthRedirectUrl, finishConnectorOAuth, hashState, normalizeToken, openCredential,
+  sealCredential, startConnectorOAuth, type StoredCredential,
+} from "./connectorCredentials";
+
+export const MAX_CONNECTED_SERVERS = 50;
+
+export interface ServerRow {
+  id: string; organizationId?: string; registryName: string; title: string; remoteUrl: string; transport: string; enabled: boolean;
+  catalogId: string | null; authKind: string; credentialCiphertext: string | null; credentialSetAt: Date | null;
+  lastCheckAt: Date | null; lastCheckOutcome: string | null; lastCheckDetail: string | null;
+  toolNames: string[]; allowedTools: string[]; readOnlyTools: string[]; createdAt: Date;
+}
+export interface PolicyRow { connectorKey: string; mode: string; requestedByUserId: string | null; requestedAt: Date | null; requestNote: string | null }
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export interface ConnectorRepo {
+  workspaceMcpServer: {
+    findMany(args: any): Promise<ServerRow[]>;
+    findFirst(args: any): Promise<ServerRow | null>;
+    count(args: any): Promise<number>;
+    create(args: any): Promise<ServerRow>;
+    updateMany(args: any): Promise<{ count: number }>;
+    deleteMany(args: any): Promise<{ count: number }>;
+  };
+  workspaceConnectorPolicy: {
+    findMany(args: any): Promise<PolicyRow[]>;
+    findFirst(args: any): Promise<PolicyRow | null>;
+    upsert(args: any): Promise<PolicyRow>;
+  };
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+export type AuditFn = (kind: "connector.connect" | "connector.disconnect" | "connector.policy_update" | "connector.request", entityRef: string, detail: Record<string, unknown>, outcome?: "success" | "failure") => Promise<void>;
+export interface ActorContext { organizationId: string; userId: string; canManage: boolean }
+export interface ServiceDeps { check?: typeof checkMcpServer; startOAuth?: typeof startConnectorOAuth; finishOAuth?: typeof finishConnectorOAuth; redirectUrl?: string; audit: AuditFn }
+
+const serverSelect = {
+  id: true, organizationId: true, registryName: true, title: true, remoteUrl: true, transport: true, enabled: true, catalogId: true, authKind: true,
+  credentialCiphertext: true, credentialSetAt: true, lastCheckAt: true, lastCheckOutcome: true, lastCheckDetail: true,
+  toolNames: true, allowedTools: true, readOnlyTools: true, createdAt: true,
+} as const;
+
+export type ConnectorState = "not_connected" | "connected" | "needs_reconnect" | "pending_sign_in" | "blocked";
+export interface ConnectorView {
+  id: string; name: string; publisher: string; category: string; status: string; auth: string; summary: string;
+  connection: ConnectorCatalogEntry["connection"];
+  state: ConnectorState; mode: ConnectorMode; serverId: string | null; toolCount: number; readOnlyToolCount: number;
+  lastCheck: { at: string | null; outcome: string | null; detail: string | null } | null;
+  request: { at: string; note: string | null; byYou: boolean } | null;
+}
+export interface CustomServerView { id: string; key: string; title: string; host: string; state: ConnectorState; mode: ConnectorMode; toolCount: number; readOnlyToolCount: number; authKind: string; lastCheck: ConnectorView["lastCheck"] }
+
+function rowState(row: ServerRow | undefined, mode: ConnectorMode): ConnectorState {
+  if (mode === "blocked") return "blocked";
+  if (!row) return "not_connected";
+  if (row.lastCheckOutcome === "pending_sign_in") return "pending_sign_in";
+  return row.enabled && row.lastCheckOutcome === "ok" ? "connected" : "needs_reconnect";
+}
+const lastCheck = (row: ServerRow | undefined) => row ? { at: row.lastCheckAt?.toISOString() ?? null, outcome: row.lastCheckOutcome, detail: row.lastCheckDetail } : null;
+const policyMode = (p: PolicyRow | undefined, fallback: ConnectorMode = DEFAULT_CONNECTOR_MODE): ConnectorMode => (p && isConnectorMode(p.mode) ? p.mode : fallback);
+
+/** The full marketplace for one workspace: every catalog entry with its state, plus custom servers. */
+export async function listWorkspaceConnectors(repo: ConnectorRepo, ctx: ActorContext): Promise<{ connectors: ConnectorView[]; custom: CustomServerView[] }> {
+  const [rows, policies] = await Promise.all([
+    repo.workspaceMcpServer.findMany({ where: { organizationId: ctx.organizationId }, select: serverSelect, take: MAX_CONNECTED_SERVERS, orderBy: { createdAt: "asc" } }),
+    repo.workspaceConnectorPolicy.findMany({ where: { organizationId: ctx.organizationId }, take: 500 }),
+  ]);
+  const byCatalog = new Map(rows.filter((r) => r.catalogId).map((r) => [r.catalogId as string, r]));
+  const byKey = new Map(policies.map((p) => [p.connectorKey, p]));
+  const connectors = CONNECTOR_CATALOG.map((entry): ConnectorView => {
+    const row = byCatalog.get(entry.id), policy = byKey.get(entry.id), mode = policyMode(policy);
+    return {
+      id: entry.id, name: entry.name, publisher: entry.publisher, category: entry.category, status: entry.status, auth: entry.auth, summary: entry.summary, connection: entry.connection,
+      state: rowState(row, mode), mode, serverId: row?.id ?? null, toolCount: row?.toolNames.length ?? 0, readOnlyToolCount: row?.readOnlyTools.length ?? 0, lastCheck: lastCheck(row),
+      request: policy?.requestedAt ? { at: policy.requestedAt.toISOString(), note: policy.requestNote, byYou: policy.requestedByUserId === ctx.userId } : null,
+    };
+  });
+  const custom = rows.filter((r) => !r.catalogId).map((r): CustomServerView => {
+    const key = connectorPolicyKey(r), mode = policyMode(byKey.get(key), defaultModeFor(r));
+    let host = ""; try { host = new URL(r.remoteUrl).host; } catch { /* stored URLs are validated on write */ }
+    return { id: r.id, key, title: r.title, host, state: rowState(r, mode), mode, toolCount: r.toolNames.length, readOnlyToolCount: r.readOnlyTools.length, authKind: r.authKind, lastCheck: lastCheck(r) };
+  });
+  return { connectors, custom };
+}
+
+export type ConnectResult =
+  | { ok: true; status: "connected"; serverId: string; tools: number; readOnlyTools: number }
+  | { ok: true; status: "sign_in"; serverId: string; authorizationUrl: string }
+  | { ok: true; status: "token_required"; serverId: string | null; detail: string }
+  | { ok: false; error: string; detail?: string };
+
+async function modeFor(repo: ConnectorRepo, organizationId: string, key: string): Promise<ConnectorMode> {
+  return policyMode((await repo.workspaceConnectorPolicy.findFirst({ where: { organizationId, connectorKey: key } })) ?? undefined);
+}
+
+/** Saves a check result. A passing check enables the server and approves its listed tools. */
+async function storeCheck(repo: ConnectorRepo, ctx: ActorContext, row: ServerRow, result: McpCheckResult, credential: StoredCredential | null, authKind: string) {
+  const ok = result.outcome === "ok";
+  await repo.workspaceMcpServer.updateMany({
+    where: { id: row.id, organizationId: ctx.organizationId },
+    data: {
+      lastCheckAt: new Date(), lastCheckOutcome: result.outcome, lastCheckDetail: result.detail.slice(0, 300), toolNames: result.tools,
+      readOnlyTools: result.readOnlyTools ?? [], enabled: ok, authKind,
+      ...(ok ? { allowedTools: result.tools } : {}),
+      ...(credential ? { credentialCiphertext: sealCredential(ctx.organizationId, row.id, credential), credentialSetAt: new Date() } : {}),
+      oauthStateHash: null,
+    },
+  });
+}
+
+/**
+ * Connects one server. `needsCredential` is set for catalog services that sign in with an account: some
+ * of them list their tools to anyone but refuse every call without one, so a check that passes without
+ * a credential must not count as connected for them.
+ */
+async function connectRow(repo: ConnectorRepo, ctx: ActorContext, row: ServerRow, tokenInput: unknown, deps: ServiceDeps, auditRef: Record<string, unknown>, needsCredential = false): Promise<ConnectResult> {
+  const check = deps.check ?? checkMcpServer;
+  if (tokenInput !== undefined && tokenInput !== null && tokenInput !== "") {
+    const token = normalizeToken(tokenInput);
+    if (!token) return { ok: false, error: "token_invalid" };
+    const credential: StoredCredential = { kind: "token", token };
+    const result = await check(row.remoteUrl, { authorization: authorizationHeader(credential) ?? undefined });
+    if (result.outcome !== "ok") {
+      await deps.audit("connector.connect", `workspace_mcp_server:${row.id}`, { ...auditRef, method: "token", outcome: result.outcome }, "failure");
+      return { ok: false, error: result.outcome === "needs_credentials" ? "token_refused" : `check_${result.outcome}`, detail: result.detail };
+    }
+    await storeCheck(repo, ctx, row, result, credential, "token");
+    await deps.audit("connector.connect", `workspace_mcp_server:${row.id}`, { ...auditRef, method: "token", tools: result.tools.length });
+    return { ok: true, status: "connected", serverId: row.id, tools: result.tools.length, readOnlyTools: result.readOnlyTools?.length ?? 0 };
+  }
+  const first = await check(row.remoteUrl);
+  if (first.outcome === "ok" && !needsCredential) {
+    await storeCheck(repo, ctx, row, first, null, "none");
+    await repo.workspaceMcpServer.updateMany({ where: { id: row.id, organizationId: ctx.organizationId }, data: { credentialCiphertext: null, credentialSetAt: null } });
+    await deps.audit("connector.connect", `workspace_mcp_server:${row.id}`, { ...auditRef, method: "none", tools: first.tools.length });
+    return { ok: true, status: "connected", serverId: row.id, tools: first.tools.length, readOnlyTools: first.readOnlyTools?.length ?? 0 };
+  }
+  if (first.outcome !== "needs_credentials" && first.outcome !== "ok") {
+    await storeCheck(repo, ctx, row, first, null, row.authKind);
+    return { ok: false, error: `check_${first.outcome}`, detail: first.detail };
+  }
+  const previous = openCredential(ctx.organizationId, row.id, row.credentialCiphertext);
+  const started = await (deps.startOAuth ?? startConnectorOAuth)({ serverUrl: row.remoteUrl, redirectUrl: deps.redirectUrl ?? connectorOAuthRedirectUrl(), previous });
+  if (!started.ok) {
+    await repo.workspaceMcpServer.updateMany({ where: { id: row.id, organizationId: ctx.organizationId }, data: { lastCheckAt: new Date(), lastCheckOutcome: "needs_credentials", lastCheckDetail: "This server needs an API token.", enabled: false } });
+    return { ok: true, status: "token_required", serverId: row.id, detail: "This server doesn't offer sign-in through V19. Paste an API token from the service to connect." };
+  }
+  await repo.workspaceMcpServer.updateMany({
+    where: { id: row.id, organizationId: ctx.organizationId },
+    data: { oauthStateHash: started.stateHash, credentialCiphertext: sealCredential(ctx.organizationId, row.id, started.credential), lastCheckAt: new Date(), lastCheckOutcome: "pending_sign_in", lastCheckDetail: "Waiting for sign-in in the browser.", enabled: false, authKind: "oauth" },
+  });
+  await deps.audit("connector.connect", `workspace_mcp_server:${row.id}`, { ...auditRef, method: "oauth", step: "sign_in_started", host: new URL(started.authorizationUrl).host });
+  return { ok: true, status: "sign_in", serverId: row.id, authorizationUrl: started.authorizationUrl };
+}
+
+/** Connects a catalog connector (creates the workspace row on first use). Admins only. */
+export async function connectCatalogConnector(repo: ConnectorRepo, ctx: ActorContext, input: { connectorId: string; token?: unknown }, deps: ServiceDeps): Promise<ConnectResult> {
+  if (!ctx.canManage) return { ok: false, error: "workspace_admin_required" };
+  const entry = findConnector(input.connectorId);
+  if (!entry) return { ok: false, error: "connector_unknown" };
+  if (entry.connection.kind !== "remote") return { ok: false, error: entry.connection.kind === "via" ? "connect_via_other" : entry.connection.kind === "native" ? "connect_in_v19" : "runs_on_your_computer" };
+  if ((await modeFor(repo, ctx.organizationId, entry.id)) === "blocked") return { ok: false, error: "connector_blocked" };
+  let row = await repo.workspaceMcpServer.findFirst({ where: { organizationId: ctx.organizationId, catalogId: entry.id }, select: serverSelect });
+  if (!row) {
+    if ((await repo.workspaceMcpServer.count({ where: { organizationId: ctx.organizationId } })) >= MAX_CONNECTED_SERVERS) return { ok: false, error: "connector_limit_reached" };
+    row = await repo.workspaceMcpServer.create({ data: { organizationId: ctx.organizationId, registryName: `catalog/${entry.id}`, title: entry.name, version: null, remoteUrl: entry.connection.url, transport: "streamable-http", enabled: false, catalogId: entry.id, authKind: entry.auth, addedByUserId: ctx.userId }, select: serverSelect });
+  }
+  return connectRow(repo, ctx, row, input.token, deps, { connector: entry.id }, entry.auth !== "none");
+}
+
+function customRegistryName(url: URL): string {
+  const path = url.pathname.replace(/\/+$/, "");
+  return `custom/${url.host}${path}`.replace(/[^A-Za-z0-9._/-]/g, "-").slice(0, 200);
+}
+
+/** Adds any hosted MCP server by its https address (and token, if it needs one). Admins only. */
+export async function connectCustomServer(repo: ConnectorRepo, ctx: ActorContext, input: { url: unknown; title?: unknown; token?: unknown }, deps: ServiceDeps): Promise<ConnectResult> {
+  if (!ctx.canManage) return { ok: false, error: "workspace_admin_required" };
+  let url: URL;
+  try { url = new URL(String(input.url ?? "").trim()); } catch { return { ok: false, error: "url_invalid" }; }
+  if (url.protocol !== "https:" || url.username || url.password || url.hash || String(input.url).length > 2048 || url.href.includes("{")) return { ok: false, error: "url_invalid" };
+  const registryName = customRegistryName(url);
+  if ((await modeFor(repo, ctx.organizationId, `mcp:${registryName}`)) === "blocked") return { ok: false, error: "connector_blocked" };
+  const title = typeof input.title === "string" && input.title.trim() ? input.title.trim().replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 120) : url.host;
+  let row = await repo.workspaceMcpServer.findFirst({ where: { organizationId: ctx.organizationId, registryName }, select: serverSelect });
+  if (!row) {
+    if ((await repo.workspaceMcpServer.count({ where: { organizationId: ctx.organizationId } })) >= MAX_CONNECTED_SERVERS) return { ok: false, error: "connector_limit_reached" };
+    row = await repo.workspaceMcpServer.create({ data: { organizationId: ctx.organizationId, registryName, title, version: null, remoteUrl: url.toString(), transport: "streamable-http", enabled: false, catalogId: null, authKind: "none", addedByUserId: ctx.userId }, select: serverSelect });
+  }
+  return connectRow(repo, ctx, row, input.token, deps, { custom: url.host });
+}
+
+/** Removes a connection and its stored sign-in. Admins only. */
+export async function disconnectServer(repo: ConnectorRepo, ctx: ActorContext, serverId: string, deps: ServiceDeps): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!ctx.canManage) return { ok: false, error: "workspace_admin_required" };
+  const r = await repo.workspaceMcpServer.deleteMany({ where: { id: serverId, organizationId: ctx.organizationId } });
+  if (r.count !== 1) return { ok: false, error: "connector_not_found" };
+  await deps.audit("connector.disconnect", `workspace_mcp_server:${serverId}`, {});
+  return { ok: true };
+}
+
+/** Sets what the Agent may do with a connector. "blocked" also switches off an existing connection. */
+export async function setConnectorMode(repo: ConnectorRepo, ctx: ActorContext, input: { key: string; mode: unknown }, deps: ServiceDeps): Promise<{ ok: true; mode: ConnectorMode } | { ok: false; error: string }> {
+  if (!ctx.canManage) return { ok: false, error: "workspace_admin_required" };
+  if (!isConnectorMode(input.mode)) return { ok: false, error: "mode_invalid" };
+  const key = input.key;
+  const catalog = findConnector(key);
+  if (!catalog && !/^mcp:[A-Za-z0-9._/-]{1,200}$/.test(key)) return { ok: false, error: "connector_unknown" };
+  const mode = input.mode;
+  await repo.workspaceConnectorPolicy.upsert({
+    where: { organizationId_connectorKey: { organizationId: ctx.organizationId, connectorKey: key } },
+    create: { organizationId: ctx.organizationId, connectorKey: key, mode, updatedByUserId: ctx.userId },
+    update: { mode, updatedByUserId: ctx.userId, ...(mode === "blocked" ? { requestedAt: null, requestedByUserId: null, requestNote: null } : {}) },
+  });
+  if (mode === "blocked") {
+    const where = catalog ? { organizationId: ctx.organizationId, catalogId: key } : { organizationId: ctx.organizationId, registryName: key.slice(4), catalogId: null };
+    await repo.workspaceMcpServer.updateMany({ where, data: { enabled: false } });
+  }
+  await deps.audit("connector.policy_update", `connector:${key}`, { mode });
+  return { ok: true, mode };
+}
+
+/** A member asks an admin to add a connector. Recorded once per connector until handled. */
+export async function requestConnector(repo: ConnectorRepo, ctx: ActorContext, input: { connectorId: string; note?: unknown }, deps: ServiceDeps): Promise<{ ok: true } | { ok: false; error: string }> {
+  const entry = findConnector(input.connectorId);
+  if (!entry) return { ok: false, error: "connector_unknown" };
+  const existing = await repo.workspaceConnectorPolicy.findFirst({ where: { organizationId: ctx.organizationId, connectorKey: entry.id } });
+  if (existing?.mode === "blocked") return { ok: false, error: "connector_blocked" };
+  const note = typeof input.note === "string" ? input.note.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 280) || null : null;
+  await repo.workspaceConnectorPolicy.upsert({
+    where: { organizationId_connectorKey: { organizationId: ctx.organizationId, connectorKey: entry.id } },
+    create: { organizationId: ctx.organizationId, connectorKey: entry.id, mode: DEFAULT_CONNECTOR_MODE, requestedByUserId: ctx.userId, requestedAt: new Date(), requestNote: note },
+    update: { requestedByUserId: ctx.userId, requestedAt: new Date(), requestNote: note },
+  });
+  await deps.audit("connector.request", `connector:${entry.id}`, { connector: entry.id, hasNote: note !== null });
+  return { ok: true };
+}
+
+/** Completes a browser sign-in. Found only by the hash of its unguessable state; expires after 10 minutes. */
+export async function completeOAuthCallback(repo: ConnectorRepo, input: { state: string; code: string }, deps: Omit<ServiceDeps, "audit"> & { audit: (organizationId: string, serverId: string, detail: Record<string, unknown>, outcome: "success" | "failure") => Promise<void> }): Promise<{ ok: true; title: string } | { ok: false; error: string }> {
+  if (!/^[A-Za-z0-9_-]{20,100}$/.test(input.state)) return { ok: false, error: "oauth_state_invalid" };
+  const row = await repo.workspaceMcpServer.findFirst({ where: { oauthStateHash: hashState(input.state) }, select: serverSelect });
+  if (!row?.organizationId) return { ok: false, error: "oauth_state_unknown" };
+  const ctx: ActorContext = { organizationId: row.organizationId, userId: "oauth-callback", canManage: true };
+  // One use only: clear the state before anything else can fail.
+  await repo.workspaceMcpServer.updateMany({ where: { id: row.id, organizationId: row.organizationId }, data: { oauthStateHash: null } });
+  const redirectUrl = deps.redirectUrl ?? connectorOAuthRedirectUrl();
+  const finished = await (deps.finishOAuth ?? finishConnectorOAuth)({ serverUrl: row.remoteUrl, redirectUrl, code: input.code, credential: openCredential(row.organizationId, row.id, row.credentialCiphertext) });
+  if (!finished.ok) {
+    await repo.workspaceMcpServer.updateMany({ where: { id: row.id, organizationId: row.organizationId }, data: { lastCheckAt: new Date(), lastCheckOutcome: "needs_credentials", lastCheckDetail: "Sign-in didn't finish. Connect again.", enabled: false } });
+    await deps.audit(row.organizationId, row.id, { step: "sign_in_finished", error: finished.error }, "failure");
+    return { ok: false, error: finished.error };
+  }
+  const result = await (deps.check ?? checkMcpServer)(row.remoteUrl, { authorization: authorizationHeader(finished.credential) ?? undefined });
+  await storeCheck(repo, ctx, row, result, finished.credential, "oauth");
+  await deps.audit(row.organizationId, row.id, { step: "sign_in_finished", outcome: result.outcome, tools: result.tools.length }, result.outcome === "ok" ? "success" : "failure");
+  return result.outcome === "ok" ? { ok: true, title: row.title } : { ok: false, error: `check_${result.outcome}` };
+}

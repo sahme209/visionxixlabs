@@ -2,6 +2,7 @@ import { STARTER, STARTER_LABEL, starterLaneConfigured } from "@/lib/billing/sta
 import { ServicePriceEstimator } from "@/components/marketing/ServicePriceEstimator";
 import { PipeFlow } from "@/components/marketing/pipeKit/PipeFlow";
 import { EARLY_SIGNUP_RULE, SERVICE_PRICE_LIST } from "@/lib/billing/servicePricing";
+import { offeredPaidAddOns } from "@/lib/billing/paidAddOns";
 import { creditCheckoutMode } from "@/lib/billing/stripeHelper";
 import { PREPAID_FLOW_STAGES } from "@/lib/marketing/prepaidFlowModel";
 import { ownedPlansBinding, ownedPlansIntentState } from "@/lib/billing/ownedCheckoutBridge/http";
@@ -16,6 +17,7 @@ import { parsePublicPlanSelection } from "@/lib/billing/planSelection";
 import type { PublicCheckoutWorkspace, OwnedCheckoutIntentState } from "@/components/billing/PublicPlansCatalog";
 import { PublicPlansCatalog } from "@/components/billing/PublicPlansCatalog";
 import { PlanScreens } from "@/components/marketing/ProductBento";
+import { PageSectionNav } from "@/components/marketing/PageSectionNav";
 
 export const metadata: Metadata = {
   title: "Get started with V19",
@@ -87,6 +89,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
           </p>
         </div>
       </section>
+      <PageSectionNav items={[{href:"#services",label:"Service pricing"},{href:"#ai-rates",label:"AI rates and refunds"},{href:"#plan-screens-title",label:"What is included"},{href:"#plans-faq-title",label:"Pricing questions"}]} />
 
       <section aria-label="How V19 is offered" className="mx-auto grid max-w-[1280px] gap-4 px-5 pb-12 sm:px-8 lg:grid-cols-3 lg:px-10 lg:pb-16">
         <article className="flex flex-col rounded-xl border border-white/9 bg-[#181818] p-6">
@@ -158,6 +161,13 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
             <tbody>{SERVICE_PRICE_LIST.map((row) => <tr key={row.what} className="border-t border-white/7"><td className="px-4 py-3 text-zinc-200">{row.what}</td><td className="px-4 py-3 text-zinc-300">{row.price}</td></tr>)}</tbody>
           </table>
         </div>
+        {offeredPaidAddOns().length ? (
+          <div id="add-ons" className="mt-8">
+            <h3 className="text-base font-medium text-zinc-100">Optional add-ons</h3>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">Offered only where you need them, with the price on the button and the free way next to it. Nothing here is required.</p>
+            <ul className="mt-4 max-w-3xl space-y-2 text-sm">{offeredPaidAddOns().map((a) => <li key={a.key} className="text-zinc-300"><span className="text-zinc-100">{a.name}</span>: {a.priceLine}. Offered in {a.placement}. Free way: {a.freePath.toLowerCase()}.</li>)}</ul>
+          </div>
+        ) : null}
       </section>
 
       <section id="ai-rates" aria-labelledby="ai-rates-heading" className="border-y border-white/[0.07] px-5 py-12 sm:px-8 lg:px-10 lg:py-16">
@@ -259,6 +269,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
         </section>
       )}
 
+      <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-10"><PlanScreens /></div>
       <section aria-labelledby="plans-faq-title" className="public-faq mx-auto max-w-[1200px] px-5 py-20 sm:px-8 lg:px-10">
         <div className="public-faq-intro">
           <h2 id="plans-faq-title" className="text-3xl font-semibold tracking-[-0.03em] text-white">Pricing questions</h2>
@@ -286,7 +297,6 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
           Explore the interactive demo
         </Link>
       </section>
-      <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-10"><PlanScreens /></div>
     </main>
   );
 }

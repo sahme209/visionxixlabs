@@ -18,6 +18,9 @@ describe("MoneyByMonth", () => {
     expect(within(table).getByText("Nov 2026")).toBeTruthy();
     expect(within(table).getByText(/so far/)).toBeTruthy();
     expect(screen.queryByRole("note")).toBeNull();
+    // Each month's bar sits in a full-height column; without it the percentage heights collapse to nothing.
+    const chart = screen.getByRole("region", { name: "Last 12 months" }).querySelector('[aria-hidden="true"]')!;
+    for (const col of Array.from(chart.children)) expect(col.className).toContain("h-full");
   });
 
   it("warns in test mode and says when payments could not be read", () => {

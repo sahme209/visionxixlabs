@@ -1,0 +1,20 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+
+const page = readFileSync("app/status/page.tsx", "utf8");
+
+describe("/status header", () => {
+  it("shows the last check in UTC, never the server's local time without a zone", () => {
+    expect(page).not.toMatch(/toLocaleString\(\)/);
+    expect(page).toMatch(/Last checked <time dateTime=\{report\.generatedAt\}>\{utc\(/);
+  });
+
+  it("offers incident updates as the main action and the anchor it points to exists", () => {
+    expect(page).toContain('href="#status-subscribe" className="public-feature-action');
+    expect(page).toContain('id="status-subscribe"');
+  });
+
+  it("advertises the incident feed, Statuspage summary and maintenance calendar to readers and aggregators", () => {
+    expect(page).toMatch(/alternates: \{ types: \{ "application\/atom\+xml": "\/status\/feed\.xml", "application\/json": STATUSPAGE_SUMMARY_PATH, "text\/calendar": MAINTENANCE_CALENDAR_PATH \} \}/);
+  });
+});

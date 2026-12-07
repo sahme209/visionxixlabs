@@ -16,7 +16,7 @@ function Stat({ label, value, note }: { label: string; value: ReactNode; note?: 
     <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
       <p className="text-[12px] text-zinc-400">{label}</p>
       <p className="mt-1 text-2xl font-medium tabular-nums tracking-tight text-zinc-100">{value}</p>
-      {note && <p className="mt-1 text-[11px] text-zinc-500">{note}</p>}
+      {note && <p className="mt-1 text-[12px] text-zinc-500">{note}</p>}
     </div>
   );
 }
@@ -50,7 +50,7 @@ export default async function CodeInsightsPage({ params }: { params: Promise<{ o
   const { repo: meta, insights, read } = loaded.data;
   const { reviewed, sampled } = insights.reviewedBeforeMerge;
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <CodeRepoHeader owner={owner} name={repo} repo={meta} active="insights" trail={[{ label: "Insights" }]} />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label={`Merged in the last ${insights.windowDays} days`} value={insights.merged} note={insights.topAuthors.length ? `Most from ${insights.topAuthors.slice(0, 3).map((row) => `${row.login} (${row.merged})`).join(", ")}` : "No merges in this window."} />
@@ -64,7 +64,7 @@ export default async function CodeInsightsPage({ params }: { params: Promise<{ o
         <Bars title={`Open pull requests by age (${insights.open})`} unit="open" rows={insights.openAges.map((row) => ({ label: row.label, value: row.count }))} />
       </div>
       {insights.oldestOpen && (
-        <p className="rounded-xl border border-amber-400/20 bg-amber-400/[0.04] px-4 py-3 text-[13px] text-amber-100">
+        <p className="rounded-xl border border-white/10 bg-white/4 px-4 py-3 text-[13px] text-amber-100">
           Oldest open: <Link href={codePullPath(owner, repo, insights.oldestOpen.number)} className="underline underline-offset-2">#{insights.oldestOpen.number} {insights.oldestOpen.title}</Link>, open {insights.oldestOpen.days} day{insights.oldestOpen.days === 1 ? "" : "s"}. <Link href={codePullsPath(owner, repo)} className="text-amber-200/80 underline underline-offset-2">See all open</Link>
         </p>
       )}
@@ -76,10 +76,10 @@ export default async function CodeInsightsPage({ params }: { params: Promise<{ o
             <WeekdayChart byWeekday={activity.activity.byWeekday} />
           </div>
           {activity.activity.contributors.length > 0 ? <ContributorList contributors={activity.activity.contributors.slice(0, 25)} weeks={activity.activity.weeks} /> : <p className="rounded-xl border border-white/10 px-4 py-6 text-center text-[13px] text-zinc-500">No commits on {activity.meta.defaultBranch} yet.</p>}
-          <p className="text-[11px] text-zinc-500">From the {activity.activity.commitsRead.toLocaleString("en-US")} most recent commits on {activity.meta.defaultBranch}{activity.complete ? " (all of them)" : activity.activity.since ? `, back to ${activity.activity.since.slice(0, 10)}` : ""}. People are matched by account, or by commit name when a commit has no account.</p>
+          <p className="text-[12px] text-zinc-500">From the {activity.activity.commitsRead.toLocaleString("en-US")} most recent commits on {activity.meta.defaultBranch}{activity.complete ? " (all of them)" : activity.activity.since ? `, back to ${activity.activity.since.slice(0, 10)}` : ""}. People are matched by account, or by commit name when a commit has no account.</p>
         </section>
       )}
-      <p className="text-[11px] text-zinc-500">Read from the {read} most recently updated pull requests on the server (up to 75 closed and 50 open). Sizes use the same S, M, L and XL labels as the pull request list.</p>
+      <p className="text-[12px] text-zinc-500">Read from the {read} most recently updated pull requests on the server (up to 75 closed and 50 open). Sizes use the same S, M, L and XL labels as the pull request list.</p>
     </div>
   );
 }

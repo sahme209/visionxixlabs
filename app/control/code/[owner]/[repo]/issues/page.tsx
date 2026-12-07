@@ -41,7 +41,7 @@ export default async function CodeIssuesPage({ params, searchParams }: { params:
       return `${base}${text ? `?${text}` : ""}`;
     };
     return (
-      <div className="space-y-5">
+      <div className="space-y-4">
         <CodeRepoHeader owner={owner} name={repo} repo={meta} active="issues" />
         <div className="overflow-hidden rounded-xl border border-white/10">
           <div className="flex flex-wrap items-center gap-3 border-b border-white/10 bg-white/[0.03] px-4 py-2.5">
@@ -77,7 +77,7 @@ export default async function CodeIssuesPage({ params, searchParams }: { params:
               {assignee && <input type="hidden" name="assignee" value={assignee} />}
               <label className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-black/30 px-2 py-1"><Search aria-hidden className="h-3.5 w-3.5 text-zinc-500" /><span className="sr-only">Search issues</span><input name="q" defaultValue={q} placeholder="Search issues" className="w-56 bg-transparent text-xs text-zinc-100 outline-none placeholder:text-zinc-600" /></label>
             </form>
-            <Link href={codeNewIssuePath(owner, repo)} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-400"><CircleDot aria-hidden className="h-3.5 w-3.5" />New issue</Link>
+            <Link href={codeNewIssuePath(owner, repo)} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm gap-1.5"><CircleDot aria-hidden className="h-3.5 w-3.5" />New issue</Link>
           </div>
           <ul className="divide-y divide-white/[0.06]">
             {issues.map((issue) => (
@@ -86,21 +86,21 @@ export default async function CodeIssuesPage({ params, searchParams }: { params:
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link href={codeIssuePath(owner, repo, issue.number)} className="text-[14px] font-medium text-zinc-100 hover:text-sky-200">{issue.title}</Link>
-                    {issue.labels.slice(0, 5).map((entry) => <Link key={entry.name} href={href({ label: entry.name, page: null })} className="rounded-full border px-2 py-px text-[11px]" style={labelStyle(entry.color)}>{entry.name}</Link>)}
+                    {issue.labels.slice(0, 5).map((entry) => <Link key={entry.name} href={href({ label: entry.name, page: null })} className="rounded-full border px-2 py-px text-[12px]" style={labelStyle(entry.color)}>{entry.name}</Link>)}
                   </div>
                   <p className="mt-1 text-[12px] text-zinc-500">#{issue.number} {issue.state === "closed" ? `closed ${relativeTime(issue.closedAt)}` : `opened ${relativeTime(issue.createdAt)}`} by {openedInV19By(issue.body)?.name ?? issue.authorLogin}{issue.milestone && <> · <Link href={href({ milestone: issue.milestone.title, page: null })} className="inline-flex items-center gap-1 hover:text-zinc-300"><Flag aria-hidden className="h-3 w-3" />{issue.milestone.title}</Link></>}</p>
                 </div>
-                {issue.assignees.length > 0 && <span className="flex shrink-0 items-start gap-1">{issue.assignees.slice(0, 3).map((login) => <Link key={login} href={href({ assignee: login, page: null })} title={`Assigned to ${login}`} className="inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-white/15 bg-white/5 px-1.5 text-[10px] uppercase text-zinc-300 hover:border-sky-300/40">{login.slice(0, 2)}</Link>)}</span>}
+                {issue.assignees.length > 0 && <span className="flex shrink-0 items-start gap-1">{issue.assignees.slice(0, 3).map((login) => <Link key={login} href={href({ assignee: login, page: null })} title={`Assigned to ${login}`} className="cockpit-btn min-w-5 justify-center">{login.slice(0, 2)}</Link>)}</span>}
                 {issue.comments > 0 && <span className="inline-flex shrink-0 items-start gap-1 text-[12px] text-zinc-500"><MessageSquare aria-hidden className="mt-0.5 h-3.5 w-3.5" />{issue.comments}</span>}
               </li>
             ))}
-            {issues.length === 0 && <li className="px-4 py-10 text-center text-[13px] text-zinc-500">{q || label || milestone || assignee ? "No issues match." : state === "open" ? "No open issues." : "No closed issues yet."}</li>}
+            {issues.length === 0 && <li className="px-4 py-8 text-center text-[13px] text-zinc-500">{q || label || milestone || assignee ? "No issues match." : state === "open" ? "No open issues." : "No closed issues yet."}</li>}
           </ul>
         </div>
         {(page > 1 || issues.length === ISSUES_PER_PAGE) && (
           <nav aria-label="Pages" className="flex justify-center gap-2 text-xs">
-            {page > 1 && <Link href={href({ page: String(page - 1) })} className="rounded-lg border border-white/12 px-3 py-1 text-zinc-200 hover:bg-white/5">Newer</Link>}
-            {issues.length === ISSUES_PER_PAGE && <Link href={href({ page: String(page + 1) })} className="rounded-lg border border-white/12 px-3 py-1 text-zinc-200 hover:bg-white/5">Older</Link>}
+            {page > 1 && <Link href={href({ page: String(page - 1) })} className="cockpit-btn cockpit-btn-sm">Newer</Link>}
+            {issues.length === ISSUES_PER_PAGE && <Link href={href({ page: String(page + 1) })} className="cockpit-btn cockpit-btn-sm">Older</Link>}
           </nav>
         )}
       </div>

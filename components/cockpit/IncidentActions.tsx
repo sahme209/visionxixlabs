@@ -103,7 +103,7 @@ export function IncidentActions({ incidentId, reference }: { incidentId: string;
   const ownerLabel = !detail ? "" : detail.owner.state === "assigned" ? detail.owner.displayName : detail.owner.state === "unassigned" ? "Unassigned" : "No longer in this workspace";
 
   return <section aria-label={`Incident ${reference}`} className="mt-3 w-full space-y-4 rounded-lg border border-white/10 bg-white/[0.02] p-4 text-left">
-    {!detail && !loadError && <p role="status" className="text-xs text-zinc-400">Loading incident…</p>}
+    {!detail && !loadError && <p role="status" className="cockpit-loading">Loading incident…</p>}
     {loadError && <p role="alert" className="text-xs text-amber-300">{loadError} <button type="button" className="underline" onClick={() => void load()}>Retry</button></p>}
     {detail && <>
       <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
@@ -140,19 +140,19 @@ export function IncidentActions({ incidentId, reference }: { incidentId: string;
           </select>
         </label>
         <button type="submit" className={button} disabled={busy || !owner}>{busy ? "Saving…" : "Save owner"}</button>
-        {detail.candidatesLimited && <p className="w-full text-[11px] text-zinc-500">Showing the first 100 people who can own incidents.</p>}
+        {detail.candidatesLimited && <p className="w-full text-[12px] text-zinc-500">Showing the first 100 people who can own incidents.</p>}
       </form>}
       {!detail.canChangeStatus && <p className="text-xs text-zinc-500">Owners, admins and operators can change status and assign owners.</p>}
 
       <div className="space-y-2" aria-label="Investigation updates" role="region">
         <h3 className="text-xs font-semibold text-zinc-200">Investigation updates</h3>
-        {detail.notes.length === 0 && <p className="text-xs text-zinc-500">No investigation updates yet.</p>}
+        {detail.notes.length === 0 && <p className="cockpit-empty-line">No investigation updates yet.</p>}
         <ul className="space-y-2">{detail.notes.map((n) => <li key={n.id} className="rounded-md border border-white/[0.06] p-2 text-xs">
           <p className="whitespace-pre-wrap text-zinc-200">{n.body}</p>
           <p className="mt-1 text-zinc-500">{n.authoredByYou ? "You" : "Workspace member"} · <time dateTime={n.recordedAt}>{new Date(n.recordedAt).toLocaleString()}</time>
             {n.evidence && <> · Release evidence <code>{n.evidence.commit.slice(0, 12)}</code></>}</p>
         </li>)}</ul>
-        {detail.notesLimited && <p className="text-[11px] text-zinc-500">Showing the latest 20 updates.</p>}
+        {detail.notesLimited && <p className="text-[12px] text-zinc-500">Showing the latest 20 updates.</p>}
         {detail.canAddUpdate && <form className="space-y-2" onSubmit={(event) => {
           event.preventDefault();
           const body = note.trim();

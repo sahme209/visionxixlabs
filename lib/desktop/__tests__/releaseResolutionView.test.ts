@@ -3,19 +3,19 @@ import {createElement,Profiler} from 'react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,act} from '@testing-library/react';
 const m=vi.hoisted(()=>({create:vi.fn(),revise:vi.fn(),observe:vi.fn(),requests:vi.fn(),executions:vi.fn(),revision:vi.fn(),config:{},contextRevision:0,listeners:new Set<()=>void>()}));
-vi.mock('../../../desktop/src/lib/desktopClient',()=>({desktopClient:{deploymentRequests:m.requests,listDeploymentExecutions:m.executions,observeDeploymentExecution:m.observe,deploymentRequestForRevision:m.revision,createDeploymentRequest:m.create,reviseDeploymentRequest:m.revise,get config(){return m.config},subscribeContext:(listener:()=>void)=>{m.listeners.add(listener);return()=>{m.listeners.delete(listener)}},getContextRevision:()=>m.contextRevision}}));
+vi.mock('../../../desktop/src/lib/desktopClient',()=>({desktopClient:{getChangeTickets:async()=>({ok:false,error:'not_loaded'}),deploymentRequests:m.requests,listDeploymentExecutions:m.executions,observeDeploymentExecution:m.observe,deploymentRequestForRevision:m.revision,createDeploymentRequest:m.create,reviseDeploymentRequest:m.revise,get config(){return m.config},subscribeContext:(listener:()=>void)=>{m.listeners.add(listener);return()=>{m.listeners.delete(listener)}},getContextRevision:()=>m.contextRevision}}));
 const releaseContext={window:null,scope:{applicationCount:1,repositoryCount:0,targetEnvironment:null},approval:{prStatus:'pending',noPrRequired:false},readiness:{developmentReady:false,productionReady:false,validationStepCount:0,deferredValidation:false,approvalDecision:'needs_attention',blockers:['Resolve release details']},recovery:{rollbackAvailability:'unknown',backupRequired:false,evidenceCount:0},observation:{status:'not_connected',recordedMonitoringPlan:false}};
 import {DeploymentRequestsView} from '../../../desktop/src/views/DeploymentRequestsView';
 beforeEach(()=>{vi.clearAllMocks();m.config={};m.contextRevision=0;m.listeners.clear();m.observe.mockResolvedValue({ok:false,error:"Unavailable"});m.requests.mockResolvedValue({ok:true,data:[]});m.executions.mockResolvedValue({ok:true,data:{executions:[]}})});afterEach(()=>{cleanup();vi.useRealTimers()});
 it('leaves ticket-first drafts to Tickets',async()=>{
- render(createElement(DeploymentRequestsView));await screen.findByText(/No planned releases yet/);
+ render(createElement(DeploymentRequestsView));await screen.findByText(/No change requests yet/);
  expect(screen.queryByText('Start from ticket')).toBeNull();
 });
 it('keeps draft actions limited to completion and history',async()=>{m.requests.mockResolvedValue({ok:true,data:[{id:'draft1',title:'Unresolved ticket',status:'draft',version:1,correlationId:'c',updatedAt:'2026-10-24T00:00:00Z',latestPlaybook:null,releaseContext}]});render(createElement(DeploymentRequestsView));await screen.findByRole('button',{name:/^Unresolved ticket/});expect(screen.getByRole('button',{name:'Complete release details'})).toBeTruthy();expect(screen.getByText('Review history')).toBeTruthy();expect(screen.queryByText('Generate next playbook')).toBeNull();expect(screen.queryByText('Collect GitHub evidence')).toBeNull();expect(screen.queryByText('Review execution controls')).toBeNull()});
 it('shows the original ticket details while completing the guarded intake',async()=>{m.requests.mockResolvedValue({ok:true,data:[{id:'draft1',title:'Unresolved ticket',status:'draft',version:1,correlationId:'c',updatedAt:'2026-10-24T00:00:00Z',latestPlaybook:null,releaseContext}]});m.revision.mockResolvedValue({ok:true,data:{id:'draft1',version:1,intake:{kind:'resolution_draft',title:'Unresolved ticket',applications:['Checkout'],requestDetails:'Need the application owner to resolve the pipeline.',ticketUrl:'https://tickets.example.test/42'}}});render(createElement(DeploymentRequestsView));await screen.findByRole('button',{name:/^Unresolved ticket/});fireEvent.click(screen.getByRole('button',{name:'Complete release details'}));await screen.findByText('Need the application owner to resolve the pipeline.');expect(screen.getByText('https://tickets.example.test/42')).toBeTruthy();expect(screen.getByLabelText('Request title')).toHaveProperty('value','Unresolved ticket')});
 
 it('marks future intake steps unavailable and keeps prior steps navigable without losing input',async()=>{
- render(createElement(DeploymentRequestsView));await screen.findByText(/No planned releases yet/);fireEvent.click(screen.getByRole('button',{name:'Plan a release'}));
+ render(createElement(DeploymentRequestsView));await screen.findByText(/No change requests yet/);fireEvent.click(screen.getByRole('button',{name:'Plan a release'}));
  expect(screen.getByRole('button',{name:'2. Scope'})).toHaveProperty('disabled',true);
  expect(screen.getByRole('button',{name:'1. Window'}).getAttribute('aria-current')).toBe('step');
  fireEvent.change(screen.getByLabelText('Request title'),{target:{value:'Preserved release title'}});
@@ -30,7 +30,7 @@ it('marks future intake steps unavailable and keeps prior steps navigable withou
 });
 
 it('separates the final Continue click from the submit control',async()=>{
- render(createElement(DeploymentRequestsView));await screen.findByText(/No planned releases yet/);fireEvent.click(screen.getByRole('button',{name:'Plan a release'}));
+ render(createElement(DeploymentRequestsView));await screen.findByText(/No change requests yet/);fireEvent.click(screen.getByRole('button',{name:'Plan a release'}));
  const fill=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
  const next=()=>fireEvent.click(screen.getByRole('button',{name:'Continue'}));
  fill('Request title','Unsent transition test');fill('Window start','2030-01-01T12:00');fill('Window end','2030-01-01T13:00');next();
@@ -74,23 +74,23 @@ it('retains a rejected execution record and keeps the batch held until its delay
  await mountExecutions([workflow,{...workflow,id:'execution-b'}]);await act(async()=>a.reject(new Error('Synthetic read rejection')));
  await act(async()=>vi.advanceTimersByTime(15000));expect(m.observe).toHaveBeenCalledTimes(2);
  await act(async()=>b.resolve({ok:true,data:{...workflow,id:'execution-b',workflowRunId:'sibling-observed'}}));
- expect(screen.getByText('Workflow run: sibling-observed')).toBeTruthy();expect(screen.getAllByText('GitHub workflow: in progress')).toHaveLength(2);expect(screen.queryByText(/GitHub workflow: completed/)).toBeNull();
+ expect(screen.getByText('Workflow run: sibling-observed')).toBeTruthy();expect(screen.getAllByText('GitHub workflow: In progress')).toHaveLength(2);expect(screen.queryByText(/GitHub workflow: completed/)).toBeNull();
  await act(async()=>vi.advanceTimersByTime(5000));expect(m.observe).toHaveBeenCalledTimes(4);
 });
 it('settles a synchronous observer throw without skipping its sibling or falsely completing a run',async()=>{
  const sibling=observationDeferred();m.observe.mockImplementation((id:string)=>{if(id===workflow.id)throw Error('Synthetic synchronous read failure');return sibling.promise});
  await mountExecutions([workflow,{...workflow,id:'execution-b'}]);expect(m.observe).toHaveBeenCalledTimes(2);await act(async()=>vi.advanceTimersByTime(15000));expect(m.observe).toHaveBeenCalledTimes(2);
- await act(async()=>sibling.resolve({ok:false,error:'Unavailable'}));expect(screen.getAllByText('GitHub workflow: in progress')).toHaveLength(2);await act(async()=>vi.advanceTimersByTime(5000));expect(m.observe).toHaveBeenCalledTimes(4);
+ await act(async()=>sibling.resolve({ok:false,error:'Unavailable'}));expect(screen.getAllByText('GitHub workflow: In progress')).toHaveLength(2);await act(async()=>vi.advanceTimersByTime(5000));expect(m.observe).toHaveBeenCalledTimes(4);
 });
 it('discards a replaced effect’s delayed completed result while the newer saved status remains current',async()=>{
  const old=observationDeferred(),current=observationDeferred();m.observe.mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise);
  await mountExecutions([{...workflow,status:'queued'}]);expect(m.observe).toHaveBeenCalledTimes(1);
  m.executions.mockResolvedValueOnce({ok:true,data:{executions:[workflow]}});await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Refresh'})));expect(m.observe).toHaveBeenCalledTimes(2);
- await act(async()=>old.resolve({ok:true,data:{...workflow,status:'completed',workflowRunId:'stale-old'}}));expect(screen.getByText('GitHub workflow: in progress')).toBeTruthy();expect(screen.queryByText('Workflow run: stale-old')).toBeNull();
+ await act(async()=>old.resolve({ok:true,data:{...workflow,status:'completed',workflowRunId:'stale-old'}}));expect(screen.getByText('GitHub workflow: In progress')).toBeTruthy();expect(screen.queryByText('Workflow run: stale-old')).toBeNull();
  await act(async()=>current.resolve({ok:true,data:{...workflow,workflowRunId:'current-run'}}));expect(screen.getByText('Workflow run: current-run')).toBeTruthy();
 });
 it('never polls completed or tracking-unavailable workflow records',async()=>{
- await mountExecutions([{...workflow,status:'completed'},{...workflow,id:'execution-b',status:'tracking_unavailable'}]);await act(async()=>vi.advanceTimersByTime(30000));expect(m.observe).not.toHaveBeenCalled();expect(screen.getByText('GitHub workflow: completed')).toBeTruthy();expect(screen.getByText('GitHub workflow: tracking unavailable')).toBeTruthy();
+ await mountExecutions([{...workflow,status:'completed'},{...workflow,id:'execution-b',status:'tracking_unavailable'}]);await act(async()=>vi.advanceTimersByTime(30000));expect(m.observe).not.toHaveBeenCalled();expect(screen.getByText('GitHub workflow: Completed')).toBeTruthy();expect(screen.getByText('GitHub workflow: Tracking unavailable')).toBeTruthy();
 });
 
 async function openFilledIntake(mode:'create'|'revise',observeCommit?:()=>void){
@@ -100,7 +100,7 @@ async function openFilledIntake(mode:'create'|'revise',observeCommit?:()=>void){
  }
  const content=createElement(DeploymentRequestsView);const view=render(observeCommit?createElement(Profiler,{id:'intake-context-commit',onRender:observeCommit},content):content);
  if(mode==='revise'){await screen.findByRole('button',{name:/^Existing pending fixture/});fireEvent.click(screen.getByRole('button',{name:'Revise'}));await screen.findByText('Revise release request · v3 → v4')}
- else{await screen.findByText(/No planned releases yet/);fireEvent.click(screen.getByRole('button',{name:'Plan a release'}))}
+ else{await screen.findByText(/No change requests yet/);fireEvent.click(screen.getByRole('button',{name:'Plan a release'}))}
  const fill=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}}),next=()=>fireEvent.click(screen.getByRole('button',{name:'Continue'}));
  fill('Request title','Captured intake fixture');fill('Window start','2030-01-01T12:00');fill('Window end','2030-01-01T13:00');next();
  for(const [label,value] of [['Applications (comma or line separated)','Fixture app'],['Clients (comma or line separated)','Fixture client'],['Deployment owner','Fixture owner'],['Application owner','Fixture app owner'],['Escalation owner','Fixture escalation'],['Repository URLs','https://github.com/fixture/repository'],['Production PR URLs','https://github.com/fixture/repository/pull/1'],['Source branch','fixture-branch']])fill(label,value);

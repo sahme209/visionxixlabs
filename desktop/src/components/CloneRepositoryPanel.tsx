@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { Notice } from "./Notice";
 import { useEffect, useState } from "react";
 import { desktopClient } from "../lib/desktopClient";
 
@@ -36,9 +37,9 @@ export function CloneRepositoryPanel({ initialRepository = "" }: { initialReposi
 
   const field = "w-full rounded-md border border-white/10 bg-white/3 px-3 py-2 text-[13px] text-white placeholder:text-zinc-600 focus:outline-solid focus:outline-1 focus:outline-white/30";
   return <div className="space-y-3">
-    <label className="block"><span className="mb-1 block text-[11px] text-zinc-500">Repository</span>
+    <label className="block"><span className="mb-1 block text-[12px] text-zinc-500">Repository</span>
       <input className={field} placeholder="owner/repo" value={repositoryFullName} onChange={event => setRepositoryFullName(event.target.value)} /></label>
-    <label className="block"><span className="mb-1 block text-[11px] text-zinc-500">Destination folder</span>
+    <label className="block"><span className="mb-1 block text-[12px] text-zinc-500">Destination folder</span>
       <input className={field} placeholder="~/V19/repos" value={destination} onChange={event => setDestination(event.target.value)} /></label>
     <div className="flex items-center gap-3">
       <button data-help-id="repositories.clone" type="button" className="btn-secondary" onClick={() => void cloneRepository()}
@@ -47,6 +48,6 @@ export function CloneRepositoryPanel({ initialRepository = "" }: { initialReposi
       </button>
       {status === "done" && clonedPath && <span role="status" className="text-[12px] text-emerald-300">Cloned to {clonedPath}</span>}
     </div>
-    {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
+    {error && <Notice>{error}</Notice>}
   </div>;
 }

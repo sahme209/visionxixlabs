@@ -1,0 +1,278 @@
+/**
+ * Reach: what one change touches, drawn before anyone approves it. The change sits on the left; six
+ * lanes fan out to everything V19 has on record for it in that environment (hosted apps, customers,
+ * secrets, flags, runners and servers, areas of code), and a row of beads underneath shows what
+ * happened the last times this repository shipped there (incidents, rollbacks, failed health checks).
+ *
+ * Every node says where it comes from. "recorded" is a fact V19 stored (an app's live commit, a secret's
+ * version, an incident on a release); "label" comes from a label someone set on the environment (tenant:acme);
+ * "inferred" is a guess from file names (the code lane). The picture never mixes them up and never
+ * claims more than its records: an empty lane says it found nothing, not that nothing is affected.
+ *
+ * Pure layout: no I/O and no clock. Drawn by reachRender.ts; ReachData is declared here so the desktop
+ * app imports no server code. Each node and bead opens a close-up (rhCloseUp).
+ */
+import { buildCloseUp, closeUpMoment, type CloseUp, type CloseUpFact, type CloseUpStepInput, type CloseUpTone } from "../closeUp/closeUp";
+
+export type ReachSource = "recorded" | "label" | "inferred";
+export type ReachSubjectKind = "deploy" | "merge" | "bypass" | "agent_request";
+
+export interface ReachData {
+  subject: {
+    kind: ReachSubjectKind; id: string;
+    /** owner/name, or null when an agent request names no repository. */
+    repository: string | null;
+    /** Full commit the approval covers; null for agent requests. */
+    commit: string | null;
+    /** What the agent said it would do (agent requests only). Its own words. */
+    summary?: string | null;
+    requestedAt: string;
+  };
+  environment: { id: string; name: string; tier: string } | null;
+  apps: Array<{ id: string; name: string; domains: string[]; instances: number; liveCommit: string | null; liveSince: string | null; server: string | null; gradual: boolean }>;
+  /** From the environment's labels: tenant:, customer:, region:, ring:. */
+  customers: Array<{ key: string; value: string }>;
+  secrets: Array<{ name: string; version: number; shared: boolean; rotatedAt: string | null; rotateEveryDays: number | null; lastUsedAt: string | null; lastUsedBy: string | null }>;
+  /** Flags serving something other than off in this environment right now. */
+  flags: Array<{ key: string; name: string; enabled: boolean; rolloutPercent: number; updatedAt: string }>;
+  runners: Array<{ kind: "server" | "tests"; name: string; state: string; at: string | null; detail: string | null }>;
+  /** File-name reading of the diff from the live commit to the commit under review. */
+  code: {
+    state: "read" | "unavailable" | "not_applicable";
+    base: string | null; files: number;
+    areas: Array<{ area: string; files: number }>;
+    rollback: "likely_clean" | "needs_plan" | null;
+    /** Why the diff could not be read, in plain words. */
+    note: string | null;
+  };
+  /** The last times this repository (or, for agent requests, this target) shipped to this environment, newest first. */
+  history: Array<{
+    id: string; commit: string | null; at: string; by: string | null;
+    outcome: "clean" | "incident" | "rolled_back" | "failed" | "health_failed" | "running" | "unknown";
+    incidents: Array<{ title: string; severity: string; reportedAt: string; resolvedAt: string | null; status: string }>;
+    rolledBackAt: string | null;
+    healthFailure: string | null;
+    note: string | null;
+  }>;
+  /** SHA-256 over everything above, computed by the server; the approval records it. */
+  digest: string;
+  readAt: string;
+}
+
+export const RH_LANES = [
+  { key: "apps", label: "Apps", empty: "No V19 Hosting app serves this here." },
+  { key: "customers", label: "Customers", empty: "The environment has no tenant or region labels." },
+  { key: "secrets", label: "Secrets", empty: "No V19 secret is handed to it here." },
+  { key: "flags", label: "Flags", empty: "No V19 flag is on in this environment." },
+  { key: "runners", label: "Runs on", empty: "No V19 server or runner on record." },
+  { key: "code", label: "Code", empty: "" },
+] as const;
+export type RhLane = (typeof RH_LANES)[number]["key"];
+
+export type RhTone = "none" | "ok" | "bad" | "wait";
+export interface RhNode { id: string; lane: RhLane; label: string; source: ReachSource; tone: RhTone; x: number; y: number; w: number }
+export interface RhRow { lane: RhLane; label: string; y: number; count: number; hidden: number; empty: string | null }
+export interface RhBead { id: string; x: number; outcome: ReachData["history"][number]["outcome"]; label: string }
+export interface RhDetail { title: string; kicker: string; tone: CloseUpTone; steps: CloseUpStepInput[]; facts: Array<CloseUpFact | null> }
+export interface RhScene {
+  width: number; height: number;
+  origin: { x: number; y: number; title: string; sub: string };
+  laneX: number; rows: RhRow[]; nodes: RhNode[];
+  beads: RhBead[]; beadY: number;
+  headline: string; sub: string; history: string;
+  /** True when at least one node is a guess from file names. */
+  hasInferred: boolean;
+  details: Record<string, RhDetail>;
+}
+
+const ROW = 40;
+const CHAR = 6.7;
+const PILL_PAD = 22;
+const GAP = 8;
+const MAX_PER_LANE = 8;
+const AREA_WORD: Record<string, string> = {
+  database_migration: "Database migration", ci_cd: "Pipelines", auth_security: "Sign-in and permissions", infrastructure: "Infrastructure",
+  dependencies: "Dependencies", secrets_config: "Secrets and config", api_contract: "API contract", frontend: "Screens", tests: "Tests", docs: "Docs", application: "Application code",
+};
+const SENSITIVE_AREAS = new Set(["database_migration", "ci_cd", "auth_security", "infrastructure", "secrets_config", "api_contract"]);
+const OUTCOME_WORD: Record<ReachData["history"][number]["outcome"], string> = {
+  clean: "went out cleanly", incident: "had an incident", rolled_back: "was rolled back", failed: "failed to go out", health_failed: "failed its health check", running: "is going out now", unknown: "outcome not recorded",
+};
+const BAD = new Set(["incident", "rolled_back", "failed", "health_failed"]);
+const SUBJECT_WORD: Record<ReachSubjectKind, string> = { deploy: "Deploy", merge: "Merge", bypass: "Emergency bypass", agent_request: "Agent request" };
+
+const short = (sha: string | null | undefined) => (sha ? sha.slice(0, 7) : "");
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+/** A generous estimate of 12px text: capitals, digits and wide marks take more room than lower case. */
+const textWidth = (label: string) => [...label].reduce((w, ch) => w + (/[A-Z0-9%_@#MW]/.test(ch) ? 8.4 : /[il.,:'|!]/.test(ch) ? 3.6 : CHAR), 0);
+const pillWidth = (label: string) => Math.round(textWidth(label) + PILL_PAD + 6);
+const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : "");
+
+function laneItems(data: ReachData, lane: RhLane): Array<{ id: string; label: string; source: ReachSource; tone: RhTone; detail: RhDetail }> {
+  const env = data.environment?.name ?? "this environment";
+  switch (lane) {
+    case "apps": return data.apps.map((a) => ({
+      id: `app:${a.id}`, label: a.name, source: "recorded", tone: "none",
+      detail: {
+        title: a.name, kicker: "App", tone: "none",
+        steps: [{ at: a.liveSince, label: a.liveCommit ? `Running ${short(a.liveCommit)} in ${env}` : `Not running in ${env} yet`, by: "V19 Hosting" }, { at: data.subject.requestedAt, label: `This change asked to replace it`, tone: "wait" }],
+        facts: [
+          a.domains.length ? { label: "Addresses", value: a.domains.slice(0, 4).join(", ") } : null,
+          { label: "Copies", value: String(a.instances) },
+          a.server ? { label: "Server", value: a.server } : null,
+          { label: "Rollout", value: a.gradual ? "Gradual: a share of traffic first" : "All traffic at once" },
+          a.liveCommit && data.subject.commit ? { label: "From → to", value: `${short(a.liveCommit)} → ${short(data.subject.commit)}`, mono: true } : null,
+          { label: "Source", value: "Recorded by V19 Hosting" },
+        ],
+      },
+    }));
+    case "customers": return data.customers.map((c) => ({
+      id: `cust:${c.key}:${c.value}`, label: c.key === "tenant" || c.key === "customer" ? c.value : `${c.key} ${c.value}`, source: "label", tone: "none",
+      detail: { title: c.value, kicker: c.key === "region" ? "Region" : c.key === "ring" ? "Ring" : "Customer", tone: "none", steps: [], facts: [{ label: "Why it is here", value: `${env} is labelled ${c.key}:${c.value}. Everyone ${env} serves is reached.` }, { label: "Source", value: "A label set on the environment, not a list of accounts" }] },
+    }));
+    case "secrets": return data.secrets.map((s) => {
+      const overdue = s.rotateEveryDays !== null && s.rotatedAt !== null && Date.parse(data.readAt) - Date.parse(s.rotatedAt) > s.rotateEveryDays * 86_400_000;
+      return {
+        id: `secret:${s.name}`, label: s.name, source: "recorded", tone: overdue ? "wait" : "none",
+        detail: {
+          title: s.name, kicker: "Secret", tone: overdue ? "wait" : "none",
+          steps: [{ at: s.rotatedAt, label: `Version ${s.version} set` }, ...(s.lastUsedAt ? [{ at: s.lastUsedAt, label: "Last handed to a workload", by: s.lastUsedBy ?? undefined }] : [])],
+          facts: [
+            { label: "Scope", value: s.shared ? "Shared by every environment" : `Only ${env}` },
+            { label: "Version", value: String(s.version) },
+            s.rotateEveryDays !== null ? { label: "Rotate every", value: `${s.rotateEveryDays} days${overdue ? " (overdue)" : ""}` } : null,
+            { label: "Value", value: "Never shown. V19 records names and versions only." },
+          ],
+        },
+      };
+    });
+    case "flags": return data.flags.map((f) => ({
+      id: `flag:${f.key}`, label: f.enabled && f.rolloutPercent > 0 && f.rolloutPercent < 100 ? `${f.key} ${f.rolloutPercent}%` : f.key, source: "recorded", tone: "none",
+      detail: {
+        title: f.name || f.key, kicker: "Flag", tone: "none",
+        steps: [{ at: f.updatedAt, label: f.enabled ? `On in ${env}${f.rolloutPercent < 100 ? ` for ${f.rolloutPercent}%` : ""}` : `Off in ${env}` }],
+        facts: [{ label: "Key", value: f.key, mono: true }, { label: "Why it is here", value: "It serves something in this environment now. Whether this change reads it is not known." }, { label: "Source", value: "Recorded by V19 Flags" }],
+      },
+    }));
+    case "runners": return data.runners.map((r, i) => ({
+      id: `run:${i}:${r.name}`, label: r.name, source: "recorded", tone: r.kind === "tests" ? (r.state === "succeeded" ? "ok" : r.state === "failed" || r.state === "timed_out" ? "bad" : "none") : "none",
+      detail: {
+        title: r.name, kicker: r.kind === "tests" ? "Tests on a V19 Runner" : "Server", tone: r.kind === "tests" && r.state === "succeeded" ? "ok" : r.kind === "tests" && (r.state === "failed" || r.state === "timed_out") ? "bad" : "none",
+        steps: r.at ? [{ at: r.at, label: r.kind === "tests" ? `Tests ${r.state} for this commit` : `Last seen ${r.state}` }] : [],
+        facts: [r.detail ? { label: "Detail", value: r.detail } : null, { label: "Source", value: r.kind === "tests" ? "Recorded by V19 Runner" : "Recorded by V19 Hosting" }],
+      },
+    }));
+    case "code": return data.code.state === "read" ? data.code.areas.filter((a) => a.area !== "tests" && a.area !== "docs").map((a) => ({
+      id: `code:${a.area}`, label: AREA_WORD[a.area] ?? a.area, source: "inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none",
+      detail: {
+        title: AREA_WORD[a.area] ?? a.area, kicker: "Code, inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none", steps: [],
+        facts: [
+          { label: "Files", value: plural(a.files, "file") },
+          { label: "Compared", value: `${short(data.code.base)} → ${short(data.subject.commit)}`, mono: true },
+          { label: "How V19 knows", value: "A guess from file names only. V19 did not read the code or run it." },
+        ],
+      },
+    })) : [];
+  }
+}
+
+export function buildReach(input: { data: ReachData; width: number }): RhScene {
+  const { data } = input;
+  const width = Math.max(520, Math.round(input.width));
+  const originW = Math.min(200, Math.round(width * 0.26));
+  const laneX = originW + 56;
+  const labelW = 84;
+  const nodesX = laneX + labelW;
+  const rows: RhRow[] = []; const nodes: RhNode[] = []; const details: Record<string, RhDetail> = {};
+  let y = 28;
+  for (const lane of RH_LANES) {
+    const items = laneItems(data, lane.key);
+    let x = nodesX; let shown = 0;
+    for (const item of items.slice(0, MAX_PER_LANE)) {
+      const label = clip(item.label, 28); const w = pillWidth(label);
+      if (x + w > width - 52 && shown > 0) break;
+      nodes.push({ id: item.id, lane: lane.key, label, source: item.source, tone: item.tone, x, y, w });
+      details[item.id] = item.detail;
+      x += w + GAP; shown += 1;
+    }
+    const empty = lane.key === "code"
+      ? data.code.state === "read" ? (shown === 0 ? (data.code.files > 0 ? "Only tests and docs changed." : "No file changed since the live commit.") : null)
+        : data.code.state === "not_applicable" ? "No commit to compare." : data.code.note ?? "The diff could not be read."
+      : shown === 0 ? lane.empty : null;
+    rows.push({ lane: lane.key, label: lane.label, y, count: items.length, hidden: items.length - shown, empty });
+    y += ROW;
+  }
+  const originY = 28 + ((RH_LANES.length - 1) * ROW) / 2;
+  const beadY = y + 22;
+  const beads: RhBead[] = [];
+  const history = data.history.slice(0, 12);
+  // Newest on the right, so the row reads like time.
+  history.slice().reverse().forEach((h, i) => {
+    const id = `ship:${h.id}`;
+    beads.push({ id, x: nodesX + i * 30, outcome: h.outcome, label: `${day(h.at)} ${OUTCOME_WORD[h.outcome]}` });
+    details[id] = historyDetail(data, h);
+  });
+  const height = beadY + 30;
+
+  const env = data.environment?.name ?? "an environment";
+  const parts = [
+    data.apps.length ? plural(data.apps.length, "app") : null,
+    data.customers.filter((c) => c.key === "tenant" || c.key === "customer").length ? plural(data.customers.filter((c) => c.key === "tenant" || c.key === "customer").length, "customer") : null,
+    data.secrets.length ? plural(data.secrets.length, "secret") : null,
+    data.flags.length ? plural(data.flags.length, "live flag") : null,
+  ].filter(Boolean) as string[];
+  const headline = parts.length ? `Reaches ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]} in ${env}` : `Nothing on record in ${env} is tied to this yet`;
+  const sensitive = data.code.state === "read" ? data.code.areas.filter((a) => SENSITIVE_AREAS.has(a.area)).map((a) => (AREA_WORD[a.area] ?? a.area).toLowerCase()) : [];
+  const sub = data.code.state === "read"
+    ? `${plural(data.code.files, "file")} changed since ${short(data.code.base)}${sensitive.length ? `, touching ${sensitive.join(", ")}` : ""}.${data.code.rollback === "needs_plan" ? " A clean rollback may not be possible." : ""}`
+    : data.subject.kind === "agent_request" ? `The agent's own words: ${clip(data.subject.summary ?? "", 140)}` : data.code.note ?? "";
+  const bad = history.filter((h) => BAD.has(h.outcome));
+  const historyLine = history.length === 0
+    ? "First time on record here."
+    : `Last ${plural(history.length, "time", "times")} here: ${bad.length === 0 ? "none went wrong" : [
+      history.filter((h) => h.outcome === "incident").length ? plural(history.filter((h) => h.outcome === "incident").length, "incident") : null,
+      history.filter((h) => h.outcome === "rolled_back").length ? plural(history.filter((h) => h.outcome === "rolled_back").length, "rollback") : null,
+      history.filter((h) => h.outcome === "health_failed").length ? plural(history.filter((h) => h.outcome === "health_failed").length, "failed health check") : null,
+      history.filter((h) => h.outcome === "failed").length ? plural(history.filter((h) => h.outcome === "failed").length, "failed rollout") : null,
+    ].filter(Boolean).join(", ")}.`;
+  const title = data.subject.repository ? clip(data.subject.repository.replace(/^(github|forgejo):/, "").split("/").pop() ?? data.subject.repository, 22) : "Agent request";
+  return {
+    width, height,
+    origin: { x: 0, y: originY, title, sub: `${SUBJECT_WORD[data.subject.kind]}${data.subject.commit ? ` · ${short(data.subject.commit)}` : ""}` },
+    laneX, rows, nodes, beads, beadY,
+    headline, sub, history: historyLine,
+    hasInferred: nodes.some((n) => n.source === "inferred"),
+    details,
+  };
+}
+
+function historyDetail(data: ReachData, h: ReachData["history"][number]): RhDetail {
+  const steps: CloseUpStepInput[] = [{ at: h.at, label: h.commit ? `Shipped ${short(h.commit)}` : "Shipped", by: h.by ?? undefined }];
+  for (const i of h.incidents) {
+    steps.push({ at: i.reportedAt, label: `Incident: ${i.title}`, note: `Severity ${i.severity}`, tone: "bad" });
+    if (i.resolvedAt) steps.push({ at: i.resolvedAt, label: "Incident resolved", tone: "ok" });
+  }
+  if (h.rolledBackAt) steps.push({ at: h.rolledBackAt, label: "Rolled back", tone: "bad" });
+  if (h.healthFailure) steps.push({ at: null, label: `Health check failed: ${h.healthFailure}`, tone: "bad" });
+  return {
+    title: `${short(h.commit) || "A release"} ${OUTCOME_WORD[h.outcome]}`, kicker: "Last time", tone: BAD.has(h.outcome) ? "bad" : h.outcome === "clean" ? "ok" : "none", steps,
+    facts: [
+      data.environment ? { label: "Environment", value: data.environment.name } : null,
+      h.note ? { label: "Note", value: h.note } : null,
+      { label: "Source", value: "Recorded by V19 (rollouts, incidents on releases, Watch)" },
+    ],
+  };
+}
+
+export function rhCloseUp(scene: RhScene, id: string, now: Date, timeZone?: string): CloseUp | null {
+  const d = scene.details[id];
+  if (!d) return null;
+  return buildCloseUp({ id, title: d.title, kicker: d.kicker, tone: d.tone, steps: d.steps, facts: d.facts, now, timeZone });
+}
+
+/** One sentence for an approval's evidence line: "Reach recorded with an approval · Wed 9 Dec, 14:40:12 · 3f2a1c9e, the picture the approver saw". */
+export function reachEvidenceLine(record: { recordedAt: string; digest: string; decision: string; seen: "same" | "changed" | "not_opened" }, timeZone?: string): string {
+  const seen = record.seen === "same" ? "the picture the approver saw" : record.seen === "changed" ? "it changed after they looked; the newer one was kept" : "they did not open the picture";
+  return `Reach recorded with ${record.decision === "reject" ? "a rejection" : "an approval"} · ${closeUpMoment(record.recordedAt, timeZone)} · ${record.digest.slice(0, 8)}, ${seen}`;
+}

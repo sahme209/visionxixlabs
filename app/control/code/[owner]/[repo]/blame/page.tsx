@@ -36,11 +36,11 @@ export default async function CodeBlamePage({ params, searchParams }: { params: 
     const hrefFor = Object.fromEntries(branches.map((branch) => [branch.name, codeBlamePath(owner, repo, branch.name, path)]));
     const authors = blame ? new Set(blame.lines.map((row) => row.commit?.authorName).filter(Boolean)).size : 0;
     return (
-      <div className="space-y-5">
+      <div className="space-y-4">
         <CodeRepoHeader owner={owner} name={repo} repo={meta} active="code" trail={trail} />
         <div className="flex flex-wrap items-center gap-2">
           <BranchPicker branches={branches} current={ref} hrefFor={hrefFor} />
-          <a href={codeBlobPath(owner, repo, ref, path)} className="rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5">View file</a>
+          <a href={codeBlobPath(owner, repo, ref, path)} className="cockpit-btn cockpit-btn-sm">View file</a>
         </div>
         {!blame ? (
           <CodeUnavailable title="File not found" message={`There is no file “${path}” on ${ref}.`} action={{ href: codeTreePath(owner, repo, ref), label: `Browse ${ref}` }} />

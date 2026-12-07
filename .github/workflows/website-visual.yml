@@ -19,9 +19,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request replaces the older run (it checks a head that is no longer
+# the PR's head). Not a required check, so a cancelled older run never blocks a merge.
 concurrency:
   group: website-visual-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   isolated-website:
@@ -50,6 +52,8 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Generate local Prisma client only
         run: npm run db:generate
+      - name: Generate the docs search index (not committed)
+        run: node scripts/ensure-docs-index.mjs
       - name: Prepare fresh source and runtime manifest
         run: node scripts/run-owned-website-visual.mjs --prepare /tmp/axiom-website-review-ci.json
       - name: Bind review to immutable PR head

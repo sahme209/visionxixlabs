@@ -6,9 +6,15 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { SkeletonRows } from "./SkeletonRows";
+import { Notice } from "./Notice";
+import { SetupAssist } from "./SetupAssist";
+import { BorrowedTime } from "./BorrowedTime";
 import { desktopClient, type AccessReviewCampaignView, type AccessReviewItemView, type PrivilegedAccessData } from "../lib/desktopClient";
 import { BREAK_GLASS_MAX_MINUTES, ELEVATABLE_ROLES, MIN_MINUTES, privilegedAccessErrorText } from "../../../lib/iam/privilegedAccess";
 import { BUILT_IN_ROLES, accessReviewErrorText } from "../../../lib/iam/accessReviewShared";
+import { lastRunText, reviewScheduleSummary, type ReviewScheduleView } from "../../../lib/iam/accessReviewSchedule";
+import { openCockpitPage } from "../lib/cockpitLinks";
+import { accessApplyResultLabel, playbookRoleLabel } from "../lib/releaseLabels";
 
 const ROLE_LABEL: Record<string, string> = { admin: "Admin", operator: "Operator", security_reviewer: "Security reviewer", finance_viewer: "Finance viewer" };
 const field = "mt-1 block w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-xs text-zinc-100";
@@ -41,7 +47,7 @@ export function PrivilegedAccessPanel() {
     finally { setBusy(false); }
   }
 
-  if (loadError) return <p role="alert" className="text-xs text-amber-300">{loadError}</p>;
+  if (loadError) return <Notice tone="warning" onRetry={() => void load()}>{loadError}</Notice>;
   if (!data) return <SkeletonRows rows={3} label="Loading time-limited access…" />;
   const open = data.mine.find((g) => g.status === "pending" || g.status === "active") ?? null;
   const cap = form.breakGlass ? Math.min(BREAK_GLASS_MAX_MINUTES, data.policy.maxMinutes) : data.policy.maxMinutes;
@@ -49,7 +55,8 @@ export function PrivilegedAccessPanel() {
   const toReview = (data.grants ?? []).filter((g) => g.needsReview && g.userId !== data.me.userId);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      {data.policy.enabled && <BorrowedTime grants={data.grants ?? data.mine} />}
       <div>
         <h3 className="text-sm font-medium text-zinc-100">Your access</h3>
         {!data.policy.enabled ? <p className="mt-1 text-xs text-zinc-400">Time-limited access isn&apos;t turned on for this workspace.{data.me.isAdmin ? " Turn it on in the policy below." : " An owner or admin can turn it on."}</p>
@@ -64,6 +71,10 @@ export function PrivilegedAccessPanel() {
             </div>
           ) : (
             <form className="mt-2 space-y-2 rounded-md border border-white/10 p-3" onSubmit={(e) => { e.preventDefault(); void act({ action: "request", role: form.role, minutes: form.minutes, reason: form.reason, ticket: form.ticket || undefined, breakGlass: form.breakGlass }, form.breakGlass ? "Break-glass access is active and flagged for review." : "Request sent. Another owner or admin decides.").then((ok) => { if (ok) setForm({ ...form, reason: "", ticket: "" }); }); }}>
+              <SetupAssist task="privileged_access_request" onApply={(v) => setForm((f) => ({ ...f, ...(typeof v.role === "string" ? { role: v.role } : {}), ...(typeof v.minutes === "string" ? { minutes: Number(v.minutes) } : {}), ...(typeof v.reason === "string" ? { reason: v.reason } : {}), ...(typeof v.ticket === "string" ? { ticket: v.ticket } : {}) }))} options={{
+                role: data.policy.allowedRoles.map((r) => ({ value: r, label: ROLE_LABEL[r] ?? r })),
+                minutes: Array.from({ length: Math.floor(data.policy.maxMinutes / 15) }, (_, i) => String((i + 1) * 15)).filter((m) => Number(m) >= MIN_MINUTES).map((m) => ({ value: m, label: `${m} minutes` })),
+              }} />
               <div className="grid gap-2 sm:grid-cols-3">
                 <label className="text-xs text-zinc-400">Role<select className={field} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>{data.policy.allowedRoles.map((r) => <option key={r} value={r}>{ROLE_LABEL[r] ?? r}</option>)}</select></label>
                 <label className="text-xs text-zinc-400">Minutes ({MIN_MINUTES}–{cap})<input className={field} type="number" min={MIN_MINUTES} max={cap} step={15} value={form.minutes} onChange={(e) => setForm({ ...form, minutes: Number(e.target.value) })} /></label>
@@ -126,6 +137,7 @@ export function PrivilegedAccessPanel() {
 
 function AccessReviewsDesktop() {
   const [campaigns, setCampaigns] = useState<AccessReviewCampaignView[] | null>(null);
+  const [schedule, setSchedule] = useState<ReviewScheduleView | null>(null);
   const [detail, setDetail] = useState<{ campaign: AccessReviewCampaignView; items: AccessReviewItemView[] } | null>(null);
   const [name, setName] = useState("Quarterly access review");
   const [edits, setEdits] = useState<Record<string, { newRole: string; note: string }>>({});
@@ -134,7 +146,7 @@ function AccessReviewsDesktop() {
 
   const load = useCallback(async () => {
     const r = await desktopClient.listAccessReviews();
-    if (r.ok) setCampaigns(r.data.campaigns);
+    if (r.ok) { setCampaigns(r.data.campaigns); setSchedule(r.data.schedule ?? null); }
     else setNote({ tone: "error", text: accessReviewErrorText(r.error) });
   }, []);
   const open = useCallback(async (id: string) => { const r = await desktopClient.getAccessReview(id); if (r.ok) setDetail(r.data); }, []);
@@ -164,6 +176,7 @@ function AccessReviewsDesktop() {
     <div className="space-y-3">
       <h3 className="text-sm font-medium text-zinc-100">Access reviews</h3>
       <p className="text-xs text-zinc-400">Certify who still needs access. Decide keep, remove or change for each person, then complete to apply and get a report signed with V19&apos;s published key.</p>
+      <p className="text-xs text-zinc-400">{reviewScheduleSummary(schedule)}{lastRunText(schedule) ? ` ${lastRunText(schedule)}` : ""} <button type="button" className="underline" onClick={() => void openCockpitPage("/control/access#access-reviews")}>{schedule?.enabled ? "Change the schedule in the cockpit" : "Set up recurring reviews in the cockpit"}</button></p>
       {!campaigns.some((c) => c.status === "open") && (
         <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void act({ action: "create", name }, "Review started."); }}>
           <label className="min-w-[12rem] flex-1 text-xs text-zinc-400">Name<input className={field} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></label>
@@ -172,7 +185,7 @@ function AccessReviewsDesktop() {
       )}
       <ul className="space-y-2">{campaigns.map((c) => (
         <li key={c.id} className="flex flex-wrap items-center gap-2 rounded-md border border-white/10 p-3 text-xs">
-          <span className="min-w-0 flex-1 text-zinc-100">{c.name} <span className="text-zinc-400">· {c.status} · {c.progress.decided}/{c.progress.total} decided{c.signed ? " · signed" : ""}</span></span>
+          <span className="min-w-0 flex-1 text-zinc-100">{c.name} <span className="text-zinc-400">· {c.status}{c.scheduled ? " · scheduled" : ""}{c.overdue ? " · overdue" : ""} · {c.progress.decided}/{c.progress.total} decided{c.signed ? " · signed" : ""}</span></span>
           <button type="button" className="btn-secondary" onClick={() => void open(c.id)}>{c.status === "open" ? "Review" : "View"}</button>
           {c.status === "completed" && <button type="button" className="btn-secondary" onClick={() => void saveReport(c.id)}>Save signed report</button>}
         </li>))}</ul>
@@ -183,14 +196,14 @@ function AccessReviewsDesktop() {
             const e = edits[i.id] ?? { newRole: "", note: "" };
             return (
               <li key={i.id} className="text-xs">
-                <p className="text-zinc-100">{i.userLabel} <span className="text-zinc-400">· {i.role.replaceAll("_", " ")} · suggests {i.recommendation} · {i.decision}{i.newRole ? ` → ${i.newRole.replaceAll("_", " ")}` : ""}{i.applyResult ? ` · ${i.applyResult.replaceAll("_", " ")}` : ""}</span></p>
+                <p className="text-zinc-100">{i.userLabel} <span className="text-zinc-400">· {playbookRoleLabel(i.role)} · suggests {i.recommendation} · {i.decision}{i.newRole ? ` → ${playbookRoleLabel(i.newRole)}` : ""}{i.applyResult ? ` · ${accessApplyResultLabel(i.applyResult)}` : ""}</span></p>
                 <p className="text-zinc-500">{i.reason}</p>
                 {detail.campaign.status === "open" && (
                   <div className="mt-1 flex flex-wrap gap-2">
                     <input aria-label={`Note for ${i.userLabel}`} className="min-w-[8rem] flex-1 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-xs text-zinc-100" placeholder="Note" value={e.note} onChange={(ev) => setEdits({ ...edits, [i.id]: { ...e, note: ev.target.value } })} />
                     <button type="button" className="btn-secondary" disabled={busy} onClick={() => void act({ action: "decide", campaignId: detail.campaign.id, itemId: i.id, decision: "keep", note: e.note || undefined }, "Kept.")}>Keep</button>
                     <button type="button" className="btn-secondary" disabled={busy} onClick={() => void act({ action: "decide", campaignId: detail.campaign.id, itemId: i.id, decision: "revoke", note: e.note }, "Marked for removal.")}>Remove</button>
-                    <select aria-label={`New role for ${i.userLabel}`} className="rounded-md border border-white/10 bg-black/30 px-2 py-1 text-xs text-zinc-100" value={e.newRole} onChange={(ev) => setEdits({ ...edits, [i.id]: { ...e, newRole: ev.target.value } })}><option value="">New role…</option>{BUILT_IN_ROLES.filter((r) => r !== i.role).map((r) => <option key={r} value={r}>{r.replaceAll("_", " ")}</option>)}</select>
+                    <select aria-label={`New role for ${i.userLabel}`} className="rounded-md border border-white/10 bg-black/30 px-2 py-1 text-xs text-zinc-100" value={e.newRole} onChange={(ev) => setEdits({ ...edits, [i.id]: { ...e, newRole: ev.target.value } })}><option value="">New role…</option>{BUILT_IN_ROLES.filter((r) => r !== i.role).map((r) => <option key={r} value={r}>{playbookRoleLabel(r)}</option>)}</select>
                     <button type="button" className="btn-secondary" disabled={busy || !e.newRole} onClick={() => void act({ action: "decide", campaignId: detail.campaign.id, itemId: i.id, decision: "change", newRole: e.newRole, note: e.note }, "Marked for change.")}>Change</button>
                   </div>
                 )}

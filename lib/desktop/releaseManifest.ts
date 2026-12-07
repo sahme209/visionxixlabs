@@ -16,6 +16,7 @@
  */
 
 import "server-only";
+import { releaseApiHeaders, releaseHostLabel, releasePageUrl, releasesListUrl, resolveReleaseSource, type ReleaseSource } from "./releaseSource";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -42,8 +43,8 @@ export interface DesktopAsset {
 }
 
 export interface DesktopReleaseManifest {
-  /** Honest source — "github_release" when found, "none" when no release yet. */
-  source: "github_release" | "none";
+  /** Honest source — where the release was found ("github_release" or "forgejo_release" for V19 Code), "none" when no release yet. */
+  source: "github_release" | "forgejo_release" | "none";
   /** Older published installers from the same bounded GitHub response. */
   previousReleases?: Array<{ tag: string; htmlUrl: string; publishedAt: string }>;
   /** Release tag (e.g. "desktop-v0.1.0"). */
@@ -71,8 +72,7 @@ export interface DesktopReleaseManifest {
 // The public repo where release binaries live. The main `visionxixlabs`
 // repo is private; only release artefacts are mirrored here so the
 // /download page can serve unauthenticated public downloads.
-const REPO_OWNER = process.env.AXIOM_DESKTOP_REPO_OWNER ?? "sahme209";
-const REPO_NAME  = process.env.AXIOM_DESKTOP_REPO_NAME  ?? "axiom-releases";
+// The host is GitHub unless V19_DESKTOP_RELEASE_HOST points at V19 Code (./releaseSource).
 const TAG_PREFIX = "desktop-";
 const CACHE_MS   = 60_000;
 
@@ -141,7 +141,7 @@ interface GhAsset {
   name: string;
   browser_download_url: string;
   size: number;
-  content_type: string;
+  content_type?: string;
   digest?: string | null;
 }
 
@@ -156,26 +156,32 @@ interface GhRelease {
 }
 
 async function fetchLatestRelease(): Promise<DesktopReleaseManifest> {
-  const url = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases`;
+  let source: ReleaseSource;
+  try { source = resolveReleaseSource(); } catch (err) {
+    return emptyManifest(`Release host setting is invalid (${err instanceof Error ? err.message : "invalid"}).`);
+  }
+  const host = releaseHostLabel(source);
+  const url = releasesListUrl(source, false);
   let res: Response;
   try {
     res = await fetch(url, {
-      headers: { Accept: "application/vnd.github+json", "User-Agent": "axiom-release-manifest" },
+      signal: AbortSignal.timeout(15_000),
+      headers: releaseApiHeaders(source, "axiom-release-manifest"),
       // Never use Next caching here — this is a server-side fetch with our
       // own 60s cache. Caching twice would lengthen propagation.
       cache: "no-store",
     });
   } catch (err) {
-    return emptyManifest(`Unable to reach GitHub: ${String(err).slice(0, 120)}`);
+    return emptyManifest(`Unable to reach ${host}: ${String(err).slice(0, 120)}`);
   }
 
   if (!res.ok) {
-    return emptyManifest(`GitHub release lookup returned HTTP ${res.status}.`);
+    return emptyManifest(`${host} release lookup returned HTTP ${res.status}.`);
   }
 
   const releases = (await res.json().catch(() => null)) as GhRelease[] | null;
   if (!Array.isArray(releases)) {
-    return emptyManifest("GitHub release lookup returned a non-array response.");
+    return emptyManifest(`${host} release lookup returned a non-array response.`);
   }
 
   const desktopReleases = releases.filter((r) =>
@@ -260,7 +266,7 @@ async function fetchLatestRelease(): Promise<DesktopReleaseManifest> {
       fileName: a.name,
       downloadUrl: a.browser_download_url,
       sizeBytes: a.size,
-      contentType: a.content_type,
+      contentType: a.content_type || "application/octet-stream", // Forgejo omits it
       digest: a.digest ?? null,
       signatureUrl: signatureByInstaller.get(a.name) ?? null,
       signed,
@@ -278,12 +284,12 @@ async function fetchLatestRelease(): Promise<DesktopReleaseManifest> {
   );
 
   return {
-    source: "github_release",
+    source: source.kind === "github" ? "github_release" : "forgejo_release",
     previousReleases: desktopReleases
       .filter(release => release.tag_name !== latest.tag_name && /^desktop-v\d+\.\d+\.\d+$/.test(release.tag_name) && Number.isFinite(Date.parse(release.published_at)) && (release.assets ?? []).some(asset => classifyAsset(asset.name) !== null))
       .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))
       .slice(0, 10)
-      .map(release => ({ tag: release.tag_name, htmlUrl: `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/tag/${encodeURIComponent(release.tag_name)}`, publishedAt: release.published_at })),
+      .map(release => ({ tag: release.tag_name, htmlUrl: releasePageUrl(source, release.tag_name), publishedAt: release.published_at })),
     tag: latest.tag_name,
     htmlUrl: latest.html_url,
     publishedAt: latest.published_at,

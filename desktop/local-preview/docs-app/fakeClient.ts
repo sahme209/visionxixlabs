@@ -9,7 +9,7 @@ const calls: string[] = ((window as any).__calls = []);
 const ok = (data: unknown) => Promise.resolve({ ok: true, data });
 const identity = {
   userId: "u_alex", kind: "desktop_session", organizationId: "ws_northwind", email: "alex.rivera@northwind.example", displayName: "Alex Rivera",
-  workspaceName: "Northwind Bank", workspaceNamed: true, role: "owner", capabilities: ["deploy", "approve", "admin"],
+  workspaceName: "Northwind Bank", workspaceNamed: true, role: "owner", capabilities: ["deploy", "approve", "admin", "github:read", "workspace:read", "members:manage", "members:read", "connections:manage", "api_keys:manage"],
   access: { allowed: true, code: "active", title: "Active", message: "", planTier: "team", billingStatus: "active", accessRequestPath: "/plans", pricingPath: "/plans" },
 };
 const base: Record<string, unknown> = {
@@ -19,6 +19,7 @@ const base: Record<string, unknown> = {
   verifyCurrentCredential: () => ok(identity),
   getContextRevision: () => 1,
   setSession: () => {}, setApiBase: () => {},
+  integrationValidationRecoverySnapshot: () => "",
 };
 export const desktopClient: any = new Proxy(base, { get: (o, k: string) => {
   if (k in o) return o[k];

@@ -2,19 +2,24 @@
  * The steps from a new workspace to its first deployment, worked out from real records:
  * a connected source host (GitHub App, GitLab or V19 Code repositories), at least one
  * environment, a recorded deployment and a second owner or admin (production needs an approver
- * other than the person deploying). The desktop Home checklist reads these same steps from
+ * other than the person deploying), or, in a one-person workspace, the owner approving their own
+ * deploys (solo self-approval). The desktop Home checklist reads these same steps from
  * GET /api/desktop/setup, so both show the same progress.
  * Pure. A step is done only when its record exists; nothing is inferred.
  */
-export interface FirstDeployFacts { sourceConnections: number; environments: number; deployments: number; /** Accepted owners and admins, who can approve production. */ approvers: number }
+export interface FirstDeployFacts { sourceConnections: number; environments: number; deployments: number; /** Accepted owners and admins, who can approve production. */ approvers: number;
+  /** The owner is the workspace's only accepted member, so they may approve their own deploys after a fresh sign-in (solo self-approval). */
+  soloOwner?: boolean }
 export interface FirstDeployStep { id: "connect" | "environments" | "deploy" | "team"; title: string; detail: string; href: string; action: string; done: boolean }
 
 export function firstDeploySteps(f: FirstDeployFacts): FirstDeployStep[] {
   return [
     { id: "connect", title: "Connect GitHub", detail: "Connect GitHub (or GitLab) so V19 can see your repositories and workflow runs.", href: "/control/setup#connect", action: "Connect GitHub", done: f.sourceConnections > 0 },
-    { id: "environments", title: "Create environments", detail: "Moving from Harness or Octopus? Paste a pipeline and V19 creates them, with 6 months of free production services.", href: "/control/setup#environments", action: "Create environments", done: f.environments > 0 },
+    { id: "environments", title: "Create environments", detail: "One click creates Staging and Production, and Production gets an approval rule. Moving from Harness or Octopus? Import a pipeline instead, with 6 months of free production services.", href: "/control/setup#environments", action: "Create environments", done: f.environments > 0 },
     { id: "deploy", title: "Deploy once", detail: "Install the desktop app, pick a repository and environment, and deploy with an approval and a receipt.", href: "/control/setup#deploy", action: "See how", done: f.deployments > 0 },
-    { id: "team", title: "Add an approver", detail: "Users are free. Production approvals must come from an owner or admin other than the person deploying.", href: "/control/setup#team", action: "Invite an approver", done: f.approvers > 1 },
+    f.soloOwner && f.approvers <= 1
+      ? { id: "team", title: "Approve your own deploys", detail: "It's just you, so you approve your own production deploys after a fresh sign-in, recorded as self-approved. Once you invite someone, approvals come from a person other than the one deploying.", href: "/control/setup#team", action: "Invite a teammate", done: true }
+      : { id: "team", title: "Add an approver", detail: "Users are free. Production approvals must come from an owner or admin other than the person deploying.", href: "/control/setup#team", action: "Invite an approver", done: f.approvers > 1 },
   ];
 }
 

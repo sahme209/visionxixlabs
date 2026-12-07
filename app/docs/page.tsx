@@ -32,6 +32,7 @@ const PATHS = [
   ] },
   { title: "Resolve a problem", description: "Inspect the current state before deciding what to do next.", items: [
     ["/docs/troubleshooting", "Find troubleshooting guidance", "Start with the symptom and inspect existing records."],
+    ["/docs/break-glass", "Ship safely when V19 is down", "The fallback rule, break-glass steps and the record they leave."],
     ["/docs/faq", "Read frequently asked questions", "Find answers about setup and product behavior."],
     ["/docs/releaseops/readiness", "Understand release readiness", "Check readiness signals and their limitations."],
   ] },
@@ -52,7 +53,7 @@ export default function DocsIndexPage() {
       Some guides cover features in preview and say so. What you can do also depends on your installed version and your role in the workspace.
     </Callout>
     <div className="v19-doc-visuals" aria-label="Visual guides">
-      {VISUAL_GUIDES.map(([href, src, title, text]) => <Link key={href} href={href} prefetch={false} className="v19-doc-visual focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-coral">
+      {VISUAL_GUIDES.map(([href, src, title, text]) => <Link key={href} href={href} prefetch={false} className="v19-doc-visual focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white/60">
         <span className="v19-doc-visual-shot"><Image src={src} alt="" width={1600} height={1000} sizes="(min-width: 1024px) 320px, 90vw" /></span>
         <span className="v19-doc-visual-title">{title}</span>
         <span className="v19-doc-visual-text">{text}</span>
@@ -69,14 +70,14 @@ export default function DocsIndexPage() {
     <div className="public-doc-paths my-12">
       {PATHS.map((group,index)=><section key={group.title} aria-labelledby={`docs-path-${index}`} className="grid gap-6 py-8 xl:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] xl:gap-10">
         <div>
-          <p aria-hidden="true" className="mb-3 font-mono text-[11px] tracking-widest text-brand-coral">0{index+1}</p>
+          <p aria-hidden="true" className="mb-3 font-mono text-[11px] tracking-widest text-zinc-200">0{index+1}</p>
           <h2 id={`docs-path-${index}`} className="text-xl font-semibold tracking-tight text-white">{group.title}</h2>
           <p className="mt-2 max-w-sm text-sm leading-6 text-zinc-400">{group.description}</p>
         </div>
         <ul className="min-w-0 space-y-1">{group.items.map(([href,label,description])=><li key={href}>
-          <Link href={href} prefetch={false} className="group flex items-start justify-between gap-4 rounded-lg px-3 py-3 -mx-3 transition-colors hover:bg-white/4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-coral focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950">
+          <Link href={href} prefetch={false} className="group flex items-start justify-between gap-4 rounded-lg px-3 py-3 -mx-3 transition-colors hover:bg-white/4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950">
             <span><span className="block text-sm font-medium text-zinc-200 group-hover:text-white">{label}</span><span className="mt-1 block text-sm leading-6 text-zinc-400">{description}</span></span>
-            <ArrowRightIcon aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-zinc-500 group-hover:text-brand-coral" />
+            <ArrowRightIcon aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-zinc-500 group-hover:text-zinc-100" />
           </Link>
         </li>)}</ul>
       </section>)}

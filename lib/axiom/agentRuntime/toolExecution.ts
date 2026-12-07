@@ -11,6 +11,8 @@ import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
 import "server-only";
 import {searchInstalledMicrosoftLearn} from "@/lib/integrations/mcp/microsoftLearn";
 import {callWorkspaceMcpTool, listAgentMcpTools, type WorkspaceMcpRepo} from "@/lib/integrations/mcp/workspaceMcpCall";
+import {findConnectorForAgent, type FinderRepo} from "@/lib/integrations/connectorMarketplace/agentConnectorFinder";
+import {connectorCallAudit} from "@/lib/integrations/connectorMarketplace/connectorAudit";
 import {CHECK_WORKFLOW_PATH, generateCheckWorkflow, type GeneratableCheck} from "@/lib/releaseops/deploymentCheckWorkflow";
 import {MAX_CHECKS_PER_WORKSPACE} from "@/lib/releaseops/deploymentChecks";
 import type {AgentSkillRepo} from "./skillCatalog";
@@ -19,6 +21,7 @@ import { BATCH_OBSERVATION_TOOLS, executeBatchObservationTool, type BatchObserva
 import { executeReleaseHealthTool } from "./releaseHealthObservation";
 import { executeGitopsStateTool } from "./gitopsObservation";
 import { executeCiJobsTool } from "./ciJobsObservation";
+import { SANDBOX_RUN_TOOL, SANDBOX_TOOLS } from "@/lib/agentSandbox/sandboxKernel";
 import { deploymentWindowNow } from "@/lib/releaseops/deploymentWindowNow";
 
 import { executeCloudObservationTool, type CloudObservationContext } from "./cloudObservation";
@@ -31,6 +34,7 @@ import { getFile, getLatestWorkflowRun, listRepositoryFiles, readChecksForRef } 
 import { AWS_ECS_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsDeployWorkflowTemplate";
 import { buildScimLifecyclePreviewResponse } from "@/lib/iam/scimLifecyclePreviewResponder";
 import { visibleTenantConnectionStatus } from "@/lib/integrations/tenantConnectionState";
+import { sliceFileLines } from "@/lib/axiom/agentRuntime/fileEdits";
 
 const GITHUB_VALIDATION_FRESH_FOR_MS = 24 * 60 * 60 * 1000;
 const REPOSITORY_EVIDENCE_FILE_LIMIT = 5;
@@ -84,6 +88,7 @@ interface TenantIntegrationConnectionRow {
 export interface ToolExecutionRepo {
   agentSkillInstallation?: AgentSkillRepo["agentSkillInstallation"];
   workspaceMcpServer?: WorkspaceMcpRepo["workspaceMcpServer"];
+  workspaceConnectorPolicy?: WorkspaceMcpRepo["workspaceConnectorPolicy"];
   deploymentCheck?: { findMany(args: { where: { organizationId: string }; take: number; select: Record<string, true> }): Promise<unknown[]> };
   workspaceRunbook?: { findMany(args: { where: { organizationId: string; enabled: true; trigger?: string }; orderBy: { key: "asc" }; take: number; select: Record<string, true> }): Promise<Array<{ key: string; title: string; trigger: string; steps: unknown; version: number }>> };
   environment: {
@@ -154,6 +159,10 @@ export async function executeReadOnlyTool(
     if (!parsed.ok) return parsed;
     return (research?.fetchPage ?? fetchPublicWebPage)(parsed.url);
   }
+  if (toolName === "list_hosting_apps") {
+    const { listHostingAppsForAgent } = await import("./agentShipping");
+    return listHostingAppsForAgent(organizationId);
+  }
   if (toolName === "update_plan") {
     const steps = parseAgentPlan(args);
     return steps ? { ok: true, result: { kind: "agent_plan", steps } } : { ok: false, error: "invalid_plan" };
@@ -185,15 +194,26 @@ export async function executeReadOnlyTool(
   }
   if (toolName === "list_workspace_mcp_tools") {
     if (!repo.workspaceMcpServer) return {ok:false,error:"mcp_servers_unavailable"};
-    return listAgentMcpTools({workspaceMcpServer:repo.workspaceMcpServer},organizationId);
+    return listAgentMcpTools({workspaceMcpServer:repo.workspaceMcpServer,workspaceConnectorPolicy:repo.workspaceConnectorPolicy},organizationId);
   }
   if (toolName === "call_workspace_mcp_tool") {
     if (!repo.workspaceMcpServer) return {ok:false,error:"mcp_servers_unavailable"};
-    return callWorkspaceMcpTool({workspaceMcpServer:repo.workspaceMcpServer},organizationId,args);
+    return callWorkspaceMcpTool({workspaceMcpServer:repo.workspaceMcpServer,workspaceConnectorPolicy:repo.workspaceConnectorPolicy},organizationId,args,{audit:connectorCallAudit(organizationId)});
+  }
+  if (toolName === "find_connector") {
+    if (!repo.workspaceMcpServer) return {ok:false,error:"connectors_unavailable"};
+    return findConnectorForAgent({workspaceMcpServer:repo.workspaceMcpServer as unknown as FinderRepo["workspaceMcpServer"],workspaceConnectorPolicy:repo.workspaceConnectorPolicy},organizationId,args);
   }
   if (toolName === "list_airflow_dags" || toolName === "read_airflow_runs" || toolName === "read_airflow_tasks") return executeAirflowObservationTool(organizationId, toolName, args, cloudContext);
   if (toolName === "read_release_health") return executeReleaseHealthTool(organizationId, args, cloudContext);
   if (toolName === "read_gitops_state") return executeGitopsStateTool(organizationId, args, cloudContext);
+  if (SANDBOX_TOOLS.has(toolName)) {
+    // The run belongs to the signed-in person asking; there is no anonymous or cross-workspace sandbox run.
+    if (!cloudContext || cloudContext.principal.organizationId !== organizationId) return { ok: false, error: "paired_sandbox_run_required" };
+    const sandbox = await import("@/lib/agentSandbox/sandboxStore");
+    const sandboxActor = { organizationId, userId: cloudContext.principal.userId };
+    return toolName === SANDBOX_RUN_TOOL ? sandbox.requestSandboxRun(sandboxActor, args) : sandbox.readSandboxRun(sandboxActor, args);
+  }
   if (toolName === "read_ci_jobs") return executeCiJobsTool(organizationId, args, cloudContext);
   if ((BATCH_OBSERVATION_TOOLS as readonly string[]).includes(toolName)) return executeBatchObservationTool(organizationId, toolName as BatchObservationTool, args, cloudContext);
   if (toolName === "list_cloud_accounts" || toolName === "read_aws_inventory") return executeCloudObservationTool(organizationId, toolName, args, cloudContext);
@@ -329,7 +349,14 @@ export async function executeReadOnlyTool(
     const tokenResult = await resolveTenantScopedToken(organizationId, parsed);
     if (!tokenResult.ok) return { ok: false, error: tokenResult.error };
     const fileResult = await getFile({ owner: parsed.owner, repo: parsed.repo, branch, path, installationToken: tokenResult.token });
-    return fileResult.ok ? { ok: true, result: fileResult.data } : { ok: false, error: fileResult.error };
+    if (!fileResult.ok) return { ok: false, error: fileResult.error };
+    const startLine = typeof args.startLine === "number" && Number.isFinite(args.startLine) ? args.startLine : undefined;
+    const endLine = typeof args.endLine === "number" && Number.isFinite(args.endLine) ? args.endLine : undefined;
+    const totalLines = fileResult.data.content.split("\n").length;
+    if (startLine === undefined && endLine === undefined) return { ok: true, result: { ...fileResult.data, totalLines } };
+    // Partial read: only the requested lines enter the conversation, so large files stay affordable.
+    const part = sliceFileLines(fileResult.data.content, startLine ?? 1, endLine ?? totalLines);
+    return { ok: true, result: { path: fileResult.data.path, sha: fileResult.data.sha, htmlUrl: fileResult.data.htmlUrl, content: part.text, startLine: part.startLine, endLine: part.endLine, totalLines: part.totalLines, partial: true } };
   }
 
   if (toolName === "list_github_files") {

@@ -1,14 +1,17 @@
 /**
- * Settings → Audit → Scheduled evidence delivery: the same schedules as the cockpit's Insights page.
+ * Settings → Audit → Scheduled evidence delivery: the same schedules as the cockpit's Audit & security → Evidence for auditors.
  * Anyone who can read audit evidence sees schedules and saves delivered packs; owners and admins add,
  * pause, run and remove them. The server rechecks the role and records every change in the audit log.
  */
+import { Notice } from "./Notice";
 import { useCallback, useEffect, useState } from "react";
 import { desktopClient } from "../lib/desktopClient";
 import {
   EVIDENCE_CADENCES, EVIDENCE_CADENCE_LABELS, EVIDENCE_FRAMEWORKS, EVIDENCE_FRAMEWORK_LABELS, deliveryErrorText, evidenceScheduleErrorText,
   type EvidenceCadence, type EvidenceDeliveryView, type EvidenceFramework, type EvidenceScheduleView,
 } from "../../../lib/compliance/evidenceScheduleShared";
+import { SetupAssist } from "./SetupAssist";
+import type { SetupValues } from "../../../lib/setupAssist/setupAssist";
 
 type Data = { schedules: EvidenceScheduleView[]; deliveries: EvidenceDeliveryView[]; destinations: string[] };
 type Loaded = { ok: true; data: Data } | { ok: false; error: string };
@@ -52,11 +55,14 @@ export function EvidenceSchedulesPanel({ canManage }: { canManage: boolean }) {
 
   return <section aria-labelledby="desktop-evidence-schedules" className="rounded-xl border border-white/8 p-4">
     <h3 id="desktop-evidence-schedules" className="text-sm font-medium text-zinc-100">Scheduled evidence delivery</h3>
-    <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">Build the regulator evidence pack for every finished month, quarter or year. Each pack is signed with V19&apos;s published key, kept here and, if you pick a bucket audit stream, written to your own S3, Azure Blob or Google Cloud Storage bucket. Coverage is measured, not certified.</p>
-    {!loaded && <p className="mt-2 text-xs text-zinc-500">Loading schedules…</p>}
-    {loaded && !loaded.ok && <p role="alert" className="mt-2 text-xs text-rose-300">{loaded.error === "audit_access_required" ? "Only people who can read audit evidence can see evidence schedules." : "Evidence schedules couldn't be loaded. Try again."}</p>}
+    <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">Build the regulator evidence pack for every finished month, quarter or year.</p>
+    <details className="craft-how"><summary>How it works</summary><p>Each pack is signed with V19&apos;s published key, kept here and, if you pick a bucket audit stream, written to your own S3, Azure Blob or Google Cloud Storage bucket. Coverage is measured, not certified.</p></details>
+    {!loaded && <p role="status" className="craft-loading mt-2">Loading schedules…</p>}
+    {loaded && !loaded.ok && (loaded.error === "audit_access_required"
+      ? <p className="craft-empty-line mt-2">Only people who can read audit evidence can see evidence schedules.</p>
+      : <Notice className="mt-2" onRetry={() => { setLoaded(null); void fetchList().then(apply); }}>Couldn't load evidence schedules.</Notice>)}
     {loaded?.ok && <>
-      {loaded.data.schedules.length === 0 && <p className="mt-3 text-xs text-zinc-500">No schedules yet.</p>}
+      {loaded.data.schedules.length === 0 && <p className="craft-empty-line mt-3">No schedules yet.</p>}
       {loaded.data.schedules.length > 0 && <ul className="mt-3 space-y-2">
         {loaded.data.schedules.map((s) => <li key={s.id} className="rounded-lg border border-white/8 bg-black/15 p-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">
@@ -78,6 +84,16 @@ export function EvidenceSchedulesPanel({ canManage }: { canManage: boolean }) {
         e.preventDefault();
         void act("create", { action: "create", name, framework, cadence, destinationStream: destination || null }, () => { setName(""); return `${name.trim()} saved. The first pack is built one hour into the next period.`; });
       }}>
+        <SetupAssist task="evidence_schedule" className="sm:col-span-2" onApply={(v: SetupValues) => {
+          if (typeof v.name === "string") setName(v.name);
+          if ((EVIDENCE_FRAMEWORKS as readonly unknown[]).includes(v.framework)) setFramework(v.framework as EvidenceFramework);
+          if ((EVIDENCE_CADENCES as readonly unknown[]).includes(v.cadence)) setCadence(v.cadence as EvidenceCadence);
+          if (typeof v.destinationStream === "string" && loaded.data.destinations.includes(v.destinationStream)) setDestination(v.destinationStream);
+        }} options={{
+          framework: EVIDENCE_FRAMEWORKS.map((f) => ({ value: f, label: EVIDENCE_FRAMEWORK_LABELS[f] })),
+          cadence: EVIDENCE_CADENCES.map((c) => ({ value: c, label: EVIDENCE_CADENCE_LABELS[c] })),
+          destinationStream: loaded.data.destinations.map((d) => ({ value: d, label: d })),
+        }} />
         <label className="text-xs text-zinc-400">Name<input className={field} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Quarterly DORA pack" required /></label>
         <label className="text-xs text-zinc-400">Framework<select className={field} value={framework} onChange={(e) => setFramework(e.target.value as EvidenceFramework)}>{EVIDENCE_FRAMEWORKS.map((f) => <option key={f} value={f}>{EVIDENCE_FRAMEWORK_LABELS[f]}</option>)}</select></label>
         <label className="text-xs text-zinc-400">How often<select className={field} value={cadence} onChange={(e) => setCadence(e.target.value as EvidenceCadence)}>{EVIDENCE_CADENCES.map((c) => <option key={c} value={c}>{EVIDENCE_CADENCE_LABELS[c]}</option>)}</select></label>
@@ -94,6 +110,6 @@ export function EvidenceSchedulesPanel({ canManage }: { canManage: boolean }) {
         </li>)}
       </ul>}
     </>}
-    {note && <p role={note.tone === "error" ? "alert" : "status"} className={`mt-2 text-xs ${note.tone === "error" ? "text-rose-300" : "text-zinc-300"}`}>{note.text}</p>}
+    {note && (note.tone === "error" ? <Notice className="mt-2">{note.text}</Notice> : <p role="status" className="mt-2 text-xs text-zinc-300">{note.text}</p>)}
   </section>;
 }

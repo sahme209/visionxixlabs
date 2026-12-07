@@ -44,7 +44,7 @@ export function FileFinder({ paths, blobHrefPrefix, initialQuery = "" }: { paths
           placeholder="Type part of a file name or path"
           className="w-full bg-transparent text-[13px] text-zinc-100 outline-none placeholder:text-zinc-600"
         />
-        <span className="shrink-0 text-[11px] text-zinc-500">{matches.length}{matches.length === 60 ? "+" : ""} of {paths.length}</span>
+        <span className="shrink-0 text-[12px] text-zinc-500">{matches.length}{matches.length === 60 ? "+" : ""} of {paths.length}</span>
       </label>
       <ul id="file-finder-results" role="listbox" aria-label="Matching files" className="max-h-[60vh] divide-y divide-white/[0.05] overflow-auto">
         {matches.map((match, index) => (

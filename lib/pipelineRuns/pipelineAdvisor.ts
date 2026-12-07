@@ -8,10 +8,10 @@
  */
 
 import { parse as parseYaml } from "yaml";
-import { measureRun, stat, type SpeedSample } from "./pipelineSpeed";
+import { measureRun, measuredSpanDays, stat, type SpeedSample } from "./pipelineSpeed";
 import type { ProviderRun } from "./runGraph";
 
-export type AdvisorFindingKind = "add_concurrency" | "cache_dependencies" | "limit_push_trigger" | "slow_runner_start";
+export type AdvisorFindingKind = "add_concurrency" | "cache_dependencies" | "limit_push_trigger" | "slow_runner_start" | "flaky_job";
 
 export interface AdvisorFinding {
   kind: AdvisorFindingKind;
@@ -25,7 +25,13 @@ export interface AdvisorFinding {
   fix: string;
   /** YAML to add or change; null when the fix is not a YAML edit. */
   snippet: string | null;
-  /** Runner minutes (or minutes waited, for slow_runner_start) in the window; used for ordering. */
+  /** flaky_job only: tests the failed attempts' logs named, with how many of those logs named each. */
+  flakyTests?: Array<{ name: string; failures: number }>;
+  /** flaky_job only, used by the reader to fetch logs and then removed: job ids of the failed attempts. */
+  failedJobIds?: number[];
+  /** Where in V19 the fix is made, when it is not a workflow file (cockpit path). */
+  link?: { label: string; href: string };
+  /** Runner minutes (minutes waited for slow_runner_start, minutes results came later for flaky_job) in the window; used for ordering. */
   minutes: number;
 }
 
@@ -43,6 +49,15 @@ const INSTALL_STEP = /\b(npm (ci|install|i)|pnpm (i|install)|yarn( install)?$|ya
 const MIN_INSTALL_MINUTES = 1;
 const MIN_RUNNER_WAIT_MINUTES = 5;
 const MIN_JOBS = 3;
+/** A job is called flaky once it failed and then passed on a re-run of the same run this many times. */
+const MIN_FLAKY_RUNS = 2;
+/**
+ * Own-load rule for slow_runner_start: when, halfway through the typical wait, this repository alone
+ * already ran this many jobs of the same runner family, the wait is attributed to the repository's
+ * own job count. 10 is half of GitHub Free's limit of 20 concurrent jobs (macOS: 5, so 3).
+ */
+const OWN_LOAD_JOBS = 10;
+const OWN_LOAD_MACOS_JOBS = 3;
 
 const ms = (s: string | null | undefined): number | null => {
   if (!s) return null;
@@ -50,6 +65,7 @@ const ms = (s: string | null | undefined): number | null => {
   return Number.isNaN(t) ? null : t;
 };
 const round1 = (n: number) => Math.round(n * 10) / 10;
+const median = (v: number[]) => stat(v)?.median ?? 0;
 const fmt = (n: number) => (n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString("en-US"));
 
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
@@ -121,15 +137,22 @@ function lineKey(run: ProviderRun): string | null {
   return `${run.path ?? run.name ?? ""}\u0000${run.head_branch}\u0000${run.event}`;
 }
 
+/** Jobs read with filter=all include earlier attempts; most checks only look at the run's final attempt. */
+const isLatestAttempt = (run: ProviderRun, job: { run_attempt?: number }) => job.run_attempt === undefined || job.run_attempt === (run.run_attempt ?? 1);
+
 export function adviseFromRuns(input: {
   samples: SpeedSample[];
   windowDays: number;
   defaultBranch: string | null;
   /** Workflow file text by path (.github/workflows/…); missing or null = not readable. */
   workflowFiles: Record<string, string | null>;
+  /** This repository's passing test runs on its V19 runner in the same window (median wait for the runner), when it has any. */
+  v19Runner?: { jobs: number; waitMs: number } | null;
 }): AdvisorFinding[] {
   const { samples, defaultBranch } = input;
-  const days = input.windowDays > 0 ? input.windowDays : 1;
+  // Rates use the days the measured runs actually cover (at least 1), not the whole window.
+  const spanDays = Math.min(input.windowDays > 0 ? input.windowDays : Infinity, measuredSpanDays(samples));
+  const days = Math.max(1, spanDays);
   const measured = new Map(samples.map((s) => [s.run.id, measureRun(s)] as const).filter((e): e is [number, NonNullable<ReturnType<typeof measureRun>>] => e[1] !== null));
   const nameOf = new Map<string, string>();
   for (const { run } of samples) if (run.path) nameOf.set(run.path, run.name ?? run.path);
@@ -167,16 +190,26 @@ export function adviseFromRuns(input: {
 
   // Dependency install steps per workflow file, and how long jobs waited for a runner per label.
   const installs = new Map<string, number[]>();
-  const runnerWaits = new Map<string, number[]>();
+  const runnerWaits = new Map<string, Array<{ created: number; started: number }>>();
+  // Every job interval this repository ran on GitHub-hosted runners, by family (macOS has its own limit).
+  const running: Array<{ s: number; e: number; mac: boolean }> = [];
+  // Jobs per run and runner minutes per workflow, to name where the load comes from.
+  const load = new Map<string, { name: string; jobs: number[]; minutes: number }>();
   for (const { run, jobs } of samples) {
     if (!measured.has(run.id) || !jobs) continue;
+    let ran = 0, ranMinutes = 0;
     for (const job of jobs) {
-      if (job.conclusion === "skipped") continue;
-      const created = ms(job.created_at), started = ms(job.started_at);
+      if (job.conclusion === "skipped" || !isLatestAttempt(run, job)) continue;
+      const created = ms(job.created_at), started = ms(job.started_at), completed = ms(job.completed_at);
       const label = job.labels?.[0];
+      const hosted = !job.labels?.includes("self-hosted");
       // Self-hosted runners wait for the customer's own machines; only GitHub-hosted labels are advised on.
-      if (label && created !== null && started !== null && started >= created && !job.labels?.includes("self-hosted")) {
-        runnerWaits.set(label, [...(runnerWaits.get(label) ?? []), (started - created) / 60_000]);
+      if (label && created !== null && started !== null && started >= created && hosted) {
+        runnerWaits.set(label, [...(runnerWaits.get(label) ?? []), { created, started }]);
+      }
+      if (hosted && started !== null && completed !== null && completed > started) {
+        running.push({ s: started, e: completed, mac: /macos/i.test(label ?? "") });
+        ran++; ranMinutes += (completed - started) / 60_000;
       }
       if (!run.path) continue;
       for (const step of job.steps ?? []) {
@@ -185,10 +218,59 @@ export function adviseFromRuns(input: {
         installs.set(run.path, [...(installs.get(run.path) ?? []), (e - s) / 60_000]);
       }
     }
+    if (run.path && ran > 0) {
+      const cur = load.get(run.path) ?? { name: run.name ?? run.path, jobs: [], minutes: 0 };
+      load.set(run.path, { name: cur.name, jobs: [...cur.jobs, ran], minutes: cur.minutes + ranMinutes });
+    }
+  }
+
+  // Jobs that failed and then passed when the same run was re-run: same commit, same code.
+  const flaky = new Map<string, { workflowName: string; path: string | null; job: string; runs: number; failedMinutes: number; delays: number[]; steps: Map<string, number>; jobIds: number[] }>();
+  for (const { run, jobs } of samples) {
+    const latest = run.run_attempt ?? 1;
+    if (latest < 2 || run.status !== "completed" || !jobs) continue;
+    const failedEarlier = (name: string) => jobs.filter((j) => j.name === name && j.run_attempt !== undefined && j.run_attempt < latest && j.conclusion === "failure");
+    const flipped = jobs.filter((j) => j.run_attempt === latest && j.conclusion === "success" && failedEarlier(j.name).length > 0);
+    for (const final of flipped) {
+      const done = ms(final.completed_at);
+      const failed = failedEarlier(final.name);
+      // A job that only failed because an earlier job of the same attempt failed (a summary or
+      // "needs" job) is not flaky itself: the other job's failure had finished before it started.
+      const downstream = failed.every((f) => flipped.some((o) => o !== final && failedEarlier(o.name).some((of) => of.run_attempt === f.run_attempt && (ms(of.completed_at) ?? Infinity) <= (ms(f.started_at) ?? -Infinity))));
+      if (done === null || !failed.length || downstream) continue;
+      const failedEnds = failed.map((j) => ms(j.completed_at)).filter((t): t is number => t !== null && t <= done);
+      if (!failedEnds.length) continue;
+      const key = `${run.path ?? run.name ?? ""}\u0000${final.name}`;
+      const cur = flaky.get(key) ?? { workflowName: run.name ?? run.path ?? "workflow", path: run.path ?? null, job: final.name, runs: 0, failedMinutes: 0, delays: [] as number[], steps: new Map<string, number>(), jobIds: [] as number[] };
+      cur.runs++;
+      cur.delays.push((done - Math.min(...failedEnds)) / 60_000);
+      for (const j of failed) {
+        const s0 = ms(j.started_at), e0 = ms(j.completed_at);
+        if (s0 !== null && e0 !== null && e0 >= s0) cur.failedMinutes += (e0 - s0) / 60_000;
+        cur.jobIds.push(j.id);
+        const step = j.steps?.find((st) => st.conclusion === "failure")?.name;
+        if (step) cur.steps.set(step, (cur.steps.get(step) ?? 0) + 1);
+      }
+      flaky.set(key, cur);
+    }
   }
 
   const findings: AdvisorFinding[] = [];
-  const perDay = (n: number) => `${fmt(n / days)} runner-min a day`;
+  for (const f of flaky.values()) {
+    if (f.runs < MIN_FLAKY_RUNS) continue;
+    const step = [...f.steps.entries()].sort((a, b) => b[1] - a[1])[0];
+    const lost = f.delays.reduce((a, b) => a + b, 0);
+    findings.push({
+      kind: "flaky_job", workflowName: f.workflowName, workflowPath: f.path,
+      title: `Fix the flaky "${f.job}" job in ${f.workflowName}`,
+      measured: `"${f.job}" failed and then passed on a re-run of the same commit in ${f.runs} runs${step ? ` (failing step most often: "${step[0]}")` : ""}. The failed attempts used ${fmt(f.failedMinutes)} runner-min, and results came ${fmt(median(f.delays))} min later (median) than a first-time pass.`,
+      fix: `Make ${step ? `"${step[0]}"` : "that job"} deterministic: wait for services to be ready instead of sleeping, pin tool and dependency versions, and give network calls a retry. Keep the test running; V19 keeps counting it here until it stops failing.`,
+      snippet: null,
+      failedJobIds: f.jobIds.slice(-3),
+      minutes: round1(lost),
+    });
+  }
+  const perDay = (n: number) => spanDays >= 1 ? `${fmt(n / days)} runner-min a day` : `in runs from the last ${fmt(spanDays * 24)} hours`;
   for (const [path, text] of Object.entries(input.workflowFiles)) {
     const facts = text ? workflowFileFacts(text, defaultBranch) : null;
     if (!facts) continue;
@@ -234,16 +316,42 @@ export function adviseFromRuns(input: {
     }
   }
 
-  for (const [label, waits] of runnerWaits) {
-    const s = stat(waits);
+  const runningAt = (t: number, mac: boolean) => running.filter((j) => j.mac === mac && j.s <= t && t < j.e).length;
+  const heaviest = [...load.values()].sort((a, b) => b.minutes - a.minutes).slice(0, 2)
+    .map((w) => `${w.name} (${Math.round(median(w.jobs))} jobs a run)`);
+  for (const [label, entries] of runnerWaits) {
+    const s = stat(entries.map((w) => (w.started - w.created) / 60_000));
     if (!s || s.count < MIN_JOBS || s.median < MIN_RUNNER_WAIT_MINUTES) continue;
+    const mac = /macos/i.test(label);
+    // How many of this repository's own jobs were running halfway through each wait of a minute or more.
+    const busy = entries.filter((w) => w.started - w.created >= 60_000)
+      .map((w) => runningAt((w.created + w.started) / 2, mac));
+    const busyMedian = busy.length ? median(busy) : 0;
+    const ownLoad = busy.length > 0 && busyMedian >= (mac ? OWN_LOAD_MACOS_JOBS : OWN_LOAD_JOBS);
+    const loadSentence = busy.length
+      ? ` While they waited, a median of ${Math.round(busyMedian)} of this repository's own ${mac ? "macOS " : ""}jobs were already running (most at once: ${Math.max(...busy)}).`
+      : "";
+    // A V19 runner takes Linux jobs only. It is named with its own measured wait when it has one that
+    // is shorter than GitHub's; without any runner yet, the finding only points at where to add one.
+    const linux = !mac && !/windows/i.test(label);
+    const runner = input.v19Runner ?? null;
+    const runnerWait = runner ? runner.waitMs / 60_000 : null;
+    const runnerFaster = linux && runner !== null && runner.jobs >= MIN_JOBS && runnerWait! < s.median;
+    const runnerSentence = runnerFaster
+      ? ` Your V19 runner picked up this repository's tests after ${runnerWait! < 0.1 ? "under 0.1" : fmt(runnerWait!)} min (median of ${runner!.jobs} runs) in the same period, so the slowest-starting Linux jobs are the ones to move there.`
+      : linux && !runner
+        ? " A V19 runner on a machine of your own does not use GitHub's job slots; add one in the cockpit under Runners to take the slowest-starting Linux jobs."
+        : "";
     findings.push({
       kind: "slow_runner_start", workflowName: label, workflowPath: null,
       title: `Jobs on ${label} wait for a runner`,
-      measured: `Jobs on ${label} waited ${fmt(s.median)} min (median, ${fmt(s.p90)} min at p90) for a GitHub runner to pick them up, across ${s.count} jobs.`,
-      fix: "Your account's runner limit is full at these times: cancel replaced runs, run the heaviest jobs only on the default branch, or trim matrix jobs that rarely fail.",
+      measured: `Jobs on ${label} waited ${fmt(s.median)} min (median, ${fmt(s.p90)} min at p90) for a GitHub runner to pick them up, across ${s.count} jobs.${loadSentence}`,
+      fix: (ownLoad
+        ? `Your own jobs fill the account's limit (GitHub Free runs at most ${mac ? 5 : 20} ${mac ? "macOS " : ""}jobs at once), so run fewer jobs per run: fold short jobs into longer ones, trim matrix legs that rarely fail, and cancel replaced runs.${heaviest.length ? ` Most runner time: ${heaviest.join(", ")}.` : ""}`
+        : "Few of this repository's jobs were running while these waited, so the queue is likely jobs from other repositories on the same account, or GitHub's shared runner pool. Check the account's other repositories, or use larger or self-hosted runners for the slowest-starting jobs.") + runnerSentence,
+      ...(runnerSentence ? { link: { label: runnerFaster ? "Open your V19 runner" : "Add a V19 runner", href: "/control/runners" } } : {}),
       snippet: null,
-      minutes: round1(waits.reduce((a, b) => a + b, 0)),
+      minutes: round1(entries.reduce((a, w) => a + (w.started - w.created) / 60_000, 0)),
     });
   }
 
@@ -260,4 +368,26 @@ export function workflowPathsToRead(samples: SpeedSample[], limit = 8): string[]
     minutes.set(p, (minutes.get(p) ?? 0) + (m?.runnerMinutes ?? 0));
   }
   return [...minutes.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([p]) => p);
+}
+
+/**
+ * Adds the failing test names from the failed attempts' logs to a flaky_job finding. A test counts
+ * once per log; tests named in at least two logs (or the only log) are listed, most frequent first.
+ */
+export function withFlakyTests(finding: AdvisorFinding, testsPerLog: string[][]): AdvisorFinding {
+  const { failedJobIds: _ids, ...rest } = finding;
+  const logs = testsPerLog.filter((t) => t.length > 0);
+  if (finding.kind !== "flaky_job" || !logs.length) return rest;
+  const counts = new Map<string, number>();
+  for (const names of logs) for (const n of new Set(names)) counts.set(n, (counts.get(n) ?? 0) + 1);
+  const min = logs.length > 1 ? 2 : 1;
+  const tests = [...counts.entries()].filter(([, c]) => c >= min).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5).map(([name, failures]) => ({ name, failures }));
+  if (!tests.length) return rest;
+  const top = tests[0];
+  return {
+    ...rest,
+    flakyTests: tests,
+    measured: `${rest.measured} The failed attempts' logs name "${top.name}" ${top.failures === logs.length ? (logs.length === 1 ? "as the failing test" : `in all ${logs.length}`) : `in ${top.failures} of ${logs.length}`}.`,
+    fix: `Start with "${top.name}": ${rest.fix.charAt(0).toLowerCase()}${rest.fix.slice(1)}`,
+  };
 }
