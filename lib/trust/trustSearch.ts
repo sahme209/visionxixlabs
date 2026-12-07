@@ -1,7 +1,7 @@
 /**
  * One search box over every answer the Trust Center already publishes: the security
- * questionnaire, the control library, the document library, subprocessors, policies and the
- * vendor profile. It only re-finds published text; it never writes a new answer, so a search
+ * questionnaire, the control library, the document library, subprocessors, policies, the
+ * vendor profile and the change-safety framework pages. It only re-finds published text; it never writes a new answer, so a search
  * result can never say more than the page itself.
  */
 import { SECURITY_QUESTIONNAIRE } from "./securityQuestionnaire";
@@ -9,8 +9,9 @@ import { TRUST_CONTROLS, controlStatusLabel } from "./controlLibrary";
 import { TRUST_DOCUMENTS, documentAccessLabel } from "./documentLibrary";
 import { SECURITY_POLICIES, SUBPROCESSORS } from "./trustCenter";
 import { VENDOR_PROFILE, vendorStatusText } from "./vendorProfile";
+import { REGULATION_PAGES } from "@/lib/marketing/regulationPages";
 
-export type TrustSearchKind = "answer" | "control" | "document" | "subprocessor" | "policy" | "vendor";
+export type TrustSearchKind = "answer" | "control" | "document" | "subprocessor" | "policy" | "vendor" | "framework";
 
 export interface TrustSearchEntry {
   readonly id: string;
@@ -29,6 +30,7 @@ const KIND_LABEL: Record<TrustSearchKind, string> = {
   subprocessor: "Subprocessor",
   policy: "Policy",
   vendor: "Vendor profile",
+  framework: "Framework mapping",
 };
 
 export function trustSearchKindLabel(kind: TrustSearchKind): string {
@@ -42,6 +44,14 @@ export const TRUST_SEARCH_INDEX: ReadonlyArray<TrustSearchEntry> = [
   ...SUBPROCESSORS.map((s) => ({ id: `sub-${s.name}`, kind: "subprocessor" as const, title: s.name, verdict: s.location, body: `${s.purpose}. Data: ${s.data}.`, href: "/trust#subprocessors" })),
   ...SECURITY_POLICIES.map((p) => ({ id: p.id, kind: "policy" as const, title: `${p.id} ${p.title}`, verdict: "Adopted", body: p.summary, href: `/trust/policies/${p.slug}` })),
   ...VENDOR_PROFILE.map((v) => ({ id: `vendor-${v.label}`, kind: "vendor" as const, title: v.label, verdict: vendorStatusText(v.status), body: v.detail, href: v.href ?? "/trust#vendor-onboarding" })),
+  ...REGULATION_PAGES.map((p) => ({
+    id: `framework-${p.slug}`,
+    kind: "framework" as const,
+    title: `${p.short} change management evidence`,
+    verdict: "Our mapping",
+    body: `How V19's seven change controls map to ${p.short} for your own audit, with a printable brief and a readiness self-check whose answers stay in your browser. This is our mapping for your auditor to confirm; Vision XIX Labs holds no certification or authorization for it.`,
+    href: `/change-safety/${p.slug}`,
+  })),
 ];
 
 /** Words people type that the published text spells differently. Applied to the query only. */
