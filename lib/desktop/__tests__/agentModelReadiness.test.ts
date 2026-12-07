@@ -99,6 +99,18 @@ it("blocks new sends while model verification is loading", async () => {
   expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
   await act(async () => { pending.resolve(ready); });
 });
+it("keeps Send available while a focus recheck of a verified model is in flight", async () => {
+  render(createElement(AgentChatView)); await draft();
+  await waitFor(() => expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false));
+  const pending = deferred<unknown>(); m.client.aiProviderStatus.mockReturnValue(pending.promise);
+  fireEvent(window, new Event("focus"));
+  await waitFor(() => expect(m.client.aiProviderStatus.mock.calls.length).toBeGreaterThan(1));
+  expect(screen.queryByText(/Checking workspace models/)).toBeNull();
+  expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false);
+  await act(async () => { pending.resolve({ ok: false, error: "unavailable" }); });
+  await screen.findByText(/Workspace models could not be verified/);
+  expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
+});
 it("ignores an old model retry after credential replacement", async () => {
   const old = deferred<unknown>(); m.client.aiProviderStatus.mockResolvedValueOnce({ ok: false, error: "unavailable" }).mockReturnValueOnce(old.promise).mockResolvedValue({ ok: true, data: { ...ready.data, providers: [], policy: { enabled: false, allowedProviders: [], modelSelections: {}, fallbackOrder: [] } } });
   const view = render(createElement(AgentChatView)); await screen.findByText(/Workspace models could not be verified/); fireEvent.click(screen.getByRole("button", { name: "Retry models" }));

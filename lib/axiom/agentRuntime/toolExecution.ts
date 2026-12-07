@@ -21,6 +21,7 @@ import { BATCH_OBSERVATION_TOOLS, executeBatchObservationTool, type BatchObserva
 import { executeReleaseHealthTool } from "./releaseHealthObservation";
 import { executeGitopsStateTool } from "./gitopsObservation";
 import { executeCiJobsTool } from "./ciJobsObservation";
+import { SANDBOX_RUN_TOOL, SANDBOX_TOOLS } from "@/lib/agentSandbox/sandboxKernel";
 import { deploymentWindowNow } from "@/lib/releaseops/deploymentWindowNow";
 
 import { executeCloudObservationTool, type CloudObservationContext } from "./cloudObservation";
@@ -206,6 +207,13 @@ export async function executeReadOnlyTool(
   if (toolName === "list_airflow_dags" || toolName === "read_airflow_runs" || toolName === "read_airflow_tasks") return executeAirflowObservationTool(organizationId, toolName, args, cloudContext);
   if (toolName === "read_release_health") return executeReleaseHealthTool(organizationId, args, cloudContext);
   if (toolName === "read_gitops_state") return executeGitopsStateTool(organizationId, args, cloudContext);
+  if (SANDBOX_TOOLS.has(toolName)) {
+    // The run belongs to the signed-in person asking; there is no anonymous or cross-workspace sandbox run.
+    if (!cloudContext || cloudContext.principal.organizationId !== organizationId) return { ok: false, error: "paired_sandbox_run_required" };
+    const sandbox = await import("@/lib/agentSandbox/sandboxStore");
+    const sandboxActor = { organizationId, userId: cloudContext.principal.userId };
+    return toolName === SANDBOX_RUN_TOOL ? sandbox.requestSandboxRun(sandboxActor, args) : sandbox.readSandboxRun(sandboxActor, args);
+  }
   if (toolName === "read_ci_jobs") return executeCiJobsTool(organizationId, args, cloudContext);
   if ((BATCH_OBSERVATION_TOOLS as readonly string[]).includes(toolName)) return executeBatchObservationTool(organizationId, toolName as BatchObservationTool, args, cloudContext);
   if (toolName === "list_cloud_accounts" || toolName === "read_aws_inventory") return executeCloudObservationTool(organizationId, toolName, args, cloudContext);

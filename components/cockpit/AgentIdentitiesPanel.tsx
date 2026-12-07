@@ -50,7 +50,7 @@ export function AgentIdentitiesPanel() {
     setMessage(ERRORS[body?.error ?? ""] ?? "The identity couldn't be removed. Try again.");
   }
 
-  if (failed) return <p className="mt-3 text-sm text-zinc-300">The AI agent list could not be read. <button type="button" onClick={() => void load()} className="underline">Try again</button></p>;
+  if (failed) return <div role="alert" className="cockpit-notice mt-3"><p>The AI agent list could not be read.</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
   if (!data) return <p role="status" className="cockpit-loading mt-3" aria-live="polite">Loading AI agent identities…</p>;
 
   const vendors = [...new Set(data.builtIn.map((b) => b.vendor))];

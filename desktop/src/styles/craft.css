@@ -1083,3 +1083,23 @@ html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-pr
 .studio-stat[data-tone="amber"] .ai-call-share > i { background: var(--status-amber); }
 .studio-stat[data-tone="red"] .ai-call-share > i { background: var(--status-red); }
 .studio-stat > dd > span:has(+ :is(.ai-call-mix, .ai-call-share)) { margin-bottom: 12px; }
+
+/* Round 92: the Tickets search takes the free space on its row, so its hint is no longer cut off. */
+@media (min-width: 1201px) {
+  #studio-workspace-content .studio-tickets-controls > .studio-ticket-search { flex: 1 1 320px; max-width: 520px; }
+}
+
+/* Round 93: four or more registered repositories read as two columns in Settings, like environments. */
+@media (min-width: 1201px) {
+  .settings-repository-list:has(> :nth-child(4)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+  .settings-repository-list:has(> :nth-child(4)) > .settings-row { border-bottom-width: 1px; }
+  .settings-repository-list:has(> :nth-child(4)) > .settings-row:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .settings-repository-list:has(> :nth-child(4)) + div { border-top-width: 0; }
+}
+
+/* Round 96: Settings Profile facts sit in two columns so values stay next to their labels. */
+@media (min-width: 1201px) {
+  .settings-profile-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+  .settings-profile-facts > div { border-bottom-width: 1px; }
+  .settings-profile-facts > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}

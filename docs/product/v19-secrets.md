@@ -21,7 +21,7 @@ The integrations stay the default. Teams that keep secrets in Vault or a cloud m
 
 ## How it works
 
-- **Encrypted at rest.** Values are encrypted with `FIELD_ENCRYPTION_KEY` (AES-256-GCM via `lib/security/credentialVault.ts`), bound to the workspace, name and environment. A value waiting for approval is encrypted under a context bound to its request.
+- **Encrypted at rest.** Values are encrypted with the credential vault key (`CREDENTIAL_ENCRYPTION_KEY`, AES-256-GCM via `encryptScopedCredential` in `lib/security/credentialVault.ts`, the same key as connector credentials), bound to the workspace, name and environment. A value waiting for approval is encrypted under a context bound to its request.
 - **Never readable back.** No page, route or API returns a value, not even to owners. Only workloads receive values, at the moment they run. Values must be at least 4 characters so log masking works.
 - **Scoped.** A secret is for one environment, or for every environment. A secret shared by every environment reaches production, so its changes follow the strictest environment (the first production one).
 - **Versions.** Each new value is a numbered version with a fingerprint (`fp_` + 16 hex). Retired versions keep their encrypted value for 30 days so they can be restored; after that only the fingerprint remains.

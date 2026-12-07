@@ -48,8 +48,8 @@ export function OnCallPanel({ initialPageId }: { initialPageId?: string }) {
   const name = useCallback((id: string | null | undefined) => (id ? data?.members.find((m) => m.id === id)?.name ?? "A former member" : "Nobody"), [data]);
   const after = async (message: string | null, success: string) => { setNotice(message ?? success); await load(); };
 
-  if (error && !data) return <p className="mt-6 text-sm text-zinc-400">{error}</p>;
-  if (!data) return <p className="mt-6 text-sm text-zinc-500">Loading on-call…</p>;
+  if (error && !data) return <div role="alert" className="cockpit-notice mt-6"><p>{error}</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
+  if (!data) return <p role="status" className="cockpit-loading mt-6">Loading on-call…</p>;
 
   const open = data.pages.filter((p) => p.status !== "resolved");
   const items = [

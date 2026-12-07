@@ -50,6 +50,7 @@ import { useAppRecorder } from "../lib/appControlRecorder";
 import { AgentPlaybooksSection, AgentTeachLayer } from "../components/AgentPlaybooks";
 import { AgentApprovalRules, useAgentAskFirst } from "../components/AgentApprovalRules";
 import { AgentRoutinesSection } from "../components/AgentRoutines";
+import { AgentGoalsSection } from "../components/AgentGoals";
 import { AgentMemorySection } from "../components/AgentMemory";
 import type { AppControlView, AppRunReport } from "../../../lib/axiom/agentRuntime/appControl";
 
@@ -188,6 +189,9 @@ const TOOL_LABELS: Record<string, string> = {
   list_agent_routines: "List routines",
   create_agent_routine: "Set up a routine",
   manage_agent_routine: "Change a routine",
+  list_agent_goals: "List background goals",
+  start_agent_goal: "Start a background goal",
+  manage_agent_goal: "Stop or resume a background goal",
   trigger_aws_deploy: "Restart AWS ECS service",
   read_github_file: "Read a repository file",
   create_environment: "Create an environment",
@@ -532,6 +536,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   const [startupAttempt, setStartupAttempt] = useState(0);
   const [modelAttempt, setModelAttempt] = useState(0);
   const [modelState, setModelState] = useState<"loading" | "ready" | "disabled" | "empty" | "unavailable">("loading");
+  const quietModelRefresh = useRef(false);
   const [submitWithCommandEnter, setSubmitWithCommandEnter] = useState(false);
   useEffect(() => {
     let disposed = false;
@@ -630,7 +635,12 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     let cancelled = false;
     const context = desktopClient.config;
     const owned = () => !cancelled && context === desktopClient.config;
-    setModelState("loading");
+    // A recheck when the window regains focus stays quiet while a verified model is showing: going
+    // back to "loading" disabled Send between the press and the release of the very click that
+    // brought the window forward, so that click was dropped. A failed or changed result still applies.
+    const quiet = quietModelRefresh.current;
+    quietModelRefresh.current = false;
+    setModelState(state => quiet && state === "ready" ? state : "loading");
     setModelError(null);
     void desktopClient.aiProviderStatus().then((result) => {
       if (!owned()) return;
@@ -681,7 +691,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   // model it started with and makes no background reads.
   useEffect(() => {
     if (!shownActive) return;
-    const refresh = () => setModelAttempt(attempt => attempt + 1);
+    const refresh = () => { quietModelRefresh.current = true; setModelAttempt(attempt => attempt + 1); };
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, [shownActive]);
@@ -1203,6 +1213,11 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         toggleDetails(true);
         setInput("");
         requestAnimationFrame(() => document.getElementById("agent-details-routines")?.scrollIntoView?.({ block: "start" }));
+        return true;
+      case "goals":
+        toggleDetails(true);
+        setInput("");
+        requestAnimationFrame(() => document.getElementById("agent-details-goals")?.scrollIntoView?.({ block: "start" }));
         return true;
       case "memory":
         toggleDetails(true);
@@ -2058,6 +2073,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           {evidenceUsed.length > 0 && <EvidencePanel actions={evidenceUsed} />}
           {latestUsage && <UsageReceipt usage={latestUsage} />}
           <div id="agent-details-routines"><AgentRoutinesSection revision={turns.length} onOpenConversation={id => void openConversation(id)} /></div>
+          <div id="agent-details-goals"><AgentGoalsSection revision={turns.length} onOpenConversation={id => void openConversation(id)} /></div>
           <div id="agent-details-memory"><AgentMemorySection revision={turns.length} /></div>
           {operationMode === "build" && <AgentApprovalRules askFirst={askFirst} onChange={setAskFirstRule} disabled={sending} />}
           {appControl && <AgentPlaybooksSection recorder={recorder} revision={playbookRevision} onChanged={() => setPlaybookRevision(value => value + 1)} onRun={playbook => {

@@ -49,13 +49,13 @@ export function FlagsPanel() {
     await load();
   }
 
-  if (error && !data) return <p className="mt-6 text-sm text-red-300">{error}</p>;
+  if (error && !data) return <div role="alert" className="cockpit-notice mt-6"><p>{error}</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
   if (!data) return <p role="status" className="cockpit-loading mt-6">Loading…</p>;
 
   const input = "rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100";
   return (
     <section className="mt-6">
-      {error && <p role="alert" className="mb-4 text-sm text-red-300">{error}</p>}
+      {error && <div role="alert" className="cockpit-notice mb-4" data-tone="red"><p>{error}</p></div>}
       {data.canChange && (
         <div className="mb-4">
           {!creating ? <button type="button" className="cockpit-btn cockpit-btn-primary" onClick={() => setCreating(true)}>New flag</button> : (

@@ -850,12 +850,14 @@ function ProfileSection({ identity, prefs, onSave, preferencesLocked, onRequestS
   return <div>
     <SectionHeading title="Profile" detail="Who is signed in on this computer. Your name and email come from your V19 account, so the app can't change them." />
     <Group label="Signed in as">
+      <div className="settings-profile-facts">
       <InfoRow label="Name" value={identity.displayName?.trim() || "Not set on your account"} />
       <InfoRow label="Email" value={shownEmail} />
       {identity.role && <InfoRow label="Role" value={ROLE_NAMES[identity.role] ?? identity.role} />}
       <InfoRow label="Workspace" value={workspaceName || identity.organizationId} mono={!workspaceName} />
       {workspaceName && <InfoRow label="Workspace ID" value={identity.organizationId} mono />}
       <InfoRow label="Signed in with" value={identity.kind === "desktop_session" ? "Your browser" : "Administrator key"} />
+      </div>
       <ToggleRow title="Hide email address" detail="Shows only the first two letters of your email in this app." enabled={prefs?.hide_email ?? false} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, hide_email: !prefs.hide_email })} />
     </Group>
     <Group label="Privacy">
@@ -986,8 +988,8 @@ function UsageSummaryCard({usage,error,canManage,refresh,refreshing}:{usage:Desk
   const money=(cents:number)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(cents/100);
   return (
     <div className="mt-6">
-      {!statement&&<p className="mb-2 text-xs text-zinc-500">AI usage this month{usage ? ` (${usage.periodMonth})` : ""}</p>}
-      {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+      {!statement&&(usage||!error)&&<p className="mb-2 text-xs text-zinc-500">AI usage this month{usage ? ` (${usage.periodMonth})` : ""}</p>}
+      {error && <SettingsNotice text={error} />}
       {!usage && !error && <p role="status" className="craft-loading">Loading…</p>}
       {/* Servers that send the statement get the live statement; older ones keep the cards below. */}
       {usage&&allowance&&statement&&<PlanStatement usage={usage} statement={statement} allowance={allowance} canManage={canManage&&Boolean(usage.billingSnapshot?.canManageBilling)} refresh={refresh} refreshing={refreshing}/>}
@@ -1304,6 +1306,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
     <Group label="Workspace members">
       {error && <div role="alert"><ActionRow title={members === null ? "Couldn't check members" : "That change didn't go through"} detail={error} action={<button data-help-id="settings.workspace.members-retry" type="button" className="btn-secondary" onClick={load} disabled={Boolean(savingUserId)}>Try again</button>} /></div>}
       {members === null && !error && <ActionRow title="Checking…" detail="Reading who is in this workspace and their roles." action={null} />}
+      {members !== null && members.length === 0 && !error && <ActionRow title="No members listed" detail="No workspace members were returned. Refresh members to check again." action={null} />}
       {(members ?? []).map((member) => {
         const isCurrentUser = member.userId === currentUserId;
         const locked = !canManage || member.role === "owner" || isCurrentUser || savingUserId === member.userId;
@@ -2780,9 +2783,9 @@ function RepositoriesPanel() {
       {loadError && <div role="alert"><ActionRow title="Couldn't check repositories" detail={loadError} action={<button data-help-id="settings.workspace.repository-retry" type="button" className="btn-secondary" onClick={load}>Try again</button>} /></div>}
       {repositories === null && !loadError && <ActionRow title="Checking…" detail="Reading the repositories registered in this workspace." action={null} />}
       {repositories !== null && repositories.length === 0 && <ActionRow title="No repositories registered" detail="Register one below, then add its deploy rules under Environments → Configure." action={null} />}
-      {(repositories ?? []).map((r) => (
+      {repositories !== null && repositories.length > 0 && <div className="settings-repository-list">{repositories.map((r) => (
         <ActionRow key={r.id} title={r.displayName} detail={`${REPOSITORY_PROVIDER_NAMES[r.provider] ?? r.provider} · default branch ${r.defaultBranch}`} action={null} />
-      ))}
+      ))}</div>}
       <div className="px-4 py-3 space-y-3 border-t border-white/4">
         <div className="grid grid-cols-3 gap-3">
           <label className="block">
@@ -3183,7 +3186,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
 
   return <div>
     <SectionHeading title="Integration Center" detail="Connect the systems that already run your releases. Each connection shows as connected only after V19 checks it on the server." />
-    {refreshNote && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/4 px-4 py-3 text-xs text-amber-100"><span>{refreshNote}</span><button data-help-id="settings.workspace.connections-retry" type="button" disabled={refreshing} onClick={() => void loadCloudConnections()} className="btn-secondary">{refreshing ? "Checking…" : "Try again"}</button></div>}
+    {refreshNote && <div role="alert" className="read-notice mb-4"><span aria-hidden="true" className="read-notice-dot" /><p>{refreshNote}</p><button data-help-id="settings.workspace.connections-retry" type="button" disabled={refreshing} onClick={() => void loadCloudConnections()} className="read-notice-retry">{refreshing ? "Checking…" : "Try again"}</button></div>}
     <PageTabs idPrefix="settings-integrations" label="Integration pages" tabs={integrationPages} current={integrationPage} onChange={setIntegrationPage} className="studio-settings-page-tabs" />
     <PageTabPanel tabsPrefix="settings-integrations" id="connections" current={integrationPage} className="studio-settings-section-panel">
     <p className="mb-4 text-xs leading-5 text-zinc-500">Connect in your browser, then come back: status refreshes when this window is focused again.</p>
@@ -3280,15 +3283,15 @@ function ToggleRow({ title, detail, enabled, disabled, onToggle, action }: { tit
 function SelectRow({ title, detail, value, disabled, options, onChange }: { title: string; detail: string; value: string; disabled: boolean; options: Option[]; onChange: (value: string) => void }) { return <ActionRow local title={title} detail={detail} action={<select data-help-id="settings.workspace.preference-select" aria-label={title} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} className="rounded-lg border border-white/10 bg-axiom-surface px-3 py-2 text-xs text-zinc-200 outline-hidden disabled:opacity-50">{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>} />; }
 function LockedRow({ title, detail }: { title: string; detail: string }) { return <ActionRow title={title} detail={detail} action={<span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-1 text-[12px] text-emerald-300"><LockKeyhole className="h-3 w-3" />Always on</span>} />; }
 function Notice({ title, detail }: { title: string; detail: string }) { return <div className="mb-6 rounded-lg border border-white/15 bg-white/4 p-4"><p className="text-sm font-medium text-zinc-100">{title}</p><p className="mt-2 text-xs leading-5 text-zinc-400">{detail}</p></div>; }
-function SummaryCard({ label, value, detail }: { label: string; value: string; detail: string }) { return <div className="rounded-lg border border-white/5 bg-white/1.5 p-4"><p className="text-xs text-zinc-500">{label}</p><p className="mt-2 text-2xl font-semibold capitalize">{value}</p><p className="mt-2 text-sm text-zinc-500">{detail}</p></div>; }
+function SummaryCard({ label, value, detail }: { label: string; value: string; detail: string }) { return <div className="rounded-lg border border-white/5 bg-white/1.5 p-4"><p className="text-xs text-zinc-500">{label}</p><p className="mt-2 text-2xl font-semibold first-letter:uppercase">{value}</p><p className="mt-2 text-sm text-zinc-500">{detail}</p></div>; }
 const formatConnectorState = connectionStatusLabel;
 function IntegrationRow({ name, group, detail, state, action, tone }: { name: string; group: string; detail: string; state: string; action?: ReactNode; tone?: "attention" }) {
   const connected = isVerifiedIntegrationStatus(state);
   const stateClass = tone === "attention"
-    ? "border-white/10 bg-white/4 text-amber-200"
+    ? "border-white/10 bg-white/4 text-zinc-200"
     : connected ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-200" : "border-white/20 bg-white/10 text-zinc-200";
   const provider = ({GitHub:"github",Slack:"slack","Microsoft Teams":"teams",Linear:"linear"} as Record<string,CatalogProvider>)[name];
   const cloudGroup=name==="AWS, Azure & Google Cloud";
-  return <div className="flex flex-wrap items-center gap-3 rounded-lg border border-white/5 bg-white/1.5 px-4 py-3"><span className={`flex h-8 shrink-0 items-center justify-center rounded-lg border border-white/5 bg-black/20 text-zinc-300 ${cloudGroup?"px-2":"w-8"}`}>{cloudGroup?<ProviderLogoGroup providers={["aws","azure","gcp"]}/>:provider?<ProviderLogo provider={provider}/>:<Link2 className="h-4 w-4" />}</span><div className="min-w-[140px] flex-1"><p className="text-[11px] uppercase tracking-[0.14em] text-zinc-400">{group}</p><p className="mt-0.5 text-sm text-zinc-200">{name}</p><p className="mt-1 text-xs leading-5 text-zinc-500">{detail}</p></div><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full border px-2 py-1 text-[11px] ${stateClass}`}>{state}</span>{action}</div></div>;
+  return <div className="flex flex-wrap items-center gap-3 rounded-lg border border-white/5 bg-white/1.5 px-4 py-3"><span className={`flex h-8 shrink-0 items-center justify-center rounded-lg border border-white/5 bg-black/20 text-zinc-300 ${cloudGroup?"px-2":"w-8"}`}>{cloudGroup?<ProviderLogoGroup providers={["aws","azure","gcp"]}/>:provider?<ProviderLogo provider={provider}/>:<Link2 className="h-4 w-4" />}</span><div className="min-w-[140px] flex-1"><p className="text-[11px] uppercase tracking-[0.14em] text-zinc-400">{group}</p><p className="mt-0.5 text-sm text-zinc-200">{name}</p><p className="mt-1 text-xs leading-5 text-zinc-500">{detail}</p></div><div className="flex flex-wrap items-center gap-2"><span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[12px] ${stateClass}`}>{tone === "attention" && <span aria-hidden="true" className="read-notice-dot" />}{state}</span>{action}</div></div>;
 }
 function WebButton({ href, label, standalone = false }: { href: string; label: string; standalone?: boolean }) { return <button data-help-id="settings.workspace.browser-handoff" type="button" onClick={() => void openCockpitPage(href)} className={`${standalone ? "mt-1" : ""} inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6`}>{label}<ChevronRight className="h-3.5 w-3.5" /></button>; }

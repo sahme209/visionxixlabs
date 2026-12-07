@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ConnectDemo } from "@/components/marketing/ConnectDemo";
 import { Footer } from "@/components/Footer";
@@ -11,6 +12,11 @@ import { ConnectScreens } from "@/components/marketing/ProductBento";
 import { SwitchboardSample } from "@/components/marketing/SwitchboardSample";
 import { PageSectionNav } from "@/components/marketing/PageSectionNav";
 import { AgentConnectorShowcase } from "@/components/marketing/AgentConnectorShowcase";
+
+export const metadata: Metadata = {
+  title: "Integrations",
+  description: "GitHub, your cloud, CI, Jira or ServiceNow, Airflow and your monitoring tools, each with its honest status: available, preview or in review.",
+};
 
 export const dynamic = "force-dynamic";
 export default function IntegrationsCatalog(){

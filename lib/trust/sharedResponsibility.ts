@@ -9,7 +9,7 @@
  */
 import { TRUST_CONTROLS, controlStatusLabel, type ControlStatus } from "./controlLibrary";
 
-export const SHARED_RESPONSIBILITY_LAST_REVIEWED = "6 December 2026";
+export const SHARED_RESPONSIBILITY_LAST_REVIEWED = "7 December 2026";
 export const SHARED_RESPONSIBILITY_PATH = "/trust/responsibility";
 export const SHARED_RESPONSIBILITY_CSV_PATH = "/trust/responsibility.csv";
 
@@ -33,7 +33,7 @@ export const SHARED_RESPONSIBILITY: ReadonlyArray<ResponsibilityRow> = [
   },
   {
     id: "encryption", area: "Encryption",
-    v19: "TLS for all traffic, provider encryption at rest for the database, and AES-256-GCM for stored connector credentials and AI provider keys.",
+    v19: "TLS for all traffic, provider encryption at rest for the database, and AES-256-GCM for stored connector credentials, AI provider keys and V19 Secrets values.",
     you: "Keep secrets out of ticket text, release notes and prompts. Masking catches common secret formats, not every secret.",
     selfHosted: "You manage TLS certificates and disk encryption, and keep the encryption key secret.",
     controls: ["INF-01", "INF-02", "INF-03", "PRD-08"],

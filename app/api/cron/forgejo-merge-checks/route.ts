@@ -14,6 +14,7 @@ import { prisma } from "@/lib/db";
 import { runForgejoMergeChecksForOrganization } from "@/lib/integrations/forgejo/forgejoMergeCheckRun";
 import { runGithubMergeChecksForOrganization } from "@/lib/connectors/github/githubMergeCheckRun";
 import { compareFinishedCiJobs, sweepCiJobs } from "@/lib/ci/ciJobs";
+import { sweepSandboxRuns } from "@/lib/agentSandbox/sandboxStore";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
@@ -45,6 +46,7 @@ async function handle(req: NextRequest): Promise<NextResponse> {
   // V19 Runner housekeeping first (time out jobs whose runner went silent, cancel ones nobody
   // picked up): it is quick, and a slow merge-check pass must never push it past the tick.
   const ci = await sweepCiJobs().catch(() => ({ timedOut: 0, expired: 0 }));
+  await sweepSandboxRuns().catch(() => undefined);
 
   const connections = await prisma.tenantIntegrationConnection.findMany({
     where: { provider: "forgejo", status: "active", revokedAt: null },

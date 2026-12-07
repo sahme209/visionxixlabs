@@ -747,6 +747,27 @@ export interface AgentRoutineSummary {
   createdByUserId: string;
 }
 
+/** One background goal as GET /api/desktop/agent/goals returns it (lib/axiom/agentRuntime/goals.ts goalView, plus `mine`). */
+export interface AgentGoalSummary {
+  id: string;
+  title: string;
+  goal: string;
+  repositoryFullName: string | null;
+  status: "active" | "waiting_person" | "done" | "stopped" | "out_of_time" | "failed" | string;
+  legs: number;
+  plan: Array<{ text: string; status: string }>;
+  lastSummary: string | null;
+  startedAt: string;
+  deadlineAt: string;
+  finishedAt: string | null;
+  conversationId: string;
+  createdByUserId: string;
+  /** Model calls so far and the tokens the provider reported for them (not a price). Absent on older servers. */
+  usage?: { modelCalls: number; inputTokens: number; outputTokens: number; model: string | null };
+  /** Started by the signed-in person: only they can answer it and set it going again. */
+  mine: boolean;
+}
+
 export class DesktopClient {
   config: DesktopClientConfig;
   private contextRevision = 0;
@@ -2036,6 +2057,16 @@ export class DesktopClient {
 
   manageAgentRoutine(id: string, action: "pause" | "resume" | "delete"): Promise<ApiResult<unknown>> {
     return this.patch(`/api/desktop/agent/routines/${encodeURIComponent(id)}`, { action });
+  }
+
+  /** The person's background goals (owners and admins see all) and whether an admin turned them on. */
+  listAgentGoals(): Promise<ApiResult<{ enabled: boolean; goals: AgentGoalSummary[] }>> {
+    return this.get("/api/desktop/agent/goals");
+  }
+
+  /** Stop a goal, or set it going again with the person's answer. */
+  manageAgentGoal(id: string, action: "stop" | "resume", note?: string): Promise<ApiResult<unknown>> {
+    return this.patch(`/api/desktop/agent/goals/${encodeURIComponent(id)}`, note ? { action, note } : { action });
   }
 
   /** The preview window's registered addresses for this workspace, with the commit live on each, and recent visits. */

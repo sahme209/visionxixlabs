@@ -31,6 +31,7 @@ export function DesktopSessionsPanel() {
   const [revoking, setRevoking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
     void fetch("/api/desktop/session", { cache: "no-store", credentials: "include" })
@@ -46,7 +47,7 @@ export function DesktopSessionsPanel() {
       })
       .catch(() => { if (active) setState("unavailable"); });
     return () => { active = false; };
-  }, []);
+  }, [attempt]);
 
   async function revoke(sessionId: string) {
     setRevoking(sessionId);
@@ -72,8 +73,8 @@ export function DesktopSessionsPanel() {
       <h2 ref={sessionsHeading} tabIndex={-1} id="paired-devices-title" className="mt-3 text-lg font-medium text-zinc-100">Paired V19 devices</h2>
       <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-500">Review active desktop pairings for this workspace. Revoking a device immediately prevents its paired session from reaching V19&apos;s protected APIs.</p>
 
-      {state === "loading" && <p className="mt-5 text-sm text-zinc-500">Loading paired devices…</p>}
-      {state === "unavailable" && <p className="mt-5 text-sm leading-6 text-zinc-500">Paired-device status is temporarily unavailable. No device details are shown until the server can verify them.</p>}
+      {state === "loading" && <p role="status" className="cockpit-loading mt-5">Loading paired devices…</p>}
+      {state === "unavailable" && <div role="alert" className="cockpit-notice mt-5"><p>Paired-device status is temporarily unavailable. No device details are shown until the server can verify them.</p><button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => { setState("loading"); setAttempt((n) => n + 1); }}>Try again</button></div>}
       {state === "ready" && sessions.length === 0 && <p className="mt-5 rounded-xl border border-white/[0.07] bg-black/10 px-4 py-3 text-sm leading-6 text-zinc-500">No active V19 devices are paired to this workspace.</p>}
       {state === "ready" && sessions.length > 0 && <ul className="mt-5 overflow-hidden rounded-xl border border-white/[0.07]">
         {sessions.map((session) => (

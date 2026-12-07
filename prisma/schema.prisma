@@ -2821,6 +2821,13 @@ model WorkspaceAgentIdentity {
   /// screens for the person (never approvals, sign-in, people, keys or billing).
   /// Off by default; staging and production actions keep their approval gates.
   appControl     String   @default("off")
+  /// Agent goals: a person may ask the Agent to keep working toward a goal in the
+  /// background, on its own v19/* branches only, with no desktop session open.
+  /// Off by default; merges, deploys and every other gated action still wait for a person.
+  backgroundGoals Boolean @default(false)
+  /// Background model: an approved gateway model the admin chose for background goal
+  /// steps, usually a cheaper one. Null means the same model as the Agent.
+  backgroundModel String?
   updatedBy      String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -2855,6 +2862,44 @@ model AgentRoutine {
 
   @@index([enabled, nextRunAt])
   @@index([organizationId, createdByUserId])
+}
+
+/// A goal a person asked the V19 Agent to keep working toward in the background
+/// (lib/axiom/agentRuntime/goals.ts). It runs in short legs from a cron, as that
+/// person, in Build mode on the Agent's own working branches only, and stops when
+/// it is done, needs a person, runs out of its time or fails three times in a row.
+model AgentGoal {
+  id                  String    @id @default(cuid())
+  organizationId      String
+  createdByUserId     String
+  conversationId      String
+  title               String
+  goal                String
+  repositoryFullName  String?
+  /// active | waiting_person | done | stopped | failed
+  status              String    @default("active")
+  /// The Agent's own to-do list, kept between legs.
+  plan                Json?
+  /// The Agent's hand-off note to its next leg.
+  notes               String?
+  lastSummary         String?
+  legCount            Int       @default(0)
+  consecutiveFailures Int       @default(0)
+  /// Model calls the goal's legs made, and the tokens the provider reported for them.
+  /// Usage evidence only: never a price or a credit debit.
+  modelCalls          Int       @default(0)
+  inputTokens         Int       @default(0)
+  outputTokens        Int       @default(0)
+  /// The admin's background model the last leg asked for; null = the Agent's own model.
+  lastModel           String?
+  nextRunAt           DateTime
+  deadlineAt          DateTime
+  finishedAt          DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([status, nextRunAt])
+  @@index([organizationId, createdByUserId, status])
 }
 
 /// A short note a person asked the V19 Agent to remember across chats (a preference,
@@ -3790,6 +3835,8 @@ model HostingServer {
   ciMemoryMb          Int       @default(10240)
   /// all | newest_main (lib/ci/ciKernel.ts CiScope): which commits this runner tests.
   ciScope             String    @default("all")
+  /// Agent sandbox runs (lib/agentSandbox): an admin lets the V19 Agent run commands here, on its own branches, with no secrets.
+  agentRunsEnabled    Boolean   @default(false)
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
@@ -3836,6 +3883,39 @@ model CiJob {
   @@unique([organizationId, repositoryId, commitSha])
   @@index([status, createdAt])
   @@index([organizationId, createdAt])
+}
+
+/// One Agent sandbox run (lib/agentSandbox): commands the V19 Agent asked to run on one of its own branches,
+/// in the V19 Runner's locked-down container, with no secrets. Kept apart from CiJob on purpose: a sandbox
+/// run is never the repository's tests and nothing that reads test results reads this table.
+model AgentSandboxRun {
+  id                String    @id @default(cuid())
+  organizationId    String
+  requestedByUserId String
+  owner             String
+  name              String
+  branch            String
+  commitSha         String
+  /// queued | running | succeeded | failed | cancelled | timed_out
+  status            String    @default("queued")
+  /// A CiPipeline (lib/ci/ciKernel.ts) built by lib/agentSandbox/sandboxKernel.ts; never has secrets.
+  pipeline          Json
+  serverId          String?
+  claimedAt         DateTime?
+  leaseExpiresAt    DateTime?
+  finishedAt        DateTime?
+  durationMs        Int?
+  exitCode          Int?
+  steps             Json?
+  logTail           String?
+  reason            String?
+  cancelRequested   Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, requestedByUserId, status])
+  @@index([status, leaseExpiresAt])
 }
 
 /// A hosting server V19 runs on its own AWS account for a customer who paid for it (lib/hosting/managedServers.ts).

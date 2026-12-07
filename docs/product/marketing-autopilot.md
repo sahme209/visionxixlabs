@@ -26,7 +26,7 @@ at no extra cost, so it keeps working without a Claude membership. Claude stays 
   limits, "sample data" with any product screen, no links on X. A post with an issue waits for the founder.
 - **Modes:** "auto" (clean posts go out on their own) or "review" (every post waits for Approve).
   The founder can edit, approve or skip any post, pause everything, or run now.
-- **Sending:** official APIs only. LinkedIn `rest/posts` (+ image upload) as the company page;
+- **Sending:** official APIs only. LinkedIn `rest/posts` (+ image upload) only as the Vision XIX Labs company page (a non-organization author is refused; no member scopes are requested; never a personal profile);
   X `2/tweets` text only, with an OAuth 2.0 user token that renews itself (OAuth 1.0a keys from the environment still work for older apps); Instagram API with Instagram Login (container,
   then `media_publish`; JPEG cards); DEV `api/articles`. A post is saved as "sending" before it is
   sent; a timeout or 5xx is recorded as "outcome unknown" and never retried. Missed slots older than

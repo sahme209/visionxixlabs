@@ -7,7 +7,7 @@
 
 export type SlashCommandName =
   | "build" | "plan" | "inspect" | "engineer" | "deepops"
-  | "new" | "model" | "history" | "details" | "routines" | "memory" | "export" | "help";
+  | "new" | "model" | "history" | "details" | "routines" | "goals" | "memory" | "export" | "help";
 
 export interface SlashCommand {
   name: SlashCommandName;
@@ -29,6 +29,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "history", hint: "Search earlier chats" },
   { name: "details", hint: "Show or hide the Details panel" },
   { name: "routines", hint: "Scheduled tasks and watches" },
+  { name: "goals", hint: "Work the Agent keeps doing in the background" },
   { name: "memory", hint: "What the Agent remembers for you" },
   { name: "export", aliases: ["copy"], hint: "Copy this chat as Markdown" },
   { name: "help", hint: "Show these commands" },
@@ -124,6 +125,7 @@ export function parsePlainCommand(input: string, models: ReadonlyArray<{ key: st
   if (/^(?:export|copy|save)(?: (?:this|the|my|our|whole|entire))*(?: chat| conversation| transcript)(?: as markdown| to (?:the |my )?clipboard)?$/.test(lower)) return { command: command("export"), text: "" };
   if (/^(?:show|open|see|view|list)(?: me)?(?: (?:my|the|all))* (?:chat history|history|(?:old|past|previous|earlier|older) (?:chats|conversations)|conversations|chats)$/.test(lower)) return { command: command("history"), text: "" };
   if (/^(?:show|open|see|view|list)(?: me)?(?: (?:my|the|all))* (?:routines|scheduled tasks|schedules|watches)$/.test(lower)) return { command: command("routines"), text: "" };
+  if (/^(?:show|open|see|view|list)(?: me)?(?: (?:my|the|all|your))* (?:goals|background goals|background work)$/.test(lower)) return { command: command("goals"), text: "" };
   if (/^(?:show|open|see|view)(?: me)?(?: (?:my|the|your))* (?:memory|memories)$/.test(lower)) return { command: command("memory"), text: "" };
   const details = /^(show|open|hide|close)(?: the)? details(?: panel)?$/.exec(lower);
   if (details) return { command: command("details"), text: details[1] === "show" || details[1] === "open" ? "open" : "close" };

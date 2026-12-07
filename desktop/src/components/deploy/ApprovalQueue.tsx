@@ -29,8 +29,10 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyl
 
 export interface QueueReview { repository: string; number: number }
 
-export function ApprovalQueue({ requests, envName, preview, onPreviewRecorded, onChanged, onReview }: {
+export function ApprovalQueue({ requests, listState = "ready", envName, preview, onPreviewRecorded, onChanged, onReview }: {
   requests: DeployApprovalRequestView[];
+  /** Until the first answer arrives an empty list means "not known yet", not "nothing waiting". */
+  listState?: "loading" | "ready" | "failed";
   envName: (id: string) => string;
   preview: PreviewData | null;
   onPreviewRecorded: () => void;
@@ -111,6 +113,8 @@ export function ApprovalQueue({ requests, envName, preview, onPreviewRecorded, o
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const toggleGroup = (ids: string[]) => setSelected((s) => { const all = ids.every((id) => s.has(id)); const n = new Set(s); for (const id of ids) { if (all) n.delete(id); else n.add(id); } return n; });
 
+  if (rows.length === 0 && voted.length === 0 && listState === "loading") return <div className="aq"><p className="craft-empty-line px-4 py-3" role="status">Checking what is waiting for your decision…</p></div>;
+  if (rows.length === 0 && voted.length === 0 && listState === "failed") return <div className="aq"><p className="craft-empty-line px-4 py-3" role="alert">Couldn't load the approvals waiting for you. Use Refresh to try again.</p></div>;
   if (rows.length === 0 && voted.length === 0) return <div className="aq"><p className="craft-empty-line px-4 py-3">Nothing is waiting for your decision.</p>{flash && <p aria-live="polite" className="aq-flash" data-error={flash.error ? "true" : undefined}>{flash.text}</p>}</div>;
   return (
     <div className="aq">
