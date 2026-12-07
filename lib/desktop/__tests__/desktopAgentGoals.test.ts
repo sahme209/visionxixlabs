@@ -76,4 +76,10 @@ describe("Goals in the Agent's Details panel", () => {
     render(createElement(AgentGoalsSection, { revision: 0, onOpenConversation: vi.fn() }));
     expect(await screen.findByText(/are not on your V19 server yet/)).toBeTruthy();
   });
+  it("shows what a goal has used so far, and nothing before its first model call", async () => {
+    list.goals = [goal({ usage: { modelCalls: 14, inputTokens: 180000, outputTokens: 2400, model: "anthropic/claude-haiku-4.5" } }), goal({ id: "g2", title: "Second goal", usage: { modelCalls: 0, inputTokens: 0, outputTokens: 0, model: null } })];
+    render(createElement(AgentGoalsSection, { revision: 0, onOpenConversation: vi.fn() }));
+    expect(await screen.findByText("14 model calls · 182k tokens · on claude-haiku-4.5")).toBeTruthy();
+    expect(screen.queryByText(/0 model calls/)).toBeNull();
+  });
 });

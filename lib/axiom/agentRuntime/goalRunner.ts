@@ -14,7 +14,7 @@
  * Dependencies are injected so the whole flow is testable without a database.
  */
 import { SELF_GATED_SHIPPING_TOOLS } from "./devSandbox";
-import { GOAL_LEG_GAP_MS, GOAL_LEG_STEPS, GOAL_MAX_LEGS, GOAL_WAITING_ERRORS, MAX_GOAL_FAILURES, goalLegPrompt, goalLegRefusal, goalLegVerdict, type AgentGoalRow, type AgentGoalStatus, type GoalPlanStep } from "./goals";
+import { GOAL_LEG_GAP_MS, GOAL_LEG_STEPS, GOAL_MAX_LEGS, GOAL_WAITING_ERRORS, MAX_GOAL_FAILURES, goalLegPrompt, goalLegRefusal, goalLegVerdict, type AgentGoalRow, type AgentGoalStatus, type GoalLegUsage, type GoalPlanStep } from "./goals";
 
 export type GoalLoopOutcome =
   | { kind: "final"; message: string }
@@ -41,7 +41,9 @@ export interface GoalRunnerDeps {
   claim: (row: AgentGoalRow, leaseUntil: Date) => Promise<boolean>;
   facts: (row: AgentGoalRow) => Promise<GoalLegFacts>;
   addTurn: (conversationId: string, role: "user" | "assistant", content: string) => Promise<void>;
-  runAgent: (input: { goal: AgentGoalRow; prompt: string; maxDecisionSteps: number }) => Promise<{ outcome: GoalLoopOutcome; plan?: GoalPlanStep[] }>;
+  runAgent: (input: { goal: AgentGoalRow; prompt: string; maxDecisionSteps: number }) => Promise<{ outcome: GoalLoopOutcome; plan?: GoalPlanStep[]; usage?: GoalLegUsage | null }>;
+  /** Adds one leg's model calls and tokens to the goal's running totals. */
+  addUsage: (goal: AgentGoalRow, usage: GoalLegUsage) => Promise<void>;
   /** Stores a proposal for the person's approval; a refusal reason when no trustworthy preview could be made. */
   saveProposal: (goal: AgentGoalRow, outcome: Extract<GoalLoopOutcome, { kind: "proposal" }>) => Promise<{ ok: true } | { ok: false; error: string }>;
   save: (goal: AgentGoalRow, patch: GoalPatch) => Promise<void>;
@@ -94,7 +96,10 @@ async function runLeg(deps: GoalRunnerDeps, goal: AgentGoalRow, summary: GoalRun
   let plan: GoalPlanStep[] | undefined;
   try {
     await deps.addTurn(goal.conversationId, "user", prompt);
-    ({ outcome, plan } = await deps.runAgent({ goal, prompt, maxDecisionSteps: GOAL_LEG_STEPS }));
+    let usage: GoalLegUsage | null | undefined;
+    ({ outcome, plan, usage } = await deps.runAgent({ goal, prompt, maxDecisionSteps: GOAL_LEG_STEPS }));
+    // Counted whatever the leg's ending, and never allowed to change it.
+    if (usage) await deps.addUsage(goal, usage).catch(() => undefined);
   } catch {
     outcome = { kind: "error", error: "goal_leg_failed" };
   }

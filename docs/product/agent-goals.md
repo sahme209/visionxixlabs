@@ -104,6 +104,19 @@ Anthropic one. The setting is `WorkspaceAgentIdentity.backgroundModel` (null mea
 with the Agent identity and written to the audit log. It applies to background goal legs only: live chats and
 routines keep the Agent's model. V19 does not pick the model per step; one model runs the whole leg.
 
+## What a goal has used
+
+Each goal row in the desktop panel has one quiet line such as "14 model calls · 182k tokens · on claude-haiku-4.5":
+the model calls its legs have made so far, the input and output tokens the model provider reported for those
+calls, and the background model the last leg asked for (no model is named when the leg ran on the Agent's own
+model). The line appears after the first model call. These are usage counts, not a price: credits are settled
+per call by the governed AI call and shown in the cockpit under Usage and billing. A call whose provider
+reported no token count adds a call and no tokens, so the token figure is "at least", never an estimate. The
+counts are added after every leg whatever its ending (`goalLegUsage` in `goals.ts`, `addUsage` in
+`goalRunner.ts`), and a failed count never changes what the leg did. Columns `AgentGoal.modelCalls`,
+`inputTokens`, `outputTokens`, `lastModel` (migration `20261207180000_agent_goal_usage`). `list_agent_goals`
+returns the same counts, so the Agent can answer "what has my goal used?".
+
 ## What is not there yet
 
 - This has only been run in tests. Do not claim a real background goal has completed until one has been seen.

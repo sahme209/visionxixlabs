@@ -28,6 +28,15 @@ function timeLeft(iso: string, now: number): string {
   return minutes >= 90 ? `about ${Math.round(minutes / 60)} h left` : `${minutes} min left`;
 }
 
+const compact = (value: number): string => value >= 1_000_000 ? `${(value / 1_000_000).toFixed(1)}M` : value >= 10_000 ? `${Math.round(value / 1000)}k` : value >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(value);
+
+/** "14 model calls · 182k tokens · on <model>", or nothing before the first call (and on older servers). */
+export function goalUsageText(usage: AgentGoalSummary["usage"]): string {
+  if (!usage || !usage.modelCalls) return "";
+  const tokens = usage.inputTokens + usage.outputTokens;
+  return [`${usage.modelCalls} model ${usage.modelCalls === 1 ? "call" : "calls"}`, tokens ? `${compact(tokens)} tokens` : "", usage.model ? `on ${usage.model.split("/").pop()}` : ""].filter(Boolean).join(" · ");
+}
+
 /**
  * Goals in the Agent's Details panel: work the Agent keeps doing in the
  * background, with its to-do list, the last thing it said, Stop, and an
@@ -114,6 +123,7 @@ export function AgentGoalsSection({ revision, onOpenConversation }: { revision: 
                     </details>
                   </>}
                   {goal.lastSummary && <p className="mt-1 text-xs leading-5 text-zinc-400">{goal.lastSummary}</p>}
+                  {goalUsageText(goal.usage) && <p className="mt-1 text-xs text-zinc-500" title="Model calls this goal has made and the tokens the model provider reported for them. Credits are settled per call in the cockpit under Usage and billing.">{goalUsageText(goal.usage)}</p>}
                   {canResume && <form className="mt-1.5 flex gap-1" onSubmit={event => { event.preventDefault(); void act(goal, "resume"); }}>
                     <input data-help-id="agent.goals.answer" aria-label={`Your answer for ${goal.title}`} value={answers[goal.id] ?? ""} maxLength={1000} onChange={event => setAnswers(value => ({ ...value, [goal.id]: event.target.value }))} placeholder={goal.status === "waiting_person" ? "Your answer" : "A note for the Agent (optional)"} className="h-7 min-w-0 flex-1 rounded-md border border-white/10 bg-transparent px-2 text-xs text-zinc-100 placeholder:text-zinc-600" />
                     <button data-help-id="agent.goals.resume" type="submit" disabled={busy === goal.id} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-white/10 px-2 text-xs text-zinc-200 hover:bg-white/6 hover:text-white disabled:opacity-50"><Play size={12} aria-hidden />Keep going</button>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GOAL_MAX_HOURS, goalAdmission, goalLegModel, goalLegPrompt, goalLegRefusal, goalLegVerdict, goalMayRunWrite, goalPlan, parseGoalSpec } from "../goals";
+import { GOAL_MAX_HOURS, goalAdmission, goalLegModel, goalLegPrompt, goalLegUsage, goalView, goalLegRefusal, goalLegVerdict, goalMayRunWrite, goalPlan, parseGoalSpec } from "../goals";
 
 describe("agent goals kernel", () => {
   it("accepts a goal and defaults to two hours", () => {
@@ -79,5 +79,23 @@ describe("goalLegModel", () => {
   it("falls back to the Agent's own model once the choice leaves the approved list", () => {
     expect(goalLegModel("anthropic/claude-haiku-4.5", ["anthropic/claude-sonnet-4.5"])).toBeUndefined();
     expect(goalLegModel("anthropic/claude-haiku-4.5", [])).toBeUndefined();
+  });
+});
+
+describe("goal usage", () => {
+  it("counts a leg's model calls and the tokens the provider reported", () => {
+    expect(goalLegUsage({ decisionSteps: 4, inputTokens: 12000, outputTokens: 900 }, "anthropic/claude-haiku-4.5")).toEqual({ modelCalls: 4, inputTokens: 12000, outputTokens: 900, model: "anthropic/claude-haiku-4.5" });
+  });
+  it("counts unreported tokens as zero instead of guessing, and names no model when the Agent's own was used", () => {
+    expect(goalLegUsage({ decisionSteps: 2, inputTokens: null, outputTokens: null }, undefined)).toEqual({ modelCalls: 2, inputTokens: 0, outputTokens: 0, model: null });
+  });
+  it("is nothing when the leg never reached a model", () => {
+    expect(goalLegUsage(undefined, "anthropic/claude-haiku-4.5")).toBeNull();
+    expect(goalLegUsage({ decisionSteps: 0 }, undefined)).toBeNull();
+  });
+  it("shows a goal's running usage, and zeros for a row from before the columns existed", () => {
+    const base = { id: "g1", organizationId: "org", createdByUserId: "u1", conversationId: "c1", title: "T", goal: "G", repositoryFullName: null, status: "active", plan: null, notes: null, lastSummary: null, legCount: 2, consecutiveFailures: 0, nextRunAt: new Date(0), deadlineAt: new Date(0), finishedAt: null, createdAt: new Date(0) };
+    expect(goalView({ ...base, modelCalls: 7, inputTokens: 30000, outputTokens: 2000, lastModel: "anthropic/claude-haiku-4.5" }).usage).toEqual({ modelCalls: 7, inputTokens: 30000, outputTokens: 2000, model: "anthropic/claude-haiku-4.5" });
+    expect(goalView(base).usage).toEqual({ modelCalls: 0, inputTokens: 0, outputTokens: 0, model: null });
   });
 });

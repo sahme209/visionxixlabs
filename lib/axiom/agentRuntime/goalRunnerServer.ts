@@ -22,7 +22,7 @@ import { runDecisionLoop } from "./decisionLoop";
 import { agentActionDigest, approvalExpiry } from "./proposalIntegrity";
 import { prepareProposalArgsForReview } from "./proposalReview";
 import { executeReadOnlyTool, isProdEnvironmentTarget, type ProdEnvironmentCheckRepo, type ToolExecutionRepo } from "./toolExecution";
-import { goalLegModel, goalMayRunWrite, goalPlan, type AgentGoalRow, type GoalPlanStep } from "./goals";
+import { goalLegModel, goalLegUsage, goalMayRunWrite, goalPlan, type AgentGoalRow, type GoalLegUsage, type GoalPlanStep } from "./goals";
 import { runDueGoals, type GoalLoopOutcome, type GoalRunnerDeps } from "./goalRunner";
 
 const GOAL_AGENT_PROFILE = "coding";
@@ -50,7 +50,7 @@ export async function backgroundLegModel(organizationId: string): Promise<string
   }
 }
 
-async function runAgent({ goal, prompt, maxDecisionSteps }: Parameters<GoalRunnerDeps["runAgent"]>[0]): Promise<{ outcome: GoalLoopOutcome; plan?: GoalPlanStep[] }> {
+async function runAgent({ goal, prompt, maxDecisionSteps }: Parameters<GoalRunnerDeps["runAgent"]>[0]): Promise<{ outcome: GoalLoopOutcome; plan?: GoalPlanStep[]; usage: GoalLegUsage | null }> {
   const { organizationId, createdByUserId: userId, conversationId } = goal;
   const correlationId = `goal_${goal.id}_${randomUUID()}`;
   let plan: GoalPlanStep[] | undefined;
@@ -113,11 +113,12 @@ async function runAgent({ goal, prompt, maxDecisionSteps }: Parameters<GoalRunne
       return result;
     },
   });
-  if (outcome.kind === "final") return { outcome: { kind: "final", message: outcome.message }, plan };
-  if (outcome.kind === "proposal") return { outcome: { kind: "proposal", message: outcome.message, toolName: outcome.toolName, args: outcome.args, riskLevel: outcome.riskLevel }, plan };
-  if (outcome.kind === "error") return { outcome: { kind: "error", error: outcome.error }, plan };
+  const usage = goalLegUsage(outcome.usage, legModel);
+  if (outcome.kind === "final") return { outcome: { kind: "final", message: outcome.message }, plan, usage };
+  if (outcome.kind === "proposal") return { outcome: { kind: "proposal", message: outcome.message, toolName: outcome.toolName, args: outcome.args, riskLevel: outcome.riskLevel }, plan, usage };
+  if (outcome.kind === "error") return { outcome: { kind: "error", error: outcome.error }, plan, usage };
   // App control needs a desktop screen, which a background leg never has.
-  return { outcome: { kind: "final", message: outcome.message }, plan };
+  return { outcome: { kind: "final", message: outcome.message }, plan, usage };
 }
 
 const deps: GoalRunnerDeps = {
@@ -138,6 +139,9 @@ const deps: GoalRunnerDeps = {
   },
   addTurn: async (conversationId, role, content) => { await prisma.agentConversationTurn.create({ data: { conversationId, role, content } }); },
   runAgent,
+  addUsage: async (goal, usage) => {
+    await prisma.agentGoal.update({ where: { id: goal.id }, data: { modelCalls: { increment: usage.modelCalls }, inputTokens: { increment: usage.inputTokens }, outputTokens: { increment: usage.outputTokens }, lastModel: usage.model } });
+  },
   saveProposal: async (goal, outcome) => {
     const reviewed = await prepareProposalArgsForReview(goal.organizationId, outcome.toolName, outcome.args, prisma);
     if (!reviewed.ok) return { ok: false, error: reviewed.error };
