@@ -69,7 +69,8 @@ export function AIGovernancePanel() {
     setSelectedLocalModel(payload.data.providerPolicy.modelSelections.customer_hosted ?? "");
   }, []);
 
-  useEffect(() => { void load().catch(() => setError("AI policy could not load. Refresh the page to try again.")); }, [load]);
+  const loadPolicy = useCallback(() => { setError(""); void load().catch(() => setError("AI policy could not load. Refresh the page to try again.")); }, [load]);
+  useEffect(() => { loadPolicy(); }, [loadPolicy]);
 
   async function save(section: string, body: Record<string, unknown>) {
     if (saving) return;
@@ -89,7 +90,9 @@ export function AIGovernancePanel() {
     }
   }
 
-  if (!data) return <div className="mt-8 border-y border-white/8 py-6 text-sm text-zinc-500">{error || "Loading verified organization policy…"}</div>;
+  if (!data) return error
+    ? <div role="alert" className="cockpit-notice mt-6"><p>{error}</p><button type="button" onClick={loadPolicy} className="cockpit-btn cockpit-btn-sm">Try again</button></div>
+    : <p role="status" className="cockpit-loading mt-6">Loading verified organization policy…</p>;
 
   const offline = data.installationAIMode === "offline";
   const localModels = data.customerHostedModels ?? [];
@@ -155,7 +158,7 @@ export function AIGovernancePanel() {
   return (
     <div className="mt-6" onChange={() => setNotice("")}>
       {notice && <p role="status" className="mb-4 rounded-lg border border-emerald-400/20 bg-emerald-400/4 px-4 py-3 text-xs text-emerald-200">{notice}</p>}
-      {error && <div role="alert" className="mb-4 rounded-lg border border-red-400/20 px-4 py-3 text-xs leading-5 text-red-300">{error}</div>}
+      {error && <div role="alert" className="cockpit-notice mb-4"><p>{error}</p></div>}
       {!data.canManage && <p className="mb-4 text-xs leading-5 text-zinc-400">You can inspect this policy. An organization owner or admin must change it.</p>}
       <div role="tablist" aria-label="Agent settings" className="cockpit-subtabs mb-4">
         {views.map((label, index) => <button key={label} type="button" role="tab" ref={element => { tabRefs.current[index] = element; }} id={`agent-tab-${index}`} aria-controls={`agent-panel-${index}`} aria-selected={view === index} tabIndex={view === index ? 0 : -1} disabled={Boolean(saving)} onClick={() => selectView(index)} onKeyDown={event => {
