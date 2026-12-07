@@ -25,7 +25,7 @@ export async function EmailNotificationsSection({ organizationId, userId, result
       <p className="mt-1 max-w-2xl text-sm text-zinc-400">Get an email when a deployment succeeds or fails, or when one needs your approval, for every environment or just one. These are your own settings: V19 only emails your verified address{user?.email ? ` (${user.email})` : ""}, once per event. Approval emails go only to people who can approve that environment.</p>
       {user && !user.emailVerifiedAt && <p role="status" className="mt-2 text-sm text-amber-200">Verify your email address first; V19 doesn&apos;t send release emails to an unverified address.</p>}
       {message && <p role="status" className="mt-2 text-sm text-zinc-300">{message}</p>}
-      {rows === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Your email settings could not be read.</p> : rows.length === 0 ? <p className="mt-3 text-sm text-zinc-400">You get no release emails.</p> : (
+      {rows === null ? <p role="status" className="cockpit-unread mt-3">Your email settings could not be read.</p> : rows.length === 0 ? <p className="mt-3 text-sm text-zinc-400">You get no release emails.</p> : (
         <ul className="mt-3 divide-y divide-white/[0.07] rounded-lg border border-white/8 text-sm">
           {rows.map((r) => (
             <li key={r.environmentId || "all"} className="flex flex-wrap items-start justify-between gap-3 px-3 py-2">

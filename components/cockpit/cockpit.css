@@ -614,3 +614,15 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
   .cockpit-template-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: dense; }
   .cockpit-template-grid > details:is([open], :last-child:nth-child(odd)) { grid-column: 1 / -1; }
 }
+
+/* Round 57: a section that could not be read says so as one calm row with a dot, the same
+   everywhere, instead of a loose grey sentence. */
+.cockpit-unread { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 14px; border: 1px solid rgb(255 255 255 / .08); border-radius: 12px; background: rgb(255 255 255 / .02); font-size: 13px; line-height: 20px; color: #d4d4d8; }
+.cockpit-unread::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 999px; background: #fbbf24; }
+.cockpit-content p.cockpit-unread { max-width: none; }
+
+/* Round 57: while one deploy template is open the tiles run as a list, so no tile is left
+   alone on half a row. */
+@media (min-width: 1100px) {
+  .cockpit-template-grid:has(> details[open]) > details { grid-column: 1 / -1; }
+}

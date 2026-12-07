@@ -146,7 +146,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
       <section aria-labelledby="delivery-health-heading" className="mt-8">
         <h2 id="delivery-health-heading" className="text-base font-medium">Delivery health</h2>
         <p className="mt-1 max-w-2xl text-sm text-zinc-400">How each environment&apos;s delivery pipeline has behaved over the last 30 days: success rate, typical run time, and runs that look stuck or lost tracking.</p>
-        {health === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Delivery health could not be read.</p>
+        {health === null ? <p role="status" className="cockpit-unread mt-3">Delivery health could not be read.</p>
           : health.length === 0 ? <p className="cockpit-empty-line mt-3">No environments yet.</p>
           : <ul className="cockpit-health-grid mt-3" style={{ "--cols": balancedColumns(health.length, 4) } as React.CSSProperties}>{health.map((h) => (
             <li key={h.environmentId} className={`rounded-xl border p-4 ${h.health === "failing" ? "border-rose-400/30" : h.health === "degraded" ? "border-white/10" : "border-white/8"}`}>
@@ -184,7 +184,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
         <form method="post" action="/api/control/services/ownership-sync" className="mt-3"><button type="submit" className="cockpit-btn cockpit-btn-primary">Read ownership files</button></form>
         {synced && <p role="status" className="mt-2 text-sm text-zinc-300">Read {synced[0]} repositories: {synced[1]} with a catalog file, {synced[2]} with CODEOWNERS{synced[3] ? `, ${synced[3]} could not be read and kept their previous values` : ""}.</p>}
       </section>
-      {data === null ? <p role="status" className="mt-8 text-sm text-zinc-400">The service catalog could not be read. Nothing is shown rather than an estimate.</p>
+      {data === null ? <p role="status" className="cockpit-unread mt-8">The service catalog could not be read. Nothing is shown rather than an estimate.</p>
         : data.rows.length === 0 ? <p className="cockpit-empty-line mt-6">No repositories are connected yet. Connect a repository in the desktop app to see it here.</p>
         : (<>
           {showGroups && <nav aria-label="Filter services by system" className="mt-8 flex flex-wrap items-center gap-2 text-xs">
@@ -222,7 +222,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
         <h2 id="git-triggers-heading" className="text-base font-medium">Git triggers</h2>
         <p className="mt-1 max-w-2xl text-sm text-zinc-400">Deploy a repository to an environment when its branch receives a push, or when a named workflow succeeds on that branch. The trigger deploys through an API key, as that key&apos;s owner, so every gate still applies: change windows and freezes, branch policy, checks, ring order and approvals for that exact commit. It deploys the branch as it is when GitHub reports the event, at most once per commit. Revoke the key to stop it. Owners and admins can add triggers.</p>
         {triggerResult && <p role="status" className="mt-2 text-sm text-zinc-300">{triggerResult}</p>}
-        {triggers === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Git triggers could not be read.</p> : (<>
+        {triggers === null ? <p role="status" className="cockpit-unread mt-3">Git triggers could not be read.</p> : (<>
           {triggers.rows.length === 0 ? <p className="cockpit-empty-line mt-3">No Git triggers yet.</p> : (
             <ul className="mt-3 divide-y divide-white/[0.07] rounded-lg border border-white/8 text-sm">
               {triggers.rows.map((t) => (

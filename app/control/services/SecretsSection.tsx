@@ -40,7 +40,7 @@ export async function SecretsSection({ organizationId, canManage, result }: { or
       <h2 id="secrets-heading" className="text-base font-medium">Secrets</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-400">Keep deployment secrets in V19 when you don&apos;t have your own secret manager. Values are encrypted and never shown again. Point a variable at one as <code>secret://v19/&lt;name&gt;</code>; a running deployment reads only the secrets its variables point at, with an API key that has the <code>secrets:read</code> permission, and every read is in the audit log. A secret for one environment takes the place of the same name for every environment. Names are saved in lowercase, so DB_PASSWORD is saved as <code>db_password</code> and referenced as <code>secret://v19/db_password</code>.</p>
       {message && <p role="status" className="mt-2 text-sm text-zinc-300">{message}</p>}
-      {rows === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Secrets could not be read.</p> : rows.length === 0 ? <p className="cockpit-empty-line mt-3">No secrets saved.</p> : (
+      {rows === null ? <p role="status" className="cockpit-unread mt-3">Secrets could not be read.</p> : rows.length === 0 ? <p className="cockpit-empty-line mt-3">No secrets saved.</p> : (
         <ul className="mt-3 divide-y divide-white/[0.07] rounded-lg border border-white/8 text-sm">
           {rows.map((r) => (
             <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 px-3 py-2">

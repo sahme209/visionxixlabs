@@ -26,7 +26,7 @@ export async function PreviewEnvironmentsSection({ organizationId, canManage, re
       <h2 id="preview-environments-heading" className="text-base font-medium">Preview environments</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-400">Give each pull request its own short-lived dev environment. When a pull request opens or gets a push, V19 creates an environment for it, points it at your preview workflow and deploys the pull request&apos;s branch through an API key, as that key&apos;s owner, with every gate applying. Only pull requests from branches in the same repository deploy; a fork&apos;s pull request never does. When the pull request closes, or nothing is deployed for the time to live, the environment closes: it keeps its history and takes no new deployments. Your workflow tears down the running resources, for example with a job on <code>pull_request: closed</code>; the environment input names the preview.</p>
       {message && <p role="status" className="mt-2 text-sm text-zinc-300">{message}</p>}
-      {rules === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Preview environments could not be read.</p> : rules.length === 0 ? <p className="cockpit-empty-line mt-3">No repositories have preview environments yet.</p> : (
+      {rules === null ? <p role="status" className="cockpit-unread mt-3">Preview environments could not be read.</p> : rules.length === 0 ? <p className="cockpit-empty-line mt-3">No repositories have preview environments yet.</p> : (
         <ul className="mt-3 divide-y divide-white/[0.07] rounded-lg border border-white/8 text-sm">
           {rules.map((r) => {
             const mine = (previews ?? []).filter((p) => p.ruleId === r.id);
