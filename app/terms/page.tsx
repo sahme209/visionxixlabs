@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { DocumentTextIcon } from "@heroicons/react/24/outline";
 import { Navigation } from "../../components/Navigation";
 import { Footer } from "../../components/Footer";
+import { ReadingContents } from "@/components/marketing/ReadingContents";
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -178,6 +179,7 @@ export default function TermsOfServicePage() {
             </div>
           </Section>
         </div>
+        <ReadingContents />
       </main>
       <Footer />
     </div>
