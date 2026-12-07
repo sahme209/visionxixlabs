@@ -924,3 +924,16 @@ html[data-theme="light"] #studio-workspace-content :is(.dl-sub, .dl-muted, .dl-m
 .v19-tip[data-side="bottom"] { --v19-tip-from: -3px; }
 @keyframes v19-tip-in { from { opacity: 0; transform: translateY(var(--v19-tip-from, 3px)); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .v19-tip { animation: none; } }
+
+/* Round 52: many environments read as two columns in Settings, so twelve of them fit on one screen.
+   An open environment and a lone last one take the full width. */
+@media (min-width: 1201px) {
+  .settings-group-body:has(> .settings-environment-item ~ .settings-environment-item ~ .settings-environment-item ~ .settings-environment-item) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 32px;
+  }
+  .settings-group-body:has(> .settings-environment-item) > * { grid-column: 1 / -1; }
+  .settings-group-body > .settings-environment-item:not([data-open], [data-last-odd]) { grid-column: auto; }
+  .settings-group-body > .settings-environment-item { border-bottom-width: 1px; }
+}

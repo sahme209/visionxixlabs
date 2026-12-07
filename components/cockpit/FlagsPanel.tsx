@@ -86,7 +86,7 @@ export function FlagsPanel() {
                   {f.environments.map((e) => (
                     <tr key={e.environmentId} className="border-t border-white/5 align-top">
                       <td className="py-2 pr-3">{e.environment}{e.tier === "prod" && <span className="ml-1 text-xs text-zinc-500">production</span>}</td>
-                      <td className="py-2 pr-3"><i aria-hidden="true" className="cockpit-state-dot" data-tone={e.state.enabled ? "green" : undefined} />{e.summary}</td>
+                      <td className="py-2 pr-3"><i aria-hidden="true" className="cockpit-state-dot" data-tone={e.state.enabled ? "green" : undefined} data-tip={e.state.enabled ? "On in this environment" : "Off in this environment"} />{e.summary}</td>
                       <td className="py-2 pr-3 text-xs text-zinc-300">{e.openFlip ? <>{flipLine(e.openFlip)}{e.openFlip.holdReason && <span className="block text-zinc-500">{e.openFlip.holdReason}</span>}</> : <span className="text-zinc-500">None</span>}</td>
                       <td className="py-2 text-right">
                         {data.canChange && (
