@@ -40,10 +40,24 @@ export default async function AiCallsPage({ searchParams }: { searchParams: Prom
       <h1 className="mt-2 text-3xl font-semibold tracking-[-0.045em]">AI call log</h1>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Every call V19 made to an AI model for this workspace: which feature asked, which model answered, how long it took and the tokens the provider reported. When a feature keeps failing, V19 pauses its calls for a short time and shows it here.</p>
 
-      {!data ? <p role="alert" className="mt-6 inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-zinc-200"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-red-400" />{r.body.ok ? "" : r.body.error === "migration_pending" ? "AI call history is unavailable while a service update is pending." : "The AI call log could not be read. Refresh to try again."}</p> : <>
+      {!data ? <div role="alert" className="cockpit-notice mt-6"><p>{r.body.ok ? "" : r.body.error === "migration_pending" ? "AI call history is unavailable while a service update is pending." : "The AI call log could not be read. Refresh to try again."}</p><Link href="/control/ai-agents/calls" className="cockpit-btn cockpit-btn-sm">Try again</Link></div> : <>
         <dl aria-label="AI call summary" className="mt-6 grid gap-3 sm:grid-cols-4">
-          {[["Calls", data.summary.total.toLocaleString("en-US"), ""], ["Succeeded", success, successPct === null ? "" : rateTone(successPct)], ["Errors and timeouts", (data.summary.error + data.summary.timeout).toLocaleString("en-US"), data.summary.error + data.summary.timeout > 0 ? "text-red-300" : ""], ["Paused calls", data.summary.shortCircuit.toLocaleString("en-US"), data.summary.shortCircuit > 0 ? "text-amber-300" : ""]].map(([label, value, tone]) => (
-            <div key={label} className="rounded-xl border border-white/8 bg-[#111111] p-4"><dt className="text-xs text-zinc-500">{label}</dt><dd className={`mt-1 text-2xl tabular-nums ${tone || "text-zinc-100"}`}>{value}</dd></div>
+          {([
+            ["Calls", data.summary.total.toLocaleString("en-US"), data.summary.total > 0 ? "blue" : "", ""],
+            ["Succeeded", success, successPct === null ? "" : aiRateTone(successPct), successPct === null ? "" : `${data.summary.ok.toLocaleString("en-US")} of ${(data.summary.ok + data.summary.error + data.summary.timeout).toLocaleString("en-US")}`],
+            ["Errors and timeouts", (data.summary.error + data.summary.timeout).toLocaleString("en-US"), data.summary.error + data.summary.timeout > 0 ? "red" : "", data.summary.timeout > 0 ? `${data.summary.timeout.toLocaleString("en-US")} timed out` : "None in these calls"],
+            ["Paused calls", data.summary.shortCircuit.toLocaleString("en-US"), data.summary.shortCircuit > 0 ? "amber" : "", "Skipped while a feature recovered"],
+          ] as const).map(([label, value, tone, note]) => (
+            <div key={label} className="cockpit-card">
+              <dt className="text-xs text-zinc-400"><span aria-hidden="true" className="cockpit-state-dot" data-tone={tone || undefined} />{label}</dt>
+              <dd className="mt-1 text-2xl tabular-nums text-zinc-100">{value}</dd>
+              {note && <dd className="mt-1 text-xs text-zinc-500">{note}</dd>}
+              {label === "Calls" && data.summary.total > 0 && (
+                <dd className="cockpit-call-mix" aria-hidden="true" title="Succeeded, failed, timed out and paused calls">
+                  {([["ok", data.summary.ok], ["error", data.summary.error], ["timeout", data.summary.timeout], ["paused", data.summary.shortCircuit]] as const).filter(([, n]) => n > 0).map(([part, n]) => <i key={part} data-part={part} style={{ flexGrow: n }} />)}
+                </dd>
+              )}
+            </div>
           ))}
         </dl>
 
@@ -75,7 +89,7 @@ export default async function AiCallsPage({ searchParams }: { searchParams: Prom
               <tbody className="divide-y divide-white/[0.07]">{data.calls.map((c) => (
                 <tr key={c.id}><td className="py-2 text-xs text-zinc-400"><time dateTime={c.startedAtIso}>{new Date(c.startedAtIso).toLocaleString("en-US", { timeZone: "UTC", dateStyle: "medium", timeStyle: "short" })} UTC</time></td>
                   <td>{engineLabel(c.engineName)}</td><td className="font-mono text-xs text-zinc-400">{c.model ?? "Not reported"}</td>
-                  <td className={TONE_TEXT[aiOutcome(c.outcome).tone]}>{aiOutcome(c.outcome).label}{c.errorMessage && c.outcome !== "ok" && <span className="block max-w-56 truncate text-[12px] text-zinc-500" title={c.errorMessage}>{c.errorMessage}</span>}</td>
+                  <td><span aria-hidden="true" className="cockpit-state-dot" data-tone={aiOutcome(c.outcome).tone === "muted" ? undefined : aiOutcome(c.outcome).tone} />{aiOutcome(c.outcome).label}{c.errorMessage && c.outcome !== "ok" && <span className="block max-w-56 truncate text-[12px] text-zinc-500" title={c.errorMessage}>{c.errorMessage}</span>}</td>
                   <td className="text-right tabular-nums">{aiLatencyText(c.latencyMs)}</td><td className="text-right tabular-nums">{tokens(c.promptTokens)}</td><td className="text-right tabular-nums">{tokens(c.completionTokens)}</td><td className="text-right tabular-nums">{tokens(c.totalTokens)}</td></tr>))}</tbody>
             </table>)}
         </section>
