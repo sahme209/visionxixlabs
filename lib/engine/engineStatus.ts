@@ -138,3 +138,34 @@ export function engineVerdict(jobs: EngineJobView[]): { tone: "good" | "attentio
   }
   return { tone: failing ? "failure" : "attention", text: `${urgent.length} ${urgent.length === 1 ? "job" : "jobs"} of ${jobs.length} ${urgent.length === 1 ? "needs" : "need"} you.` };
 }
+
+/** The element id the Engine page gives each job, so other pages can link straight to it. */
+export function engineJobAnchor(path: string): string {
+  return `job-${path.replace(/^\/+/, "").replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`;
+}
+
+/** How many engine jobs are named one by one on the operations page before the rest are summed up. */
+export const ENGINE_ATTENTION_NAMED = 3;
+
+/**
+ * Lines for the operations page's "Needs attention" list: jobs that failed, ran out of time or are late,
+ * worst first, each linking to the Engine page. Jobs that are knowingly not wired stay on the Engine page
+ * only, since they are a known, standing fact rather than something that just went wrong.
+ */
+export function engineAttention(
+  overview: { jobs: EngineJobView[]; recorded: boolean } | null,
+): Array<{ tone: "failure" | "attention"; area: "engine"; text: string; href: string }> {
+  const href = "/founder/engine";
+  if (!overview) return [];
+  if (!overview.recorded) return [{ tone: "attention", area: "engine", text: "Scheduled job runs could not be read, so V19 cannot tell whether jobs are running. The run table may still need its migration.", href }];
+  const broken = sortEngineJobs(overview.jobs.filter((j) => j.state === "failing" || j.state === "timed_out" || j.state === "late"));
+  const named = broken.slice(0, ENGINE_ATTENTION_NAMED).map((j) => ({
+    tone: j.state === "late" ? ("attention" as const) : ("failure" as const),
+    area: "engine" as const,
+    text: `${j.name}: ${j.headline}`,
+    href: `${href}#${engineJobAnchor(j.path)}`,
+  }));
+  const rest = broken.length - named.length;
+  if (rest > 0) named.push({ tone: broken.slice(ENGINE_ATTENTION_NAMED).some((j) => j.state !== "late") ? "failure" : "attention", area: "engine", text: `${rest} more scheduled ${rest === 1 ? "job needs" : "jobs need"} you.`, href });
+  return named;
+}

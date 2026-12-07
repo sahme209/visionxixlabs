@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { AutoRefresh } from "./AutoRefresh";
 import type { EngineOverview } from "@/lib/engine/engineOverview.server";
-import type { EngineJobState, EngineJobView } from "@/lib/engine/engineStatus";
+import { engineJobAnchor, type EngineJobState, type EngineJobView } from "@/lib/engine/engineStatus";
 import type { Cadence } from "@/lib/engine/engineSchedule";
 
 const STATE_TEXT: Record<EngineJobState, string> = {
@@ -68,7 +68,7 @@ function RunStrip({ job }: { job: EngineJobView }) {
 
 function NeedsYou({ job, now }: { job: EngineJobView; now: number }) {
   return (
-    <li className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+    <li id={engineJobAnchor(job.path)} className="scroll-mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-2 text-sm font-medium text-zinc-50"><span aria-hidden className={`h-2 w-2 rounded-full ${STATE_DOT[job.state]}`} />{job.name}<span className="text-xs font-normal text-zinc-500">{STATE_TEXT[job.state]}</span></p>
         <RunStrip job={job} />
@@ -82,7 +82,7 @@ function NeedsYou({ job, now }: { job: EngineJobView; now: number }) {
 
 function JobRow({ job, now }: { job: EngineJobView; now: number }) {
   return (
-    <li className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto_10rem]">
+    <li id={engineJobAnchor(job.path)} className="scroll-mt-4 grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto_10rem]">
       <div className="min-w-0">
         <p className="flex items-center gap-2 truncate text-sm text-zinc-100"><span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATE_DOT[job.state]}`} /><span className="truncate">{job.name}</span><span className="sr-only">{STATE_TEXT[job.state]}</span></p>
         <p className="truncate pl-3.5 text-xs text-zinc-500">{job.scheduleText}{job.typicalMs !== null ? ` · usually ${seconds(job.typicalMs)}` : ""}</p>

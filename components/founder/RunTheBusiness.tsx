@@ -9,6 +9,8 @@ import { OwnerChecklist } from "./OwnerChecklist";
 import { ContactRequests } from "./ContactRequests";
 import { SecurityChecks } from "./SecurityChecks";
 import { securityAttention, type SecurityPosture } from "@/lib/founder/securityPosture";
+import { engineAttention } from "@/lib/engine/engineStatus";
+import type { EngineOverview } from "@/lib/engine/engineOverview.server";
 
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: cents < 10_000 ? 2 : 0 }).format(cents / 100);
 const num = (n: number) => n.toLocaleString("en-US");
@@ -33,7 +35,7 @@ function Stat({ label, value, sub, tone }: { label: string; value: string; sub?:
   );
 }
 
-const AREA_TEXT = { money: "Money", platform: "Platform", customers: "Customers", owner: "Your list", security: "Security" } as const;
+const AREA_TEXT = { money: "Money", platform: "Platform", customers: "Customers", owner: "Your list", security: "Security", engine: "Engine" } as const;
 const BAND_TONE: Record<HealthBand, string> = { healthy: "bg-emerald-400/15 text-emerald-200", watch: "bg-white/[0.04] text-zinc-100", at_risk: "bg-rose-400/15 text-rose-100", new: "bg-sky-400/15 text-sky-100" };
 const ago = (iso: string | null, now: Date) => { if (!iso) return "Never"; const d = Math.floor((now.getTime() - Date.parse(iso)) / 86_400_000); return d <= 0 ? "Today" : d === 1 ? "Yesterday" : `${d} days ago`; };
 
@@ -60,11 +62,11 @@ export function rolloutText(rollout: FounderOperations["updateRollout"], version
   return `${state.percent}% of installs${next}`;
 }
 
-export function RunTheBusiness({ data, security }: { data: FounderOperations; security?: SecurityPosture | null }) {
+export function RunTheBusiness({ data, security, engine }: { data: FounderOperations; security?: SecurityPosture | null; engine?: Pick<EngineOverview, "jobs" | "recorded"> | null }) {
   const { money: m, platform: p, checklist, customers: cu, releases: rel, updateRollout, website, costs, leads, billing } = data;
   const now = new Date(data.generatedAt);
   const progress = checklist ? checklistProgress(checklist.state, now) : null;
-  const attention = [...attentionItems(m, p, progress, now, cu?.payingAtRisk ?? 0, leads?.waitingOverDay ?? 0), ...(security ? securityAttention(security) : [])]
+  const attention = [...attentionItems(m, p, progress, now, cu?.payingAtRisk ?? 0, leads?.waitingOverDay ?? 0), ...(security ? securityAttention(security) : []), ...engineAttention(engine ?? null)]
     .sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "failure" ? -1 : 1));
   return (
     <div className="space-y-5 pb-10">

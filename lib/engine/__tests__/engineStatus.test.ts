@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { engineJobView, engineVerdict, jobName, sortEngineJobs, type EngineRun } from "../engineStatus";
+import { engineAttention, engineJobAnchor, engineJobView, engineVerdict, jobName, sortEngineJobs, type EngineRun } from "../engineStatus";
 
 const now = new Date("2026-12-07T10:07:00Z");
 const run = (minAgo: number, outcome: EngineRun["outcome"], note: string | null = null): EngineRun => ({
@@ -69,5 +69,40 @@ describe("engine job status", () => {
     expect(views.map((v) => v.state)).toEqual(["failing", "late", "healthy"]);
     expect(engineVerdict(views)).toEqual({ tone: "failure", text: "2 jobs of 3 need you." });
     expect(engineVerdict([views[2]])).toEqual({ tone: "good", text: "The job is running on time." });
+  });
+});
+
+describe("engineAttention", () => {
+  const failing = engineJobView({ path: "/api/cron/webhook-queue", schedule: "*/5 * * * *" }, [run(2, "failed", "db_down"), run(7, "failed")], now);
+  const late = engineJobView({ path: "/api/cron/expire-approvals", schedule: "0 * * * *" }, [run(180, "ok")], now);
+  const healthy = engineJobView({ path: "/api/cron/ops-watchdog", schedule: "*/5 * * * *" }, [run(2, "ok")], now);
+  const notWired = engineJobView({ path: "/api/cloud-operator/run-recurring", schedule: "0 * * * *", notWired: "Never runs." }, [], now);
+
+  it("names broken jobs worst first and links each to its row on the Engine page", () => {
+    expect(late.state).toBe("late");
+    const items = engineAttention({ jobs: [healthy, late, failing, notWired], recorded: true });
+    expect(items.map((i) => i.tone)).toEqual(["failure", "attention"]);
+    expect(items[0].text).toBe("Webhook queue: The last 2 runs failed (db_down).");
+    expect(items[0].href).toBe(`/founder/engine#${engineJobAnchor("/api/cron/webhook-queue")}`);
+    expect(engineJobAnchor("/api/cron/webhook-queue")).toBe("job-api-cron-webhook-queue");
+    expect(items.every((i) => i.area === "engine")).toBe(true);
+  });
+
+  it("leaves standing facts and healthy jobs off, and says nothing when there is no overview", () => {
+    expect(engineAttention({ jobs: [healthy, notWired], recorded: true })).toEqual([]);
+    expect(engineAttention(null)).toEqual([]);
+  });
+
+  it("sums up beyond three named jobs", () => {
+    const many = ["a", "b", "c", "d", "e"].map((n) => engineJobView({ path: `/api/cron/${n}`, schedule: "*/5 * * * *" }, [run(2, "failed")], now));
+    const items = engineAttention({ jobs: many, recorded: true });
+    expect(items).toHaveLength(4);
+    expect(items[3]).toEqual({ tone: "failure", area: "engine", text: "2 more scheduled jobs need you.", href: "/founder/engine" });
+  });
+
+  it("says plainly when the run records could not be read", () => {
+    const items = engineAttention({ jobs: [], recorded: false });
+    expect(items).toHaveLength(1);
+    expect(items[0].text).toMatch(/could not be read/);
   });
 });
