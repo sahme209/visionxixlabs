@@ -4,16 +4,17 @@
 #   curl -fsSL https://raw.githubusercontent.com/sahme209/visionxixlabs/main/deploy/aws/create-ci-runner.sh -o create-ci-runner.sh && bash create-ci-runner.sh
 #
 # What it makes (one CloudFormation stack, "v19-ci-runner"; delete the stack to remove it all):
-#   - a launch template for ONE spot machine with 4 CPUs and 16 GB (Arm; the cheapest of m6g/m7g/m6gd/m8g.xlarge
-#     today), 30 GB disk, no inbound ports. Not a burstable t4g: tests use every CPU fully, which t4g either
+#   - a launch template for ONE machine with 4 CPUs and 16 GB (Arm; the cheapest of m6g/m7g/m6gd/m8g.xlarge
+#     today), 30 GB disk, no inbound ports. Spot where the account allows it; an AWS Free plan account refuses
+#     every spot request, and there the script uses the on-demand price and gives the month fewer hours. Not a burstable t4g: tests use every CPU fully, which t4g either
 #     throttles or bills extra for.
 #   - a scheduler (Lambda, once a minute) that asks V19 whether tests wait, starts the machine, and counts its
 #     hours itself. Nothing starts once the month's hours are used; the machine turns itself off when idle.
 #   - Parameter Store entries under /v19/ci-runner: the runner's V19 credential (encrypted) and the hour meter
 # Nothing runs, and nothing is billed, while no tests wait.
 #
-# Cost, worst case: (spot at our maximum $0.068 + public address $0.005 + disk $0.0033) x 22 hours = $1.68 a
-# month. The scheduler, Parameter Store and logs stay inside AWS's always-free allowances.
+# Cost, worst case: $1.68 a month either way. Spot: (our maximum $0.068 + public address $0.005 + disk $0.0033)
+# x 22 hours. On-demand: the hours are whatever $1.68 buys at today's list price (about 10). The scheduler, Parameter Store and logs stay inside AWS's always-free allowances.
 #
 # Before running it: in V19 open Hosting, add a server named "aws-ci-runner" and copy its one-time
 # token (v19he_...). The script asks for it without showing it. Safe to run again (it updates the stack; press
@@ -26,6 +27,8 @@ PREFIX=/v19/ci-runner
 REPO=sahme209/visionxixlabs
 SPOT_MAX=0.068
 CAP_HOURS=22
+BUDGET=1.68        # worst case per month, in USD; on-demand hours are derived from it
+EXTRAS=0.0083      # public address + disk, per hour
 export AWS_DEFAULT_REGION=$REGION AWS_PAGER=""
 
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
@@ -35,20 +38,59 @@ if [ "$ACCOUNT" != "895544788479" ]; then
 fi
 echo "Account $ACCOUNT, region $REGION"
 
-# Pick the cheapest suitable type at today's spot price, so the maximum we accept is checked and not a guess.
+CANDIDATES="m6g.xlarge m7g.xlarge m6gd.xlarge m8g.xlarge"
+
+# Is spot allowed here? A dry run asks AWS for the decision and starts nothing.
+MARKET=spot
+if ! aws ec2 run-instances --dry-run --instance-type m6g.xlarge --instance-market-options MarketType=spot \
+    --image-id resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64 2>&1 | grep -q DryRunOperation; then
+  MARKET=on-demand
+  echo "This account does not allow spot machines (AWS Free plan accounts don't). Using on-demand, with fewer hours."
+fi
+
+# Pick the cheapest suitable type at today's price, so what we pay is checked and not a guess.
 TYPE=""; PRICE=""
-for candidate in m6g.xlarge m7g.xlarge m6gd.xlarge m8g.xlarge; do
-  p=$(aws ec2 describe-spot-price-history --instance-types "$candidate" --product-descriptions "Linux/UNIX" \
-    --start-time "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --query 'min(SpotPriceHistory[].SpotPrice)' --output text 2>/dev/null || true)
+for candidate in $CANDIDATES; do
+  if [ "$MARKET" = spot ]; then
+    p=$(aws ec2 describe-spot-price-history --instance-types "$candidate" --product-descriptions "Linux/UNIX" \
+      --start-time "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --query 'min(SpotPriceHistory[].SpotPrice)' --output text 2>/dev/null || true)
+  else
+    p=$(aws pricing get-products --region us-east-1 --service-code AmazonEC2 --max-results 1 --filters \
+      "Type=TERM_MATCH,Field=instanceType,Value=$candidate" "Type=TERM_MATCH,Field=regionCode,Value=$REGION" \
+      "Type=TERM_MATCH,Field=operatingSystem,Value=Linux" "Type=TERM_MATCH,Field=tenancy,Value=Shared" \
+      "Type=TERM_MATCH,Field=preInstalledSw,Value=NA" "Type=TERM_MATCH,Field=capacitystatus,Value=Used" \
+      --query 'PriceList[0]' --output text 2>/dev/null | python3 -c '
+import json, sys
+try:
+    terms = json.loads(sys.stdin.read())["terms"]["OnDemand"]
+    prices = [float(d["pricePerUnit"]["USD"]) for t in terms.values() for d in t["priceDimensions"].values()]
+    print(max(prices) if prices and max(prices) > 0 else "")
+except Exception:
+    print("")' || true)
+  fi
   case "$p" in ''|None) continue ;; esac
-  echo "  $candidate: \$$p per hour (cheapest zone)"
+  echo "  $candidate: \$$p per hour ($MARKET)"
   if [ -z "$PRICE" ] || awk "BEGIN{exit !($p < $PRICE)}"; then TYPE=$candidate; PRICE=$p; fi
 done
-if [ -z "$TYPE" ] || awk "BEGIN{exit !($PRICE > $SPOT_MAX)}"; then
-  echo "No 4-CPU/16-GB Arm type is at or below our maximum of \$$SPOT_MAX per hour today (cheapest: ${TYPE:-none} ${PRICE:-}). Nothing was changed." >&2
+if [ -z "$TYPE" ]; then
+  echo "Could not read today's $MARKET price for any 4-CPU/16-GB Arm type. Nothing was changed." >&2
   exit 1
 fi
-echo "Using $TYPE at \$$PRICE per hour now; we never pay more than \$$SPOT_MAX."
+if [ "$MARKET" = spot ]; then
+  if awk "BEGIN{exit !($PRICE > $SPOT_MAX)}"; then
+    echo "No 4-CPU/16-GB Arm type is at or below our maximum of \$$SPOT_MAX per hour today (cheapest: $TYPE $PRICE). Nothing was changed." >&2
+    exit 1
+  fi
+  echo "Using $TYPE at \$$PRICE per hour now; we never pay more than \$$SPOT_MAX."
+else
+  # Whole hours that the month's budget buys at the list price. The price is fixed, so this is the cap.
+  CAP_HOURS=$(awk "BEGIN{print int($BUDGET / ($PRICE + $EXTRAS))}")
+  if [ "$CAP_HOURS" -lt 1 ]; then
+    echo "On-demand $TYPE at \$$PRICE per hour does not fit \$$BUDGET a month. Nothing was changed." >&2
+    exit 1
+  fi
+  echo "Using $TYPE on demand at \$$PRICE per hour: $CAP_HOURS hours a month, at most \$$BUDGET."
+fi
 
 VPC=$(aws ec2 describe-vpcs --filters Name=is-default,Values=true --query 'Vpcs[0].VpcId' --output text)
 if [ "$VPC" = "None" ] || [ -z "$VPC" ]; then echo "No default VPC in $REGION." >&2; exit 1; fi
@@ -87,7 +129,7 @@ unset TOKEN
 aws cloudformation deploy --stack-name "$STACK" --template-file "$WORK/ci-runner.yaml" \
   --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset \
   --parameter-overrides "VpcId=$VPC" "Subnets=$SUBNETS" "AgentCommit=$COMMIT" "AgentSha256=$AGENT_SHA" \
-    "SpotMaxPrice=$SPOT_MAX" "CapHours=$CAP_HOURS" "InstanceType=$TYPE" \
+    "Market=$MARKET" "SpotMaxPrice=$SPOT_MAX" "CapHours=$CAP_HOURS" "InstanceType=$TYPE" \
   --tags Project=v19-ci-runner
 
 ( cd "$WORK" && zip -q starter.zip index.py )

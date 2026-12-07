@@ -114,15 +114,19 @@ A scheduler can ask V19 whether work waits before it starts a machine:
 
 `deploy/aws/create-ci-runner.sh` (run once in AWS CloudShell) creates the stack `deploy/aws/ci-runner.yaml`:
 
-- one spot machine with 4 CPUs and 16 GB (Arm, not a burstable type), started only when `waiting` is above 0;
+- one machine with 4 CPUs and 16 GB (Arm, not a burstable type), started only when `waiting` is above 0. It is a
+  spot machine where the account allows spot. An AWS Free plan account refuses every spot request (an AWS-owned
+  organization rule), so there the script uses the on-demand price;
 - a scheduler (`deploy/aws/ci-runner-starter.py`, a Lambda function, once a minute) that counts the machine's
-  hours itself, because AWS billing data arrives up to a day late. At 22 hours in a calendar month nothing starts
+  hours itself, because AWS billing data arrives up to a day late. At the month's hours (22 on spot) nothing starts
   and a running machine is terminated. Hours are spread over the month (an even share per day plus 2 hours);
 - the machine turns itself off after 6 idle minutes and is terminated after 75 minutes whatever happens;
 - the runner's V19 credential lives encrypted in Parameter Store, so each new machine is the same V19 server.
   Test containers cannot read the machine's AWS role (metadata hop limit 1 and the `v19ci0` firewall rule).
 
-Worst-case cost: (maximum spot price $0.068 + public address $0.005 + disk $0.0033) x 22 hours = $1.68 a month.
+Worst-case cost: $1.68 a month. On spot that is (maximum price $0.068 + public address $0.005 + disk $0.0033) x
+22 hours. On demand the script divides $1.68 by today's list price plus the same extras and uses the whole
+hours that result (about 10), so there are fewer runs for the same money.
 Not covered yet: a spot interruption during a job ends that job as "the runner stopped reporting" and it is not
 retried; each machine starts cold (no dependency cache), so a run includes a full install.
 
