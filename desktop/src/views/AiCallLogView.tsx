@@ -382,7 +382,7 @@ function Stat({ label, value, note, tone, share, children }: { label: string; va
         {children}
         {share !== undefined && (
           <span className="ai-call-share" aria-hidden="true">
-            <i style={{ width: `${Math.min(100, Math.max(0, share * 100))}%` }} />
+            {share > 0 && <i style={{ width: `${Math.min(100, share * 100)}%` }} />}
           </span>
         )}
       </dd>
