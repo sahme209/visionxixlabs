@@ -128,7 +128,7 @@ export default function PrinciplesPage() {
         <div className="mt-32 pt-16 border-t border-white/6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
           <div>
             <p className="mono-label mb-2">Companion piece</p>
-            <p className="font-display text-xl font-semibold text-white">Our manifesto &mdash; what we believe about the product.</p>
+            <p className="font-display text-xl font-semibold text-white">Our manifesto: what we believe about the product.</p>
           </div>
           <Link
             href="/manifesto"

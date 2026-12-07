@@ -98,7 +98,10 @@ describe("trust changes", () => {
     const expected = trustChangesSince("2026-12-04", all);
     expect(within(screen.getByRole("list", { name: "Published changes" })).getAllByRole("listitem")).toHaveLength(expected.length);
     expect(screen.getByRole("status").textContent).toContain(`${expected.length} changes since 2026-12-04`);
-    expect(screen.getByText("No subprocessor was added, removed or changed in this period.")).toBeTruthy();
+    // The "no subprocessor" line shows only when the period really has no subprocessor change.
+    const subprocessorChanged = expected.some((c) => c.source === "subprocessor");
+    expect(subprocessorChanged).toBe(true); // AWS was added on 2026-12-07
+    expect(screen.queryByText("No subprocessor was added, removed or changed in this period.")).toBeNull();
     expect(screen.getByRole("link", { name: "Download the incidents that started since 2026-12-04 (CSV)" }).getAttribute("href")).toBe("/status/incidents.csv?since=2026-12-04");
 
     fireEvent.change(screen.getByLabelText("Date of your last review"), { target: { value: "2999-01-01" } });
