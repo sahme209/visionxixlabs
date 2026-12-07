@@ -62,6 +62,11 @@ export default function PermissionsModelPage() {
         <p>An owner or admin controls it in V19 Control → AI agents: <strong>Set up for building</strong> turns the Agent on with read tools, branch, commit and pull-request tools and Build mode in one click, and the <strong>Build mode</strong> switch turns it off so every write becomes a proposal again. The same page chooses which leading models people can pick (Anthropic, OpenAI, Google and xAI), paid from workspace credits or the workspace&apos;s own provider key.</p>
       </DocSection>
 
+      <DocSection id="background-goals" title="Background goals: the Agent keeps working after you leave" kicker="03c">
+        <p>When an owner or admin switches on <strong>Let the Agent keep working in the background</strong> (V19 Control → AI agents; off by default), a person in Build mode can ask the Agent to keep working toward a goal after the chat ends, for example &ldquo;get the failing tests on this branch green and open a pull request&rdquo;. The goal runs in short legs of at most six steps, as that person, and before every leg V19 reads again their membership, role, the Agent switch, Build mode and the background goals switch. If any of them changed, the leg doesn&apos;t run.</p>
+        <p>A goal only does Build mode&apos;s branch work: its own <code>v19/</code> branch, commits there and a pull request. It never merges and never deploys; it stops and hands that step to the person. A CI/CD file or any other change becomes a proposal the goal waits on. Each person can have one open goal and a workspace three, for 2 hours by default and 8 at most. Every write is in the audit log marked as done in the background, and the person gets one email when the goal ends or needs them. When the Agent says a goal is done, that is its own claim: V19 does not check it, so read the pull request and its checks before merging.</p>
+      </DocSection>
+
       <DocSection id="aws" title="AWS ECS authority" kicker="04">
         <p>V19 dispatches the tenant workflow; GitHub Actions OIDC assumes the environment&apos;s configured AWS role. AWS permissions therefore remain constrained by both the GitHub trust subject and the role policy.</p>
       </DocSection>

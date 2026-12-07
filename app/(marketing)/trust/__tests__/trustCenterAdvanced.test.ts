@@ -217,6 +217,7 @@ describe("trust search and security updates", () => {
     expect(searchTrust("How are encryption keys managed and rotated?")[0]?.id).toBe("DAT-08");
     expect(searchTrust("Can the AI agent deploy to production without approval?")[0]?.id).toBe("AI-01");
     expect(searchTrust("Can we govern GitHub Copilot or Cursor agents?")[0]?.id).toBe("AI-03");
+    expect(searchTrust("Can a background agent merge or deploy while nobody is watching?")[0]?.id).toBe("AI-04");
     expect(searchTrust("zzzz qqqq")).toEqual([]);
     for (const s of TRUST_SEARCH_SUGGESTIONS) expect(searchTrust(s).length, s).toBeGreaterThan(0);
   });
@@ -287,7 +288,7 @@ describe("one-page trust summary", () => {
   it("summarises the AI agent answers from the questionnaire with their honest answers", () => {
     render(createElement(TrustSummaryPage));
     const section = screen.getByRole("heading", { name: "AI agents" }).parentElement?.textContent ?? "";
-    for (const id of ["AI-01", "AI-02", "AI-03"]) expect(section).toContain(id);
+    for (const id of ["AI-01", "AI-02", "AI-03", "AI-04"]) expect(section).toContain(id);
     expect(section).toContain("Partial.");
     expect(section).toContain("https://visionxixlabs.com/docs/permissions-model#build-mode");
     expect(section).toContain("https://visionxixlabs.com/docs/agent-gateway#guard-hook");
