@@ -86,7 +86,7 @@ export function ProviderKeysPanel() {
                   <button type="button" disabled={busy !== null || !drafts[provider].trim()} onClick={() => void save(provider)}
                     className="cockpit-btn disabled:opacity-50">{busy === provider ? "Saving…" : "Save key"}</button>
                   {saved && <button type="button" disabled={busy !== null} onClick={() => void remove(provider)}
-                    className="text-xs text-zinc-400 underline underline-offset-4 hover:text-zinc-100 disabled:opacity-50">Remove key</button>}
+                    className="cockpit-btn cockpit-btn-quiet disabled:opacity-50">Remove key</button>}
                 </div>
               </div>
             );
