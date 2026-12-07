@@ -1,0 +1,79 @@
+/** @vitest-environment jsdom */
+import { createElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: class {} }));
+import { desktopClient } from "../../../desktop/src/lib/desktopClient";
+import { AgentGoalsSection } from "../../../desktop/src/components/AgentGoals";
+
+const goal = (over: Record<string, unknown> = {}) => ({
+  id: "g1", title: "Fix the tests", goal: "Keep going until the tests pass", repositoryFullName: "acme/app", status: "waiting_person", legs: 3,
+  plan: [{ text: "Run the tests", status: "completed" }, { text: "Fix the failing test", status: "in_progress" }, { text: "Open a pull request", status: "pending" }],
+  lastSummary: "Which database should I use?", startedAt: "2026-12-07T12:00:00.000Z", deadlineAt: "2099-01-01T00:00:00.000Z", finishedAt: null,
+  conversationId: "c1", createdByUserId: "u1", mine: true, ...over,
+});
+const ok = (data: unknown) => Response.json({ ok: true, data });
+
+describe("Goals in the Agent's Details panel", () => {
+  let list: { enabled: boolean; goals: unknown[] };
+  let patches: Array<{ path: string; body: unknown }>;
+  beforeEach(() => {
+    list = { enabled: true, goals: [goal()] };
+    patches = [];
+    desktopClient.setApiBase("https://visionxixlabs.com"); desktopClient.setSession("synthetic-goals-session");
+    vi.stubGlobal("fetch", vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const path = new URL(String(url)).pathname;
+      if (path === "/api/desktop/agent/goals") return ok(list);
+      if (path.startsWith("/api/desktop/agent/goals/") && init?.method === "PATCH") { patches.push({ path, body: JSON.parse(String(init.body)) }); return ok({ kind: "agent_goal" }); }
+      return Response.json({ ok: false, error: "not_in_fixture" }, { status: 404 });
+    }));
+  });
+  afterEach(() => { cleanup(); desktopClient.setSession(undefined); vi.unstubAllGlobals(); });
+
+  it("shows a waiting goal with its steps, the Agent's question and a way to answer", async () => {
+    const open = vi.fn();
+    render(createElement(AgentGoalsSection, { revision: 0, onOpenConversation: open }));
+    expect(await screen.findByText("Fix the tests")).toBeTruthy();
+    expect(screen.getByText(/Needs you · 3 legs · acme\/app/)).toBeTruthy();
+    expect(screen.getByRole("img", { name: "1 of 3 steps done" })).toBeTruthy();
+    expect(screen.getByText("Which database should I use?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open the chat of Fix the tests" }));
+    expect(open).toHaveBeenCalledWith("c1");
+    fireEvent.change(screen.getByLabelText("Your answer for Fix the tests"), { target: { value: "Use Postgres" } });
+    fireEvent.click(screen.getByRole("button", { name: "Keep going" }));
+    await waitFor(() => expect(patches).toEqual([{ path: "/api/desktop/agent/goals/g1", body: { action: "resume", note: "Use Postgres" } }]));
+  });
+
+  it("stops a running goal and offers no answer box while it works", async () => {
+    list.goals = [goal({ status: "active", lastSummary: null })];
+    render(createElement(AgentGoalsSection, { revision: 0, onOpenConversation: vi.fn() }));
+    expect(await screen.findByText(/Working · 3 legs · about/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Keep going" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Stop Fix the tests" }));
+    await waitFor(() => expect(patches).toEqual([{ path: "/api/desktop/agent/goals/g1", body: { action: "stop" } }]));
+  });
+
+  it("never offers to resume someone else's goal or a finished one, and calls done the Agent's word", async () => {
+    list.goals = [goal({ id: "g2", title: "Their goal", mine: false }), goal({ id: "g3", title: "Old goal", status: "done" })];
+    render(createElement(AgentGoalsSection, { revision: 0, onOpenConversation: vi.fn() }));
+    expect(await screen.findByText("Their goal")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Keep going" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Stop Their goal" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Stop Old goal" })).toBeNull();
+    expect(screen.getByText(/Says it is done/)).toBeTruthy();
+    expect(screen.queryByText(/verified/i)).toBeNull();
+  });
+
+  it("says who turns goals on when the workspace has them off", async () => {
+    list = { enabled: false, goals: [] };
+    render(createElement(AgentGoalsSection, { revision: 0, onOpenConversation: vi.fn() }));
+    expect(await screen.findByText(/switched off for this workspace/)).toBeTruthy();
+    expect(screen.queryByText("No goals yet.")).toBeNull();
+  });
+
+  it("explains a server that has no goals yet", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 404 })));
+    render(createElement(AgentGoalsSection, { revision: 0, onOpenConversation: vi.fn() }));
+    expect(await screen.findByText(/are not on your V19 server yet/)).toBeTruthy();
+  });
+});
