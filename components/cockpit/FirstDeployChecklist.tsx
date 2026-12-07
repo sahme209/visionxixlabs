@@ -26,8 +26,8 @@ export function FirstDeployChecklist({ steps, sampleDone = null }: { steps: read
           <li key={s.id} className="min-w-0">
             <span aria-hidden="true" className={`block h-1 rounded-full ${s.done ? "bg-zinc-200" : i === nextIndex ? "bg-white/40" : "bg-white/10"}`} />
             {s.done
-              ? <span className="mt-1.5 block truncate text-[11px] text-zinc-500">✓ {s.title}<span className="sr-only"> (done)</span></span>
-              : <Link href={s.href} aria-current={i === nextIndex ? "step" : undefined} className={`mt-1.5 block truncate text-[11px] hover:underline ${i === nextIndex ? "text-zinc-100" : "text-zinc-400"}`}>{i + 1}. {s.title}<span className="sr-only"> (to do)</span></Link>}
+              ? <span className="mt-1.5 block truncate text-xs text-zinc-500">✓ {s.title}<span className="sr-only"> (done)</span></span>
+              : <Link href={s.href} aria-current={i === nextIndex ? "step" : undefined} className={`mt-1.5 block truncate text-xs hover:underline ${i === nextIndex ? "text-zinc-100" : "text-zinc-400"}`}>{i + 1}. {s.title}<span className="sr-only"> (to do)</span></Link>}
           </li>
         ))}
       </ol>
