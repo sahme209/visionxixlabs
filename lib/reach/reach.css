@@ -24,6 +24,7 @@ html[data-theme="light"] .rh {
 .rh-key i.rh-key-recorded { background: var(--rh-line); }
 .rh-key i.rh-key-label { border-color: var(--rh-ink3); }
 .rh-key i.rh-key-inferred { border-style: dashed; }
+.rh-key i.rh-key-read { border-style: dotted; background: var(--rh-line); }
 .rh-scroll { overflow-x: auto; }
 .rh-svg { display: block; }
 .rh-svg text { font-family: inherit; }
@@ -37,6 +38,7 @@ html[data-theme="light"] .rh {
 .rh-pill { fill: var(--rh-raise); stroke: var(--rh-line); stroke-width: 1; }
 .rh-pill[data-source="label"] { fill: none; }
 .rh-pill[data-source="inferred"] { fill: none; stroke-dasharray: 3 3; }
+.rh-pill[data-source="read"] { stroke-dasharray: 1 2.5; }
 .rh-pill[data-tone="wait"] { stroke: var(--rh-wait); }
 .rh-pill[data-tone="bad"] { stroke: var(--rh-bad); }
 .rh-dot { fill: var(--rh-ink2); }

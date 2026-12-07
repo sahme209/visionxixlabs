@@ -3,13 +3,15 @@ import "server-only";
  * Reads what one change touches (lib/reach/reach.ts) from V19's own records: the deploy or merge approval
  * (or Agent gateway request), the environment and its labels, V19 Hosting targets and rollouts, V19 Secrets,
  * V19 Flags, V19 Runner jobs, V19 Watch triggers and incidents filed on releases. The one outside read is
- * GitHub's list of changed file names between the live commit and the commit under review; when that
+ * GitHub's compare between the live commit and the commit under review (file names, plus the diff text of
+ * migration files for the Undo check, lib/undoCheck/undoKernel.ts); when that
  * cannot be read the code lane says why instead of guessing. Each part fails on its own: a lane that
  * could not be read is left empty with a note, never invented.
  */
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { previewImpact } from "@/lib/impact/impactKernel";
+import { checkUndo, type UndoInputFile } from "@/lib/undoCheck/undoKernel";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import type { ReachData, ReachSubjectKind } from "./reach";
 
@@ -39,7 +41,7 @@ function plainRepository(repository: string): string | null {
   return repository.replace(/^github:/, "");
 }
 
-async function changedFiles(organizationId: string, repository: string, base: string, head: string): Promise<{ files: string[] } | { note: string }> {
+async function changedFiles(organizationId: string, repository: string, base: string, head: string): Promise<{ files: UndoInputFile[] } | { note: string }> {
   const ref = parseRepositoryFullName(repository);
   if (!ref) return { note: "Not a GitHub repository V19 can compare." };
   const token = await resolveTenantScopedToken(organizationId, ref).catch(() => ({ ok: false as const }));
@@ -50,8 +52,8 @@ async function changedFiles(organizationId: string, repository: string, base: st
       cache: "no-store", signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
     });
     if (!res.ok) return { note: res.status === 404 ? "GitHub could not compare the live commit with this one." : "GitHub did not answer the compare request." };
-    const body = await res.json() as { files?: Array<{ filename?: unknown }> };
-    return { files: (body.files ?? []).map((f) => (typeof f.filename === "string" ? f.filename : "")).filter(Boolean) };
+    const body = await res.json() as { files?: Array<{ filename?: unknown; status?: unknown; patch?: unknown }> };
+    return { files: (body.files ?? []).flatMap((f) => typeof f.filename === "string" && f.filename ? [{ path: f.filename, status: typeof f.status === "string" ? f.status : null, patch: typeof f.patch === "string" ? f.patch : null }] : []) };
   } catch {
     return { note: "GitHub did not answer in time." };
   }
@@ -128,7 +130,11 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
     else if (base === subject.commit) code = { state: "read", base, files: 0, areas: [], rollback: "likely_clean", note: null };
     else {
       const read = await changedFiles(organizationId, repository, base, subject.commit);
-      if ("files" in read) { const p = previewImpact(read.files); code = { state: "read", base, files: p.files, areas: p.areas, rollback: p.rollback, note: null }; }
+      if ("files" in read) {
+        const p = previewImpact(read.files.map((f) => f.path));
+        const undo = checkUndo({ files: read.files, base });
+        code = { state: "read", base, files: p.files, areas: p.areas, rollback: p.rollback, note: null, ...(undo ? { undo } : {}) };
+      }
       else code = { state: "unavailable", base, files: 0, areas: [], rollback: null, note: read.note };
     }
   }
