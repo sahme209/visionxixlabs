@@ -672,3 +672,8 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
   .cockpit-agent-config > [aria-labelledby="agent-autonomy-heading"] { grid-area: autonomy; display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
   .cockpit-agent-config > [aria-labelledby="agent-autonomy-heading"] > :not(label) { grid-column: 1 / -1; }
 }
+
+/* Round 81: an odd number of Agent profiles leaves no half-empty last row. */
+@media (min-width: 640px) {
+  .cockpit-agent-profiles > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}

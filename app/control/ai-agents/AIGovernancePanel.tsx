@@ -196,7 +196,7 @@ export function AIGovernancePanel() {
               <p>Let the Agent ship what it builds: merge a pull request once its checks pass and a person approves the exact commit, then deploy with V19 Hosting. Dev and test deploys start straight away; UAT, staging and production wait for an approval.</p>
               <button type="button" disabled={identityReadOnly} onClick={letAgentShip} className={`${buttonClass} mt-3`}>Let the Agent ship</button>
             </div>}
-            <button type="button" disabled={Boolean(saving)} onClick={() => selectView(1)} className="mt-4 text-xs text-zinc-400 underline underline-offset-4 hover:text-zinc-100 disabled:opacity-50">Review tool permissions</button>
+            <button type="button" disabled={Boolean(saving)} onClick={() => selectView(1)} className="cockpit-btn cockpit-btn-sm mt-4 disabled:opacity-50">Review tool permissions</button>
           </section>
 
           <section className={cardClass} aria-labelledby="agent-model-heading">
@@ -266,7 +266,7 @@ export function AIGovernancePanel() {
       <div role="tabpanel" id="agent-panel-2" aria-labelledby="agent-tab-2" hidden={view !== 2}>
         <section aria-label="Effective specialized Agent permissions" className={cardClass}>
           <h2 className="text-sm font-medium">Saved Agent profiles</h2><p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-500">Inspect each Agent’s saved tool scope. Operation modes, authorization, and approvals can restrict it further.</p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">{AGENT_PROFILES.map(profile => {
+          <div className="cockpit-agent-profiles mt-4 grid gap-3 sm:grid-cols-2">{AGENT_PROFILES.map(profile => {
             const tools = identity.enabled ? profileToolNames(profile, identity.allowedTools) : [];
             return <details key={profile.id} className="rounded-lg border border-white/8 p-4 text-xs text-zinc-400"><summary className="cursor-pointer text-zinc-200"><span>{profile.label}</span><span className="mt-1 block pl-4 text-[12px] text-zinc-500">{identityUnavailable ? "Saved permissions unavailable" : `${tools.length} tools in saved policy`}</span></summary><p className="mt-3 leading-5">{profile.description}</p><div className="mt-3 flex flex-wrap gap-2 break-all">{identityUnavailable ? <span>Saved permissions could not be verified.</span> : tools.length ? tools.map(tool => <code key={tool}>{tool}</code>) : <span>No tools currently enabled.</span>}</div></details>;
           })}</div>
