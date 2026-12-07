@@ -167,13 +167,14 @@ describe("framework crosswalk", () => {
     expect(await (await getCrosswalkCsv()).text()).toBe(crosswalkCsv());
   });
 
-  it("names every framework in its description and links each one-page brief", async () => {
+  it("names every framework in its description and links each one-page brief and readiness self-check", async () => {
     const { metadata } = await import("../../change-safety/crosswalk/page");
     for (const f of CROSSWALK_FRAMEWORKS) expect(String(metadata.description)).toContain(f.short);
     render(createElement(CrosswalkPage));
     for (const f of CROSSWALK_FRAMEWORKS.filter((x) => x.href)) {
       const briefs = screen.getAllByRole("link", { name: f.short }).map((a) => a.getAttribute("href"));
       expect(briefs).toContain(`${f.href}/brief`);
+      expect(briefs).toContain(`${f.href}#readiness`);
     }
   });
 });

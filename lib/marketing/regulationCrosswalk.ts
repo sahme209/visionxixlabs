@@ -10,7 +10,7 @@
 import { REGULATOR_CONTROLS, REGULATOR_FRAMEWORKS, type RegulatorFramework } from "@/lib/compliance/regulatorFrameworks";
 import { CONTROL_FEATURES, CONTROL_ORDER, REGULATION_PAGES } from "./regulationPages";
 
-export const CROSSWALK_LAST_REVIEWED = "2026-12-06";
+export const CROSSWALK_LAST_REVIEWED = "2026-12-07";
 
 export const CROSSWALK_FRAMEWORKS: ReadonlyArray<{ id: RegulatorFramework; short: string; name: string; href?: string }> = REGULATOR_FRAMEWORKS.map((id) => {
   const page = REGULATION_PAGES.find((p) => p.framework === id);
