@@ -270,8 +270,9 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
         { id: "templates", label: "Deploy templates", content: <>
       <h2 className="mt-8 text-base font-medium">Deploy templates</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-400">Download a GitHub Actions workflow for a rollout strategy. Open one to fill it in. Commit it to <code>.github/workflows/</code> and add its file name as a workflow target in the desktop app (Settings → Environments). Each workflow deploys the commit V19 checked and finds the image by the digest CI reported, using a <code>V19_IMAGE_REPOSITORY</code> repository variable; AMI and instance-template workflows find the one your build tagged <code>v19-commit</code> with the commit.</p>
+      <div className="cockpit-template-grid">
       <details className="group mt-4 rounded-xl border border-white/[0.07] px-4 py-3 open:pb-5">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"><h3 id="k8s-templates-heading" className="text-sm font-medium">Kubernetes rollout templates</h3><span aria-hidden className="text-xs text-zinc-500 group-open:rotate-90">›</span></summary>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"><h3 id="k8s-templates-heading" className="text-sm font-medium">Kubernetes rollout templates</h3><span className="cockpit-template-hint">Rolling, blue/green or canary on a cluster</span><span aria-hidden className="text-xs text-zinc-500 group-open:rotate-90">›</span></summary>
       <section aria-labelledby="k8s-templates-heading">
         <p className="mt-2 max-w-2xl text-sm text-zinc-400">Generate a GitHub Actions workflow for your repository. V19 dispatches it only after the environment&apos;s policy, checks, rings, change window and approvals pass. Cluster access stays in your CI through a KUBE_CONFIG secret.</p>
         <ul className="mt-3 max-w-2xl space-y-1 text-xs text-zinc-400">{ROLLOUT_STRATEGIES.map((s) => <li key={s.id}><span className="text-zinc-200">{s.label}:</span> {s.summary}</li>)}</ul>
@@ -295,7 +296,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
       </details>
 
       <details className="group mt-3 rounded-xl border border-white/[0.07] px-4 py-3 open:pb-5">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"><h3 id="k8s-delete-heading" className="text-sm font-medium">Kubernetes delete runbook</h3><span aria-hidden className="text-xs text-zinc-500 group-open:rotate-90">›</span></summary>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"><h3 id="k8s-delete-heading" className="text-sm font-medium">Kubernetes delete runbook</h3><span className="cockpit-template-hint">Delete one named resource as an approved runbook run</span><span aria-hidden className="text-xs text-zinc-500 group-open:rotate-90">›</span></summary>
       <section aria-labelledby="k8s-delete-heading">
         <p className="mt-2 max-w-2xl text-sm text-zinc-400">Generate a workflow that deletes one named resource, then make it a runbook&apos;s execution workflow under <a href="/control/runbooks" className="underline">Runbooks</a>. It runs only as an approved runbook run, after the freeze, change window and change ticket checks pass again. It dry-runs first and records what it removed. Namespaces, Secrets and volume claims can&apos;t be deleted this way.</p>
         <form method="get" action="/api/control/templates/kubernetes-delete" className="mt-4 flex max-w-3xl flex-wrap items-end gap-3">
@@ -314,7 +315,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
       </details>
 
       <details className="group mt-3 rounded-xl border border-white/[0.07] px-4 py-3 open:pb-5">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"><h3 id="cfn-delete-heading" className="text-sm font-medium">CloudFormation stack delete runbook</h3><span aria-hidden className="text-xs text-zinc-500 group-open:rotate-90">›</span></summary>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"><h3 id="cfn-delete-heading" className="text-sm font-medium">CloudFormation stack delete runbook</h3><span className="cockpit-template-hint">Delete one named stack as an approved runbook run</span><span aria-hidden className="text-xs text-zinc-500 group-open:rotate-90">›</span></summary>
       <section aria-labelledby="cfn-delete-heading">
         <p className="mt-2 max-w-2xl text-sm text-zinc-400">Generate a workflow that deletes one named CloudFormation stack, then make it a runbook&apos;s execution workflow under <a href="/control/runbooks" className="underline">Runbooks</a>. It runs only as an approved runbook run, after the freeze, change window and change ticket checks pass again. It records the stack and the reason, waits until AWS confirms the stack is gone, and won&apos;t touch a stack with termination protection on. AWS access uses short-lived sign-in (OIDC) through the <code>V19_AWS_DEPLOY_ROLE_ARN</code> repository variable.</p>
         <form method="get" action="/api/control/templates/cloudformation-delete" className="mt-4 flex max-w-3xl flex-wrap items-end gap-3">
@@ -330,7 +331,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
       </details>
 
       <details className="group mt-3 rounded-xl border border-white/[0.07] px-4 py-3 open:pb-5">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"><h3 id="serverless-templates-heading" className="text-sm font-medium">Serverless deploy templates</h3><span aria-hidden className="text-xs text-zinc-500 group-open:rotate-90">›</span></summary>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"><h3 id="serverless-templates-heading" className="text-sm font-medium">Serverless deploy templates</h3><span className="cockpit-template-hint">AWS Lambda, Google Cloud Run, Azure Functions</span><span aria-hidden className="text-xs text-zinc-500 group-open:rotate-90">›</span></summary>
       <section aria-labelledby="serverless-templates-heading">
         <p className="mt-2 max-w-2xl text-sm text-zinc-400">Generate a GitHub Actions workflow that shifts traffic gradually and keeps the previous version for rollback. Cloud access uses short-lived sign-in (OIDC) that you set up in your cloud account, named in repository variables; no cloud keys are stored anywhere.</p>
         <ul className="mt-3 max-w-2xl space-y-1 text-xs text-zinc-400">{SERVERLESS_PLATFORMS.map((p) => <li key={p.id}><span className="text-zinc-200">{p.label}:</span> {p.summary}</li>)}</ul>
@@ -376,6 +377,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
         </form>
       </section>
       </details>
+      </div>
         </> },
       ]} />
       </div>

@@ -601,3 +601,16 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
 .cockpit-content table[data-compact] { table-layout: auto; }
 .cockpit-content table[data-compact] thead th { white-space: normal; line-height: 1.25; }
 .cockpit-content table[data-compact] .cockpit-catalog-cell { display: inline-block; white-space: nowrap; cursor: default; }
+
+/* Round 56: Services deploy templates read as a gallery of tiles (title + what it is for).
+   Two per row; an opened tile and the odd last one take the full row. */
+.cockpit-template-grid { display: grid; gap: 12px; margin-top: 16px; align-items: start; }
+.cockpit-template-grid > details { margin-top: 0; transition: border-color .12s ease; }
+.cockpit-template-grid > details:not([open]):hover { border-color: rgb(255 255 255 / .16); }
+.cockpit-template-grid > details > summary { min-height: 28px; }
+.cockpit-template-grid > details > summary > h3 { min-width: 0; }
+.cockpit-template-hint { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #a1a1aa; }
+@media (min-width: 1100px) {
+  .cockpit-template-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: dense; }
+  .cockpit-template-grid > details:is([open], :last-child:nth-child(odd)) { grid-column: 1 / -1; }
+}
