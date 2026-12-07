@@ -6,7 +6,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { isWorkspaceAdminRole } from "@/lib/desktop/desktopAuthorization";
-import { createTicket, decide, previewTicket, readTickets, suggestSlots, type TicketCaller, type TicketHttpOut } from "@/lib/changeTickets/v19/ticketHttp";
+import { createTicket, decide, manageStandard, previewTicket, readTickets, suggestSlots, type TicketCaller, type TicketHttpOut } from "@/lib/changeTickets/v19/ticketHttp";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -32,5 +32,5 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (!c) return send({ status: 401, body: { ok: false, error: "desktop_session_required" } });
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   if (!body || typeof body !== "object" || Array.isArray(body)) return send({ status: 400, body: { ok: false, error: "invalid_payload" } });
-  return send(body.action === "create" ? await createTicket(c, body) : body.action === "preview" ? await previewTicket(c, body) : await decide(c, body));
+  return send(body.action === "create" ? await createTicket(c, body) : body.action === "preview" ? await previewTicket(c, body) : typeof body.action === "string" && body.action.startsWith("standard_") ? await manageStandard(c, body) : await decide(c, body));
 }
