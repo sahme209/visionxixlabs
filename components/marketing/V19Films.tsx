@@ -47,7 +47,7 @@ export function LaunchFilmSection() {
   return (
     <section aria-labelledby="launch-film-title" className="mx-auto max-w-[1080px] px-5 py-16 sm:px-8 lg:px-10">
       <div className="mb-8 max-w-2xl">
-        <p className="text-sm text-zinc-400">The short version</p>
+        <p className="v19-eyebrow">The short version</p>
         <h2 id="launch-film-title" className="mt-3 text-3xl font-medium tracking-[-0.04em] text-zinc-100 sm:text-[40px] sm:leading-[1.1]">Watch V19 in 30 seconds.</h2>
         <p className="mt-4 text-sm leading-7 text-zinc-400">One film, no talking. Press play to see a production change reviewed, approved and recorded.</p>
       </div>
