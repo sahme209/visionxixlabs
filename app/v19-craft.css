@@ -1513,3 +1513,12 @@ body:has(.site-navigation) .craft-launch-note > a > span > em { font-style: norm
   body:has(.site-navigation) .craft-launch-note > a > span { font-size: 12px; }
   body:has(.site-navigation) .craft-launch-note > a > span > em { display: none; }
 }
+
+/* Round 81: long docs sidebar titles wrap onto a second line instead of
+   being cut off with an ellipsis. */
+body:has(.site-navigation) .public-doc-layout :is(aside, nav) li a > span.truncate {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.3;
+}
