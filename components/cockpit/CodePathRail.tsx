@@ -28,7 +28,7 @@ function Marker({ step, index }: { step: PathStep; index: number }) {
     );
   }
   const ring = step.state === "needs_you" ? "border-rose-300/60 text-rose-200" : step.state === "next" ? "border-zinc-200/70 text-zinc-100" : "border-white/15 text-zinc-500";
-  return <span aria-hidden className={`grid size-6 place-items-center rounded-full border text-[11px] font-semibold ${ring}`}>{index + 1}</span>;
+  return <span aria-hidden className={`grid size-6 place-items-center rounded-full border text-[12px] font-semibold ${ring}`}>{index + 1}</span>;
 }
 
 export function CodePathRail({ path }: { path: CodePath }) {
@@ -42,7 +42,7 @@ export function CodePathRail({ path }: { path: CodePath }) {
 
       {next ? (
         <div className={`mt-3 rounded-2xl border p-4 ${next.state === "needs_you" ? "border-rose-300/30 bg-rose-400/[0.04]" : "border-white/12 bg-white/[0.04]"}`}>
-          <p className={`text-[11px] font-medium uppercase tracking-wide ${STATE_TEXT[next.state].tone}`}>{next.state === "needs_you" ? "Needs you now" : "Next"}</p>
+          <p className={`text-[12px] font-medium uppercase tracking-wide ${STATE_TEXT[next.state].tone}`}>{next.state === "needs_you" ? "Needs you now" : "Next"}</p>
           <p className="mt-1 text-[15px] font-semibold text-zinc-50">{next.title}</p>
           <p className="mt-1 max-w-xl text-[12px] leading-5 text-zinc-300">{next.evidence}</p>
           {next.action && <a href={stepHref(next)} className="cockpit-btn cockpit-btn-primary mt-3 inline-flex">{next.action}</a>}
@@ -59,12 +59,12 @@ export function CodePathRail({ path }: { path: CodePath }) {
             className={`rounded-xl border p-3 ${step.id === path.next ? "border-white/20 bg-white/[0.04]" : "border-white/6 bg-white/[0.015]"}`}>
             <div className="flex items-center gap-2">
               <Marker step={step} index={index} />
-              <span className={`text-[11px] font-medium ${STATE_TEXT[step.state].tone}`}>{STATE_TEXT[step.state].label}</span>
+              <span className={`text-[12px] font-medium ${STATE_TEXT[step.state].tone}`}>{STATE_TEXT[step.state].label}</span>
             </div>
             <p className={`mt-2 text-[12px] font-medium ${step.state === "later" ? "text-zinc-400" : "text-zinc-100"}`}>{step.title}</p>
-            <p className="mt-1 text-[11px] leading-4 text-zinc-400">{step.evidence}</p>
+            <p className="mt-1 text-[12px] leading-4 text-zinc-400">{step.evidence}</p>
             {step.action && step.id !== path.next && (
-              <a href={stepHref(step)} className="mt-2 inline-block text-[11px] text-zinc-200 underline underline-offset-4">{step.action}</a>
+              <a href={stepHref(step)} className="mt-2 inline-block text-[12px] text-zinc-200 underline underline-offset-4">{step.action}</a>
             )}
           </li>
         ))}
