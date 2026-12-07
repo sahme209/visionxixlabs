@@ -47,7 +47,7 @@ export function SecretsPanel() {
     await load();
   }
 
-  if (error && !data) return <p role="alert" className="mt-6 text-sm text-red-300">{error}</p>;
+  if (error && !data) return <div role="alert" className="cockpit-notice mt-6"><p>{error}</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
   if (!data) return <p role="status" className="cockpit-loading mt-6">Loading…</p>;
 
   const input = "rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100";
@@ -57,7 +57,7 @@ export function SecretsPanel() {
   return (
     <section className="mt-6">
       {!data.enabled && <p role="status" className="mb-4 rounded-lg border border-white/10 p-3 text-sm text-zinc-300">V19 Secrets is switched off on this V19 server (V19_SECRETS=off). Secrets saved under Services keep working without versions or approvals.</p>}
-      {error && <p role="alert" className="mb-4 text-sm text-red-300">{error}</p>}
+      {error && <div role="alert" className="cockpit-notice mb-4" data-tone="red"><p>{error}</p></div>}
       {notice && <p role="status" className="mb-4 text-sm text-zinc-300">{notice}</p>}
 
       <dl className="mb-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
