@@ -25,6 +25,21 @@ describe("SupportOverviewView", () => {
     expect(screen.getByRole("link", { name: "Run the business" }).getAttribute("href")).toBe("/founder/operations#contact-requests-heading");
   });
 
+  it("opens with one sentence on what needs the founder, above the cards to answer", () => {
+    render(createElement(SupportOverviewView, { overview: supportOverview([legal, solved], {}), now: "2026-12-02T12:00:00.000Z" }));
+    const right = screen.getByRole("region", { name: "Right now" });
+    expect(within(right).getByText("1 conversation is waiting on you")).toBeTruthy();
+    expect(within(right).getByText(/waited 26 hours, over a day/)).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Where conversations ended up" })).getByText("Answered by V19 Support")).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Topics" })).toBeTruthy();
+  });
+
+  it("is calm when nothing needs the founder", () => {
+    render(createElement(SupportOverviewView, { overview: supportOverview([solved], {}) }));
+    expect(screen.getByText("Nothing needs you")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Mark answered" })).toBeNull();
+  });
+
   it("says when nothing could be read instead of showing zeros", () => {
     render(createElement(SupportOverviewView, { overview: null }));
     expect(screen.getByRole("status").textContent).toContain("could not be read");
