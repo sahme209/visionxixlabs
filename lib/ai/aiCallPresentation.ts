@@ -15,6 +15,9 @@ const ENGINE_LABEL: Record<string, string> = {
   memory_chat: "Memory chat",
   proactive_suggestion: "Proactive suggestion",
   ad_hoc: "Ad hoc",
+  agent_chat: "Agent",
+  agent_chat_own_key: "Agent on your own Anthropic key",
+  agent_chat_starter: "Agent on free starter actions",
 };
 
 export const aiEngineLabel = (name: string): string =>

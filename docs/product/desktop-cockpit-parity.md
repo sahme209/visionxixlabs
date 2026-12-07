@@ -66,7 +66,7 @@ Every "Cockpit, linked" page and every "Stays in the cockpit" part is listed in 
 
 - **Branch deploy rules** can be added and removed in cockpit Governance, next to the promotion lifecycles they define. Production rules must still require a merged pull request, passing tests and promotion from an earlier environment, in both apps. Removing a rule pauses while Governance is enrolled. Each change is audited with the app it came from.
 - **Release-signal tools** can be connected, have their key replaced, or be disconnected from cockpit Integrations, with the same 26 forms as the desktop app. Owners and admins only; the server re-checks that the person is still an admin right before saving. Secrets are never shown or pre-filled.
-- **AI call log** is reachable in both apps. The desktop screen existed but had no way in; it is now Settings → AI → AI calls.
+- **AI call log** is reachable in both apps. Since December 7, 2026 it also lists the Agent's own model calls, as three features: Agent (V19's hosted lane), Agent on your own Anthropic key, and Agent on free starter actions. Only calls that reached a model are listed; a Stop or a refusal before the call is not. The log shows that a call ran on your key, not what Anthropic charged for it: the amount is on your Anthropic usage page. The desktop screen existed but had no way in; it is now Settings → AI → AI calls.
 
 ## Round 1 (2026-12-05)
 

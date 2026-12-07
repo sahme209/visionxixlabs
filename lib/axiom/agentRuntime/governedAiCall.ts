@@ -36,6 +36,7 @@ import { AccountedDecisionMalformed } from "@/lib/ai/accountedDecisionMalformed"
 import { streamedDecisionMessage } from "@/lib/ai/streamedDecisionMessage";
 import { starterLaneConfigured } from "@/lib/billing/starterActions";
 import { claimStarterAction, readStarterBalance } from "@/lib/billing/starterActionStore";
+import { loggedAgentCall, type AgentCallNote } from "./agentCallLog";
 
 export type GovernedAiCallError =
   | "workspace_ai_disabled"
@@ -132,6 +133,8 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
   return {
     ok: true,
     extract: async <T>(rawText: string, schemaHint: string, correlationId: string, images?: readonly AgentImage[]) => {
+      const note: AgentCallNote = { lane: "agent_chat", model: null, sent: false };
+      return loggedAgentCall(organizationId, note, async () => {
       streaming?.abortSignal.throwIfAborted();
       // A7.16 context minimization: credentials never reach a model through the governed path.
       const text = redactSecrets(rawText).text;
@@ -157,8 +160,10 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
       const anthropicKey = byok?.anthropic?.[0]?.apiKey;
       const directModel = anthropicKey && process.env.AXIOM_BYOK_ANTHROPIC_DIRECT !== "off" ? directAnthropicModel(current.effectiveModel) : undefined;
       if (anthropicKey && directModel && current.effectiveModel) {
-        const direct = await extractDirect<T>(anthropicKey, current.effectiveModel, directModel, text, schemaHint, correlationId, images);
+        note.lane = "agent_chat_own_key"; note.model = current.effectiveModel;
+        const direct = await extractDirect<T>(anthropicKey, current.effectiveModel, directModel, text, schemaHint, correlationId, images, note);
         if (direct) return direct;
+        note.lane = "agent_chat";
         await streaming?.beforeAdmission?.();
         streaming?.abortSignal.throwIfAborted();
       }
@@ -189,10 +194,12 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
         ...(byok ? { byok } : {}),
         ...(images?.length ? { images } : {}),
       };
+      note.model = current.effectiveModel ?? null; note.sent = true;
       const result = streaming
         ? await current.manager.extractStructuredDataStreamingWithAdmission<T>(text, schemaHint, { ...options, abortSignal: streaming.abortSignal }, admission, streaming.onDraft)
         : await current.manager.extractStructuredDataWithAdmission<T>(text, schemaHint, options, admission);
       return { data: result.data, usage: result.usage };
+      });
     },
     search: async (rawQuery: string, correlationId: string) => {
       // Only public search terms leave V19; anything that looks like a secret is masked first.
@@ -225,7 +232,7 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
   };
 
   /** One decision step on the workspace's own Anthropic key, or undefined when its ledger can't use the direct lane. */
-  async function extractDirect<T>(apiKey: string, gatewayModel: string, directModel: NonNullable<ReturnType<typeof directAnthropicModel>>, text: string, schemaHint: string, correlationId: string, images?: readonly AgentImage[]): Promise<{ data: T; usage?: AITextResponse["usage"] } | undefined> {
+  async function extractDirect<T>(apiKey: string, gatewayModel: string, directModel: NonNullable<ReturnType<typeof directAnthropicModel>>, text: string, schemaHint: string, correlationId: string, images: readonly AgentImage[] | undefined, note: AgentCallNote): Promise<{ data: T; usage?: AITextResponse["usage"] } | undefined> {
     const system = `Return valid JSON only: one JSON object and nothing before or after it (no sentence, no code fence). The required shape is: ${schemaHint}`;
     const hold = anthropicByokHoldCents(directModel, Buffer.byteLength(text) + Buffer.byteLength(system), images?.length ?? 0);
     const admission = await admitByokDirectExtract({ organizationId, userId, correlationId }, hold, streaming?.abortSignal).catch((error: unknown) => {
@@ -241,6 +248,7 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
     const authority = consumeByokDirectAdmission(admission, { organizationId, correlationId });
     let draft = "";
     streaming?.onDraft("");
+    note.sent = true;
     const result = await sendAnthropicByokMessage({
       apiKey, gatewayModel, prompt: text, system, images, abortSignal: streaming?.abortSignal,
       ...(streaming ? { onText: (raw: string) => {
@@ -307,6 +315,8 @@ async function resolveStarterLane(organizationId: string, userId: string): Promi
     extract: async <T>(rawText: string, schemaHint: string, correlationId: string, images?: readonly AgentImage[]) => {
       // The fixed open-weights starter model takes text only; never drop images silently.
       if (images?.length) throw new GovernedAiCallRefusal("workspace_ai_images_unsupported");
+      const note: AgentCallNote = { lane: "agent_chat_starter", model: null, sent: false };
+      return loggedAgentCall(organizationId, note, async () => {
       const text = redactSecrets(rawText).text;
       const current = await currentDispatch(organizationId, undefined, undefined);
       if (!current.ok) throw new GovernedAiCallRefusal(current.error);
@@ -315,8 +325,10 @@ async function resolveStarterLane(organizationId: string, userId: string): Promi
         throw new GovernedAiCallRefusal("workspace_ai_credit_meter_unavailable");
       });
       if (!claimed) throw new GovernedAiCallRefusal("workspace_ai_credit_pool_exhausted");
+      note.sent = true;
       const result = await current.manager.extractStructuredDataStarter<T>(text, schemaHint, { organizationId, correlationId });
       return { data: result.data, usage: result.usage };
+      });
     },
   };
 }
