@@ -24,7 +24,7 @@ export async function AutoPromotionSection({ organizationId, canManage, result, 
       <h2 id="auto-promotion-heading" className="text-base font-medium">Automatic promotion</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-400">When a repository&apos;s deployment to one environment succeeds, deploy the same commit to the next, optionally after a soak time. V19 checks every 10 minutes and promotes only the latest success, as a promotion: the ref must still point at the exact commit (and image digest) that succeeded, and the next environment&apos;s own change window, freeze, checks, rings and approvals all apply. A promotion waiting for approval, a change window or a freeze is tried again for 24 hours. It deploys through an API key, as that key&apos;s owner; revoke the key to stop it. Only image and workflow deployments can be promoted.</p>
       {message && <p role="status" className="mt-2 text-sm text-zinc-300">{message}</p>}
-      {rules === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Automatic promotions could not be read.</p> : rules.length === 0 ? <p className="cockpit-empty-line mt-3">No automatic promotions yet.</p> : (
+      {rules === null ? <p role="status" className="cockpit-unread mt-3">Automatic promotions could not be read.</p> : rules.length === 0 ? <p className="cockpit-empty-line mt-3">No automatic promotions yet.</p> : (
         <ul className="mt-3 divide-y divide-white/[0.07] rounded-lg border border-white/8 text-sm">
           {rules.map((r) => (
             <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 px-3 py-2">

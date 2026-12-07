@@ -998,3 +998,32 @@ body:has(.site-navigation) .changelog-release-row:has(+ .changelog-release-row) 
   body:has(.site-navigation) figure[aria-label="V19 prompt and response flow"] > ol > li > h4 { margin-top: 8px; }
   body:has(.site-navigation) figure[aria-label="V19 prompt and response flow"] > ol > li > p { margin-top: 4px; }
 }
+
+/* Round 56: balance. On wide screens the homepage headline sat alone on the
+   left with the right half empty. Headline left, lead and actions right, both
+   ending on the same line, so the opening fills the rail. */
+@media (min-width: 1280px) {
+  body:has(.site-navigation) .public-home-intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 64px; align-items: end; }
+  body:has(.site-navigation) .public-home-intro > h1 { grid-column: 1; grid-row: 1 / span 2; max-width: none; align-self: end; }
+  body:has(.site-navigation) .public-home-intro > p { grid-column: 2; grid-row: 1; max-width: none; margin: 0; }
+  body:has(.site-navigation) .public-home-intro > .public-home-actions { grid-column: 2; grid-row: 2; }
+}
+/* Ground truth: notes sit on a halo of the surface so lines never run through the words. */
+body:has(.site-navigation) .craft-ground-truth :is(.gt-note, .gt-note-strong) { paint-order: stroke fill; stroke: #100f0e; stroke-width: 6px; stroke-linejoin: round; }
+
+/* Round 57: the scripted walkthrough drew the desktop app with its old left
+   sidebar. The app has a row of page tabs under a top bar (as the hero demo
+   shows), so the same list is laid out as that tab row. */
+@media (min-width: 1280px) {
+  body:has(.site-navigation) .desktop-demo-frame > .grid { grid-template-columns: minmax(0, 1fr); }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside { display: flex; align-items: stretch; gap: 20px; padding: 0 16px; border-right: 0; border-bottom: 1px solid rgb(255 255 255 / 0.07); overflow: hidden; }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside > p:first-child { align-self: center; padding: 0; font-size: 13px; }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside > p:last-child { display: none; }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside > div { display: flex; margin: 0; min-width: 0; }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside > div > div { display: flex; margin: 0; }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside > div > div > p { display: none; }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside ul { display: flex; margin: 0; }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside li { margin: 0; padding: 13px 10px 11px; border-left: 0; border-bottom: 2px solid transparent; font-size: 12px; white-space: nowrap; }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside li[class*="border-zinc-100"] { border-bottom-color: var(--craft-ink); }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside li > span[aria-hidden="true"] { display: none; }
+}
