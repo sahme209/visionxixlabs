@@ -1013,3 +1013,10 @@ html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-pr
   content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 8px; border-radius: 999px;
   background: var(--status-amber); vertical-align: middle; position: relative; top: -1px;
 }
+
+/* Round 77: AI calls. The Calls card shows the mix of outcomes as one thin bar. */
+.ai-call-mix { display: flex; gap: 2px; height: 6px; margin-top: 12px; border-radius: 999px; overflow: hidden; }
+.ai-call-mix > i { flex-basis: 0; min-width: 4px; background: var(--status-green); }
+.ai-call-mix > i[data-part="error"] { background: var(--status-red); }
+.ai-call-mix > i[data-part="timeout"] { background: var(--status-amber); }
+.ai-call-mix > i[data-part="paused"] { background: rgb(128 128 128 / .45); }
