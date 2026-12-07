@@ -145,7 +145,7 @@ async function extractGithub(orgId: OrganizationId, services: ServiceRef[], envs
       "User-Agent": "visionxixlabs-service-catalog",
       Accept: "application/vnd.github+json",
     };
-    const res = await fetch("https://api.github.com/user/repos?per_page=30&sort=updated", { signal: AbortSignal.timeout(15_000), headers });
+    const res = await fetch("https://api.github.com/user/repos?per_page=30&sort=updated", { headers });
     if (!res.ok) return { ok: false, count: 0, reason: `GitHub HTTP ${res.status}` };
     const repos = (await res.json()) as Array<{ full_name?: string; private?: boolean; updated_at?: string; created_at?: string; topics?: string[]; html_url?: string; archived?: boolean }>;
     let count = 0;

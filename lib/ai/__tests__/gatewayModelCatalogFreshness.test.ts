@@ -9,7 +9,7 @@ describe("current dispatch catalog versus existing UI catalog", () => {
     const fetch = vi.fn(async () => ({ ok: true, json: async () => ({ data: [{ id: "vendor/approved", type: "language" }] }) }));
     vi.stubGlobal("fetch", fetch); delete process.env.AI_GATEWAY_MODEL_ALLOWLIST;
     await loadGatewayModelCatalog({ freshness: "current" }); await loadGatewayModelCatalog();
-    expect(fetch.mock.calls).toEqual([["https://ai-gateway.vercel.sh/v1/models", { cache: "no-store", signal: expect.any(AbortSignal) }], ["https://ai-gateway.vercel.sh/v1/models", { next: { revalidate: 900 }, signal: expect.any(AbortSignal) }]]);
+    expect(fetch.mock.calls).toEqual([["https://ai-gateway.vercel.sh/v1/models", { cache: "no-store" }], ["https://ai-gateway.vercel.sh/v1/models", { next: { revalidate: 900 } }]]);
   });
   it("applies the current service allowlist on each fresh read", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ data: [{ id: "vendor/approved" }, { id: "vendor/retired" }, { id: "vendor/image", type: "image" }] }) })));

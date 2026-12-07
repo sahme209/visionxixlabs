@@ -108,7 +108,7 @@ export async function runAxiomScan(leadId: string, _scanType?: string): Promise<
     const token = createStarterToken(leadId);
     const res = await fetch(
       `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/api/cloud-operator/trigger?token=${encodeURIComponent(token)}`,
-      { signal: AbortSignal.timeout(15_000), method: "POST" }
+      { method: "POST" }
     );
     const data = await res.json();
     if (!res.ok) return { ok: false, message: data.error || "Trigger failed" };

@@ -36,7 +36,7 @@ async function detectStack(
   for (const { path, stack } of fileChecks) {
     const res = await fetch(
       `https://api.github.com/repos/${owner}/${repo}/contents/${path}`,
-      { signal: AbortSignal.timeout(15_000), headers }
+      { headers }
     );
     if (res.ok) {
       notes.push(`Found ${path} — detected stack: ${stack}.`);
@@ -47,7 +47,7 @@ async function detectStack(
   // Fallback: GitHub languages API (byte counts per language)
   const langRes = await fetch(
     `https://api.github.com/repos/${owner}/${repo}/languages`,
-    { signal: AbortSignal.timeout(15_000), headers }
+    { headers }
   );
   if (langRes.ok) {
     const languages = (await langRes.json()) as Record<string, number>;
@@ -257,7 +257,7 @@ async function run(
     }
 
     // Apply mode: resolve default branch, create branch + commit + PR.
-    const repoRes = await fetch(`https://api.github.com/repos/${owner}/${repo}`, { signal: AbortSignal.timeout(15_000), headers });
+    const repoRes = await fetch(`https://api.github.com/repos/${owner}/${repo}`, { headers });
     const baseBranch = repoRes.ok
       ? ((await repoRes.json()) as { default_branch?: string })?.default_branch ?? "main"
       : "main";

@@ -123,7 +123,6 @@ export async function exchangeCodeForToken(code: string): Promise<TokenExchangeR
 
   try {
     const res = await fetch(TOKEN_URL, {
-      signal: AbortSignal.timeout(15_000),
       method:  "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body:    body.toString(),
@@ -159,7 +158,6 @@ export type UserInfoResult =
 export async function fetchUserInfo(accessToken: string): Promise<UserInfoResult> {
   try {
     const res = await fetch(USERINFO_URL, {
-      signal: AbortSignal.timeout(15_000),
       headers: { Authorization: `Bearer ${accessToken}` },
       cache:   "no-store",
     });

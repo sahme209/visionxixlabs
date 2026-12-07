@@ -88,7 +88,6 @@ async function loadTenantPrefs(tenantId: string): Promise<TenantPrefs | null> {
 async function postSlack(webhookUrl: string, body: { text: string; blocks?: unknown[] }): Promise<void> {
   try {
     await fetch(webhookUrl, {
-      signal: AbortSignal.timeout(15_000),
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -101,7 +100,6 @@ async function postSlack(webhookUrl: string, body: { text: string; blocks?: unkn
 async function postTeams(webhookUrl: string, body: { title: string; text: string }): Promise<void> {
   try {
     await fetch(webhookUrl, {
-      signal: AbortSignal.timeout(15_000),
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

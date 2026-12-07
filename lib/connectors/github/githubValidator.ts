@@ -69,7 +69,6 @@ export async function validateGithubConnection(opts: GithubValidateInput): Promi
     }
     try {
       const res = await fetch("https://api.github.com/user", {
-        signal: AbortSignal.timeout(15_000),
         headers: {
           Authorization: `Bearer ${opts.token}`,
           Accept: "application/vnd.github+json",

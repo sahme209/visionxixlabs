@@ -68,7 +68,7 @@ export async function validateAzureConnection(
     if (targetSubscriptionId) {
       const res = await fetch(
         `https://management.azure.com/subscriptions/${targetSubscriptionId}?api-version=2022-12-01`,
-        { signal: AbortSignal.timeout(15_000), headers: { Authorization: `Bearer ${token.token}` } }
+        { headers: { Authorization: `Bearer ${token.token}` } }
       );
       if (!res.ok) {
         return { valid: false, status: "invalid", errorCode: "SUBSCRIPTION_ACCESS_DENIED" };
@@ -85,7 +85,7 @@ export async function validateAzureConnection(
 
     const listRes = await fetch(
       "https://management.azure.com/subscriptions?api-version=2022-12-01",
-      { signal: AbortSignal.timeout(15_000), headers: { Authorization: `Bearer ${token.token}` } }
+      { headers: { Authorization: `Bearer ${token.token}` } }
     );
     if (listRes.ok) {
       const data = await listRes.json();

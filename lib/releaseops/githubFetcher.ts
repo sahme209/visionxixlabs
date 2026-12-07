@@ -31,7 +31,6 @@ export function createGitHubFetcher(opts: CreateGitHubFetcherOptions = {}): GitH
     const token = opts.token ?? process.env.GITHUB_PAT;
     if (!token) throw new Error("GITHUB_PAT not configured");
     const r = await fetchImpl(`${GITHUB_API}${path}`, {
-      signal: AbortSignal.timeout(15_000),
       headers: {
         "Accept": "application/vnd.github+json",
         "Authorization": `Bearer ${token}`,
