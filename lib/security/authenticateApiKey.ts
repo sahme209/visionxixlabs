@@ -124,6 +124,41 @@ async function emitDeniedAudit(
   } catch { /* best-effort */ }
 }
 
+/**
+ * This month's v1 call count per workspace, cached for 30 seconds in this
+ * server instance and bumped locally on each counted call. Counting every
+ * UsageEvent row of the month on every request grew with usage (a busy
+ * workspace scanned a million index entries per call). The quota is a soft
+ * monthly budget that already fails open, so a few seconds of drift between
+ * instances is acceptable.
+ */
+const MONTHLY_COUNT_TTL_MS = 30_000;
+const MONTHLY_COUNT_MAX_ENTRIES = 5_000;
+const monthlyCounts = new Map<string, { monthStart: number; fetchedAt: number; count: number }>();
+
+async function monthlyApiCallCount(organizationId: string, monthStart: Date): Promise<number> {
+  const now = Date.now();
+  const cached = monthlyCounts.get(organizationId);
+  if (cached && cached.monthStart === monthStart.getTime() && now - cached.fetchedAt < MONTHLY_COUNT_TTL_MS) return cached.count;
+  const count = await prisma.usageEvent.count({
+    where: { organizationId, eventKind: "api_v1_call", createdAt: { gte: monthStart } },
+  }).catch(() => null);
+  if (count === null) return cached?.monthStart === monthStart.getTime() ? cached.count : 0;
+  if (monthlyCounts.size >= MONTHLY_COUNT_MAX_ENTRIES) monthlyCounts.clear();
+  monthlyCounts.set(organizationId, { monthStart: monthStart.getTime(), fetchedAt: now, count });
+  return count;
+}
+
+function noteApiCallCounted(organizationId: string): void {
+  const cached = monthlyCounts.get(organizationId);
+  if (cached) cached.count += 1;
+}
+
+/** Test seam: forget cached monthly counts. */
+export function resetApiCallCountCacheForTests(): void {
+  monthlyCounts.clear();
+}
+
 export async function authenticateApiKey(input: AuthenticateInput): Promise<AuthResult> {
   denyIsolatedUnsupportedOperation();
   const plaintext = bearerToken(input.authorizationHeader);
@@ -234,10 +269,13 @@ export async function authenticateApiKey(input: AuthenticateInput): Promise<Auth
   // separate controls. Operational API calls fail closed unless the tenant
   // has an active paid plan. The dedicated desktop access-introspection route
   // opts out so it can tell a verified caller how to resolve the block.
+  // Read once and reused by the quota gate below (was two reads per call).
+  let billingRead: Awaited<ReturnType<typeof readBillingPlan>> | undefined;
   if (input.requireActiveCommercialAccess !== false) {
     // Same rule as the desktop app: V19 is free to use (pricing approved 2026-11-29), so only a
     // subscription that can't be confirmed, is past due or was canceled blocks API calls.
     const billing = await readBillingPlan(matched.organizationId);
+    billingRead = billing;
     if (!decideDesktopCommercialAccess(billing).allowed) {
       await emitDeniedAudit("commercial_access_required", input, matched.id, matched.organizationId);
       return { ok: false, reason: "commercial_access_required", httpStatus: 403 };
@@ -253,7 +291,7 @@ export async function authenticateApiKey(input: AuthenticateInput): Promise<Auth
     const monthStart = currentMonthStartUtc();
     let monthlyLimit: number | null = null;
     try {
-      const billing = await readBillingPlan(matched.organizationId);
+      const billing = billingRead ?? await readBillingPlan(matched.organizationId);
       const plan = billing.pricingPlan ?? planForStripeTier(billing.tier);
       // Deployments are free and unlimited, so every workspace gets at least the free API
       // allowance; larger legacy plans keep their higher limits.
@@ -264,13 +302,7 @@ export async function authenticateApiKey(input: AuthenticateInput): Promise<Auth
       monthlyLimit = 10_000;
     }
 
-    const currentCalls = await prisma.usageEvent.count({
-      where: {
-        organizationId: matched.organizationId,
-        eventKind: "api_v1_call",
-        createdAt: { gte: monthStart },
-      },
-    }).catch(() => 0);
+    const currentCalls = await monthlyApiCallCount(matched.organizationId, monthStart);
 
     const quota = computeApiQuota({ currentCalls, monthlyLimit });
     if (!quota.allowed) {
@@ -284,24 +316,22 @@ export async function authenticateApiKey(input: AuthenticateInput): Promise<Auth
     }
   } catch { /* fail-open — never block valid auth on quota plumbing */ }
 
-  // Best-effort usage tracking. Failures here NEVER block auth.
-  try {
-    await prisma.apiKey.update({
+  // Best-effort usage tracking. Failures here NEVER block auth. The three
+  // writes are independent, so they run together instead of one after another.
+  noteApiCallCounted(matched.organizationId);
+  await Promise.allSettled([
+    prisma.apiKey.update({
       where: { id: matched.id },
       data: {
         lastUsedAt: new Date(),
         lastUsedIp: input.sourceIp ?? null,
         useCount: { increment: 1 },
       },
-    });
-  } catch { /* best-effort */ }
-
-  // Phase 398: persist a UsageEvent for this v1 call. The cron-driven
-  // billing alert scanner already aggregates UsageEvent by eventKind, so
-  // this row participates in budget telemetry automatically — no new
-  // scanner code needed.
-  try {
-    await prisma.usageEvent.create({
+    }),
+    // Phase 398: persist a UsageEvent for this v1 call. The cron-driven
+    // billing alert scanner already aggregates UsageEvent by eventKind, so
+    // this row participates in budget telemetry automatically.
+    prisma.usageEvent.create({
       data: {
         organizationId: matched.organizationId,
         eventKind: "api_v1_call",
@@ -313,11 +343,8 @@ export async function authenticateApiKey(input: AuthenticateInput): Promise<Auth
           env: matched.env,
         } as unknown as object,
       },
-    });
-  } catch { /* best-effort */ }
-
-  try {
-    await recordAudit({
+    }),
+    recordAudit({
       organizationId: idFactory.organization(matched.organizationId),
       actorKind: "system",
       action: "workforce.api_key_authenticated",
@@ -331,8 +358,8 @@ export async function authenticateApiKey(input: AuthenticateInput): Promise<Auth
         scope: input.requiredScope,
         env: matched.env,
       },
-    });
-  } catch { /* best-effort */ }
+    }),
+  ]);
 
   return {
     ok: true,
