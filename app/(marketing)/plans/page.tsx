@@ -103,7 +103,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
             <li>Free for personal projects too: <Link href="/personal" className="underline underline-offset-4">guard your own deploys and AI agent</Link></li>
           </ul>
           <div className="mt-auto pt-8">
-            <Link href="/auth/signup" className="flex min-h-11 items-center justify-center rounded-lg bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 transition hover:bg-white">Create a free account</Link>
+            <Link href="/start" className="flex min-h-11 items-center justify-center rounded-lg bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 transition hover:bg-white">Create a free account</Link>
             <p className="mt-2 text-center text-xs text-zinc-400">Then <Link href="/download" className="underline underline-offset-4">download the desktop app</Link> and sign in. Invited teammates join from their invite link.</p>
           </div>
         </article>
