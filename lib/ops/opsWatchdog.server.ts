@@ -20,6 +20,7 @@ import { supportOverview, type SupportOverview } from "@/lib/founder/supportOver
 import { readSupportOverview } from "@/lib/founder/founderSupport";
 import { readCustomers } from "@/lib/founder/founderWorkspace";
 import { HEALTH_SNAPSHOT_ACTION, healthAlert, healthChanges, healthWatchDue, readHealthSnapshot, snapshotOf } from "@/lib/founder/healthWatch";
+import { alertEngineJobs, type EngineAlertResult } from "@/lib/engine/engineAlerts.server";
 import { OPS_CHECK_LABEL, OPS_WATCHDOG_LIMITS, describeRepair, planOpsRepairs, shouldAlert, wasEscalated, type OpsCheck, type OpsFacts, type OpsRepair } from "./opsWatchdog";
 
 
@@ -42,6 +43,8 @@ export interface OpsWatchdogRun {
   weeklyReport?: "sent" | "not_due" | "no_recipient" | "failed";
   /** Daily paying-customer health watch: how many slipped to "At risk" this run, or why it didn't run. */
   customerHealth?: { newlyAtRisk: number; alerted: boolean } | "not_due" | "unavailable" | "failed";
+  /** Scheduled jobs failing again and again or not running on time: emailed at most once a day per job. */
+  engine?: EngineAlertResult | "failed";
 }
 
 export function opsWatchdogEnabled(): boolean {
@@ -151,7 +154,9 @@ export async function runOpsWatchdog(now = new Date()): Promise<OpsWatchdogRun> 
   try { customerHealth = await checkCustomerHealth(now); } catch { /* best-effort */ }
   let weeklyReport: OpsWatchdogRun["weeklyReport"] = "failed";
   try { weeklyReport = await sendWeeklyReport(now); } catch { /* best-effort: retried next hour */ }
-  return { repairs, anomalies, customerHealth, weeklyReport };
+  let engine: OpsWatchdogRun["engine"] = "failed";
+  try { engine = await alertEngineJobs(now); } catch { /* best-effort: retried next hour */ }
+  return { repairs, anomalies, customerHealth, weeklyReport, engine };
 }
 
 /** Counts the last 15 days of each metric in rolling 24-hour windows. */
