@@ -77,6 +77,9 @@ export type { ReviewScheduleView };
 
 const DEFAULT_API_BASE = "https://visionxixlabs.com";
 
+/** The reach recorded with one decision (lib/reach/reachStore.ts). */
+export interface ReachRecordView { subjectKind: string; subjectId: string; userId: string; decision: string; digest: string; seen: "same" | "changed" | "not_opened"; recordedAt: string; by?: string | null; reached?: string | null }
+
 export interface WorkspaceApiKey { id: string; name: string; prefix: string; env: string; scopes: string[]; createdBy: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; rotatedAt?: string | null; createdAt: string; allowedCidrs: string[] }
 export interface WorkspaceDeploymentCheck { key: string; name: string; kind: string; stage: string; mode: string; enabled: boolean; version: number; updatedAt: string; latest?: { status: string; reportedAt: string; commit: string | null; runUrl: string | null } | null }
 export interface WorkspaceRunbook { key: string; title: string; trigger: string; enabled: boolean; version: number; updatedAt: string; invalid: boolean; steps: Array<{ title: string; approval: string }>; approvals: { gated: number; strongest: string } | null; execution: { repository: string; workflowFile: string; environments: string[] } | null; recentRuns?: Array<{ id: string; status: string; reason: string; createdAt: string }> }
@@ -2472,8 +2475,18 @@ export class DesktopClient {
   }
 
   /** What a change on an approval touches, and the reach already recorded on its decisions (lib/reach). */
-  reach(subject: { approval: string } | { gateway: string }): Promise<ApiResult<{ reach: import("../../../lib/reach/reach").ReachData; records: Array<{ subjectKind: string; subjectId: string; userId: string; decision: string; digest: string; seen: "same" | "changed" | "not_opened"; recordedAt: string }> }>> {
+  reach(subject: { approval: string } | { gateway: string }): Promise<ApiResult<{ reach: import("../../../lib/reach/reach").ReachData; records: ReachRecordView[] }>> {
     return this.get("approval" in subject ? `/api/desktop/reach?approval=${encodeURIComponent(subject.approval)}` : `/api/desktop/reach?gateway=${encodeURIComponent(subject.gateway)}`);
+  }
+
+  /** The approval row's one line (where it lands, how the last times there went), read without the code compare. */
+  reachGlance(subject: { approval: string } | { gateway: string }): Promise<ApiResult<{ glance: import("../../../lib/reach/reach").ReachGlance; records: ReachRecordView[] }>> {
+    return this.get("approval" in subject ? `/api/desktop/reach?glance=1&approval=${encodeURIComponent(subject.approval)}` : `/api/desktop/reach?glance=1&gateway=${encodeURIComponent(subject.gateway)}`);
+  }
+
+  /** The reach recorded on these decided requests, with who decided and what it reached then. */
+  reachRecords(ids: readonly string[]): Promise<ApiResult<{ records: ReachRecordView[] }>> {
+    return this.get(`/api/desktop/reach?records=${ids.slice(0, 50).map(encodeURIComponent).join(",")}`);
   }
 
   /** What the Cover picture draws: every repository, environment and branch deploy rule between them. */
