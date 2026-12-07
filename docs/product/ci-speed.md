@@ -142,3 +142,15 @@ spread over days the runs don't cover.
 Honesty rules: every number says how many runs it measured; runs without readable jobs are
 counted as seen, never estimated. No website claim of "faster than GitHub" until we have a
 before/after measurement (our own: compare the week after PR 742 with Dec 2-5) or a customer's.
+
+## December 7, 2026: one runner per Test run
+
+With about 40 threads pushing pull requests, PR test jobs waited up to 110 minutes (oldest queued run created 16:58 UTC, still waiting at 18:51). Measured 18:20 to 18:50 UTC from the jobs API: about 100 jobs waiting, yet only 4 to 9 of this repository's jobs were running at any moment and GitHub started about two jobs a minute. So the limit that day was how many runners GitHub handed us, well under the 20 the free plan allows; why is not known from here.
+
+Each Test run needed four runners (two Vitest shards, the build, and a job that only collected results; that last one alone waited about 6 minutes for a runner to do 3 seconds of work) and installed dependencies three times.
+
+Change: `test.yml` is one job, `Typecheck + Vitest` (the required check name is unchanged). It type checks, runs all of Vitest, runs the offline evidence tests, builds and runs the compiled journeys, in that order, on one runner. A quarter of the runner starts and two fewer installs per run. Vitest still runs after a failed type check; everything after Vitest stops at the first failure, so a failing pull request gives its runner back sooner.
+
+Cost: once it starts, a run takes about 20 minutes instead of about 12 (estimate from the old job times: install 1.5, type check 2, Vitest 7.5, build and journeys 10; not yet measured). On a quiet day that is slower feedback. If runners become plentiful again, splitting back is a small change.
+
+Not done: sending pull request overflow to the V19 runner (it had under two hours left this month inside the $20 cap, and `v19/tests` is not the required check).
