@@ -878,3 +878,16 @@ body:has(.site-navigation) main .v19-story { padding-inline: var(--public-gutter
 @media (min-width: 640px) and (max-width: 1023.98px) {
   body:has(.site-navigation) .site-footer-cta { padding-inline: var(--public-gutter); }
 }
+
+/* 17. Round 46: pricing page. The estimate bar reads by tone, not by green, blue and amber
+   (colour is kept for status only), and the rate table shows it swipes on phones. */
+body:has(.site-navigation) main :is(.v19-estimator-bar, .v19-estimator-legend) { --v19-green: #e8e5de; --v19-blue: #8f8e8b; --v19-amber: #55534f; }
+body:has(.site-navigation) main .v19-estimator-legend i { background: var(--v19-green); }
+body:has(.site-navigation) main .v19-estimator-legend i[data-tone="blue"] { background: var(--v19-blue); }
+body:has(.site-navigation) main .v19-estimator-legend i[data-tone="amber"] { background: var(--v19-amber); }
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) main [role="region"][aria-label="Per-model AI rates"] {
+    margin-inline: -20px; padding-inline: 20px 48px;
+    -webkit-mask-image: linear-gradient(to right, #000 84%, transparent); mask-image: linear-gradient(to right, #000 84%, transparent);
+  }
+}
