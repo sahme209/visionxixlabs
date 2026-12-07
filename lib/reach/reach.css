@@ -59,3 +59,25 @@ html[data-theme="light"] .rh {
 .rh-pick[data-pick="true"]:hover .cu-hit, .rh-pick[data-selected="true"] .cu-hit { fill-opacity: .06; }
 .rh-pick:focus-visible .rh-pill, .rh-pick:focus-visible .cu-hit { stroke: var(--rh-ink); stroke-width: 1.5; }
 @media (prefers-reduced-motion: reduce) { .rh-pick { transition: none; } }
+
+/* The approval row's one line (reachGlance): read before anyone opens the picture. The dot carries the
+   tone; the words carry the meaning, so the line still reads without colour. */
+.rh-glance { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-top: 6px; font-size: 12px; line-height: 18px; color: var(--rh-ink2, #a4a4a8); }
+.rh-glance, .rh-changed, .rh-record { --rh-ink: #ededee; --rh-line: rgb(255 255 255 / .14); --rh-surface: #131314; --rh-raise: #1b1b1d; --rh-ink2: #a4a4a8; --rh-ink3: #6c6c72; --rh-ok: #3ecf8e; --rh-bad: #f0616d; --rh-wait: #e3b655; }
+html[data-theme="light"] :is(.rh-glance, .rh-changed, .rh-record) { --rh-line: rgb(31 29 25 / .2); --rh-surface: #fffefa; --rh-raise: #f6f4ee; --rh-ink: #1f1d19; --rh-ink2: #5d5a52; --rh-ink3: #8b877d; --rh-ok: #128a57; --rh-bad: #cf3341; --rh-wait: #a87708; }
+.rh-glance-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--rh-ink3); transform: translateY(-1px); align-self: center; }
+.rh-glance[data-tone="ok"] .rh-glance-dot { background: var(--rh-ok); }
+.rh-glance[data-tone="wait"] .rh-glance-dot { background: var(--rh-wait); }
+.rh-glance[data-tone="bad"] .rh-glance-dot { background: var(--rh-bad); }
+.rh-glance-what { color: var(--rh-ink); }
+.rh-glance-why { color: var(--rh-ink); font-weight: 500; }
+.rh-glance-open { padding: 0; border: 0; background: none; font: inherit; color: var(--rh-ink2); text-decoration: underline; text-decoration-color: rgb(127 127 127 / .35); text-underline-offset: 2px; cursor: pointer; }
+.rh-glance-open:hover { color: var(--rh-ink); }
+.rh-glance-open:focus-visible { outline: 2px solid var(--rh-ink2); outline-offset: 2px; border-radius: 2px; }
+/* "Changed since you looked": sits on top of the picture, where the approver is already looking. */
+.rh-changed { margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--rh-line); border-left: 3px solid var(--rh-wait); border-radius: 8px; background: var(--rh-raise); font-size: 12px; color: var(--rh-ink); }
+.rh-changed ul { margin: 4px 0 8px; padding: 0 0 0 18px; border: 0; border-radius: 0; list-style: disc; color: var(--rh-ink2); }
+.rh-changed button { padding: 3px 10px; border: 1px solid var(--rh-line); border-radius: 6px; background: var(--rh-surface); font: inherit; color: var(--rh-ink); cursor: pointer; }
+.rh-changed button:hover { border-color: var(--rh-ink3); }
+.rh-record { margin-top: 4px; font-size: 12px; color: var(--rh-ink2, #a4a4a8); }
+@media (prefers-reduced-motion: no-preference) { .rh-changed { animation: rh-in .18s cubic-bezier(.2, 0, 0, 1); } @keyframes rh-in { from { opacity: 0; transform: translateY(-2px); } } }

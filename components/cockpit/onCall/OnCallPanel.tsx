@@ -3,19 +3,21 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { SectionTabs } from "@/components/cockpit/SectionTabs";
-import { ON_CALL_ERRORS, SEVERITIES, SHIFT_HOURS_CHOICES, describeShiftLength, describeStepDelay, formatOnCallWindow, pageStatusLabel, severityLabel } from "@/lib/onCall/onCallPresentation";
+import { COVER_HOURS_CHOICES, ON_CALL_ERRORS, SEVERITIES, SHIFT_HOURS_CHOICES, describeShiftLength, describeStepDelay, formatCountdown, formatOnCallWindow, nextStepWords, pageStatusLabel, scheduleStrip, severityLabel } from "@/lib/onCall/onCallPresentation";
 
 type Member = { id: string; name: string; email: string };
 type Shift = { userId: string; from: string; until: string };
 type Schedule = {
   id: string; name: string; timeZone: string; rotationStartAt: string; shiftHours: number; participantUserIds: string[];
   now: { userId: string | null; source: string; from: string | null; until: string | null }; next: Shift[];
-  overrides: Array<{ id: string; userId: string; startsAt: string; endsAt: string }>;
+  rotation?: { userId: string | null; from: string | null; until: string | null } | null; canCover?: boolean;
+  overrides: Array<{ id: string; userId: string; startsAt: string; endsAt: string; canRelease?: boolean }>;
 };
 type Step = { afterMinutes: number; target: { kind: "schedule" | "user"; id: string } };
 type Policy = { id: string; name: string; severities: string[]; repeatTimes: number; steps: Step[] };
 type Page = {
   id: string; status: string; stepIndex: number; triggeredAt: string; nextEscalationAt: string | null; currentUserIds: string[];
+  nextStep?: { at: string | null; userId: string | null; scheduleName: string | null } | null;
   acknowledgedByUserId: string | null; acknowledgedAt: string | null; resolvedAt: string | null; canAcknowledge: boolean;
   incident: { id: string; title: string; severity: string; status: string; summary: string | null; externalUrl: string | null } | null;
   cause: { label: string; pullRequestUrl?: string | null; workflowUrl?: string | null } | null;
@@ -78,14 +80,8 @@ function NowSection({ data, name, onDone, initialPageId }: Named & { data: Data;
         {data.schedules.length === 0 ? (
           <p className="mt-2 text-sm text-zinc-400">No schedules yet. {data.canManage ? "Add one under Schedules, then an escalation policy that pages it." : "An owner or admin sets them up."}</p>
         ) : (
-          <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-            {data.schedules.map((s) => (
-              <li key={s.id} className="rounded-lg border border-white/10 px-4 py-3">
-                <p className="text-xs text-zinc-400">{s.name}</p>
-                <p className="mt-1 text-base text-zinc-100">{s.now.userId ? name(s.now.userId) : s.now.source === "not_started" ? "Rotation hasn't started" : "Nobody"}{s.now.userId === data.me && <span className="ml-2 text-xs text-zinc-400">(you)</span>}</p>
-                <p className="mt-1 text-xs text-zinc-500">{s.now.source === "override" ? "Covering an override" : s.now.source === "rotation" ? "On rotation" : ""}{s.now.until ? ` · until ${formatOnCallWindow(s.now.until, s.timeZone)}` : ""}{s.next[0] ? ` · next: ${name(s.next[0].userId)}` : ""}</p>
-              </li>
-            ))}
+          <ul className="mt-3 grid gap-3 lg:grid-cols-2">
+            {data.schedules.map((s) => <li key={s.id}><ScheduleCard data={data} schedule={s} name={name} onDone={onDone} /></li>)}
           </ul>
         )}
       </section>
@@ -99,6 +95,7 @@ function NowSection({ data, name, onDone, initialPageId }: Named & { data: Data;
 
 function PageList({ pages, name, onDone, empty, highlight }: Named & { pages: Page[]; empty: string; highlight?: string }) {
   const [busy, setBusy] = useState<string | null>(null);
+  const now = useTicking(pages.some((p) => p.status === "triggered"));
   if (!pages.length) return <p className="mt-2 text-sm text-zinc-400">{empty}</p>;
   return (
     <ul className="mt-3 space-y-3">
@@ -112,6 +109,7 @@ function PageList({ pages, name, onDone, empty, highlight }: Named & { pages: Pa
                 {p.cause?.pullRequestUrl && <> · <a className="underline hover:text-zinc-200" href={p.cause.pullRequestUrl} target="_blank" rel="noreferrer">pull request</a></>}
                 {p.cause?.workflowUrl && <> · <a className="underline hover:text-zinc-200" href={p.cause.workflowUrl} target="_blank" rel="noreferrer">workflow run</a></>}
               </p>
+              {p.status === "triggered" && <p className="mt-1 text-xs tabular-nums text-zinc-300">{nextStepWords(p, name, now)}</p>}
             </div>
             <div className="flex shrink-0 gap-2">
               {p.canAcknowledge && <button type="button" disabled={busy === p.id} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50" onClick={async () => { setBusy(p.id); await onDone(await post({ action: "acknowledge", pageId: p.id }), "Acknowledged. The page stops escalating."); setBusy(null); }}>Acknowledge</button>}
@@ -127,6 +125,74 @@ function PageList({ pages, name, onDone, empty, highlight }: Named & { pages: Pa
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Re-renders every second while `active`, so countdowns move without a reload. */
+function useTicking(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [active]);
+  return now;
+}
+
+/** Who holds which hours for the next 3 or 7 days, with covers laid on top. Same picture as the desktop app. */
+function ShiftStrip({ schedule: s, data, name }: { schedule: Schedule; data: Data; name: Named["name"] }) {
+  const { hours, rotation, covering } = scheduleStrip(s, data.now);
+  const first = (id: string | null) => name(id).split(" ")[0];
+  const when = (iso: string) => formatOnCallWindow(iso, s.timeZone);
+  const label = `Next ${hours / 24} days: ${rotation.map((r) => `${name(r.userId)} from ${when(r.from)}`).join("; ") || "no shifts"}${covering.length ? `; covers: ${covering.map((c) => `${name(c.userId)} from ${when(c.from)} to ${when(c.until)}`).join("; ")}` : ""}`;
+  return (
+    <div className="mt-3">
+      <div role="img" aria-label={label} className="relative h-6 overflow-hidden rounded-md bg-white/[0.04]">
+        {rotation.map((seg) => (
+          <span key={`r-${seg.from}`} title={`${name(seg.userId)} · ${when(seg.from)} to ${when(seg.until)}`} style={{ left: `${seg.left}%`, width: `${seg.width}%` }}
+            className={`absolute inset-y-[3px] flex items-center overflow-hidden whitespace-nowrap rounded border-r-2 border-black px-1.5 text-xs text-zinc-100 ${seg.userId === data.me ? "bg-sky-400/35" : "bg-white/[0.14]"}`}>{seg.width > 9 ? first(seg.userId) : ""}</span>
+        ))}
+        {covering.map((seg) => (
+          <span key={`c-${seg.id ?? seg.from}`} title={`${name(seg.userId)} covers · ${when(seg.from)} to ${when(seg.until)}`} style={{ left: `${seg.left}%`, width: `${Math.max(seg.width, 0.8)}%`, backgroundImage: "repeating-linear-gradient(135deg, rgba(255,255,255,.16) 0 4px, transparent 4px 8px)" }}
+            className={`absolute inset-y-0 z-[1] flex items-center overflow-hidden whitespace-nowrap rounded border bg-zinc-900 px-1.5 text-xs text-zinc-100 ${seg.userId === data.me ? "border-sky-400" : "border-zinc-400"}`}>{seg.width > 9 ? first(seg.userId) : ""}</span>
+        ))}
+        <i aria-hidden="true" className="absolute inset-y-0 left-0 z-[2] w-0.5 bg-zinc-100" />
+      </div>
+      <p aria-hidden="true" className="mt-1 flex justify-between text-xs text-zinc-500"><span>Now</span><span>{hours === 72 ? "In 3 days" : "In 7 days"}</span></p>
+    </div>
+  );
+}
+
+/** One schedule on the Now tab: who holds it, the strip, and covering it yourself or handing it back. */
+function ScheduleCard({ data, schedule: s, name, onDone }: Named & { data: Data; schedule: Schedule }) {
+  const [busy, setBusy] = useState(false);
+  const imOn = s.now.userId === data.me;
+  const myCover = s.overrides.find((o) => o.userId === data.me && o.canRelease !== false && Date.parse(o.startsAt) <= Date.parse(data.now));
+  const myNext = s.next.find((n) => n.userId === data.me);
+  const canCover = s.canCover !== false && !imOn && s.now.source !== "nobody";
+  const act = async (body: Record<string, unknown>, success: string) => { setBusy(true); await onDone(await post(body), success); setBusy(false); };
+  const cover = (endsAt: string, words: string) => act({ action: "cover", scheduleId: s.id, endsAt }, `You're on call for ${s.name} ${words}.${s.now.userId ? ` ${name(s.now.userId)} won't be paged until then.` : ""}`);
+  const plus = (h: number) => new Date(Date.parse(data.now) + h * 3_600_000).toISOString();
+  return (
+    <div className={`rounded-lg border px-4 py-3 ${imOn ? "border-white/30" : "border-white/10"}`}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="text-xs text-zinc-400">{s.name}</p>
+          <p className="mt-1 text-base text-zinc-100">{s.now.userId ? name(s.now.userId) : s.now.source === "not_started" ? "Rotation hasn't started" : "Nobody"}{imOn && <span className="ml-2 text-xs text-zinc-400">(you)</span>}</p>
+          <p className="mt-1 text-xs text-zinc-500">{s.now.source === "override" ? "Covering" : s.now.source === "rotation" ? "On rotation" : ""}{s.now.until ? ` · until ${formatOnCallWindow(s.now.until, s.timeZone)}` : ""}</p>
+          {!imOn && myNext && <p className="mt-1 text-xs text-zinc-400">Your next shift starts in {formatCountdown(Date.parse(myNext.from) - Date.parse(data.now))}</p>}
+        </div>
+        {myCover && <button type="button" disabled={busy} className="cockpit-btn cockpit-btn-sm disabled:opacity-50" onClick={() => act({ action: "release_cover", id: myCover.id }, "Handed back. The rotation has the shift again.")}>Hand back</button>}
+      </div>
+      <ShiftStrip schedule={s} data={data} name={name} />
+      {canCover && (
+        <div role="group" aria-label={`Cover ${s.name} yourself`} className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
+          <span className="mr-1">I&apos;ll cover</span>
+          {COVER_HOURS_CHOICES.map((h) => <button key={h} type="button" disabled={busy} className="cockpit-btn cockpit-btn-sm disabled:opacity-50" onClick={() => cover(plus(h), `for the next ${h} h`)}>{h} h</button>)}
+          {s.now.until && <button type="button" disabled={busy} className="cockpit-btn cockpit-btn-sm disabled:opacity-50" onClick={() => cover(s.now.until!, `until ${formatOnCallWindow(s.now.until!, s.timeZone)}`)}>Rest of shift</button>}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -217,14 +283,10 @@ function SchedulesSection({ data, name, onDone }: Named & { data: Data }) {
             {data.canManage && editing !== s.id && <div className="flex gap-2"><button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => setEditing(s.id)}>Edit</button><button type="button" className="cockpit-btn cockpit-btn-sm cockpit-btn-danger" onClick={async () => { if (window.confirm(`Delete the schedule "${s.name}"? Its overrides go too.`)) await onDone(await post({ action: "delete_schedule", id: s.id }), "Schedule deleted."); }}>Delete</button></div>}
           </div>
           {editing === s.id && <ScheduleForm data={data} initial={s} onDone={onDone} onCancel={() => setEditing(null)} />}
-          <p className="mt-3 text-xs font-medium text-zinc-300">Coming up</p>
-          <ul className="mt-1 space-y-0.5 text-xs text-zinc-400">
-            <li>Now: {name(s.now.userId)}{s.now.until ? ` until ${formatOnCallWindow(s.now.until, s.timeZone)}` : ""}{s.now.source === "override" ? " (override)" : ""}</li>
-            {s.next.slice(0, 3).map((shift) => <li key={shift.from}>{formatOnCallWindow(shift.from, s.timeZone)}: {name(shift.userId)}</li>)}
-          </ul>
+          <ShiftStrip schedule={s} data={data} name={name} />
           <p className="mt-3 text-xs font-medium text-zinc-300">Overrides</p>
           {s.overrides.length ? (
-            <ul className="mt-1 space-y-1 text-xs text-zinc-400">{s.overrides.map((o) => <li key={o.id} className="flex items-center gap-2">{name(o.userId)} covers {formatOnCallWindow(o.startsAt, s.timeZone)} to {formatOnCallWindow(o.endsAt, s.timeZone)}{data.canManage && <button type="button" className="text-zinc-400 underline hover:text-zinc-100" onClick={async () => onDone(await post({ action: "delete_override", id: o.id }), "Override removed.")}>Remove</button>}</li>)}</ul>
+            <ul className="mt-1 space-y-1 text-xs text-zinc-400">{s.overrides.map((o) => <li key={o.id} className="flex items-center gap-2">{name(o.userId)}{o.userId === data.me ? " (you)" : ""} covers {formatOnCallWindow(o.startsAt, s.timeZone)} to {formatOnCallWindow(o.endsAt, s.timeZone)}{o.userId === data.me && o.canRelease !== false ? <button type="button" className="text-zinc-400 underline hover:text-zinc-100" onClick={async () => onDone(await post({ action: "release_cover", id: o.id }), "Handed back. The rotation has the shift again.")}>Hand back</button> : data.canManage && <button type="button" className="text-zinc-400 underline hover:text-zinc-100" onClick={async () => onDone(await post({ action: "delete_override", id: o.id }), "Override removed.")}>Remove</button>}</li>)}</ul>
           ) : <p className="mt-1 text-xs text-zinc-500">None. Add one when someone swaps a shift or goes on leave.</p>}
           {data.canManage && <OverrideForm data={data} schedule={s} onDone={onDone} />}
         </section>

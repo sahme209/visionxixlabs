@@ -77,6 +77,9 @@ export type { ReviewScheduleView };
 
 const DEFAULT_API_BASE = "https://visionxixlabs.com";
 
+/** The reach recorded with one decision (lib/reach/reachStore.ts). */
+export interface ReachRecordView { subjectKind: string; subjectId: string; userId: string; decision: string; digest: string; seen: "same" | "changed" | "not_opened"; recordedAt: string; by?: string | null; reached?: string | null }
+
 export interface WorkspaceApiKey { id: string; name: string; prefix: string; env: string; scopes: string[]; createdBy: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; rotatedAt?: string | null; createdAt: string; allowedCidrs: string[] }
 export interface WorkspaceDeploymentCheck { key: string; name: string; kind: string; stage: string; mode: string; enabled: boolean; version: number; updatedAt: string; latest?: { status: string; reportedAt: string; commit: string | null; runUrl: string | null } | null }
 export interface WorkspaceRunbook { key: string; title: string; trigger: string; enabled: boolean; version: number; updatedAt: string; invalid: boolean; steps: Array<{ title: string; approval: string }>; approvals: { gated: number; strongest: string } | null; execution: { repository: string; workflowFile: string; environments: string[] } | null; recentRuns?: Array<{ id: string; status: string; reason: string; createdAt: string }> }
@@ -334,6 +337,8 @@ export interface OnCallPageRead {
   incident: { id: string; title: string; severity: string; status: string; summary: string | null; externalUrl: string | null } | null;
   cause: { label: string; pullRequestUrl?: string | null; workflowUrl?: string | null } | null;
   events: Array<{ kind: string; userIds: string[]; channel: string | null; detail: string | null; at: string }>;
+  /** Who the page moves to if nobody acknowledges, and when; null once escalation has run out. */
+  nextStep?: { at: string | null; userId: string | null; scheduleName: string | null } | null;
 }
 /** V19 Flags as the desktop app reads them (GET /api/desktop/flags; lib/flags/v19/flagStore.ts FlagView). */
 export interface DesktopFlagFlip {
@@ -353,7 +358,8 @@ export interface OnCallData {
   members: Array<{ id: string; name: string; email: string }>;
   schedules: Array<{ id: string; name: string; timeZone: string; shiftHours: number; participantUserIds: string[];
     now: { userId: string | null; source: string; from: string | null; until: string | null };
-    next: Array<{ userId: string; from: string; until: string }>; overrides: Array<{ id: string; userId: string; startsAt: string; endsAt: string }> }>;
+    rotation?: { userId: string | null; from: string | null; until: string | null }; canCover?: boolean;
+    next: Array<{ userId: string; from: string; until: string }>; overrides: Array<{ id: string; userId: string; startsAt: string; endsAt: string; canRelease?: boolean }> }>;
   policies: Array<{ id: string; name: string; severities: string[]; repeatTimes: number; steps: Array<{ afterMinutes: number; target: { kind: "schedule" | "user"; id: string } }> }>;
   pages: OnCallPageRead[]; myPages: OnCallPageRead[];
 }
@@ -2310,6 +2316,16 @@ export class DesktopClient {
     return this.post("/api/desktop/on-call", { action: "acknowledge", pageId });
   }
 
+  /** "I'll cover": take a schedule's on-call shifts yourself until `endsAt` (from now, or from `startsAt`). */
+  coverOnCallShift(scheduleId: string, endsAt: string, startsAt?: string): Promise<ApiResult<{ id: string; replacedUserId: string | null; emailed?: boolean }>> {
+    return this.post("/api/desktop/on-call", { action: "cover", scheduleId, endsAt, ...(startsAt ? { startsAt } : {}) });
+  }
+
+  /** Hand a shift you covered back to the rotation. */
+  releaseOnCallCover(overrideId: string): Promise<ApiResult<unknown>> {
+    return this.post("/api/desktop/on-call", { action: "release_cover", id: overrideId });
+  }
+
   /** V19 change tickets (V19-<n>): list, with progress and whether you can decide each one. */
   getChangeTickets(): Promise<ApiResult<TicketList>> {
     return this.get("/api/desktop/change-tickets");
@@ -2459,8 +2475,18 @@ export class DesktopClient {
   }
 
   /** What a change on an approval touches, and the reach already recorded on its decisions (lib/reach). */
-  reach(subject: { approval: string } | { gateway: string }): Promise<ApiResult<{ reach: import("../../../lib/reach/reach").ReachData; records: Array<{ subjectKind: string; subjectId: string; userId: string; decision: string; digest: string; seen: "same" | "changed" | "not_opened"; recordedAt: string }> }>> {
+  reach(subject: { approval: string } | { gateway: string }): Promise<ApiResult<{ reach: import("../../../lib/reach/reach").ReachData; records: ReachRecordView[] }>> {
     return this.get("approval" in subject ? `/api/desktop/reach?approval=${encodeURIComponent(subject.approval)}` : `/api/desktop/reach?gateway=${encodeURIComponent(subject.gateway)}`);
+  }
+
+  /** The approval row's one line (where it lands, how the last times there went), read without the code compare. */
+  reachGlance(subject: { approval: string } | { gateway: string }): Promise<ApiResult<{ glance: import("../../../lib/reach/reach").ReachGlance; records: ReachRecordView[] }>> {
+    return this.get("approval" in subject ? `/api/desktop/reach?glance=1&approval=${encodeURIComponent(subject.approval)}` : `/api/desktop/reach?glance=1&gateway=${encodeURIComponent(subject.gateway)}`);
+  }
+
+  /** The reach recorded on these decided requests, with who decided and what it reached then. */
+  reachRecords(ids: readonly string[]): Promise<ApiResult<{ records: ReachRecordView[] }>> {
+    return this.get(`/api/desktop/reach?records=${ids.slice(0, 50).map(encodeURIComponent).join(",")}`);
   }
 
   /** What the Cover picture draws: every repository, environment and branch deploy rule between them. */

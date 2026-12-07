@@ -20,7 +20,7 @@ describe("release evidence pack", () => {
     const { pack } = buildReleaseEvidencePack(input());
     expect(pack.subject.commitSha).toBe("a".repeat(40));
     expect(pack.deployments.map((d) => d.id)).toEqual(["d1", "d2"]);
-    expect(pack.summary).toEqual({ deployments: 2, successfulDeployments: 2, environmentsReached: ["prod", "staging"], checksPassed: 3, checksFailed: 0, auditEvents: 0, approvals: 1, artifactDigests: 1, supplyChainChecks: 2, previewVisits: 0, previewPictures: 0 });
+    expect(pack.summary).toEqual({ deployments: 2, successfulDeployments: 2, environmentsReached: ["prod", "staging"], checksPassed: 3, checksFailed: 0, auditEvents: 0, approvals: 1, artifactDigests: 1, supplyChainChecks: 2, previewVisits: 0, previewPictures: 0, reachRecords: 0 });
     expect(pack.previewVisits).toEqual([]);
     expect(pack.gaps).toEqual([]);
     // Approvers are part of the evidence, in a stable order.
@@ -109,5 +109,40 @@ describe("looks at the release running (preview window)", () => {
     expect(pack.timeline.find((t) => t.ref === "pv1")!.summary).toContain("serving a different commit (bbbbbbbbbbbb)");
     // No look is not a gap: an approval never requires one.
     expect(buildReleaseEvidencePack(input()).pack.gaps).toEqual([]);
+  });
+});
+
+describe("what each change touched when its approval was decided (Reach)", () => {
+  const record = (over: Record<string, unknown> = {}) => ({
+    id: "r1", approvalId: "a1", by: "dana@acme.com", decision: "approve" as const, recordedAt: "2026-12-01T09:45:00.000Z", digest: "e".repeat(64), seen: "same" as const,
+    environment: "prod", apps: ["web"], customers: ["tenant:acme"], secrets: ["DATABASE_URL@v3"], flags: ["new-checkout@25%"], codeAreas: ["database_migration"], lastTimes: 10, lastTimesWentWrong: 1,
+    ...over,
+  });
+
+  it("are part of the pack, counted, in the timeline, and covered by the digest", () => {
+    const without = buildReleaseEvidencePack(input());
+    const { pack, digest } = buildReleaseEvidencePack(input({ reach: [record({ id: "r2", recordedAt: "2026-12-01T10:00:00.000Z", decision: "reject", seen: "not_opened", by: "lee@acme.com" }), record()] }));
+    expect(pack.reach.map((r) => r.id)).toEqual(["r1", "r2"]);
+    expect(pack.summary.reachRecords).toBe(2);
+    expect(pack.timeline.filter((t) => t.kind === "reach.recorded").map((t) => t.summary)).toEqual([
+      "Approved by dana@acme.com: reached 1 app, 1 customer label, 1 secret, 1 live flag in prod; 1 of the last 10 releases there went wrong (the picture they saw)",
+      "Rejected by lee@acme.com: reached 1 app, 1 customer label, 1 secret, 1 live flag in prod; 1 of the last 10 releases there went wrong (they had not opened it)",
+    ]);
+    expect(pack.gaps.some((g) => g.includes("changed since the approver looked"))).toBe(false);
+    expect(digest).not.toBe(without.digest);
+    expect(without.pack.reach).toEqual([]);
+  });
+
+  it("lists an approval given on a picture that had changed as a gap, never a not-opened one", () => {
+    const changed = buildReleaseEvidencePack(input({ reach: [record({ seen: "changed" })] }));
+    expect(changed.pack.gaps.filter((g) => g.includes("changed since the approver looked"))).toHaveLength(1);
+    const notOpened = buildReleaseEvidencePack(input({ reach: [record({ seen: "not_opened" })] }));
+    expect(notOpened.pack.gaps.some((g) => g.includes("approver looked"))).toBe(false);
+  });
+
+  it("carries secret names and versions only", () => {
+    const { body } = buildReleaseEvidencePack(input({ reach: [record()] }));
+    expect(body).toContain("DATABASE_URL@v3");
+    expect(body).not.toMatch(/postgres:\/\//);
   });
 });

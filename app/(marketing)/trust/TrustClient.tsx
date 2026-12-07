@@ -22,7 +22,7 @@ import { renderOpenSeal, type OsH } from "@/lib/trust/openSealRender";
 import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import { SHARED_RESPONSIBILITY } from "@/lib/trust/sharedResponsibility";
 import { SUBPROCESSOR_NOTICE_DAYS, subprocessorStartDate } from "@/lib/trust/documentLibrary";
-import { ControlBoard, DocumentLibrary, SecurityUpdatesLog, SubprocessorChangeLog, TrustLiveStatus, UpcomingSubprocessors, TrustSearch } from "./TrustOverview";
+import { ControlBoard, DocumentLibrary, SecurityUpdatesLog, SubprocessorChangeLog, TrustLiveStatus, TrustSinceLastVisit, UpcomingSubprocessors, TrustSearch } from "./TrustOverview";
 
 const SEAL_REVIEWED = new Date(`${CONTROL_LIBRARY_LAST_REVIEWED}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -117,7 +117,7 @@ export function TrustClient() {
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 pb-12" aria-labelledby="at-a-glance">
         <h2 id="at-a-glance" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">At a glance</h2>
         <p className="mt-2 text-zinc-400 text-[14px]">Last reviewed {TRUST_LAST_REVIEWED}.</p>
-        <div className="mt-6"><TrustLiveStatus /></div>
+        <div className="mt-6 grid gap-3"><TrustSinceLastVisit /><TrustLiveStatus /></div>
         <div className="mt-6"><TrustSearch /></div>
         <div className="mt-6"><PhoneCollapse total={AT_A_GLANCE.length} noun="topics" limit={4}><div className="phone-collapse-items grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {AT_A_GLANCE.map((g) => (
