@@ -314,7 +314,7 @@ export function TenantsSection() {
   return (
     <div data-settings-tenants className="space-y-4">
       <div className="flex items-baseline justify-between">
-        <p className="text-xs leading-5 text-zinc-400">Customers you run dedicated environments for. Their environments are tagged with the tenant and its rollout ring, so approvals, change windows, variable sets and ring-by-ring rollouts apply to them like any other environment.</p>
+        <div className="min-w-0"><p className="text-xs leading-5 text-zinc-400">Customers you run dedicated environments for.</p><details className="craft-how"><summary>How it works</summary><p>Their environments are tagged with the tenant and its rollout ring, so approvals, change windows, variable sets and ring-by-ring rollouts apply to them like any other environment.</p></details></div>
         <CockpitLink path="/control/tenants" label="Onboard tenants in the cockpit" />
       </div>
       {load.state === "loading" && <SkeletonRows rows={3} label="Loading tenants…" />}
@@ -366,7 +366,7 @@ export function RolloutsSection() {
   return (
     <div data-settings-rollouts className="space-y-4">
       <div className="flex items-baseline justify-between gap-3">
-        <p className="text-xs leading-5 text-zinc-400">Deployments to environments tagged rollout:canary or rollout:blue-green. Each minute the workflow reports error counts and V19 decides whether to hold, shift more traffic, promote or roll back. Without enough traffic or metrics it holds, then rolls back rather than promote blind.</p>
+        <div className="min-w-0"><p className="text-xs leading-5 text-zinc-400">Deployments to environments tagged rollout:canary or rollout:blue-green.</p><details className="craft-how"><summary>How it works</summary><p>Each minute the workflow reports error counts and V19 decides whether to hold, shift more traffic, promote or roll back. Without enough traffic or metrics it holds, then rolls back rather than promote blind.</p></details></div>
         <button type="button" onClick={() => setAttempt((a) => a + 1)} className={button}>Refresh</button>
       </div>
       {message && <p role="status" className="text-xs text-zinc-300">{message}</p>}
