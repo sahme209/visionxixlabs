@@ -36,7 +36,7 @@ export function CustomRolesPanel({ members }: { members: Member[] }) {
     finally { setBusy(false); }
   }
   if (data === null) return <p role="status" className="cockpit-loading">Loading custom roles…</p>;
-  if (data === "error") return <p role="alert" className="text-sm text-amber-300">Custom roles could not be loaded.</p>;
+  if (data === "error") return <div role="alert" className="cockpit-notice"><p>Custom roles could not be loaded.</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
   const assignment = new Map(data.members.map((m) => [m.userId, m.customRoleId]));
   const input = "mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100";
   return (
