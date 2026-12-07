@@ -76,6 +76,7 @@ function NeedsYou({ job, now }: { job: EngineJobView; now: number }) {
         <RunStrip job={job} />
       </div>
       <p className="mt-2 text-sm text-zinc-200">{job.headline}</p>
+      {job.recovery && <p className="mt-1 text-sm text-zinc-300">{job.recovery}</p>}
       {job.nextStep && <p className="mt-1 text-sm text-zinc-400">{job.nextStep}</p>}
       <p className="mt-2 font-mono text-[11px] text-zinc-500">{job.path} · {job.scheduleText} · next {relative(job.nextRunAt, now, true)}</p>
     </li>

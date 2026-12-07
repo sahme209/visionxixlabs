@@ -43,6 +43,8 @@ export interface EngineJobView {
   /** Newest first, at most 12, for the run strip. */
   recent: Array<{ at: string; outcome: EngineRun["outcome"] | "timed_out"; durationMs: number | null; note: string | null }>;
   failuresInARow: number;
+  /** For stuck jobs, what the ops watchdog is doing about it by itself (see engineRecovery.ts). */
+  recovery?: string | null;
 }
 
 /** A run still "running" after this long will never finish: routes stop at 300 s. */
