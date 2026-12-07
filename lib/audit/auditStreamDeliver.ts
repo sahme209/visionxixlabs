@@ -15,6 +15,10 @@ import { defaultObjectSinkDeps, sendAuditObject, type ObjectSinkDeps } from "./a
 const TIMEOUT_MS = 10_000;
 const MAX_BATCHES_PER_RUN = 4;
 const MAX_STREAMS_PER_RUN = 200;
+/** Streams delivered at once (each destination call gives up after 10 s). */
+export const AUDIT_STREAM_CONCURRENCY = 5;
+/** No new batch of streams starts after this long, so a run ends inside its 300 s limit. */
+export const AUDIT_STREAM_BUDGET_MS = 200_000;
 /** A run that crashed mid-send releases its claim after this long. */
 const CLAIM_MS = 2 * 60_000;
 
@@ -122,18 +126,29 @@ export async function deliverAuditStream(s: StreamRow, now: Date, fetchImpl: typ
 }
 
 /** One cron pass over every enabled stream that is not backing off. */
-export async function deliverAuditStreams(now = new Date(), fetchImpl: typeof fetch = fetch): Promise<{ streams: number; delivered: number; failed: number; skipped: number }> {
+export async function deliverAuditStreams(now = new Date(), fetchImpl: typeof fetch = fetch, clock: () => number = Date.now): Promise<{ streams: number; delivered: number; failed: number; skipped: number; deferred?: number }> {
   const streams = await prisma.auditStream.findMany({ where: { enabled: true }, orderBy: { lastAttemptAt: { sort: "asc", nulls: "first" } }, take: MAX_STREAMS_PER_RUN, select: { id: true, organizationId: true, name: true, kind: true, url: true, tokenEncrypted: true, config: true, cursorAt: true, cursorId: true, consecutiveFailures: true, lastAttemptAt: true } });
   let delivered = 0, failed = 0, skipped = 0;
-  for (const s of streams) {
-    if (!streamDue(s, now)) { skipped++; continue; }
-    try {
-      const r = await deliverAuditStream(s, now, fetchImpl);
-      delivered += r.delivered;
-      if (r.outcome === "failed") failed++; else if (r.outcome === "skipped") skipped++;
-    } catch { failed++; }
+  const due = streams.filter((s) => streamDue(s, now));
+  skipped += streams.length - due.length;
+  // A few streams at a time: one at a time, enough slow or unreachable SIEMs (10 s each, several
+  // batches) would outlast the function and every stream after them would fall behind. Streams not
+  // reached keep their last attempt time, so they go first in the next run (every 5 minutes).
+  const started = clock();
+  let i = 0;
+  for (; i < due.length; i += AUDIT_STREAM_CONCURRENCY) {
+    if (i > 0 && clock() - started > AUDIT_STREAM_BUDGET_MS) break;
+    await Promise.all(due.slice(i, i + AUDIT_STREAM_CONCURRENCY).map(async (s) => {
+      try {
+        const r = await deliverAuditStream(s, now, fetchImpl);
+        delivered += r.delivered;
+        if (r.outcome === "failed") failed++; else if (r.outcome === "skipped") skipped++;
+      } catch { failed++; }
+    }));
   }
-  return { streams: streams.length, delivered, failed, skipped };
+  const deferred = Math.max(0, due.length - i);
+  const result = { streams: streams.length, delivered, failed, skipped };
+  return deferred ? { ...result, deferred } : result;
 }
 
 /**

@@ -114,3 +114,26 @@ it("sends one labelled test event without touching the cursor", async () => {
   const refused = vi.fn(async () => new Response("no", { status: 401 }));
   expect(await sendAuditStreamTest({ organizationId: "o", name: "siem", kind: "http", url: "https://siem.acme.com/in", tokenEncrypted: null, config: null }, "u1", now, { fetchImpl: refused as unknown as typeof fetch })).toEqual({ ok: false, error: "http_401" });
 });
+
+it("delivers a few streams at a time, never more than the concurrency limit", async () => {
+  const { AUDIT_STREAM_CONCURRENCY } = await import("../auditStreamDeliver");
+  m.list.mockResolvedValueOnce(Array.from({ length: 12 }, (_, i) => stream({ id: `s${i}`, organizationId: `o${i}` })));
+  m.events.mockImplementation(async () => [ev("a", "2026-12-01T09:10:00.000Z")]);
+  let running = 0, peak = 0;
+  const fetchImpl = vi.fn(async () => { running++; peak = Math.max(peak, running); await new Promise((r) => setTimeout(r, 1)); running--; return new Response("ok", { status: 200 }); });
+  const r = await deliverAuditStreams(now, fetchImpl as unknown as typeof fetch);
+  expect(r).toMatchObject({ streams: 12, delivered: 12, failed: 0 });
+  expect(peak).toBeGreaterThan(1);
+  expect(peak).toBeLessThanOrEqual(AUDIT_STREAM_CONCURRENCY);
+  m.events.mockReset();
+});
+
+it("starts no new batch of streams once the budget is spent, and leaves the rest for the next run", async () => {
+  const { AUDIT_STREAM_BUDGET_MS, AUDIT_STREAM_CONCURRENCY } = await import("../auditStreamDeliver");
+  m.list.mockResolvedValueOnce(Array.from({ length: 12 }, (_, i) => stream({ id: `s${i}`, organizationId: `o${i}` })));
+  let t = 0;
+  m.claim.mockImplementation(async () => { t += AUDIT_STREAM_BUDGET_MS + 1; return { count: 1 }; });
+  const r = await deliverAuditStreams(now, vi.fn() as unknown as typeof fetch, () => t);
+  expect(r).toMatchObject({ streams: 12, deferred: 12 - AUDIT_STREAM_CONCURRENCY });
+  m.claim.mockImplementation(async () => ({ count: 1 }));
+});
