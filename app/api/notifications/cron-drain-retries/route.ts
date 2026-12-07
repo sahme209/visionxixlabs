@@ -11,6 +11,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { drainRetryQueue } from "@/lib/notifications/outboundRetryQueue";
 import { loadAppEnv } from "@/lib/config/env";
 import { resolveCorrelationId, apiOk } from "@/lib/api";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -24,7 +25,7 @@ async function handle(req: NextRequest) {
 
   if (env.cronSecret) {
     const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${env.cronSecret}`) {
+    if (!cronBearerMatches(auth, env.cronSecret)) {
       return NextResponse.json(
         { ok: false, error: { code: "cron.unauthorized", userMessage: "Cron secret mismatch." }, meta: { correlationId, generatedAt: new Date().toISOString() } },
         { status: 401 },

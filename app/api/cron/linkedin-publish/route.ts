@@ -5,6 +5,7 @@
  * This is an explicit incomplete operation, not completed scheduled coverage.
  */
 import {NextResponse,type NextRequest} from 'next/server';
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 export const dynamic='force-dynamic';
 export const maxDuration=60;
 export async function GET(request:NextRequest){return handle(request)}
@@ -12,6 +13,6 @@ export async function POST(request:NextRequest){return handle(request)}
 function handle(request:NextRequest){
  const secret=process.env.CRON_SECRET;
  if(!secret)return NextResponse.json({ok:false,reason:'cron_not_configured'},{status:503});
- if(request.headers.get('authorization')!==`Bearer ${secret}`)return NextResponse.json({ok:false,reason:'cron_unauthorized'},{status:401});
+ if(!cronBearerMatches(request.headers.get('authorization'), secret))return NextResponse.json({ok:false,reason:'cron_unauthorized'},{status:401});
  return NextResponse.json({ok:false,reason:'platform_scheduled_service_authority_unavailable',executionEnabled:false},{status:503});
 }

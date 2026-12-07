@@ -78,6 +78,7 @@ import {
   sendSlackSignalBestEffort,
   type SlackRepo,
 } from "@/lib/releaseops/slackNotificationResponder";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -90,10 +91,8 @@ function isAuthorized(req: NextRequest): boolean {
   if (!secret) return false;
   // Vercel cron sends "Authorization: Bearer <secret>".
   const header = req.headers.get("authorization");
-  if (header === `Bearer ${secret}`) return true;
-  // Also accept ?secret= for manual ops invocation.
-  const url = new URL(req.url);
-  return url.searchParams.get("secret") === secret;
+  // Header only: a ?secret= query parameter would leak into access logs.
+  return cronBearerMatches(header, secret);
 }
 
 export async function GET(req: NextRequest): Promise<Response> {

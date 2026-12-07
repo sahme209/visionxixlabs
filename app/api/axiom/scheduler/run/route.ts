@@ -12,6 +12,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { processScheduledRuns } from "@/lib/axiom/scheduler";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export async function POST(req: NextRequest) {
   if (!isAuthorized(req)) {
@@ -38,6 +39,6 @@ export async function POST(req: NextRequest) {
 function isAuthorized(req: NextRequest): boolean {
   const authHeader = req.headers.get("authorization");
   const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret && authHeader === `Bearer ${cronSecret}`) return true;
+  if (cronSecret && cronBearerMatches(authHeader, cronSecret)) return true;
   return false;
 }

@@ -12,6 +12,7 @@ import { loadAppEnv } from "@/lib/config/env";
 import { evidenceSchedules } from "@/lib/compliance/evidenceScheduleServer";
 import { accessReviewSchedules } from "@/lib/iam/accessGovernanceServer";
 import { apiKeyExpiryNotices } from "@/lib/security/apiKeyExpiryNoticesServer";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -23,7 +24,7 @@ export const POST = (req: NextRequest) => handle(req);
 async function handle(req: NextRequest) {
   const env = loadAppEnv();
   if (!env.cronSecret) return NextResponse.json({ ok: false, reason: "cron_not_configured" }, { status: 503 });
-  if ((req.headers.get("authorization") ?? "") !== `Bearer ${env.cronSecret}`) return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
+  if (!cronBearerMatches(req.headers.get("authorization"), env.cronSecret)) return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
   const [evidence, reviews, keys] = await Promise.all([
     evidenceSchedules.runDue().then((r) => ({ ok: true as const, r }), () => ({ ok: false as const })),
     accessReviewSchedules.runDue().then((r) => ({ ok: true as const, r }), () => ({ ok: false as const })),

@@ -25,6 +25,7 @@ import {
 } from "@/lib/alerts/connectorSetupToAlertCron";
 import type { AlertEscalationRepo } from "@/lib/alerts/alertEscalationRepo";
 import { isMissingTable } from "@/lib/connectors/setupDigestResponder";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -41,7 +42,7 @@ async function handle(req: NextRequest): Promise<NextResponse> {
     );
   }
   const auth = req.headers.get("authorization") ?? "";
-  if (auth !== `Bearer ${env.cronSecret}`) {
+  if (!cronBearerMatches(auth, env.cronSecret)) {
     return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
   }
 

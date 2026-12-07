@@ -9,6 +9,7 @@ import { loadAppEnv } from "@/lib/config/env";
 import { runWatch } from "@/lib/watch/watchStore";
 import { probe } from "@/lib/watch/watchProbe";
 import { governedWatchRollback } from "@/lib/watch/watchRollback";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -20,7 +21,7 @@ export const POST = (req: NextRequest) => handle(req);
 async function handle(req: NextRequest) {
   const env = loadAppEnv();
   if (!env.cronSecret) return NextResponse.json({ ok: false, reason: "cron_not_configured" }, { status: 503 });
-  if ((req.headers.get("authorization") ?? "") !== `Bearer ${env.cronSecret}`) return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
+  if (!cronBearerMatches(req.headers.get("authorization"), env.cronSecret)) return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
   if (process.env.V19_WATCH === "off") return NextResponse.json({ ok: true, skipped: "watch_off" });
   try {
     const result = await runWatch({ probe, rollback: governedWatchRollback });

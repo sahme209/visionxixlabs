@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { loadAppEnv } from "@/lib/config/env";
 import { reconcilePendingGatewayUsage } from "@/lib/billing/reconcileGatewayUsage";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -18,7 +19,7 @@ async function handle(req: NextRequest) {
   if (!secret) {
     return NextResponse.json({ ok: false, reason: "cron_not_configured" }, { status: 503 });
   }
-  if ((req.headers.get("authorization") ?? "") !== `Bearer ${secret}`) {
+  if (!cronBearerMatches(req.headers.get("authorization"), secret)) {
     return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
   }
 
