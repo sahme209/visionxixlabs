@@ -64,8 +64,11 @@ they are emailed why.
 
 - One open goal per person and three per workspace (an open goal is working or waiting for the person).
 - 2 hours by default, 8 at most, and at most 40 legs. Out of time or legs ends the goal with where it got to.
-- Three failed legs in a row end the goal as failed. Being out of AI credits, or AI being switched off, makes
-  the goal wait for a person instead of retrying.
+- Three failed legs in a row end the goal as failed. Not enough AI credit for the next step, the monthly AI limit,
+  an overdue invoice, or AI being switched off makes the goal wait for a person instead of retrying. For the
+  three money reasons the email says how to go on, and the goal's row in Agent → Details → Goals offers credit
+  in place (a pack with its dollar price, paid on Stripe's page in the browser) and then "Keep going" from the
+  same to-do list. Nothing is charged while it waits.
 - Only the person who started a goal can resume it (it works with their access). They, or a workspace owner or
   admin, can stop it. A stopped goal's running leg cannot restart it.
 - Each leg is an ordinary Agent request and uses AI credits (or the workspace's own key) like one.

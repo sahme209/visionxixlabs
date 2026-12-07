@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { STAGE_LABEL, STAGE_ORDER, type Dependency, type DependencyBoard, type DependencyMove, type Stage } from "@/lib/founder/dependencies";
 
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
@@ -31,6 +32,12 @@ function Lane({ stage }: { stage: Stage }) {
   );
 }
 
+/** The page where the next step is taken, when there is one. */
+function Go({ d }: { d: Dependency }) {
+  if (!d.href) return null;
+  return <Link href={d.href} className="text-xs text-zinc-300 underline underline-offset-4 hover:text-white">{d.hrefLabel ?? "Open"}</Link>;
+}
+
 function Item({ d }: { d: Dependency }) {
   return (
     <li className="grid gap-x-6 gap-y-1.5 border-t border-white/[0.06] py-3 first:border-t-0 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_7rem]">
@@ -40,7 +47,7 @@ function Item({ d }: { d: Dependency }) {
       </div>
       <div className="min-w-0 space-y-1.5">
         <Lane stage={d.stage} />
-        <p className="text-xs text-zinc-400">{d.ours ? <><span className="text-zinc-300">{d.ours}</span>{" · "}</> : null}{d.next}</p>
+        <p className="text-xs text-zinc-400">{d.ours ? <><span className="text-zinc-300">{d.ours}</span>{" · "}</> : null}{d.next}{d.href ? " " : null}<Go d={d} /></p>
       </div>
       <p className="text-xs text-zinc-400 sm:text-right" title={d.costNote}>
         {d.side === "runs_on" ? (d.monthlyUsd === null ? "Not known" : `${usd(d.monthlyUsd)}/mo`) : d.costNote}
@@ -77,7 +84,7 @@ export function DependencyBoardView({ board }: { board: DependencyBoard }) {
               <li key={m.dep.id} className="flex gap-3">
                 <span aria-hidden className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${URGENCY[m.urgency].dot}`} />
                 <div className="min-w-0">
-                  <p className="text-sm text-zinc-100">{m.dep.next}</p>
+                  <p className="text-sm text-zinc-100">{m.dep.next}{m.dep.href ? " " : null}<Go d={m.dep} /></p>
                   <p className="text-xs text-zinc-500">{URGENCY[m.urgency].label} · {m.dep.name}{when(m) ? ` · ${when(m)}` : ""}</p>
                 </div>
               </li>

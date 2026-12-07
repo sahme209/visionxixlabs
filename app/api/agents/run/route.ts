@@ -9,6 +9,7 @@ import { requireAdmin } from "@/lib/admin/auth";
 import { processContactJobs } from "@/lib/supportAgent/jobs.server";
 import { runMaintenance } from "@/lib/status/maintenance.server";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -35,5 +36,5 @@ async function run(req: NextRequest): Promise<NextResponse> {
   }
 }
 
-export const GET = run;
+export const GET = withEngineRun("/api/agents/run", run);
 export const POST = run;

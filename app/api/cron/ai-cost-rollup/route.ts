@@ -29,6 +29,7 @@ import { prisma } from "@/lib/db";
 import { rollupAiCallCost } from "@/lib/billing/aiCallCostAttribution";
 import { loadAiBillingMargin, applyMargin } from "@/lib/billing/aiBillingMargin";
 import { cronSecretFromEnv, isCronRequestAuthorized } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -44,7 +45,7 @@ function monthKey(d: Date): string {
   return `${y}-${m}`;
 }
 
-export async function GET(req: NextRequest) {
+async function scheduledGET(req: NextRequest) {
   // Fail closed: with no CRON_SECRET set, nobody may run this job.
   if (!cronSecretFromEnv()) return NextResponse.json({ error: "cron_not_configured" }, { status: 503 });
   if (!isCronRequestAuthorized(req)) {
@@ -152,3 +153,5 @@ export async function GET(req: NextRequest) {
     sweptAt: new Date().toISOString(),
   });
 }
+
+export const GET = withEngineRun("/api/cron/ai-cost-rollup", scheduledGET);

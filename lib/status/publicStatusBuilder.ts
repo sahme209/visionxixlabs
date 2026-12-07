@@ -232,6 +232,20 @@ export function statusHeadline(report: Pick<PublicStatusReport, "overall" | "com
   return { title: "Services operational", note: `${names} ${unverified.length === 1 ? "has" : "have"} no recent data. ${unverified.length === 1 ? "It doesn't" : "They don't"} count toward overall status.` };
 }
 
+const URGENCY: Record<StatusVerdict, number> = { down: 0, degraded: 1, unknown: 2, operational: 3 };
+
+/**
+ * Components in the order a visitor needs them: anything down first, then degraded, then not
+ * checked, then operational; informational components after the ones that count. Ties keep the
+ * page's usual order, so a calm day looks exactly the same as before.
+ */
+export function componentsByUrgency<T extends Pick<StatusComponent, "verdict" | "informational">>(components: ReadonlyArray<T>): T[] {
+  return components
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => Number(!!a.c.informational) - Number(!!b.c.informational) || URGENCY[a.c.verdict] - URGENCY[b.c.verdict] || a.i - b.i)
+    .map(({ c }) => c);
+}
+
 function rollUp(all: StatusComponent[]): StatusVerdict {
   const components = all.filter((c) => !c.informational);
   if (components.some((c) => c.verdict === "down")) return "down";

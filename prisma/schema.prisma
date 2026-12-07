@@ -8839,3 +8839,22 @@ model BackOfficeChallenge {
   @@index([email, kind])
   @@index([expiresAt])
 }
+
+/// One run of a scheduled background job (a vercel.json cron path). Written by withEngineRun
+/// (lib/engine/engineRun.server.ts) and shown on /founder/engine. Kept 14 days.
+model EngineJobRun {
+  id         String    @id @default(cuid())
+  /// The route path, e.g. /api/cron/webhook-queue.
+  job        String
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  /// running | ok | failed
+  outcome    String    @default("running")
+  httpStatus Int?
+  durationMs Int?
+  /// Short reason for a failure, or the job's own one-line summary.
+  note       String?
+
+  @@index([job, startedAt])
+  @@index([startedAt])
+}

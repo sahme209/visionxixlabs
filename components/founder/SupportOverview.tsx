@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { workspaceLabel } from "@/lib/founder/business";
+import { supportInbox } from "@/lib/founder/supportInbox";
+import { SupportInbox } from "./SupportInbox";
 import { formatDuration, STATUS_TEXT, type Conversation, type ConversationStatus, type CountRow, type SupportOverview } from "@/lib/founder/supportOverview";
 
 const STATUS_TONE: Record<ConversationStatus, string> = {
@@ -51,17 +53,18 @@ function ConversationList({ list, empty }: { list: Conversation[]; empty: string
 }
 
 /** How V19 Support did over the last 30 days, and what it passed to the founder. */
-export function SupportOverviewView({ overview: o }: { overview: SupportOverview | null }) {
+export function SupportOverviewView({ overview: o, followUpsVersion = null, now = new Date().toISOString() }: { overview: SupportOverview | null; followUpsVersion?: number | null; now?: string }) {
   return (
     <div className="space-y-5 pb-10">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">V19 Support</h1>
-        <p className="mt-1 max-w-3xl text-sm text-zinc-400">V19 Support is the AI assistant that answers email, in-app chat and the contact form on its own. This page shows its conversations from the last 30 days. It changes nothing: to mark something it passed to you as answered, use Contact requests on <Link href="/founder/operations#contact-requests-heading" className={link}>Run the business</Link>.</p>
+        <p className="mt-1 max-w-3xl text-sm text-zinc-400">V19 Support is the AI assistant that answers email, in-app chat and the contact form on its own. This page shows its conversations from the last 30 days. What it passed to you comes first; reply from your own email and mark it answered here or in Contact requests on <Link href="/founder/operations#contact-requests-heading" className={link}>Run the business</Link>.</p>
       </div>
       {o === null ? (
         <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-sm text-zinc-300">Support conversations could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
       ) : (
         <>
+          <SupportInbox items={supportInbox(o.needsYou, new Date(now))} version={followUpsVersion} />
           <Card id="support-summary-heading" title="Last 30 days">
             <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
               <Stat label="Conversations" value={String(o.conversations)} />
@@ -91,9 +94,6 @@ export function SupportOverviewView({ overview: o }: { overview: SupportOverview
               ))}</ul>
             </Card>
           )}
-          <Card id="support-needs-you-heading" title="Waiting on you" intro="Conversations V19 Support passed to you that are not marked answered yet, oldest first. Reply from your own email.">
-            <ConversationList list={o.needsYou} empty="Nothing is waiting on you." />
-          </Card>
           <div className="grid gap-5 xl:grid-cols-2">
             <Card id="support-topics-heading" title="What customers asked about"><Counts caption="Topic" rows={o.byTopic} /></Card>
             <Card id="support-channels-heading" title="Where they wrote from"><Counts caption="Channel" rows={o.byChannel} /></Card>
@@ -131,7 +131,7 @@ export function SupportOverviewView({ overview: o }: { overview: SupportOverview
 }
 
 /** One conversation, word for word, with what V19 Support did last. */
-export function SupportTranscript({ conversation: c, workspaces = [] }: { conversation: Conversation | null; workspaces?: string[] }) {
+export function SupportTranscript({ conversation: c, workspaces = [], followUpsVersion = null, now = new Date().toISOString() }: { conversation: Conversation | null; workspaces?: string[]; followUpsVersion?: number | null; now?: string }) {
   return (
     <div className="max-w-3xl space-y-5 pb-10">
       <Link href="/founder/support" className="text-xs text-zinc-400 hover:text-white">← V19 Support</Link>
@@ -151,6 +151,7 @@ export function SupportTranscript({ conversation: c, workspaces = [] }: { conver
               {c.awaitingIncidentFix && <span className="text-xs text-zinc-400">Will get an &ldquo;it&apos;s fixed&rdquo; email when the problem clears.</span>}
             </p>
           </div>
+          {c.waitingOnYou && <SupportInbox items={supportInbox([c], new Date(now))} version={followUpsVersion} showOpen={false} />}
           {c.lastActions.length > 0 && (
             <Card id="support-actions-heading" title="What V19 Support did last">
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-zinc-300">{c.lastActions.map((a, i) => <li key={i}>{a}</li>)}</ul>
