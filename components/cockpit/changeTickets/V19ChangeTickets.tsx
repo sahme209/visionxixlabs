@@ -41,13 +41,13 @@ export function V19ChangeTickets({ prefill, focusKey }: { prefill?: { environmen
       {list && (list.tickets.length === 0
         ? <p className="cockpit-empty-line mt-4">No change tickets yet. Raise one for the next change to production.</p>
         : <ul aria-label="Change tickets" className="mt-4 divide-y divide-white/[0.06] rounded-lg border border-white/10">
-          {list.tickets.map((t) => <TicketItem key={t.id} t={t} expanded={expanded === t.key} onToggle={() => setExpanded(expanded === t.key ? null : t.key)} onChanged={load} />)}
+          {list.tickets.map((t, i, all) => <TicketItem key={t.id} t={t} lead={!open && all.findIndex((x) => x.canDecide) === i} expanded={expanded === t.key} onToggle={() => setExpanded(expanded === t.key ? null : t.key)} onChanged={load} />)}
         </ul>)}
     </section>
   );
 }
 
-function TicketItem({ t, expanded, onToggle, onChanged }: { t: TicketRow; expanded: boolean; onToggle: () => void; onChanged: () => Promise<void> }) {
+function TicketItem({ t, lead, expanded, onToggle, onChanged }: { t: TicketRow; lead: boolean; expanded: boolean; onToggle: () => void; onChanged: () => Promise<void> }) {
   const phase = phaseLabel(t);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -63,23 +63,23 @@ function TicketItem({ t, expanded, onToggle, onChanged }: { t: TicketRow; expand
   return (
     <li id={`ticket-${t.key}`} className="p-4 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <button type="button" onClick={onToggle} aria-expanded={expanded} className="min-w-0 flex-1 text-left">
+        <button type="button" onClick={onToggle} aria-expanded={expanded} className="cockpit-ticket-row min-w-0 flex-1 text-left">
           <p className="text-zinc-100"><span className="mr-2 font-mono text-xs text-zinc-400">{t.key}</span>{t.title}</p>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
+          <p className="cockpit-ticket-meta mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
             <span>{t.environmentName}</span>
             <span>{windowText(t.windowStart, t.windowEnd)}</span>
             <span className="inline-flex items-center gap-1.5"><span aria-hidden className={`h-1.5 w-1.5 rounded-full ${RISK_DOT[t.risk] ?? "bg-zinc-500"}`} />{RISK_LABEL[t.risk] ?? t.risk}</span>
             <span className="inline-flex items-center gap-1.5"><span aria-hidden className={`h-1.5 w-1.5 rounded-full ${DOT[phase.tone]}`} />{phase.text}</span>
           </p>
         </button>
-        {(t.canDecide || t.canCancel) && <div className="flex flex-wrap items-center gap-2">
-          {t.canDecide && <button type="button" className="cockpit-btn cockpit-btn-primary cockpit-btn-sm" disabled={busy} onClick={() => void act("approve")}>Approve</button>}
+        <div className="cockpit-ticket-actions flex flex-wrap items-center gap-2">
+          {t.canDecide && <button type="button" className={`cockpit-btn ${lead ? "cockpit-btn-primary " : ""}cockpit-btn-sm`} disabled={busy} onClick={() => void act("approve")}>Approve</button>}
           {t.canDecide && <button type="button" className="cockpit-btn cockpit-btn-sm" disabled={busy} onClick={() => { if (!note.trim()) { setError("Write why below, then reject."); if (!expanded) onToggle(); return; } void act("reject"); }}>Reject</button>}
           {t.canCancel && <button type="button" className="cockpit-btn cockpit-btn-sm" disabled={busy} onClick={() => void act("cancel")}>Withdraw</button>}
-        </div>}
+        </div>
       </div>
       {error && <p role="alert" className="mt-2 text-xs text-red-300">{error}</p>}
-      {expanded && <div className="mt-4 grid gap-4 text-xs text-zinc-400 md:grid-cols-2">
+      {expanded && <div className="cockpit-ticket-detail mt-4 grid gap-4 text-xs text-zinc-400 md:grid-cols-2">
         <div className="space-y-2">
           <p><span className="text-zinc-500">Raised by</span> {t.requestedBy.name} · {shortTime(t.createdAt)}</p>
           {t.repositoryFullName && <p><span className="text-zinc-500">Repository</span> <span className="font-mono">{t.repositoryFullName}</span>{t.commitSha && <> at <span className="font-mono">{t.commitSha.slice(0, 12)}</span></>}</p>}
@@ -95,8 +95,8 @@ function TicketItem({ t, expanded, onToggle, onChanged }: { t: TicketRow; expand
           {t.approvals.length ? <ul className="space-y-1">{t.approvals.map((a) => <li key={a.userId}>{a.name}, {shortTime(a.at)}{a.note ? `: ${a.note}` : ""}</li>)}</ul> : <p>None yet. The environment&apos;s approvers decide; the person who raised it can&apos;t.</p>}
           {t.decisionNote && <p><span className="text-zinc-500">{t.state === "rejected" ? "Rejected by" : "Note from"} {t.decidedBy}</span>: {t.decisionNote}</p>}
           {closure && <p><span className="text-zinc-500">Closed {shortTime(closure.closedAt)}</span>: {closure.summary}{closure.deploymentId && <> <Link className="underline underline-offset-2" href="/control/runs">See it in Runs</Link></>}</p>}
-          {(t.canDecide || t.canCancel) && <label className="block">Note {t.canDecide ? "(needed to reject)" : "(optional)"}<textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={2} className={field} /></label>}
         </div>
+        {(t.canDecide || t.canCancel) && <label className="block md:col-span-2">Note {t.canDecide ? "(needed to reject)" : "(optional)"}<textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={2} className={field} /></label>}
       </div>}
     </li>
   );
