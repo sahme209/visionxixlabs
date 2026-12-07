@@ -2455,6 +2455,11 @@ export class DesktopClient {
     return this.get("/api/desktop/reservoir");
   }
 
+  /** What differs between two environments for one repository before a promotion (Deployments → Runs → Compare environments). */
+  promotionDiff(fromEnvironmentId: string, toEnvironmentId: string, repository: string): Promise<ApiResult<{ diff: import("../../../lib/promotionDiff/promotionDiffKernel").PromotionDiff }>> {
+    return this.get(`/api/desktop/promotion-diff?from=${encodeURIComponent(fromEnvironmentId)}&to=${encodeURIComponent(toEnvironmentId)}&repository=${encodeURIComponent(repository)}`);
+  }
+
   /** Who's deploying right now: every environment's holder, its line and V19 deploys running (Deployments → Runs). */
   deployLanes(): Promise<ApiResult<import("../../../lib/deployLanes/lanePresentation").LaneBoardData>> {
     return this.get("/api/desktop/deploy-lanes");
