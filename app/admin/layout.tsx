@@ -1,7 +1,6 @@
-import { redirect } from "next/navigation";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { isAdminEmail } from "@/lib/admin/auth";
+import { notFound, redirect } from "next/navigation";
+import { backOfficeAccess } from "@/lib/backOffice/backOfficeGate.server";
+import { BackOfficeLock } from "@/components/backOffice/BackOfficeLock";
 import Link from "next/link";
 import { ArrowLeftIcon, UserCircleIcon } from "@heroicons/react/24/outline";
 import { SignOutButton } from "@/app/dashboard/SignOutButton";
@@ -11,13 +10,14 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) {
-    redirect("/auth/signin?callbackUrl=/admin/leads");
+  // Hidden behind the private entrance, owner-only and passkey-unlocked (lib/backOffice).
+  const access = await backOfficeAccess("page:/admin");
+  if (!access.ok) {
+    if (access.reason === "sign_in") redirect("/auth/signin?callbackUrl=/admin/leads");
+    if (access.reason === "step_up") return <div className="min-h-screen bg-[#09090b]"><BackOfficeLock mode="unlock" /></div>;
+    notFound();
   }
-  if (!isAdminEmail(session.user.email)) {
-    redirect("/dashboard");
-  }
+  const session = { user: { email: access.email } };
 
   return (
     <div className="min-h-screen bg-[#09090b] relative overflow-hidden">
