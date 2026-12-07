@@ -16,11 +16,11 @@ import { loadAppEnv } from "@/lib/config/env";
 import { shouldAlert } from "@/lib/ops/opsWatchdog";
 import { readEngineOverview, type EngineOverview } from "./engineOverview.server";
 import { composeEngineAlert, engineAlertJobs } from "./engineStatus";
-import { RECOVERY_SAFE, planEngineRecovery, recoveryNote } from "./engineRecovery";
+import { ENGINE_RECOVERY_ACTION, ENGINE_RECOVERY_RESULT_ACTION, RECOVERY_SAFE, planEngineRecovery, recoveryNote, rerunConfigured } from "./engineRecovery";
+
+export { ENGINE_RECOVERY_ACTION, ENGINE_RECOVERY_RESULT_ACTION };
 
 export const ENGINE_ALERT_ACTION = "ops_engine_alert";
-export const ENGINE_RECOVERY_ACTION = "ops_engine_recovery";
-export const ENGINE_RECOVERY_RESULT_ACTION = "ops_engine_recovery_result";
 const ENGINE_URL = "https://visionxixlabs.com/founder/engine";
 /** A re-run gets this long to answer; routes stop at 300 s but most finish in seconds. */
 const RERUN_TIMEOUT_MS = 100_000;
@@ -46,8 +46,8 @@ export interface EngineAlertDeps {
 
 function liveRerun(): EngineAlertDeps["rerun"] {
   const secret = process.env.CRON_SECRET?.trim();
-  const base = loadAppEnv().appUrl.replace(/\/+$/, "");
-  if (!secret || !/^https:\/\//.test(base)) return null;
+  const base = loadAppEnv().appUrl.trim().replace(/\/+$/, "");
+  if (!secret || !rerunConfigured(secret, base)) return null;
   return async (path) => {
     try {
       const res = await fetch(`${base}${path}`, {
