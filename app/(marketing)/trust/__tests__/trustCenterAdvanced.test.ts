@@ -276,5 +276,7 @@ describe("one-page trust summary", () => {
     expect(text).toContain("NIST 800-53");
     expect(text).toContain("https://visionxixlabs.com/trust/responsibility");
     expect(text).toContain("https://visionxixlabs.com/trust/changes.xml");
+    expect(text).toContain("https://visionxixlabs.com/change-safety/sox#readiness");
+    expect(text).toContain("it is a self-check, not an assessment");
   });
 });
