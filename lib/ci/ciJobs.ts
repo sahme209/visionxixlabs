@@ -19,20 +19,20 @@ import {
  */
 
 const GITHUB = "https://api.github.com";
-const headers = (token: string) => ({ Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "v19-runner" });
+export const ciGithubHeaders = (token: string) => ({ Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "v19-runner" });
 
 type Server = { id: string; organizationId: string; status: string; ciEnabled?: boolean; ciScope?: string | null };
 
 export function ciJobPath(jobId: string): string { return `/control/runners/${encodeURIComponent(jobId)}`; }
 
-async function tokenFor(organizationId: string, owner: string, name: string): Promise<string | null> {
+export async function ciGithubToken(organizationId: string, owner: string, name: string): Promise<string | null> {
   const token = await resolveTenantScopedToken(organizationId, { owner, repo: name }).catch(() => null);
   return token?.ok ? token.token : null;
 }
 
 /** Read `.v19/ci.json` at the commit. null when the repository hasn't opted in at that commit. */
-async function readPipeline(token: string, owner: string, name: string, sha: string, fetchImpl: typeof fetch): Promise<{ ok: true; pipeline: CiPipeline } | { ok: false; error: string } | null> {
-  const res = await fetchImpl(`${GITHUB}/repos/${owner}/${name}/contents/${CI_PIPELINE_PATH}?ref=${sha}`, { headers: { ...headers(token), Accept: "application/vnd.github.raw+json" }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+export async function readCiPipelineAt(token: string, owner: string, name: string, sha: string, fetchImpl: typeof fetch): Promise<{ ok: true; pipeline: CiPipeline } | { ok: false; error: string } | null> {
+  const res = await fetchImpl(`${GITHUB}/repos/${owner}/${name}/contents/${CI_PIPELINE_PATH}?ref=${sha}`, { headers: { ...ciGithubHeaders(token), Accept: "application/vnd.github.raw+json" }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
   if (!res) return { ok: false, error: "github_api_failed" };
   if (res.status === 404) return null;
   if (!res.ok) return { ok: false, error: "github_api_failed" };
@@ -43,11 +43,11 @@ async function readPipeline(token: string, owner: string, name: string, sha: str
 
 /** Post `v19/tests` on the commit. Returns whether GitHub accepted it (the App may not have Commit statuses yet). */
 async function postCiStatus(job: { id: string; organizationId: string; owner: string; name: string; commitSha: string }, status: CiJobStatus, durationMs: number | null, detail: string | null, fetchImpl: typeof fetch = fetch): Promise<"posted" | "not_posted"> {
-  const token = await tokenFor(job.organizationId, job.owner, job.name);
+  const token = await ciGithubToken(job.organizationId, job.owner, job.name);
   if (!token) return "not_posted";
   const { state, description } = ciStatusFor(status, durationMs, detail);
   const target = new URL(ciJobPath(job.id), loadAppEnv().appUrl).toString();
-  const res = await fetchImpl(`${GITHUB}/repos/${job.owner}/${job.name}/statuses/${job.commitSha}`, { method: "POST", headers: { ...headers(token), "Content-Type": "application/json" }, body: JSON.stringify({ state, description, context: CI_CONTEXT, target_url: target }), signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  const res = await fetchImpl(`${GITHUB}/repos/${job.owner}/${job.name}/statuses/${job.commitSha}`, { method: "POST", headers: { ...ciGithubHeaders(token), "Content-Type": "application/json" }, body: JSON.stringify({ state, description, context: CI_CONTEXT, target_url: target }), signal: AbortSignal.timeout(15_000) }).catch(() => null);
   return res?.status === 201 ? "posted" : "not_posted";
 }
 
@@ -110,9 +110,9 @@ export async function enqueueCiForDelivery(eventKind: string, payload: unknown, 
     const scopes = runners.map((runner) => ciScopeOf(runner.ciScope));
     // No runner would take this event (for example a pull request when the only runner tests main): leave GitHub to it.
     if (!someRunnerTakes(scopes, target.event)) continue;
-    const token = await tokenFor(repository.organizationId, target.owner, target.name);
+    const token = await ciGithubToken(repository.organizationId, target.owner, target.name);
     if (!token) continue;
-    const parsed = await readPipeline(token, target.owner, target.name, target.commitSha, fetchImpl);
+    const parsed = await readCiPipelineAt(token, target.owner, target.name, target.commitSha, fetchImpl);
     if (!parsed) continue;
     const existing = await prisma.ciJob.findFirst({ where: { organizationId: repository.organizationId, repositoryId: repository.id, commitSha: target.commitSha }, select: { id: true } });
     if (existing) continue;
@@ -185,9 +185,9 @@ export async function ciSourceLink(server: Server, jobId: string, fetchImpl: typ
   if (!job) return { ok: false, error: "job_not_found", status: 404 };
   const fixture = process.env.NODE_ENV !== "production" ? process.env.V19_CI_SOURCE_URL_FIXTURE : undefined;
   if (fixture) return { ok: true, url: fixture };
-  const token = await tokenFor(server.organizationId, job.owner, job.name);
+  const token = await ciGithubToken(server.organizationId, job.owner, job.name);
   if (!token) return { ok: false, error: "github_not_connected", status: 409 };
-  const res = await fetchImpl(`${GITHUB}/repos/${job.owner}/${job.name}/tarball/${job.commitSha}`, { headers: headers(token), redirect: "manual", signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  const res = await fetchImpl(`${GITHUB}/repos/${job.owner}/${job.name}/tarball/${job.commitSha}`, { headers: ciGithubHeaders(token), redirect: "manual", signal: AbortSignal.timeout(15_000) }).catch(() => null);
   const location = res?.headers.get("location") ?? "";
   if (!res || res.status < 300 || res.status > 399 || !/^https:\/\/codeload\.github\.com\//.test(location)) return { ok: false, error: "source_unavailable", status: 502 };
   return { ok: true, url: location };
@@ -292,9 +292,9 @@ export async function rerunCiJob(organizationId: string, jobId: string, userId: 
  */
 export async function compareWithGithub(job: { id: string; organizationId: string; owner: string; name: string; commitSha: string; status: string; githubComparedAt: Date | null; finishedAt: Date | null }, now = new Date(), fetchImpl: typeof fetch = fetch): Promise<void> {
   if (job.githubComparedAt || !CI_FINAL.includes(job.status as CiJobStatus) || !job.finishedAt) return;
-  const token = await tokenFor(job.organizationId, job.owner, job.name);
+  const token = await ciGithubToken(job.organizationId, job.owner, job.name);
   if (!token) return;
-  const res = await fetchImpl(`${GITHUB}/repos/${job.owner}/${job.name}/actions/runs?head_sha=${job.commitSha}&per_page=50`, { headers: headers(token), signal: AbortSignal.timeout(10_000) }).catch(() => null);
+  const res = await fetchImpl(`${GITHUB}/repos/${job.owner}/${job.name}/actions/runs?head_sha=${job.commitSha}&per_page=50`, { headers: ciGithubHeaders(token), signal: AbortSignal.timeout(10_000) }).catch(() => null);
   if (!res?.ok) return;
   const body = await res.json().catch(() => null) as { workflow_runs?: Array<{ name?: string; status?: string; created_at?: string; updated_at?: string; event?: string }> } | null;
   const runs = (body?.workflow_runs ?? []).filter((run) => run.event === "pull_request" || run.event === "push");

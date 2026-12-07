@@ -1033,6 +1033,71 @@ describe("runDecisionLoop Build mode", () => {
     expect(result).toMatchObject({ kind: "error", error: "agent_tool_not_allowed" });
   });
 
+  describe("sandbox runs", () => {
+    const sandboxIdentity = (devBranchWrites: boolean) => ({ ...identity(devBranchWrites), allowedTools: [...identity(devBranchWrites).allowedTools, "run_sandbox_commands", "read_sandbox_run"] });
+    const runArgs = { repositoryFullName: "o/r", branch: "v19/x", commands: ["npm test"] };
+    const ask = (toolName = "run_sandbox_commands", args: Record<string, unknown> = runArgs) => { let call = 0; const prompts: string[] = []; mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return ++call === 1 ? { action: "call_tool", toolName, args, message: "Run the tests" } : { action: "respond", message: "Tests ran." }; })); return prompts; };
+    const base = { organizationId: "o", userId: "u", correlationId: "c", agentProfile: "coding" as const, transcript: [{ role: "user" as const, content: "Run the tests" }], isProdEnvironmentTarget: noopProdCheck };
+    beforeEach(() => { mocks.readWorkspaceAgentIdentity.mockResolvedValue(sandboxIdentity(true)); });
+
+    it("runs commands in Build mode for a person who may write", async () => {
+      const prompts = ask();
+      const executeReadOnlyTool = vi.fn(async () => ({ ok: true as const, result: { kind: "sandbox_run", runId: "sbx_cabc12345678", status: "queued" } }));
+      const result = await runDecisionLoop({ ...base, operationMode: "build", executeReadOnlyTool, executeDevWrite: vi.fn() });
+      expect(executeReadOnlyTool).toHaveBeenCalledWith("run_sandbox_commands", runArgs);
+      expect(result).toMatchObject({ kind: "final", message: "Tests ran." });
+      expect(prompts[0]).toContain("run_sandbox_commands");
+    });
+    it("does not run them for a role that cannot write", async () => {
+      ask();
+      const executeReadOnlyTool = vi.fn();
+      const result = await runDecisionLoop({ ...base, operationMode: "build", executeReadOnlyTool });
+      expect(result.kind === "final" && result.message).toContain("Your role can't run commands");
+      expect(executeReadOnlyTool).not.toHaveBeenCalled();
+    });
+    it("does not run them when the admin switched Build mode off, even mid-conversation", async () => {
+      ask();
+      mocks.readWorkspaceAgentIdentity.mockResolvedValueOnce(sandboxIdentity(true)).mockResolvedValueOnce(sandboxIdentity(true)).mockResolvedValue(sandboxIdentity(false));
+      const executeReadOnlyTool = vi.fn();
+      const result = await runDecisionLoop({ ...base, operationMode: "build", executeReadOnlyTool, executeDevWrite: vi.fn() });
+      expect(executeReadOnlyTool).not.toHaveBeenCalled();
+      expect(result.kind).not.toBe("error");
+      expect(result.kind === "final" && result.message).toContain("no commands were run");
+    });
+    it("does not run them in Plan mode", async () => {
+      ask();
+      const executeReadOnlyTool = vi.fn();
+      const result = await runDecisionLoop({ ...base, operationMode: "plan", executeReadOnlyTool, executeDevWrite: vi.fn() });
+      expect(result.kind === "final" && result.message).toContain("no commands were run");
+      expect(executeReadOnlyTool).not.toHaveBeenCalled();
+    });
+    it("does not run them in Inspect mode", async () => {
+      ask();
+      const executeReadOnlyTool = vi.fn();
+      const result = await runDecisionLoop({ ...base, operationMode: "inspect", executeReadOnlyTool, executeDevWrite: vi.fn() });
+      expect(result.kind === "final" && result.message).toContain("needs Build mode");
+      expect(executeReadOnlyTool).not.toHaveBeenCalled();
+    });
+    it("never offers them to a scheduled routine run or a scoped inspection", async () => {
+      for (const extra of [{ operationMode: "build" as const, routineRun: true }, { operationMode: "inspect" as const, inspectionToolNames: ["run_sandbox_commands", "read_github_file"] }]) {
+        const prompts = ask();
+        const executeReadOnlyTool = vi.fn();
+        const result = await runDecisionLoop({ ...base, ...extra, executeReadOnlyTool, executeDevWrite: vi.fn() });
+        expect(prompts[0]).not.toContain("- run_sandbox_commands (");
+        expect(result).toMatchObject({ kind: "error", error: "agent_tool_not_allowed" });
+        expect(executeReadOnlyTool).not.toHaveBeenCalled();
+      }
+    });
+    it("is not offered until an admin ticks the tools", async () => {
+      mocks.readWorkspaceAgentIdentity.mockResolvedValue(identity(true));
+      ask();
+      const executeReadOnlyTool = vi.fn();
+      const result = await runDecisionLoop({ ...base, operationMode: "build", executeReadOnlyTool, executeDevWrite: vi.fn() });
+      expect(result).toMatchObject({ kind: "error", error: "agent_tool_not_allowed" });
+      expect(executeReadOnlyTool).not.toHaveBeenCalled();
+    });
+  });
+
   it("proposes instead of writing when the admin turned Build mode off", async () => {
     mocks.readWorkspaceAgentIdentity.mockResolvedValue(identity(false));
     const prompts: string[] = [];

@@ -5,6 +5,8 @@
  *           (scope "all" or "newest_main"; left out keeps the current one)
  *   cancel  { jobId }                                roles that may apply changes
  *   rerun   { jobId }                                roles that may apply changes: test a finished job's commit again
+ *   set_agent_runs { serverId, enabled }            owners and admins: let the V19 Agent run commands on this server
+ *   cancel_agent_run { runId }                      roles that may apply changes
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
@@ -17,6 +19,8 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { cleanFacts, serverHealth } from "@/lib/hosting/hostingKernel";
 import { CI_SCOPES, ciScopeOf, validRunnerLimits, type CiScope } from "@/lib/ci/ciKernel";
 import { cancelCiJob, rerunCiJob } from "@/lib/ci/ciJobs";
+import { cancelSandboxRun, listSandboxRuns } from "@/lib/agentSandbox/sandboxStore";
+import { isSandboxRunId } from "@/lib/agentSandbox/sandboxKernel";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -38,9 +42,10 @@ export async function GET() {
   const ctx = await member();
   if (!ctx) return fail("workspace_membership_required", 403);
   try {
-    const [servers, jobs] = await Promise.all([
-      prisma.hostingServer.findMany({ where: { organizationId: ctx.organizationId, status: { in: ["active", "pending"] } }, orderBy: { createdAt: "asc" }, take: 40, select: { id: true, name: true, status: true, facts: true, lastSeenAt: true, ciEnabled: true, ciCpus: true, ciMemoryMb: true, ciScope: true } }),
+    const [servers, jobs, agentRuns] = await Promise.all([
+      prisma.hostingServer.findMany({ where: { organizationId: ctx.organizationId, status: { in: ["active", "pending"] } }, orderBy: { createdAt: "asc" }, take: 40, select: { id: true, name: true, status: true, facts: true, lastSeenAt: true, ciEnabled: true, ciCpus: true, ciMemoryMb: true, ciScope: true, agentRunsEnabled: true } }),
       prisma.ciJob.findMany({ where: { organizationId: ctx.organizationId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, owner: true, name: true, commitSha: true, ref: true, prNumber: true, event: true, status: true, serverId: true, createdAt: true, claimedAt: true, finishedAt: true, durationMs: true, reason: true, statusPosted: true, githubDurationMs: true, githubWorkflow: true } }),
+      listSandboxRuns(ctx.organizationId).catch(() => []),
     ]);
     const now = new Date();
     return NextResponse.json({
@@ -48,8 +53,9 @@ export async function GET() {
       data: {
         canManage: ctx.isAdmin,
         canCancel: ctx.canApply,
-        servers: servers.map((s) => ({ id: s.id, name: s.name, health: serverHealth(s.status, s.lastSeenAt, now), facts: cleanFacts(s.facts), ciEnabled: s.ciEnabled, ciCpus: s.ciCpus, ciMemoryMb: s.ciMemoryMb, ciScope: ciScopeOf(s.ciScope) })),
+        servers: servers.map((s) => ({ id: s.id, name: s.name, health: serverHealth(s.status, s.lastSeenAt, now), facts: cleanFacts(s.facts), ciEnabled: s.ciEnabled, ciCpus: s.ciCpus, ciMemoryMb: s.ciMemoryMb, ciScope: ciScopeOf(s.ciScope), agentRunsEnabled: s.agentRunsEnabled })),
         jobs,
+        agentRuns: agentRuns.map((run) => ({ id: run.id, repository: run.repository, branch: run.branch, commitSha: run.commitSha, status: run.status, reason: run.reason, createdAt: run.createdAt, finishedAt: run.finishedAt, durationMs: run.durationMs, commands: run.commands })),
       },
     }, { headers: noStore });
   } catch {
@@ -70,9 +76,26 @@ export async function POST(req: NextRequest) {
       if (!serverId || typeof body.enabled !== "boolean" || !limits) return fail("invalid_payload", 400);
       if (body.scope !== undefined && !CI_SCOPES.includes(body.scope as CiScope)) return fail("invalid_payload", 400);
       const scope = body.scope as CiScope | undefined;
-      const updated = await prisma.hostingServer.updateMany({ where: { id: serverId, organizationId: ctx.organizationId, status: { in: ["active", "pending"] } }, data: { ciEnabled: body.enabled, ciCpus: limits.cpus, ciMemoryMb: limits.memoryMb, ...(scope ? { ciScope: scope } : {}) } });
+      const updated = await prisma.hostingServer.updateMany({ where: { id: serverId, organizationId: ctx.organizationId, status: { in: ["active", "pending"] } }, data: { ciEnabled: body.enabled, ciCpus: limits.cpus, ciMemoryMb: limits.memoryMb, ...(scope ? { ciScope: scope } : {}), ...(body.enabled ? {} : { agentRunsEnabled: false }) } });
       if (updated.count !== 1) return fail("server_not_found", 404);
       await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: ctx.organizationId, kind: "ci.runner_configured", subjectKind: "hosting_server", subjectId: serverId, summary: `${body.enabled ? "Switched on" : "Switched off"} test jobs on a server (${limits.cpus} CPU, ${limits.memoryMb} MB${scope ? `, ${scope === "newest_main" ? "newest commit on the main branch only" : "pull requests and the main branch"}` : ""})`, actorUserId: ctx.userId }).catch(() => undefined);
+      return NextResponse.json({ ok: true }, { headers: noStore });
+    }
+    if (body?.action === "set_agent_runs") {
+      if (!ctx.isAdmin) return fail("workspace_admin_required", 403);
+      const serverId = typeof body.serverId === "string" ? body.serverId : "";
+      if (!serverId || typeof body.enabled !== "boolean") return fail("invalid_payload", 400);
+      // Agent runs use the test-job container, so the server must already run test jobs.
+      const updated = await prisma.hostingServer.updateMany({ where: { id: serverId, organizationId: ctx.organizationId, status: { in: ["active", "pending"] }, ...(body.enabled ? { ciEnabled: true } : {}) }, data: { agentRunsEnabled: body.enabled } });
+      if (updated.count !== 1) return fail(body.enabled ? "test_jobs_required" : "server_not_found", body.enabled ? 409 : 404);
+      await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: ctx.organizationId, kind: "agent_sandbox.server_configured", subjectKind: "hosting_server", subjectId: serverId, summary: `${body.enabled ? "Allowed" : "Stopped allowing"} the V19 Agent to run commands on a server`, actorUserId: ctx.userId }).catch(() => undefined);
+      return NextResponse.json({ ok: true }, { headers: noStore });
+    }
+    if (body?.action === "cancel_agent_run") {
+      if (!ctx.canApply) return fail("forbidden_role", 403);
+      if (!isSandboxRunId(body.runId)) return fail("invalid_payload", 400);
+      const result = await cancelSandboxRun(ctx.organizationId, body.runId, ctx.userId);
+      if (!result.ok) return fail(result.error, result.error === "job_not_found" ? 404 : 409);
       return NextResponse.json({ ok: true }, { headers: noStore });
     }
     if (body?.action === "cancel") {

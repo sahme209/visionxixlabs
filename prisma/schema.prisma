@@ -3790,6 +3790,8 @@ model HostingServer {
   ciMemoryMb          Int       @default(10240)
   /// all | newest_main (lib/ci/ciKernel.ts CiScope): which commits this runner tests.
   ciScope             String    @default("all")
+  /// Agent sandbox runs (lib/agentSandbox): an admin lets the V19 Agent run commands here, on its own branches, with no secrets.
+  agentRunsEnabled    Boolean   @default(false)
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
@@ -3836,6 +3838,39 @@ model CiJob {
   @@unique([organizationId, repositoryId, commitSha])
   @@index([status, createdAt])
   @@index([organizationId, createdAt])
+}
+
+/// One Agent sandbox run (lib/agentSandbox): commands the V19 Agent asked to run on one of its own branches,
+/// in the V19 Runner's locked-down container, with no secrets. Kept apart from CiJob on purpose: a sandbox
+/// run is never the repository's tests and nothing that reads test results reads this table.
+model AgentSandboxRun {
+  id                String    @id @default(cuid())
+  organizationId    String
+  requestedByUserId String
+  owner             String
+  name              String
+  branch            String
+  commitSha         String
+  /// queued | running | succeeded | failed | cancelled | timed_out
+  status            String    @default("queued")
+  /// A CiPipeline (lib/ci/ciKernel.ts) built by lib/agentSandbox/sandboxKernel.ts; never has secrets.
+  pipeline          Json
+  serverId          String?
+  claimedAt         DateTime?
+  leaseExpiresAt    DateTime?
+  finishedAt        DateTime?
+  durationMs        Int?
+  exitCode          Int?
+  steps             Json?
+  logTail           String?
+  reason            String?
+  cancelRequested   Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, requestedByUserId, status])
+  @@index([status, leaseExpiresAt])
 }
 
 /// A hosting server V19 runs on its own AWS account for a customer who paid for it (lib/hosting/managedServers.ts).

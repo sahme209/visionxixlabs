@@ -135,3 +135,7 @@ retried; each machine starts cold (no dependency cache), so a run includes a ful
 ## Runway
 
 The top of Control → Runners draws every test run at true time, waiting on top and running on its runner's lane, and any run opens to the second. See `docs/product/runway.md`.
+
+## Agent runs
+
+A server that runs test jobs can also run commands for the V19 Agent on its own branches (off by default, per server). They are stored apart from test jobs and never post `v19/tests`. See `docs/product/agent-sandbox-runs.md`.

@@ -67,6 +67,17 @@ export default function RunnersDocsPage() {
    <p>Every server change, finished job, cancel request and run-again request is in the audit log.</p>
    <Callout variant="info" title="Limits today">Linux only. One job at a time per server; more servers in the workspace share the queue. Jobs don&apos;t get services such as Postgres yet. Builds for macOS and Windows stay on GitHub Actions.</Callout>
   </DocSection>
+  <DocSection id="agent-runs" kicker="05" title="Let the Agent run commands">
+   <p>The V19 Agent can use the same container to check its own work: install dependencies, run the tests, the type check or a build on a branch it wrote, read the result and fix what failed. An owner or admin allows it per server with <strong>Allow Agent runs</strong> on a server that already runs test jobs, and ticks the two tools under <Link href="/docs/permissions-model" className="underline">AI agents</Link> with <strong>Let the Agent run commands</strong>. It works in Build mode only.</p>
+   <ul className="list-disc space-y-1 pl-5 text-zinc-300">
+    <li>A run is at most 8 commands and 30 minutes, on one of the Agent&apos;s own <code>v19/</code> branches at its current commit. The Agent can&apos;t choose a commit, an image, environment values or secrets.</li>
+    <li>It uses the image, packages and plain values from <code>.v19/ci.json</code> when the branch has one, never its secrets or steps.</li>
+    <li>It gets no V19 secret, no GitHub token and no deploy access, and has the same isolation as a test job.</li>
+    <li>It is not the repository&apos;s tests: it never posts <code>v19/tests</code> and never counts toward a merge.</li>
+    <li>Each person can have 2 runs waiting or running, and a workspace 40 runs in 24 hours. Test jobs go first.</li>
+   </ul>
+   <p>Runners lists every Agent run with its commands and result, and roles that can apply changes can cancel one. Requests, results, cancels and the server switch are in the audit log.</p>
+  </DocSection>
   <DocFooterNav />
  </>;
 }

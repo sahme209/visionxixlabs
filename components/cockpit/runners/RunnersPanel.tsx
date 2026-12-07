@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { CI_SUPERSEDED_REASON, ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "@/lib/ci/ciKernel";
 
-type Server = { id: string; name: string; health: string; facts: { architecture?: string; memoryMb?: number }; ciEnabled: boolean; ciCpus: number; ciMemoryMb: number; ciScope?: "all" | "newest_main" };
+type Server = { id: string; name: string; health: string; facts: { architecture?: string; memoryMb?: number }; ciEnabled: boolean; ciCpus: number; ciMemoryMb: number; ciScope?: "all" | "newest_main"; agentRunsEnabled?: boolean };
+type AgentRun = { id: string; repository: string; branch: string; commitSha: string; status: string; reason: string | null; createdAt: string; finishedAt: string | null; durationMs: number | null; commands: string[] };
 type Job = { id: string; owner: string; name: string; commitSha: string; ref: string; prNumber: number | null; event: string; status: string; createdAt: string; claimedAt: string | null; finishedAt: string | null; durationMs: number | null; reason: string | null; statusPosted: string | null; githubDurationMs: number | null; githubWorkflow: string | null };
-type Data = { canManage: boolean; canCancel: boolean; servers: Server[]; jobs: Job[] };
+type Data = { canManage: boolean; canCancel: boolean; servers: Server[]; jobs: Job[]; agentRuns?: AgentRun[] };
 
 const STATUS: Record<string, { label: string; className: string; tone: "ok" | "bad" | "live" | "neutral" }> = {
   queued: { label: "Queued", className: "text-zinc-300", tone: "neutral" },
@@ -25,6 +26,7 @@ const ERRORS: Record<string, string> = {
   job_passed: "Those tests already passed on this commit.",
   job_superseded: "A newer commit replaced this one. Its tests are the ones that count.",
   pipeline_invalid: "The commit's .v19/ci.json is invalid. Fix it in a new commit; running again won't help.",
+  test_jobs_required: "Switch the server on for test jobs first. Agent runs use the same locked-down container.",
   no_runner: "No server takes this job: none has test jobs switched on, or they only test the newest commit on main.",
 };
 
@@ -39,6 +41,13 @@ function RunnerRow({ server, canManage, onSaved }: { server: Server; canManage: 
     const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
     setBusy(false);
     onSaved(res?.ok && body?.ok ? undefined : ERRORS[body?.error ?? ""] ?? "The runner setting couldn't be saved. Try again.");
+  }
+  async function saveAgentRuns(enabled: boolean) {
+    setBusy(true);
+    const res = await fetch("/api/control/runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "set_agent_runs", serverId: server.id, enabled }) }).catch(() => null);
+    const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
+    setBusy(false);
+    onSaved(res?.ok && body?.ok ? undefined : ERRORS[body?.error ?? ""] ?? "The Agent runs setting couldn't be saved. Try again.");
   }
   return (
     <li className="flex flex-wrap items-end justify-between gap-3 border-t border-white/5 px-4 py-3 first:border-t-0">
@@ -58,6 +67,7 @@ function RunnerRow({ server, canManage, onSaved }: { server: Server; canManage: 
           </label>
           <button type="button" disabled={busy} onClick={() => void save(true)} className={`cockpit-btn ${server.ciEnabled ? "" : "cockpit-btn-primary "}disabled:opacity-50`}>{server.ciEnabled ? "Save" : "Run test jobs here"}</button>
           {server.ciEnabled && <button type="button" disabled={busy} onClick={() => void save(false)} className="cockpit-btn disabled:opacity-50">Stop running test jobs</button>}
+          {server.ciEnabled && <button type="button" disabled={busy} aria-pressed={server.agentRunsEnabled === true} onClick={() => void saveAgentRuns(!server.agentRunsEnabled)} title="The V19 Agent can run install, test and build commands here on its own v19/ branches, in the same locked-down container as test jobs, with no secrets." className="cockpit-btn disabled:opacity-50">{server.agentRunsEnabled ? "Stop Agent runs" : "Allow Agent runs"}</button>}
         </div>
       )}
     </li>
@@ -87,6 +97,13 @@ export function RunnersPanel() {
     const res = await fetch("/api/control/runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel", jobId }) }).catch(() => null);
     const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
     setMessage(res?.ok && body?.ok ? undefined : ERRORS[body?.error ?? ""] ?? "The job couldn't be cancelled. Try again.");
+    await load();
+  }
+
+  async function cancelAgentRun(runId: string) {
+    const res = await fetch("/api/control/runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel_agent_run", runId }) }).catch(() => null);
+    const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
+    setMessage(res?.ok && body?.ok ? undefined : (body?.error === "job_finished" ? "That run has already finished." : body?.error === "forbidden_role" ? "Your role can't cancel Agent runs." : "The run couldn't be cancelled. Try again."));
     await load();
   }
 
@@ -121,7 +138,7 @@ export function RunnersPanel() {
       <section aria-label="Servers" className="cockpit-card cockpit-card-flush">
         <h2 className="border-b border-white/8 px-4 py-3 text-sm text-zinc-200">Servers</h2>
         {data.servers.length === 0 && <p className="px-4 py-3 text-sm text-zinc-400">Add a server under <Link href="/control/hosting" className="underline">Hosting</Link> first, then switch it on for test jobs here.</p>}
-        <ul>{data.servers.map((s) => <RunnerRow key={`${s.id}:${s.ciEnabled}:${s.ciCpus}:${s.ciMemoryMb}:${s.ciScope ?? "all"}`} server={s} canManage={data.canManage} onSaved={(m) => { setMessage(m); void load(); }} />)}</ul>
+        <ul>{data.servers.map((s) => <RunnerRow key={`${s.id}:${s.ciEnabled}:${s.ciCpus}:${s.ciMemoryMb}:${s.ciScope ?? "all"}:${s.agentRunsEnabled === true}`} server={s} canManage={data.canManage} onSaved={(m) => { setMessage(m); void load(); }} />)}</ul>
       </section>
       <section aria-label="Test jobs" className="cockpit-card cockpit-card-flush">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-white/8 px-4 py-3">
@@ -156,6 +173,30 @@ export function RunnersPanel() {
         </ul>
         {data.jobs.length > 0 && <p className="cockpit-job-key" aria-hidden="true"><span data-part="wait" /> waiting for a runner <span data-part="run" /> running <span data-part="github" /> the same commit on GitHub</p>}
       </section>
+      {((data.agentRuns?.length ?? 0) > 0 || data.servers.some((s) => s.agentRunsEnabled)) && (
+        <section aria-label="Agent runs" className="cockpit-card cockpit-card-flush">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-white/8 px-4 py-3">
+            <h2 className="text-sm text-zinc-200">Agent runs</h2>
+            <p className="text-xs text-zinc-400">Commands the V19 Agent ran on its own branches. No secrets, and never counted as the repository&apos;s tests.</p>
+          </div>
+          {(data.agentRuns?.length ?? 0) === 0 && <p className="cockpit-empty-line px-4 py-3">No Agent runs yet. In Build mode, ask the Agent to run the tests on its branch.</p>}
+          <ul>
+            {(data.agentRuns ?? []).map((run) => {
+              const status = STATUS[run.status] ?? STATUS.queued!;
+              const reason = run.status === "cancelled" || run.status === "timed_out" ? ciReasonLabel(run.reason) : null;
+              return (
+                <li key={run.id} className="cockpit-job-row">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-zinc-100"><span className="font-mono">{run.repository}</span> {run.branch} <span className="font-mono text-xs text-zinc-400">{run.commitSha.slice(0, 7)}</span></p>
+                    <p className="text-xs text-zinc-400"><span className="cockpit-state-dot" data-tone={status.tone === "ok" ? "green" : status.tone === "bad" ? "red" : status.tone === "live" ? "blue" : undefined} aria-hidden="true" /><span className="text-zinc-200">{status.label}</span>{run.durationMs ? ` in ${formatDuration(run.durationMs)}` : ""}{reason ? `, ${reason}` : ""}{run.commands.length ? ` · ${run.commands.join(", ")}` : ""}</p>
+                  </div>
+                  {data.canCancel && (run.status === "queued" || run.status === "running") && <button type="button" onClick={() => void cancelAgentRun(run.id)} className="cockpit-btn cockpit-btn-sm">Cancel</button>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       {message && <div role="alert" className="cockpit-notice"><p>{message}</p></div>}
     </div>
   );
