@@ -45,6 +45,11 @@ function duration(seconds: number | null): string {
 }
 
 
+/** "13.6% of 22 finished releases", so the two reason cards read against the same total as the rate. */
+function shareOfFinished(count: number, finished: number): string {
+  return finished > 0 ? `${Math.round((count / finished) * 1000) / 10}% of ${finished} finished releases` : "No finished releases";
+}
+
 function Metric({ label, value, note }: { label: string; value: string; note?: string }) {
   return <div className="rounded-xl border border-white/8 bg-[#111111] p-4"><dt className="text-xs text-zinc-400">{label}</dt><dd className="mt-2 text-2xl tabular-nums text-zinc-100">{value}</dd>{note && <dd className="mt-1 text-[12px] text-zinc-400">{note}</dd>}</div>;
 }
@@ -149,8 +154,8 @@ export default async function InsightsPage() {
           : changes.ratePercent === null ? <p className="cockpit-empty-line mt-3">No release finished in this window yet.</p>
           : <dl className="mt-4 grid gap-3 sm:grid-cols-3">
               <Metric label="Change failure rate" value={`${changes.ratePercent}%`} note={`${changes.failedChanges} of ${changes.finished} finished releases`} />
-              <Metric label="Failed or rolled back" value={changes.byReason.failedOrRolledBack.toLocaleString()} />
-              <Metric label="Deployed, then an incident" value={changes.byReason.incidentOnly.toLocaleString()} />
+              <Metric label="Failed or rolled back" value={changes.byReason.failedOrRolledBack.toLocaleString()} note={shareOfFinished(changes.byReason.failedOrRolledBack, changes.finished)} />
+              <Metric label="Deployed, then an incident" value={changes.byReason.incidentOnly.toLocaleString()} note={shareOfFinished(changes.byReason.incidentOnly, changes.finished)} />
             </dl>}
       </section>
       <section aria-labelledby="insights-stability" className="mt-8">
