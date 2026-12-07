@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildSeal, type SealableEvent, type SealableRecord } from "../sealKernel";
 import {
-  archiveObjectKey, archiveOffer, archivePeriods, archiveStatus, archiveStatusText, buildArchiveBundle, planArchive, retainUntil,
+  archiveObjectKey, archiveOffer, archivePeriods, archiveRenewEarly, archiveStatus, archiveStatusText, buildArchiveBundle, planArchive, retainUntil,
   SEALED_ARCHIVE, sealedArchiveLive, sealedArchiveOpenTo, sealedArchiveWaitReason, verifyArchiveBundle,
 } from "../sealedArchive";
 import { findAddOn, findAddOnsForPlan, isOfferedAddOn } from "@/lib/billing/addOnCatalog";
@@ -145,5 +145,17 @@ describe("when to offer it", () => {
   it("offers nothing when switched off or already running", () => {
     expect(archiveOffer({ ...base, live: false, stoppedBy: "not_streamed" })).toBe("none");
     expect(archiveOffer({ ...base, state: "active", stoppedBy: "not_streamed" })).toBe("none");
+  });
+});
+
+describe("renewing early", () => {
+  const now = new Date("2026-12-07T00:00:00Z");
+  const at = (d: number) => new Date(now.getTime() + d * 86_400_000);
+  it("is offered from the 14-day reminder on, only while a year is running", () => {
+    expect(archiveRenewEarly("active", at(14), now)).toBe(true);
+    expect(archiveRenewEarly("active", at(3), now)).toBe(true);
+    expect(archiveRenewEarly("active", at(15), now)).toBe(false);
+    expect(archiveRenewEarly("lapsed", at(-1), now)).toBe(false);
+    expect(archiveRenewEarly("not_started", null, now)).toBe(false);
   });
 });

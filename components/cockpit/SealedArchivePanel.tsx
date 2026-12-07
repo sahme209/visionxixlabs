@@ -11,7 +11,7 @@ import { SEALED_ARCHIVE_BUTTON } from "@/lib/billing/paidAddOns";
 
 type ArchivedWindow = { sequence: number; sealHash: string; eventCount: number; recordCount: number; sizeBytes: number; archivedAt: string; retainUntil: string; bundleSha256: string };
 type Listing =
-  | { ok: true; live: boolean; offer: "none" | "quiet" | "full"; state: "not_started" | "active" | "lapsed"; statusText: string; canDownload: boolean; total: number; windows: ArchivedWindow[] }
+  | { ok: true; live: boolean; offer: "none" | "quiet" | "full"; renewEarly?: boolean; activeUntil?: string | null; state: "not_started" | "active" | "lapsed"; statusText: string; canDownload: boolean; total: number; windows: ArchivedWindow[] }
   | { ok: false; error: string };
 const ENDPOINT = "/api/control/audit/sealed-archive";
 const ERRORS: Record<string, string> = {
@@ -94,6 +94,12 @@ export function SealedArchivePanel() {
       ) : (
         <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">{listing.statusText}</p>
       )}
+      {state === "active" && listing.renewEarly ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button type="button" disabled={busy} onClick={() => void start()} className={button}>Renew early, $290 for 12 months</button>
+          <span className="text-xs text-zinc-500">The new year starts{listing.activeUntil ? ` on ${day(listing.activeUntil)}` : " when this one ends"}, so no days are lost.</span>
+        </div>
+      ) : null}
       {state === "lapsed" && offer !== "none" ? <button type="button" disabled={busy} onClick={() => void start()} className={`${quiet} mt-3`}>Renew for 12 months, $290</button> : null}
       {note ? <p role="status" className="mt-3 text-xs text-zinc-300">{note}</p> : null}
       {windows.length ? (
