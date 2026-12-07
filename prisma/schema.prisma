@@ -2821,6 +2821,10 @@ model WorkspaceAgentIdentity {
   /// screens for the person (never approvals, sign-in, people, keys or billing).
   /// Off by default; staging and production actions keep their approval gates.
   appControl     String   @default("off")
+  /// Agent goals: a person may ask the Agent to keep working toward a goal in the
+  /// background, on its own v19/* branches only, with no desktop session open.
+  /// Off by default; merges, deploys and every other gated action still wait for a person.
+  backgroundGoals Boolean @default(false)
   updatedBy      String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -2855,6 +2859,37 @@ model AgentRoutine {
 
   @@index([enabled, nextRunAt])
   @@index([organizationId, createdByUserId])
+}
+
+/// A goal a person asked the V19 Agent to keep working toward in the background
+/// (lib/axiom/agentRuntime/goals.ts). It runs in short legs from a cron, as that
+/// person, in Build mode on the Agent's own working branches only, and stops when
+/// it is done, needs a person, runs out of its time or fails three times in a row.
+model AgentGoal {
+  id                  String    @id @default(cuid())
+  organizationId      String
+  createdByUserId     String
+  conversationId      String
+  title               String
+  goal                String
+  repositoryFullName  String?
+  /// active | waiting_person | done | stopped | failed
+  status              String    @default("active")
+  /// The Agent's own to-do list, kept between legs.
+  plan                Json?
+  /// The Agent's hand-off note to its next leg.
+  notes               String?
+  lastSummary         String?
+  legCount            Int       @default(0)
+  consecutiveFailures Int       @default(0)
+  nextRunAt           DateTime
+  deadlineAt          DateTime
+  finishedAt          DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([status, nextRunAt])
+  @@index([organizationId, createdByUserId, status])
 }
 
 /// A short note a person asked the V19 Agent to remember across chats (a preference,

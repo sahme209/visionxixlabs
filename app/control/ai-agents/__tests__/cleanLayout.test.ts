@@ -21,7 +21,7 @@ it('keeps configuration focused and preserves identity/tool drafts when switchin
  fireEvent.click(screen.getByRole('button',{name:'Save identity'}));
  await screen.findByText('Agent identity saved and reloaded.');
  const request=fetcher.mock.calls.find(([,options])=>options?.method==='PATCH')!;
- expect(JSON.parse(String(request[1]?.body))).toEqual({section:'agent_identity',displayName:'Draft Agent',enabled:false,allowedTools:['list_environments','trigger_aws_deploy'],devBranchWrites:true,appControl:'off'});
+ expect(JSON.parse(String(request[1]?.body))).toEqual({section:'agent_identity',displayName:'Draft Agent',enabled:false,allowedTools:['list_environments','trigger_aws_deploy'],devBranchWrites:true,appControl:'off',backgroundGoals:false});
 });
 it('supports keyboard navigation between focused views',async()=>{
  show();const tab=await screen.findByRole('tab',{name:'Configuration'});tab.focus();fireEvent.keyDown(tab,{key:'ArrowRight'});

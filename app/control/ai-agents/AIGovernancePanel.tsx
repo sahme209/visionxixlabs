@@ -14,7 +14,7 @@ type GovernanceData = {
   gatewayModels: Array<{ id: string; label: string; tier: string }> | null;
   gatewayCatalogLive: boolean;
   agentIdentityState?: "ready" | "migration_pending" | "unavailable";
-  agentIdentity: { displayName: string; enabled: boolean; allowedTools: string[]; devBranchWrites?: boolean; appControl?: "off" | "ask" | "auto"; updatedAt: string } | null;
+  agentIdentity: { displayName: string; enabled: boolean; allowedTools: string[]; devBranchWrites?: boolean; appControl?: "off" | "ask" | "auto"; backgroundGoals?: boolean; updatedAt: string } | null;
   autonomy: { mode: string; perCycleActionLimit: number; rationale: string } | null;
   budget: { defaultMaxCostCents: number | null } | null;
   tools: Tool[];
@@ -124,7 +124,7 @@ export function AIGovernancePanel() {
   const cardClass = "rounded-xl border border-white/8 bg-white/1.5 p-4";
   function saveIdentity() {
     const allowedTools = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="agent-tool"]:checked')).map(input => input.value);
-    void save("agent_identity", { displayName: (document.getElementById("agent-name") as HTMLInputElement).value, enabled: (document.getElementById("agent-enabled") as HTMLInputElement).checked, allowedTools, devBranchWrites: (document.getElementById("agent-dev-writes") as HTMLInputElement).checked, appControl: (document.getElementById("agent-app-control") as HTMLSelectElement).value });
+    void save("agent_identity", { displayName: (document.getElementById("agent-name") as HTMLInputElement).value, enabled: (document.getElementById("agent-enabled") as HTMLInputElement).checked, allowedTools, devBranchWrites: (document.getElementById("agent-dev-writes") as HTMLInputElement).checked, appControl: (document.getElementById("agent-app-control") as HTMLSelectElement).value, backgroundGoals: (document.getElementById("agent-background-goals") as HTMLInputElement).checked });
   }
 
   function letAgentRunCommands() {
@@ -191,6 +191,7 @@ export function AIGovernancePanel() {
               </select>
               <span className="mt-1 block leading-5 text-zinc-500">The Agent can open views, click, type and choose options in the V19 desktop app to carry out a task, with a visible cursor and a Stop button. It never presses approve, reject, sign out, delete, member, key or billing controls, and staging and production still need their normal approvals. Every run is recorded in the audit log.</span>
             </label>
+            <label className="mt-4 flex items-start gap-2 text-xs text-zinc-300"><input id="agent-background-goals" type="checkbox" defaultChecked={!identityUnavailable && identity.backgroundGoals === true} disabled={identityReadOnly} className="mt-0.5 accent-zinc-200" /><span>Let the Agent keep working in the background<span className="mt-1 block leading-5 text-zinc-500">A person in Build mode can ask the Agent to keep going toward a goal for up to 8 hours with the desktop app closed. It works as that person, only on its own v19/ branches, and checks their role and these settings again before every step. It never merges, deploys, changes CI/CD files or touches production: it stops and emails the person instead. One goal per person and three per workspace at a time; each step uses AI credits. Needs Build mode above.</span></span></label>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <label className="flex items-center gap-2 text-xs text-zinc-300"><input id="agent-enabled" type="checkbox" defaultChecked={!identityUnavailable && identity.enabled} disabled={identityReadOnly} className="accent-zinc-200" /> Enabled</label>
               <button type="button" disabled={identityReadOnly} onClick={saveIdentity} className={buttonClass}>Save identity</button>
