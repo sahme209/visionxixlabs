@@ -192,3 +192,28 @@ export function engineAttention(
   if (rest > 0) named.push({ tone: broken.slice(ENGINE_ATTENTION_NAMED).some((j) => j.state === "failing" || j.state === "timed_out") ? "failure" : "attention", area: "engine", text: `${rest} more scheduled ${rest === 1 ? "job needs" : "jobs need"} you.`, href });
   return named;
 }
+
+/** Failures in a row before the founder gets an email: one failed run is often a blip the next run fixes. */
+export const ENGINE_ALERT_FAILURES = 2;
+
+/**
+ * Jobs worth an email: failing or out of time at least twice in a row, or late (the scheduler itself
+ * may have stopped). Slowing and not-wired jobs stay on the pages only.
+ */
+export function engineAlertJobs(jobs: EngineJobView[]): EngineJobView[] {
+  return sortEngineJobs(jobs.filter((j) => ((j.state === "failing" || j.state === "timed_out") && j.failuresInARow >= ENGINE_ALERT_FAILURES) || j.state === "late"));
+}
+
+/** One email for every job that newly needs the founder, worst first, each with what to do. */
+export function composeEngineAlert(jobs: EngineJobView[], engineUrl: string): { subject: string; text: string } {
+  const subject = jobs.length === 1 ? `[V19 engine] ${jobs[0].name} needs you` : `[V19 engine] ${jobs.length} scheduled jobs need you`;
+  const lines = jobs.map((j) => `- ${j.name} (${j.path}): ${j.headline}${j.nextStep ? `\n  Next: ${j.nextStep}` : ""}`);
+  const text = [
+    `The ops watchdog checked V19's scheduled jobs. Nothing was changed.`,
+    "",
+    ...lines,
+    "",
+    `Each job keeps running on its schedule. You'll get at most one email a day per job. Engine page: ${engineUrl}`,
+  ].join("\n");
+  return { subject, text };
+}
