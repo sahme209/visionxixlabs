@@ -994,3 +994,10 @@ html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-pr
   content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 8px; border-radius: 999px;
   background: var(--status-amber); vertical-align: middle; position: relative; top: -1px;
 }
+
+/* Round 75: the same calm ink and small amber dot for every amber paragraph, not only alerts. */
+#studio-workspace-content p[class*="text-amber-300"] { color: var(--craft-ink); }
+#studio-workspace-content p[class*="text-amber-300"]::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 8px; border-radius: 999px;
+  background: var(--status-amber); vertical-align: middle; position: relative; top: -1px;
+}
