@@ -17,7 +17,7 @@ export interface QuestionnaireItem {
   readonly reference: string;
 }
 
-export const QUESTIONNAIRE_LAST_REVIEWED = "2026-12-06";
+export const QUESTIONNAIRE_LAST_REVIEWED = "2026-12-07";
 
 export const SECURITY_QUESTIONNAIRE: ReadonlyArray<QuestionnaireItem> = [
   // Company and assurance
@@ -54,7 +54,7 @@ export const SECURITY_QUESTIONNAIRE: ReadonlyArray<QuestionnaireItem> = [
   // Incident response
   { id: "IR-01", domain: "Incident response", question: "Do you have a documented incident response plan, and has it been tested?", answer: "Partial", detail: "A written plan (POL-04) sets severity levels, response steps and customer notice. It has not yet been tested in a tabletop exercise.", reference: "/trust/policies/pol-04" },
   { id: "IR-02", domain: "Incident response", question: "Will you notify us of a security incident affecting our data, and how quickly?", answer: "Yes", detail: "Without undue delay and in any case within 72 hours of confirming a security incident affecting your personal data, as committed in the DPA template and POL-04.", reference: "/trust/dpa" },
-  { id: "IR-03", domain: "Incident response", question: "Can you provide a list of service incidents from the last 12 months?", answer: "Yes", detail: "Every public incident that started in the last 12 months is downloadable as a CSV, with impact, components, start and resolve times, duration and how many minutes after the start the first public update went out. Each incident also has its own page with its update timeline.", reference: "/status/incidents.csv" },
+  { id: "IR-03", domain: "Incident response", question: "Can you provide a list of service incidents from the last 12 months?", answer: "Yes", detail: "Every public incident that started in the last 12 months is downloadable as a CSV, with impact, components, start and resolve times, duration and how many minutes after the start the first public update went out. Each incident also has its own page with its update timeline, and the status page shows the median time to the first public update over the last 90 days.", reference: "/status/incidents.csv" },
 
   // Resilience
   { id: "BCP-01", domain: "Business continuity", question: "Is customer data backed up?", answer: "Yes", detail: "The managed database keeps point-in-time restore history and snapshots. Restores have not been independently tested.", reference: "/trust#security-review" },
