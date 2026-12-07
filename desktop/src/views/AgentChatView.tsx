@@ -532,6 +532,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   const [startupAttempt, setStartupAttempt] = useState(0);
   const [modelAttempt, setModelAttempt] = useState(0);
   const [modelState, setModelState] = useState<"loading" | "ready" | "disabled" | "empty" | "unavailable">("loading");
+  const quietModelRefresh = useRef(false);
   const [submitWithCommandEnter, setSubmitWithCommandEnter] = useState(false);
   useEffect(() => {
     let disposed = false;
@@ -630,7 +631,12 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     let cancelled = false;
     const context = desktopClient.config;
     const owned = () => !cancelled && context === desktopClient.config;
-    setModelState("loading");
+    // A recheck when the window regains focus stays quiet while a verified model is showing: going
+    // back to "loading" disabled Send between the press and the release of the very click that
+    // brought the window forward, so that click was dropped. A failed or changed result still applies.
+    const quiet = quietModelRefresh.current;
+    quietModelRefresh.current = false;
+    setModelState(state => quiet && state === "ready" ? state : "loading");
     setModelError(null);
     void desktopClient.aiProviderStatus().then((result) => {
       if (!owned()) return;
@@ -681,7 +687,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   // model it started with and makes no background reads.
   useEffect(() => {
     if (!shownActive) return;
-    const refresh = () => setModelAttempt(attempt => attempt + 1);
+    const refresh = () => { quietModelRefresh.current = true; setModelAttempt(attempt => attempt + 1); };
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, [shownActive]);
