@@ -51,6 +51,11 @@ describe("attentionItems", () => {
     expect(empty[0].level).toBe("soon");
   });
 
+  it("lets an app page point a server's action at its own Server tab", () => {
+    const items = attentionItems({ servers: [server({ health: "offline" })], apps: [app()] }, now, { serverHref: () => "/control/hosting/apps/app1?tab=metrics" });
+    expect(items[0].action).toMatchObject({ kind: "link", href: "/control/hosting/apps/app1?tab=metrics" });
+  });
+
   it("asks for the install command on a server that never checked in", () => {
     const items = attentionItems({ servers: [server({ health: "waiting_for_agent", enrollmentOpen: false, load: null })], apps: [] }, now);
     expect(items[0]).toMatchObject({ level: "you", action: { label: "Get a new command" } });
