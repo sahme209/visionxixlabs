@@ -46,7 +46,7 @@ export function PreviewWindowPanel({ organizationId }: { organizationId: string 
     setMessage(ERRORS[body?.error ?? ""] ?? "The change could not be saved. Try again.");
   }
 
-  if (loadFailed) return <p className="mt-3 text-sm text-zinc-300">The preview window setting could not be read. <button type="button" onClick={() => void load()} className="underline">Try again</button></p>;
+  if (loadFailed) return <div role="alert" className="cockpit-notice mt-3"><p>The preview window setting could not be read.</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
   if (!board) return <p role="status" className="cockpit-loading mt-3" aria-live="polite">Loading the preview window…</p>;
 
   const { policy, targets, visits, canManage } = board;

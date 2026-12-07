@@ -92,7 +92,7 @@ export function BranchDeployRulesPanel() {
     setMessage(errorText(body?.error));
   }
 
-  if (loadFailed) return <p className="mt-3 text-sm text-amber-300">Branch deploy rules could not be read. <button type="button" onClick={() => void load()} className="underline">Try again</button></p>;
+  if (loadFailed) return <div role="alert" className="cockpit-notice mt-3"><p>Branch deploy rules could not be read.</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
   if (!board) return <p role="status" className="cockpit-loading mt-3" aria-live="polite">Loading branch deploy rules…</p>;
 
   // Production deploys of a repository are refused until it has an enabled rule for that production environment.
