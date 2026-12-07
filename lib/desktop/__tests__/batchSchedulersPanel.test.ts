@@ -21,9 +21,9 @@ describe("Batches → Other schedulers", () => {
   it("shows only connected schedulers, their jobs, runs and recent actions", async () => {
     render(createElement(BatchSchedulersPanel));
     expect(await screen.findByText("nightly-settlement")).toBeTruthy();
-    expect((screen.getByLabelText("Scheduler") as HTMLSelectElement).options).toHaveLength(1);
+    expect(within(screen.getByRole("group", { name: "Scheduler" })).getAllByRole("button")).toHaveLength(1);
     expect(await screen.findByText(/Quarter close freeze/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /nightly-settlement/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^nightly-settlement/ }));
     expect(await screen.findByText("Complete")).toBeTruthy();
     expect(m.runs).toHaveBeenCalledWith("kubernetes_cronjobs", "nightly-settlement");
   });
@@ -46,6 +46,43 @@ describe("Batches → Other schedulers", () => {
     render(createElement(BatchSchedulersPanel));
     expect(await screen.findByText(/Read-only connection/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Run now/ })).toBeNull();
+  });
+
+  it("puts jobs whose latest run failed first, with Run again beside them, and says when it was read", async () => {
+    const failed = { ...job, id: "eod-ledger", name: "eod-ledger", lastRun: { id: "eod-ledger-9", state: "Failed", normalized: "failed", startedAt: new Date(Date.now() - 2 * 3600_000).toISOString(), endedAt: null } };
+    const fine = { ...job, lastRun: { id: "n-1", state: "Complete", normalized: "succeeded", startedAt: new Date().toISOString(), endedAt: null } };
+    m.jobs.mockResolvedValue({ ok: true, data: { provider: "kubernetes_cronjobs", jobs: [fine, failed], actionsEnabled: true, observedAt: "" } });
+    render(createElement(BatchSchedulersPanel));
+    expect(await screen.findByRole("heading", { name: "Needs attention (1)" })).toBeTruthy();
+    expect(screen.getAllByText(/Failed 2 h ago/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Run again eod-ledger" })).toBeTruthy();
+    expect(screen.getByText(/Updated just now/)).toBeTruthy();
+    const names = within(screen.getByRole("group", { name: "Scheduler" }).parentElement!).getAllByRole("button", { pressed: false }).map((b) => b.textContent);
+    expect(names.findIndex((t) => t?.startsWith("eod-ledger"))).toBeLessThan(names.findIndex((t) => t?.startsWith("nightly-settlement")));
+  });
+
+  it("says all clear when no latest run failed, and admits when run states couldn't be read", async () => {
+    m.jobs.mockResolvedValue({ ok: true, data: { provider: "kubernetes_cronjobs", jobs: [{ ...job, lastRun: null }], actionsEnabled: true, observedAt: "" } });
+    render(createElement(BatchSchedulersPanel));
+    expect(await screen.findByText(/No failed latest runs across 1 job on 1 scheduler/)).toBeTruthy();
+    cleanup();
+    m.jobs.mockResolvedValue({ ok: true, data: { provider: "kubernetes_cronjobs", jobs: [job], actionsEnabled: true, observedAt: "" } });
+    render(createElement(BatchSchedulersPanel));
+    expect(await screen.findByText(/latest run states couldn’t be read/)).toBeTruthy();
+  });
+
+  it("shows the action on the job at once, then the outcome on the same row", async () => {
+    let finish: (v: unknown) => void = () => {};
+    m.action.mockReturnValue(new Promise((r) => { finish = r; }));
+    render(createElement(BatchSchedulersPanel));
+    fireEvent.click(await screen.findByRole("button", { name: "Run now nightly-settlement" }));
+    const dialog = within(screen.getByRole("alertdialog"));
+    fireEvent.change(dialog.getByLabelText(/Reason/), { target: { value: "Backfill after fix" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Run now" }));
+    expect(await screen.findByText("Starting…")).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    finish({ ok: true, data: { correlationId: "c3", runId: "nightly-settlement-v19-2" } });
+    expect(await screen.findByText(/Started nightly-settlement \(run nightly-settlement-v19-2\)\. Recorded as evidence\./)).toBeTruthy();
   });
 
   it("points to Apps & Skills when nothing is connected", async () => {
