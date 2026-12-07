@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CircleCheck, CircleDashed, CircleMinus, CircleX, LoaderCircle } from "lucide-react";
 import { CI_SUPERSEDED_REASON, ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "../../../../lib/ci/ciKernel";
 import { desktopClient, type RunnerTestJob } from "../../lib/desktopClient";
@@ -48,7 +48,7 @@ function StepIcon({ status }: { status: string | undefined }) {
  * the same commit, so a reviewer never needs the web cockpit or github.com to see why v19/tests failed.
  * Renders nothing when V19 Runner hasn't tested this commit (a repository without .v19/ci.json).
  */
-export function RunnerTestResult({ repository, commitSha }: { repository: string; commitSha: string }) {
+export function RunnerTestResult({ repository, commitSha, focusOnLoad = false }: { repository: string; commitSha: string; focusOnLoad?: boolean }) {
   const [job, setJob] = useState<RunnerTestJob | null | undefined>(undefined);
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState<"stop" | "rerun" | null>(null);
@@ -62,6 +62,16 @@ export function RunnerTestResult({ repository, commitSha }: { repository: string
   }, [repository, commitSha]);
 
   useEffect(() => { void read(); }, [read, reload]);
+
+  // Opened from a "Tests failed" row: land on why, once, as soon as the result is there.
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focusOnLoad || !job || focused.current) return;
+    focused.current = true;
+    const section = document.getElementById(RUNNER_TESTS_ANCHOR);
+    section?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    section?.focus({ preventScroll: true });
+  }, [focusOnLoad, job]);
 
   // Follow a job that is still waiting or running.
   const live = job?.status === "queued" || job?.status === "running";
