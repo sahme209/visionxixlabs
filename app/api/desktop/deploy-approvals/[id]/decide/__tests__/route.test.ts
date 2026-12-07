@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const m = vi.hoisted(() => ({ session: vi.fn(), decide: vi.fn() }));
+const m = vi.hoisted(() => ({ session: vi.fn(), decide: vi.fn(), dismiss: vi.fn() }));
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: m.session }));
 vi.mock("@/lib/releaseops/decideDeployApproval", () => ({ decideDeployApproval: m.decide }));
+vi.mock("@/lib/releaseops/approvalQueue", () => ({ dismissDeployApproval: m.dismiss }));
 
 import { POST } from "../route";
 
@@ -41,5 +42,14 @@ describe("POST /api/desktop/deploy-approvals/{id}/decide", () => {
     const res = await call({ decision: "approve" });
     expect(res.status).toBe(403);
     expect((await res.json()).error).toBe("self_approval_forbidden");
+  });
+
+  it("dismisses through the shared rules, never as a decision", async () => {
+    m.session.mockResolvedValue({ id: "s", userId: "u2", organizationId: "o", credentialKind: "desktop_session", role: "admin", capabilities: [] });
+    m.dismiss.mockResolvedValue({ ok: true, status: "dismissed" });
+    const res = await call({ decision: "dismiss", note: "Duplicate" });
+    expect(res.status).toBe(200);
+    expect(m.dismiss).toHaveBeenCalledWith({ organizationId: "o", userId: "u2", roles: ["admin"], id: "req_1", note: "Duplicate" });
+    expect(m.decide).not.toHaveBeenCalled();
   });
 });

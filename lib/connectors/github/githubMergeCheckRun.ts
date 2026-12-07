@@ -12,6 +12,7 @@ import { purgeInstallationTokenCache } from "./githubAppAuth";
 import { createGithubMergeCheckClient, type GithubPullRequest } from "./githubMergeCheckClient";
 import { mergeCheckTarget } from "./githubMergeCheckWebhook";
 import { ensureGithubMergeApprovalRequests } from "./githubMergeApprovalRequests";
+import { githubPullReviewPath } from "@/lib/releaseops/approvalQueueKernel";
 
 /**
  * Runs the V19 merge check on GitHub-hosted repositories: every open pull request into a branch
@@ -34,7 +35,7 @@ export function githubMergeSubject(owner: string, name: string): string {
 
 /** Where V19 shows a GitHub pull request: the status links reviewers straight to it. */
 export function githubPullPath(owner: string, name: string, number: number): string {
-  return `/control/pulls/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/${number}`;
+  return githubPullReviewPath(owner, name, number);
 }
 
 function errorCode(error: unknown): GithubMergeCheckError {
@@ -117,6 +118,8 @@ export async function runGithubMergeChecksForOrganization(organizationId: string
       results.push({ repository: full, ok: false, error: errorCode(error) });
     }
   }
+  // Merge approval requests whose pull request was merged, closed or pushed past close themselves.
+  await import("@/lib/releaseops/approvalQueue").then((q) => q.reconcileGithubMergeApprovals(organizationId, { actorUserId: opts.actorUserId ?? null })).catch(() => undefined);
   return results;
 }
 

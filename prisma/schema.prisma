@@ -2628,7 +2628,7 @@ model DeployApprovalRequest {
   requiredApprovals  Int
   /// [{ userId, at }] distinct approvers, never including requestedBy.
   approvals          Json      @default("[]")
-  /// pending | approved | rejected | used | expired
+  /// pending | approved | rejected | used | expired | voided | closed (V19 closed it: pull request merged, closed or pushed past) | dismissed (a person closed it with a reason)
   status             String    @default("pending")
   /// The environment's approver group when the request was made; null = owners and admins.
   approverGroupId    String?

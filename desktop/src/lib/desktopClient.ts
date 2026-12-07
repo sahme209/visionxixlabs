@@ -299,6 +299,14 @@ export interface DeployApprovalRequestView {
   yours?: boolean;
   /** Approved by its requester as the only member of the workspace. */
   selfApproved?: boolean;
+  /** Who asked, in words ("sahme209 on GitHub", a member's name). Lists of requests to decide only. */
+  requester?: string;
+  /** V19 asked by itself (the merge check), on behalf of a GitHub pull request's author. */
+  automatic?: boolean;
+  /** The GitHub pull request a merge request is for, as GitHub reports it now. */
+  pull?: { number: number; title: string; url: string; author: string; targetBranch: string };
+  /** The reader wrote or committed part of the change, so their approval can't count (two-person rule). */
+  wroteIt?: boolean;
 }
 
 export interface FanOutStatusDto {
@@ -1901,7 +1909,8 @@ export class DesktopClient {
   }
 
   /** reachDigest: the Reach picture the person opened, recorded with the decision (lib/reach). */
-  decideDeployApproval(id: string, decision: "approve" | "reject", note?: string, reachDigest?: string): Promise<ApiResult<{ status: string; approvals: number; requiredApprovals: number }>> {
+  /** dismiss: close a request nobody needs, with a reason; it never counts as an approval. */
+  decideDeployApproval(id: string, decision: "approve" | "reject" | "dismiss", note?: string, reachDigest?: string): Promise<ApiResult<{ status: string; approvals: number; requiredApprovals: number }>> {
     return this.post(`/api/desktop/deploy-approvals/${encodeURIComponent(id)}/decide`, { decision, ...(note ? { note } : {}), ...(reachDigest ? { reachDigest } : {}) });
   }
 

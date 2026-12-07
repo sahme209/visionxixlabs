@@ -3,7 +3,9 @@ import { GovernanceGates } from "@/components/cockpit/GovernanceGates";
 import { restartWorkflowSourceFromArgs } from "@/lib/tauri/agentRestartWorkflowSource";
 import { StatusDot } from "@/components/cockpit/StatusDot";
 import { EnvironmentApprovalSelect } from "@/components/cockpit/EnvironmentApprovalSelect";
-import { DeployApprovalButtons } from "@/components/cockpit/DeployApprovalButtons";
+import { DeployApprovalQueue, type QueueItem } from "@/components/cockpit/DeployApprovalQueue";
+import type { QueueFacts, QueuePull } from "@/lib/releaseops/approvalQueue";
+import { githubPullReviewPath, summarizeApproval, waitedFor } from "@/lib/releaseops/approvalQueueKernel";
 import { Reach } from "@/components/cockpit/Reach";
 import { ApproverGroupsPanel } from "@/components/cockpit/ApproverGroupsPanel";
 import { ChangeTicketRuleSelect } from "@/components/cockpit/ChangeTicketRuleSelect";
@@ -53,8 +55,13 @@ export default async function GovernancePage() {
   const isOwner = context.roles.includes("owner");
   const canManage = isOwner || context.roles.includes("admin");
   const ownersAndAdmins = members.filter((m) => m.role === "owner" || m.role === "admin").reduce((sum, m) => sum + m._count._all, 0);
+  // Merge requests whose GitHub pull request was merged, closed or pushed past close themselves first, and the
+  // queue learns each pull request's title, link and author (lib/releaseops/approvalQueue.ts).
+  // Loaded on demand: a page that can't reach GitHub still lists every request.
+  const approvalQueue = await import("@/lib/releaseops/approvalQueue").catch(() => null);
+  const queuePulls = approvalQueue ? await approvalQueue.reconcileGithubMergeApprovals(organizationId, { withWriters: true, actorUserId: null }).catch(() => new Map<string, QueuePull>()) : new Map<string, QueuePull>();
   // Deploy approval requests waiting for a decision (environments with an approval rule).
-  const deployApprovals = await Promise.resolve().then(() => prisma.deployApprovalRequest.findMany({ where: { organizationId, status: "pending", expiresAt: { gt: new Date() } }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, environmentId: true, repositoryFullName: true, commitSha: true, reason: true, requestedBy: true, requiredApprovals: true, approvals: true, createdAt: true, approverGroupId: true, kind: true } })).catch(() => [] as Array<{ id: string; environmentId: string; repositoryFullName: string; commitSha: string; reason: string; requestedBy: string; requiredApprovals: number; approvals: unknown; createdAt: Date; approverGroupId: string | null; kind: string }>);
+  const deployApprovals = await Promise.resolve().then(() => prisma.deployApprovalRequest.findMany({ where: { organizationId, status: "pending", expiresAt: { gt: new Date() } }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, environmentId: true, repositoryFullName: true, commitSha: true, reason: true, requestedBy: true, requiredApprovals: true, approvals: true, createdAt: true, expiresAt: true, approverGroupId: true, kind: true } })).catch(() => [] as Array<{ id: string; environmentId: string; repositoryFullName: string; commitSha: string; reason: string; requestedBy: string; requiredApprovals: number; approvals: unknown; createdAt: Date; expiresAt: Date; approverGroupId: string | null; kind: string }>);
   // Approver groups (e.g. a change advisory board): their members decide deploys where an environment names them.
   // Looks at the release in the desktop preview window, recorded on the approval they were made for.
   const previewVisits = deployApprovals.length ? await listPreviewVisits(organizationId, String(context.userId), 200).catch(() => []) : [];
@@ -69,6 +76,24 @@ export default async function GovernancePage() {
   }).catch(() => [] as Array<{ id: string; label: string }>);
   const envName = (id: string) => environments.find((e) => e.id === id)?.name ?? "an unknown environment";
   const canDecide = canDecideApprovals({ email: context.email, roles: context.roles });
+  const queueFacts = approvalQueue ? await approvalQueue.describeQueue(organizationId, deployApprovals, queuePulls, context.email ?? null).catch(() => new Map<string, QueueFacts>()) : new Map<string, QueueFacts>();
+  const queueItems: QueueItem[] = deployApprovals.map((a) => {
+    const facts = queueFacts.get(a.id);
+    const requester = facts?.requester ?? "A member";
+    const summary = summarizeApproval({ kind: a.kind, repositoryFullName: a.repositoryFullName, commitSha: a.commitSha, reason: a.reason }, envName(a.environmentId), requester);
+    const [owner, repo] = summary.repository.split("/");
+    const number = facts?.pull?.number ?? summary.number;
+    const github = a.kind === "merge" && a.repositoryFullName.startsWith("github:");
+    const mayDecide = a.approverGroupId ? Boolean(groupById(a.approverGroupId)?.memberUserIds.includes(userId)) : canManage;
+    return {
+      id: a.id, kind: summary.kind, title: facts?.pull?.title ?? summary.title, number, repository: summary.repository, targetBranch: facts?.pull?.targetBranch ?? summary.targetBranch,
+      environment: envName(a.environmentId), commitSha: a.commitSha, requester, automatic: facts?.automatic ?? false, waited: waitedFor(a.createdAt), approvals: Array.isArray(a.approvals) ? a.approvals.length : 0, required: a.requiredApprovals,
+      expires: a.expiresAt.toISOString().slice(0, 16).replace("T", " ") + " UTC", approving: summary.approving, wroteIt: facts?.wroteIt === true, isRequester: a.requestedBy === userId,
+      decidedBy: mayDecide ? null : a.approverGroupId ? `Members of ${groupById(a.approverGroupId)?.name ?? "the approver group"} decide.` : "Owners and admins decide.",
+      reviewHref: github && owner && repo && number ? githubPullReviewPath(owner, repo, number) : null, githubUrl: github ? facts?.pull?.url ?? null : null,
+    };
+  });
+  const queueExtras = Object.fromEntries(deployApprovals.map((a) => [a.id, <div key={a.id}>{previewVisits.filter((v) => v.approvalId === a.id).slice(0, 3).map((v) => <p key={v.id} className="mt-1 text-xs text-zinc-400">{visitSentence(v)}</p>)}<Reach subject={{ approval: a.id }} /></div>]));
   const reviewTime = new Date();
   const unavailable = proposals.filter(p => !p.actionDigest || p.approvalExpiresAt && p.approvalExpiresAt <= reviewTime).length;
   const own = proposals.filter(p => p.proposedByUserId === String(context.userId)).length;
@@ -99,26 +124,8 @@ export default async function GovernancePage() {
       </section>
 
       <section aria-labelledby="deploy-approvals-heading" className="border-t border-white/8 py-6">
-        <h2 id="deploy-approvals-heading" className="scroll-mt-28 text-base font-medium">Deployments waiting for approval</h2>
-        {deployApprovals.length === 0 ? <p className="cockpit-empty mt-3" data-tone="green">No deployment is waiting for approval.</p> : (
-          <div className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">
-            {deployApprovals.map((a) => (
-              <div key={a.id} className="flex flex-wrap items-start justify-between gap-3 py-4">
-                <div className="min-w-0 flex-1">
-                  {a.kind === "bypass" && <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.12em] text-amber-300">Emergency bypass: skips policy, checks, rings and windows</p>}
-                  {a.kind === "merge" && <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.12em] text-sky-300">{a.repositoryFullName.startsWith("github:") ? "Merge on GitHub" : "Merge on V19 Code"}: approves merging this exact commit, not deploying it</p>}
-                  <p className="break-all text-sm">{a.repositoryFullName} <span className="font-mono text-xs text-zinc-400">@{a.commitSha.slice(0, 12)}</span> → {envName(a.environmentId)}</p>
-                  <p className="mt-1 text-xs text-zinc-400">&ldquo;{a.reason}&rdquo; · {Array.isArray(a.approvals) ? a.approvals.length : 0} of {a.requiredApprovals} approvals · asked {a.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC</p>
-                  {previewVisits.filter((v) => v.approvalId === a.id).slice(0, 3).map((v) => <p key={v.id} className="mt-1 text-xs text-zinc-400">{visitSentence(v)}</p>)}
-                  <Reach subject={{ approval: a.id }} />
-                </div>
-                {(a.approverGroupId ? groupById(a.approverGroupId)?.memberUserIds.includes(userId) : canManage)
-                  ? <DeployApprovalButtons id={a.id} isRequester={a.requestedBy === userId} kind={a.kind} />
-                  : <span className="text-xs text-zinc-500">{a.approverGroupId ? `Members of ${groupById(a.approverGroupId)?.name ?? "the approver group"} decide.` : "Owners and admins decide."}</span>}
-              </div>
-            ))}
-          </div>
-        )}
+        <h2 id="deploy-approvals-heading" className="scroll-mt-28 text-base font-medium">Deployments and merges waiting for approval</h2>
+        {deployApprovals.length === 0 ? <p className="cockpit-empty mt-3" data-tone="green">No deployment is waiting for approval.</p> : <div className="mt-4"><DeployApprovalQueue items={queueItems} extras={queueExtras} /></div>}
       </section>
 
       <section aria-labelledby="pending-approvals-heading" className="border-t border-white/8 py-6">
