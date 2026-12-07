@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CONTROL_CATEGORIES, CONTROL_LIBRARY_LAST_REVIEWED, TRUST_CONTROLS, controlCounts } from "@/lib/trust/controlLibrary";
-import { SUBPROCESSOR_NOTICE_DAYS, TRUST_DOCUMENTS } from "@/lib/trust/documentLibrary";
+import { SUBPROCESSOR_CHANGES, SUBPROCESSOR_NOTICE_DAYS, TRUST_DOCUMENTS, subprocessorObjectionDeadline } from "@/lib/trust/documentLibrary";
 import { SUBPROCESSORS, SECURITY_POLICY_ADOPTED, SECURITY_POLICY_VERSION, csaStarStatusText } from "@/lib/trust/trustCenter";
 import { VENDOR_PROFILE } from "@/lib/trust/vendorProfile";
 import { REGULATION_PAGES } from "@/lib/marketing/regulationPages";
@@ -107,7 +107,11 @@ export default function TrustSummaryPage() {
       <section aria-labelledby="summary-subprocessors" className="mt-8">
         <h2 id="summary-subprocessors" className="text-[15px] font-semibold text-white">Subprocessors</h2>
         <ul className="mt-2 space-y-1">
-          {SUBPROCESSORS.map((s) => <li key={s.name}><span className="text-zinc-100">{s.name}</span> — {s.purpose} ({s.location})</li>)}
+          {SUBPROCESSORS.map((s) => {
+            const added = SUBPROCESSOR_CHANGES.find((c) => c.kind === "added" && c.subprocessors.includes(s.name) && c.inUseFrom);
+            const deadline = added ? subprocessorObjectionDeadline(added) : null;
+            return <li key={s.name}><span className="text-zinc-100">{s.name}</span> — {s.purpose} ({s.location}){added ? `. Announced ${added.date}, handles customer data from ${added.inUseFrom}${deadline ? `; objections by ${deadline}` : ""}.` : ""}</li>;
+          })}
         </ul>
         <p className="mt-2">A new subprocessor is announced at least {SUBPROCESSOR_NOTICE_DAYS} days before it handles customer data (DPA section 5), with its start date and the last day to object. Changes: {SITE}/trust#subprocessor-changes, or as a feed at {SITE}/trust/subprocessors.xml.</p>
       </section>
