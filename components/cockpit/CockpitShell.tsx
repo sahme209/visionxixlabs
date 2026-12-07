@@ -10,6 +10,7 @@ import { Bell, ChevronDown, CircleHelp, LogOut, Menu, Search, X } from "lucide-r
 import { COCKPIT_NAV_GROUPS as groups, COCKPIT_NAV_ITEMS, COCKPIT_TABS, cockpitPathActive } from "./cockpitNavigation";
 import { CockpitCommandMenu } from "./CockpitCommandMenu";
 import { useTabIndicator } from "./useTabIndicator";
+import { useLiveReviewQueue } from "./useLiveReviewQueue";
 import { reviewCountsByHref, reviewQueueItems, type CockpitReviewQueue } from "@/lib/cockpit/reviewQueueItems";
 
 /** Closes an open <details> menu on outside click or Escape, returning focus to its summary. */
@@ -49,10 +50,12 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
   const active = (href: string) => cockpitPathActive(pathname, href);
   const current = COCKPIT_NAV_ITEMS.find(item => active(item.href));
   const extraTab = current && !COCKPIT_TABS.some(tab => tab.href === current.href) ? current : undefined;
-  const review = reviewQueueItems(reviewQueue);
+  const live = useLiveReviewQueue(reviewQueue, currentWorkspace);
+  const liveQueue = live.queue;
+  const review = reviewQueueItems(liveQueue);
   const tabCounts = reviewCountsByHref(review);
   const reviewTotal = review.reduce((sum, item) => sum + item.count, 0);
-  const reviewKnown = !!reviewQueue && Object.values(reviewQueue).some(value => value !== undefined);
+  const reviewKnown = !!liveQueue && Object.values(liveQueue).some(value => value !== undefined);
   const reviewLabel = reviewTotal ? `Waiting for review: ${reviewTotal}` : "Nothing waiting for review";
 
   // One quick styled tooltip for every title and every cut-off label (lib/ui/hoverTips.ts).
@@ -125,7 +128,8 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
             <div className={menuPanel} role="group" aria-label="Waiting for review">
               <p className="mb-2 text-xs font-semibold text-white">Waiting for review</p>
               {review.length === 0 ? <p className="text-xs leading-5 text-zinc-400">Nothing is waiting. Production changes nobody approved, deploy approvals, agent actions and policy changes for this workspace show here.</p>
-                : <ul className="grid gap-1">{review.map(item => <li key={item.key}><Link href={item.href} className="cockpit-btn gap-2.5"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-amber-300" /><span className="flex-1">{item.label[0].toUpperCase() + item.label.slice(1)}</span><span className="text-[12px] text-zinc-400">Review</span></Link></li>)}</ul>}
+                : <ul className="grid gap-1">{review.map(item => <li key={item.key}><Link href={item.href} className="cockpit-btn gap-2.5"><span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${item.key === "unexplainedChanges" ? "bg-red-400" : "bg-amber-300"}`} /><span className="flex-1">{item.label[0].toUpperCase() + item.label.slice(1)}</span><span className="text-[12px] text-zinc-400">Review</span></Link></li>)}</ul>}
+              {live.stale && live.checkedAt && <p role="status" className="mt-2 border-t border-white/8 pt-2 text-[12px] leading-5 text-zinc-400">Couldn&apos;t refresh. These counts are from {new Date(live.checkedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.</p>}
             </div>
           </details>}
           <Link href="/account/help" aria-label="Help" title="Help" aria-current={active("/account/help") ? "page" : undefined} className={iconButton}><CircleHelp aria-hidden size={15} /></Link>

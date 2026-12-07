@@ -243,7 +243,7 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
 
   const creditsTab = (<>
     {!isolated && automaticTopUpSetupPublishableKey() && isTenantAdmin(context.roles) && <p className="mt-6 text-[13px] text-zinc-400">Never run out mid-task: <a className="text-zinc-200 underline underline-offset-4" href={automaticTopUpSetupPath}>Set up automatic top-up</a></p>}
-    <CreditPacks organizationId={organizationId} canManage={canManage} open={creditSalesOpen} />
+    <CreditPacks organizationId={organizationId} canManage={canManage} open={creditSalesOpen} balance={figures ? { usedCents: figures.usedCents, leftCents: figures.leftCents, now, paceText: runway?.text, runsOut: figures.leftCents === 0 || Boolean(pace?.runsOut) } : null} />
     <CommitmentOffers organizationId={organizationId} canManage={canManage} open={creditSalesOpen} activeUntil={commitmentUntil?.toISOString() ?? null} />
     {!isolated && canManage && <PayByInvoice />}
     {invite && <ReferralInvite link={invite.link} terms={REFERRAL_TERMS} rewardLabel={referralUsd(REFERRAL.rewardCents)} earned={invite.earned} maxRewards={REFERRAL.maxRewardsPerReferrer} />}
