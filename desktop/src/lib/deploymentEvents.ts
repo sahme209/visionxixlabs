@@ -31,3 +31,13 @@ export function matchEnvironment<T extends { id: string; slug: string; name: str
   if (!key) return undefined;
   return environments.find((e) => e.id === wanted) ?? environments.find((e) => e.slug.toLowerCase() === key || e.name.toLowerCase() === key);
 }
+
+/**
+ * Fired on window from the deploy calendar ("Deploy now" on your open slot): Deploy opens with that
+ * environment selected. Nothing is dispatched; the person still checks readiness and dispatches.
+ */
+export const DEPLOY_ENVIRONMENT_EVENT = "v19:deploy-environment";
+
+export function openDeployForEnvironment(environmentId: string) {
+  try { window.dispatchEvent(new CustomEvent<string>(DEPLOY_ENVIRONMENT_EVENT, { detail: environmentId })); } catch { /* best-effort */ }
+}

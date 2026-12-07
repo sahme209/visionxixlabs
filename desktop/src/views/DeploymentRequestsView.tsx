@@ -46,7 +46,7 @@ import { readRememberedTab, writeRememberedTab } from "../lib/rememberedTab";
 import { subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigationIntent";
 import { isRunningRun, recentFailedRuns, type NeedsYouCounts } from "../lib/needsYouCounts";
 import { NeedsYouPanel } from "../components/deploy/NeedsYouPanel";
-import { openDeployForChange, openDeploySection } from "../lib/deploymentEvents";
+import { openDeployForChange, openDeployForEnvironment, openDeploySection } from "../lib/deploymentEvents";
 import { ExternalLink, ViewShell } from "../components/Primitives";
 import { desktopClient, type DeploymentExecution, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
 import { canRollBackTo } from "../lib/rollbackEligibility";
@@ -1017,7 +1017,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
         </PageTabPanel>
       </PageTabPanel>
       <PageTabPanel tabsPrefix={pageTabsId} id="scheduled" current={shownTab}>
-        {shownTab === "scheduled" && <DeployCalendar changeRequests={bookedMarks} footer={<ScheduledChanges requests={requests} loading={loading} loadError={Boolean(loadError)}
+        {shownTab === "scheduled" && <DeployCalendar changeRequests={bookedMarks} onDeploy={deployArea && !deployBlockedReason ? environmentId => { setPageTab("deploy"); openDeployForEnvironment(environmentId); } : undefined} footer={<ScheduledChanges requests={requests} loading={loading} loadError={Boolean(loadError)}
           onDeploy={deployArea && !deployBlockedReason ? request => { setPageTab("deploy"); openDeployForChange({requestId: request.id, requestTitle: request.title, environment: request.releaseContext.scope.targetEnvironment}); } : undefined} onOpenChanges={() => openChangeRequests("all")} />} />}
       </PageTabPanel>
       <PageTabPanel tabsPrefix={mode === "changes" ? CHANGE_REQUEST_TABS_PREFIX : pageTabsId} id={mode === "changes" ? "change-requests" : "releases"} current={mode === "changes" ? "change-requests" : shownTab}>

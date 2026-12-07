@@ -20,13 +20,18 @@ A month grid of free-text events solves none of these, because it doesn't know t
 - **Collisions before they happen.** Overlapping slots on one environment are shown to both people (with "you take turns" when one deploy at a time is on). Owners and admins can refuse overlaps instead.
 - **Planned and what happened.** After each slot V19 matches the first successful V19 deploy run to that environment (and repository, when the slot names one) sent from 15 minutes before the slot to its end (on time) or up to 2 hours after (late, with by how much). Otherwise the slot didn't happen. Deploys that match no slot are listed as "went out without a slot".
 - **In your own calendar.** Each person makes a private subscription link (iCalendar) for Google Calendar, Outlook or Apple Calendar: every booked slot and freeze, refreshed about every 15 minutes. Only the SHA-256 of the link is stored. It stops when the person stops it, makes a new one or leaves the workspace, or when an admin stops it or turns subscriptions off. With "busy" detail, subscribed calendars show only "Deploy booked · Production" and "Freeze · Production".
+- **Right now first.** The top of the calendar lists the few things that matter in the next hours, most urgent first, each with its one action: your slot the gate would now refuse ("Find a new time"), your slot that ended without a deploy (it still counts as late for 2 hours) and your open slot ("Deploy now"), whose slot is open on which environment, slots starting within 2 hours, and freezes now or within a day. Times are relative and move on with the clock between reads. Pure rule: `calendarNow` in `lib/deployCalendar/calendarNow.ts`.
+- **Pick a clear time.** The booking form offers up to four clear times for the chosen environment and length, at least 3 hours apart, found with the same `checkSlot` the booking uses (`suggestOpenings`), so a suggestion never brings a warning or refusal. Typing a time still works and is still checked live.
+- **Move a slot.** "Find a new time" opens the form filled from your slot; the new slot is booked first and the old one is cancelled only after, so you never lose the time you had.
+- **On the Deploy screen.** Deploy shows one line for the selected environment: your open slot (the deploy counts as on time), someone else's open slot (you can still deploy; it is recorded without a slot), or a slot starting within 2 hours; the environment card says "Your slot" or "Booked". "Deploy now" from the calendar opens Deploy on that environment.
 - **A slot is a plan, not a permission.** It never lets a deploy past the release gate, and a deploy without a slot is not refused (it is recorded as unplanned).
 
 ## Where it lives
 
 | Place | What |
 |---|---|
-| Desktop → Deployments → **Calendar** (was Scheduled) | Book a slot with a live check, Open water picture with slot bars (1 day back, 14 days), Booked ahead with re-checks and Cancel, Planned and what happened (7 days), your calendar link. Approved change requests waiting for their window stay listed below. |
+| Desktop → Deployments → **Calendar** (was Scheduled) | Right now (most urgent first, with Deploy now and Find a new time), book a slot from offered clear times with a live check, Open water picture with slot bars (1 day back, 14 days), Booked ahead with re-checks and Cancel, Planned and what happened (7 days), your calendar link. Approved change requests waiting for their window stay listed below. |
+| Desktop → Deployments → **Deploy** | One line on whose slot the selected environment has now or next, and a "Your slot" or "Booked" tag on the environment card. Never refuses. |
 | Cockpit → Governance → **Deploy calendar** | Workspace rules (overlaps, subscriptions, feed detail), booked slots with Cancel, the 7-day record, every working subscription link with Stop. |
 | `GET /api/calendar/feed/<link>` | The iCalendar feed. Every refusal is the same 404. |
 

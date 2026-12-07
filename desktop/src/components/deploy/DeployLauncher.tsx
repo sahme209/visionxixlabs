@@ -10,13 +10,15 @@ import { Notice } from "../Notice";
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { balancedColumns } from "../../../../lib/cockpit/balancedColumns";
 import { PageTabPanel, PageTabs } from "../PageTabs";
-import { DEPLOY_CHANGE_EVENT, DEPLOY_SECTION_EVENT, matchEnvironment, type DeployChangeTarget, type DeploySection } from "../../lib/deploymentEvents";
+import { DEPLOY_CHANGE_EVENT, DEPLOY_ENVIRONMENT_EVENT, DEPLOY_SECTION_EVENT, matchEnvironment, type DeployChangeTarget, type DeploySection } from "../../lib/deploymentEvents";
 import { readRememberedTab, writeRememberedTab } from "../../lib/rememberedTab";
 import { desktopClient, type DeploymentExecution, type VerifiedDesktopIdentity } from "../../lib/desktopClient";
 import { plainError } from "../../lib/errorMessages";
 import { viewerRestriction } from "../../lib/viewerAccess";
 import { activeFreezeLabel, authorityFor, DeployGroup, type EnvironmentListItem } from "./deployShared";
 import { EnvironmentDeployPanel, EnvironmentDeployStatus } from "./EnvironmentDeployPanel";
+import { slotLineFor } from "../../../../lib/deployCalendar/calendarNow";
+import type { CalendarSlot } from "../../../../lib/deployCalendar/calendarKernel";
 import { FanOutPanel } from "./FanOutPanel";
 import { DeployApprovalsPanel } from "./DeployApprovalsPanel";
 import { SecretsPanel } from "./SecretsPanel";
@@ -47,6 +49,14 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
     window.addEventListener(DEPLOY_CHANGE_EVENT, open);
     return () => window.removeEventListener(DEPLOY_CHANGE_EVENT, open);
   }, [setSection]);
+  // "Deploy now" on your open slot (Deployments → Calendar): open Deploy with that environment selected.
+  useEffect(() => {
+    const open = (event: Event) => { const id = (event as CustomEvent<string>).detail; if (typeof id === "string" && id) { setSection("deploy"); setSelectedId(id); } };
+    window.addEventListener(DEPLOY_ENVIRONMENT_EVENT, open);
+    return () => window.removeEventListener(DEPLOY_ENVIRONMENT_EVENT, open);
+  }, [setSection]);
+  // Who holds each environment's slot on the deploy calendar. Shown, never enforced: a slot is a plan.
+  const [calendar, setCalendar] = useState<{ slots: CalendarSlot[]; meId: string } | null>(null);
   const changeEnvironment = changeTarget && environments ? matchEnvironment(environments.filter((e) => !e.archivedTenant), changeTarget.environment) : undefined;
   useEffect(() => { if (changeEnvironment) setSelectedId(changeEnvironment.id); }, [changeEnvironment]);
   const load = useCallback(() => {
@@ -54,6 +64,7 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
       if (r.ok) { setEnvironments(r.data.environments); setError(null); setSelectedId((current) => current || r.data.environments.find((e) => !(e as EnvironmentListItem).archivedTenant)?.id || ""); }
       else setError(plainError(r.error, "Environments couldn't be loaded. Try again shortly."));
     }, () => setError("Environments couldn't be loaded. Try again shortly."));
+    void Promise.resolve().then(() => desktopClient.deployCalendar()).then((r) => { if (r.ok) setCalendar({ slots: r.data.slots, meId: r.data.meId }); }, () => undefined);
     void Promise.resolve().then(() => desktopClient.listDeploymentExecutions()).then((r) => { if (r.ok) setExecutions(r.data.executions); }, () => undefined);
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -70,6 +81,11 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
   const shown: DeploySection = section === "rings" && live.length === 0 ? "deploy" : section;
   const selected = live.find((e) => e.id === selectedId) ?? null;
   const canDeploy = authorityFor(identity).canDeploy;
+  const slotLine = selected && calendar ? slotLineFor({ environmentId: selected.id, slots: calendar.slots, meId: calendar.meId, now }) : null;
+  const slotTag = (environmentId: string) => {
+    const line = calendar ? slotLineFor({ environmentId, slots: calendar.slots, meId: calendar.meId, now }) : null;
+    return line?.tone === "running" ? "Your slot" : line?.tone === "attention" ? "Booked" : null;
+  };
   const blockedReason = canDeploy ? undefined : viewerRestriction(identity.role, "deploy") ?? "Your role can't start deployments. An owner, admin or someone with deploy rights can.";
   return (
     <section aria-label="Deploy" className="space-y-4">
@@ -104,7 +120,7 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
                 const tier = TIER_WORD[e.tier.toLowerCase()] ?? e.tier;
                 return (
                   <button key={e.id} type="button" role="radio" aria-checked={e.id === selectedId} onClick={() => setSelectedId(e.id)} className="release-path-gate" data-row-start={index % balancedColumns(live.length, 6) === 0 ? "" : undefined} data-row-start-mid={index % balancedColumns(live.length, 5) === 0 ? "" : undefined} data-state={frozen ? "frozen" : e.hasApprovalPolicy ? "guarded" : "open"}>
-                    <span className="release-path-tier">{tier.toLowerCase() === e.name.trim().toLowerCase() ? e.tier : tier}{frozen && <span className="release-path-frozen">{frozen}</span>}</span>
+                    <span className="release-path-tier">{tier.toLowerCase() === e.name.trim().toLowerCase() ? e.tier : tier}{frozen && <span className="release-path-frozen">{frozen}</span>}{!frozen && slotTag(e.id) && <span className="release-path-frozen" data-slot="">{slotTag(e.id)}</span>}</span>
                     <span className="release-path-name">{e.name}</span>
                     <span className="release-path-rule"><i aria-hidden="true" />{e.hasApprovalPolicy ? "Approval asked before deploying" : "No approval asked"}</span>
                   </button>);
@@ -114,6 +130,7 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
         </DeployGroup>
         {selected && (
           <DeployGroup label={`Deploy to ${selected.name}`}>
+            {slotLine && <p data-testid="deploy-slot-line" data-tone={slotLine.tone} className="deploy-slot-line mx-4 mt-3">{slotLine.text}</p>}
             <div className="px-4 pt-3"><EnvironmentDeployStatus environmentId={selected.id} executions={executions} onChanged={changed} canDeploy={canDeploy} /></div>
             <EnvironmentDeployPanel key={selected.id} environment={selected} environments={live} identity={identity} executions={executions} onDeployed={changed} linkReleaseRequestId={changeTarget && changeEnvironment?.id === selected.id ? changeTarget.requestId : undefined} />
           </DeployGroup>
