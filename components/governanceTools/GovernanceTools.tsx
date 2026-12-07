@@ -99,7 +99,7 @@ function ReplayPanel({ organizationId }: { organizationId: string }) {
       <label htmlFor="replay-preset" className="text-xs text-zinc-400">Draft rule</label>
       <select id="replay-preset" value={preset} onChange={(e) => setPreset(e.target.value)} className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm">{Object.entries(PRESETS).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}</select>
       <button type="button" disabled={busy} onClick={() => void run()} className="mt-3 rounded-lg border border-white/15 px-3 py-1.5 text-sm text-zinc-200 disabled:opacity-50">{busy ? "Replaying…" : "Replay"}</button>
-      {error && <p role="alert" className="mt-3 text-sm text-rose-300">Could not replay ({error}).</p>}
+      {error && <div role="alert" data-tone="red" className="cockpit-notice mt-3"><p>Could not replay ({error}).</p></div>}
       {out && t && <div role="status" className="mt-3 text-sm text-zinc-300">
         <p>{String((out.window as Json).actions)} actions. Newly blocked: {String(out.newlyBlocked)} · newly auto-approved: {String(out.newlyAutoApproved)} · stricter: {String(out.stricter)} · looser: {String(out.looser)}</p>
         <p className="mt-1 text-xs text-zinc-500">Before: {String(t.before.auto)} auto, {String(t.before.needs_approval)} approval, {String(t.before.blocked)} blocked. After: {String(t.after.auto)} auto, {String(t.after.needs_approval)} approval, {String(t.after.blocked)} blocked.</p>
@@ -121,7 +121,7 @@ function ImpactPanel() {
       <label htmlFor="impact-paths" className="sr-only">Changed file paths</label>
       <textarea id="impact-paths" value={text} onChange={(e) => setText(e.target.value)} rows={4} placeholder={"prisma/migrations/…/migration.sql\n.github/workflows/deploy.yml"} spellCheck={false} className="w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-xs" />
       <button type="button" disabled={busy || !text.trim()} onClick={() => void run()} className="mt-3 rounded-lg border border-white/15 px-3 py-1.5 text-sm text-zinc-200 disabled:opacity-50">Preview</button>
-      {out && ("error" in out ? <p role="alert" className="mt-3 text-sm text-rose-300">Could not preview ({String(out.error)}).</p> :
+      {out && ("error" in out ? <div role="alert" data-tone="red" className="cockpit-notice mt-3"><p>Could not preview ({String(out.error)}).</p></div> :
         <div role="status" className="mt-3 text-sm text-zinc-300">
           <p>Blast radius: <strong className="font-medium">{String(out.blastRadius)}</strong> · rollback: {out.rollback === "needs_plan" ? "needs a plan" : "likely clean"} · {String(out.files)} files</p>
           <p className="mt-1 text-xs text-zinc-500">{(out.areas as { area: string; files: number }[]).map((a) => `${a.area.replace("_", " ")} (${a.files})`).join(" · ")}</p>
