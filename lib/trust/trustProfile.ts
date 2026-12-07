@@ -16,7 +16,7 @@ import { STATUSPAGE_PATHS } from "@/lib/status/statuspageFormat";
 import { UPTIME_HISTORY_CSV_PATH } from "@/lib/status/uptimeHistoryCsv";
 import { INCIDENT_REGISTER_CSV_PATH, INCIDENT_REGISTER_DAYS } from "@/lib/status/incidentRegisterCsv";
 import { MAINTENANCE_CALENDAR_PATH } from "@/lib/status/maintenanceCalendar";
-import { STATUS_HISTORY_DAYS } from "@/lib/status/statusHistory";
+import { STATUS_HISTORY_DAYS, UPTIME_WINDOWS_DAYS } from "@/lib/status/statusHistory";
 import { TRUST_CHANGES_FEED_PATH } from "./trustChanges";
 import { FRAMEWORK_NAMES } from "@/lib/compliance/regulatorFrameworks";
 import { CONTROL_ORDER, REGULATION_PAGES, REGULATION_PAGES_LAST_REVIEWED, regulationControlRows } from "@/lib/marketing/regulationPages";
@@ -31,6 +31,9 @@ const ASSURANCE_STATEMENT =
 
 const AVAILABILITY_STATEMENT =
   "No contractual uptime or support SLA is offered. Availability figures are measured from hourly checks and published, not promised; an hour that could not be checked is counted as not checked, never as up.";
+
+const UPTIME_COUNTING_RULE =
+  "Uptime figures start at the first hourly check. Hours before checks began are left out; every hour after that which was not checked or not operational counts against the figure. Until a 7, 30 or 90-day window is fully covered, the figure is labelled \"since <date>\" instead of the window length.";
 
 function latest(...dates: string[]): string {
   return [...dates].sort().at(-1) ?? "";
@@ -96,6 +99,8 @@ export function trustProfile(origin = "https://visionxixlabs.com") {
       statuspageApi: STATUSPAGE_PATHS.map((p) => `${origin}${p}`),
       badge: `${origin}/status/badge.svg`,
       uptimeBadge: `${origin}/status/uptime.svg?days=30`,
+      uptimeWindowsDays: [...UPTIME_WINDOWS_DAYS],
+      uptimeCounting: UPTIME_COUNTING_RULE,
     },
     incidentResponse: {
       plan: `${origin}/trust/policies/pol-04`,
