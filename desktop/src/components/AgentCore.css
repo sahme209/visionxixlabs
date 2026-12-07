@@ -2,7 +2,7 @@
    on thin leader lines. One accent (ice blue, a state colour here: the Agent is attending), neutral
    everywhere else. Motion is drawn by AgentCore.tsx and is off with reduced motion. */
 .agent-core { --agent-core-ice: 159 212 255; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 240px minmax(0, 1fr); align-items: center; gap: 0 12px; margin: 0 auto 2px; text-align: left; animation: agent-hero-rise .7s cubic-bezier(.2,0,0,1) both; }
-.agent-core-ring { position: relative; width: 240px; height: 240px; }
+.agent-core-ring { position: relative; display: block; width: 240px; height: 240px; }
 .agent-core-ring::before { content: ""; position: absolute; inset: -40px; border-radius: 999px; background: radial-gradient(closest-side, rgb(120 180 255 / 0.13), transparent); pointer-events: none; transition: opacity .24s cubic-bezier(.2,0,0,1); opacity: .7; }
 .agent-core[data-mode="listening"] .agent-core-ring::before, .agent-core[data-mode="hearing"] .agent-core-ring::before, .agent-core[data-mode="working"] .agent-core-ring::before { opacity: 1; }
 .agent-core-ring svg { position: relative; display: block; width: 100%; height: 100%; overflow: visible; }
@@ -39,6 +39,19 @@
 .agent-core-callout[data-lit]::after { background: rgb(var(--agent-core-ice) / 0.9); }
 .agent-core-callout[data-lit]::before { animation: agent-core-ping 1.2s cubic-bezier(.2,0,0,1) infinite; }
 @keyframes agent-core-ping { from { box-shadow: 0 0 0 0 rgb(var(--agent-core-ice) / 0.55); } to { box-shadow: 0 0 0 12px rgb(var(--agent-core-ice) / 0); } }
+
+/* Compact Core: the ring alone, 44px, in the working rows of a chat. Strokes are restated in the
+   320 viewBox so they stay about 1.5px on screen; the fine ticks and inner arcs are dropped. */
+.agent-core.agent-core-compact { display: inline-block; flex: none; width: 44px; height: 44px; margin: 0; animation: none; vertical-align: middle; }
+.agent-core-compact .agent-core-ring { width: 44px; height: 44px; }
+.agent-core-compact .agent-core-ring::before { inset: -10px; }
+.agent-core-compact .agent-core-tick, .agent-core-compact .agent-core-arc-inner, .agent-core-compact .agent-core-arc-dashed, .agent-core-compact .agent-core-arc-hub { display: none; }
+.agent-core-compact .agent-core-arc-top, .agent-core-compact .agent-core-arc-bottom { stroke-width: 9; }
+.agent-core-compact .agent-core-wave { stroke-width: 8; }
+.agent-core-compact .agent-core-sweep { stroke-width: 16; }
+.agent-core-compact .agent-core-capsule, .agent-core.agent-core-compact[data-mode] .agent-core-capsule { transform: scale(2.1); }
+.agent-core-compact .agent-core-track { display: none; }
+.agent-core-compact .agent-core-body { stroke-width: 5; }
 
 /* The launch column is the container: the Core may be wider than the reading column beside it.
    Narrow windows and Build mode's narrow chat column: ring on top, callouts as a quiet 2 × 2 grid. */
