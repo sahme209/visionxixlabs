@@ -13,6 +13,7 @@ import { loadAppEnv } from "@/lib/config/env";
 import { prisma } from "@/lib/db";
 import { runScheduledControlChecks } from "@/lib/compliance/scheduledControlChecks";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -25,7 +26,7 @@ interface ComplianceControlCheckRunRepo {
   };
 }
 
-export async function GET(req: NextRequest) {
+async function scheduledGET(req: NextRequest) {
   return handle(req);
 }
 
@@ -55,3 +56,5 @@ async function handle(req: NextRequest) {
 
   return NextResponse.json({ ok: true, data: { checked: results.length, results } });
 }
+
+export const GET = withEngineRun("/api/cron/compliance-control-check", scheduledGET);

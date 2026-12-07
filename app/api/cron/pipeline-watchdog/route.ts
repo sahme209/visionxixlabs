@@ -12,12 +12,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isCronRequestAuthorized, cronSecretFromEnv } from "@/lib/cron/cronAuth";
 import { failAbandonedPipelineStages } from "@/lib/workforce/pipelines/pipelineRunner";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-export async function GET(req: NextRequest) { return handle(req); }
+async function scheduledGET(req: NextRequest) { return handle(req); }
 export async function POST(req: NextRequest) { return handle(req); }
 
 async function handle(req: NextRequest) {
@@ -30,3 +31,5 @@ async function handle(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "sweep_failed" }, { status: 500 });
   }
 }
+
+export const GET = withEngineRun("/api/cron/pipeline-watchdog", scheduledGET);

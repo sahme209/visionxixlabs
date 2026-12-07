@@ -9,12 +9,13 @@ import { loadAppEnv } from "@/lib/config/env";
 import { tickSecrets } from "@/lib/secrets/secretsStore";
 import { secretsEnabled } from "@/lib/secrets/secretsKernel";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-export async function GET(req: NextRequest) { return handle(req); }
+async function scheduledGET(req: NextRequest) { return handle(req); }
 export async function POST(req: NextRequest) { return handle(req); }
 
 async function handle(req: NextRequest): Promise<NextResponse> {
@@ -26,3 +27,5 @@ async function handle(req: NextRequest): Promise<NextResponse> {
   if (!result) return NextResponse.json({ ok: false, reason: "secrets_unavailable" }, { status: 503 });
   return NextResponse.json({ ok: true, ...result });
 }
+
+export const GET = withEngineRun("/api/cron/v19-secrets", scheduledGET);
