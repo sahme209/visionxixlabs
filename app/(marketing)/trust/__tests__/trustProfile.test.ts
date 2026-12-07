@@ -71,10 +71,13 @@ describe("trust profile", () => {
   it("lists every change-safety framework with the regulation page's references and no certification", () => {
     const cs = profile.changeSafety;
     expect(cs.statement).toMatch(/holds none of these certifications or authorizations/);
+    expect(cs.readinessCheck).toMatch(/Nothing is sent to V19/);
+    expect(cs.readinessCheck).toMatch(/not an assessment or legal advice/);
     expect(cs.frameworks.map((f) => f.id)).toEqual(REGULATION_PAGES.map((p) => p.framework));
     for (const page of REGULATION_PAGES) {
       const f = cs.frameworks.find((x) => x.id === page.framework)!;
       expect(f.certificationHeld).toBe(false);
+      expect(f.readinessCheck).toBe(`${ORIGIN}/change-safety/${page.slug}#readiness`);
       expect(Object.keys(f.references)).toEqual(cs.controls);
       for (const row of regulationControlRows(page)) expect(f.references[row.key]).toBe(row.reference);
     }
