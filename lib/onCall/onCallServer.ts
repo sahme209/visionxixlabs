@@ -119,7 +119,7 @@ async function pageStep(input: { organizationId: string; pageId: string; steps: 
   return { userIds, emailed };
 }
 
-export interface OnCallTickResult { opened: number; escalated: number; resolved: number; skipped?: "disabled" | "migration_pending" }
+export interface OnCallTickResult { opened: number; escalated: number; resolved: number; failed?: number; skipped?: "disabled" | "migration_pending" }
 
 /** One pass: open pages for new incidents, escalate overdue ones, close finished ones. */
 export async function tickOnCall(now = new Date(), send: SendEmail = resendSend): Promise<OnCallTickResult> {
@@ -166,7 +166,17 @@ export async function tickOnCall(now = new Date(), send: SendEmail = resendSend)
       const page = await prisma.onCallPage.create({ data: { organizationId, incidentId: incident.id, policyId: policy.id, status: "triggered", stepIndex: 0, triggeredAt: now, nextEscalationAt: plan.nextEscalationAt } }).catch(() => null);
       if (!page) continue; // another tick opened it first
       await event(organizationId, page.id, "triggered", [], null, `${incident.severity} incident opened`);
-      const { userIds } = await pageStep({ organizationId, pageId: page.id, steps: steps.value, index: 0, incident, escalated: false, send, now });
+      let userIds: string[];
+      try {
+        ({ userIds } = await pageStep({ organizationId, pageId: page.id, steps: steps.value, index: 0, incident, escalated: false, send, now }));
+      } catch {
+        // Nobody was paged (e.g. a database blip). Remove the page so the next
+        // tick opens it again and pages step one, instead of leaving a page
+        // that waits silently for its first escalation.
+        await prisma.onCallPage.deleteMany({ where: { id: page.id, stepIndex: 0 } }).catch(() => undefined);
+        result.failed = (result.failed ?? 0) + 1;
+        continue;
+      }
       await prisma.onCallPage.update({ where: { id: page.id }, data: { currentUserIds: userIds, notifiedUserIds: userIds } }).catch(() => undefined);
       await audit(organizationId, "on_call.page_triggered", page.id, `Paged ${userIds.length} ${userIds.length === 1 ? "person" : "people"} for a ${incident.severity} incident`);
       result.opened++;
@@ -192,7 +202,15 @@ export async function tickOnCall(now = new Date(), send: SendEmail = resendSend)
     const claimed = await prisma.onCallPage.updateMany({ where: { id: page.id, status: "triggered", stepIndex: page.stepIndex }, data: { stepIndex: plan.index, nextEscalationAt: plan.nextEscalationAt } });
     if (claimed.count !== 1) continue;
     await event(page.organizationId, page.id, "escalated", [], null, `Step ${(plan.index % steps.value.length) + 1}${plan.index >= steps.value.length ? `, repeat ${Math.floor(plan.index / steps.value.length)}` : ""}`);
-    const { userIds } = await pageStep({ organizationId: page.organizationId, pageId: page.id, steps: steps.value, index: plan.index, incident, escalated: true, send, now });
+    let userIds: string[];
+    try {
+      ({ userIds } = await pageStep({ organizationId: page.organizationId, pageId: page.id, steps: steps.value, index: plan.index, incident, escalated: true, send, now }));
+    } catch {
+      // Give the step back so the next tick pages it, and keep escalating everyone else's pages.
+      await prisma.onCallPage.updateMany({ where: { id: page.id, status: "triggered", stepIndex: plan.index }, data: { stepIndex: page.stepIndex, nextEscalationAt: now } }).catch(() => undefined);
+      result.failed = (result.failed ?? 0) + 1;
+      continue;
+    }
     await prisma.onCallPage.update({ where: { id: page.id }, data: { currentUserIds: userIds, notifiedUserIds: [...new Set([...page.notifiedUserIds, ...userIds])] } }).catch(() => undefined);
     await audit(page.organizationId, "on_call.page_escalated", page.id, `Escalated a page to step ${(plan.index % steps.value.length) + 1}`);
     result.escalated++;
