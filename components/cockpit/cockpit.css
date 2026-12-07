@@ -635,3 +635,10 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
 .cockpit-how[open] > summary::after { transform: rotate(90deg); }
 .cockpit-how > summary:hover, .cockpit-how[open] > summary { color: #e4e4e7; }
 .cockpit-how > p { margin-top: 6px; font-size: 14px; line-height: 20px; color: #a1a1aa; }
+
+/* Round 65: the page-level "How it works" (CockpitPageHeader) is the same toggle as the one on cards. */
+.cockpit-content header > .cockpit-how { margin-top: 8px; }
+/* Closed, the toggle sits on the lead sentence's line instead of taking a row of its own. */
+.cockpit-content :not(header) > p:has(+ .cockpit-how:not([open])) { display: inline-block; vertical-align: baseline; }
+.cockpit-content :not(header) > .cockpit-how:not([open]) { display: inline-block; margin: 0 0 0 10px; vertical-align: baseline; }
+.cockpit-content :not(header) > .cockpit-how:not([open]) > summary { min-height: 0; }
