@@ -338,7 +338,7 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
             liveSha={(shownRollout.canary.state === "running" ? shownEnv?.current?.commitSha : null) ?? null}
             onAct={(action) => onCanary(shownRollout, envName(shownRollout.environmentId), action)} />
         )}
-        {shownRollout && shownRollout.id === shown && <ReleaseAddress key={shownRollout.id} appId={data.app.id} release={shownRollout} hasPreviewServer={Boolean(data.app.previewServerId)} onChanged={reload} />}
+        {shownRollout && shownRollout.id === shown && <ReleaseAddress key={`address-${shownRollout.id}`} appId={data.app.id} release={shownRollout} hasPreviewServer={Boolean(data.app.previewServerId)} onChanged={reload} />}
         {shown && <LogViewer key={shown} rolloutId={shown} title="Build and deploy output" replaced={!currentIds.has(shown) && !canaryIds.has(shown)} />}
       </div>
     </div>
