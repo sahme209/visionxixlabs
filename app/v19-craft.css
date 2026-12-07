@@ -856,10 +856,20 @@ body:has(.site-navigation) main > .craft-page-nav + section:not([class*="pt-"]):
 
 /* 14. Round 42: the product walkthrough block lines up with the sections around it,
    and on phones its four tabs sit in two even rows instead of three and one. */
-@media (max-width: 1279.98px) {
-  body:has(.site-navigation) main .product-tour { padding-inline: 0; }
-}
+body:has(.site-navigation) main .product-tour { padding-inline: 0; }
 @media (max-width: 639.98px) {
   body:has(.site-navigation) main .product-tour-tabs { display: grid; grid-template-columns: 1fr 1fr; border-radius: 12px; }
   body:has(.site-navigation) main .product-tour-tabs button { border-radius: 8px; }
+}
+
+/* 15. Round 44: one left edge per page at tablet and desktop widths too. */
+body:has(.site-navigation) main .v19-story { padding-inline: var(--public-gutter); }
+@media (min-width: 1280px) {
+  body:has(.site-navigation) main .v19-story { padding-inline: 0; }
+}
+@media (min-width: 640px) and (max-width: 1023.98px) {
+  body:has(.site-navigation) main > section[class~="px-5"][class~="sm:px-8"]:not([aria-labelledby="public-benefits-title"]) { padding-inline: var(--public-gutter); }
+}
+@media (min-width: 640px) and (max-width: 1359.98px) {
+  body:has(.site-navigation) main section[aria-labelledby="public-benefits-title"] { padding-inline: 0; }
 }
