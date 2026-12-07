@@ -119,5 +119,7 @@ describe("trust profile incident response", () => {
     expect(ir.tabletopTested).toBe(eng07?.status === "in_place");
     expect(ir.tabletopTested).toBe(false);
     expect(ir.incidentList).toBe("https://visionxixlabs.com/status/incidents.csv");
+    expect(ir.firstUpdateMedian).toBe("https://visionxixlabs.com/status#status-past");
+    expect(ir.firstUpdateMedianDays).toBe(90);
   });
 });

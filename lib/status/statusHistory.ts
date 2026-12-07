@@ -11,6 +11,9 @@ export type DayState = "operational" | "partial" | "degraded" | "down" | "no_dat
 export interface Sample { takenAt: Date; overall: Verdict }
 export interface DayBar { date: string; state: DayState; checkedHours: number; operationalHours: number; incidentCount: number }
 
+/** Days of history /status shows (bars, past incidents, median first update). */
+export const STATUS_HISTORY_DAYS = 90;
+
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const dayKey = (d: Date) => d.toISOString().slice(0, 10);
 

@@ -16,6 +16,7 @@ import { STATUSPAGE_PATHS } from "@/lib/status/statuspageFormat";
 import { UPTIME_HISTORY_CSV_PATH } from "@/lib/status/uptimeHistoryCsv";
 import { INCIDENT_REGISTER_CSV_PATH, INCIDENT_REGISTER_DAYS } from "@/lib/status/incidentRegisterCsv";
 import { MAINTENANCE_CALENDAR_PATH } from "@/lib/status/maintenanceCalendar";
+import { STATUS_HISTORY_DAYS } from "@/lib/status/statusHistory";
 import { TRUST_CHANGES_FEED_PATH } from "./trustChanges";
 import { FRAMEWORK_NAMES } from "@/lib/compliance/regulatorFrameworks";
 import { CONTROL_ORDER, REGULATION_PAGES, REGULATION_PAGES_LAST_REVIEWED, regulationControlRows } from "@/lib/marketing/regulationPages";
@@ -105,6 +106,8 @@ export function trustProfile(origin = "https://visionxixlabs.com") {
       incidentList: `${origin}${INCIDENT_REGISTER_CSV_PATH}`,
       incidentListDays: INCIDENT_REGISTER_DAYS,
       incidentFeed: `${origin}/status/feed.xml`,
+      firstUpdateMedian: `${origin}/status#status-past`,
+      firstUpdateMedianDays: STATUS_HISTORY_DAYS,
     },
     portability: {
       page: `${origin}/trust/leaving`,
