@@ -59,6 +59,8 @@ describe("trust profile", () => {
     expect(profile.controls.counts).toEqual(controlCounts());
     expect(profile.questionnaire.items).toHaveLength(SECURITY_QUESTIONNAIRE.length);
     expect(profile.subprocessors).toHaveLength(SUBPROCESSORS.length);
+    expect(profile.subprocessors.find((s) => s.name === "Amazon Web Services")?.inUseFrom).toBe("2026-12-21");
+    expect(profile.subprocessors.filter((s) => s.inUseFrom === null).length).toBeGreaterThan(0);
     expect(profile.policies.items).toHaveLength(SECURITY_POLICIES.length);
     expect(profile.documents).toHaveLength(TRUST_DOCUMENTS.length);
   });

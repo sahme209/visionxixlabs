@@ -5,7 +5,7 @@
  * "No" answer included, and each item points back to where a person can check it.
  */
 import { CONTROL_LIBRARY_LAST_REVIEWED, TRUST_CONTROLS, controlCounts } from "./controlLibrary";
-import { DOCUMENT_LIBRARY_LAST_REVIEWED, SUBPROCESSOR_CHANGES, SUBPROCESSOR_NOTICE_DAYS, TRUST_DOCUMENTS, subprocessorObjectionDeadline } from "./documentLibrary";
+import { DOCUMENT_LIBRARY_LAST_REVIEWED, SUBPROCESSOR_CHANGES, SUBPROCESSOR_NOTICE_DAYS, TRUST_DOCUMENTS, subprocessorObjectionDeadline, subprocessorStartDate } from "./documentLibrary";
 import { QUESTIONNAIRE_LAST_REVIEWED, SECURITY_QUESTIONNAIRE } from "./securityQuestionnaire";
 import { SECURITY_UPDATES } from "./securityUpdates";
 import { CSA_STAR, SECURITY_POLICIES, SECURITY_POLICY_ADOPTED, SECURITY_POLICY_VERSION, SUBPROCESSORS, TRUST_CENTER_LAST_REVIEWED } from "./trustCenter";
@@ -145,7 +145,7 @@ export function trustProfile(origin = "https://visionxixlabs.com") {
       csv: `${origin}${SHARED_RESPONSIBILITY_CSV_PATH}`,
       lastReviewed: SHARED_RESPONSIBILITY_LAST_REVIEWED,
     },
-    subprocessors: SUBPROCESSORS.map((s) => ({ name: s.name, purpose: s.purpose, data: s.data, location: s.location })),
+    subprocessors: SUBPROCESSORS.map((s) => ({ name: s.name, purpose: s.purpose, data: s.data, location: s.location, inUseFrom: subprocessorStartDate(s.name) })),
     subprocessorFeed: `${origin}/trust/subprocessors.xml`,
     subprocessorChangeNotice: {
       noticeDays: SUBPROCESSOR_NOTICE_DAYS,
