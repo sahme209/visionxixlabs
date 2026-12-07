@@ -63,3 +63,17 @@ describe("channel status text", () => {
     expect(channelStatusText({ connected: true, source: "env", oauth: false, state: "connected", tokenExpiresAt: null, renews: false })).toBe("Connected (environment)");
   });
 });
+
+import { isCompanyPage } from "../publishers.server";
+import { PROVIDERS } from "../oauth";
+
+describe("LinkedIn posts only as the company page", () => {
+  it("accepts an organization URN and refuses a personal profile", () => {
+    expect(isCompanyPage("urn:li:organization:111610834")).toBe(true);
+    expect(isCompanyPage("urn:li:person:abc123")).toBe(false);
+    expect(isCompanyPage("")).toBe(false);
+  });
+  it("never asks LinkedIn for permission to post as the member", () => {
+    expect(PROVIDERS.linkedin.scopes.some((s) => s.includes("member"))).toBe(false);
+  });
+});
