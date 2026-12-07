@@ -13,7 +13,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { desktopClient } from "../lib/desktopClient";
 import { Notice } from "./Notice";
 import {
-  canDeployUnder, fromLocalInput, groupTickets, nextStep, phaseLabel, previewHeadline, reviewCue, RISK_LABEL, shortTime, ticketError, ticketTrack, timeCue,
+  canDeployUnder, fromLocalInput, groupTickets, nextStep, phaseLabel, emergencySummary, needsYouText, previewHeadline, reviewCue, RISK_LABEL, shortTime, ticketError, ticketTrack, timeCue,
   toLocalInput, trackSummary, typeBadge, windowText,
   type SlotData, type TicketList, type TicketPreview, type TicketRow, type TrackStep,
 } from "../../../lib/changeTickets/v19/ticketPresentation";
@@ -57,12 +57,15 @@ export function V19ChangeTickets({ active, prefill, onDeployUnder }: { active: b
 
   const lanes = list ? groupTickets(list.tickets) : [];
   const firstDecision = lanes.find((l) => l.lane === "needs_you")?.tickets[0]?.id;
+  const needsYou = list ? needsYouText(list.needsYou) : null;
+  const emergencies = list ? emergencySummary(list.tickets, now) : null;
   return (
     <section aria-labelledby="v19-change-tickets-title" className="glass-card space-y-3 p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id="v19-change-tickets-title" className="text-sm font-semibold text-zinc-100">Change tickets{list && list.needsYou > 0 && <span className="ml-2 text-xs font-normal text-zinc-400">{list.needsYou} need{list.needsYou === 1 ? "s" : ""} your decision</span>}</h2>
+          <h2 id="v19-change-tickets-title" className="text-sm font-semibold text-zinc-100">Change tickets{needsYou && <span className="ml-2 text-xs font-normal text-zinc-400">{needsYou}</span>}</h2>
           <p className="mt-1 text-xs text-zinc-400">Short V19 tickets for one environment and window.{readAt > 0 && <span className="change-ticket-fresh"> Up to date {now - readAt < 60_000 ? "just now" : `${Math.round((now - readAt) / 60_000)} min ago`}.</span>}</p>
+          {emergencies && <p className={`mt-1 text-xs ${emergencies.overdue ? "text-red-300" : "text-zinc-400"}`}>{emergencies.text}</p>}
           <details className="craft-how"><summary>How it works</summary><p>Someone other than you approves; deploy under it by entering its number, or with Deploy under it once its window opens. It closes itself from what the deploy did. A standard change your owners approved once is approved as soon as you raise it, if it fits. An emergency needs one approver and a review after it goes out; a freeze still stops it (use break-glass for that). Release plans below hold the full plan when you need one.</p></details>
         </div>
         {!open && <button type="button" className="btn-secondary btn-sm" disabled={!list} onClick={() => setOpen(true)}>New change ticket</button>}

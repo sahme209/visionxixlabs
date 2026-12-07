@@ -35,13 +35,20 @@ Jira and ServiceNow stay the default integrations. Teams whose change process li
 - Audit: `change_ticket.standard_proposed`, `.standard_approved`, `.standard_retired`, `.reviewed`; `change_ticket.raised` names the kind.
 - Migration `20261207191000_v19_change_types` (columns `changeType`, `emergencyReason`, `standardChangeId`, `review`; table `V19StandardChange`) must be applied to production with the deploy. Before it, reading tickets fails with `migration_pending` (the new columns are selected), so apply it first.
 
+## Overdue reviews and the emergency count (round 4, December 7, 2026)
+
+- **One reminder per overdue review.** The hourly cron (`sweepTickets` → `remindOverdueReviews` in `ticketHttp.ts`) looks at emergency tickets from the last 30 days. When a deployed one's review is past due (`reviewOverdue`), it emails the requester (told it waits on someone else, since they can't review their own change) and everyone who could write it (the environment's approver group, otherwise owners and admins; verified emails only), using `overdueReviewEmail`. It writes the audit event `change_ticket.review_reminded` first and only sends when that record was written, so the same review is never reminded twice and a failed audit write can never become an hourly email. Before the round 3 migration it does nothing.
+- **The review counts from the deploy.** `deployedAtOf` takes a successful closure back by the 24-hour watch, so the due date no longer moves a day later when the ticket closes (round 3 counted it from the closure).
+- **Emergency count.** The ticket list shows one line under the heading when there were emergency changes in the last 30 days: "3 emergency changes in the last 30 days · 1 review overdue" (red when any is overdue; nothing at all for a calm team). The heading count now reads "N need you", because it includes reviews as well as decisions (`emergencySummary`, `needsYouText`).
+- No migration.
+
 ## Where it lives
 
 - Desktop: Tickets → Change requests (V19 change tickets above release plans). The ticket's slot shows in Deployments → Calendar.
 - Cockpit: Tickets (V19 change tickets section, deep links `?ticket=V19-n`, `?new=1&environmentId=&start=`); Governance environment change-ticket rule option "Approved V19 change ticket"; deploy calendar rules in Governance → Deploy calendar.
 - API: `/api/control/change-tickets`, `/api/desktop/change-tickets` (`?slots=1&environmentId=&minutes=&days=` for free slots; POST `action: "preview"` for the risk as typed, nothing saved, `{ incomplete: <reason> }` until the window is valid), cron `/api/cron/v19-change-tickets` hourly.
 - Code: pure kernels `lib/changeTickets/v19/ticketKernel.ts`, `calendarKernel.ts` (booking facts, free slots); server `ticketHttp.ts`; browser-safe `ticketPresentation.ts`; gate `lib/releaseops/changeTicketStore.ts` (`v19TicketGate`).
-- Audit: `change_ticket.raised`, `.approved`, `.rejected`, `.cancelled`, `.closed`, `.reviewed`, `.standard_proposed`, `.standard_approved`, `.standard_retired`.
+- Audit: `change_ticket.raised`, `.approved`, `.rejected`, `.cancelled`, `.closed`, `.reviewed`, `.review_reminded`, `.standard_proposed`, `.standard_approved`, `.standard_retired`.
 - Migration `20261206201000_v19_change_tickets` (table `V19ChangeTicket`, with `deploySlotId`) must be applied to production at the next release, after `20261206193000_deploy_calendar`. Until then the routes answer `migration_pending`.
 
 ## Honest limits
@@ -50,5 +57,5 @@ Jira and ServiceNow stay the default integrations. Teams whose change process li
 - Deploy under it exists in the desktop app only; in the cockpit the next-step line says to deploy under the key.
 - The quietest-hour hint uses UTC hours and needs at least five past deploys in that hour.
 - Booking the calendar slot is best effort: if the deploy calendar is unavailable the ticket is still raised, without a slot.
-- No CAB meetings. Emergency reviews are not reminded by email yet; an overdue review shows in red on the ticket.
-- Standard and emergency changes are covered by kernel, presentation and component tests only, not yet run against a live database.
+- No CAB meetings. An overdue emergency review gets one email; there is no second reminder and no escalation beyond it.
+- Standard and emergency changes and the overdue-review reminder are covered by kernel, presentation, component and mocked-database tests only, not yet run against a live database or a real mailbox.

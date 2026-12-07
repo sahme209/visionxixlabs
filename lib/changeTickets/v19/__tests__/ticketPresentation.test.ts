@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canDeployUnder, groupTickets, nextStep, spanText, ticketLane, ticketTrack, timeCue, trackSummary, type TicketRow } from "../ticketPresentation";
+import { canDeployUnder, emergencySummary, groupTickets, needsYouText, nextStep, spanText, ticketLane, ticketTrack, timeCue, trackSummary, type TicketRow } from "../ticketPresentation";
 
 const NOW = Date.parse("2026-12-07T12:00:00Z");
 const iso = (minutes: number) => new Date(NOW + minutes * 60_000).toISOString();
@@ -125,5 +125,28 @@ describe("round 3: standard and emergency changes", () => {
     const mine = { ...row({}), canDecide: false, canReview: false, changeType: "emergency", reviewDueAt: "2026-12-10T10:00:00Z", progress: { phase: "closed" } };
     expect(nextStep(mine as never, mine.requestedBy.id)).toMatch(/^Someone other than you reviews this emergency by/);
     expect(nextStep({ ...mine, canReview: true } as never, "other")).toBeNull();
+  });
+});
+
+describe("emergency summary and needs-you count (round 4)", () => {
+  const now = Date.parse("2026-12-20T12:00:00Z");
+  const day = 86_400_000;
+  const em = (daysAgo: number, reviewDueAt: string | null = null) => ({ changeType: "emergency", windowStart: new Date(now - daysAgo * day).toISOString(), reviewDueAt });
+
+  it("says nothing when there were no emergencies in the last 30 days", () => {
+    expect(emergencySummary([], now)).toBeNull();
+    expect(emergencySummary([{ changeType: "normal", windowStart: new Date(now).toISOString(), reviewDueAt: null }, em(31)], now)).toBeNull();
+  });
+
+  it("counts emergencies and overdue reviews in one line", () => {
+    expect(emergencySummary([em(2)], now)).toEqual({ text: "1 emergency change in the last 30 days", overdue: 0 });
+    expect(emergencySummary([em(5, new Date(now - day).toISOString()), em(1, new Date(now + day).toISOString()), em(10)], now))
+      .toEqual({ text: "3 emergency changes in the last 30 days · 1 review overdue", overdue: 1 });
+  });
+
+  it("counts decisions and reviews as needing you", () => {
+    expect(needsYouText(0)).toBeNull();
+    expect(needsYouText(1)).toBe("1 needs you");
+    expect(needsYouText(3)).toBe("3 need you");
   });
 });

@@ -211,6 +211,23 @@ export function reviewCue(t: Pick<TicketRow, "reviewDueAt">, nowMs: number): { t
   return due > nowMs ? { text: `Review due in ${spanText(due - nowMs)}`, overdue: false } : { text: `Review overdue by ${spanText(nowMs - due)}`, overdue: true };
 }
 
+/**
+ * One honest line about emergencies on the list: how many were raised in the last 30 days and how
+ * many reviews are past due. Null when there were none, so a calm team sees nothing.
+ */
+export function emergencySummary(tickets: ReadonlyArray<Pick<TicketRow, "changeType" | "windowStart" | "reviewDueAt">>, nowMs: number): { text: string; overdue: number } | null {
+  const recent = tickets.filter((t) => t.changeType === "emergency" && nowMs - Date.parse(t.windowStart) <= 30 * 86_400_000);
+  if (!recent.length) return null;
+  const overdue = recent.filter((t) => { const due = Date.parse(t.reviewDueAt ?? ""); return Number.isFinite(due) && due <= nowMs; }).length;
+  const base = `${recent.length} emergency change${recent.length === 1 ? "" : "s"} in the last 30 days`;
+  return { text: overdue ? `${base} · ${overdue} review${overdue === 1 ? "" : "s"} overdue` : base, overdue };
+}
+
+/** The heading count: decisions and reviews waiting on this person. */
+export function needsYouText(n: number): string | null {
+  return n > 0 ? `${n} need${n === 1 ? "s" : ""} you` : null;
+}
+
 /** What a preview means for the person raising it, in one line. */
 export function previewHeadline(p: TicketPreview): string {
   if (p.preApproved) return "Pre-approved: no approver needed. It is ready to deploy in its window as soon as you raise it.";

@@ -7,6 +7,8 @@
  */
 import "server-only";
 
+import { Resend } from "resend";
+
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import {
@@ -15,7 +17,7 @@ import {
 } from "./ticketKernel";
 import { bookingFacts, environmentSpans, findSlots, OPEN_STATES } from "./calendarKernel";
 import {
-  approvalsFor, approveStandard, isStandardApprover, parseChangeType, parseReview, retireStandard, reviewDueAt, reviewEmergency, reviewOwed,
+  approvalsFor, approveStandard, deployedAtOf, isStandardApprover, overdueReviewEmail, parseChangeType, parseReview, retireStandard, reviewDueAt, reviewEmergency, reviewOverdue, reviewOwed,
   standardApprover, standardFit, validateEmergency, validateStandardInput, type ChangeType,
 } from "./changeTypes";
 import { REVIEW_HOURS } from "./ticketKernel";
@@ -82,12 +84,7 @@ function progressJson(p: Progress) {
   }
 }
 
-/** When the ticket's change went out, as far as its progress says: the point an emergency review counts from. */
-function deployedAt(p: Progress): Date | null {
-  if (p.phase === "in_review") return new Date(p.reviewEndsAt.getTime() - REVIEW_HOURS * 3_600_000);
-  if (p.phase === "closed" && p.closure.deploymentId) return p.closure.closedAt;
-  return null;
-}
+const deployedAt = (p: Progress) => deployedAtOf(p, REVIEW_HOURS);
 
 type StandardRow = Awaited<ReturnType<typeof prisma.v19StandardChange.findMany>>[number];
 async function standardChanges(organizationId: string): Promise<StandardRow[]> {
@@ -435,7 +432,7 @@ export async function suggestSlots(c: TicketCaller, q: { environmentId?: string 
 /* ---------- Hourly sweep: record closures ---------- */
 
 /** Closes tickets whose outcome is known, so evidence and the gate see a stable record. */
-export async function sweepTickets(now: Date): Promise<{ closed: number }> {
+export async function sweepTickets(now: Date, send: SendEmail = resendSend): Promise<{ closed: number; reminded: number }> {
   const open = await prisma.v19ChangeTicket.findMany({
     where: { closedAt: null, state: { in: ["awaiting_approval", "approved"] }, windowStart: { lt: now } },
     orderBy: { windowStart: "asc" }, take: 300,
@@ -455,5 +452,73 @@ export async function sweepTickets(now: Date): Promise<{ closed: number }> {
       await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "change_ticket.closed", subjectKind: "change_ticket", subjectId: t.id, summary: `Closed ${ticketKey(t.number)} "${t.title}": ${closure.outcome.replaceAll("_", " ")}. ${closure.summary}`, actorUserId: "system" }).catch(() => undefined);
     }
   }
-  return { closed };
+  return { closed, reminded: await remindOverdueReviews(now, send) };
+}
+
+/* ---------- Overdue emergency reviews: one reminder each ---------- */
+
+type SendEmail = (to: string, email: { subject: string; text: string; html: string }) => Promise<boolean>;
+
+const resendSend: SendEmail = async (to, email) => {
+  const key = process.env.RESEND_API_KEY;
+  if (!key?.startsWith("re_")) return false;
+  const result = await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to, subject: email.subject, text: email.text, html: email.html });
+  return !result.error;
+};
+
+function appOrigin(): string {
+  try { if (process.env.NEXTAUTH_URL) return new URL(process.env.NEXTAUTH_URL).origin; } catch { /* default */ }
+  return "https://visionxixlabs.com";
+}
+
+/** Who could write the review: the environment's approver group, otherwise owners and admins. */
+async function possibleReviewers(organizationId: string, environmentId: string): Promise<string[]> {
+  const env = await prisma.environment.findFirst({ where: { organizationId, id: environmentId }, select: { approverGroupId: true } });
+  if (env?.approverGroupId) {
+    const group = await prisma.approverGroup.findFirst({ where: { organizationId, id: env.approverGroupId }, select: { memberUserIds: true } });
+    return group?.memberUserIds ?? [];
+  }
+  const admins = await prisma.orgMembership.findMany({ where: { organizationId, acceptedAt: { not: null }, role: { in: ["owner", "admin"] } }, select: { userId: true }, take: 20 });
+  return admins.map((m) => m.userId);
+}
+
+/**
+ * Emails the requester and everyone who could write it, once, when an emergency's review is past
+ * due. The audit event `change_ticket.review_reminded` is the record that it was sent, so a later
+ * hour never sends it again. Best-effort: a missing table or mail outage never fails the sweep.
+ */
+async function remindOverdueReviews(now: Date, send: SendEmail): Promise<number> {
+  let reminded = 0;
+  try {
+    const since = new Date(now.getTime() - 30 * DAY);
+    const tickets = await prisma.v19ChangeTicket.findMany({ where: { changeType: "emergency", windowStart: { gte: since, lt: now } }, orderBy: { windowStart: "asc" }, take: 200 });
+    const owing = tickets.filter((t) => !parseReview(t.review));
+    if (!owing.length) return 0;
+    const sent = await prisma.auditEvent.findMany({ where: { kind: "change_ticket.review_reminded", subjectId: { in: owing.map((t) => t.id) } }, select: { subjectId: true } });
+    const already = new Set(sent.map((e) => e.subjectId));
+    const byOrg = new Map<string, typeof owing>();
+    for (const t of owing) if (!already.has(t.id)) byOrg.set(t.organizationId, [...(byOrg.get(t.organizationId) ?? []), t]);
+    for (const [organizationId, list] of byOrg) {
+      const facts = await deployFacts(organizationId, list);
+      for (const t of list) {
+        const deployed = deployedAt(ticketProgress(t, facts.get(t.number) ?? [], now, parseClosure(t.closure)));
+        if (!deployed || !reviewOverdue({ changeType: t.changeType, review: null, deployedAt: deployed }, now)) continue;
+        const reviewers = (await possibleReviewers(organizationId, t.environmentId)).filter((id) => id !== t.requestedBy);
+        const users = await prisma.user.findMany({ where: { id: { in: [t.requestedBy, ...reviewers] }, emailVerifiedAt: { not: null } }, select: { id: true, email: true } });
+        const key = ticketKey(t.number);
+        const url = `${appOrigin()}/control/tickets`;
+        // Record first, send second: if the record can't be written, nothing is sent, so a broken
+        // audit write can never turn into an email every hour.
+        const recorded = await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "change_ticket.review_reminded", subjectKind: "change_ticket", subjectId: t.id, summary: `Review of emergency ${key} "${t.title}" is overdue; emailing ${users.length} ${users.length === 1 ? "person" : "people"} (the requester and who can write it).`, actorUserId: "system" }).catch(() => false);
+        if (!recorded) continue;
+        for (const u of users) {
+          await send(u.email, overdueReviewEmail({ key, title: t.title, reason: t.emergencyReason, dueAt: reviewDueAt(deployed), forRequester: u.id === t.requestedBy, url })).catch(() => false);
+        }
+        reminded += 1;
+      }
+    }
+  } catch {
+    /* best-effort: before the round 3 migration there are no emergency tickets */
+  }
+  return reminded;
 }
