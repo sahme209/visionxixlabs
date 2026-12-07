@@ -873,3 +873,8 @@ body:has(.site-navigation) main .v19-story { padding-inline: var(--public-gutter
 @media (min-width: 640px) and (max-width: 1359.98px) {
   body:has(.site-navigation) main section[aria-labelledby="public-benefits-title"] { padding-inline: 0; }
 }
+
+/* 16. Round 45: the closing panel on every page shares the page edge at tablet widths (it sat 8px wider). */
+@media (min-width: 640px) and (max-width: 1023.98px) {
+  body:has(.site-navigation) .site-footer-cta { padding-inline: var(--public-gutter); }
+}
