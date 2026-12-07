@@ -84,6 +84,18 @@ const SYNONYMS: Record<string, ReadonlyArray<string>> = {
   downtime: ["uptime", "incident", "status"],
   sla: ["uptime", "response-time"],
   notify: ["notice", "notification"],
+  rto: ["recovery", "restore", "backup"],
+  rpo: ["recovery", "restore", "backup"],
+  baa: ["hipaa", "phi", "health"],
+  hipaa: ["phi", "health"],
+  owasp: ["penetration", "scan", "reviewed"],
+  secrets: ["secret", "redaction", "encryption", "keys"],
+  retain: ["retention", "deleted", "kept"],
+  retention: ["retain", "deleted", "kept"],
+  cancel: ["export", "delete", "closing", "leave"],
+  vulnerabilities: ["vulnerability", "scan", "penetration", "dependencies"],
+  breach: ["incident", "notify", "notice"],
+  compliant: ["compliance", "certification", "self-assessment"],
 };
 
 const STOP = new Set(["a", "an", "and", "are", "can", "do", "does", "for", "have", "how", "i", "in", "is", "it", "of", "on", "or", "our", "the", "to", "we", "what", "where", "which", "who", "with", "you", "your"]);
@@ -124,12 +136,19 @@ export interface ScoredTrustResult {
 /**
  * Ranks entries by how many query words start a word in the title (weighted) or body.
  * For a query of several words, a result must match at least one word as typed (not only a
- * synonym), so the list never fills with loosely related rows.
+ * synonym), so the list never fills with loosely related rows. Only when no row matches any word
+ * as typed (for example "Are you GDPR compliant?") are synonym matches shown, so a reviewer's
+ * wording never returns an empty page when the published answer exists.
  */
 export function searchTrustScored(query: string, limit = 8, index: ReadonlyArray<TrustSearchEntry> = TRUST_SEARCH_INDEX): ScoredTrustResult[] {
   const typed = tokens(query.slice(0, 300));
   if (typed.length === 0) return [];
   const groups = typed.map((t) => ({ own: [...new Set([t, stem(t)])], extra: (SYNONYMS[t] ?? []).flatMap((x) => tokens(x)) }));
+  const strict = rank(groups, limit, index, true);
+  return strict.length > 0 ? strict : rank(groups, limit, index, false);
+}
+
+function rank(groups: ReadonlyArray<{ own: string[]; extra: string[] }>, limit: number, index: ReadonlyArray<TrustSearchEntry>, requireTyped: boolean): ScoredTrustResult[] {
   const scored: Array<{ entry: TrustSearchEntry; score: number; coverage: number; order: number }> = [];
   index.forEach((entry, order) => {
     const { title, body } = wordsOf(entry);
@@ -145,7 +164,7 @@ export function searchTrustScored(query: string, limit = 8, index: ReadonlyArray
       if (best > 0) matchedWords += 1;
       score += best;
     }
-    if (score === 0 || (!typedHit && groups.length > 1)) return;
+    if (score === 0 || (requireTyped && !typedHit && groups.length > 1)) return;
     // Rows that match every typed word come first; answers outrank other kinds on ties.
     score += matchedWords === groups.length ? 5 : 0;
     score += entry.kind === "answer" ? 0.5 : 0;
