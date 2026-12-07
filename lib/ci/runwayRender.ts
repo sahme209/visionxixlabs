@@ -11,6 +11,8 @@ export interface RwRenderOptions {
   selectedId?: string | null; onSelect?: (id: string | null) => void; closeUp?: CloseUp | null;
   /** Lets the viewer change how far back the picture reaches. */
   onHours?: (hours: number) => void;
+  /** Queues a failed, timed-out or stopped run again from its close-up; given only to people who may. */
+  onRerun?: (id: string) => void;
   /** Opens the full run (steps and log) from its close-up. */
   onOpen?: (id: string) => void;
 }
@@ -80,5 +82,5 @@ export function renderRunway(h: RwH, scene: RwScene, opts: RwRenderOptions = {})
     h("div", { className: "rw-scroll" },
       h("svg", { className: "rw-svg", width: scene.width, height: scene.height, viewBox: `0 0 ${scene.width} ${scene.height}`, role: opts.onSelect ? "group" : "img", "aria-label": `${scene.headline}. ${scene.sub}` }, ...svg)),
     opts.onSelect && scene.marks.length > 0 && !picked ? h("p", { className: "cu-hint" }, "Click a run to see it to the second.") : null,
-    picked ? renderCloseUp(h, picked, { onClose: () => opts.onSelect?.(null), action: opts.onOpen ? { label: "Open the run", onClick: () => opts.onOpen?.(picked.id) } : null }) : null);
+    picked ? renderCloseUp(h, picked, { onClose: () => opts.onSelect?.(null), action: opts.onRerun && scene.details[picked.id]?.rerun ? { label: "Run tests again", onClick: () => opts.onRerun?.(picked.id) } : opts.onOpen ? { label: "Open the run", onClick: () => opts.onOpen?.(picked.id) } : null }) : null);
 }
