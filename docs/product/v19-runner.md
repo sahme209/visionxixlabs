@@ -115,8 +115,10 @@ A scheduler can ask V19 whether work waits before it starts a machine:
 `deploy/aws/create-ci-runner.sh` (run once in AWS CloudShell) creates the stack `deploy/aws/ci-runner.yaml`:
 
 - one machine with 4 CPUs and 16 GB (Arm, not a burstable type), started only when `waiting` is above 0. It is a
-  spot machine where the account allows spot. An AWS Free plan account refuses every spot request (an AWS-owned
-  organization rule), so there the script uses the on-demand price;
+  spot machine where the account allows spot, and an on-demand machine where a spot request is refused. An AWS
+  Free plan account cannot run it at all: AWS refuses spot there and also refuses to start any machine type that
+  is not Free Tier eligible (the largest eligible one has 2 CPUs and 8 GB), so the account has to be on the paid
+  plan. A dry run does not show this; only a real start does;
 - a scheduler (`deploy/aws/ci-runner-starter.py`, a Lambda function, once a minute) that counts the machine's
   hours itself, because AWS billing data arrives up to a day late. At the month's hours (22 on spot) nothing starts
   and a running machine is terminated. Hours are spread over the month (an even share per day plus 2 hours);
