@@ -1157,3 +1157,27 @@ body:has(.site-navigation) .integration-faq > .craft-faq-lead > aside > h2 {
   line-height: 1.5;
   letter-spacing: 0;
 }
+
+/* Round 64: stage detail panel (PipeFlow). The panel is as tall as the stage
+   list beside it, which left two empty bands around three small tiles. The
+   tiles now take the spare height and their text steps up a size. */
+@media (min-width: 1024px) {
+  body:has(.site-navigation) section[id$="-detail"][aria-live] > div.relative.grid {
+    flex: 1 1 auto;
+    align-items: stretch;
+  }
+  body:has(.site-navigation) section[id$="-detail"][aria-live] > div.relative.grid > div {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 18px 16px;
+  }
+  body:has(.site-navigation) section[id$="-detail"][aria-live] > div.relative.grid > div > p:first-child {
+    font-size: 15px;
+  }
+  body:has(.site-navigation) section[id$="-detail"][aria-live] > div.relative.grid > div > p + p {
+    margin-top: 6px;
+    font-size: 14px;
+    line-height: 22px;
+  }
+}
