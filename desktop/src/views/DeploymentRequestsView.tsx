@@ -57,6 +57,8 @@ import { RunGrid } from "../components/RunGrid";
 import { PipelineRunMap, type PipelineRunFocus } from "../components/PipelineRunMap";
 import { PipelineSpeedPanel } from "../components/PipelineSpeedPanel";
 import { DeployLaneBoard } from "../components/DeployLaneBoard";
+import { PromotionDiffPanel } from "../components/PromotionDiffPanel";
+import { LiveTruthPanel } from "../components/LiveTruthPanel";
 import { createReleaseClosureDrafts, type ReleaseClosureDraft } from "../lib/releaseClosureDrafts";
 import { plainError } from "../lib/errorMessages";
 import { operationKindLabel, operationStatusLabel, playbookRoleLabel, rollbackLabel, runStateLabel, sentenceCase, signalLabel, stepActivationLabel } from "../lib/releaseLabels";
@@ -471,9 +473,9 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
     { id: "scheduled" as const, label: "Calendar", count: scheduledCount || undefined, countLabel: scheduledCount ? `${scheduledCount} approved ${scheduledCount === 1 ? "change" : "changes"} waiting for a window` : undefined, hint: "Who deploys where and when: booked slots, change windows, freezes and approved changes waiting for their window" },
   ], [deployArea, runningCount, scheduledCount]);
   // Runs splits into its own sub-tabs so the page never turns into one long scroll.
-  type RunsSection = "pipeline" | "lanes" | "speed" | "environments" | "rollouts" | "history";
+  type RunsSection = "pipeline" | "lanes" | "speed" | "environments" | "live" | "compare" | "rollouts" | "history";
   const runsSectionsId = useId();
-  const [runsSection, setRunsSectionState] = useState<RunsSection>(() => readRememberedTab<RunsSection>(RUNS_SECTION_KEY, ["pipeline", "lanes", "speed", "environments", "rollouts", "history"], "pipeline"));
+  const [runsSection, setRunsSectionState] = useState<RunsSection>(() => readRememberedTab<RunsSection>(RUNS_SECTION_KEY, ["pipeline", "lanes", "speed", "environments", "live", "compare", "rollouts", "history"], "pipeline"));
   const setRunsSection = useCallback((next: RunsSection) => { setRunsSectionState(next); writeRememberedTab(RUNS_SECTION_KEY, next); }, []);
   /** Set by the sidebar's failed-run count: opens the newest failed run once runs have loaded. */
   const openFailedRunWhenLoaded = useRef(false);
@@ -954,6 +956,8 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
           { id: "lanes", label: "Who's deploying", hint: "Who is deploying to each environment now, who is next in line, and who did what when" },
           { id: "speed", label: "Speed", hint: "Push to result over 7 days: waiting vs running, and runner time V19 can give back" },
           { id: "environments", label: "By environment", hint: "What is deployed to each environment right now" },
+          { id: "live", label: "Live truth", hint: "Is each service really serving the commit V19 deployed? Asked from the service's own version address" },
+          { id: "compare", label: "Compare environments", hint: "Before promoting: commits, migrations, flags, secrets and the change window that differ between two environments" },
           { id: "rollouts", label: "Live rollouts", hint: "Canary and blue-green rollouts in progress: pause, promote or abort" },
           { id: "history", label: "Run history", hint: "What GitHub reported for recent deploy runs, with rollback and evidence" },
         ]} />
@@ -968,6 +972,12 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
         </PageTabPanel>
         <PageTabPanel tabsPrefix={runsSectionsId} id="environments" current={runsSection}>
           <EnvironmentBoard executions={executions} onSelectRun={openRun} />
+        </PageTabPanel>
+        <PageTabPanel tabsPrefix={runsSectionsId} id="live" current={runsSection}>
+          {runsSection === "live" && <LiveTruthPanel />}
+        </PageTabPanel>
+        <PageTabPanel tabsPrefix={runsSectionsId} id="compare" current={runsSection}>
+          {runsSection === "compare" && <PromotionDiffPanel executions={executions} />}
         </PageTabPanel>
         <PageTabPanel tabsPrefix={runsSectionsId} id="rollouts" current={runsSection}>
           {runsSection === "rollouts" && <RolloutsSection />}

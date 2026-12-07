@@ -2362,8 +2362,8 @@ export class DesktopClient {
     return this.get("/api/desktop/change-tickets");
   }
 
-  /** Raise (action "create"), approve, reject or withdraw a V19 change ticket. */
-  changeTicketAction(body: Record<string, unknown>): Promise<ApiResult<{ key?: string; risk?: string; riskReasons?: string[]; state?: string }>> {
+  /** Raise (action "create"), approve, reject, withdraw or review (an emergency) a V19 change ticket. */
+  changeTicketAction(body: Record<string, unknown>): Promise<ApiResult<{ key?: string; risk?: string; riskReasons?: string[]; state?: string; preApproved?: boolean; changeType?: string; standardMisfit?: string[] }>> {
     return this.post("/api/desktop/change-tickets", body);
   }
 
@@ -2453,6 +2453,21 @@ export class DesktopClient {
   /** This month's recorded AI spend per day, by task, for the Reservoir picture. */
   reservoir(): Promise<ApiResult<{ days: import("../../../lib/billing/reservoir").RvDay[]; truncated: boolean; readAt: string }>> {
     return this.get("/api/desktop/reservoir");
+  }
+
+  /** What differs between two environments for one repository before a promotion (Deployments → Runs → Compare environments). */
+  promotionDiff(fromEnvironmentId: string, toEnvironmentId: string, repository: string): Promise<ApiResult<{ diff: import("../../../lib/promotionDiff/promotionDiffKernel").PromotionDiff }>> {
+    return this.get(`/api/desktop/promotion-diff?from=${encodeURIComponent(fromEnvironmentId)}&to=${encodeURIComponent(toEnvironmentId)}&repository=${encodeURIComponent(repository)}`);
+  }
+
+  /** Live truth: per V19 Watch service, the commit V19 deployed vs the commit the service says it serves (Deployments → Runs → Live truth). */
+  liveTruth(): Promise<ApiResult<{ services: import("../../../lib/watch/liveTruth").LiveTruthRowJson[] }>> {
+    return this.get("/api/desktop/live-truth");
+  }
+
+  /** Read one service's version address now (at most once a minute). */
+  liveTruthCheck(serviceId: string): Promise<ApiResult<{ truth: import("../../../lib/watch/liveTruth").LiveTruthRowJson["truth"] }>> {
+    return this.post("/api/desktop/live-truth", { action: "check", serviceId });
   }
 
   /** Who's deploying right now: every environment's holder, its line and V19 deploys running (Deployments → Runs). */
@@ -3482,7 +3497,7 @@ function validOperationUuid(value:string){return typeof value==='string'&&/^[a-f
 
 export type BatchProviderId = "prefect" | "dagster" | "argo_workflows" | "control_m" | "databricks" | "kubernetes_cronjobs";
 export type BatchSchedulerAction = "trigger" | "pause" | "resume";
-export interface BatchSchedulerJob { id: string; name: string; paused: boolean | null; canTrigger: boolean; canPause: boolean; detail: string | null }
+export interface BatchSchedulerJob { id: string; name: string; paused: boolean | null; canTrigger: boolean; canPause: boolean; detail: string | null; /** Newest run seen with the job list: null = none recently; absent = couldn't be read. */ lastRun?: BatchSchedulerRun | null }
 export interface BatchSchedulerRun { id: string; state: string; normalized: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "unknown"; startedAt: string | null; endedAt: string | null }
 export interface BatchEvidenceEntry { id: string; at: string; provider: string; providerLabel: string; jobId: string; action: BatchSchedulerAction; reason: string | null; actor: string | null; status: "requested" | "completed" | "failed" | "refused" | "unknown"; runId: string | null; errorCode: string | null }
 export interface ReleaseSignalsDto {

@@ -13,7 +13,7 @@ export default function OfflineAIGuide(){return <>
   <CodeBlock language="bash">{`ollama pull hf.co/visionxixlabs19/v19-ai-4b-gguf:Q4_K_M
 ollama cp hf.co/visionxixlabs19/v19-ai-4b-gguf:Q4_K_M v19-ai`}</CodeBlock>
   <p>The model is published at <a href="https://huggingface.co/visionxixlabs19/v19-ai-4b-gguf">huggingface.co/visionxixlabs19/v19-ai-4b-gguf</a> under the Apache-2.0 licence. The Q4_K_M file is about 2.7 GB; its SHA-256 is <code>ef1541bd0499e611edcbf1ecd0012f7fef901c49d2c13bb887671a3ebe7707dc</code>.</p>
-  <p>Hosted V19 AI is different: it runs in the cloud and is paid from prepaid credit, with the cost shown before each action. You can also bring your own key (BYOK): any workspace can use its own Anthropic or OpenAI key. Your provider bills you directly and V19 charges 10% of the provider&apos;s list price from your prepaid balance. See <a href="/plans#ai-rates">AI rates</a>.</p>
+  <p>Hosted V19 AI is different: it runs in the cloud and is paid from prepaid credit, with the cost shown before each action. You can also bring your own key (BYOK): any workspace can use its own Anthropic or OpenAI key. Your provider bills you directly. The first $50 of own-key usage each month has no fee; after that V19 charges 10% of the provider&apos;s list price from your prepaid balance. See <a href="/plans#ai-rates">AI rates</a>.</p>
  </DocSection>
  <DocSection id="operations" kicker="02" title="Offline AI operations and cloud fallback">
   <p>The v1 model path supports structured Agent decisions through the OpenAI-compatible chat-completions APIs of vLLM, Ollama and LM Studio. V19 does not bundle, install or run a model server. Native server-specific APIs are outside v1.</p>

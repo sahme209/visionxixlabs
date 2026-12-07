@@ -61,7 +61,7 @@ export const usdCents = (cents: number): string => {
 /** With an own key V19 takes a 10% fee instead of 1.5x the provider price, so a balance lasts this many times longer. */
 export const OWN_KEY_STRETCH = Math.round(AI_RATE_CARD.marginMultiplier / 0.1);
 
-const OWN_KEY_LINE = `Cheaper way: with your own Anthropic or OpenAI key, your balance pays only V19's 10% fee, so it lasts about ${OWN_KEY_STRETCH} times longer.`;
+const OWN_KEY_LINE = `Cheaper way: with your own Anthropic or OpenAI key, the first $50 of use each month has no fee and after that your balance pays only V19's 10% fee, so it lasts about ${OWN_KEY_STRETCH} times longer.`;
 const BILLING_HREF = "/control/usage-billing";
 const INVOICES_HREF = "/control/usage-billing?tab=invoices";
 
