@@ -1292,3 +1292,20 @@ body:has(.site-navigation) main > section.grid:last-child > a.rounded-xl { displ
 body:has(.site-navigation) main > section.grid:last-child > a.rounded-xl > p { flex: 1 1 auto; }
 body:has(.site-navigation) main > section.grid:last-child > a.rounded-xl > div:first-child,
 body:has(.site-navigation) main > section.mb-20 > a.rounded-xl div.font-mono.uppercase { font-family: inherit; text-transform: none; letter-spacing: 0; font-size: 13px; }
+
+/* Round 71: blog article. One 720px column for header, body and closing card
+   (they were 70ch at three font sizes, so the edges did not line up); links are
+   neutral, not pink; meta lines are sentence case; the closing card reads left
+   to right with two equal buttons. */
+body:has(.site-navigation) main:has(> article.article-body) > :is(header, article.article-body, section.text-center) { max-width: 720px; }
+body:has(.site-navigation) main > article.article-body a { color: var(--craft-ink); border-bottom-color: rgb(255 255 255 / .28); }
+body:has(.site-navigation) main > article.article-body a:hover { border-bottom-color: rgb(255 255 255 / .7); }
+body:has(.site-navigation) main > article.article-body section[aria-labelledby="post-sources"] ul { padding-left: 0; list-style: none; }
+body:has(.site-navigation) main:has(> article.article-body) :is(header > div:first-child, section a.rounded-xl > div:first-child) { font-family: inherit; text-transform: none; letter-spacing: 0; font-size: 13px; }
+body:has(.site-navigation) main:has(> article.article-body) > section.text-center { text-align: left; }
+body:has(.site-navigation) main:has(> article.article-body) > section.text-center > p { margin-inline: 0; }
+body:has(.site-navigation) main:has(> article.article-body) > section.text-center > div { justify-content: flex-start; }
+body:has(.site-navigation) main:has(> article.article-body) > section.text-center > div > a { min-height: 44px; border-radius: 12px; }
+body:has(.site-navigation) main:has(> article.article-body) > a:first-child { font-family: inherit; font-size: 13px; }
+body:has(.site-navigation) main:has(> article.article-body) > section.text-center > div { align-items: center; }
+body:has(.site-navigation) main:has(> article.article-body) > section.text-center > div > a { height: 44px; padding-block: 0; margin-block: 0; }
