@@ -6,12 +6,28 @@
 import { useCallback, useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { CraftEmpty } from "./CraftEmpty";
-import { desktopClient, type DesktopFlag, type DesktopFlagFlip, type DesktopFlagsData } from "../lib/desktopClient";
+import { desktopClient, type DesktopFlagFlip, type DesktopFlagsData } from "../lib/desktopClient";
 import { openCockpitPage } from "../lib/cockpitLinks";
 import { FLAG_STATUS_LABEL, PLAN_PRESETS, flagsErrorText } from "../../../lib/flags/v19/flagsShared";
+import { anythingMoving, rolloutTrack, sortByAttention, type AttentionLevel, type TrackStep } from "../../../lib/flags/v19/flagAttention";
 
 type Draft = { flagKey: string; environment: string; environmentName: string; enabled: boolean; onVariant: string; plan: string; scheduledFor: string; autoRevert: boolean; reason: string };
 const OPEN = ["scheduled", "awaiting_approval", "rolling_out"];
+const LEVEL_TONE: Record<AttentionLevel, string | undefined> = { act: "amber", watch: "blue", calm: undefined };
+const REFRESH_MS = 30_000;
+
+/** The rollout as steps (10 → 50 → 100) with the one serving now lit, so progress reads at a glance. */
+function RolloutTrack({ steps, label }: { steps: TrackStep[]; label: string }) {
+  return <span role="img" aria-label={label} className="inline-flex items-center gap-1">
+    {steps.map((step, i) => <span key={i} className={`rounded px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${step.state === "current" ? "bg-emerald-400/15 text-emerald-200 ring-1 ring-emerald-400/40" : step.state === "done" ? "text-zinc-300" : "text-zinc-500"}`}>{step.percent}%</span>)}
+  </span>;
+}
+function trackLabel(steps: TrackStep[]): string {
+  const cur = steps.find(x => x.state === "current");
+  if (steps.length === 1) return cur ? `Serving ${cur.percent}%` : `Next: ${steps[0].percent}%`;
+  return `Rollout ${steps.map(x => `${x.percent}%`).join(", ")}; ${cur ? `now at ${cur.percent}%` : "not started"}`;
+}
+
 const input = "rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-xs text-zinc-100";
 
 export function flipLine(f: DesktopFlagFlip): string {
@@ -35,6 +51,14 @@ export function FlagsSection({ active, onCount }: { active: boolean; onCount?: (
     setLoadError(undefined); setData(r.data); onCount?.(r.data.flags.length);
   }, [onCount]);
   useEffect(() => { if (active) void load(); }, [load, active]);
+  // Nothing stale: while a change is moving on its own, re-read every 30 seconds and keep "in 12 min" current.
+  const [now, setNow] = useState(() => new Date());
+  const moving = !!data && anythingMoving(data.flags);
+  useEffect(() => {
+    if (!active) return;
+    const timer = window.setInterval(() => { setNow(new Date()); if (moving) void load(); }, REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [active, moving, load]);
 
   async function submit(d: Draft) {
     const preset = PLAN_PRESETS.find(p => p.id === d.plan) ?? PLAN_PRESETS[0];
@@ -70,18 +94,32 @@ export function FlagsSection({ active, onCount }: { active: boolean; onCount?: (
     Create a flag in the cockpit and read it in your app with OpenFeature. Turning it on in an environment then happens here, under that environment&apos;s approvals and freezes.
   </CraftEmpty>;
 
+  const ordered = sortByAttention(data.flags, now);
+  const needYou = ordered.filter(x => x.attention.level === "act");
+  const showFlag = (id: string) => { const el = document.getElementById(`flag-${id}`); el?.scrollIntoView({ block: "nearest", behavior: "smooth" }); el?.focus({ preventScroll: true }); };
+
   return <div className="space-y-3">
+    {needYou.length > 0 && <section aria-label="Flags that need you" className="rounded-lg border border-white/15 p-3 text-xs">
+      <p className="font-medium text-zinc-100"><span aria-hidden="true" className="delivery-pulse-dot" data-tone="amber"/>{needYou.length === 1 ? "1 flag needs you" : `${needYou.length} flags need you`}</p>
+      <ul className="mt-1.5 space-y-1">{needYou.map(({ flag: f, attention }) => <li key={f.id} className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-zinc-300"><span className="font-mono text-zinc-100">{f.key}</span> · {attention.headline}</span>
+        <button type="button" className="underline underline-offset-4 text-zinc-200" onClick={() => showFlag(f.id)}>Show</button>
+      </li>)}</ul>
+    </section>}
+    {moving && <p role="status" className="text-xs text-zinc-500">Changes in flight update here on their own every 30 seconds.</p>}
     {message && <p role={message.tone === "error" ? "alert" : "status"} className={`text-xs ${message.tone === "error" ? "text-amber-300" : "text-emerald-300"}`}>{message.text}</p>}
     {!data.canChange && <p className="text-xs text-zinc-500">Owners, admins and operators whose session can deploy turn flags on or off.</p>}
-    <ul className="space-y-2" aria-label="V19 flags">{data.flags.map((f: DesktopFlag) => <li key={f.id} className="rounded-lg border border-white/10 p-3 text-xs">
+    <ul className="space-y-2" aria-label="V19 flags">{ordered.map(({ flag: f, attention }) => <li key={f.id} id={`flag-${f.id}`} tabIndex={-1} data-attention={attention.level} className={`rounded-lg border p-3 text-xs outline-none focus-visible:ring-1 focus-visible:ring-white/40 ${attention.level === "act" ? "border-white/25" : "border-white/10"}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="font-medium text-zinc-100">{f.name} <code className="ml-1 text-zinc-400">{f.key}</code></span>
         <span className="text-zinc-500">{f.type}</span>
       </div>
+      {attention.headline && <p className="mt-1 text-zinc-200"><span aria-hidden="true" className="delivery-pulse-dot" data-tone={LEVEL_TONE[attention.level]}/>{attention.headline}</p>}
       {f.description && <p className="mt-1 text-zinc-400">{f.description}</p>}
       <ul className="mt-2 space-y-1.5" aria-label={`${f.key} by environment`}>{f.environments.map(e => <li key={e.environmentId} className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-zinc-200"><span aria-hidden="true" className="delivery-pulse-dot" data-tone={e.state.enabled ? "green" : undefined}/>{e.environment} · {e.summary}
           {e.openFlip && <span className="block text-zinc-400">{flipLine(e.openFlip)}{e.openFlip.holdReason ? ` · ${e.openFlip.holdReason}` : ""}</span>}</span>
+        {(() => { const steps = rolloutTrack(e); return steps.length > 1 || e.openFlip ? <RolloutTrack steps={steps} label={`${e.environment}: ${trackLabel(steps)}`} /> : null; })()}
         {data.canChange && <span className="flex gap-2">
           {e.openFlip && <button type="button" className="btn-secondary" disabled={busy} onClick={() => void stop(e.openFlip!)}>Stop</button>}
           {e.state.enabled

@@ -337,8 +337,8 @@ export interface OnCallPageRead {
 }
 /** V19 Flags as the desktop app reads them (GET /api/desktop/flags; lib/flags/v19/flagStore.ts FlagView). */
 export interface DesktopFlagFlip {
-  id: string; environment: string; enabled: boolean; onVariant: string; offVariant: string; plan: string; autoRevert: boolean; reason: string; status: string;
-  currentPercent: number | null; scheduledFor: string | null; nextStepAt: string | null; holdReason: string | null; blockedReason: string | null; blockedDetail: string | null;
+  id: string; environment: string; enabled: boolean; onVariant: string; offVariant: string; plan: string; steps: number[]; stepMinutes: number; autoRevert: boolean; reason: string; status: string;
+  currentStep: number; currentPercent: number | null; completedAt: string | null; scheduledFor: string | null; nextStepAt: string | null; holdReason: string | null; blockedReason: string | null; blockedDetail: string | null;
   revertedReason: string | null; createdAt: string;
 }
 export interface DesktopFlag {

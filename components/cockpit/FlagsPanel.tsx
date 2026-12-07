@@ -1,9 +1,10 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { FLAG_STATUS_LABEL, flagsErrorText, PLAN_PRESETS } from "@/lib/flags/v19/flagsShared";
+import { anythingMoving, rolloutTrack, sortByAttention, type AttentionLevel, type TrackStep } from "@/lib/flags/v19/flagAttention";
 
 interface ServedState { enabled: boolean; onVariant: string; offVariant: string; rolloutPercent: number }
-interface Flip { id: string; environment: string; enabled: boolean; onVariant: string; offVariant: string; plan: string; status: string; currentPercent: number | null; scheduledFor: string | null; nextStepAt: string | null; holdReason: string | null; blockedReason: string | null; blockedDetail: string | null; revertedReason: string | null; reason: string; createdAt: string }
+interface Flip { id: string; environment: string; enabled: boolean; onVariant: string; offVariant: string; plan: string; steps: number[]; currentStep: number; status: string; currentPercent: number | null; completedAt: string | null; scheduledFor: string | null; nextStepAt: string | null; holdReason: string | null; blockedReason: string | null; blockedDetail: string | null; revertedReason: string | null; reason: string; createdAt: string }
 interface EnvState { environmentId: string; environment: string; slug: string; tier: string; state: ServedState; summary: string; openFlip: Flip | null }
 interface Flag { id: string; key: string; name: string; description: string; type: string; variants: Record<string, boolean | string | number>; defaultOnVariant: string; defaultOffVariant: string; environments: EnvState[]; recentFlips: Flip[] }
 interface Data { canChange: boolean; flags: Flag[] }
@@ -22,6 +23,20 @@ function flipLine(f: Flip): string {
   return `${what} · ${status}${at}`;
 }
 
+const LEVEL_TONE: Record<AttentionLevel, string | undefined> = { act: "amber", watch: "blue", calm: undefined };
+
+/** The rollout as steps (10 → 50 → 100) with the one serving now lit. */
+function RolloutTrack({ steps, label }: { steps: TrackStep[]; label: string }) {
+  return <span role="img" aria-label={label} className="mt-1 inline-flex items-center gap-1">
+    {steps.map((step, i) => <span key={i} className={`rounded px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${step.state === "current" ? "bg-emerald-400/15 text-emerald-200 ring-1 ring-emerald-400/40" : step.state === "done" ? "text-zinc-300" : "text-zinc-500"}`}>{step.percent}%</span>)}
+  </span>;
+}
+function trackLabel(steps: TrackStep[]): string {
+  const cur = steps.find((x) => x.state === "current");
+  if (steps.length === 1) return cur ? `Serving ${cur.percent}%` : `Next: ${steps[0].percent}%`;
+  return `Rollout ${steps.map((x) => `${x.percent}%`).join(", ")}; ${cur ? `now at ${cur.percent}%` : "not started"}`;
+}
+
 async function fetchFlags(): Promise<Data | null> {
   const res = await fetch("/api/control/flags", { cache: "no-store" }).catch(() => null);
   const body = res ? await res.json().catch(() => null) as { ok?: boolean; data?: Data } | null : null;
@@ -38,6 +53,13 @@ export function FlagsPanel() {
 
   const load = useCallback(() => fetchFlags().then((d) => { if (d) { setData(d); setError(undefined); } else setError("Flags could not be read."); }), []);
   useEffect(() => { void load(); }, [load]);
+  // Nothing stale: while a change is moving on its own, re-read every 30 seconds and keep "in 12 min" current.
+  const [now, setNow] = useState(() => new Date());
+  const moving = !!data && anythingMoving(data.flags);
+  useEffect(() => {
+    const timer = window.setInterval(() => { setNow(new Date()); if (moving && document.visibilityState === "visible") void load(); }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [moving, load]);
 
   async function run(body: Record<string, unknown>, after?: () => void) {
     setBusy(true);
@@ -53,8 +75,22 @@ export function FlagsPanel() {
   if (!data) return <p role="status" className="cockpit-loading mt-6">Loading…</p>;
 
   const input = "rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100";
+  const ordered = sortByAttention(data.flags, now);
+  const needYou = ordered.filter((x) => x.attention.level === "act");
+  const showFlag = (id: string) => { const el = document.getElementById(`flag-${id}`); el?.scrollIntoView({ block: "nearest", behavior: "smooth" }); el?.focus({ preventScroll: true }); };
   return (
     <section className="mt-6">
+      {needYou.length > 0 && (
+        <div role="region" aria-label="Flags that need you" className="cockpit-notice mb-4">
+          <div className="flex-1">
+            <p className="font-medium">{needYou.length === 1 ? "1 flag needs you" : `${needYou.length} flags need you`}</p>
+            <ul className="mt-1 space-y-1 text-xs text-zinc-300">{needYou.map(({ flag: f, attention }) => (
+              <li key={f.id}><code className="text-zinc-100">{f.key}</code> · {attention.headline} <button type="button" className="ml-1 underline underline-offset-2" onClick={() => showFlag(f.id)}>Show</button></li>
+            ))}</ul>
+          </div>
+        </div>
+      )}
+      {moving && <p role="status" className="mb-3 text-xs text-zinc-500">Changes in flight update here on their own every 30 seconds.</p>}
       {error && <div role="alert" className="cockpit-notice mb-4" data-tone="red"><p>{error}</p></div>}
       {data.canChange && (
         <div className="mb-4">
@@ -73,12 +109,13 @@ export function FlagsPanel() {
         <div className="cockpit-empty"><p className="cockpit-empty-title">No V19 flags yet</p><p className="cockpit-empty-text">Create a flag, read it in your app with OpenFeature, and turn it on step by step under your environment&apos;s approvals and freezes.</p></div>
       ) : (
         <ul className="space-y-3">
-          {data.flags.map((f) => (
-            <li key={f.id} className="rounded-xl border border-white/10 p-4">
+          {ordered.map(({ flag: f, attention }) => (
+            <li key={f.id} id={`flag-${f.id}`} tabIndex={-1} data-attention={attention.level} className={`rounded-xl border p-4 outline-none focus-visible:ring-1 focus-visible:ring-white/40 ${attention.level === "act" ? "border-white/25" : "border-white/10"}`}>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <span className="font-medium">{f.name} <code className="ml-1 text-xs text-zinc-400">{f.key}</code></span>
                 <span className="text-xs text-zinc-500">{f.type}</span>
               </div>
+              {attention.headline && <p className="mt-1 text-sm text-zinc-200"><i aria-hidden="true" className="cockpit-state-dot" data-tone={LEVEL_TONE[attention.level]} />{attention.headline}</p>}
               {f.description && <p className="mt-1 text-xs text-zinc-400">{f.description}</p>}
               <table className="mt-3 w-full text-left text-sm">
                 <thead className="text-xs text-zinc-500"><tr><th className="py-1 font-normal">Environment</th><th className="py-1 font-normal">Serving now</th><th className="py-1 font-normal">Change in flight</th><th className="py-1"><span className="sr-only">Actions</span></th></tr></thead>
@@ -87,7 +124,7 @@ export function FlagsPanel() {
                     <tr key={e.environmentId} className="border-t border-white/5 align-top">
                       <td className="py-2 pr-3">{e.environment}{e.tier === "prod" && <span className="ml-1 text-xs text-zinc-500">production</span>}</td>
                       <td className="py-2 pr-3"><i aria-hidden="true" className="cockpit-state-dot" data-tone={e.state.enabled ? "green" : undefined} data-tip={e.state.enabled ? "On in this environment" : "Off in this environment"} />{e.summary}</td>
-                      <td className="py-2 pr-3 text-xs text-zinc-300">{e.openFlip ? <>{flipLine(e.openFlip)}{e.openFlip.holdReason && <span className="block text-zinc-500">{e.openFlip.holdReason}</span>}</> : <span className="text-zinc-500">None</span>}</td>
+                      <td className="py-2 pr-3 text-xs text-zinc-300">{e.openFlip ? <>{flipLine(e.openFlip)}{e.openFlip.holdReason && <span className="block text-zinc-500">{e.openFlip.holdReason}</span>}<span className="block">{(() => { const steps = rolloutTrack(e); return <RolloutTrack steps={steps} label={`${e.environment}: ${trackLabel(steps)}`} />; })()}</span></> : <span className="text-zinc-500">None</span>}</td>
                       <td className="py-2 text-right">
                         {data.canChange && (
                           <div className="flex justify-end gap-2">
