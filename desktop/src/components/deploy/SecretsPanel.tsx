@@ -86,10 +86,10 @@ export function SecretsPanel({ active = true }: { active?: boolean }) {
                 {s.description && <p>{s.description}</p>}
                 <p>Set {formatWhen(s.updatedAt)} · {s.lastReadAt ? `last read ${formatWhen(s.lastReadAt)}` : "not read yet"} · {rotationLabel(s.rotation)}</p>
                 {s.pending && <p className="text-zinc-300">{requestActionLabel(s.pending.action, s.pending.rollbackToVersion)} waiting{s.pending.governedBy ? ` under ${s.pending.governedBy}'s rules` : ""}: {s.pending.reason}. Approvers decide it under Approvals.</p>}
-                <ol className="flex flex-wrap items-start gap-x-2 gap-y-2" aria-label={`Versions of ${s.name} and the workloads running each`}>
+                <ol className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start sm:gap-x-2" aria-label={`Versions of ${s.name} and the workloads running each`}>
                   {versionRail(s).map((stop, n) => <li key={stop.version} className="flex items-start gap-2">
-                    {n > 0 && <span aria-hidden="true" className="mt-3 h-px w-5 bg-white/15" />}
-                    <div className={`min-w-24 rounded-[6px] border px-2 py-1 ${stop.current ? "border-emerald-400/40" : "border-white/10"}`}>
+                    {n > 0 && <span aria-hidden="true" className="mt-3 hidden h-px w-5 bg-white/15 sm:block" />}
+                    <div className={`min-w-0 flex-1 break-words rounded-[6px] border px-2 py-1 sm:min-w-24 sm:max-w-64 sm:flex-none ${stop.current ? "border-emerald-400/40" : "border-white/10"}`}>
                       <p className="text-zinc-100">v{stop.version}{stop.current ? " · current" : ""}</p>
                       {stop.consumers.map((c) => <p key={`${c.kind}:${c.key}`} className={stop.current ? "" : "text-zinc-100"}>{consumerKindLabel(c.kind)} {c.label}{stop.current ? "" : " · still here"} · {formatWhen(c.lastUsedAt)}</p>)}
                     </div>
