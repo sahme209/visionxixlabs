@@ -3,10 +3,11 @@
  * and records each one. Runs hourly from /api/cron/ops-watchdog. Turn off with
  * OPS_WATCHDOG=off. A repair that fails emails the founder at most once a day per check.
  */
+import { withBackOfficeLinks } from "@/lib/backOffice/backOfficeKernel";
 import "server-only";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/security/auditLog";
-import { listAdminEmails } from "@/lib/auth/platformAdmin";
+import { isPlatformAdmin, listAdminEmails } from "@/lib/auth/platformAdmin";
 import { processContactJobs } from "@/lib/supportAgent/jobs.server";
 import { liveSupportDeps, sendSupportEmail } from "@/lib/supportAgent/tools.server";
 import { composeReply } from "@/lib/supportAgent/replies";
@@ -20,6 +21,12 @@ import { readSupportOverview } from "@/lib/founder/founderSupport";
 import { readCustomers } from "@/lib/founder/founderWorkspace";
 import { HEALTH_SNAPSHOT_ACTION, healthAlert, healthChanges, healthWatchDue, readHealthSnapshot, snapshotOf } from "@/lib/founder/healthWatch";
 import { OPS_CHECK_LABEL, OPS_WATCHDOG_LIMITS, describeRepair, planOpsRepairs, shouldAlert, wasEscalated, type OpsCheck, type OpsFacts, type OpsRepair } from "./opsWatchdog";
+
+
+/** Founder console links in an owner's email point at the private back office entrance; never in mail to any other address. */
+function ownerLinks(to: string, text: string): string {
+  return isPlatformAdmin(to) ? withBackOfficeLinks(text, process.env) : text;
+}
 
 export const OPS_RECOVERED_ACTION = "ops_watchdog_recovered";
 export const OPS_ALERT_ACTION = "ops_watchdog_alert";
@@ -118,7 +125,7 @@ async function alertFounder(check: OpsCheck, error: string, now: Date): Promise<
   await sendSupportEmail({
     to,
     subject: `[V19 ops watchdog] ${OPS_CHECK_LABEL[check]}: repair failed`,
-    text: `The ops watchdog found a problem and could not repair it on its own.\n\nCheck: ${OPS_CHECK_LABEL[check]}\nError: ${error}\n\nIt will try again every hour; you'll get at most one email a day for this check. Open the founder console to look: https://visionxixlabs.com/founder/operations`,
+    text: ownerLinks(to, `The ops watchdog found a problem and could not repair it on its own.\n\nCheck: ${OPS_CHECK_LABEL[check]}\nError: ${error}\n\nIt will try again every hour; you'll get at most one email a day for this check. Open the founder console to look: https://visionxixlabs.com/founder/operations`),
   });
 }
 
@@ -181,7 +188,7 @@ async function alertAnomaly(a: Anomaly, now: Date): Promise<boolean> {
   await sendSupportEmail({
     to,
     subject: `[V19 ops watchdog] Unusual activity: ${OPS_METRIC_LABEL[a.metric]}`,
-    text: `The ops watchdog noticed something unusual. Nothing was changed.\n\n${detail}\n\n${OPS_METRIC_HINT[a.metric]}\n\nYou'll get at most one email a day for this. Founder console: https://visionxixlabs.com/founder/support`,
+    text: ownerLinks(to, `The ops watchdog noticed something unusual. Nothing was changed.\n\n${detail}\n\n${OPS_METRIC_HINT[a.metric]}\n\nYou'll get at most one email a day for this. Founder console: https://visionxixlabs.com/founder/support`),
   });
   return true;
 }
@@ -234,7 +241,7 @@ export async function sendWeeklyReport(now: Date): Promise<NonNullable<OpsWatchd
     customers: healthWeek(health),
   });
   await logAudit({ action: WEEKLY_REPORT_ACTION, actor: "system", metadata: { conversations: thisWeek.conversations, passedToYou: thisWeek.passedToYou, signups: usersNow } });
-  await sendSupportEmail({ to, subject: report.subject, text: report.text });
+  await sendSupportEmail({ to, subject: report.subject, text: ownerLinks(to, report.text) });
   return "sent";
 }
 
@@ -258,6 +265,6 @@ export async function checkCustomerHealth(now: Date): Promise<NonNullable<OpsWat
   await logAudit({ action: HEALTH_SNAPSHOT_ACTION, actor: "system", metadata: { bands, baseline: changes.baseline, payingAtRisk: changes.payingAtRisk, newlyAtRisk: changes.newlyAtRisk.map((w) => w.organizationId), recovered: changes.recovered.map((r) => r.organizationId) } });
   const alert = healthAlert(changes);
   const to = process.env.SUPPORT_ESCALATION_EMAIL?.trim() || listAdminEmails()[0];
-  if (alert && to) await sendSupportEmail({ to, subject: alert.subject, text: alert.text });
+  if (alert && to) await sendSupportEmail({ to, subject: alert.subject, text: ownerLinks(to, alert.text) });
   return { newlyAtRisk: changes.newlyAtRisk.length, alerted: Boolean(alert && to) };
 }

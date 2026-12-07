@@ -5,6 +5,9 @@ import { adminGenerationRevision } from "@/lib/async/adminGenerationIntent";
 const mocks = vi.hoisted(() => ({ session: vi.fn(), findLead: vi.fn(), updateLead: vi.fn(), claimLead: vi.fn(), generate: vi.fn() }));
 vi.mock("next-auth", () => ({ getServerSession: mocks.session }));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
+const backOfficeLock = vi.hoisted(() => ({ fn: vi.fn(async () => ({ ok: true, email: "admin@example.test", stepUp: null })) }));
+// The back office lock (entrance + passkey) has its own tests in lib/backOffice; here it is unlocked.
+vi.mock("@/lib/backOffice/backOfficeGate.server", () => ({ backOfficeRequestLock: backOfficeLock.fn }));
 vi.mock("@/lib/db", () => ({ prisma: { lead: { findUnique: mocks.findLead, update: mocks.updateLead, updateMany: mocks.claimLead } } }));
 vi.mock("@/lib/websiteStarter/engine", () => ({ generateWebsiteStarter: mocks.generate }));
 

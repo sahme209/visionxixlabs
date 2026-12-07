@@ -8708,3 +8708,35 @@ model DeployCalendarPolicy {
   updatedAt       DateTime @updatedAt
   updatedByUserId String?
 }
+
+/// Back office lock (lib/backOffice): passkeys that unlock the founder console and /admin for one
+/// owner email. Only the public key is stored. signCount detects a cloned authenticator.
+model BackOfficePasskey {
+  id           String    @id @default(cuid())
+  email        String
+  credentialId String    @unique
+  publicKey    String // SPKI DER, base64url
+  algorithm    Int // COSE: -7 ES256, -257 RS256
+  signCount    Int       @default(0)
+  label        String
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+  revokedAt    DateTime?
+
+  @@index([email])
+}
+
+/// One-time back office challenges: passkey ceremonies and recovery email codes. Only hashes are stored.
+model BackOfficeChallenge {
+  id        String    @id @default(cuid())
+  email     String
+  kind      String // "register" | "authenticate" | "recovery_code"
+  valueHash String
+  attempts  Int       @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([email, kind])
+  @@index([expiresAt])
+}
