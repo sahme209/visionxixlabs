@@ -284,6 +284,15 @@ describe("one-page trust summary", () => {
     expect(section).toContain("https://visionxixlabs.com/trust/subprocessors.xml");
   });
 
+  it("summarises the AI agent answers from the questionnaire with their honest answers", () => {
+    render(createElement(TrustSummaryPage));
+    const section = screen.getByRole("heading", { name: "AI agents" }).parentElement?.textContent ?? "";
+    for (const id of ["AI-01", "AI-02", "AI-03"]) expect(section).toContain(id);
+    expect(section).toContain("Partial.");
+    expect(section).toContain("https://visionxixlabs.com/docs/permissions-model#build-mode");
+    expect(section).toContain("https://visionxixlabs.com/docs/agent-gateway#guard-hook");
+  });
+
   it("summarises the same source with the gaps and no certification claims", () => {
     render(createElement(TrustSummaryPage));
     const text = document.body.textContent ?? "";
