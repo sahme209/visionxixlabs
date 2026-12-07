@@ -58,7 +58,7 @@ export const SECURITY_QUESTIONNAIRE: ReadonlyArray<QuestionnaireItem> = [
 
   // Resilience
   { id: "BCP-01", domain: "Business continuity", question: "Is customer data backed up?", answer: "Yes", detail: "The managed database keeps point-in-time restore history and snapshots. Restores have not been independently tested.", reference: "/trust#security-review" },
-  { id: "BCP-02", domain: "Business continuity", question: "Do you offer an uptime or support SLA?", answer: "No", detail: "No contractual uptime or response-time SLA. Live service health and 90 days of measured history are on the public status page, with the history as a CSV.", reference: "/status" },
+  { id: "BCP-02", domain: "Business continuity", question: "Do you offer an uptime or support SLA?", answer: "No", detail: "No contractual uptime or response-time SLA. Live service health and 90 days of measured history, including any downtime, are on the public status page, with 7, 30 and 90-day uptime for each component, the history as a CSV and an embeddable uptime badge (/status/uptime.svg). These are measurements of availability, not commitments.", reference: "/status" },
 
   // Software delivery
   { id: "SDL-01", domain: "Secure development", question: "Are code changes reviewed and tested before release?", answer: "Yes", detail: "Every change goes through a pull request with type checks, automated tests and a production build before it can merge.", reference: "/trust#security-review" },

@@ -77,6 +77,13 @@ const SYNONYMS: Record<string, ReadonlyArray<string>> = {
   location: ["united", "states", "region"],
   residency: ["location", "region", "united"],
   ai: ["model", "prompt"],
+  availability: ["uptime", "status"],
+  uptime: ["availability", "status"],
+  outage: ["incident", "status", "uptime"],
+  outages: ["incident", "incidents", "status", "uptime"],
+  downtime: ["uptime", "incident", "status"],
+  sla: ["uptime", "response-time"],
+  notify: ["notice", "notification"],
 };
 
 const STOP = new Set(["a", "an", "and", "are", "can", "do", "does", "for", "have", "how", "i", "in", "is", "it", "of", "on", "or", "our", "the", "to", "we", "what", "where", "which", "who", "with", "you", "your"]);
