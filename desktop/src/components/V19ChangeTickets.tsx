@@ -32,7 +32,8 @@ export function V19ChangeTickets({ active, prefill }: { active: boolean; prefill
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="v19-change-tickets-title" className="text-sm font-semibold text-zinc-100">Change tickets{list && list.needsYou > 0 && <span className="ml-2 text-xs font-normal text-zinc-400">{list.needsYou} need{list.needsYou === 1 ? "s" : ""} your decision</span>}</h2>
-          <p className="mt-1 text-xs text-zinc-400">Short V19 tickets for one environment and window. Someone other than you approves; deploy under it by entering its number. It closes itself from what the deploy did. Release plans below hold the full plan when you need one.</p>
+          <p className="mt-1 text-xs text-zinc-400">Short V19 tickets for one environment and window.</p>
+          <details className="craft-how"><summary>How it works</summary><p>Someone other than you approves; deploy under it by entering its number. It closes itself from what the deploy did. Release plans below hold the full plan when you need one.</p></details>
         </div>
         {!open && <button type="button" className="btn-secondary btn-sm" disabled={!list} onClick={() => setOpen(true)}>New change ticket</button>}
       </div>
