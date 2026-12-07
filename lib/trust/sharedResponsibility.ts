@@ -26,7 +26,7 @@ export interface ResponsibilityRow {
 export const SHARED_RESPONSIBILITY: ReadonlyArray<ResponsibilityRow> = [
   {
     id: "infrastructure", area: "Hosting and physical security",
-    v19: "Runs the hosted service on Vercel and Neon (AWS us-east-1). Physical and network security come from those providers, which publish their own SOC 2 reports.",
+    v19: "Runs the hosted service on Vercel and Neon (AWS us-east-1), and V19-run servers and the sealed archive on AWS us-east-2 from 2026-12-21. Physical and network security come from those providers, which publish their own SOC 2 reports.",
     you: "Nothing for the hosted service.",
     selfHosted: "You run, secure and monitor the server, its network and its database.",
     controls: ["INF-04"],
