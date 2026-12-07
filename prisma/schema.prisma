@@ -4310,6 +4310,8 @@ model DeploymentExecution {
 
   @@index([organizationId, createdAt])
   @@index([organizationId, environmentId, createdAt])
+  // The every-minute lane sweep reads running deploys across workspaces by start time.
+  @@index([status, createdAt])
   @@index([organizationId, releaseRequestId, createdAt], map: "DeploymentExecution_releaseRequest_idx")
   @@unique([organizationId, idempotencyKey])
   @@unique([organizationId, workflowRunId])
@@ -8095,6 +8097,8 @@ model DeployLaneClaim {
   @@index([organizationId, runId])
   @@index([organizationId, requestedAt])
   @@index([externalGateId])
+  // The every-minute lane sweep reads open claims across workspaces.
+  @@index([state])
 }
 
 /// Append-only "who did what, when" log for deploy lanes, per environment.
