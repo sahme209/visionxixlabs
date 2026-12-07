@@ -20,7 +20,7 @@ import { loadStatusHistory } from "@/lib/status/statusHistory.server";
 import { componentLabel, incidentImpactText, incidentStatusText, STATUS_COMPONENT_IDS } from "@/lib/status/statusComponents";
 import { STATUSPAGE_PATHS, STATUSPAGE_SUMMARY_PATH } from "@/lib/status/statuspageFormat";
 import { MAINTENANCE_CALENDAR_PATH } from "@/lib/status/maintenanceCalendar";
-import { firstPublicUpdateText } from "@/lib/status/incidentRegisterCsv";
+import { firstPublicUpdateText, medianFirstUpdate } from "@/lib/status/incidentRegisterCsv";
 import {
   CheckCircleIcon,
   ExclamationTriangleIcon,
@@ -139,6 +139,7 @@ export default async function StatusPage() {
   const summary = history ? uptimeSummary(history.bars, now) : null;
   const open = history?.incidents.filter((i) => i.status !== "resolved") ?? [];
   const past = history?.incidents.filter((i) => i.status === "resolved") ?? [];
+  const firstUpdateMedian = medianFirstUpdate(history?.incidents ?? []);
   const OverallIcon = ICON[report.overall];
   const headline = statusHeadline(report);
   const labels = new Map(report.components.map((c) => [c.id, c.label] as const));
@@ -245,6 +246,7 @@ export default async function StatusPage() {
           <h2 id="status-past" className="text-xl font-medium mb-4">Past incidents</h2>
           <p className="-mt-2 mb-4 text-xs text-zinc-400"><a href="/status/incidents.csv" download className="underline underline-offset-4 hover:text-white">Download every incident from the last 12 months (CSV)</a>, with impact, components, start and resolve times, duration and whether a check or a person opened it.</p>
           {past.length ? <PhoneCollapse total={past.length} noun="past incidents" limit={3}><div className="phone-collapse-items space-y-3">{past.map((i) => <IncidentCard key={i.id} i={i} labels={labels} now={now} />)}</div></PhoneCollapse> : <p className="text-sm text-zinc-400">No incidents were published in the last 90 days.</p>}
+          {firstUpdateMedian ? <p className="mt-4 text-xs text-zinc-400">Median time from the start of an incident to its first public update in the last 90 days: {incidentDuration(new Date(0), new Date(firstUpdateMedian.minutes * 60_000), new Date(0))}, across {firstUpdateMedian.counted} incident{firstUpdateMedian.counted === 1 ? "" : "s"} with an update.</p> : null}
           <p className="mt-4 text-xs text-zinc-400">Each incident has its own page with the full timeline. Subscribe below to hear about new ones.</p>
         </section>
 
