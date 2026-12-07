@@ -986,8 +986,8 @@ function UsageSummaryCard({usage,error,canManage,refresh,refreshing}:{usage:Desk
   const money=(cents:number)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(cents/100);
   return (
     <div className="mt-6">
-      {!statement&&<p className="mb-2 text-xs text-zinc-500">AI usage this month{usage ? ` (${usage.periodMonth})` : ""}</p>}
-      {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+      {!statement&&(usage||!error)&&<p className="mb-2 text-xs text-zinc-500">AI usage this month{usage ? ` (${usage.periodMonth})` : ""}</p>}
+      {error && <SettingsNotice text={error} />}
       {!usage && !error && <p role="status" className="craft-loading">Loading…</p>}
       {/* Servers that send the statement get the live statement; older ones keep the cards below. */}
       {usage&&allowance&&statement&&<PlanStatement usage={usage} statement={statement} allowance={allowance} canManage={canManage&&Boolean(usage.billingSnapshot?.canManageBilling)} refresh={refresh} refreshing={refreshing}/>}
@@ -3281,7 +3281,7 @@ function ToggleRow({ title, detail, enabled, disabled, onToggle, action }: { tit
 function SelectRow({ title, detail, value, disabled, options, onChange }: { title: string; detail: string; value: string; disabled: boolean; options: Option[]; onChange: (value: string) => void }) { return <ActionRow local title={title} detail={detail} action={<select data-help-id="settings.workspace.preference-select" aria-label={title} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} className="rounded-lg border border-white/10 bg-axiom-surface px-3 py-2 text-xs text-zinc-200 outline-hidden disabled:opacity-50">{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>} />; }
 function LockedRow({ title, detail }: { title: string; detail: string }) { return <ActionRow title={title} detail={detail} action={<span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-1 text-[12px] text-emerald-300"><LockKeyhole className="h-3 w-3" />Always on</span>} />; }
 function Notice({ title, detail }: { title: string; detail: string }) { return <div className="mb-6 rounded-lg border border-white/15 bg-white/4 p-4"><p className="text-sm font-medium text-zinc-100">{title}</p><p className="mt-2 text-xs leading-5 text-zinc-400">{detail}</p></div>; }
-function SummaryCard({ label, value, detail }: { label: string; value: string; detail: string }) { return <div className="rounded-lg border border-white/5 bg-white/1.5 p-4"><p className="text-xs text-zinc-500">{label}</p><p className="mt-2 text-2xl font-semibold capitalize">{value}</p><p className="mt-2 text-sm text-zinc-500">{detail}</p></div>; }
+function SummaryCard({ label, value, detail }: { label: string; value: string; detail: string }) { return <div className="rounded-lg border border-white/5 bg-white/1.5 p-4"><p className="text-xs text-zinc-500">{label}</p><p className="mt-2 text-2xl font-semibold first-letter:uppercase">{value}</p><p className="mt-2 text-sm text-zinc-500">{detail}</p></div>; }
 const formatConnectorState = connectionStatusLabel;
 function IntegrationRow({ name, group, detail, state, action, tone }: { name: string; group: string; detail: string; state: string; action?: ReactNode; tone?: "attention" }) {
   const connected = isVerifiedIntegrationStatus(state);
