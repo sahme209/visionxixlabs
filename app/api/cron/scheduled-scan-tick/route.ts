@@ -22,6 +22,7 @@ import { id as ids } from "@/lib/domain/ids";
 import type { CorrelationId } from "@/lib/domain/ids";
 import { deriveWorkspaceIdFromEmail } from "@/lib/auth/workspaceId";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -108,7 +109,7 @@ async function resolveAwsCredsForOrg(organizationId: string, expectedAccountId: 
   return null;
 }
 
-export async function GET(req: NextRequest) {
+async function scheduledGET(req: NextRequest) {
   // Vercel cron auth: Bearer CRON_SECRET, refused when the secret is unset.
   const expected = process.env.CRON_SECRET;
   if (!expected) return NextResponse.json({ error: "cron_unavailable" }, { status: 503 });
@@ -269,3 +270,5 @@ export async function GET(req: NextRequest) {
     timestamp: now.toISOString(),
   });
 }
+
+export const GET = withEngineRun("/api/cron/scheduled-scan-tick", scheduledGET);

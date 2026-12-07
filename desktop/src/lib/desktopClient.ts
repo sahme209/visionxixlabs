@@ -354,8 +354,8 @@ export interface OnCallPageRead {
 }
 /** V19 Flags as the desktop app reads them (GET /api/desktop/flags; lib/flags/v19/flagStore.ts FlagView). */
 export interface DesktopFlagFlip {
-  id: string; environment: string; enabled: boolean; onVariant: string; offVariant: string; plan: string; autoRevert: boolean; reason: string; status: string;
-  currentPercent: number | null; scheduledFor: string | null; nextStepAt: string | null; holdReason: string | null; blockedReason: string | null; blockedDetail: string | null;
+  id: string; environment: string; enabled: boolean; onVariant: string; offVariant: string; plan: string; steps: number[]; stepMinutes: number; autoRevert: boolean; reason: string; status: string;
+  currentStep: number; currentPercent: number | null; completedAt: string | null; scheduledFor: string | null; nextStepAt: string | null; holdReason: string | null; blockedReason: string | null; blockedDetail: string | null;
   revertedReason: string | null; createdAt: string;
 }
 export interface DesktopFlag {
@@ -782,6 +782,8 @@ export interface AgentGoalSummary {
   createdByUserId: string;
   /** Model calls so far and the tokens the provider reported for them (not a price). Absent on older servers. */
   usage?: { modelCalls: number; inputTokens: number; outputTokens: number; model: string | null };
+  /** Why a waiting goal waits (a GOAL_WAITING_ERRORS code, e.g. a credit stop), or null. Absent on older servers. */
+  waitingFor?: string | null;
   /** Started by the signed-in person: only they can answer it and set it going again. */
   mine: boolean;
 }
@@ -2037,6 +2039,8 @@ export class DesktopClient {
     proposal: { id: string; requiresIndependentReviewer?: boolean; toolName: string; argsJson: unknown; riskLevel: string; status: string } | null;
     /** Provider-reported token evidence, not a settled customer credit charge. */
     usage: { decisionSteps: number; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null } | null;
+    /** The request's id for its receipt (agentRequestReceipt). Absent on older servers. */
+    receiptRef?: string;
   }>> {
     const path = `/api/desktop/agent/conversations/${encodeURIComponent(conversationId)}/messages`;
     const body = { message, preferredProvider, workspaceContext, ...(preferredModel ? { preferredModel } : {}), ...(streaming?.onActivity ? {streamFeatures: [AGENT_TOOL_ACTIVITY_FEATURE]} : {}),
@@ -2075,6 +2079,11 @@ export class DesktopClient {
 
   manageAgentRoutine(id: string, action: "pause" | "resume" | "delete"): Promise<ApiResult<unknown>> {
     return this.patch(`/api/desktop/agent/routines/${encodeURIComponent(id)}`, { action });
+  }
+
+  /** What one Agent request cost in AI credit: settled cents, and at most how much is still settling. */
+  agentRequestReceipt(ref: string): Promise<ApiResult<{ chargedCents: number; settlingAtMostCents: number; calls: number; text: string }>> {
+    return this.get(`/api/desktop/agent/receipts/${encodeURIComponent(ref)}`);
   }
 
   /** The person's background goals (owners and admins see all) and whether an admin turned them on. */

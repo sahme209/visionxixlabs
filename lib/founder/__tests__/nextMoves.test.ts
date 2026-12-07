@@ -1,6 +1,7 @@
 import { productUsage } from "../productUsage";
 import { describe, expect, it } from "vitest";
-import { aiMoves, channelAdvice, feedbackMoves, nextMoves, type MovesInput } from "../nextMoves";
+import { aiMoves, channelAdvice, dependencyMoves, feedbackMoves, nextMoves, type MovesInput } from "../nextMoves";
+import { dependencyBoard, type Dependency } from "../dependencies";
 import { aiEconomics } from "../aiEconomics";
 import { feedbackReview } from "../feedbackReview";
 import { channelQuality } from "../channelQuality";
@@ -133,5 +134,25 @@ describe("channelAdvice", () => {
     const ai = aiEconomics([{ org: "org_x", model: "m", at: "2026-12-01T10:00:00Z", costCents: 900, billedCents: 100, status: "settled", tokens: 1 }], now);
     const ids = nextMoves({ ...base, ai, topUnanswered: [{ topic: "sso", count: 5 }] }).you.map((m) => m.id);
     expect(ids.indexOf("ai-losing-workspaces")).toBeLessThan(ids.indexOf("answer-gap"));
+  });
+});
+
+describe("dependencyMoves", () => {
+  const dep = (over: Partial<Dependency>): Dependency => ({ id: "x", name: "X", side: "runs_on", usedFor: "u", monthlyUsd: 0, costNote: "", risk: "low", stage: "building", ours: "o", next: "Do the step", ...over });
+  const now = new Date("2026-12-07T15:00:00Z");
+
+  it("brings only dated or needs-you steps to the home page, at most two, linked to the map", () => {
+    const board = dependencyBoard([
+      dep({ id: "risk", stage: "planned", risk: "high" }),
+      dep({ id: "samir", needsSamir: true }),
+      dep({ id: "soon", due: { on: "2026-12-13", what: "check ends" } }),
+      dep({ id: "late", due: { on: "2026-12-01", what: "check ended" } }),
+    ], now, "2026-12-07");
+    const m = dependencyMoves(board);
+    expect(m.map((x) => x.id)).toEqual(["dependency-late", "dependency-soon"]);
+    expect(m[0]).toMatchObject({ priority: 1, title: "X: check ended 6 days ago", detail: "Do the step", href: "/founder/dependencies" });
+    expect(m[1].title).toBe("X: check ends in 6 days");
+    expect(dependencyMoves(dependencyBoard([dep({ id: "risk", stage: "planned", risk: "high" })], now, "2026-12-07"))).toEqual([]);
+    expect(dependencyMoves(null)).toEqual([]);
   });
 });

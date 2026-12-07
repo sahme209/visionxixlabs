@@ -19,7 +19,8 @@ describe("SupportOverviewView", () => {
     expect(within(waiting).getByText("Dana")).toBeTruthy();
     expect(within(waiting).getByRole("link", { name: "Read the whole conversation" }).getAttribute("href")).toBe("/founder/support/x");
     expect(within(waiting).getByText(/Legal matter/)).toBeTruthy();
-    expect(within(waiting).getByRole("link", { name: "Reply by email" }).getAttribute("href")).toContain("mailto:x%40acme.test");
+    expect(within(waiting).getByRole("button", { name: "Let V19 AI draft the reply" })).toBeTruthy();
+    expect(within(waiting).getByRole("link", { name: "Reply from my email" }).getAttribute("href")).toContain("mailto:x%40acme.test");
     expect(screen.getByText("50%")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Run the business" }).getAttribute("href")).toBe("/founder/operations#contact-requests-heading");
   });
@@ -59,7 +60,7 @@ describe("SupportTranscript", () => {
     expect(screen.getByText("I have a legal question.")).toBeTruthy();
     expect(screen.getByText(/^V19 Support \(AI\)/)).toBeTruthy();
     expect(screen.getByText("Not marked answered yet.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Reply by email" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Let V19 AI draft the reply" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Read the whole conversation" })).toBeNull();
     expect(screen.getByText("Passed to the founder.")).toBeTruthy();
     expect(screen.getByText(/reworded 1 of these replies/)).toBeTruthy();

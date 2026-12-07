@@ -11,6 +11,7 @@ import { prisma } from "@/lib/db";
 import { sealOrganizationAudit } from "@/lib/audit/sealService";
 import { auditRetention } from "@/lib/audit/retentionServer";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -18,7 +19,7 @@ const PAGE = 500;
 /** Leave headroom under maxDuration; the next hourly run picks up any deferred workspaces. */
 const TIME_BUDGET_MS = 240_000;
 
-export const GET = (req: NextRequest) => handle(req);
+export const GET = withEngineRun("/api/cron/seal-audit", (req: NextRequest) => handle(req));
 export const POST = (req: NextRequest) => handle(req);
 
 async function handle(req: NextRequest) {

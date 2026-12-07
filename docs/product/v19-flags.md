@@ -60,6 +60,15 @@ The revert reason names who decided ("V19 Watch: Checkout API: 2 checks have fai
 - Data: `V19Flag`, `V19FlagState`, `V19FlagFlip` (migration `20261206130000_v19_flags`).
 - Desktop app: Changes → Flags (`desktop/src/components/FlagsSection.tsx`, `GET/POST /api/desktop/flags`, the same `lib/flags/v19/flagsHttp.ts`). Turn on or off per environment, schedule, stop a rollout, see recent changes. The session must be able to deploy (`deploy:execute`) and the person must be an owner, admin or operator. Creating flags stays in the cockpit, linked from the tab.
 
+## What the screens show first
+
+Both Flags screens (cockpit and desktop) read the same pure rule, `lib/flags/v19/flagAttention.ts`:
+
+- **Needs you** at the top: a change waiting for a second person's approval, a flag V19 turned back off, or a change that was refused. A revert or refusal stays here for 24 hours, then goes quiet. "Show" jumps to the flag.
+- Flags are ordered: needs you, then moving on their own (rolling out, paused by a freeze, scheduled), then quiet ones. Each flag that isn't quiet has one plain sentence, such as "Rolling out in Production: 50% now, next step in 12 min."
+- Each environment with a change in flight shows its rollout as steps (10% · 50% · 100%) with the step serving now lit.
+- While anything is in flight the screen re-reads itself every 30 seconds (the cockpit only while the tab is visible), so nothing stale stays on screen.
+
 ## Limits in this version
 
 - The cockpit creates only on/off flags. String and number flags can be created through the HTTP API (`action: "create"` with `type` and `variants`).
