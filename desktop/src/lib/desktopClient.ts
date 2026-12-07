@@ -2511,6 +2511,11 @@ export class DesktopClient {
     return this.get("approval" in subject ? `/api/desktop/reach?glance=1&approval=${encodeURIComponent(subject.approval)}` : `/api/desktop/reach?glance=1&gateway=${encodeURIComponent(subject.gateway)}`);
   }
 
+  /** The glance line for up to 20 waiting approvals at once (keyed by approval id; unreadable ones left out). */
+  reachGlances(ids: readonly string[]): Promise<ApiResult<{ glances: Record<string, { glance: import("../../../lib/reach/reach").ReachGlance; records: ReachRecordView[] }> }>> {
+    return this.get(`/api/desktop/reach?glances=${ids.slice(0, 20).map(encodeURIComponent).join(",")}`);
+  }
+
   /** The reach recorded on these decided requests, with who decided and what it reached then. */
   reachRecords(ids: readonly string[]): Promise<ApiResult<{ records: ReachRecordView[] }>> {
     return this.get(`/api/desktop/reach?records=${ids.slice(0, 50).map(encodeURIComponent).join(",")}`);
