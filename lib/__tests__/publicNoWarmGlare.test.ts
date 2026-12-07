@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = join(__dirname, "../..");
 const CLEAN = [
   "app/(marketing)/disciplines", "app/(marketing)/team-of-one", "app/(marketing)/_components", "app/(marketing)/compare",
-  "app/(marketing)/personal", "app/(marketing)/start", "app/(marketing)/change-safety", "app/(marketing)/switch", "app/(marketing)/support", "app/(marketing)/supporters",
+  "app/(marketing)/personal", "app/(marketing)/start", "app/(marketing)/check", "app/(marketing)/change-safety", "app/(marketing)/switch", "app/(marketing)/support", "app/(marketing)/supporters",
   "app/terms", "app/privacy", "app/security", "app/accept-invite", "app/demo", "app/docs", "app/not-found.tsx", "app/page.tsx",
   "components/docs", "components/marketing", "components/support",
   "components/BackgroundBlobs.tsx", "components/TestimonialsCarousel.tsx", "components/ServicePipeline.tsx", "components/CloudHeroCTAs.tsx",
