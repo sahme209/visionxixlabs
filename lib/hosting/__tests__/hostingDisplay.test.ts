@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { releaseTrack, trackOutcome } from "../hostingDisplay";
+import { canRollBackTo, previousGoodRelease, releaseTrack, trackOutcome, type RollbackCandidate } from "../hostingDisplay";
 
 const t0 = Date.parse("2026-12-07T00:00:00Z");
 const at = (h: number) => new Date(t0 + h * 3600_000).toISOString();
@@ -44,5 +44,28 @@ describe("releaseTrack", () => {
     const { marks } = releaseTrack(many, t0 + 40 * 3600_000, 16);
     expect(marks).toHaveLength(16);
     expect(marks[0].id).toBe("r14");
+  });
+});
+
+describe("instant rollback", () => {
+  const rel = (over: Partial<RollbackCandidate> = {}): RollbackCandidate => ({ id: "r1", environmentId: "prod", status: "superseded", commitSha: "aaa", executionId: "x1", executionConclusion: "success", createdAt: "2026-12-07T10:00:00Z", canary: null, ...over });
+  const env = { environmentId: "prod", currentId: "now", currentSha: "zzz", canaryId: null };
+
+  it("goes back to the newest earlier release that served, skipping failures, rollbacks taken back and the same commit", () => {
+    const pick = previousGoodRelease([
+      rel({ id: "now", status: "healthy", commitSha: "zzz", createdAt: "2026-12-07T12:00:00Z" }),
+      rel({ id: "failed", status: "failed", executionConclusion: "failure", createdAt: "2026-12-07T11:50:00Z" }),
+      rel({ id: "taken-back", canary: { state: "rolled_back" }, createdAt: "2026-12-07T11:40:00Z" }),
+      rel({ id: "same", commitSha: "zzz", createdAt: "2026-12-07T11:30:00Z" }),
+      rel({ id: "other-env", environmentId: "stage", createdAt: "2026-12-07T11:20:00Z" }),
+      rel({ id: "good", createdAt: "2026-12-07T11:00:00Z" }),
+      rel({ id: "older", createdAt: "2026-12-07T09:00:00Z" }),
+    ], env);
+    expect(pick?.id).toBe("good");
+  });
+
+  it("offers nothing when no earlier release can run again", () => {
+    expect(previousGoodRelease([rel({ executionId: null }), rel({ id: "now" })], env)).toBeNull();
+    expect(canRollBackTo(rel({ status: "building" }), env)).toBe(false);
   });
 });

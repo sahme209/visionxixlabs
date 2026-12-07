@@ -53,3 +53,20 @@ export function releaseTrack(releases: TrackInput[], now: number, limit = 16, mi
   }
   return { marks: marks.map((m) => ({ ...m, x: Math.round(m.x * 10) / 10 })), from };
 }
+
+/**
+ * Instant rollback: which earlier releases of an environment can run again. A release qualifies when its run finished
+ * successfully, it served (healthy or later replaced), it isn't what serves now or the gradual rollout under way, a
+ * gradual rollout didn't take it back, and it is a different commit from what serves now.
+ */
+export interface RollbackCandidate { id: string; environmentId: string | null; status: string; commitSha: string; executionId: string | null; executionConclusion: string | null; createdAt: string | Date; canary?: { state: string } | null }
+export function canRollBackTo(r: RollbackCandidate, env: { currentId: string | null; currentSha: string | null; canaryId: string | null }): boolean {
+  return Boolean(r.executionId) && r.id !== env.currentId && r.id !== env.canaryId && r.canary?.state !== "rolled_back"
+    && r.commitSha !== env.currentSha && (r.status === "superseded" || r.status === "healthy") && r.executionConclusion === "success";
+}
+/** The newest release of the environment that can run again: what "Undo" on the environment card goes back to. */
+export function previousGoodRelease<T extends RollbackCandidate>(releases: T[], env: { environmentId: string; currentId: string | null; currentSha: string | null; canaryId: string | null }): T | null {
+  return releases
+    .filter((r) => r.environmentId === env.environmentId && canRollBackTo(r, env))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0] ?? null;
+}

@@ -200,6 +200,21 @@ whether pull requests get previews. It is placed into environments (environment 
   it opens that deployment's output below, the same as the list. Pure layout `releaseTrack` in
   `lib/hosting/hostingDisplay.ts`, UI `components/cockpit/hosting/ReleaseTrack.tsx`.
 
+## Instant rollback, in place (December 7, upgrade round F)
+
+- **Back to the last good release.** Each environment card offers "↶ Back to <commit>" whenever an earlier release
+  of that environment can run again: the newest one whose run finished successfully, that served (healthy or later
+  replaced), that a gradual rollout didn't take back, and that is a different commit from what serves now
+  (`previousGoodRelease` and `canRollBackTo` in `lib/hosting/hostingDisplay.ts`; the Deployments list uses the same
+  rule for "Roll back to this"). It isn't offered while a deploy or a gradual rollout is under way.
+- **Confirmed where you pressed.** No browser pop-up: the card (or the list row) opens a short confirmation showing
+  what serves now → what will run, with each one's branch and age, and says the exact image runs again with nothing
+  rebuilt, the current version keeps serving until the old one passes the health check, and the environment's
+  approval and change-ticket rules still apply. "Keep <commit>" closes it.
+- **Plain words when refused,** inside that confirmation: no pinned image, already serving, GitHub unreachable,
+  blocked release and the other refusals of `lib/releaseops/governedRollback.ts` each have their own sentence.
+- While it runs, the card says "Going back to <commit>; <current> serves until it passes the health check."
+
 ## Settings and secrets
 
 - Plain configuration variables of the environment are sent with the rollout (as today for workflows).
