@@ -1,10 +1,10 @@
 // V19-started release to our own server: the wrapper's input checks and its safety rules.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, mkdtempSync, writeFileSync } from "node:fs";
+import { readFileSync, mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawnSync, spawn as spawnAsync } from "node:child_process";
 import { parse } from "yaml";
 
 const root = new URL("../../", import.meta.url);
@@ -144,4 +144,56 @@ test("the server script keeps the chosen registry for rollbacks and refuses odd 
   assert.equal(readFileSync(join(dir, ".env"), "utf8").match(/V19_IMAGE=/g).length, 1);
   const compose = readFileSync(new URL("deploy/server/docker-compose.yml", root), "utf8");
   assert.equal(compose.match(/image: \$\{V19_IMAGE:-ghcr\.io\/sahme209\/visionxixlabs\}:/g).length, 3);
+});
+
+test("settings come from Vercel, are compared with V19, or come from V19 with the server's own as fallback", async () => {
+  const { createServer } = await import("node:http");
+  const step = wf.jobs.deploy.steps.find((s) => s.name.startsWith("Settings for"));
+  assert.match(step.env.SOURCE, /vars\.V19_SERVER_SETTINGS_SOURCE \|\| 'vercel'/);
+  assert.match(step.env.V19_SETTINGS_KEY, /secrets\.V19_SERVER_SETTINGS_KEY/);
+  let v19Vars = { APP: "1", DB: "secret://v19/db" };
+  let down = false;
+  const server = createServer((req, res) => {
+    if (down) { res.writeHead(503); return res.end("{}"); }
+    res.setHeader("content-type", "application/json");
+    if (req.url.endsWith("/variables")) return res.end(JSON.stringify({ ok: true, variables: v19Vars }));
+    return res.end(JSON.stringify({ ok: true, data: { secrets: { db: "pg://x" } } }));
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const api = `http://127.0.0.1:${server.address().port}`;
+  const dir = mkdtempSync(join(tmpdir(), "v19-settings-"));
+  mkdirSync(join(dir, "server"));
+  // npx stands in for `vercel env pull`; ssh writes the slot file locally (or reports whether one exists).
+  writeFileSync(join(dir, "npx"), `#!/bin/bash\nfor a; do case "$prev" in pull) f="$a";; esac; prev="$a"; done\nprintf 'APP="1"\\nDB="pg://x"\\nVERCEL_ENV="production"\\nOLD="z"\\n' > "$f"\n`, { mode: 0o755 });
+  writeFileSync(join(dir, "ssh"), `#!/bin/bash\nshift\ncase "$1" in test*) [ -s "${dir}/server/slot.env" ];; *) cat > "${dir}/server/slot.env";; esac\n`, { mode: 0o755 });
+  const run = (SOURCE) => new Promise((resolve) => {
+    const p = spawnAsync("bash", ["-c", step.run], { cwd: new URL(".", root).pathname, env: { PATH: `${dir}:${process.env.PATH}`, SOURCE, RUNNER_TEMP: dir, GITHUB_STEP_SUMMARY: join(dir, "summary"), STAGE: "server-preview", SLOT: "production", PUBLIC_URL: "https://next.example", CRON_ENABLED: "false", EXECUTION: "dep_1", V19_SETTINGS_KEY: "k", V19_API_URL: api, VERCEL_TOKEN: "t", VERCEL_ORG_ID: "o", VERCEL_PROJECT_ID: "p" } });
+    let out = ""; p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (out += d));
+    p.on("close", (status) => resolve({ status, out }));
+  });
+  const slot = () => readFileSync(join(dir, "server", "slot.env"), "utf8");
+  try {
+    let r = await run("vercel");
+    assert.equal(r.status, 0, r.out);
+    assert.match(slot(), /^APP="1"\nDB="pg:\/\/x"\nOLD="z"\nNODE_ENV=production\nNEXTAUTH_URL=https:\/\/next\.example\nV19_CRON_ENABLED=false\n$/);
+    r = await run("compare");
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /Missing in V19: OLD\. Only in V19: none\. Different value: none\./);
+    assert.doesNotMatch(r.out.replace(/^::add-mask::.*$/gm, ""), /pg:\/\/x/);
+    r = await run("v19");
+    assert.equal(r.status, 0, r.out);
+    assert.match(slot(), /^APP="1"\nDB="pg:\/\/x"\nNODE_ENV=production\n/);
+    assert.match(r.out, /from V19/);
+    down = true;
+    r = await run("v19");
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /keeps the settings already on the server/);
+    assert.match(slot(), /^APP="1"\nDB/);
+    down = false; v19Vars = { DB: "secret://v19/missing" };
+    r = await run("v19");
+    assert.notEqual(r.status, 0);
+    assert.equal((await run("bogus")).status, 1);
+  } finally {
+    server.close();
+  }
 });

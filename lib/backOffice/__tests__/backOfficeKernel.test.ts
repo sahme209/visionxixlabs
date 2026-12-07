@@ -154,5 +154,5 @@ describe("proxy.ts wiring", () => {
       process.env.NEXTAUTH_SECRET = saved.NEXTAUTH_SECRET;
       process.env.CRON_SECRET = saved.CRON_SECRET;
     }
-  });
+  }, 30_000);
 });

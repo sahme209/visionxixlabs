@@ -38,6 +38,11 @@ Each V19 environment has a **lane**. An owner or admin switches it to **One at a
 
   The webhook `deploy_lane.turn` tells integrations whose turn it is.
 - **Who's deploying board:** shown in cockpit Runs and in desktop Deployments → Runs → Who's deploying. Each environment shows the holder, the line in order and any deploys running at once. It refreshes every 10 to 15 seconds.
+  - **Needs you** sits at the top, only when something does, most urgent first: your turn (with the minutes left to start), two deploys at once on one environment, a hold at three quarters of its limit or past it, and your place in any line. Owners and admins can release someone else's nearly-up hold from there; every item has **Show lane**, which opens that environment.
+  - **Order:** environments with an overlap or your turn come first, then holds near their limit, lines you are in, busy lanes, and quiet lanes last.
+  - **Hold gauge:** under each holder, a bar shows the time used against the limit ("38 min of 1 h used"). A V19 turn is measured against its 15 minutes ("4 min left to start"). The bar turns amber at three quarters and red at the limit.
+  - **Freshness:** "Live · updated 4 s ago" next to the summary. After 35 seconds without a good read the board says it may be out of date, instead of looking live.
+  - **Feedback:** a button says "Releasing…" or "Saving…" until the board has reread, and releasing a hold asks once, inline, because the run may still be going.
 - **Timeline per environment:** who joined the line, started, finished, was released or overlapped, and when. Lane events are merged with V19 deploy runs and cover the last day, week or 30 days.
 
 Lanes are off by default, and an environment behaves exactly as before until someone switches its lane on. Switching a lane off cancels everyone waiting but leaves the current holder alone.
@@ -66,6 +71,7 @@ Lanes are off by default, and an environment behaves exactly as before until som
 - Database: `lib/deployLanes/laneStore.ts`.
 - HTTP: `lib/deployLanes/laneHttp.ts`.
 - Shared words: `lib/deployLanes/lanePresentation.ts`.
+- What needs the viewer, lane order, hold gauge and freshness: `lib/deployLanes/laneFocus.ts` (pure, shared by both boards).
 - Routes: `/api/control/deploy-lanes` and `/api/desktop/deploy-lanes`, each with `/timeline`, `/settings` and `/release`.
 - Sweep: runs inside the every-minute `/api/cron/external-gates` cron.
 - Outside runs: `lib/externalGates/externalGateService.ts` asks the lane before reporting an approval (`externalGateLaneTurn`). `POST /api/v1/gates/finished` ends a hold.
