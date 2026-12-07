@@ -67,3 +67,123 @@ export function ticketError(code: string | undefined, fallback: string): string 
   return (code && TICKET_ERROR_TEXT[code]) || fallback;
 }
 
+
+/* ---------- Round 2: lanes, progress track, time cues, the person's next step ---------- */
+
+export type TicketLane = "needs_you" | "now" | "next" | "done";
+export const LANE_TITLE: Record<TicketLane, string> = {
+  needs_you: "Needs your decision", now: "Happening now", next: "Coming up", done: "Finished",
+};
+const LIVE_PHASES = new Set(["window_open", "deploying", "in_review"]);
+
+/** Which lane a ticket sits in: what you must decide first, then what is live, then what is booked, then the rest. */
+export function ticketLane(t: Pick<TicketRow, "canDecide" | "progress">): TicketLane {
+  if (t.canDecide) return "needs_you";
+  if (LIVE_PHASES.has(t.progress.phase)) return "now";
+  if (t.progress.phase === "awaiting_approval" || t.progress.phase === "scheduled") return "next";
+  return "done";
+}
+
+/** Tickets grouped into lanes in reading order; empty lanes are left out. Soonest first, finished newest first. */
+export function groupTickets<T extends TicketRow>(tickets: readonly T[]): Array<{ lane: TicketLane; title: string; tickets: T[] }> {
+  const order: TicketLane[] = ["needs_you", "now", "next", "done"];
+  const at = (s: string) => Date.parse(s) || 0;
+  const closedAt = (t: T) => at(t.progress.closure?.closedAt ?? t.windowEnd);
+  return order.flatMap((lane) => {
+    const rows = tickets.filter((t) => ticketLane(t) === lane);
+    if (!rows.length) return [];
+    rows.sort(lane === "done" ? (a, b) => closedAt(b) - closedAt(a) : lane === "now" ? (a, b) => at(a.windowEnd) - at(b.windowEnd) : (a, b) => at(a.windowStart) - at(b.windowStart));
+    return [{ lane, title: LANE_TITLE[lane], tickets: rows }];
+  });
+}
+
+export type TrackState = "done" | "current" | "todo" | "stopped" | "warn";
+export interface TrackStep { id: "raised" | "approved" | "window" | "deployed" | "closed"; label: string; state: TrackState }
+const STEP_LABEL: Record<TrackStep["id"], string> = { raised: "Raised", approved: "Approved", window: "Window open", deployed: "Deployed", closed: "Closed" };
+
+/** Five steps from raised to closed, so a glance shows how far a ticket got and where it stopped. */
+export function ticketTrack(t: Pick<TicketRow, "progress" | "approvals" | "requiredApprovals">): TrackStep[] {
+  const ids: TrackStep["id"][] = ["raised", "approved", "window", "deployed", "closed"];
+  const states = (reached: number, last: TrackState): TrackStep[] =>
+    ids.map((id, i) => ({ id, label: STEP_LABEL[id], state: i < reached ? "done" : i === reached ? last : "todo" }));
+  const p = t.progress;
+  switch (p.phase) {
+    case "awaiting_approval": return states(1, "current");
+    case "rejected": case "cancelled": return states(1, "stopped");
+    case "scheduled": return states(2, "current");
+    case "window_open": case "deploying": return states(3, "current");
+    case "in_review": return states(4, "current");
+    case "closed": {
+      const o = p.closure?.outcome;
+      if (o === "successful") return states(5, "done");
+      if (o === "successful_with_issues") return states(4, "warn");
+      if (o === "failed") return states(3, "stopped");
+      // Not implemented: stopped at approval when it never got enough approvals, else at the deploy.
+      return t.approvals.length < t.requiredApprovals ? states(1, "stopped") : states(3, "stopped");
+    }
+    default: return states(1, "current");
+  }
+}
+
+/** "3 min", "5 h", "2 d": rounded, short, always positive. */
+export function spanText(ms: number): string {
+  const m = Math.max(0, Math.round(ms / 60_000));
+  if (m < 1) return "under a minute";
+  if (m < 60) return `${m} min`;
+  const h = Math.round(m / 60);
+  if (h < 48) return `${h} h`;
+  return `${Math.round(h / 24)} d`;
+}
+
+/** The one time that matters for this ticket right now, in words. Recomputed every tick, never stored. */
+export function timeCue(t: Pick<TicketRow, "progress" | "windowStart" | "windowEnd">, nowMs: number): string {
+  const start = Date.parse(t.windowStart), end = Date.parse(t.windowEnd);
+  const p = t.progress;
+  switch (p.phase) {
+    case "awaiting_approval": return nowMs < start ? `Window opens in ${spanText(start - nowMs)}` : `Window open, ${spanText(end - nowMs)} left`;
+    case "scheduled": return `Window opens in ${spanText(start - nowMs)}`;
+    case "window_open": return `${spanText(end - nowMs)} left to deploy`;
+    case "deploying": return "Deploying now";
+    case "in_review": { const r = Date.parse(p.reviewEndsAt ?? ""); return Number.isFinite(r) ? `Closes itself in ${spanText(r - nowMs)}` : "In review"; }
+    case "closed": { const c = Date.parse(p.closure?.closedAt ?? ""); return Number.isFinite(c) ? `Closed ${spanText(nowMs - c)} ago` : "Closed"; }
+    default: return "";
+  }
+}
+
+/**
+ * What the person looking at it can do next, in one sentence, or null when the buttons already say
+ * it. Approvers of a ticket can't deploy under it (the gate refuses), so they never get the deploy step.
+ */
+export function nextStep(t: Pick<TicketRow, "key" | "progress" | "approvals" | "requiredApprovals" | "requestedBy" | "windowEnd" | "canDecide">, me: string): string | null {
+  if (t.canDecide) return null;
+  const approver = t.approvals.some((a) => a.userId === me);
+  const mine = t.requestedBy.id === me;
+  const until = new Date(t.windowEnd).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  switch (t.progress.phase) {
+    case "awaiting_approval": {
+      const more = t.requiredApprovals - t.approvals.length;
+      if (approver) return `You approved it. It needs ${more} more approver${more === 1 ? "" : "s"}.`;
+      return mine ? `Waiting for ${more} approval${more === 1 ? "" : "s"} from this environment's approvers.` : null;
+    }
+    case "scheduled": return approver ? "You approved it, so someone else deploys under it." : mine ? `Approved. Deploy under ${t.key} once the window opens.` : null;
+    case "window_open": return approver ? "You approved it, so someone else deploys under it." : `Deploy under ${t.key} before ${until}.`;
+    case "deploying": return "A deploy under it is running. It closes itself from the result.";
+    case "in_review": return `If something breaks, raise an incident against the deploy; the ticket then closes as deployed with issues.`;
+    default: return null;
+  }
+}
+
+/** Shown on the deploy step: true when this person may deploy under the ticket now. */
+export function canDeployUnder(t: Pick<TicketRow, "progress" | "approvals">, me: string): boolean {
+  return t.progress.phase === "window_open" && !t.approvals.some((a) => a.userId === me);
+}
+
+export interface TicketPreview { risk: string; riskReasons: string[]; requiredApprovals: number; conflicts: { freeze: string | null; outsideWindows: boolean; overlapping: string[] } }
+
+/** The track in words, for screen readers and tooltips: "Raised, Approved done; now Window open". */
+export function trackSummary(track: readonly TrackStep[]): string {
+  const done = track.filter((s) => s.state === "done").map((s) => s.label);
+  const at = track.find((s) => s.state !== "done" && s.state !== "todo");
+  const tail = !at ? "" : at.state === "current" ? `now ${at.label}` : at.state === "warn" ? `${at.label} with issues` : `stopped at ${at.label}`;
+  return [done.length ? `${done.join(", ")} done` : "", tail].filter(Boolean).join("; ");
+}

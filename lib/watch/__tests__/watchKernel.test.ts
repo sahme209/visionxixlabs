@@ -124,3 +124,43 @@ describe("signal and status pages", () => {
     expect(validateStatusPage({ slug: "a", title: "x", serviceIds: ["s1"] }, ["s1"])).toEqual({ ok: false, error: "slug_invalid" });
   });
 });
+
+describe("watch board helpers", () => {
+  it("puts failing first and keeps healthy last", async () => {
+    const { urgencyRank } = await import("../watchKernel");
+    const order = (["healthy", "unknown", "failing", "degraded"] as const).slice().sort((a, b) => urgencyRank(a) - urgencyRank(b));
+    expect(order).toEqual(["failing", "degraded", "unknown", "healthy"]);
+  });
+
+  it("judges a past release from its own runs", async () => {
+    const { releaseRowVerdict } = await import("../watchKernel");
+    expect(releaseRowVerdict({ runs: 1, failed: 1 })).toBe("unknown");
+    expect(releaseRowVerdict({ runs: 10, failed: 0 })).toBe("healthy");
+    expect(releaseRowVerdict({ runs: 10, failed: 2 })).toBe("degraded");
+    expect(releaseRowVerdict({ runs: 10, failed: 5 })).toBe("failing");
+  });
+
+  it("allows Run now at most every 30 seconds", async () => {
+    const { canRunNow } = await import("../watchKernel");
+    const now = new Date("2026-12-07T12:00:00Z");
+    expect(canRunNow(null, now)).toBe(true);
+    expect(canRunNow(new Date(now.getTime() - 10_000), now)).toBe(false);
+    expect(canRunNow(new Date(now.getTime() - 30_000), now)).toBe(true);
+  });
+
+  it("offers one next action in the right order", async () => {
+    const { nextAction } = await import("../watchKernel");
+    const base = { verdict: "healthy" as const, checks: 2, enabledChecks: 2, hasPrevious: true, previousCommit: "abcdef1234", currentOutcome: null, canManage: true };
+    expect(nextAction(base)).toEqual({ kind: "none" });
+    expect(nextAction({ ...base, verdict: "failing" })).toMatchObject({ kind: "roll_back", label: "Roll back to abcdef1" });
+    expect(nextAction({ ...base, verdict: "degraded", hasPrevious: false })).toEqual({ kind: "none" });
+    expect(nextAction({ ...base, verdict: "failing", canManage: false })).toEqual({ kind: "none" });
+    expect(nextAction({ ...base, verdict: "failing", currentOutcome: "rollback_started" })).toMatchObject({ kind: "rollback_in_progress" });
+    expect(nextAction({ ...base, verdict: "failing", currentOutcome: "rollback_waiting_approval" })).toMatchObject({ kind: "rollback_in_progress", label: "Rollback waits for an approval" });
+    // A refused rollback can be tried again by a person.
+    expect(nextAction({ ...base, verdict: "failing", currentOutcome: "rollback_refused" })).toMatchObject({ kind: "roll_back" });
+    expect(nextAction({ ...base, verdict: "unknown", checks: 0, enabledChecks: 0 })).toMatchObject({ kind: "add_check" });
+    expect(nextAction({ ...base, verdict: "unknown", enabledChecks: 0 })).toMatchObject({ kind: "resume_checks" });
+    expect(nextAction({ ...base, verdict: "unknown", checks: 0, enabledChecks: 0, canManage: false })).toEqual({ kind: "none" });
+  });
+});

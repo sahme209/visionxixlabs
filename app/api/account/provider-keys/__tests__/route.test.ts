@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const m = vi.hoisted(() => ({ context: vi.fn(), admin: vi.fn(), origin: vi.fn(), list: vi.fn(), save: vi.fn(), remove: vi.fn(), audit: vi.fn() }));
+const m = vi.hoisted(() => ({ context: vi.fn(), admin: vi.fn(), origin: vi.fn(), list: vi.fn(), save: vi.fn(), remove: vi.fn(), audit: vi.fn(), health: vi.fn() }));
+vi.mock("@/lib/ai/workspaceByokHealth", () => ({ readAnthropicByokHealthFacts: m.health }));
 vi.mock("@/lib/auth/currentContext", () => ({ currentContext: m.context }));
 vi.mock("@/lib/auth/platformAdmin", () => ({ isAdminOrOwner: m.admin }));
 vi.mock("@/lib/auth/requestOrigin", () => ({ isSameOriginRequest: m.origin }));
@@ -65,4 +66,15 @@ it("removes a key and audits only a real removal", async () => {
   expect((await (await DELETE(del())).json()).data).toEqual({ removed: true });
   expect((await (await DELETE(del())).json()).data).toEqual({ removed: false });
   expect(m.audit).toHaveBeenCalledOnce();
+});
+
+it("adds Anthropic key health, and still lists keys when health can't be read", async () => {
+  m.list.mockResolvedValue([{ provider: "anthropic", lastFour: "ABCD", createdBy: "owner", updatedAt: "2026-11-29T00:00:00.000Z" }]);
+  m.health.mockResolvedValue({ keyUpdatedAt: "2026-11-29T00:00:00.000Z", lastUsedAt: "2026-11-30T00:00:00.000Z", lastRejection: null, steps30d: 2, providerListCents30d: 30, v19FeeCents30d: 3 });
+  const { GET } = await import("../route");
+  expect((await (await GET()).json()).data.health).toEqual({ anthropic: { status: "working", lastUsedAt: "2026-11-30T00:00:00.000Z", steps30d: 2, providerListCents30d: 30, v19FeeCents30d: 3 } });
+  m.health.mockRejectedValue(new Error("db"));
+  const res = await GET();
+  expect(res.status).toBe(200);
+  expect((await res.json()).data).toMatchObject({ keys: [{ provider: "anthropic" }], health: { anthropic: null } });
 });

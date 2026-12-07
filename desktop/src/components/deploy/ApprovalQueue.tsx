@@ -160,6 +160,7 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
                       <p className="aq-meta">
                         Asked by {requester}{q.automatic ? " (V19 asked automatically when the merge check found it waiting for approval)" : ""} · {waitedFor(q.createdAt)} · {q.approvals} of {q.requiredApprovals} approval{q.requiredApprovals === 1 ? "" : "s"} · expires {when(q.expiresAt)}
                       </p>
+                      <ReachBeforeApproval subject={{ approval: q.id }} onSeen={(digest) => setReachSeen((m) => ({ ...m, [q.id]: digest }))} />
                       {q.wroteIt && <p className="aq-note" data-tone="info">{wroteChangeSentence(summary.number)}</p>}
                       {q.yours && <p className="aq-note">Your own request. You're the only member of this workspace, so you approve it yourself. It's recorded as self-approved and needs a sign-in from the last 12 hours.</p>}
                       {action && (
@@ -174,7 +175,7 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
                         </div>
                       )}
                       {errors[q.id] && <p role="alert" className="aq-error">{errors[q.id]}</p>}
-                      {action === "approve" && <ReachBeforeApproval subject={{ approval: q.id }} onSeen={(digest) => setReachSeen((m) => ({ ...m, [q.id]: digest }))} />}
+
                       {action === "approve" && preview && <PreviewBeforeApproval approval={q} data={preview} onRecorded={onPreviewRecorded} />}
                     </div>
                     <div className="aq-actions">

@@ -11,13 +11,17 @@ import { readProductUsage } from "@/lib/founder/founderUsage";
 import { readAiEconomics } from "@/lib/founder/founderAi";
 import { readFeedback } from "@/lib/founder/founderFeedback";
 import { feedbackReview } from "@/lib/founder/feedbackReview";
+import { readSupportOverview } from "@/lib/founder/founderSupport";
+import { readOutreach } from "@/lib/founder/founderOutreach";
+import { waitingOnYou } from "@/lib/founder/waitingOnYou";
+import { WaitingOnYou } from "@/components/founder/WaitingOnYou";
 
 export const dynamic = "force-dynamic";
 
 /** Founder back office landing page. The layout has already checked that the viewer is the founder. */
 export default async function FounderHome() {
   const now = new Date();
-  const [data, autopilot, facts, channels, money, usage, ai, feedback] = await Promise.all([readBusinessOverview(now), readAutopilotState().catch(() => null), readWorkspaceFacts(now), readChannelQuality(now), readMonthlyMoney(now), readProductUsage(now), readAiEconomics(now), readFeedback(now)]);
+  const [data, autopilot, facts, channels, money, usage, ai, feedback, support, outreach] = await Promise.all([readBusinessOverview(now), readAutopilotState().catch(() => null), readWorkspaceFacts(now), readChannelQuality(now), readMonthlyMoney(now), readProductUsage(now), readAiEconomics(now), readFeedback(now), readSupportOverview(now), readOutreach(now).catch(() => null)]);
   const remindersOn = activationRemindersOn();
   const trends = facts && workspaceTrends(facts, now);
   const moves = facts === null ? null : nextMoves({
@@ -30,5 +34,5 @@ export default async function FounderHome() {
     ai: ai?.ai ?? null,
     feedback: feedback ? feedbackReview(feedback.rows, now, "all", 0) : null,
   });
-  return <BusinessOverview data={data} autopilot={autopilot} lead={<NextMovesPanel moves={moves} trends={trends} />} />;
+  return <BusinessOverview data={data} autopilot={autopilot} lead={<><WaitingOnYou tiles={waitingOnYou(support, outreach?.queue ?? null, now)} /><NextMovesPanel moves={moves} trends={trends} /></>} />;
 }

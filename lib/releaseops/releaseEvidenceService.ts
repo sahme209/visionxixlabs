@@ -10,6 +10,7 @@ import { buildReleaseEvidencePack, evidenceBody, type ReleaseEvidencePack } from
 import { signEvidenceDigest, type EvidenceSignature } from "./evidencePackSigning";
 import { MAX_PICTURES_IN_ZIP, evidencePackZip, verificationSteps, type PackAttachment } from "./evidencePackFiles";
 import { listPreviewVisitsForCommit, readPreviewScreenshot } from "@/lib/preview/previewStore";
+import { listReachForEvidence } from "@/lib/reach/reachStore";
 
 export const EVIDENCE_REPO = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 export const EVIDENCE_SHA = /^[0-9a-fA-F]{40}$/;
@@ -45,7 +46,10 @@ export async function assembleReleaseEvidence(organizationId: string, repository
     prisma.auditSeal.findFirst({ where: { organizationId }, orderBy: { sequence: "desc" }, select: { sequence: true, sealHash: true, toCreatedAt: true, signature: true, signatureKeyId: true } }).catch(() => null),
   ]);
   const envById = new Map(environments.map((e) => [e.id, e]));
-  const previewVisits = await listPreviewVisitsForCommit(organizationId, repositoryFullName, [...new Set([commitSha, commit])]).catch(() => []);
+  const [previewVisits, reach] = await Promise.all([
+    listPreviewVisitsForCommit(organizationId, repositoryFullName, [...new Set([commitSha, commit])]).catch(() => []),
+    listReachForEvidence(organizationId, approvalRows.map((a) => a.id)).catch(() => []),
+  ]);
   const { digest, pack } = buildReleaseEvidencePack({
     organizationId, repositoryFullName, commitSha, generatedAt: now.toISOString(),
     auditIntegrity: {
@@ -68,6 +72,7 @@ export async function assembleReleaseEvidence(organizationId: string, repository
       createdAt: a.createdAt.toISOString(), usedAt: a.usedAt ? a.usedAt.toISOString() : null, usedByExecutionId: a.usedByExecutionId ?? null,
     })),
     auditEvents: events.map((e) => ({ kind: e.kind, subjectId: e.subjectId, outcome: e.outcome, summary: e.summary, actorUserId: e.actorUserId, createdAt: e.createdAt.toISOString() })),
+    reach,
     previewVisits: previewVisits.map((v) => ({
       id: v.id, actor: v.actor, by: v.byEmail ?? v.byName, host: v.host, approvalId: v.approvalId, startedAt: v.startedAt, endedAt: v.endedAt, seconds: v.seconds,
       liveCommitSha: v.liveCommitSha, buildMatch: v.match, buildChanged: v.buildChanged, pages: v.pages, refused: v.refused, answeredStatus: v.probe ? v.probe.status : null,
