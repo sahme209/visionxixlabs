@@ -301,7 +301,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
             <small>latest workflow per repository</small>
           </p>
           {rows.length > 0 && rows.length <= 60 && <span className="repo-brief-pips" aria-hidden="true">
-            {rows.map(row => <i key={row.id} title={row.displayName} data-tone={matchesWorkflow(row, "failure") ? "red" : matchesWorkflow(row, "success") ? "green" : "muted"}/>)}
+            {rows.map(row => <i key={row.id} title={`${row.displayName}: ${matchesWorkflow(row, "failure") ? "latest workflow failed" : matchesWorkflow(row, "success") ? "latest workflow passed" : "no pass or fail to show"}`} data-tone={matchesWorkflow(row, "failure") ? "red" : matchesWorkflow(row, "success") ? "green" : "muted"}/>)}
           </span>}
           <dl className="changes-brief-facts" aria-label="Loaded repository summary">
             {workflowFilters.map(({id, summary, tone, label}, index) => <div key={id} data-tone={counts[index] && id !== "all" && id !== "success" ? tone : undefined} data-active={workflowFilter === id || undefined}>

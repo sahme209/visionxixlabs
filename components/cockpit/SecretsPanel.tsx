@@ -21,6 +21,7 @@ async function fetchSecrets(): Promise<{ data: SecretsOverview | null; error?: s
   return body?.ok && body.data ? { data: body.data } : { data: null, error: body?.error };
 }
 
+const toneTip = (s: SecretView) => s.reusedInNonProduction ? "The same value is used outside production" : s.rotation.status === "overdue" ? "Rotation is overdue" : s.rotation.status === "due_soon" ? "Rotation is due soon" : s.pending ? "A change is waiting" : !s.rotationComplete ? "Rotation has started and isn't finished" : "In good standing";
 const tone = (s: SecretView) => s.rotation.status === "overdue" || s.reusedInNonProduction ? "red" : s.rotation.status === "due_soon" || !s.rotationComplete || s.pending ? "amber" : "green";
 
 export function SecretsPanel() {
@@ -92,7 +93,7 @@ export function SecretsPanel() {
           {data.secrets.map((s) => (
             <li key={s.id} className="rounded-xl border border-white/10 p-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="font-mono text-sm text-zinc-100"><i aria-hidden="true" className="cockpit-state-dot" data-tone={tone(s)} />{s.reference}</span>
+                <span className="font-mono text-sm text-zinc-100"><i aria-hidden="true" className="cockpit-state-dot" data-tone={tone(s)} data-tip={toneTip(s)} />{s.reference}</span>
                 <span className="text-xs text-zinc-400">{s.scope}{s.tier === "prod" ? " · production" : ""} · version {s.version}{s.fingerprint ? <> · <span title="A keyed fingerprint: it tells versions apart and never reveals the value">{s.fingerprint}</span></> : ""}</span>
               </div>
               {s.description && <p className="mt-1 text-xs text-zinc-400">{s.description}</p>}

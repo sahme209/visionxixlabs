@@ -928,3 +928,32 @@ body:has(.site-navigation) main:is(.public-catalog-page, .public-reading-marketi
   body:has(.site-navigation) main:not(.public-catalog-page, .public-reading-marketing-page) > div:last-child > section:last-child:not(.public-bento),
   body:has(.site-navigation) main main[class~="pb-24"] { padding-bottom: 48px; }
 }
+
+/* ── Round 51: the catalog opens short ──────────────────────────────────────
+   94 connectors were 3,800px of rows on a laptop and 10,900px on a phone, half
+   of the page. The catalog now opens on its first 24 (12 on a phone), always a
+   full last row, with one button for the rest. Searching or filtering still
+   looks through all of them. */
+body:has(.site-navigation) .integration-catalog-grid[data-collapsed="true"] > .integration-catalog-cell:nth-child(n + 25) { display: none; }
+body:has(.site-navigation) .integration-catalog-more { display: flex; justify-content: center; margin-top: 24px; }
+body:has(.site-navigation) .integration-catalog-more > button { min-height: 44px; padding: 0 20px; border: 1px solid var(--craft-line-strong); border-radius: 999px; background: rgb(255 255 255 / .03); color: var(--craft-ink); font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 120ms var(--craft-ease), border-color 120ms var(--craft-ease); }
+body:has(.site-navigation) .integration-catalog-more > button:hover { border-color: rgb(232 229 222 / .5); background: rgb(255 255 255 / .07); }
+@media (max-width: 700px) {
+  body:has(.site-navigation) .integration-catalog-grid[data-collapsed="true"] > .integration-catalog-cell:nth-child(n + 13) { display: none; }
+  body:has(.site-navigation) .integration-catalog-more > button { width: 100%; }
+}
+body:has(.site-navigation) .integration-catalog-grid { scroll-margin-top: 168px; }
+
+/* ── Round 52: the product page's first screen on a phone ───────────────────
+   The app window in the hero was cut through its approve button, the block
+   under it centred its heading while the rest of the page reads from the left
+   edge, and two record labels were still in the tracked monospace style. */
+body:has(.site-navigation) main :is(p[class*="GovernanceAssembly"][class*="__recordKicker"], p[class*="GovernanceAssembly"][class*="__fields"]) { font-family: inherit; font-size: 12px; line-height: 1.5; letter-spacing: 0; text-transform: none; }
+body:has(.site-navigation) main p[class*="GovernanceAssembly"][class*="__recordKicker"]::first-letter { text-transform: uppercase; }
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) .v19demo-body { height: auto; min-height: 520px; max-height: 640px; }
+  body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] { align-items: flex-start; text-align: left; }
+  body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] > p { margin-inline: 0; text-align: left; }
+  body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] > p[class*="__eyebrow"] { justify-content: flex-start; }
+  body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] ~ p { text-align: left; margin-inline: 0; }
+}
