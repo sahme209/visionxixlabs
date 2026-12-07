@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/sahme209/visionxixlabs/main/deploy/aws/create-ci-runner.sh -o create-ci-runner.sh && bash create-ci-runner.sh
 #
 # What it makes (one CloudFormation stack, "v19-ci-runner"; delete the stack to remove it all):
-#   - a launch template for ONE machine with 4 CPUs and 16 GB (Arm; the cheapest of m6g/m7g/m6gd/m8g.xlarge
+#   - a launch template for ONE Arm machine (4 CPUs and 16 GB unless V19_RUNNER_SIZE asks for more; the cheapest of m6g/m7g/m6gd/m8g
 #     today), 30 GB disk, no inbound ports. Spot where the account allows it; an AWS Free plan account refuses
 #     every spot request, and there the script uses the on-demand price and gives the month fewer hours. Not a burstable t4g: tests use every CPU fully, which t4g either
 #     throttles or bills extra for.
@@ -38,11 +38,24 @@ if [ "$ACCOUNT" != "895544788479" ]; then
 fi
 echo "Account $ACCOUNT, region $REGION"
 
-CANDIDATES="m6g.xlarge m7g.xlarge m6gd.xlarge m8g.xlarge"
+# Machine size. A machine with twice the CPUs costs twice as much per hour, so if the tests finish in about half
+# the time a run costs about the same and the result is there sooner. V19_RUNNER_SIZE=xlarge (4 CPUs, 16 GB,
+# the default), 2xlarge (8 CPUs, 32 GB) or 4xlarge (16 CPUs, 64 GB). The month's budget does not change: a bigger
+# machine gets fewer hours.
+SIZE=${V19_RUNNER_SIZE:-xlarge}
+case "$SIZE" in
+  xlarge) MULT=1 ;;
+  2xlarge) MULT=2 ;;
+  4xlarge) MULT=4 ;;
+  *) echo "V19_RUNNER_SIZE must be xlarge, 2xlarge or 4xlarge. Nothing was changed." >&2; exit 1 ;;
+esac
+SPOT_MAX=$(awk "BEGIN{print $SPOT_MAX * $MULT}")
+CAP_HOURS=$(awk "BEGIN{print int($CAP_HOURS / $MULT)}")
+CANDIDATES="m6g.$SIZE m7g.$SIZE m6gd.$SIZE m8g.$SIZE"
 
 # Is spot allowed here? A dry run asks AWS for the decision and starts nothing.
 MARKET=spot
-if ! aws ec2 run-instances --dry-run --instance-type m6g.xlarge --instance-market-options MarketType=spot \
+if ! aws ec2 run-instances --dry-run --instance-type "m6g.$SIZE" --instance-market-options MarketType=spot \
     --image-id resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64 2>&1 | grep -q DryRunOperation; then
   MARKET=on-demand
   echo "This account does not allow spot machines (AWS Free plan accounts don't). Using on-demand, with fewer hours."
@@ -73,12 +86,12 @@ except Exception:
   if [ -z "$PRICE" ] || awk "BEGIN{exit !($p < $PRICE)}"; then TYPE=$candidate; PRICE=$p; fi
 done
 if [ -z "$TYPE" ]; then
-  echo "Could not read today's $MARKET price for any 4-CPU/16-GB Arm type. Nothing was changed." >&2
+  echo "Could not read today's $MARKET price for any $SIZE Arm type. Nothing was changed." >&2
   exit 1
 fi
 if [ "$MARKET" = spot ]; then
   if awk "BEGIN{exit !($PRICE > $SPOT_MAX)}"; then
-    echo "No 4-CPU/16-GB Arm type is at or below our maximum of \$$SPOT_MAX per hour today (cheapest: $TYPE $PRICE). Nothing was changed." >&2
+    echo "No $SIZE Arm type is at or below our maximum of \$$SPOT_MAX per hour today (cheapest: $TYPE $PRICE). Nothing was changed." >&2
     exit 1
   fi
   echo "Using $TYPE at \$$PRICE per hour now; we never pay more than \$$SPOT_MAX."

@@ -28,6 +28,7 @@ import { prisma } from "@/lib/db";
 import { sendOutboundNotification } from "@/lib/notifications/outboundNotificationLane";
 import { lookupCircuitState, type AiCallLogRepo } from "@/lib/releaseops/aiCallLogResponder";
 import { cronSecretFromEnv, isCronRequestAuthorized } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -35,7 +36,7 @@ export const maxDuration = 60;
 
 const ACTIVE_WINDOW_MS = 60 * 60 * 1000; // 1h
 
-export async function GET(req: NextRequest) {
+async function scheduledGET(req: NextRequest) {
   // Fail closed: with no CRON_SECRET set, nobody may run this job.
   if (!cronSecretFromEnv()) return NextResponse.json({ error: "cron_not_configured" }, { status: 503 });
   if (!isCronRequestAuthorized(req)) {
@@ -122,3 +123,5 @@ export async function GET(req: NextRequest) {
     sweptAt: now.toISOString(),
   });
 }
+
+export const GET = withEngineRun("/api/cron/ai-circuit-watchdog", scheduledGET);

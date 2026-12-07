@@ -16,11 +16,12 @@ import { loadAppEnv } from "@/lib/config/env";
 import { sweepExpiredApprovals } from "@/lib/workforce/sweepExpiredApprovals";
 import { resolveApprovalTtlMs } from "@/lib/workforce/approvalExpiry";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-export async function GET(req: NextRequest) {
+async function scheduledGET(req: NextRequest) {
   return handle(req);
 }
 
@@ -57,3 +58,5 @@ async function handle(req: NextRequest) {
     sweptAt: new Date().toISOString(),
   });
 }
+
+export const GET = withEngineRun("/api/cron/sweep-engineer-approvals", scheduledGET);

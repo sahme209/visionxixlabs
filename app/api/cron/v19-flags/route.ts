@@ -10,12 +10,13 @@ import { loadAppEnv } from "@/lib/config/env";
 import { tickFlags } from "@/lib/flags/v19/flagStore";
 import { watchFlagRollouts } from "@/lib/flags/v19/watchBridge";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-export async function GET(req: NextRequest) { return handle(req); }
+async function scheduledGET(req: NextRequest) { return handle(req); }
 export async function POST(req: NextRequest) { return handle(req); }
 
 async function handle(req: NextRequest): Promise<NextResponse> {
@@ -29,3 +30,5 @@ async function handle(req: NextRequest): Promise<NextResponse> {
   const watch = await watchFlagRollouts(new Date(), deadline).catch(() => ({ judged: 0, reverted: 0, failed: true }));
   return NextResponse.json({ ok: true, ...result, watch });
 }
+
+export const GET = withEngineRun("/api/cron/v19-flags", scheduledGET);

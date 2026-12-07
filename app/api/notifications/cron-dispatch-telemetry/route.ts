@@ -26,11 +26,12 @@ import {
 } from "@/lib/autonomy/cronHealthTracker";
 import type { OrganizationId } from "@/lib/domain/ids";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-export async function GET(req: NextRequest)  { return handle(req); }
+async function scheduledGET(req: NextRequest)  { return handle(req); }
 export async function POST(req: NextRequest) { return handle(req); }
 
 async function handle(req: NextRequest) {
@@ -150,3 +151,5 @@ function resolveActiveTenantIds(): OrganizationId[] {
   if (!raw) return [];
   return raw.split(",").map((s) => s.trim()).filter(Boolean) as unknown as OrganizationId[];
 }
+
+export const GET = withEngineRun("/api/notifications/cron-dispatch-telemetry", scheduledGET);
