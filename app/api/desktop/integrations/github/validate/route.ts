@@ -62,6 +62,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   try {
     const response = await fetch("https://api.github.com/installation/repositories?per_page=1", {
+      signal: AbortSignal.timeout(15_000),
       headers: {
         Authorization: `Bearer ${token.token}`,
         Accept: "application/vnd.github+json",

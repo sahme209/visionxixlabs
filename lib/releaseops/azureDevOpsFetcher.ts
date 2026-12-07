@@ -40,6 +40,7 @@ export function createAzureDevOpsFetcher(opts: CreateAzureDevOpsFetcherOptions =
     const auth = base64(`:${pat}`);
     const url = `${base}${path}${path.includes("?") ? "&" : "?"}api-version=${API_VERSION}`;
     const r = await fetchImpl(url, {
+      signal: AbortSignal.timeout(15_000),
       headers: {
         "Accept": "application/json",
         "Authorization": `Basic ${auth}`,
