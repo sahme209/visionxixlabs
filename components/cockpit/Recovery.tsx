@@ -11,6 +11,7 @@ import "@/lib/releaseops/recovery.css";
 import "@/lib/closeUp/closeUp.css";
 import { buildRecovery, rcCloseUp, type RecoveryData } from "@/lib/releaseops/recovery";
 import { renderRecovery, type RcH } from "@/lib/releaseops/recoveryRender";
+import { OPEN_INCIDENT } from "./IncidentActions";
 
 export function Recovery({ data }: { data: RecoveryData }) {
   const router = useRouter();
@@ -40,5 +41,8 @@ export function Recovery({ data }: { data: RecoveryData }) {
   return <div ref={box}>{renderRecovery(createElement as unknown as RcH, scene, {
     selectedId: closeUp ? selectedId : null, onSelect: setSelectedId, closeUp,
     onOpen: (id) => { const release = releaseOf(id); if (release) router.push(`/control/releases/${encodeURIComponent(release)}`); },
+    // Only offered while that incident's row, with its actions, is in the list below (a filter can hide it).
+    onWork: closeUp && typeof document !== "undefined" && document.querySelector(`[data-incident-actions="${CSS.escape(closeUp.id)}"]`)
+      ? (id) => { window.dispatchEvent(new CustomEvent(OPEN_INCIDENT, { detail: { incidentId: id } })); setSelectedId(null); } : undefined,
   })}</div>;
 }
