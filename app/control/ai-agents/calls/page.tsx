@@ -43,12 +43,12 @@ export default async function AiCallsPage({ searchParams }: { searchParams: Prom
       {!data ? <div role="alert" className="cockpit-notice mt-6"><p>{r.body.ok ? "" : r.body.error === "migration_pending" ? "AI call history is unavailable while a service update is pending." : "The AI call log could not be read. Refresh to try again."}</p><Link href="/control/ai-agents/calls" className="cockpit-btn cockpit-btn-sm">Try again</Link></div> : <>
         <dl aria-label="AI call summary" className="mt-6 grid gap-3 sm:grid-cols-4">
           {([
-            ["Calls", data.summary.total.toLocaleString("en-US"), data.summary.total > 0 ? "blue" : "", ""],
-            ["Succeeded", success, successPct === null ? "" : aiRateTone(successPct), successPct === null ? "" : `${data.summary.ok.toLocaleString("en-US")} of ${(data.summary.ok + data.summary.error + data.summary.timeout).toLocaleString("en-US")}`],
-            ["Errors and timeouts", (data.summary.error + data.summary.timeout).toLocaleString("en-US"), data.summary.error + data.summary.timeout > 0 ? "red" : "", data.summary.timeout > 0 ? `${data.summary.timeout.toLocaleString("en-US")} timed out` : "None in these calls"],
-            ["Paused calls", data.summary.shortCircuit.toLocaleString("en-US"), data.summary.shortCircuit > 0 ? "amber" : "", "Skipped while a feature recovered"],
-          ] as const).map(([label, value, tone, note]) => (
-            <div key={label} className="cockpit-card">
+            ["Calls", data.summary.total.toLocaleString("en-US"), data.summary.total > 0 ? "blue" : "", "", null],
+            ["Succeeded", success, successPct === null ? "" : aiRateTone(successPct), successPct === null ? "" : `${data.summary.ok.toLocaleString("en-US")} of ${(data.summary.ok + data.summary.error + data.summary.timeout).toLocaleString("en-US")}`, successPct === null ? null : successPct / 100],
+            ["Errors and timeouts", (data.summary.error + data.summary.timeout).toLocaleString("en-US"), data.summary.error + data.summary.timeout > 0 ? "red" : "", data.summary.timeout > 0 ? `${data.summary.timeout.toLocaleString("en-US")} timed out` : "None in these calls", data.summary.total > 0 ? (data.summary.error + data.summary.timeout) / data.summary.total : null],
+            ["Paused calls", data.summary.shortCircuit.toLocaleString("en-US"), data.summary.shortCircuit > 0 ? "amber" : "", "Skipped while a feature recovered", data.summary.total > 0 ? data.summary.shortCircuit / data.summary.total : null],
+          ] as const).map(([label, value, tone, note, share]) => (
+            <div key={label} className="cockpit-card cockpit-call-card">
               <dt className="text-xs text-zinc-400"><span aria-hidden="true" className="cockpit-state-dot" data-tone={tone || undefined} />{label}</dt>
               <dd className="mt-1 text-2xl tabular-nums text-zinc-100">{value}</dd>
               {note && <dd className="mt-1 text-xs text-zinc-500">{note}</dd>}
@@ -57,6 +57,7 @@ export default async function AiCallsPage({ searchParams }: { searchParams: Prom
                   {([["ok", data.summary.ok], ["error", data.summary.error], ["timeout", data.summary.timeout], ["paused", data.summary.shortCircuit]] as const).filter(([, n]) => n > 0).map(([part, n]) => <i key={part} data-part={part} style={{ flexGrow: n }} />)}
                 </dd>
               )}
+              {share !== null && <dd className="cockpit-call-share" data-tone={tone || undefined} aria-hidden="true">{share > 0 && <i style={{ width: `${Math.min(100, share * 100)}%` }} />}</dd>}
             </div>
           ))}
         </dl>

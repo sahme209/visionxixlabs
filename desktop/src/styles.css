@@ -2697,3 +2697,54 @@ html[data-theme="light"] .home-plan-run:hover:not(:disabled) { background: #000;
 @media (prefers-reduced-motion: reduce) {
   .agent-hero-figure, .agent-hero-figure::before, .agent-launch .agent-empty-eyebrow, .agent-launch .agent-empty-title, .agent-launch .agent-empty-lede, .agent-launch-suggestions, .agent-steps::after { animation: none !important; }
 }
+
+/* Agent "new era", round 3 (December 7, 2026): calm-instrument touches, kept in the current colours.
+   A faint dot grid sits behind the conversation and brightens toward the composer as the Agent
+   listens (you are typing) and works; while it works a thin line of light runs round the composer;
+   steps read as one signal line that lights up as each step finishes, with a monospace +m:ss time;
+   the launch capsule leans toward the composer while you type. Everything is still with reduced motion. */
+@property --agent-trace-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.agent-chat-column { position: relative; isolation: isolate; }
+.agent-chat-column::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background-image: radial-gradient(circle, rgb(var(--neutral-white) / 0.09) 1px, transparent 1.6px); background-size: 24px 24px; background-position: center; -webkit-mask-image: radial-gradient(70% 55% at 50% 86%, #000, transparent 75%); mask-image: radial-gradient(70% 55% at 50% 86%, #000, transparent 75%); opacity: .35; transition: opacity .24s cubic-bezier(.2,0,0,1); }
+.agent-chat-column[data-agent-signal="listening"]::after { opacity: .6; }
+.agent-chat-column[data-agent-signal="working"]::after { opacity: .9; animation: agent-signal-breathe 3.6s ease-in-out infinite; }
+@keyframes agent-signal-breathe { 0%, 100% { opacity: .65; } 50% { opacity: 1; } }
+
+.agent-composer-live::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: 12px; padding: 1px; background: conic-gradient(from var(--agent-trace-angle), transparent 0 70%, rgb(140 170 255 / 0.85) 86%, transparent 100%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); animation: agent-composer-trace 2.4s linear infinite; }
+@keyframes agent-composer-trace { to { --agent-trace-angle: 360deg; } }
+
+.agent-step { min-height: 20px; }
+.agent-step-completed::before { content: ""; position: absolute; left: 6px; top: -8px; height: 18px; width: 1px; background: rgb(140 170 255 / 0.55); }
+.agent-step:first-child::before { display: none; }
+.agent-step-running svg { color: rgb(140 170 255); filter: drop-shadow(0 0 4px rgb(140 170 255 / 0.6)); }
+.agent-step-time { margin-left: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-variant-numeric: tabular-nums; color: #71717a; }
+
+.agent-hero-figure .agent-figure { transition: transform .24s cubic-bezier(.2,0,0,1); }
+.agent-hero-figure-leaning .agent-figure { transform: translateY(5px) scale(1.04); }
+.agent-hero-figure-leaning::before { opacity: 1; }
+
+:root[data-theme="light"] .agent-chat-column::after { background-image: radial-gradient(circle, rgba(0,0,0,0.1) 1px, transparent 1.6px); }
+:root[data-theme="light"] .agent-composer-live::after { background: conic-gradient(from var(--agent-trace-angle), transparent 0 70%, rgb(70 100 210 / 0.7) 86%, transparent 100%); }
+:root[data-theme="light"] .agent-step-completed::before { background: rgb(70 100 210 / 0.45); }
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-chat-column[data-agent-signal="working"]::after, .agent-composer-live::after { animation: none !important; }
+  .agent-hero-figure .agent-figure { transition: none; }
+  .agent-hero-figure-leaning .agent-figure { transform: none; }
+}
+
+/* Capability bar (round 3): four quiet cells under the launch heading so the Agent's reach is visible
+   at a glance. Numbers in tabular monospace, a hairline of light across the top, current colours only. */
+.agent-reach { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 20px auto 4px; max-width: 640px; border: 1px solid rgb(var(--neutral-white) / 0.08); border-radius: 12px; background: linear-gradient(180deg, rgb(var(--neutral-white) / 0.035), rgb(var(--neutral-white) / 0.01)); overflow: hidden; text-align: left; animation: agent-hero-rise .7s .24s cubic-bezier(.2,0,0,1) both; }
+.agent-reach::before { content: ""; position: absolute; left: 12%; right: 12%; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgb(140 170 255 / 0.55), transparent); }
+.agent-reach-cell { display: flex; flex-direction: column; padding: 12px 14px; }
+.agent-reach-cell + .agent-reach-cell { border-left: 1px solid rgb(var(--neutral-white) / 0.06); }
+.agent-reach-cell dt { order: 2; font-size: 12px; font-weight: 500; color: #e4e4e7; }
+.agent-reach-value { order: 1; margin: 0 0 2px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; color: #fafafa; }
+.agent-reach-note { order: 3; margin: 2px 0 0; font-size: 12px; line-height: 1.35; color: #a1a1aa; }
+@media (max-width: 720px) { .agent-reach { grid-template-columns: repeat(2, minmax(0, 1fr)); } .agent-reach-cell:nth-child(3) { border-left: 0; } .agent-reach-cell:nth-child(n+3) { border-top: 1px solid rgb(var(--neutral-white) / 0.06); } }
+:root[data-theme="light"] .agent-reach { border-color: rgba(0,0,0,0.1); background: linear-gradient(180deg, rgba(0,0,0,0.025), rgba(0,0,0,0.005)); }
+:root[data-theme="light"] .agent-reach-cell + .agent-reach-cell { border-left-color: rgba(0,0,0,0.08); }
+:root[data-theme="light"] .agent-reach-cell dt, :root[data-theme="light"] .agent-reach-value { color: #18181b; }
+:root[data-theme="light"] .agent-reach-note { color: #52525b; }
+@media (prefers-reduced-motion: reduce) { .agent-reach { animation: none !important; } }

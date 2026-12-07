@@ -38,11 +38,27 @@ describe("Deployments → Approvals", () => {
     m.mine.mockResolvedValue({ ok: true, data: { requests: [] } });
     m.decide.mockResolvedValue({ ok: true, data: { status: "pending", approvals: 1, requiredApprovals: 2 } });
     render(createElement(DeployApprovalsPanel, { environments }));
-    fireEvent.change(await screen.findByLabelText("Reason for your decision"), { target: { value: "Looks right" } });
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
-    expect(await screen.findByText("You approved (1 of 2 approvals). Waiting for the other approvers.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
-    expect(screen.getByText("You approved this")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Approve…" }));
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Looks right" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm approval" }));
+    expect(await screen.findByText("You approved (1 of 2). Waiting for the other approvers.")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Approve…" })).toBeNull());
+    expect(screen.getByText(/You approved one more request still waiting for other approvers/)).toBeTruthy();
+  });
+
+  it("never leaves Approve silently disabled: without a reason it says what's missing and sends nothing", async () => {
+    m.toDecide.mockResolvedValue({ ok: true, data: { requests: [request()] } });
+    m.mine.mockResolvedValue({ ok: true, data: { requests: [] } });
+    render(createElement(DeployApprovalsPanel, { environments }));
+    const approve = await screen.findByRole("button", { name: "Approve…" });
+    expect((approve as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(approve);
+    fireEvent.click(screen.getByRole("button", { name: "Confirm approval" }));
+    expect(await screen.findByText("Add a short reason first. It's recorded with your name.")).toBeTruthy();
+    expect(m.decide).not.toHaveBeenCalled();
+    // One tap fills a reason.
+    fireEvent.click(screen.getByRole("button", { name: "Reviewed the changes" }));
+    expect((screen.getByLabelText("Reason") as HTMLInputElement).value).toBe("Reviewed the changes");
   });
 
   it("explains a refused second vote in plain words, never 'couldn't be saved'", async () => {
@@ -50,9 +66,59 @@ describe("Deployments → Approvals", () => {
     m.mine.mockResolvedValue({ ok: true, data: { requests: [] } });
     m.decide.mockResolvedValue({ ok: false, error: "already_approved_by_you" });
     render(createElement(DeployApprovalsPanel, { environments }));
-    fireEvent.change(await screen.findByLabelText("Reason for your decision"), { target: { value: "Looks right" } });
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve…" }));
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Looks right" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm approval" }));
     expect(await screen.findByText(/You already approved this request/)).toBeTruthy();
+  });
+
+  it("says what each pull request is: title, number, branch, who asked, what approving does, grouped by kind", async () => {
+    const merge = request({ id: "m1", kind: "merge", repositoryFullName: "github:acme/web", requiredApprovals: 1, reason: "Merge acme/web#41 into main: Old title", requester: "dana on GitHub", automatic: true, pull: { number: 41, title: "Fix the login page", url: "https://github.com/acme/web/pull/41", author: "dana", targetBranch: "main" } });
+    m.toDecide.mockResolvedValue({ ok: true, data: { requests: [merge, request({ id: "d1" })] } });
+    m.mine.mockResolvedValue({ ok: true, data: { requests: [] } });
+    render(createElement(DeployApprovalsPanel, { environments }));
+    const prs = await screen.findByRole("region", { name: "Pull requests to merge" });
+    expect(within(prs).getByText("Fix the login page")).toBeTruthy();
+    expect(within(prs).getByText("#41")).toBeTruthy();
+    expect(within(prs).getByText(/Asked by dana on GitHub \(V19 asked automatically/)).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Deployments" })).toBeTruthy();
+    fireEvent.click(within(prs).getByRole("button", { name: "Approve…" }));
+    expect(within(prs).getByText(/Lets #41 merge into main at commit aaaaaaa, which feeds Production\. It doesn't deploy anything\./)).toBeTruthy();
+  });
+
+  it("says when your approval can't count because you wrote the change (two-person rule), and offers no Approve", async () => {
+    m.toDecide.mockResolvedValue({ ok: true, data: { requests: [request({ kind: "merge", repositoryFullName: "github:acme/web", wroteIt: true, reason: "Merge acme/web#7 into main: Mine", pull: { number: 7, title: "Mine", url: "https://github.com/acme/web/pull/7", author: "me", targetBranch: "main" } })] } });
+    m.mine.mockResolvedValue({ ok: true, data: { requests: [] } });
+    render(createElement(DeployApprovalsPanel, { environments }));
+    expect(await screen.findByText(/your approval can't count: someone else on the team has to approve it \(two-person rule\)/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve…" })).toBeNull();
+    expect(screen.getByText("Needs someone else")).toBeTruthy();
+  });
+
+  it("dismisses a request with a reason, without approving or rejecting it", async () => {
+    m.toDecide.mockResolvedValueOnce({ ok: true, data: { requests: [request()] } }).mockResolvedValue({ ok: true, data: { requests: [] } });
+    m.mine.mockResolvedValue({ ok: true, data: { requests: [] } });
+    m.decide.mockResolvedValue({ ok: true, data: { status: "dismissed" } });
+    render(createElement(DeployApprovalsPanel, { environments }));
+    fireEvent.click(await screen.findByRole("button", { name: "Dismiss Ship the fix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate request" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(await screen.findByText("Dismissed.")).toBeTruthy();
+    expect(m.decide).toHaveBeenCalledWith("r1", "dismiss", "Duplicate request");
+  });
+
+  it("approves selected requests at once, leaving emergency bypasses and changes you wrote out", async () => {
+    m.toDecide.mockResolvedValue({ ok: true, data: { requests: [request({ id: "a" , reason: "One" }), request({ id: "b", reason: "Two" }), request({ id: "c", kind: "bypass", reason: "Hotfix now" })] } });
+    m.mine.mockResolvedValue({ ok: true, data: { requests: [] } });
+    m.decide.mockResolvedValue({ ok: true, data: { status: "approved", approvals: 2, requiredApprovals: 2 } });
+    render(createElement(DeployApprovalsPanel, { environments }));
+    fireEvent.click(await screen.findByLabelText("Select One"));
+    fireEvent.click(screen.getByLabelText("Select Two"));
+    fireEvent.click(screen.getByLabelText("Select Hotfix now"));
+    fireEvent.change(screen.getByLabelText("Reason for the selected requests"), { target: { value: "Release review done" } });
+    fireEvent.click(screen.getByRole("button", { name: "Approve 2" }));
+    expect(await screen.findByText(/Approved 2 of 2\. 1 skipped/)).toBeTruthy();
+    expect(m.decide.mock.calls.map((c) => c[0])).toEqual(["a", "b"]);
   });
 
   it("shows the requester their own requests with progress: 1 of 2 approvals (AP01c)", async () => {
@@ -77,7 +143,8 @@ describe("See it running in the approvals list", () => {
   it("is offered on a merge approval, which approves a change nobody has to merge unseen", async () => {
     m.toDecide.mockResolvedValue({ ok: true, data: { requests: [request({ kind: "merge", repositoryFullName: "github:acme/web" })] } });
     render(createElement(DeployApprovalsPanel, { environments }));
-    expect(await screen.findByText(/Approves merging this exact commit/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Approve…" }));
+    expect(screen.getByText(/It doesn't deploy anything/)).toBeTruthy();
     expect(await screen.findByRole("button", { name: "See it running" })).toBeTruthy();
   });
 

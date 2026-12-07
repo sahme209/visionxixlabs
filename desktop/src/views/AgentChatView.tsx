@@ -434,7 +434,9 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   toolActivityRef.current = toolActivity;
   const [workSummary, setWorkSummary] = useState<{ conversationId: string; reply: string; seconds: number; steps: number } | null>(null);
   const [elapsed, setElapsed] = useState(0);
-  useEffect(() => { if (!sending) setToolActivity([]); }, [sending, transportContext]);
+  // When each step was first seen, in seconds since the work started (shown as +m:ss on the step line).
+  const stepSeenAt = useRef(new Map<number, number>());
+  useEffect(() => { if (!sending) { setToolActivity([]); stepSeenAt.current.clear(); } }, [sending, transportContext]);
   useEffect(() => {
     if (!sending) { setElapsed(0); return; }
     const tick = () => setElapsed(workStartedAt.current === null ? 0 : Math.floor((Date.now() - workStartedAt.current) / 1000));
@@ -1440,7 +1442,10 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         ...(maxDecisionSteps !== undefined ? { maxDecisionSteps } : {}),
         agentProfile,
       }, choice.preferredModel, { signal: controller.signal, onDraft: text => { if (owned() && !controller.signal.aborted) setStreamingDraft(text); }, onActivity: activity => {
-        if (owned() && !controller.signal.aborted) setToolActivity(current => [...current.filter(item => item.step !== activity.step), activity]);
+        if (owned() && !controller.signal.aborted) {
+          if (!stepSeenAt.current.has(activity.step)) stepSeenAt.current.set(activity.step, workStartedAt.current === null ? 0 : Math.max(0, Math.floor((Date.now() - workStartedAt.current) / 1000)));
+          setToolActivity(current => [...current.filter(item => item.step !== activity.step), activity]);
+        }
       } }, ...((appScreen ? [images.length ? images : undefined, appScreen] : images.length ? [images] : []) as [typeof images?, typeof appScreen?]));
       if (!owned() || messageAbort.current !== controller) return;
       if (controller.signal.aborted) {
@@ -1724,13 +1729,13 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
       {/* One chat column: the transcript and the composer share the same lane, so the
           composer always sits directly under the conversation. Details is its own
           full-height column on the right. */}
-      <div className={`agent-chat-column flex min-h-0 min-w-0 flex-1 flex-col${turns.length === 0 && !sending ? " agent-launch" : ""}`}>
+      <div data-agent-signal={sending ? "working" : input.trim() ? "listening" : "idle"} className={`agent-chat-column flex min-h-0 min-w-0 flex-1 flex-col${turns.length === 0 && !sending ? " agent-launch" : ""}`}>
       <div className="relative min-h-0 flex-1">
       <div ref={scrollRef} role="region" aria-label="Agent conversation messages" tabIndex={0} onScroll={event => {const pane = event.currentTarget; followsLatest.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 96; if (followsLatest.current) setNewActivity(false);}} className="h-full min-w-0 flex-1 overflow-y-auto px-5 py-5">
         <div className="max-w-3xl mx-auto space-y-5">
           {turns.length === 0 && (
             <div className="agent-empty-state text-center">
-              <div className="agent-hero-figure" aria-hidden="true"><AgentFigure state={input.trim() ? "thinking" : "idle"} size={64} /></div>
+              <div className={`agent-hero-figure${input.trim() ? " agent-hero-figure-leaning" : ""}`} aria-hidden="true"><AgentFigure state={input.trim() ? "thinking" : "idle"} size={64} /></div>
               <p className="agent-empty-eyebrow">{greeting()}</p>
               <h2 className="agent-empty-title">{operationMode === "build" ? "What should we build?" : "What can I help with?"}</h2>
               <p className="agent-empty-lede">
@@ -1738,6 +1743,9 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
                   ? "Ask anything, attach files, or describe what to build. In Build mode the Agent works on its own v19/ branch and shows each file as it writes it; merging, staging and production wait for an approval."
                   : "Type below, or start from one of these. Changes always come back to you as a proposal to approve first."}
               </p>
+              <dl className="agent-reach" aria-label="What the Agent can reach">
+                {AGENT_REACH.map(item => <div key={item.label} className="agent-reach-cell"><dt>{item.label}</dt><dd className="agent-reach-value">{item.value}</dd><dd className="agent-reach-note">{item.note}</dd></div>)}
+              </dl>
             </div>
           )}
           {chatTimeline.map((entry) => entry.kind === "write"
@@ -1757,6 +1765,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             <ol aria-live="polite">{toolActivity.map(activity => <li key={activity.step} className={`agent-step agent-step-${activity.state}`}>
               {activity.state === "running" ? <Loader2 size={12} className="agent-step-spin" aria-hidden="true" /> : activity.state === "completed" ? <Check size={12} aria-hidden="true" /> : <X size={12} aria-hidden="true" />}
               <span>{AGENT_TOOL_ACTIVITY_LABELS[activity.toolName]} · {activity.state === "running" ? "In progress" : activity.state === "completed" ? "Read completed" : "Read failed"}</span>
+              {stepSeenAt.current.has(activity.step) && <span className="agent-step-time" aria-hidden="true">+{formatElapsed(stepSeenAt.current.get(activity.step) ?? 0)}</span>}
             </li>)}</ol>
             <p className="mt-2 text-[10px] text-zinc-500">{operationMode === "build" ? "Progress only. Work on v19/ branches runs right away; merging, staging and production wait for an approval." : "Progress only. Changes still require a reviewed proposal and approval."}</p>
           </section>}
@@ -1850,7 +1859,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             <button data-help-id="agent.workspace.dismiss-incoming-draft" type="button" className="shrink-0 text-zinc-300 hover:text-white" onClick={() => onDraftLoaded?.(requestedDraft)}>Dismiss</button>
           </div>}
           {rewindNotice && <p role="status" className={`agent-rewind-notice agent-rewind-notice-${rewindNotice.tone}`}>{rewindNotice.text}<button data-help-id="agent.workspace.rewind-dismiss" type="button" aria-label="Dismiss" onClick={() => setRewindNotice(null)}><X size={12} aria-hidden="true" /></button></p>}
-          <div className={`agent-prompt-row agent-composer-box mb-2 ${draggingImage ? "agent-composer-dragging" : ""}`}
+          <div className={`agent-prompt-row agent-composer-box mb-2 ${draggingImage ? "agent-composer-dragging" : ""}${sending ? " agent-composer-live" : ""}`}
             onDragOver={event => { if (Array.from(event.dataTransfer.types).includes("Files")) { event.preventDefault(); setDraggingImage(true); } }}
             onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDraggingImage(false); }}
             onDrop={event => { if (!event.dataTransfer.files.length) return; event.preventDefault(); setDraggingImage(false); void addImageFiles(Array.from(event.dataTransfer.files)); }}>
@@ -2093,6 +2102,16 @@ function greeting(now = new Date()): string {
 }
 
 /** 0:07, 1:42, 12:05 — the compact timer Claude Code and Codex show while they work. */
+/** The launch screen's capability bar. Numbers are floors from the Agent's own registries:
+ * tools.ts declares 53 tools, the connector catalog has at least 120 entries (catalogAndPolicy test),
+ * run_helper_agents runs up to 3 read-only helpers, routines run on the 5-minute cron. Keep in step. */
+export const AGENT_REACH = [
+  { value: "50+", label: "Tools", note: "Code, repositories, deploys, cloud, data pipelines" },
+  { value: "120+", label: "Connectors", note: "Services your admin allows it to use" },
+  { value: "3×", label: "Helpers at once", note: "Parallel read-only checks on one task" },
+  { value: "24/7", label: "Routines and watches", note: "Runs on a schedule and alerts you" },
+] as const;
+
 export function formatElapsed(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));
   return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;

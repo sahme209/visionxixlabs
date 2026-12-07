@@ -33,6 +33,13 @@ describe("waitingOnlyForApproval", () => {
 });
 
 describe("ensureGithubMergeApprovalRequests", () => {
+  it("doesn't ask again for a commit someone dismissed; a new push asks again", async () => {
+    m.find.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "dismissed" });
+    expect(await ensureGithubMergeApprovalRequests(base)).toEqual({ created: 0, retired: 0 });
+    expect(m.create).not.toHaveBeenCalled();
+    expect(m.find.mock.calls[1]![0].where).toMatchObject({ status: "dismissed", commitSha: SHA });
+  });
+
   it("asks once for this head commit on behalf of the pull request's author, never a V19 person", async () => {
     expect(await ensureGithubMergeApprovalRequests(base)).toEqual({ created: 1, retired: 0 });
     expect(m.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
