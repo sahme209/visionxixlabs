@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildSeal, type SealableEvent, type SealableRecord } from "../sealKernel";
 import {
   archiveObjectKey, archiveOffer, archivePeriods, archiveStatus, archiveStatusText, buildArchiveBundle, planArchive, retainUntil,
-  SEALED_ARCHIVE, sealedArchiveLive, verifyArchiveBundle,
+  SEALED_ARCHIVE, sealedArchiveLive, sealedArchiveOpenTo, sealedArchiveWaitReason, verifyArchiveBundle,
 } from "../sealedArchive";
 import { findAddOn, findAddOnsForPlan, isOfferedAddOn } from "@/lib/billing/addOnCatalog";
 import { offeredPaidAddOns, SEALED_ARCHIVE_BUTTON, usdWhole } from "@/lib/billing/paidAddOns";
@@ -38,8 +38,21 @@ describe("sealed archive switch and catalog", () => {
   it("cannot be bought while switched off (the route checks the switch before recording anything)", () => {
     const route = readFileSync("app/api/control/audit/sealed-archive/route.ts", "utf8");
     const post = route.slice(route.indexOf("export async function POST"));
-    expect(post.indexOf("sealedArchiveLive()")).toBeGreaterThan(0);
-    expect(post.indexOf("sealedArchiveLive()")).toBeLessThan(post.indexOf("createSealedArchiveIntent("));
+    expect(post.indexOf("sealedArchiveOpenTo(archiveState)")).toBeGreaterThan(0);
+    expect(post.indexOf("sealedArchiveOpenTo(archiveState)")).toBeLessThan(post.indexOf("createSealedArchiveIntent("));
+  });
+  it("waits for AWS's subprocessor notice for new workspaces, but lets existing ones renew", () => {
+    const on = { V19_PAID_ADDONS: "on", V19_SEALED_ARCHIVE: "on" };
+    const during = new Date("2026-12-10T00:00:00Z"), after = new Date("2026-12-21T00:00:00Z");
+    expect(sealedArchiveOpenTo("not_started", on, during)).toBe(false);
+    expect(sealedArchiveOpenTo("active", on, during)).toBe(true);
+    expect(sealedArchiveOpenTo("lapsed", on, during)).toBe(true);
+    expect(sealedArchiveOpenTo("not_started", on, after)).toBe(true);
+    expect(sealedArchiveOpenTo("active", {}, during)).toBe(false);
+    expect(sealedArchiveWaitReason("not_started", on, during)).toBe("New customers can start the sealed archive from December 21, 2026, 14 days after we announced Amazon Web Services as a subprocessor. Existing customers can renew as usual.");
+    expect(sealedArchiveWaitReason("active", on, during)).toBeNull();
+    expect(sealedArchiveWaitReason("not_started", {}, during)).toBeNull();
+    expect(sealedArchiveWaitReason("not_started", on, after)).toBeNull();
   });
   it("runs every hour after the seal run", () => {
     const crons = JSON.parse(readFileSync("vercel.json", "utf8")).crons as Array<{ path: string; schedule: string }>;

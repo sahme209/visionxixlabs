@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bootScript, launchClientToken, machineAction, MANAGED_SERVER, MANAGED_SERVER_SIZES, managedServerButton, managedServerDates, managedServerPhase,
-  managedServersLive, paidUntil, renewalReminderDue, validManagedServerName, type PeriodPurchase,
+  managedServersLive, managedServersRenewable, managedServersWaitReason, paidUntil, renewalReminderDue, validManagedServerName, type PeriodPurchase,
 } from "../managedServers";
 import { findAddOn, isOfferedAddOn } from "@/lib/billing/addOnCatalog";
 import { offeredPaidAddOns } from "@/lib/billing/paidAddOns";
@@ -34,6 +34,13 @@ describe("V19-run server prices", () => {
     expect(offeredPaidAddOns({ V19_PAID_ADDONS: "on", V19_MANAGED_SERVERS: "on" }, new Date("2026-12-21T00:00:00Z")).map((a) => a.key)).toEqual(["auditor_room", "managed_servers"]);
     expect(offeredPaidAddOns({ V19_PAID_ADDONS: "on", V19_MANAGED_SERVERS: "on" }, new Date("2026-12-07T12:00:00Z")).map((a) => a.key)).toEqual(["auditor_room"]);
     expect(offeredPaidAddOns({ V19_MANAGED_SERVERS: "on" })).toEqual([]);
+    const on = { V19_PAID_ADDONS: "on", V19_MANAGED_SERVERS: "on" };
+    // Renewing an existing server is not held by AWS's notice period for new customers.
+    expect(managedServersRenewable(on)).toBe(true);
+    expect(managedServersRenewable({ V19_PAID_ADDONS: "on" })).toBe(false);
+    expect(managedServersWaitReason(on, new Date("2026-12-10T00:00:00Z"))).toMatch(/^New customers can start V19-run servers from December 21, 2026, 14 days after we announced Amazon Web Services/);
+    expect(managedServersWaitReason(on, new Date("2026-12-21T00:00:00Z"))).toBeNull();
+    expect(managedServersWaitReason({}, new Date("2026-12-10T00:00:00Z"))).toBeNull();
   });
 });
 

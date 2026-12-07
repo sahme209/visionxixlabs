@@ -16,7 +16,7 @@
  */
 import { createHash } from "node:crypto";
 import { canonicalJson, eventsRoot, recordsRoot, sealHash, type SealableEvent, type SealableRecord, type SealRecord } from "./sealKernel";
-import { subprocessorInUse } from "@/lib/trust/documentLibrary";
+import { subprocessorInUse, subprocessorNoticeWait } from "@/lib/trust/documentLibrary";
 import { AWS_SUBPROCESSOR } from "@/lib/trust/trustCenter";
 
 const DAY_MS = 86_400_000;
@@ -38,6 +38,21 @@ export const SEALED_ARCHIVE = {
 /** The archive's own switch, on top of V19_PAID_ADDONS: its price is its own live price change. */
 export function sealedArchiveLive(env: Record<string, string | undefined> = process.env, now: Date = new Date()): boolean {
   return env.V19_PAID_ADDONS === "on" && env.V19_SEALED_ARCHIVE === "on" && subprocessorInUse(AWS_SUBPROCESSOR, now);
+}
+
+/**
+ * Whether this workspace can buy a year now. A workspace that has bought before already has its
+ * data on AWS, so it can renew while AWS's notice period for new customers is still running.
+ */
+export function sealedArchiveOpenTo(state: ArchiveState, env: Record<string, string | undefined> = process.env, now: Date = new Date()): boolean {
+  const switchedOn = env.V19_PAID_ADDONS === "on" && env.V19_SEALED_ARCHIVE === "on";
+  return switchedOn && (state !== "not_started" || subprocessorInUse(AWS_SUBPROCESSOR, now));
+}
+
+/** Why a new workspace can't buy yet, when only the subprocessor notice holds it back. */
+export function sealedArchiveWaitReason(state: ArchiveState, env: Record<string, string | undefined> = process.env, now: Date = new Date()): string | null {
+  const switchedOn = env.V19_PAID_ADDONS === "on" && env.V19_SEALED_ARCHIVE === "on";
+  return switchedOn && !sealedArchiveOpenTo(state, env, now) ? subprocessorNoticeWait(AWS_SUBPROCESSOR, "the sealed archive") : null;
 }
 
 export interface ArchivePurchase { status: string; appliedAt: Date | null; refundedAmountCents: number }
