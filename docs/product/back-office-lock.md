@@ -26,6 +26,17 @@ Passkeys store only the public key and a signature counter (`BackOfficePasskey`)
 - **Locked out completely** (no passkey, no email, or the entrance is unknown): in Vercel → Project → Settings → Environment Variables, read or set `BACK_OFFICE_PATH_SECRET` (the entrance is `https://visionxixlabs.com/<value>/founder`), remove `BACK_OFFICE_IP_ALLOWLIST` if your network changed, and set `BACK_OFFICE_RECOVERY` to anything other than `off`; then redeploy. Removing a passkey from the database (`UPDATE "BackOfficePasskey" SET "revokedAt" = now() WHERE "email" = '<owner>'`) brings back the first-time email code.
 - **Rotating the entrance:** set a new `BACK_OFFICE_PATH_SECRET` (for example `openssl rand -base64 48 | tr '+/' '-_' | tr -d '='`). Old entrance cookies stop working at once. Rotating `NEXTAUTH_SECRET` also ends every entrance cookie and unlock.
 
+## Who tried to get in
+
+The Passkeys and lock page (`/back-office`) shows the owner a picture of the last 7 days of `back_office.*` audit rows beside the passkey list (`lib/backOffice/accessActivity.ts`, pure; read by `accessActivity.server.ts`):
+
+- one line for the last 24 hours: quiet (green dot), or how many attempts were refused from how many networks and how many recovery codes replaced a passkey (amber; red when someone else signed in, a recovery code replaced a passkey, or three or more refusals);
+- an hour-by-hour strip of allowed and refused attempts for the last 24 hours;
+- Needs a look: signed-in non-owners, failed passkey or code checks (in plain words, for example a passkey counter that went backwards), too many tries, recovery codes used while a passkey exists, newest first;
+- each network that knocked, with attempts, refusals and why; and every change to the lock (passkeys added or removed, codes used).
+
+Visits the proxy hides before the page runs (no entrance cookie) are only in the server log, not the audit log, so they are not counted here. If the audit log can't be read the panel says so; the lock itself is unaffected.
+
 ## What this does not claim
 
 A hidden address is defense in depth only. The protection that matters is the owner check plus the passkey, with short unlocks and an audit trail. V19 does not claim any certification for this.

@@ -276,3 +276,81 @@ export function reachEvidenceLine(record: { recordedAt: string; digest: string; 
   const seen = record.seen === "same" ? "the picture the approver saw" : record.seen === "changed" ? "it changed after they looked; the newer one was kept" : "they did not open the picture";
   return `Reach recorded with ${record.decision === "reject" ? "a rejection" : "an approval"} · ${closeUpMoment(record.recordedAt, timeZone)} · ${record.digest.slice(0, 8)}, ${seen}`;
 }
+
+/**
+ * The approval row's one line, read before anyone opens the picture: where the change lands and what the
+ * last times there did. `tone` puts the eye on the risky ones: "bad" when the last release here went wrong
+ * or an incident from one is still open, "wait" when an earlier one went wrong or the diff may not roll back
+ * cleanly, "ok" when the record is clean, "none" when there is no record yet. Built from the same data
+ * as the picture (code may be left out for speed: then nothing is said about it).
+ */
+export interface ReachGlance { headline: string; history: string; tone: "bad" | "wait" | "ok" | "none"; why: string | null }
+
+export function reachGlance(data: Omit<ReachData, "digest" | "readAt"> & Partial<Pick<ReachData, "digest" | "readAt">>): ReachGlance {
+  const scene = buildReach({ data: { ...data, digest: data.digest ?? "", readAt: data.readAt ?? "" }, width: 760 });
+  const last = data.history[0];
+  const open = data.history.flatMap((h) => h.incidents).filter((i) => !i.resolvedAt && i.status !== "resolved" && i.status !== "closed");
+  const anyBad = data.history.some((h) => BAD.has(h.outcome));
+  if (open.length) return { headline: scene.headline, history: scene.history, tone: "bad", why: `An incident from an earlier release here is still open: ${clip(open[0].title, 80)}.` };
+  if (last && BAD.has(last.outcome)) return { headline: scene.headline, history: scene.history, tone: "bad", why: `The last release here ${OUTCOME_WORD[last.outcome]}.` };
+  if (data.code.state === "read" && data.code.rollback === "needs_plan") return { headline: scene.headline, history: scene.history, tone: "wait", why: "A clean rollback may not be possible." };
+  if (anyBad) return { headline: scene.headline, history: scene.history, tone: "wait", why: null };
+  return { headline: scene.headline, history: scene.history, tone: data.history.length ? "ok" : "none", why: null };
+}
+
+/**
+ * What changed between the picture someone opened and the one V19 reads now, in plain words, newest facts
+ * first, at most `max`. Says "Some details changed" when the digests differ but no listed fact did.
+ */
+export function reachChanges(before: ReachData, after: ReachData, max = 4): string[] {
+  if (before.digest === after.digest) return [];
+  const out: string[] = [];
+  const pastIds = new Set(before.history.map((h) => h.id));
+  const fresh = after.history.filter((h) => !pastIds.has(h.id));
+  if (fresh.length) out.push(`${fresh.length === 1 ? "A release" : `${fresh.length} releases`} went out here since you looked${BAD.has(fresh[0].outcome) ? `, and the newest ${OUTCOME_WORD[fresh[0].outcome]}` : ""}.`);
+  for (const h of after.history) {
+    const was = before.history.find((x) => x.id === h.id);
+    if (!was) continue;
+    const newIncident = h.incidents.find((i) => !was.incidents.some((j) => j.reportedAt === i.reportedAt && j.title === i.title));
+    if (newIncident) out.push(`A new incident on ${h.commit ? short(h.commit) : "an earlier release"}: ${clip(newIncident.title, 80)}.`);
+    else if (was.outcome !== h.outcome) out.push(`${h.commit ? short(h.commit) : "An earlier release"} now ${OUTCOME_WORD[h.outcome]}.`);
+  }
+  for (const app of after.apps) {
+    const was = before.apps.find((a) => a.id === app.id);
+    if (!was) out.push(`${app.name} now serves this environment.`);
+    else if (was.liveCommit !== app.liveCommit && app.liveCommit) out.push(`${app.name} is now running ${short(app.liveCommit)}${was.liveCommit ? ` instead of ${short(was.liveCommit)}` : ""}.`);
+  }
+  for (const app of before.apps) if (!after.apps.some((a) => a.id === app.id)) out.push(`${app.name} no longer serves this environment.`);
+  for (const s of after.secrets) {
+    const was = before.secrets.find((x) => x.name === s.name);
+    if (!was) out.push(`Secret ${s.name} is now handed to it (v${s.version}).`);
+    else if (was.version !== s.version) out.push(`Secret ${s.name} moved from v${was.version} to v${s.version}.`);
+  }
+  for (const f of after.flags) {
+    const was = before.flags.find((x) => x.key === f.key);
+    if (!was) out.push(`Flag ${f.name} turned on here.`);
+    else if (was.rolloutPercent !== f.rolloutPercent) out.push(`Flag ${f.name} now reaches ${f.rolloutPercent}%.`);
+  }
+  for (const f of before.flags) if (!after.flags.some((x) => x.key === f.key)) out.push(`Flag ${f.name} turned off here.`);
+  if (before.code.state === "read" && after.code.state === "read" && (before.code.files !== after.code.files || before.code.base !== after.code.base)) out.push(`The diff is now ${plural(after.code.files, "file")} since ${short(after.code.base)}.`);
+  const labels = (d: ReachData) => d.customers.map((c) => `${c.key}:${c.value}`).sort().join(",");
+  if (labels(before) !== labels(after)) out.push("The environment's customer labels changed.");
+  for (const r of after.runners) {
+    const was = before.runners.find((x) => x.kind === r.kind && x.name === r.name);
+    if (was && was.state !== r.state) out.push(`${r.name} is now ${r.state}.`);
+  }
+  return out.length ? out.slice(0, max) : ["Some details changed since you looked."];
+}
+
+/**
+ * One sentence for a decision already made, for the approvals lists: who decided, whether they had opened
+ * what it touched, and what it reached at that moment. "Dana approved after looking at what it touched.
+ * At the time it reached 2 apps and 3 secrets in Production."
+ */
+export function reachRecordSentence(record: { decision: string; seen: "same" | "changed" | "not_opened"; by?: string | null; reached?: string | null }): string {
+  const verb = record.decision === "reject" ? "rejected" : "approved";
+  const how = record.seen === "same" ? "after looking at what it touched" : record.seen === "changed" ? "after looking, though what it touched changed before they decided" : "without opening what it touched";
+  const nothing = record.reached?.match(/^Nothing on record in (.+) is tied to this yet$/);
+  const at = !record.reached ? "" : nothing ? ` At the time nothing on record in ${nothing[1]} was tied to it.` : ` At the time it ${record.reached.replace(/^Reaches /, "reached ")}.`;
+  return `${record.by ?? "An approver"} ${verb} ${how}.${at}`;
+}
