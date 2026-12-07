@@ -53,7 +53,7 @@ export default async function TicketsPage({ searchParams }: { searchParams?: Pro
             <EmptyFigure kind="connection" />
             <p className="cockpit-empty-title">No incidents or outside tickets yet</p>
             <p className="cockpit-empty-text">Deployment incidents appear here when someone reports one. If your team already runs changes in Jira or ServiceNow, connect it to bring those tickets in beside V19&apos;s own.</p>
-            <Link className="cockpit-empty-action" href="/control/integrations">Connect Jira or ServiceNow</Link>
+            <Link className="cockpit-empty-action cockpit-empty-action-quiet" href="/control/integrations">Connect Jira or ServiceNow</Link>
           </div>
           : <p className="cockpit-empty-line mt-6">No tickets match this filter.</p>
         : <ul aria-label={`${TICKET_FILTER_LABELS[filter]} tickets`} className="mt-6 divide-y divide-white/[0.06] rounded-lg border border-white/10">

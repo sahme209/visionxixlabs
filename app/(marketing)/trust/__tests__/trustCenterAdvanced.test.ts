@@ -202,6 +202,14 @@ describe("trust search and security updates", () => {
     // Availability and outage wording finds the measured uptime and incident answers, never a promise.
     expect(searchTrust("What was your availability last quarter?").slice(0, 3).map((r) => r.id)).toContain("doc-uptime-history");
     expect(searchTrust("How much downtime have you had?").slice(0, 3).map((r) => r.id)).toEqual(expect.arrayContaining(["BCP-02"]));
+    // Common questionnaire wording that used to return nothing now finds the published answer.
+    expect(searchTrust("Are you GDPR compliant?")[0].id).toBe("GOV-07");
+    expect(searchTrust("Do you sign a BAA?")[0].id).toBe("DAT-07");
+    expect(searchTrust("What is your RTO and RPO?").length).toBeGreaterThan(0);
+    expect(searchTrust("What happens to our data if we cancel?")[0].id).toBe("DAT-05");
+    expect(searchTrust("How do you handle secrets and keys?").slice(0, 3).map((r) => r.id)).toContain("DAT-03");
+    // A word nothing matches, with no synonym, still returns nothing.
+    expect(searchTrust("zebra quokka")).toEqual([]);
     expect(searchTrust("How do you notify customers of outages?").slice(0, 5).map((r) => r.id)).toEqual(expect.arrayContaining(["IR-01", "IR-02"]));
     expect(searchTrust("the of and")).toEqual([]);
     expect(searchTrust("zzzz qqqq")).toEqual([]);
