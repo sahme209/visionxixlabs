@@ -19,7 +19,8 @@ export default function WatchDocsPage() {
 
   <DocSection id="where" kicker="01" title="Where to find it">
    <p>Set it up in the cockpit under <strong>Watch</strong> (<code>/control/watch</code>). A V19 Hosting app also has a <strong>Release health (V19 Watch)</strong> card on its Observability tab that opens Watch with the app filled in. In the desktop app, the release health panel in Deployments shows a <strong>V19 Watch</strong> line for the commit, and Watch verdicts count towards the same Healthy, Investigate or Unhealthy verdict as your connected tools. The Agent reads the same result when it checks release health.</p>
-   <p>Owners and admins add and change services, checks and status pages. Everyone in the workspace can read them.</p>
+   <p>The Watch page is a live board. The line at the top counts services by verdict (failing, degraded, waiting for data, healthy) and says when it last read the results; it refreshes every 30 seconds and when you come back to the tab, and says so plainly if it couldn&apos;t refresh. Failing services come first, then degraded ones, so the one that needs you is always at the top.</p>
+   <p>Owners and admins add and change services, checks and status pages, run checks and roll back. Everyone in the workspace can read them.</p>
   </DocSection>
 
   <DocSection id="service" kicker="02" title="Watch a service">
@@ -45,16 +46,25 @@ export default function WatchDocsPage() {
     <li><strong>Not enough data yet</strong>: fewer than two check runs and fewer than 30 requests. This is never treated as healthy.</li>
     <li><strong>Healthy</strong>: none of the above.</li>
    </ul>
-   <p><strong>By release</strong> under each service lists the last five releases with their check runs, failures and response time (p95). For Hosting traffic, the p95 shown is worked out from per-minute values, so it is an approximation.</p>
+   <p>Under each service, the last five releases sit side by side as tiles, newest first, with the live one marked <strong>Live</strong>. Each tile shows its own verdict from its check runs, how many runs failed, the response time (p95) and when it went live, so a release that broke something stands out next to the one before it. For Hosting traffic, the p95 is worked out from per-minute values, so it is an approximation.</p>
   </DocSection>
 
-  <DocSection id="status-pages" kicker="05" title="Public status pages">
+
+  <DocSection id="act" kicker="05" title="Act from the board">
+   <p>Each service shows at most one next step, right under its verdict:</p>
+   <ul className="list-disc space-y-1 pl-5">
+    <li><strong>Roll back to …</strong> when the live release is failing or degraded and there is an earlier release. Confirm with <strong>Yes, roll back</strong>. It runs the same governed rollback as the Rollback buttons elsewhere, acting as you: your deploy rights are checked, and approvals, change tickets and freezes still apply. The answer shows right away (started, waiting for an approval, or refused by a gate and why) and appears under <strong>What Watch did</strong>, marked &quot;by hand&quot;. Once a rollback for a release has started, Watch says so instead of offering a second one, and its own automatic rollback never starts another.</li>
+    <li><strong>Add the first check</strong> when a service has none, and <strong>Every check is paused</strong> when all of them are off.</li>
+   </ul>
+   <p>Every check shows its last day of runs as a small strip: taller marks are slower answers, a full red mark is a failed run, and hovering a mark shows the time, the result and the HTTP status. <strong>Run now</strong> runs the check straight away and shows the result on the same line. It is recorded like a scheduled run, at most once every 30 seconds per check, and never rolls back by itself: the scheduled run judges the release within five minutes.</p>
+  </DocSection>
+  <DocSection id="status-pages" kicker="06" title="Public status pages">
    <p>Choose <strong>New status page</strong> to publish a page for your customers at <code>/watch/your-name</code>, with a badge at <code>/watch/your-name/badge.svg</code>. It uses the same engine as V19&apos;s own status page: 90 days of daily bars, measured uptime, and &quot;not checked&quot; for hours without a check. It shows service names and status only; addresses, repositories and reasons stay private. Uptime is measured, never promised. An unpublished page can&apos;t be opened.</p>
   </DocSection>
 
-  <DocSection id="api" kicker="06" title="Read the verdict from a pipeline">
+  <DocSection id="api" kicker="07" title="Read the verdict from a pipeline">
    <p><code>GET /api/v1/watch/signal</code> returns one verdict per service, filtered by <code>service</code>, <code>environment</code> or <code>repository</code>. It needs an <Link href="/docs/api-keys" className="underline underline-offset-2">API key</Link> with the <code>release_gate:read</code> scope. The SDKs have it as <code>getWatchSignal</code> (TypeScript and Swift), <code>get_watch_signal</code> (Python) and <code>GetWatchSignal</code> (Go).</p>
-   <p>Check results are kept for 90 days. Changes to services, checks and status pages are recorded in the audit log.</p>
+   <p>Check results are kept for 90 days. Changes to services, checks and status pages, checks run by hand and rollbacks started from Watch are recorded in the audit log.</p>
   </DocSection>
   <DocFooterNav />
  </>;

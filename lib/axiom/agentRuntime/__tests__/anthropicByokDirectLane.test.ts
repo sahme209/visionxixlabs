@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ byok: vi.fn(), credit: vi.fn(), load: vi.fn(), policy: vi.fn(), admission: vi.fn(), directAdmission: vi.fn(), consume: vi.fn(), record: vi.fn(), send: vi.fn(), extract: vi.fn(), stream: vi.fn(), catalog: vi.fn() }));
+const m = vi.hoisted(() => ({ byok: vi.fn(), credit: vi.fn(), load: vi.fn(), policy: vi.fn(), admission: vi.fn(), directAdmission: vi.fn(), consume: vi.fn(), record: vi.fn(), send: vi.fn(), extract: vi.fn(), stream: vi.fn(), catalog: vi.fn(), rejected: vi.fn() }));
+vi.mock("@/lib/ai/workspaceByokHealth", () => ({ recordByokKeyRejected: m.rejected }));
 vi.mock("@/lib/ai/workspaceByok", () => ({ readWorkspaceByokCredentials: m.byok }));
 vi.mock("@/lib/ai/AIProviderManager", () => ({ getAIProviderManager: () => ({ status: () => [{ configured: true, provider: "vercel_gateway" }], isServiceProviderAvailable: () => true, extractStructuredDataWithAdmission: m.extract, extractStructuredDataStreamingWithAdmission: m.stream }) }));
 vi.mock("@/lib/ai/workspaceProviderPolicy", () => ({ loadWorkspaceAIProviderPolicyWithState: m.load, resolveWorkspaceAIProviderPolicy: m.policy, gatewayPolicyModelIds: () => ["anthropic/claude-sonnet-5.5"] }));
@@ -67,6 +68,7 @@ describe("own Anthropic key goes straight to Anthropic with a fee-sized hold", (
     expect(m.admission).not.toHaveBeenCalled();
     expect(m.extract).not.toHaveBeenCalled();
     expect(m.record).not.toHaveBeenCalled();
+    expect(m.rejected).toHaveBeenCalledWith({ organizationId: "org", userId: "actor", correlationId: "request:d3", kind: "auth" });
   });
 
   it("refuses with the credit message when even the fee can't be held", async () => {

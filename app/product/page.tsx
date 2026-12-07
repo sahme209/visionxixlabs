@@ -29,7 +29,7 @@ import { OperateScreens } from "@/components/marketing/ProductBento";
 
 export const metadata: Metadata = {
   title: "V19 product",
-  description: "A calm, governed workspace for deployment evidence, human approval, recovery context, and honest connection state.",
+  description: "One system for the whole release: deploys, change tickets, approvals and audit evidence, in place of a separate tool for each. Your code and CI jobs stay where they are.",
 };
 
 const BOUNDARIES = [
@@ -51,7 +51,7 @@ export default function ProductPage() {
       <main className="overflow-hidden pt-16">
         <section className="border-b border-white/[0.07] px-5 pb-14 pt-16 sm:px-8 sm:pt-24 lg:px-10 lg:pb-20">
           <div className="mx-auto max-w-[1200px]">
-            <PageHero eyebrow="V19 · deployment governance" title="Deployment decisions." muted="Clear from the start." lead="A workspace for deployment proposals, review and recorded outcomes, in the desktop app and the web cockpit. Free to start." actions={<>
+            <PageHero eyebrow="One system for every release" title="Deployment decisions." muted="Clear from the start." lead="The deploy, the change ticket, the approval and the evidence live in one place, in the desktop app and the web cockpit, where you used to run a separate tool for each. Free to start." actions={<>
               <Link href="/download" className="orbit-primary">Download V19</Link>
               <Link href="/docs/approval-workflow" className="orbit-secondary">Read the workflow guide <span aria-hidden="true">↗</span></Link>
             </>} />
@@ -66,9 +66,8 @@ export default function ProductPage() {
         <PageSectionNav items={[
           { href: "#surfaces", label: "Surfaces" },
           { href: "#short-films-title", label: "Films" },
-          { href: "#release-flow", label: "Release flow" },
-          { href: "#deployment-checks", label: "Checks" },
-          { href: "#change-windows", label: "Windows" },
+          { href: "#release-flow", label: "How it is governed" },
+          { href: "#change-windows", label: "Change windows" },
           { href: "#scripted-preview", label: "Try it" },
           { href: "#product-needs-title", label: "Needs you" },
           { href: "#operate-screens-title", label: "Screens" },

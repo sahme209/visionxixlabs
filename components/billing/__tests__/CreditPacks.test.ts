@@ -32,3 +32,23 @@ describe("prepaid credit packs", () => {
     expect(packTokenEstimate(0)).toMatchObject({ inputTokens: 0, outputTokens: 0 });
   });
 });
+
+describe("CreditPacks suggestion", () => {
+  it("says what is left and marks the smallest pack that covers this month's pace", () => {
+    // 6 days in: $60 used, $5 left. The other 25 days need about $250, so about $245 more.
+    render(createElement(CreditPacks, { organizationId: "org_1", canManage: true, open: true, balance: { usedCents: 6000, leftCents: 500, now: new Date("2026-12-07T00:00:00Z") } }));
+    expect(screen.getByRole("status").textContent).toMatch(/\$5 left\. At this month's pace the rest of the month needs about \$245 more\./);
+    expect(document.querySelectorAll("[data-suggested]")).toHaveLength(1);
+    expect(document.querySelector("[data-suggested]")!.textContent).toContain("Suggested");
+  });
+  it("suggests nothing when the balance lasts", () => {
+    render(createElement(CreditPacks, { organizationId: "org_1", canManage: true, open: true, balance: { usedCents: 100, leftCents: 100000, now: new Date("2026-12-07T00:00:00Z") } }));
+    expect(screen.getByRole("status").textContent).toContain("lasts the month");
+    expect(document.querySelector("[data-suggested]")).toBeNull();
+  });
+  it("repeats the Overview's pace sentence and points at the smallest pack when the last days ran faster", () => {
+    render(createElement(CreditPacks, { organizationId: "org_1", canManage: true, open: true, balance: { usedCents: 100, leftCents: 100000, now: new Date("2026-12-07T00:00:00Z"), paceText: "At the pace of the last days it runs out about 29 Dec.", runsOut: true } }));
+    expect(screen.getByRole("status").textContent).toContain("At the pace of the last days it runs out about 29 Dec.");
+    expect(document.querySelector("[data-suggested]")!.textContent).toContain("The smallest top-up");
+  });
+});

@@ -68,6 +68,22 @@ jobs). Cycles, unknown dependencies and duplicate names are refused.
   the task, which counts as a failed attempt (`runner_lost`).
 - **SLA**: a scheduled or hand-started run not finished `slaMinutes` after its logical time is marked late and alerts once (whether it is still running or finishes late). Backfills of past days have no SLA, since an old day is late by definition.
 - **Alerts**: failed runs and SLA misses email the workspace's owners and admins and are written to the audit trail.
+- **Retry from failure**: on a failed or cancelled run, owners, admins and operators choose **Retry failed tasks**.
+  V19 starts a new run (trigger `retry`) of the **same approved version** as that run, never a newer definition.
+  Tasks that succeeded are carried over as succeeded and are not run again; every other task starts again in
+  dependency order. Tasks get the retried run's data date as `V19_LOGICAL_DATE`. Each run can be retried once (the
+  retry can itself be retried); a run with nothing left to run can't be. The new run's sealed record names the run
+  it retried (`retryOfRunId`), and the audit event `batch.run_retried` lists which tasks re-ran and which were
+  carried over. Migration `20261207190000_batch_retry_from_failure` adds `BatchRun.retryOfRunId` and
+  `retryForDate`.
+- **Needs you**: the top of the panel lists what needs a person, urgent first, each with its action right there:
+  a flow whose latest run failed (Retry failed tasks, See what failed), a run past its SLA (Open run), an active
+  scheduled flow whose server stopped checking in, and a change waiting for your approval (your own requests are
+  left out: someone else approves them). It is computed on the server from the latest runs, so a failure goes away
+  as soon as it is retried or a newer run exists. With nothing to do it says "All clear". It refreshes every
+  15 seconds and says so when a refresh fails instead of showing old data as current.
+- **Timeline**: runs show as bars on one scale (how long each took, newest first, a running bar grows live), and a
+  run shows each task's attempts as bars on the run's own clock; carried-over tasks show as an outline.
 - **Evidence**: when a run ends V19 seals it: flow version, definition digest, the approving change and its
   approver, every task attempt with exit code and times. The SHA-256 of that record is stored on the run and in
   the audit event `batch.run_finished`.

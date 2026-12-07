@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import {
+  REVIEW_PERIODS,
   TRUST_CHANGE_SOURCES,
   type TrustChangeSource,
   isReviewDate,
   isTrustChangeSource,
+  reviewDateDaysAgo,
   trustChangeCounts,
   trustChangeSourceLabel,
   trustChanges,
@@ -23,7 +25,7 @@ const TYPE_FILTER_LABEL: Record<TrustChangeSource, string> = { update: "Security
  * Filters the published changes by the reviewer's last review date and, optionally, one type of
  * change. Both stay in the browser (and in the address bar, so a filtered view can be shared).
  */
-export function TrustChangesBrowser() {
+export function TrustChangesBrowser({ today = new Date().toISOString().slice(0, 10) }: { today?: string }) {
   const all = useMemo(() => trustChanges(), []);
   const [since, setSince] = useState("");
   const [type, setType] = useState<TrustChangeSource | "all">("all");
@@ -74,7 +76,23 @@ export function TrustChangesBrowser() {
     <div>
       <div className="surface-glass rounded-2xl p-5">
         <label htmlFor="last-review-date" className="text-[14px] font-semibold text-white">Date of your last review</label>
-        <p id="last-review-help" className="mt-1 text-[12.5px] text-zinc-400">Leave it empty to see every change. The date stays in this browser tab.</p>
+        <p id="last-review-help" className="mt-1 text-[12.5px] text-zinc-400">Pick a period or enter the date. Leave it empty to see every change. The date stays in this browser tab.</p>
+        <div role="group" aria-label="Review period" className="mt-3 flex gap-2 overflow-x-auto pb-1">
+          {REVIEW_PERIODS.map((p) => {
+            const date = reviewDateDaysAgo(today, p.days);
+            return (
+              <button
+                key={p.days}
+                type="button"
+                aria-pressed={since === date}
+                onClick={() => updateDate(date)}
+                className={`shrink-0 min-h-9 rounded-full border px-3 text-[12.5px] ${since === date ? "border-white/40 bg-white/10 text-white" : "border-white/10 text-zinc-300 hover:border-white/25 hover:text-white"}`}
+              >
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <input
             id="last-review-date"

@@ -10,10 +10,12 @@ import { after } from "next/server";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { readReach, type ReachSubjectRef } from "./reachRead";
+import { reachGlance, type ReachData } from "./reach";
+import type { PackReachRecord } from "@/lib/releaseops/releaseEvidencePack";
 
 const DIGEST = /^[a-f0-9]{64}$/;
 
-export interface ReachRecordView { subjectKind: string; subjectId: string; userId: string; decision: string; digest: string; seen: "same" | "changed" | "not_opened"; recordedAt: string }
+export interface ReachRecordView { subjectKind: string; subjectId: string; userId: string; decision: string; digest: string; seen: "same" | "changed" | "not_opened"; recordedAt: string; by?: string | null; reached?: string | null }
 
 export async function recordReachDecision(input: { organizationId: string; userId: string; subject: ReachSubjectRef; decision: "approve" | "reject"; seenDigest?: unknown }): Promise<ReachRecordView | null> {
   try {
@@ -36,11 +38,56 @@ export async function recordReachDecision(input: { organizationId: string; userI
   }
 }
 
-/** The reach recorded on these subjects, newest first, for the approvals lists and evidence. */
+/** The reach recorded on these subjects, newest first, for the approvals lists and evidence: who decided, and what it reached then. */
 export async function listReachRecords(organizationId: string, subjectIds: readonly string[]): Promise<ReachRecordView[]> {
   if (subjectIds.length === 0) return [];
-  const rows = await prisma.approvalReach.findMany({ where: { organizationId, subjectId: { in: [...subjectIds].slice(0, 100) } }, orderBy: { createdAt: "desc" }, take: 200, select: { subjectKind: true, subjectId: true, userId: true, decision: true, digest: true, seen: true, createdAt: true } }).catch(() => []);
-  return rows.map((r) => ({ ...r, seen: r.seen === "same" || r.seen === "changed" ? r.seen : "not_opened", recordedAt: r.createdAt.toISOString() }));
+  const rows = await prisma.approvalReach.findMany({ where: { organizationId, subjectId: { in: [...subjectIds].slice(0, 100) } }, orderBy: { createdAt: "desc" }, take: 200, select: { subjectKind: true, subjectId: true, userId: true, decision: true, digest: true, seen: true, createdAt: true, snapshot: true } }).catch(() => []);
+  const people = rows.length ? await prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.userId))] } }, select: { id: true, name: true, email: true } }).catch(() => []) : [];
+  return rows.map((r) => {
+    const person = people.find((p) => p.id === r.userId);
+    return {
+      subjectKind: r.subjectKind, subjectId: r.subjectId, userId: r.userId, decision: r.decision, digest: r.digest,
+      seen: r.seen === "same" || r.seen === "changed" ? r.seen : "not_opened", recordedAt: r.createdAt.toISOString(),
+      by: person?.name ?? person?.email ?? null, reached: reachedFrom(r.snapshot),
+    };
+  });
+}
+
+/** The one-line headline of a recorded snapshot ("Reaches 2 apps and 3 secrets in Production"), or null when it can't be read. */
+function reachedFrom(snapshot: unknown): string | null {
+  try {
+    const data = snapshot as ReachData;
+    if (!data || !Array.isArray(data.apps) || !Array.isArray(data.history)) return null;
+    return reachGlance(data).headline;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reach recorded on these deploy approvals, for the release evidence pack: what each decision's change
+ * touched at that moment, by name and version (never a secret value), and whether the person deciding had
+ * opened the picture.
+ */
+export async function listReachForEvidence(organizationId: string, approvalIds: readonly string[]): Promise<PackReachRecord[]> {
+  if (approvalIds.length === 0) return [];
+  const rows = await prisma.approvalReach.findMany({ where: { organizationId, subjectKind: "deploy_approval", subjectId: { in: [...approvalIds].slice(0, 500) } }, orderBy: { createdAt: "asc" }, take: 500, select: { id: true, subjectId: true, userId: true, decision: true, digest: true, seen: true, createdAt: true, snapshot: true } }).catch(() => []);
+  const people = rows.length ? await prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.userId))] } }, select: { id: true, email: true } }).catch(() => []) : [];
+  return rows.map((r) => {
+    const data = r.snapshot as unknown as Partial<ReachData> | null;
+    const history = Array.isArray(data?.history) ? data!.history : [];
+    return {
+      id: r.id, approvalId: r.subjectId, by: people.find((p) => p.id === r.userId)?.email ?? r.userId, decision: r.decision === "reject" ? "reject" : "approve",
+      recordedAt: r.createdAt.toISOString(), digest: r.digest, seen: r.seen === "same" || r.seen === "changed" ? r.seen : "not_opened",
+      environment: data?.environment?.name ?? null,
+      apps: (data?.apps ?? []).map((a) => a.name).sort(),
+      customers: (data?.customers ?? []).map((c) => `${c.key}:${c.value}`).sort(),
+      secrets: (data?.secrets ?? []).map((s) => `${s.name}@v${s.version}`).sort(),
+      flags: (data?.flags ?? []).map((f) => `${f.key}@${f.rolloutPercent}%`).sort(),
+      codeAreas: data?.code?.state === "read" ? data.code.areas.map((a) => a.area).sort() : [],
+      lastTimes: history.length, lastTimesWentWrong: history.filter((h) => ["incident", "rolled_back", "failed", "health_failed"].includes(h.outcome)).length,
+    };
+  });
 }
 
 /** Records the reach once the decision's response has been sent, so the decision never waits on GitHub. */
