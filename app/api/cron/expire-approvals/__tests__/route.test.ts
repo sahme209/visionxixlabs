@@ -29,4 +29,24 @@ describe("expire-approvals cron", () => {
     expect(m.audit).toHaveBeenCalledTimes(1);
     expect(m.audit.mock.calls[0][0].entityRef).toBe("approval:b");
   });
+
+  it("keeps expiring and auditing when one write fails", async () => {
+    m.findMany.mockResolvedValue([{ id: "a", organizationId: "o", title: "A" }, { id: "b", organizationId: "o", title: "B" }]);
+    m.updateMany.mockImplementation(async ({ where }: { where: { id?: string; status: string } }) => {
+      if (where.id === "a") throw new Error("db hiccup");
+      return { count: 1 };
+    });
+    const body = await (await call("Bearer cron-test")).json();
+    expect(body).toMatchObject({ expired: 1, failed: 1, reactivated: 1 });
+    expect(m.audit).toHaveBeenCalledTimes(1);
+    expect(m.audit.mock.calls[0][0].entityRef).toBe("approval:b");
+  });
+
+  it("reactivates snoozed items even when nothing is stale", async () => {
+    m.findMany.mockResolvedValue([]);
+    m.updateMany.mockResolvedValue({ count: 3 });
+    const body = await (await call("Bearer cron-test")).json();
+    expect(body).toMatchObject({ expired: 0, reactivated: 3 });
+    expect(m.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ status: "snoozed" }) }));
+  });
 });
