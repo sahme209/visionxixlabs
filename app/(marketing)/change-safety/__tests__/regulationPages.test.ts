@@ -101,6 +101,8 @@ describe("per-regulation change safety pages", () => {
       expect(t).toContain("not legal advice");
       expect(t).toContain("does not make you compliant");
       expect(html).toContain("@media print");
+      expect(t).toContain(`https://visionxixlabs.com/change-safety/${slug}#readiness`);
+      expect(t).toContain("It is a self-check, not an assessment.");
     });
 
     it("never claims compliance or a certification for V19", async () => {
