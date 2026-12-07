@@ -26,6 +26,7 @@ import { applyDatabaseReports, databaseEnvLoader, desiredDatabases } from "@/lib
 import { storeAnalytics } from "@/lib/hosting/hostingAnalyticsStore";
 import { canaryWentLive, promoteOrphan, recordCanaryTraffic, retireCanary, tendCanaries, type CanaryRow } from "@/lib/hosting/hostingCanaryStore";
 import { canaryPercent } from "@/lib/hosting/hostingCanary";
+import { RELEASE_ADDRESS_HOURS } from "@/lib/hosting/hostingReleaseAddress";
 import type { AnalyticsSample } from "@/lib/hosting/hostingAnalytics";
 import type { DatabaseReport } from "@/lib/hosting/hostingDatabases";
 import { jobsOf, limitsLabel, mergeConfig, TRAFFIC_RETENTION_MS, variablesOf, type JobResult, type RuntimeEvent, type SlotTraffic } from "@/lib/hosting/hostingOps";
@@ -109,11 +110,13 @@ async function secretsFor(organizationId: string, rollout: { id: string; slot: s
 
 /** What this server should run, per slot, which preview slots to remove, and how soon to ask again. */
 export async function readDesiredState(server: HostingServerRow, now = new Date()) {
+  // A release's own address stops after its running time (opening it again brings it back at the same address).
+  await prisma.hostingRollout.updateMany({ where: { serverId: server.id, organizationId: server.organizationId, kind: "snapshot", removedAt: null, createdAt: { lte: new Date(now.getTime() - RELEASE_ADDRESS_HOURS * 3_600_000) } }, data: { removedAt: now, status: "removed", finishedAt: now } }).catch(() => undefined);
   const [targets, previewRows] = await Promise.all([
     prisma.hostingTarget.findMany({ where: { serverId: server.id, organizationId: server.organizationId }, select: { slot: true, appId: true, instances: true, cpuLimit: true, memoryLimitMb: true, runJobs: true } }),
-    prisma.hostingRollout.findMany({ where: { serverId: server.id, organizationId: server.organizationId, kind: { in: ["preview", "upload"] }, createdAt: { gt: new Date(now.getTime() - 30 * 86_400_000) } }, select: { slot: true, removedAt: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 500 }),
+    prisma.hostingRollout.findMany({ where: { serverId: server.id, organizationId: server.organizationId, kind: { in: ["preview", "upload", "snapshot"] }, createdAt: { gt: new Date(now.getTime() - 30 * 86_400_000) } }, select: { slot: true, removedAt: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 500 }),
   ]);
-  // A preview or folder-deploy slot is live while its newest rollout was not removed; removed ones are cleaned off the server for 7 days.
+  // A preview, folder-deploy or release-address slot is live while its newest rollout was not removed; removed ones are cleaned off the server for 7 days.
   const newestPreview = new Map<string, { removedAt: Date | null }>();
   for (const r of previewRows) if (!newestPreview.has(r.slot)) newestPreview.set(r.slot, { removedAt: r.removedAt });
   const livePreviewSlots = [...newestPreview.entries()].filter(([, v]) => !v.removedAt).map(([slot]) => slot);
@@ -233,7 +236,7 @@ async function slotOwners(server: HostingServerRow, slots: string[]): Promise<Ma
   const unique = [...new Set(slots)];
   const [targets, previews] = await Promise.all([
     prisma.hostingTarget.findMany({ where: { serverId: server.id, organizationId: server.organizationId, slot: { in: unique } }, select: { slot: true, appId: true } }),
-    prisma.hostingRollout.findMany({ where: { serverId: server.id, organizationId: server.organizationId, slot: { in: unique }, kind: { in: ["preview", "upload"] } }, select: { slot: true, appId: true }, distinct: ["slot"] }),
+    prisma.hostingRollout.findMany({ where: { serverId: server.id, organizationId: server.organizationId, slot: { in: unique }, kind: { in: ["preview", "upload", "snapshot"] } }, select: { slot: true, appId: true }, distinct: ["slot"] }),
   ]);
   return new Map([...previews, ...targets].map((r) => [r.slot, { appId: r.appId }]));
 }
