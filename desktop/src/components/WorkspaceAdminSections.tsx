@@ -1,4 +1,5 @@
 import { ALLOWED_IPS_HELP, ALLOWED_IPS_LABEL, ALLOWED_IPS_PLACEHOLDER, ROTATE_HELP, ROTATION_OVERLAP_CHOICES, apiKeyErrorText, keyHealthText, rotateErrorText } from "../../../lib/security/apiKeyCopy";
+import { Notice } from "./Notice";
 import { keyHealth } from "../../../lib/security/apiKeyRotation";
 import { useCallback, useEffect, useState } from "react";
 import { SkeletonRows } from "./SkeletonRows";
@@ -37,7 +38,7 @@ const button = "rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-20
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : "never");
 
 function Problem({ what, onRetry }: { what: string; onRetry: () => void }) {
-  return <p className="text-xs text-amber-300">{what} couldn&apos;t be loaded. Nothing is assumed about them. <button type="button" onClick={onRetry} className="underline">Try again</button></p>;
+  return <Notice tone="warning" onRetry={onRetry}>{what} couldn&apos;t be loaded. Nothing is assumed about them.</Notice>;
 }
 
 function CockpitLink({ path, label }: { path: string; label: string }) {

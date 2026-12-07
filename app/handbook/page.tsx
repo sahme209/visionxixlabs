@@ -1,7 +1,7 @@
 /**
  * /handbook — the engineering handbook.
  *
- * Long-form essays on the technical choices that built Axiom. Not blog
+ * Long-form essays on the technical choices behind V19. Not blog
  * posts (those are timely + product-focused). Handbook entries are
  * timeless practice notes — the things a new engineer would read on
  * day one to understand how we work.
@@ -48,39 +48,39 @@ const SECTIONS: readonly Section[] = [
     title: "Pure kernels + thin IO boundary.",
     body: "Decision logic lives in pure functions with no side effects — easy to test, easy to reason about, no need to mock anything. Database calls, network requests, file I/O all live in a single thin file per feature that composes the pure kernel with the outside world. When something breaks, it's almost always in the IO file.",
     bullets: [
-      "lib/growth/autopilot.ts — pure decision kernel (40 lines of logic)",
-      "app/api/cron/linkedin-daily-drafts/route.ts — IO orchestrator (200 lines)",
-      "Unit tests cover the kernel. Integration tests cover the IO boundary",
+      "The rule that decides whether a deploy may go ahead is a pure function",
+      "One small file per feature reads the database and calls out to GitHub or the cloud",
+      "Unit tests cover the decision. Integration tests cover the boundary",
     ],
   },
   {
     num: "03",
     topic: "Observability",
     title: "Best-effort audit. Never blocking.",
-    body: "Every business event writes an audit row. But audit writes never block the business event itself — they're wrapped in try/catch that silently absorbs DB outages. If the audit store is down, we don't refuse to approve a draft. Audit is a side-effect; the business event is the goal.",
+    body: "Every business event writes an audit entry. Side records such as usage counters and outgoing webhooks never block the event itself: if one of them is briefly unavailable, the approval still goes through and the gap is visible.",
     bullets: [
-      "writeGrowthAudit() is always async + always best-effort",
-      "Closed-union GrowthAuditAction so audit typos are compile errors",
-      "Retention ≥ 365 days. Sha-256 signed. Never edited, only appended",
+      "Audit action names are a closed union, so a typo is a compile error",
+      "Audit entries are only added, never edited through the product",
+      "Retention and export are set per workspace under Audit & security",
     ],
   },
   {
     num: "04",
     topic: "Deployment",
-    title: "Two switches between staging and production.",
-    body: "Posting to LinkedIn requires LINKEDIN_POSTING_ENABLED=true AND a live LinkedInAccountConnection AND a draft in status=approved|scheduled. Three independent gates. If any one is missing, the operation returns a typed `skipped_*` outcome and writes a run record. Defense in depth — flipping any one switch is reversible in a single env-var edit.",
+    title: "Several independent gates before production.",
+    body: "A production deploy needs the environment's approval rule to be met, its checks to pass, and the exact build that was approved. Independent gates: if any one is missing, the deploy returns a typed refusal that says which, and the attempt is recorded. Defense in depth — no single switch, person or mistake ships a change on its own.",
   },
   {
     num: "05",
     topic: "Defaults",
     title: "Safe defaults. Loud opt-outs.",
-    body: "Autopilot defaults to off. Posting defaults to off. Cron jobs refuse to run without CRON_SECRET set. The system ships in the most conservative state and gets more aggressive only via explicit env-var flips. Production safety is a property of the default, not the carefulness of the operator.",
+    body: "Paid extras are off until someone turns them on. New Agent connectors can only read until an admin allows more. Scheduled jobs refuse to run without their secret. The system starts in the most conservative state and gets more permissive only through an explicit, audited choice. Production safety is a property of the default, not the carefulness of the operator.",
   },
   {
     num: "06",
     topic: "Schema",
     title: "Migrations as the source of truth.",
-    body: "The Prisma schema file is the design surface; the migrations directory is the contract with the production database. We never edit production tables manually. If a schema change isn't in a migration file checked into source control, it didn't happen. (We learned this the hard way — see Phase 470.)",
+    body: "The Prisma schema file is the design surface; the migrations directory is the contract with the production database. We never edit production tables manually. If a schema change isn't in a migration file checked into source control, it didn't happen. (We learned this the hard way.)",
   },
   {
     num: "07",
@@ -155,12 +155,10 @@ export default function HandbookPage() {
               <ArrowRightIcon className="h-3.5 w-3.5" />
             </Link>
             <Link
-              href="https://github.com/sahme209/axiom-releases"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[12px] text-zinc-400 hover:text-white transition-colors font-mono"
+              href="/download"
+              className="text-[12px] text-zinc-400 hover:text-white transition-colors"
             >
-              github.com/sahme209/axiom-releases →
+              Download the desktop app →
             </Link>
           </div>
         </div>

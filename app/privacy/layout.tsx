@@ -4,7 +4,7 @@ import { SITE_URL } from "@/lib/seo";
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description:
-    "Privacy policy for Vision XIX Labs. How we collect, use, and protect your information.",
+    "How Vision XIX Labs collects, uses and protects personal information in V19 and on our website.",
   robots: { index: true, follow: true },
   alternates: { canonical: `${SITE_URL}/privacy` },
 };
