@@ -303,8 +303,8 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
 .cockpit-gates-detail { font-size: 13px; color: #a1a1aa; }
 .cockpit-gates-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 280px); gap: 16px; margin-top: 16px; align-items: stretch; }
 @media (max-width: 900px) { .cockpit-gates-body { grid-template-columns: minmax(0, 1fr); } }
-.cockpit-gates-path { display: flex; gap: 28px; min-width: 0; overflow-x: auto; padding: 2px; scrollbar-width: thin; }
-.cockpit-gate { position: relative; flex: 1 1 0; min-width: 172px; display: flex; }
+.cockpit-gates-path { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 172px), 1fr)); gap: 12px 28px; min-width: 0; padding: 2px; }
+.cockpit-gate { position: relative; min-width: 0; display: flex; }
 /* The track between two gates, with a small arrowhead: releases move left to right. */
 .cockpit-gate + .cockpit-gate::before { content: ""; position: absolute; top: 50%; left: -27px; width: 26px; height: 1px; background: rgb(255 255 255 / .18); }
 .cockpit-gate + .cockpit-gate::after { content: ""; position: absolute; top: calc(50% - 3px); left: -8px; width: 6px; height: 6px; border-top: 1px solid rgb(255 255 255 / .35); border-right: 1px solid rgb(255 255 255 / .35); transform: rotate(45deg); }
@@ -571,3 +571,15 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
    longer stop at half the page with the right side empty. */
 .cockpit-cost-rows { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); list-style: none; padding: 0; }
 .cockpit-cost-row { border: 1px solid rgb(255 255 255 / .08); border-radius: 12px; background: #111111; padding: 14px 16px; }
+
+/* Round 50: long release paths wrap into even rows instead of scrolling under the Agent card (Governance)
+   or squeezing until tiles overlap (Overview → Recent deployments). The column count comes from
+   balancedColumns(); the track arrow is not drawn before the first gate of a row. */
+@media (min-width: 1280px) { .cockpit-gates-path { grid-template-columns: repeat(var(--cols-mid, 5), minmax(0, 1fr)); } .cockpit-gate[data-row-start-mid]::before, .cockpit-gate[data-row-start-mid]::after { display: none; } }
+@media (min-width: 1700px) { .cockpit-gates-path { grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); } .cockpit-gate[data-row-start-mid]::before, .cockpit-gate[data-row-start-mid]::after { display: block; } .cockpit-gate[data-row-start]::before, .cockpit-gate[data-row-start]::after { display: none; } }
+@media (max-width: 1279px) { .cockpit-gate::before, .cockpit-gate::after { display: none; } }
+.cockpit-gates-ghost .cockpit-gates-path { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cockpit-flow-path { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr)); gap: 8px; list-style: none; padding: 0; }
+@media (min-width: 1100px) { .cockpit-flow-path { grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .cockpit-flow-path > li[data-row-start] > .cockpit-flow-arrow { display: none; } }
+@media (max-width: 1099px) { .cockpit-flow-arrow { display: none; } }

@@ -7,7 +7,8 @@
  * and which workloads still run an old value (values are set in the cockpit).
  */
 import { Notice } from "../Notice";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { balancedColumns } from "../../../../lib/cockpit/balancedColumns";
 import { PageTabPanel, PageTabs } from "../PageTabs";
 import { DEPLOY_CHANGE_EVENT, DEPLOY_SECTION_EVENT, matchEnvironment, type DeployChangeTarget, type DeploySection } from "../../lib/deploymentEvents";
 import { readRememberedTab, writeRememberedTab } from "../../lib/rememberedTab";
@@ -97,12 +98,12 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
           {environments === null && !error && <p role="status" className="craft-loading px-4 py-3">Loading environments…</p>}
           {environments !== null && live.length === 0 && <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"><p className="text-[12px] text-zinc-500">No environments yet. Create development, staging and production first, then deploy here.</p>{onOpenEnvironments && <button type="button" className="btn-secondary" onClick={onOpenEnvironments}>Create environments</button>}</div>}
           {live.length > 0 && (
-            <div role="radiogroup" aria-label="Environment to deploy to" className="release-path">
-              {live.map((e) => {
+            <div role="radiogroup" aria-label="Environment to deploy to" className="release-path" style={{ "--cols": balancedColumns(live.length, 6), "--cols-mid": balancedColumns(live.length, 5) } as CSSProperties}>
+              {live.map((e, index) => {
                 const frozen = activeFreezeLabel(e.changeWindowRule ?? null, now);
                 const tier = TIER_WORD[e.tier.toLowerCase()] ?? e.tier;
                 return (
-                  <button key={e.id} type="button" role="radio" aria-checked={e.id === selectedId} onClick={() => setSelectedId(e.id)} className="release-path-gate" data-state={frozen ? "frozen" : e.hasApprovalPolicy ? "guarded" : "open"}>
+                  <button key={e.id} type="button" role="radio" aria-checked={e.id === selectedId} onClick={() => setSelectedId(e.id)} className="release-path-gate" data-row-start={index % balancedColumns(live.length, 6) === 0 ? "" : undefined} data-row-start-mid={index % balancedColumns(live.length, 5) === 0 ? "" : undefined} data-state={frozen ? "frozen" : e.hasApprovalPolicy ? "guarded" : "open"}>
                     <span className="release-path-tier">{tier.toLowerCase() === e.name.trim().toLowerCase() ? e.tier : tier}{frozen && <span className="release-path-frozen">{frozen}</span>}</span>
                     <span className="release-path-name">{e.name}</span>
                     <span className="release-path-rule"><i aria-hidden="true" />{e.hasApprovalPolicy ? "Approval asked before deploying" : "No approval asked"}</span>
