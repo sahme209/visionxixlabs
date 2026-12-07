@@ -61,6 +61,8 @@ describe("plain English app actions", () => {
     expect(plain("Export this chat")).toEqual(["export", ""]);
     expect(plain("copy the conversation to the clipboard")).toEqual(["export", ""]);
     expect(plain("show my routines")).toEqual(["routines", ""]);
+    expect(plain("show my goals")).toEqual(["goals", ""]);
+    expect(plain("open the background work")).toEqual(["goals", ""]);
     expect(plain("Can you show me my chat history?")).toEqual(["history", ""]);
     expect(plain("open my memory")).toEqual(["memory", ""]);
     expect(plain("hide the details panel")).toEqual(["details", "close"]);

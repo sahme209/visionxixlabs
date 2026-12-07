@@ -78,10 +78,20 @@ history, and writes carry `background: true` in the audit log (`agent.dev_write_
 `agent.goal_waiting_person`, `agent.goal_out_of_time`, `agent.goal_failed`, `agent.goal_stopped`,
 `agent.goal_resumed`.
 
+## Goals in the desktop app
+
+Agent → Details → Goals (or type `/goals`, or say "show my goals") lists the person's goals; owners and admins see
+every goal in the workspace. Each row shows the status (Working, Needs you, Says it is done, Stopped, Ran out of
+time, Failed), the number of legs, the time left, a bar with one segment per to-do step, the to-do list itself and
+the last thing the Agent said. A button opens the goal's conversation and Stop ends an open goal. When a goal the
+person started is waiting, stopped, out of time or failed, an answer box with "Keep going" sets it going again;
+nobody else is offered that. The list refreshes every minute while a goal is open. When an admin has background
+goals switched off the panel says so and who can turn them on; Stop still works, "Keep going" is refused
+(`goals_switched_off`). Routes `GET /api/desktop/agent/goals` and `PATCH /api/desktop/agent/goals/[id]`
+(`stop`, `resume` with an optional note), a desktop session only. "Says it is done" is the Agent's own claim.
+
 ## What is not there yet
 
-- There is no Goals panel in the desktop app yet. Ask the Agent ("how is my goal doing?", "stop my goal",
-  "resume my goal: use the staging URL") or open the goal's conversation.
 - Legs use the same model as the workspace's Agent. A cheaper model for mechanical steps is planned.
 - This has only been run in tests. Do not claim a real background goal has completed until one has been seen.
 
