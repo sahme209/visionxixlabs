@@ -5,6 +5,7 @@
  */
 import type { PublicStatusReport, StatusVerdict } from "./publicStatusBuilder";
 import { STATUS_COMPONENTS, type StatusComponentId } from "./statusComponents";
+import { UPTIME_WINDOWS_DAYS, windowUptime, type DayBar } from "./statusHistory";
 
 const BADGE: Record<StatusVerdict, { text: string; color: string }> = {
   operational: { text: "operational", color: "#2ea44f" },
@@ -18,6 +19,11 @@ const textWidth = (s: string) => Math.round(s.length * 6.6 + 10);
 
 export function statusBadgeSvg(verdict: StatusVerdict, label = "V19 status"): string {
   const { text, color } = BADGE[verdict] ?? BADGE.unknown;
+  return badgeSvg(label, text, color);
+}
+
+/** Two-part badge. Callers pass only fixed labels and numbers, never free text. */
+function badgeSvg(label: string, text: string, color: string): string {
   const lw = textWidth(label), rw = textWidth(text), w = lw + rw;
   const title = `${label}: ${text}`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="20" role="img" aria-label="${title}">
@@ -46,4 +52,32 @@ export function badgeFor(report: Pick<PublicStatusReport, "overall" | "component
   const id = component as StatusComponentId;
   const found = report?.components.find((c) => c.id === id);
   return { verdict: found?.verdict ?? "unknown", label: `V19 ${STATUS_COMPONENTS[id]}` };
+}
+
+export const UPTIME_BADGE_PATH = "/status/uptime.svg";
+
+/** Parses ?days=; only the windows shown on /status (7, 30, 90) are accepted. Missing means 30. */
+export function uptimeBadgeDays(value: string | null): number | null {
+  if (value === null) return 30;
+  const n = Number(value);
+  return (UPTIME_WINDOWS_DAYS as readonly number[]).includes(n) && String(n) === value ? n : null;
+}
+
+/**
+ * Uptime badge: the share of hours checked and operational over the window, the same number /status
+ * shows. Grey, not green, because it is a measurement rather than a promise; "no data" when nothing
+ * was checked, never a number. Null for an unknown component id, like the status badge.
+ */
+export function uptimeBadgeFor(bars: readonly DayBar[] | null, component: string | null, days: number, now: Date): { label: string; text: string } | null {
+  let label = "V19 uptime";
+  if (component) {
+    if (!Object.prototype.hasOwnProperty.call(STATUS_COMPONENTS, component)) return null;
+    label = `V19 ${STATUS_COMPONENTS[component as StatusComponentId]} uptime`;
+  }
+  const p = bars ? windowUptime(bars, now, days).operationalPercent : null;
+  return { label, text: `${p === null ? "no data" : `${p}%`} (${days} d)` };
+}
+
+export function uptimeBadgeSvg(badge: { label: string; text: string }): string {
+  return badgeSvg(badge.label, badge.text, "#57606a");
 }
