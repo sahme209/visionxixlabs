@@ -38,8 +38,10 @@ function wavePath(amplitude: number, seconds: number, voice: boolean): string {
  * microphone level when there is one), a light sweeps faster as the Agent pays attention, and the
  * ability callouts light up when the draft would use them. It shows state only: it never reads,
  * sends or decides anything. With reduced motion the ring is drawn once and stays still.
+ * `compact` draws the ring alone at 44px for the working rows inside a chat: the sweep runs fast
+ * while the Agent works and each new step or streamed word sends a ripple round it.
  */
-export function AgentCore({ mode, pulseKey, level, lit, callouts }: { mode: AgentCoreMode; pulseKey: number; level?: number; lit: readonly AgentCoreAbility[]; callouts: readonly AgentCoreCallout[] }) {
+export function AgentCore({ mode, pulseKey, level, lit = [], callouts = [], compact = false }: { mode: AgentCoreMode; pulseKey: number; level?: number; lit?: readonly AgentCoreAbility[]; callouts?: readonly AgentCoreCallout[]; compact?: boolean }) {
   const wave = useRef<SVGPathElement | null>(null);
   const sweep = useRef<SVGPathElement | null>(null);
   const live = useRef({ mode, level: level ?? 0, amplitude: 0 });
@@ -85,28 +87,33 @@ export function AgentCore({ mode, pulseKey, level, lit, callouts }: { mode: Agen
       </div>)}
     </div>
   );
+  const Ring = compact ? "span" : "div";
+  const ring = (
+    <Ring className="agent-core-ring" aria-hidden="true">
+      <svg viewBox="0 0 320 320" width="320" height="320">
+        {TICKS.map((tick, index) => <line key={index} className={tick.major ? "agent-core-tick agent-core-tick-major" : "agent-core-tick"} x1={tick.x1} y1={tick.y1} x2={tick.x2} y2={tick.y2} />)}
+        <path className="agent-core-arc agent-core-arc-top" d={arcPath(ARC_R, -150, -30)} />
+        <path className="agent-core-arc agent-core-arc-bottom" d={arcPath(ARC_R, 30, 150)} />
+        <path className="agent-core-arc agent-core-arc-inner" d={arcPath(98, 200, 340)} />
+        <path className="agent-core-arc agent-core-arc-dashed" d={arcPath(98, 20, 160)} />
+        <circle className="agent-core-arc agent-core-arc-hub" cx={CX} cy={CY} r="74" />
+        <path ref={wave} className="agent-core-wave" d={wavePath(0, 0, false)} />
+        <path ref={sweep} className="agent-core-sweep" d={arcPath(ARC_R, -90, -64)} />
+        <g className="agent-core-capsule">
+          <path className="agent-core-track" d={`M${CX - 54} ${CY} H${CX - 34}`} />
+          <path className="agent-core-track" d={`M${CX + 34} ${CY} H${CX + 54}`} />
+          <rect className="agent-core-body" x={CX - 33} y={CY - 20} width="66" height="40" rx="20" />
+          <rect className="agent-core-light" x={CX - 13} y={CY - 6.5} width="26" height="13" rx="6.5" />
+        </g>
+      </svg>
+      {!compact && <span className="agent-core-state">{AGENT_CORE_LABEL[mode]}</span>}
+    </Ring>
+  );
+  if (compact) return <span className="agent-core agent-core-compact" data-mode={mode}>{ring}</span>;
   return (
     <dl className="agent-core" data-mode={mode} aria-label="What the Agent can reach">
       {column(left, "left")}
-      <div className="agent-core-ring" aria-hidden="true">
-        <svg viewBox="0 0 320 320" width="320" height="320">
-          {TICKS.map((tick, index) => <line key={index} className={tick.major ? "agent-core-tick agent-core-tick-major" : "agent-core-tick"} x1={tick.x1} y1={tick.y1} x2={tick.x2} y2={tick.y2} />)}
-          <path className="agent-core-arc agent-core-arc-top" d={arcPath(ARC_R, -150, -30)} />
-          <path className="agent-core-arc agent-core-arc-bottom" d={arcPath(ARC_R, 30, 150)} />
-          <path className="agent-core-arc agent-core-arc-inner" d={arcPath(98, 200, 340)} />
-          <path className="agent-core-arc agent-core-arc-dashed" d={arcPath(98, 20, 160)} />
-          <circle className="agent-core-arc agent-core-arc-hub" cx={CX} cy={CY} r="74" />
-          <path ref={wave} className="agent-core-wave" d={wavePath(0, 0, false)} />
-          <path ref={sweep} className="agent-core-sweep" d={arcPath(ARC_R, -90, -64)} />
-          <g className="agent-core-capsule">
-            <path className="agent-core-track" d={`M${CX - 54} ${CY} H${CX - 34}`} />
-            <path className="agent-core-track" d={`M${CX + 34} ${CY} H${CX + 54}`} />
-            <rect className="agent-core-body" x={CX - 33} y={CY - 20} width="66" height="40" rx="20" />
-            <rect className="agent-core-light" x={CX - 13} y={CY - 6.5} width="26" height="13" rx="6.5" />
-          </g>
-        </svg>
-        <span className="agent-core-state">{AGENT_CORE_LABEL[mode]}</span>
-      </div>
+      {ring}
       {column(right, "right")}
     </dl>
   );

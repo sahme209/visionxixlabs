@@ -33,4 +33,14 @@ describe("Agent Core", () => {
     rerender(createElement(AgentCore, { mode: "hearing", pulseKey: 5, level: 0.4, lit: [], callouts: CALLOUTS }));
     expect(container.querySelector(".agent-core-state")?.textContent).toBe("Hearing you");
   });
+
+  it("draws the ring alone, with no list or label, as the compact working mark", () => {
+    const { container } = render(createElement(AgentCore, { compact: true, mode: "working", pulseKey: 2 }));
+    const core = container.querySelector(".agent-core-compact");
+    expect(core?.tagName).toBe("SPAN");
+    expect(core?.getAttribute("data-mode")).toBe("working");
+    expect(container.querySelector("dl")).toBeNull();
+    expect(container.querySelector(".agent-core-state")).toBeNull();
+    expect(container.querySelector(".agent-core-ring")?.getAttribute("aria-hidden")).toBe("true");
+  });
 });
