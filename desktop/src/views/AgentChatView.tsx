@@ -29,6 +29,8 @@ import { rememberConversationDraft } from "../lib/conversationDrafts";
 import { isSensitiveRepositoryEvidencePath } from "../../../lib/axiom/agentRuntime/repositoryEvidencePolicy";
 import { AGENT_PROFILES, resolveAgentProfile, type AgentProfileId } from "../../../lib/axiom/agentRuntime/agentProfiles";
 import { ConversationRename } from "../components/ConversationRename";
+import { AgentCore, type AgentCoreCallout } from "../components/AgentCore";
+import { agentCoreAbilities } from "../lib/agentCoreSignals";
 import { AgentModelSelector } from "../components/AgentModelSelector";
 import { agentModelChoices, modelPreferenceKey, type AgentModelChoice } from "../lib/agentModelSelection";
 import { AgentGithubReceipts, isGithubReceiptAction } from "../components/AgentGithubReceipts";
@@ -434,6 +436,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   toolActivityRef.current = toolActivity;
   const [workSummary, setWorkSummary] = useState<{ conversationId: string; reply: string; seconds: number; steps: number } | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  const [hearing, setHearing] = useState({ hearing: false, level: 0 });
   // When each step was first seen, in seconds since the work started (shown as +m:ss on the step line).
   const stepSeenAt = useRef(new Map<number, number>());
   useEffect(() => { if (!sending) { setToolActivity([]); stepSeenAt.current.clear(); } }, [sending, transportContext]);
@@ -1735,7 +1738,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         <div className="max-w-3xl mx-auto space-y-5">
           {turns.length === 0 && (
             <div className="agent-empty-state text-center">
-              <div className={`agent-hero-figure${input.trim() ? " agent-hero-figure-leaning" : ""}`} aria-hidden="true"><AgentFigure state={input.trim() ? "thinking" : "idle"} size={64} /></div>
+              <div className="agent-core-host"><AgentCore mode={hearing.hearing ? "hearing" : input.trim() ? "listening" : "idle"} pulseKey={input.length} level={hearing.level} lit={agentCoreAbilities(input)} callouts={AGENT_REACH} /></div>
               <p className="agent-empty-eyebrow">{greeting()}</p>
               <h2 className="agent-empty-title">{operationMode === "build" ? "What should we build?" : "What can I help with?"}</h2>
               <p className="agent-empty-lede">
@@ -1743,9 +1746,6 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
                   ? "Ask anything, attach files, or describe what to build. In Build mode the Agent works on its own v19/ branch and shows each file as it writes it; merging, staging and production wait for an approval."
                   : "Type below, or start from one of these. Changes always come back to you as a proposal to approve first."}
               </p>
-              <dl className="agent-reach" aria-label="What the Agent can reach">
-                {AGENT_REACH.map(item => <div key={item.label} className="agent-reach-cell"><dt>{item.label}</dt><dd className="agent-reach-value">{item.value}</dd><dd className="agent-reach-note">{item.note}</dd></div>)}
-              </dl>
             </div>
           )}
           {chatTimeline.map((entry) => entry.kind === "write"
@@ -1761,7 +1761,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             </div>
           </section>}
           {sending && toolActivity.length > 0 && <section aria-label="Agent task progress" className="agent-steps rounded-xl border border-white/10 px-4 py-3 text-xs text-zinc-400">
-            <p className="agent-steps-head mb-2 flex items-center gap-2 text-zinc-300"><AgentFigure state="working" size={20} />Working · {formatElapsed(elapsed)}</p>
+            <p className="agent-steps-head mb-2 flex items-center gap-3 text-zinc-300">{operationMode !== "build" && <AgentCore compact mode="working" pulseKey={toolActivity.length} />}Working · {formatElapsed(elapsed)}</p>
             <ol aria-live="polite">{toolActivity.map(activity => <li key={activity.step} className={`agent-step agent-step-${activity.state}`}>
               {activity.state === "running" ? <Loader2 size={12} className="agent-step-spin" aria-hidden="true" /> : activity.state === "completed" ? <Check size={12} aria-hidden="true" /> : <X size={12} aria-hidden="true" />}
               <span>{AGENT_TOOL_ACTIVITY_LABELS[activity.toolName]} · {activity.state === "running" ? "In progress" : activity.state === "completed" ? "Read completed" : "Read failed"}</span>
@@ -1771,7 +1771,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           </section>}
           {sending && operationMode === "build" && <div role="group" aria-label="Agent response in progress" className="agent-assistant-message w-full min-w-0 text-sm leading-7 text-zinc-100">
             <div className="flex items-center justify-between gap-4">
-              <p role="status" className="flex items-center gap-2 text-xs text-zinc-400"><AgentFigure state={buildActions.length > 0 || streamingDraft ? "working" : "thinking"} size={16} />{buildActions.length > 0 ? "V19 is building" : streamingDraft ? "V19 is answering" : "V19 is thinking"}<span className="text-zinc-500 tabular-nums" aria-hidden="true">{formatElapsed(elapsed)}</span></p>
+              <p role="status" className="flex items-center gap-3 text-xs text-zinc-400"><AgentCore compact mode={buildActions.length > 0 || streamingDraft ? "working" : "listening"} pulseKey={buildActions.length + streamingDraft.length} />{buildActions.length > 0 ? "V19 is building" : streamingDraft ? "V19 is answering" : "V19 is thinking"}<span className="text-zinc-500 tabular-nums" aria-hidden="true">{formatElapsed(elapsed)}</span></p>
               <button data-help-id="agent.workspace.stop-response" type="button" onClick={stopResponse} aria-label="Stop response" className="rounded-sm border border-white/15 px-2 py-1 text-xs text-zinc-300">Stop</button>
             </div>
             {streamingDraft && <p className="mt-2 whitespace-pre-wrap wrap-break-word text-zinc-200">{streamingDraft}<span className="agent-stream-caret" aria-hidden="true" /></p>}
@@ -1944,7 +1944,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             <AgentModeMenu modes={OPERATION_MODES} value={operationMode} onChange={id => { const mode = OPERATION_MODES.find(option => option.id === id); if (mode) setOperationMode(mode.id); }} />
             <div className="agent-composer-bar-end">
             <AgentModelSelector compact loading={modelState === "loading"} options={modelOptions} value={selectedModel} disabled={sending || modelState !== "ready"} onChange={chooseModel} />
-            <DictationButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} draft={input} onDraft={text => setInput(text)} stopKey={dictationStop} onUseSystemDictation={() => composerRef.current?.focus()} transcribe={(audio, mediaType, context) => desktopClient.transcribeDictation(audio, mediaType, context)} />
+            <DictationButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} draft={input} onDraft={text => setInput(text)} stopKey={dictationStop} onUseSystemDictation={() => composerRef.current?.focus()} transcribe={(audio, mediaType, context) => desktopClient.transcribeDictation(audio, mediaType, context)} onActivity={setHearing} />
             <button data-help-id="agent.workspace.send"
               type="button"
               onClick={submitDraft}
@@ -2105,12 +2105,12 @@ function greeting(now = new Date()): string {
 /** The launch screen's capability bar. Numbers are floors from the Agent's own registries:
  * tools.ts declares 53 tools, the connector catalog has at least 120 entries (catalogAndPolicy test),
  * run_helper_agents runs up to 3 read-only helpers, routines run on the 5-minute cron. Keep in step. */
-export const AGENT_REACH = [
-  { value: "50+", label: "Tools", note: "Code, repositories, deploys, cloud, data pipelines" },
-  { value: "120+", label: "Connectors", note: "Services your admin allows it to use" },
-  { value: "3×", label: "Helpers at once", note: "Parallel read-only checks on one task" },
-  { value: "24/7", label: "Routines and watches", note: "Runs on a schedule and alerts you" },
-] as const;
+export const AGENT_REACH: readonly AgentCoreCallout[] = [
+  { id: "tools", value: "50+", label: "Tools", note: "Code, deploys, cloud, pipelines" },
+  { id: "helpers", value: "3×", label: "Helpers", note: "Parallel checks on one task" },
+  { id: "connectors", value: "120+", label: "Connectors", note: "Services your admin allows" },
+  { id: "watching", value: "24/7", label: "Watching", note: "Routines and watches for you" },
+];
 
 export function formatElapsed(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));
