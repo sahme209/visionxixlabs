@@ -36,11 +36,12 @@ import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { record as recordAudit } from "@/lib/audit/secureAudit";
 import { id as idFactory } from "@/lib/domain/ids";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-export async function GET(req: NextRequest) { return handle(req); }
+async function scheduledGET(req: NextRequest) { return handle(req); }
 export async function POST(req: NextRequest) { return handle(req); }
 
 async function handle(req: NextRequest): Promise<NextResponse> {
@@ -212,3 +213,5 @@ function djb2(s: string): number {
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
   return h;
 }
+
+export const GET = withEngineRun("/api/cron/connector-health-scan", scheduledGET);

@@ -16,6 +16,7 @@ import { runGithubMergeChecksForOrganization } from "@/lib/connectors/github/git
 import { compareFinishedCiJobs, sweepCiJobs } from "@/lib/ci/ciJobs";
 import { sweepSandboxRuns } from "@/lib/agentSandbox/sandboxStore";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -33,7 +34,7 @@ function shuffled<T>(items: readonly T[]): T[] {
   return out;
 }
 
-export async function GET(req: NextRequest) { return handle(req); }
+async function scheduledGET(req: NextRequest) { return handle(req); }
 export async function POST(req: NextRequest) { return handle(req); }
 
 async function handle(req: NextRequest): Promise<NextResponse> {
@@ -100,3 +101,5 @@ async function handle(req: NextRequest): Promise<NextResponse> {
   const compared = deadline.aborted ? 0 : await compareFinishedCiJobs().catch(() => 0);
   return NextResponse.json({ ok: true, workspaces, githubWorkspaces, posted, failed, ci: { ...ci, compared } });
 }
+
+export const GET = withEngineRun("/api/cron/forgejo-merge-checks", scheduledGET);

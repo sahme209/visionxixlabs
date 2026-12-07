@@ -37,6 +37,7 @@ export const FOUNDER_PAGES: readonly FounderPage[] = [
   { href: "/founder/investors", label: "Investor update", group: "Money", hint: "A draft update from this month's records", keywords: "investors update letter", key: "i" },
   { href: "/founder/marketing", label: "Marketing autopilot", group: "Operations", hint: "Posts on LinkedIn, X, Instagram and DEV, written and sent by V19", keywords: "marketing social posts linkedin twitter x instagram dev articles schedule queue v19 ai recurring", key: "p" },
   { href: "/founder/automation", label: "Done automatically", group: "Operations", hint: "Every step V19 took on its own", keywords: "automation autopilot audit log", key: "a" },
+  { href: "/founder/engine", label: "Engine", group: "Operations", hint: "Every scheduled job: what ran, what failed, what is late", keywords: "engine cron jobs scheduled background health failing late timeout queue watchdog", key: "j" },
   { href: "/founder/crashes", label: "Desktop crashes", group: "Operations", hint: "Crash reports from the desktop app", keywords: "crashes desktop errors", key: "d" },
   { href: "/founder/blueprint", label: "Operations map", group: "Operations", hint: "How the company runs, department by department", keywords: "blueprint map departments", key: "b" },
   { href: "/back-office", label: "Passkeys and lock", group: "Operations", hint: "Passkeys that unlock this console, and lock it now", keywords: "security passkey lock step-up webauthn 2fa sign out back office" },

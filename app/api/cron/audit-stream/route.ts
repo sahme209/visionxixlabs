@@ -9,11 +9,12 @@ import { loadAppEnv } from "@/lib/config/env";
 import { deliverAuditStreams } from "@/lib/audit/auditStreamDeliver";
 import { securityAlerts } from "@/lib/security/securityAlertServer";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-export const GET = (req: NextRequest) => handle(req);
+export const GET = withEngineRun("/api/cron/audit-stream", (req: NextRequest) => handle(req));
 export const POST = (req: NextRequest) => handle(req);
 
 async function handle(req: NextRequest) {

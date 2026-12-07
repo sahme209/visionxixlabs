@@ -17,6 +17,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { sendOutboundNotification } from "@/lib/notifications/outboundNotificationLane";
 import { cronSecretFromEnv, isCronRequestAuthorized } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -24,7 +25,7 @@ export const maxDuration = 60;
 
 const FAILURE_THRESHOLD = 3;
 
-export async function GET(req: NextRequest) {
+async function scheduledGET(req: NextRequest) {
   // Fail closed: with no CRON_SECRET set, nobody may run this job.
   if (!cronSecretFromEnv()) return NextResponse.json({ error: "cron_not_configured" }, { status: 503 });
   if (!isCronRequestAuthorized(req)) {
@@ -99,3 +100,5 @@ export async function GET(req: NextRequest) {
     sweptAt: new Date().toISOString(),
   });
 }
+
+export const GET = withEngineRun("/api/cron/scheduled-scan-watchdog", scheduledGET);

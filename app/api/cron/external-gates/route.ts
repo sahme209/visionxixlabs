@@ -10,12 +10,13 @@ import { loadAppEnv } from "@/lib/config/env";
 import { sweepExternalGates } from "@/lib/externalGates/externalGateService";
 import { sweepDeployLanes } from "@/lib/deployLanes/laneStore";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-export async function GET(req: NextRequest) { return handle(req); }
+async function scheduledGET(req: NextRequest) { return handle(req); }
 export async function POST(req: NextRequest) { return handle(req); }
 
 async function handle(req: NextRequest): Promise<NextResponse> {
@@ -28,3 +29,5 @@ async function handle(req: NextRequest): Promise<NextResponse> {
   const lanes = await sweepDeployLanes(new Date(), signal).catch(() => null);
   return NextResponse.json({ ok: true, ...counts, lanes });
 }
+
+export const GET = withEngineRun("/api/cron/external-gates", scheduledGET);
