@@ -19,6 +19,7 @@ import { prisma } from "@/lib/db";
 import { sendOutboundNotification } from "@/lib/notifications/outboundNotificationLane";
 import { AGENT_WORKFORCE_REGISTRY } from "@/lib/workforce/agentWorkforceRegistry";
 import { cronSecretFromEnv, isCronRequestAuthorized } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,7 +29,7 @@ const MIN_ATTEMPTS = 5;
 const BLOCK_RATE_THRESHOLD = 0.5;
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
-export async function GET(req: NextRequest) {
+async function scheduledGET(req: NextRequest) {
   // Fail closed: with no CRON_SECRET set, nobody may run this job.
   if (!cronSecretFromEnv()) return NextResponse.json({ error: "cron_not_configured" }, { status: 503 });
   if (!isCronRequestAuthorized(req)) {
@@ -116,3 +117,5 @@ export async function GET(req: NextRequest) {
     sweptAt: new Date().toISOString(),
   });
 }
+
+export const GET = withEngineRun("/api/cron/engineer-health-watchdog", scheduledGET);

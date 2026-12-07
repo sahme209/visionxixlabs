@@ -14,6 +14,7 @@
  * Dependencies are injected so the whole flow is testable without a database.
  */
 import { SELF_GATED_SHIPPING_TOOLS } from "./devSandbox";
+import { backgroundCreditStopNext, isCreditStop } from "../../billing/agentCreditStop";
 import { GOAL_LEG_GAP_MS, GOAL_LEG_STEPS, GOAL_MAX_LEGS, GOAL_WAITING_ERRORS, MAX_GOAL_FAILURES, goalLegPrompt, goalLegRefusal, goalLegVerdict, type AgentGoalRow, type AgentGoalStatus, type GoalLegUsage, type GoalPlanStep } from "./goals";
 
 export type GoalLoopOutcome =
@@ -65,11 +66,11 @@ const FOOT = "Open Agent in the V19 desktop app and look for the conversation na
 async function runLeg(deps: GoalRunnerDeps, goal: AgentGoalRow, summary: GoalRunSummary): Promise<void> {
   const now = deps.now();
   const leg = goal.legCount + 1;
-  const end = async (status: Exclude<AgentGoalStatus, "active">, text: string, subject: string, extra: GoalPatch = {}) => {
+  const end = async (status: Exclude<AgentGoalStatus, "active">, text: string, subject: string, extra: GoalPatch = {}, next?: string) => {
     const finished = status !== "waiting_person";
     await deps.save(goal, { status, lastSummary: summarize(text), ...(finished ? { finishedAt: deps.now() } : {}), ...extra }).catch(() => undefined);
     await deps.audit(goal, { kind: `agent.goal_${status}`, summary: `Background goal "${goal.title}" ${status.replaceAll("_", " ")} after ${leg} leg(s)`, detailJson: { status, leg } }).catch(() => undefined);
-    await deps.notify(goal, { subject: `${subject}: ${goal.title}`, text: `${text}\n\n${status === "waiting_person" ? `Nothing more happens until you answer. ${FOOT} Tell the Agent to resume the goal when you're ready.` : FOOT}` }).catch(() => undefined);
+    await deps.notify(goal, { subject: `${subject}: ${goal.title}`, text: `${text}\n\n${next ? `${next} ${FOOT}` : status === "waiting_person" ? `Nothing more happens until you answer. ${FOOT} Tell the Agent to resume the goal when you're ready.` : FOOT}` }).catch(() => undefined);
     if (status === "done") summary.done += 1;
     else if (status === "waiting_person") summary.waiting += 1;
     else if (status === "out_of_time") summary.outOfTime += 1;
@@ -108,7 +109,11 @@ async function runLeg(deps: GoalRunnerDeps, goal: AgentGoalRow, summary: GoalRun
   if (outcome.kind === "error") {
     const waiting = GOAL_WAITING_ERRORS[outcome.error];
     await deps.addTurn(goal.conversationId, "assistant", `This leg didn't finish: ${waiting ?? (outcome.error === "max_iterations_exceeded" ? "it ran out of steps." : "something went wrong.")}`).catch(() => undefined);
-    if (waiting) { await end("waiting_person", `Your V19 Agent has paused "${goal.title}". ${waiting}`, "Goal paused", kept); return; }
+    if (waiting) {
+      const next = isCreditStop(outcome.error) ? backgroundCreditStopNext(outcome.error, "Keep going on the goal (Agent → Details → Goals)") : undefined;
+      await end("waiting_person", `Your V19 Agent has paused "${goal.title}". ${waiting}`, isCreditStop(outcome.error) ? "Goal waiting for AI credit" : "Goal paused", kept, next);
+      return;
+    }
     const failures = goal.consecutiveFailures + 1;
     if (failures >= MAX_GOAL_FAILURES) { await end("failed", `Your V19 Agent gave up on "${goal.title}" after ${failures} failed legs in a row (${outcome.error}). Where it got to:\n\n${goal.notes ?? "It left no note."}`, "Goal failed", { ...kept, consecutiveFailures: failures }); return; }
     await deps.save(goal, { ...kept, consecutiveFailures: failures, nextRunAt: new Date(deps.now().getTime() + GOAL_LEG_GAP_MS * failures), lastSummary: summarize(`Leg ${leg} failed (${outcome.error}); trying again.`) }).catch(() => undefined);

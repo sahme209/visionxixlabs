@@ -7,12 +7,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { loadAppEnv } from "@/lib/config/env";
 import { tickOnCall } from "@/lib/onCall/onCallServer";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-export async function GET(req: NextRequest) { return handle(req); }
+async function scheduledGET(req: NextRequest) { return handle(req); }
 export async function POST(req: NextRequest) { return handle(req); }
 
 async function handle(req: NextRequest): Promise<NextResponse> {
@@ -22,3 +23,5 @@ async function handle(req: NextRequest): Promise<NextResponse> {
   const result = await tickOnCall(new Date());
   return NextResponse.json({ ok: true, ...result });
 }
+
+export const GET = withEngineRun("/api/cron/on-call", scheduledGET);

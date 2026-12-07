@@ -495,6 +495,11 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
     setPageTab("runs");
     setRunsSection("pipeline");
   }, [setPageTab, setRunsSection]);
+  /** Roll a V19 Watch service back from the "Needs you" row: the governed rollback, as this person. */
+  const rollBackWatch = useCallback(async (serviceId: string) => {
+    const r = await desktopClient.rollBackWatchService(serviceId);
+    return r.ok ? { ok: true as const, outcome: r.data.outcome, detail: r.data.detail } : { ok: false as const, error: r.error };
+  }, []);
   const openRun = useCallback((executionId: string) => { setPageTab("runs"); setRunsSection("history"); setOpenedRunId(executionId); setRunEvidenceOpen(true); setRunFocusRequest(n => n + 1); }, [setPageTab, setRunsSection]);
   // Sidebar counts and the command menu can open a specific part of this page.
   useEffect(() => {
@@ -937,7 +942,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
         </div>
       </div>
 
-      {!showForm && mode === "operate" && <NeedsYouPanel executions={executions} approvals={needsYou?.approvals} approvalTitles={needsYou?.items.filter(item => item.kind === "approval").map(item => item.title)} onOpenRun={openRun} onReviewApprovals={deployArea ? reviewApprovals : undefined} />}
+      {!showForm && mode === "operate" && <NeedsYouPanel executions={executions} approvals={needsYou?.approvals} approvalTitles={needsYou?.items.filter(item => item.kind === "approval").map(item => item.title)} watch={needsYou?.watchServices} onOpenRun={openRun} onReviewApprovals={deployArea ? reviewApprovals : undefined} onRollBack={deployArea && !deployBlockedReason ? rollBackWatch : undefined} />}
       {!loading && !loadError && !showForm && mode === "operate" && <LoadedReleaseSummary requests={requests} runs={executions} onOpenRun={openRun} onOpenTab={(tab, section, status) => { if (tab === "releases") { openChangeRequests(status ?? "all"); return; } setPageTab(tab); if (section) setRunsSection(section); }} />}
       {mode === "operate" ? <PageTabs idPrefix={pageTabsId} label="Deployment stages" current={pageTab} onChange={setPageTab} tabs={pageTabs} /> : changesNav}
       {deployArea && <PageTabPanel tabsPrefix={pageTabsId} id="deploy" current={shownTab}>

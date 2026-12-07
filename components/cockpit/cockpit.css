@@ -687,6 +687,7 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
 .caq-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; font-size: 14px; line-height: 20px; font-weight: 550; color: #f4f4f5; overflow-wrap: anywhere; }
 .caq-number { font-weight: 400; color: #8f8e8a; font-variant-numeric: tabular-nums; }
 .caq-chip { align-self: center; padding: 0 8px; border: 1px solid rgb(248 113 113 / .45); border-radius: 999px; font-size: 12px; line-height: 18px; color: #fca5a5; }
+.caq-chip[data-soon] { border-color: rgb(255 255 255 / .22); color: rgb(228 228 231); }
 .caq-meta { margin: 0; font-size: 12px; line-height: 18px; color: #8f8e8a; overflow-wrap: anywhere; }
 .caq-meta .font-mono { color: #b9b8b3; }
 .caq-note { margin: 4px 0 0; padding: 7px 10px; border-left: 2px solid rgb(255 255 255 / .16); font-size: 12px; line-height: 18px; color: #b9b8b3; }

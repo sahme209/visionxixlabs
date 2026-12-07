@@ -4,6 +4,9 @@ import { EmptyFigure } from "@/components/cockpit/EmptyFigure";
 import { listGithubPullsForV19 } from "@/lib/connectors/github/githubPullActions";
 import { githubPullPath } from "@/lib/connectors/github/githubMergeCheckRun";
 import { runnerTestsBadge } from "@/lib/ci/ciKernel";
+import { PULL_LANES, pullLane, triagePulls, type PullLaneInfo } from "@/lib/connectors/github/pullTriage";
+
+const LANE_COLOUR: Record<PullLaneInfo["tone"], string> = { red: "text-rose-300", green: "text-emerald-300", blue: "text-sky-300", neutral: "text-zinc-400" };
 
 const BASE = "/control/code?source=github";
 
@@ -43,7 +46,11 @@ export async function GithubPullRequests({ organizationId, filter }: { organizat
     { label: "Blocked by a rule", value: tally("failure"), tone: "red", href: `${BASE}&check=failure`, active: filter === "failure" },
     { label: "Waiting on checks or approval", value: tally("pending"), tone: "amber", href: `${BASE}&check=pending`, active: filter === "pending" },
   ];
-  const repositories = (data?.repositories ?? []).map((repo) => filter ? { ...repo, pulls: repo.pulls.filter((pull) => pull.mergeCheck === filter) } : repo);
+  // Within each repository, what needs someone first (failed tests, blocked, ready to merge), drafts last.
+  const repositories = (data?.repositories ?? []).map((repo) => {
+    const pulls = filter ? repo.pulls.filter((pull) => pull.mergeCheck === filter) : repo.pulls;
+    return { ...repo, pulls: triagePulls([{ repository: repo.repository, pulls }]).map((row) => row.pull) };
+  });
   return (
     <section aria-labelledby="github-pulls-heading">
       <h2 id="github-pulls-heading" className="text-base font-medium">Pull requests on GitHub</h2>
@@ -82,7 +89,10 @@ export async function GithubPullRequests({ organizationId, filter }: { organizat
                       <GitPullRequest className="mt-0.5 h-4 w-4 shrink-0 text-zinc-400" aria-hidden />
                       <span className="min-w-0"><span className="block truncate text-sm text-zinc-100">{pull.title}</span><span className="text-xs text-zinc-500">#{pull.number} by {pull.author || "unknown"} into {pull.targetBranch}{pull.draft ? " · draft" : ""}</span></span>
                     </Link>
-                    <span className="flex shrink-0 items-center gap-3"><RunnerTests status={pull.tests} /><MergeCheck state={pull.mergeCheck} /></span>
+                    <span className="flex shrink-0 flex-col items-end gap-0.5">
+                      <span className={`text-xs ${LANE_COLOUR[PULL_LANES[pullLane(pull)].tone]}`}>{PULL_LANES[pullLane(pull)].nextStep}</span>
+                      <span className="flex items-center gap-3"><RunnerTests status={pull.tests} /><MergeCheck state={pull.mergeCheck} /></span>
+                    </span>
                   </li>
                 );
               })}

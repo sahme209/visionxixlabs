@@ -16,6 +16,7 @@
  * An admin switches this on per workspace (off by default), and every leg rechecks the person's
  * membership and role and the workspace's switches before it does anything.
  */
+import { BACKGROUND_CREDIT_STOP_TEXT } from "../../billing/agentCreditStop";
 import { classifyDevSandboxWrite, SELF_GATED_SHIPPING_TOOLS } from "./devSandbox";
 
 export const GOAL_START_TOOL = "start_agent_goal";
@@ -148,11 +149,20 @@ export function goalMayRunWrite(toolName: string, args: Record<string, unknown>,
 export const GOAL_WAITING_ERRORS: Readonly<Record<string, string>> = {
   workspace_agent_disabled: "The Agent is switched off for this workspace.",
   workspace_ai_disabled: "AI is switched off for this workspace.",
-  workspace_ai_credit_pool_exhausted: "The workspace is out of AI credits.",
-  workspace_ai_credit_budget_exceeded: "The workspace's AI credit budget is used up.",
-  workspace_ai_invoice_overdue: "AI is paused until an overdue invoice is paid.",
+  ...BACKGROUND_CREDIT_STOP_TEXT,
   workspace_ai_byok_key_failed: "Anthropic rejected the workspace's own key or rate-limited it.",
 };
+
+/**
+ * Why a waiting goal waits, as one of the GOAL_WAITING_ERRORS codes, or null. Read back from the
+ * summary the runner wrote ("… has paused "<title>". <reason>"), so no column is needed; the
+ * desktop offers credit in place when the code is a credit stop.
+ */
+export function goalWaitingFor(row: Pick<AgentGoalRow, "status" | "lastSummary">): string | null {
+  if (row.status !== "waiting_person" || !row.lastSummary) return null;
+  for (const [code, text] of Object.entries(GOAL_WAITING_ERRORS)) if (row.lastSummary.endsWith(text)) return code;
+  return null;
+}
 
 export interface AgentGoalRow {
   id: string; organizationId: string; createdByUserId: string; conversationId: string; title: string; goal: string; repositoryFullName: string | null;
@@ -169,6 +179,7 @@ export function goalView(row: AgentGoalRow) {
     legs: row.legCount, plan: goalPlan(row.plan), lastSummary: row.lastSummary,
     startedAt: row.createdAt.toISOString(), deadlineAt: row.deadlineAt.toISOString(), finishedAt: row.finishedAt?.toISOString() ?? null,
     conversationId: row.conversationId, createdByUserId: row.createdByUserId,
+    waitingFor: goalWaitingFor(row),
     usage: { modelCalls: wholeCount(row.modelCalls), inputTokens: wholeCount(row.inputTokens), outputTokens: wholeCount(row.outputTokens), model: row.lastModel ?? null },
   };
 }

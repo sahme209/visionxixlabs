@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { CI_SUPERSEDED_REASON, ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "@/lib/ci/ciKernel";
+import { jobsNeedingLook, readAtLabel } from "@/lib/ci/jobAttention";
 
 type Server = { id: string; name: string; health: string; facts: { architecture?: string; memoryMb?: number }; ciEnabled: boolean; ciCpus: number; ciMemoryMb: number; ciScope?: "all" | "newest_main"; agentRunsEnabled?: boolean };
 type AgentRun = { id: string; repository: string; branch: string; commitSha: string; status: string; reason: string | null; createdAt: string; finishedAt: string | null; durationMs: number | null; commands: string[] };
@@ -79,26 +80,51 @@ export function RunnersPanel() {
   const [data, setData] = useState<Data | null>(null);
   const [failed, setFailed] = useState(false);
   const [message, setMessage] = useState<string>();
+  const [done, setDone] = useState<string>();
+  const [busy, setBusy] = useState<string>();
+  const [readAt, setReadAt] = useState<number>();
   const load = useCallback(async () => {
     const res = await fetch("/api/control/runners", { cache: "no-store" }).catch(() => null);
     const body = res ? await res.json().catch(() => null) as { ok?: boolean; data?: Data } | null : null;
-    if (res?.ok && body?.ok && body.data) { setData(body.data); setFailed(false); } else setFailed(true);
+    if (res?.ok && body?.ok && body.data) { setData(body.data); setFailed(false); setReadAt(Date.now()); } else setFailed(true);
   }, []);
-  useEffect(() => { void load(); const t = setInterval(() => void load(), 10_000); return () => clearInterval(t); }, [load]);
+  useEffect(() => {
+    void load();
+    // Every 10 seconds while the tab is in view, and at once when it comes back.
+    const t = setInterval(() => { if (!document.hidden) void load(); }, 10_000);
+    const back = () => void load();
+    window.addEventListener("focus", back);
+    return () => { clearInterval(t); window.removeEventListener("focus", back); };
+  }, [load]);
 
   async function rerun(jobId: string) {
+    setBusy(jobId); setDone(undefined); setMessage(undefined);
     const res = await fetch("/api/control/runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "rerun", jobId }) }).catch(() => null);
     const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
-    setMessage(res?.ok && body?.ok ? undefined : (body?.error === "forbidden_role" ? "Your role can't run test jobs again." : ERRORS[body?.error ?? ""]) ?? "The job couldn't be queued again. Try again.");
+    const ok = res?.ok && body?.ok;
+    setMessage(ok ? undefined : (body?.error === "forbidden_role" ? "Your role can't run test jobs again." : ERRORS[body?.error ?? ""]) ?? "The job couldn't be queued again. Try again.");
+    setDone(ok ? "Queued again. It starts as soon as a server is free." : undefined);
     await load();
+    setBusy(undefined);
   }
 
   async function cancel(jobId: string) {
+    setBusy(jobId); setDone(undefined); setMessage(undefined);
     const res = await fetch("/api/control/runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel", jobId }) }).catch(() => null);
     const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
-    setMessage(res?.ok && body?.ok ? undefined : ERRORS[body?.error ?? ""] ?? "The job couldn't be cancelled. Try again.");
+    const ok = res?.ok && body?.ok;
+    setMessage(ok ? undefined : ERRORS[body?.error ?? ""] ?? "The job couldn't be cancelled. Try again.");
+    setDone(ok ? "Cancelled." : undefined);
     await load();
+    setBusy(undefined);
   }
+
+  // A confirmation is feedback for the click, not a lasting state.
+  useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(undefined), 6_000); return () => clearTimeout(t); }, [done]);
+
+  const rerunButton = (jobId: string, primary = false) => (
+    <button type="button" onClick={() => void rerun(jobId)} disabled={busy === jobId} aria-busy={busy === jobId} className={`cockpit-btn cockpit-btn-sm${primary ? " cockpit-btn-primary" : ""}`}>{busy === jobId ? "Queuing…" : "Run again"}</button>
+  );
 
   async function cancelAgentRun(runId: string) {
     const res = await fetch("/api/control/runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel_agent_run", runId }) }).catch(() => null);
@@ -119,10 +145,36 @@ export function RunnersPanel() {
   // One scale for every row's time bar, so a long job is visibly longer than a short one.
   const spans = data.jobs.filter((j) => j.finishedAt).map((j) => { const t = waitAndRun(j.createdAt, j.claimedAt, j.finishedAt); return Math.max((t.waitMs ?? 0) + (t.runMs ?? 0), j.githubDurationMs ?? 0); });
   const scale = Math.max(...spans, 1);
+  const attention = jobsNeedingLook(data.jobs);
   const counts = { ok: data.jobs.filter((j) => j.status === "succeeded").length, bad: data.jobs.filter((j) => j.status === "failed" || j.status === "timed_out").length, live: data.jobs.filter((j) => j.status === "running" || j.status === "queued").length };
 
   return (
     <div className="mt-6 space-y-6">
+      {failed && readAt && <div role="status" className="cockpit-notice"><p>Couldn&apos;t refresh. These results are from {new Date(readAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>}
+      {attention.length > 0 && (
+        <section aria-label="Tests that need a look" className="cockpit-card cockpit-card-flush">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-white/8 px-4 py-3">
+            <h2 className="text-sm text-zinc-200"><span className="cockpit-state-dot" data-tone="red" aria-hidden="true" />Needs a look</h2>
+            <p className="text-xs text-zinc-400">The newest run on {attention.length === 1 ? "this pull request or branch" : "these pull requests and branches"} failed. A newer run clears it.</p>
+          </div>
+          <ul>
+            {attention.map((job) => {
+              const where = job.prNumber ? `#${job.prNumber}` : job.ref;
+              const reason = job.status === "timed_out" ? ciReasonLabel(job.reason) : null;
+              return (
+                <li key={job.id} className="cockpit-job-row">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-zinc-100"><span className="font-mono">{job.owner}/{job.name}</span> {where} <span className="font-mono text-xs text-zinc-400">{job.commitSha.slice(0, 7)}</span></p>
+                    <p className="text-xs text-rose-300">{job.status === "timed_out" ? "Tests timed out" : "Tests failed"}{reason ? `, ${reason}` : ""}</p>
+                  </div>
+                  <Link href={`/control/runners/${job.id}`} className="cockpit-btn cockpit-btn-sm cockpit-btn-primary" aria-label={`Read why ${job.owner}/${job.name} ${where} failed`}>Read why</Link>
+                  {data.canCancel && rerunButton(job.id)}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       {overall && (
         <section aria-label="Speed against GitHub" className="cockpit-brief cockpit-race">
           <div className="cockpit-gates-head">
@@ -143,7 +195,7 @@ export function RunnersPanel() {
       <section aria-label="Test jobs" className="cockpit-card cockpit-card-flush">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-white/8 px-4 py-3">
           <h2 className="text-sm text-zinc-200">Test jobs</h2>
-          {data.jobs.length > 0 && <p className="text-xs text-zinc-400"><b className="font-medium text-zinc-100">{counts.ok}</b> passed · <b className="font-medium text-zinc-100">{counts.bad}</b> failed{counts.live ? <> · <b className="font-medium text-zinc-100">{counts.live}</b> in progress</> : null}</p>}
+          <p className="text-xs text-zinc-400">{data.jobs.length > 0 && <><b className="font-medium text-zinc-100">{counts.ok}</b> passed · <b className="font-medium text-zinc-100">{counts.bad}</b> failed{counts.live ? <> · <b className="font-medium text-zinc-100">{counts.live}</b> in progress</> : null} · </>}{readAt && !failed ? readAtLabel(readAt, Date.now()) : null}</p>
         </div>
         {data.jobs.length > 0 && <ol aria-label="Recent test jobs, oldest to newest" className="cockpit-audit-strip px-4 pt-3">{[...data.jobs].reverse().map((j) => <li key={j.id} data-tone={(STATUS[j.status] ?? STATUS.queued!).tone} title={`${(STATUS[j.status] ?? STATUS.queued!).label} · ${j.owner}/${j.name} ${j.commitSha.slice(0, 7)}`} />)}</ol>}
         {data.jobs.length === 0 && <p className="cockpit-empty-line px-4 py-3">No test jobs yet. Add <span className="font-mono">.v19/ci.json</span> to a repository and push a commit.</p>}
@@ -165,8 +217,8 @@ export function RunnersPanel() {
                   <span className="cockpit-job-time-bar"><i data-part="wait" style={{ width: `${Math.min(100, ((time.waitMs ?? 0) / scale) * 100)}%` }} /><i data-part="run" style={{ width: `${Math.min(100, ((time.runMs ?? 0) / scale) * 100)}%` }} /></span>
                   {job.githubDurationMs ? <span className="cockpit-job-time-bar" data-lane="github"><i style={{ width: `${(job.githubDurationMs / scale) * 100}%` }} /></span> : null}
                 </span>
-                {data.canCancel && (job.status === "queued" || job.status === "running") && <button type="button" onClick={() => void cancel(job.id)} className="cockpit-btn cockpit-btn-sm">Cancel</button>}
-                {data.canCancel && (job.status === "failed" || job.status === "timed_out" || (job.status === "cancelled" && job.reason !== CI_SUPERSEDED_REASON)) && <button type="button" onClick={() => void rerun(job.id)} className="cockpit-btn cockpit-btn-sm">Run again</button>}
+                {data.canCancel && (job.status === "queued" || job.status === "running") && <button type="button" onClick={() => void cancel(job.id)} disabled={busy === job.id} aria-busy={busy === job.id} className="cockpit-btn cockpit-btn-sm">{busy === job.id ? "Cancelling…" : "Cancel"}</button>}
+                {data.canCancel && (job.status === "failed" || job.status === "timed_out" || (job.status === "cancelled" && job.reason !== CI_SUPERSEDED_REASON)) && rerunButton(job.id)}
               </li>
             );
           })}
@@ -197,7 +249,8 @@ export function RunnersPanel() {
           </ul>
         </section>
       )}
-      {message && <div role="alert" className="cockpit-notice"><p>{message}</p></div>}
+      {message && <div role="alert" className="cockpit-notice" data-tone="red"><p>{message}</p></div>}
+      <p role="status" aria-live="polite" className="text-xs text-zinc-400 empty:hidden">{done}</p>
     </div>
   );
 }

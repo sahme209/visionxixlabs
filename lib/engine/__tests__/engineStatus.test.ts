@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+import { engineJobView, engineVerdict, jobName, sortEngineJobs, type EngineRun } from "../engineStatus";
+
+const now = new Date("2026-12-07T10:07:00Z");
+const run = (minAgo: number, outcome: EngineRun["outcome"], note: string | null = null): EngineRun => ({
+  startedAt: new Date(now.getTime() - minAgo * 60_000),
+  finishedAt: outcome === "running" ? null : new Date(now.getTime() - minAgo * 60_000 + 2_000),
+  outcome,
+  durationMs: outcome === "running" ? null : 2_000,
+  note,
+});
+const job = { path: "/api/cron/webhook-queue", schedule: "*/5 * * * *" };
+
+describe("engine job status", () => {
+  it("names jobs in plain words", () => {
+    expect(jobName("/api/cron/webhook-queue")).toBe("Webhook queue");
+    expect(jobName("/api/cron/v19-change-tickets")).toBe("V19 change tickets");
+    expect(jobName("/api/cron/alert-escalation-tick")).toBe("Alert escalation");
+    expect(jobName("/api/notifications/cron-drain-retries")).toBe("Notifications drain retries");
+  });
+
+  it("is healthy when the last run finished fine and on time", () => {
+    const v = engineJobView(job, [run(2, "ok")], now);
+    expect(v.state).toBe("healthy");
+    expect(v.headline).toBe("Ran 2 min ago in 2.0 s.");
+    expect(v.nextRunAt).toBe("2026-12-07T10:10:00.000Z");
+    expect(v.typicalMs).toBe(2_000);
+  });
+
+  it("is failing when the last finished run failed, and counts the streak", () => {
+    const v = engineJobView(job, [run(2, "failed", "HTTP 500"), run(7, "failed"), run(12, "ok")], now);
+    expect(v.state).toBe("failing");
+    expect(v.failuresInARow).toBe(2);
+    expect(v.headline).toBe("The last 2 runs failed (HTTP 500).");
+    expect(v.nextStep).toBeTruthy();
+  });
+
+  it("says a run that never finished ran out of time", () => {
+    const v = engineJobView(job, [run(9, "running"), run(14, "ok")], now);
+    expect(v.state).toBe("timed_out");
+    expect(v.recent[0].outcome).toBe("timed_out");
+  });
+
+  it("shows a fresh run as running", () => {
+    expect(engineJobView(job, [run(1, "running"), run(6, "ok")], now).state).toBe("running");
+  });
+
+  it("is late when a scheduled time passed the grace window with no run", () => {
+    const v = engineJobView(job, [run(40, "ok")], now);
+    expect(v.state).toBe("late");
+    expect(v.headline).toMatch(/^Should have run at 09:55 UTC; last ran 40 min ago\.$/);
+  });
+
+  it("allows Vercel's start delay before calling a job late", () => {
+    expect(engineJobView({ path: "/api/cron/x", schedule: "0 * * * *" }, [run(66, "ok")], now).state).toBe("healthy");
+  });
+
+  it("is honest about jobs with no recorded runs and jobs the schedule can't start", () => {
+    expect(engineJobView(job, [], now).state).toBe("never_ran");
+    expect(engineJobView({ ...job, notWired: "Never runs on schedule." }, [], now)).toMatchObject({ state: "not_wired", headline: "Never runs on schedule." });
+  });
+
+  it("puts urgent jobs first and sums them up in one line", () => {
+    const views = sortEngineJobs([
+      engineJobView({ path: "/api/cron/a", schedule: "*/5 * * * *" }, [run(2, "ok")], now),
+      engineJobView({ path: "/api/cron/b", schedule: "*/5 * * * *" }, [run(2, "failed")], now),
+      engineJobView({ path: "/api/cron/c", schedule: "*/5 * * * *" }, [run(40, "ok")], now),
+    ]);
+    expect(views.map((v) => v.state)).toEqual(["failing", "late", "healthy"]);
+    expect(engineVerdict(views)).toEqual({ tone: "failure", text: "2 jobs of 3 need you." });
+    expect(engineVerdict([views[2]])).toEqual({ tone: "good", text: "The job is running on time." });
+  });
+});

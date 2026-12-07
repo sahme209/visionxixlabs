@@ -83,6 +83,37 @@ export async function readWatchSignals(organizationId: string, filter: { service
   return signals.sort((a, b) => rank[a.verdict] - rank[b.verdict] || a.service.localeCompare(b.service));
 }
 
+/** A failing or degraded service as the desktop "Needs you" list shows it: one line, its first reason, and what a rollback would restore. */
+export interface WatchAttention {
+  serviceId: string; service: string; environment: string; repositoryFullName: string;
+  verdict: "failing" | "degraded"; reasons: string[];
+  release: { executionId: string; commitSha: string | null; liveSince: string } | null;
+  previous: { commitSha: string | null } | null;
+  /** What Watch already did for the live release (a rollback started, waiting on an approval...); null when nothing yet. */
+  outcome: TriggerOutcome | null;
+  checkedAt: string;
+}
+
+/** Services whose live release is failing or degraded, worst first. Healthy and "not enough data yet" are left out. */
+export async function watchAttention(organizationId: string, now = new Date()): Promise<WatchAttention[]> {
+  const services = await prisma.watchService.findMany({ where: { organizationId }, orderBy: { createdAt: "asc" }, take: MAX_SERVICES });
+  const judged = await Promise.all(services.map(async (s) => ({ s, h: await serviceHealth(s, now) })));
+  const bad = judged.filter(({ h }) => h.health.verdict === "failing" || h.health.verdict === "degraded");
+  if (!bad.length) return [];
+  const [environments, triggers] = await Promise.all([
+    prisma.environment.findMany({ where: { organizationId, id: { in: [...new Set(bad.map(({ s }) => s.environmentId))] } }, select: { id: true, name: true } }),
+    prisma.watchTrigger.findMany({ where: { organizationId, OR: bad.filter(({ h }) => h.release).map(({ s, h }) => ({ serviceId: s.id, executionId: h.release!.executionId })) }, select: { serviceId: true, executionId: true, outcome: true } }),
+  ]);
+  return bad.map(({ s, h }): WatchAttention => ({
+    serviceId: s.id, service: s.name, environment: environments.find((e) => e.id === s.environmentId)?.name ?? "Removed environment", repositoryFullName: s.repositoryFullName,
+    verdict: h.health.verdict as "failing" | "degraded", reasons: h.health.reasons,
+    release: h.release ? { executionId: h.release.executionId, commitSha: h.release.commitSha, liveSince: h.release.liveSince.toISOString() } : null,
+    previous: h.previous ? { commitSha: h.previous.commitSha } : null,
+    outcome: (h.release ? triggers.find((t) => t.serviceId === s.id && t.executionId === h.release!.executionId)?.outcome ?? null : null) as TriggerOutcome | null,
+    checkedAt: now.toISOString(),
+  })).sort((a, b) => (a.verdict === b.verdict ? 0 : a.verdict === "failing" ? -1 : 1) || a.service.localeCompare(b.service));
+}
+
 /** Watch's verdict for one deployed commit, for the desktop release health panel and the Agent's read_release_health. */
 export async function watchSignalsForCommit(organizationId: string, commitSha: string, now = new Date()): Promise<WatchSignal[]> {
   const executions = await prisma.deploymentExecution.findMany({ where: { organizationId, sourceCommitSha: commitSha.toLowerCase(), status: "completed", conclusion: "success" }, orderBy: { completedAt: "desc" }, take: 10, select: { environmentId: true, repositoryFullName: true } });

@@ -85,14 +85,19 @@ describe('mandatory compiled product gate',()=>{
   const socketOnly=source.replace(",'pg_isready','-h','127.0.0.1','-p','5432'",",'pg_isready'");
   expect(readiness(socketOnly)).not.toEqual(expected);
  });
- it('runs once after the existing production build inside the existing required build job',()=>{
+ it('runs once after the production build inside the one required job',()=>{
   const workflow=readFileSync('.github/workflows/test.yml','utf8');
-  const build=workflow.slice(workflow.indexOf('\n  build:'),workflow.indexOf('\n  # Keeps the required status'));
-  expect(build).toContain('timeout-minutes: 20');
-  expect(build.match(/run: npm run build/g)).toHaveLength(1);
-  expect(build.match(/run: node scripts\/check-compiled-product-journeys.mjs/g)).toHaveLength(1);
-  expect(build.indexOf('run: npm run build')).toBeLessThan(build.indexOf('run: node scripts/check-compiled-product-journeys.mjs'));
-  expect(build).toMatch(/name: Required compiled login and download journeys\n        timeout-minutes: 6\n        run: node scripts\/check-compiled-product-journeys.mjs/);
-  expect(workflow).toContain('needs: [vitest, build]');
+  const job=workflow.slice(workflow.indexOf('\n  test:'),workflow.indexOf('\n  # Build-once provenance'));
+  expect(job).toContain('name: Typecheck + Vitest');
+  expect(job).not.toContain('needs:');
+  expect(job.match(/run: npm run build/g)).toHaveLength(1);
+  expect(job.match(/run: node scripts\/check-compiled-product-journeys.mjs/g)).toHaveLength(1);
+  expect(job.indexOf('npm run typecheck')).toBeLessThan(job.indexOf('run: npx vitest run --reporter=dot\n'));
+  expect(job.indexOf('run: npx vitest run --reporter=dot\n')).toBeLessThan(job.indexOf('run: npm run build'));
+  expect(job.indexOf('run: npm run build')).toBeLessThan(job.indexOf('run: node scripts/check-compiled-product-journeys.mjs'));
+  expect(job).toMatch(/name: Required compiled login and download journeys\n        timeout-minutes: 6\n        run: node scripts\/check-compiled-product-journeys.mjs/);
+  // The journeys and the build must never run after a failure was ignored.
+  expect(job.slice(job.indexOf('name: Run offline auth recovery evidence tests'))).not.toMatch(/\n\s+if:|continue-on-error/);
+  expect(workflow.match(/\n  [a-z-]+:\n    name:/g)).toHaveLength(2);
  });
 });

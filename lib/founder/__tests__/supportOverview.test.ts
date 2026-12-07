@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readConversation, supportOverview, type SupportLeadRow } from "../supportOverview";
+import { lastCustomerText, readConversation, supportBrief, supportFlow, supportOverview, waitingHours, type SupportLeadRow } from "../supportOverview";
 
 const row = (id: string, source: string, support: Record<string, unknown> | null, at = "2026-12-01T10:00:00.000Z"): SupportLeadRow => ({
   id, name: null, email: `${id}@example.test`, source, createdAt: at, updatedAt: at, fullPayload: support ? { email: "x", support } : { email: "x" },
@@ -85,5 +85,36 @@ describe("support quality numbers", () => {
 
   it("has no rating share with no ratings", () => {
     expect(supportOverview([conv("a", {}, 1)], {}).solvedRatingPercent).toBeNull();
+  });
+});
+
+describe("supportBrief and supportFlow", () => {
+  const now = new Date("2026-12-02T12:00:00.000Z");
+  it("puts what waits on the founder first, with how long the oldest has waited", () => {
+    const o = supportOverview([
+      row("old", "support_email", { status: "escalated", intent: "legal", escalation: "legal", messages: [{ role: "customer", text: "  Please   call me about this contract.  ", at: "2026-11-30T12:00:00.000Z", intent: "legal" }] }),
+      row("new", "support_email", { status: "escalated", intent: "legal", escalation: "legal" }, "2026-12-02T11:30:00.000Z"),
+      row("ok", "support_email", { status: "resolved", intent: "pricing" }),
+    ], {});
+    const b = supportBrief(o, now);
+    expect(b).toMatchObject({ tone: "act", title: "2 conversations are waiting on you" });
+    expect(b.detail).toContain("waited 2 days, over a day");
+    expect(lastCustomerText(o.needsYou[0])).toBe("Please call me about this contract.");
+    expect(waitingHours(o.needsYou[1], now)).toBe(0);
+    expect(supportFlow(o).map((s) => [s.key, s.count])).toEqual([["resolved", 1], ["waiting_customer", 0], ["passed_answered", 0], ["waiting_you", 2]]);
+  });
+
+  it("is calm when nothing needs the founder, and says what is worth a look otherwise", () => {
+    const calm = supportOverview([row("a", "support_email", { status: "resolved", intent: "pricing" })], {});
+    expect(supportBrief(calm, now)).toEqual({ tone: "calm", title: "Nothing needs you", detail: "V19 Support closed 100% of finished conversations on its own in the last 30 days." });
+    expect(supportBrief(supportOverview([], {}), now).detail).toBe("No finished support conversations in the last 30 days yet.");
+    const watch = supportOverview([row("b", "support_email", { status: "resolved", intent: "how_to", ratings: [{ reply: 1, value: "not_solved", at: "2026-12-01T10:00:00.000Z" }] })], {});
+    expect(supportBrief(watch, now)).toMatchObject({ tone: "watch", title: "Nothing is waiting on you" });
+    expect(supportBrief(watch, now).detail).toContain("1 answer rated not solved");
+  });
+
+  it("truncates a long ask", () => {
+    const c = readConversation(row("l", "support_chat", { status: "escalated", escalation: "legal", messages: [{ role: "customer", text: "x".repeat(400), at: "2026-12-01T10:00:00.000Z" }] }))!;
+    expect(lastCustomerText(c, 50)).toHaveLength(50);
   });
 });
