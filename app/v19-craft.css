@@ -1597,3 +1597,9 @@ body:has(.site-navigation) .craft-replaces-stays li { font-size: 14px; line-heig
   body:has(.site-navigation) .craft-replaces-stays { grid-template-columns: 1fr; row-gap: 12px; }
   body:has(.site-navigation) .craft-replaces-stays ul { grid-template-columns: 1fr; }
 }
+
+/* ── Round 86: /switch "What moves over" ────────────────────────────────────
+   Same rows as the homepage band, but these things are carried over rather
+   than retired, so the left side is not struck through. */
+body:has(.site-navigation) .craft-moves-rows { margin-top: 24px; }
+body:has(.site-navigation) .craft-moves-rows .craft-replaces-before p:first-child { text-decoration: none; color: var(--craft-body); }

@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { buildRecovery, rcCloseUp } from "../recovery";
 import { RC_DATA, RC_NOW } from "./recoveryFixtures";
+import { renderRecovery } from "../recoveryRender";
+
+type Node = { type: string; props: Record<string, unknown> | null; children: unknown[] };
+const h = (type: string, props: Record<string, unknown> | null, ...children: unknown[]): Node => ({ type, props, children });
+const buttons = (node: unknown, out: Node[] = []): Node[] => {
+  if (Array.isArray(node)) node.forEach((n) => buttons(n, out));
+  else if (node && typeof node === "object") { const n = node as Node; if (n.type === "button") out.push(n); buttons(n.children, out); }
+  return out;
+};
+const actionOf = (id: string, onWork?: (id: string) => void) => { const s = scene(); return buttons(renderRecovery(h, s, { selectedId: id, onSelect: () => {}, closeUp: rcCloseUp(s, id, RC_NOW, "UTC"), onOpen: () => {}, onWork })).find((b) => b.props?.className === "cu-act")!; };
 
 const scene = (data = RC_DATA) => buildRecovery({ data, now: RC_NOW, width: 1200 });
 
@@ -73,5 +83,17 @@ describe("Recovery", () => {
     expect(c.facts.find((f) => f.label === "Time to resolve")?.value).toBe("18 h 58 min");
     expect(c.steps.at(-1)).toMatchObject({ label: "Resolved", by: "Sam Lee" });
     expect(rcCloseUp(scene(), "nope", RC_NOW)).toBeNull();
+  });
+
+  it("puts the next step in the close-up: work on an incident that is not closed, read the release of one that is", () => {
+    const worked: string[] = [];
+    const open = actionOf("inc_01", (id) => worked.push(id));
+    expect(open.children).toEqual(["Work on this incident"]);
+    (open.props!.onClick as () => void)();
+    expect(worked).toEqual(["inc_01"]);
+    expect(actionOf("inc_02", () => {}).children).toEqual(["Work on this incident"]);
+    expect(actionOf("inc_03", () => {}).children).toEqual(["Open its release"]);
+    // When the incident's actions are not on the page, the close-up still leads to its release.
+    expect(actionOf("inc_01").children).toEqual(["Open its release"]);
   });
 });

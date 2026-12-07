@@ -16,7 +16,24 @@ import { desktopClient } from "../lib/desktopClient";
 /** Sent by the branch deploy rule form after a rule is added or removed, so the picture reads again. */
 export const BRANCH_RULES_CHANGED = "v19:branch-rules-changed";
 
-export function RuleCover({ revision, onOpenEnvironment }: { revision?: unknown; onOpenEnvironment?: (environmentId: string) => void }) {
+/**
+ * A ring without a rule asks for one: the environment's Configure panel opens and its rule form starts on
+ * that repository. The form may not be mounted yet, so the request waits here until the form takes it.
+ */
+export const BRANCH_RULE_REQUESTED = "v19:branch-rule-requested";
+let requested: { repositoryId: string; environmentId: string } | null = null;
+export function requestBranchRule(repositoryId: string, environmentId: string): void {
+  requested = { repositoryId, environmentId };
+  window.dispatchEvent(new Event(BRANCH_RULE_REQUESTED));
+}
+/** The repository asked for in this environment, once; null when nothing is waiting for it. */
+export function takeRequestedBranchRule(environmentId: string): string | null {
+  if (!requested || requested.environmentId !== environmentId) return null;
+  const { repositoryId } = requested; requested = null;
+  return repositoryId;
+}
+
+export function RuleCover({ revision, onOpenEnvironment, canAdd = false }: { revision?: unknown; onOpenEnvironment?: (environmentId: string) => void; canAdd?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [data, setData] = useState<(CoverData & { readAt: string }) | null>(null);
   const [width, setWidth] = useState(960);
@@ -43,5 +60,6 @@ export function RuleCover({ revision, onOpenEnvironment }: { revision?: unknown;
   return <div ref={box} className="mb-4">{renderRuleCover(createElement as unknown as CvH, scene, {
     selectedId: closeUp ? selectedId : null, onSelect: setSelectedId, closeUp,
     onOpenRules: onOpenEnvironment && environmentId ? () => onOpenEnvironment(environmentId) : undefined,
+    onAddRule: canAdd && onOpenEnvironment ? (repositoryId, target) => { requestBranchRule(repositoryId, target); onOpenEnvironment(target); setSelectedId(null); } : undefined,
   })}</div>;
 }

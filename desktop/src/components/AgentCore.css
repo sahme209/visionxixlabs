@@ -57,9 +57,29 @@
    Narrow windows and Build mode's narrow chat column: ring on top, callouts as a quiet 2 × 2 grid. */
 .agent-chat-column.agent-launch { container: agent-chat / inline-size; }
 .agent-core-host { flex-shrink: 0; padding-top: 14px; align-self: center; width: min(900px, 100cqw - 48px); }
+/* Short windows: the launch screen must fit without sliding under the header, so the Core
+   gives up height first (ring, then the spacing of its callouts, then their notes). These
+   sit before the narrow-column rule below, which wins when both apply. */
+@media (max-height: 980px) {
+  .agent-launch .agent-core-host { padding-top: 4px; }
+  .agent-launch .agent-core { grid-template-columns: minmax(0, 1fr) 208px minmax(0, 1fr); }
+  .agent-launch .agent-core-ring { width: 208px; height: 208px; }
+  .agent-launch .agent-core-callouts { gap: 28px; }
+}
+@media (max-height: 920px) {
+  .agent-launch .agent-core { grid-template-columns: minmax(0, 1fr) 176px minmax(0, 1fr); }
+  .agent-launch .agent-core-ring { width: 176px; height: 176px; }
+  .agent-launch .agent-core-callouts { gap: 8px; }
+}
+@media (max-height: 760px) {
+  .agent-launch .agent-core { grid-template-columns: minmax(0, 1fr) 144px minmax(0, 1fr); }
+  .agent-launch .agent-core-ring { width: 144px; height: 144px; }
+  .agent-launch .agent-core-note { display: none; }
+  .agent-launch .agent-core-value { margin-bottom: 12px; }
+}
 @container agent-chat (max-width: 820px) {
-  .agent-core { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; }
-  .agent-core-ring { grid-column: 1 / -1; grid-row: 1; justify-self: center; width: 176px; height: 176px; margin-bottom: 10px; }
+  .agent-launch .agent-core, .agent-core { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; }
+  .agent-launch .agent-core-ring, .agent-core-ring { grid-column: 1 / -1; grid-row: 1; justify-self: center; width: 176px; height: 176px; margin-bottom: 10px; }
   .agent-core-callouts { grid-row: 2; gap: 12px; }
   .agent-core-callout { padding-bottom: 0; }
   .agent-core-callout::after, .agent-core-callout::before { display: none; }

@@ -4,15 +4,16 @@
  * test jobs still run an older version. Same reader as the cockpit (lib/secrets/secretsHttp.ts). Values are
  * never shown; setting, rotating and restoring happen in the cockpit's Secrets page, linked here.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { desktopClient, type SecretsOverview, type SecretView } from "../../lib/desktopClient";
 import { openCockpitPage } from "../../lib/cockpitLinks";
 import { CraftEmpty } from "../CraftEmpty";
 import { Notice } from "../Notice";
-import { consumerKindLabel, formatWhen, requestActionLabel, requestStatusLabel, rotationLabel, secretsErrorText } from "../../../../lib/secrets/secretsPresentation";
+import { blockedText, consumerKindLabel, formatWhen, requestActionLabel, requestStatusLabel, rotationLabel, secretsErrorText } from "../../../../lib/secrets/secretsPresentation";
+import { attentionItems, freshnessLabel, latestBlocked, orderSecrets, versionRail } from "../../../../lib/secrets/secretsAttention";
 
-const REFRESH_MS = 60_000;
+const REFRESH_MS = 30_000;
 
 /** One status word per secret, most urgent first. */
 function stateOf(s: SecretView): { tone: "red" | "attention" | "ok"; text: string } {
@@ -28,16 +29,21 @@ export function SecretsPanel({ active = true }: { active?: boolean }) {
   const [data, setData] = useState<SecretsOverview | null>();
   const [error, setError] = useState<string>();
   const [open, setOpen] = useState<string | null>(null);
+  const [loadedAt, setLoadedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const load = useCallback(async () => {
     const r = await desktopClient.getSecrets();
-    if (r.ok) { setData(r.data); setError(undefined); } else { setError(secretsErrorText(r.error)); setData((current) => current ?? null); }
+    if (r.ok) { setData(r.data); setError(undefined); setLoadedAt(Date.now()); } else { setError(secretsErrorText(r.error)); setData((current) => current ?? null); }
   }, []);
   useEffect(() => {
     if (!active) return;
     void load();
     const timer = window.setInterval(() => void load(), REFRESH_MS);
-    return () => window.clearInterval(timer);
+    const tick = window.setInterval(() => setNow(Date.now()), 5_000);
+    return () => { window.clearInterval(timer); window.clearInterval(tick); };
   }, [active, load]);
+  const items = useMemo(() => attentionItems(data?.secrets ?? [], latestBlocked(data?.requests ?? [], loadedAt ?? 0, blockedText)), [data, loadedAt]);
+  const ordered = useMemo(() => orderSecrets(data?.secrets ?? [], items), [data, items]);
 
   return <section aria-label="Secrets" className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -48,14 +54,24 @@ export function SecretsPanel({ active = true }: { active?: boolean }) {
     {data === undefined && !error && <p role="status" className="craft-loading">Loading secrets…</p>}
     {data && !data.enabled && <p role="status" className="text-[12px] text-zinc-400">V19 Secrets is switched off on this V19 server. Secrets still reach deployments, without versions or approvals.</p>}
     {data && <>
-      <dl className="studio-secrets-counts grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {([["Rotation overdue", data.counts.overdue], ["Due within 7 days", data.counts.dueSoon], ["Workloads on an old version", data.counts.staleConsumers], ["Waiting for approval", data.counts.awaitingApproval]] as const).map(([label, n]) => (
-          <div key={label} className="rounded-[12px] border border-white/10 px-3 py-2"><dt className="text-[12px] text-zinc-500">{label}</dt><dd className="mt-0.5 text-[18px] tabular-nums text-zinc-100">{n}</dd></div>
-        ))}
-      </dl>
+      <p className="text-[12px] text-zinc-500" aria-live="polite">{data.counts.secrets} secret{data.counts.secrets === 1 ? "" : "s"} · {freshnessLabel(loadedAt, now)}</p>
+      {data.secrets.length > 0 && (items.length === 0
+        ? <p className="rounded-[12px] border border-white/10 px-4 py-2.5 text-[12px] text-zinc-400"><i aria-hidden="true" className="mr-1.5 inline-block size-1.5 rounded-full bg-emerald-400 align-middle" />Nothing needs you. Every workload runs the current version and no rotation is due this week.</p>
+        : <section aria-label="Needs you" className="rounded-[12px] border border-white/10">
+          <h3 className="px-4 pt-2.5 text-[12px] font-medium text-zinc-100">Needs you ({items.length})</h3>
+          <ol className="divide-y divide-white/[0.07]">
+            {items.map((item) => <li key={`${item.secretId}:${item.kind}`} className="flex flex-wrap items-start justify-between gap-2 px-4 py-2.5">
+              <span className="min-w-0">
+                <span className="block text-[12px] text-zinc-100"><i aria-hidden="true" className={`mr-1.5 inline-block size-1.5 rounded-full align-middle ${item.severity === "urgent" ? "bg-red-400" : "bg-sky-300"}`} />{item.title}</span>
+                <span className="block text-[12px] text-zinc-500"><span className="font-mono text-zinc-300">{item.name}</span> · {item.scope}{item.detail ? ` · ${item.detail}` : ""}</span>
+              </span>
+              <button type="button" className="btn-secondary btn-quiet" onClick={() => void openCockpitPage(item.next.kind === "open" ? item.next.href : "/control/secrets")}>{item.next.kind === "open" ? item.next.label : item.kind === "reused" ? "Set a production value" : "Rotate in the cockpit"}<ExternalLink aria-hidden="true" size={13} /></button>
+            </li>)}
+          </ol>
+        </section>)}
       {data.secrets.length === 0 ? <CraftEmpty figure="changes" title="No V19 secrets yet">{data.canManage ? "Save one in the cockpit, then point a variable at it as secret://v19/<name>." : "An owner or admin saves them in the cockpit."} Secrets kept in Vault or a cloud secret manager keep working through their own secret:// references.</CraftEmpty>
         : <ul className="divide-y divide-white/[0.07] rounded-[12px] border border-white/10">
-          {data.secrets.map((s) => {
+          {ordered.map((s) => {
             const state = stateOf(s);
             const expanded = open === s.id;
             return <li key={s.id}>
@@ -70,11 +86,16 @@ export function SecretsPanel({ active = true }: { active?: boolean }) {
                 {s.description && <p>{s.description}</p>}
                 <p>Set {formatWhen(s.updatedAt)} · {s.lastReadAt ? `last read ${formatWhen(s.lastReadAt)}` : "not read yet"} · {rotationLabel(s.rotation)}</p>
                 {s.pending && <p className="text-zinc-300">{requestActionLabel(s.pending.action, s.pending.rollbackToVersion)} waiting{s.pending.governedBy ? ` under ${s.pending.governedBy}'s rules` : ""}: {s.pending.reason}. Approvers decide it under Approvals.</p>}
-                {s.consumers.length === 0 ? <p>No deployment, app, batch flow or test job has received it in the last 30 days.</p> : <>
-                  <p>{s.rotationComplete ? "Every workload runs the current version." : "These still run an older version until they redeploy or run again:"}</p>
-                  <ul className="space-y-0.5">{s.consumers.map((c) => <li key={`${c.kind}:${c.key}`} className={c.current ? "" : "text-zinc-100"}>{consumerKindLabel(c.kind)} · {c.label} · v{c.version}{c.current ? "" : " (old)"} · {formatWhen(c.lastUsedAt)}</li>)}</ul>
-                </>}
-                {s.versions.length > 1 && <p>Versions: {s.versions.map((v) => `v${v.version}${v.current ? " (current)" : ""} ${v.source === "rollback" ? "restored" : "set"} ${formatWhen(v.createdAt)}`).join(" · ")}</p>}
+                <ol className="flex flex-wrap items-start gap-x-2 gap-y-2" aria-label={`Versions of ${s.name} and the workloads running each`}>
+                  {versionRail(s).map((stop, n) => <li key={stop.version} className="flex items-start gap-2">
+                    {n > 0 && <span aria-hidden="true" className="mt-3 h-px w-5 bg-white/15" />}
+                    <div className={`min-w-24 rounded-[6px] border px-2 py-1 ${stop.current ? "border-emerald-400/40" : "border-white/10"}`}>
+                      <p className="text-zinc-100">v{stop.version}{stop.current ? " · current" : ""}</p>
+                      {stop.consumers.map((c) => <p key={`${c.kind}:${c.key}`} className={stop.current ? "" : "text-zinc-100"}>{consumerKindLabel(c.kind)} {c.label}{stop.current ? "" : " · still here"} · {formatWhen(c.lastUsedAt)}</p>)}
+                    </div>
+                  </li>)}
+                </ol>
+                <p>{s.consumers.length === 0 ? "No deployment, app, batch flow or test job has received it in the last 30 days." : s.rotationComplete ? "Every workload runs the current version." : "Workloads under an older version get the current one when they redeploy or run again."}</p>
               </div>}
             </li>;
           })}

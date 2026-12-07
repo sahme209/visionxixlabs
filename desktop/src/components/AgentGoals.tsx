@@ -39,6 +39,96 @@ export function goalUsageText(usage: AgentGoalSummary["usage"]): string {
   return [`${usage.modelCalls} model ${usage.modelCalls === 1 ? "call" : "calls"}`, tokens ? `${compact(tokens)} tokens` : "", usage.model ? `on ${usage.model.split("/").pop()}` : ""].filter(Boolean).join(" · ");
 }
 
+const OPEN_ORDER: Record<string, number> = { waiting_person: 0, active: 1 };
+const GOALS_CHANGED = "v19:agent-goals-changed";
+
+/** The list as the panel shows it: goals that wait for a person first, then the ones at work, then the rest in the server's order. */
+export function goalsNeedingYouFirst(goals: AgentGoalSummary[]): AgentGoalSummary[] {
+  return goals.map((goal, index) => ({ goal, index })).sort((a, b) => (OPEN_ORDER[a.goal.status] ?? 2) - (OPEN_ORDER[b.goal.status] ?? 2) || a.index - b.index).map(entry => entry.goal);
+}
+
+/** The one goal worth a line above the composer: the person's own goal that waits for them, else their own goal at work. */
+export function goalToSurface(goals: AgentGoalSummary[]): AgentGoalSummary | null {
+  const mine = goals.filter(goal => goal.mine);
+  return mine.find(goal => goal.status === "waiting_person") ?? mine.find(goal => goal.status === "active") ?? null;
+}
+
+/**
+ * One quiet line above the Agent composer for the person's own open goal, so
+ * a goal that needs an answer is seen where they already type. In the goal's
+ * own chat the answer box is right there; elsewhere "Open" takes them to it.
+ * Shows nothing when goals are off, unavailable or none of theirs is open.
+ */
+export function AgentGoalNudge({ conversationId, revision, compact: oneLine = false, onOpenConversation }: { conversationId: string | null; revision: number; /** One line only (the launch screen, where height is short). */ compact?: boolean; onOpenConversation: (conversationId: string) => void }) {
+  const [state, setState] = useState<{ enabled: boolean; goals: AgentGoalSummary[] }>({ enabled: false, goals: [] });
+  const [attempt, setAttempt] = useState(0);
+  const [answer, setAnswer] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    let current = true;
+    void Promise.resolve().then(() => desktopClient.listAgentGoals()).catch(() => null).then(result => {
+      if (!current) return;
+      // A failed read keeps what is shown: the line never flickers away on a slow network.
+      if (result?.ok) { setNow(Date.now()); setState({ enabled: result.data.enabled, goals: result.data.goals }); }
+    });
+    return () => { current = false; };
+  }, [revision, attempt]);
+
+  const goal = goalToSurface(state.goals);
+  useEffect(() => {
+    const again = () => setAttempt(value => value + 1);
+    window.addEventListener(GOALS_CHANGED, again);
+    const timer = goal ? window.setInterval(again, 60_000) : 0;
+    return () => { window.removeEventListener(GOALS_CHANGED, again); if (timer) window.clearInterval(timer); };
+  }, [Boolean(goal)]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!goal) return null;
+  const here = Boolean(conversationId) && conversationId === goal.conversationId;
+  const waiting = goal.status === "waiting_person";
+  // Stopped for AI credit: the line offers credit in place instead of an answer box.
+  const creditStop = waiting && goal.waitingFor && isCreditStop(goal.waitingFor) ? goal.waitingFor : null;
+  // Nothing to add in the goal's own chat while it works: the chat already shows it.
+  if (here && !waiting) return null;
+  const doneSteps = goal.plan.filter(step => DONE_STEP.has(step.status)).length;
+  const facts = [goal.plan.length ? `${doneSteps} of ${goal.plan.length} steps` : "", timeLeft(goal.deadlineAt, now)].filter(Boolean).join(" · ");
+
+  async function keepGoing() {
+    if (!goal) return;
+    setBusy(true);
+    const result = await desktopClient.manageAgentGoal(goal.id, "resume", answer.trim() || undefined);
+    setBusy(false);
+    if (result.ok) { setAnswer(""); setError(null); window.dispatchEvent(new Event(GOALS_CHANGED)); }
+    else setError(ERROR_TEXT[result.error] ?? plainError(result.error, "That didn't work. Try again shortly."));
+  }
+
+  return (
+    <section aria-label={waiting ? "A goal needs you" : "A goal is working in the background"} data-state={waiting ? "waiting" : "working"} className="agent-goal-nudge">
+      <div className="agent-goal-nudge-line">
+        <i aria-hidden="true" className="agent-goal-nudge-dot" />
+        <p className="min-w-0 flex-1">
+          <span className="agent-goal-nudge-lead">{waiting ? "Needs you" : "Working in the background"}</span>
+          <span className="agent-goal-nudge-title" title={goal.goal}>{goal.title}</span>
+          {!waiting && facts && <span className="agent-goal-nudge-facts">{facts}</span>}
+          {waiting && oneLine && !here && goal.lastSummary && <span className="agent-goal-nudge-facts">{goal.lastSummary}</span>}
+        </p>
+        {!here && <button data-help-id="agent.goal-nudge.open" type="button" aria-label={`Open the chat of ${goal.title}`} onClick={() => onOpenConversation(goal.conversationId)} className="agent-goal-nudge-open">{waiting && !creditStop ? "Answer" : "Open"}</button>}
+      </div>
+      {waiting && goal.lastSummary && !(oneLine && !here) && !(creditStop && here) && <p className="agent-goal-nudge-ask">{goal.lastSummary}</p>}
+      {creditStop && here && state.enabled && <div className="mt-1.5"><AgentCreditStop code={creditStop} subject="goal" busy={busy} onContinue={() => void keepGoing()} /></div>}
+      {waiting && here && !(creditStop && state.enabled) && (state.enabled
+        ? <form className="mt-1.5 flex gap-1.5" onSubmit={event => { event.preventDefault(); void keepGoing(); }}>
+          <input data-help-id="agent.goal-nudge.answer" aria-label={`Your answer for ${goal.title}`} value={answer} maxLength={1000} onChange={event => setAnswer(event.target.value)} placeholder="Your answer" className="h-8 min-w-0 flex-1 rounded-md border border-white/10 bg-transparent px-2.5 text-xs text-zinc-100 placeholder:text-zinc-600" />
+          <button data-help-id="agent.goal-nudge.resume" type="submit" disabled={busy} className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md bg-zinc-100 px-3 text-xs font-medium text-zinc-900 hover:bg-white disabled:opacity-50"><Play size={12} aria-hidden />Keep going</button>
+        </form>
+        : <p role="status" className="mt-1 text-xs text-zinc-400">{ERROR_TEXT.goals_switched_off}</p>)}
+      {error && <p role="alert" className="mt-1 text-xs text-zinc-200">{error}</p>}
+    </section>
+  );
+}
+
 /**
  * Goals in the Agent's Details panel: work the Agent keeps doing in the
  * background, with its to-do list, the last thing it said, Stop, and an
@@ -70,9 +160,10 @@ export function AgentGoalsSection({ revision, onOpenConversation }: { revision: 
   // A goal works in the background, so look again every minute while one is open.
   const anyOpen = Boolean(goals?.some(goal => goal.status === "active" || goal.status === "waiting_person"));
   useEffect(() => {
-    if (!anyOpen) return;
-    const timer = window.setInterval(() => setAttempt(value => value + 1), 60_000);
-    return () => window.clearInterval(timer);
+    const again = () => setAttempt(value => value + 1);
+    window.addEventListener(GOALS_CHANGED, again);
+    const timer = anyOpen ? window.setInterval(again, 60_000) : 0;
+    return () => { window.removeEventListener(GOALS_CHANGED, again); if (timer) window.clearInterval(timer); };
   }, [anyOpen]);
 
   async function act(goal: AgentGoalSummary, action: "stop" | "resume") {
@@ -80,7 +171,7 @@ export function AgentGoalsSection({ revision, onOpenConversation }: { revision: 
     const note = action === "resume" ? (answers[goal.id] ?? "").trim() : "";
     const result = await desktopClient.manageAgentGoal(goal.id, action, note || undefined);
     setBusy(null);
-    if (result.ok) { setAnswers(value => ({ ...value, [goal.id]: "" })); setError(null); setAttempt(value => value + 1); }
+    if (result.ok) { setAnswers(value => ({ ...value, [goal.id]: "" })); setError(null); window.dispatchEvent(new Event(GOALS_CHANGED)); }
     else setError(ERROR_TEXT[result.error] ?? plainError(result.error, "That didn't work. Try again shortly."));
   }
 
@@ -95,7 +186,7 @@ export function AgentGoalsSection({ revision, onOpenConversation }: { revision: 
           {!enabled && <p role="status" className="mt-2 text-xs leading-5 text-zinc-400">Background goals are switched off for this workspace. An owner or admin turns them on in the cockpit under AI agents.</p>}
           {goals.length === 0 ? (enabled ? <p className="mt-2 text-xs text-zinc-500">No goals yet.</p> : null)
             : <ul className="mt-2 space-y-2">
-              {goals.map(goal => {
+              {goalsNeedingYouFirst(goals).map(goal => {
                 const open = goal.status === "active" || goal.status === "waiting_person";
                 const doneSteps = goal.plan.filter(step => DONE_STEP.has(step.status)).length;
                 const left = goal.status === "active" ? timeLeft(goal.deadlineAt, now) : "";

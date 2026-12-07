@@ -82,11 +82,41 @@ the code areas and the secrets as `name@version`. Recording never blocks or chan
 the response, and a records outage loses only the record. The picture then shows "Reach recorded with an
 approval · time · digest".
 
+## At a glance, before anyone clicks (December 7)
+
+Every waiting approval row carries one line from the same data, read without the GitHub compare so a long
+list stays quick: where the change lands ("Reaches 1 app, 1 customer, 2 secrets and 1 live flag in
+Production") and how the last times there went, with a dot. The dot is red when the last release there went
+wrong or an incident from an earlier one is still open, amber when an earlier one went wrong or the diff may
+not roll back cleanly, green when the record is clean and grey when there is none; the line says the reason
+in words, so it reads without colour. "See what it touches" opens the full picture. This is the same row in
+desktop Deployments → Approvals and cockpit Governance → Approvals and Agent gateway.
+
+## Changed since you looked
+
+While the picture is open, V19 reads it again every minute. If anything moved, a notice on top of the
+picture says what, in plain words: a release went out (and how it went), an app now runs another commit, a
+secret moved version, a flag turned on or off or changed its reach, a new incident, changed customer labels,
+a test result. The picture on screen stays as it was until the person chooses "Show the new picture"; only
+then does the decision send the newer digest. Deciding without looking again is recorded as **changed**,
+never as **same**.
+
+## Decided requests and the evidence pack
+
+Your own requests in Deployments → Approvals show, for each decision, who decided, whether they had opened
+what it touched, and what it reached at that moment. The release evidence pack (`v19.release-evidence/v3`)
+carries the reach recorded on each of the commit's deploy approvals in `reach` (apps, customer labels,
+secrets as `name@version`, live flags, inferred code areas, how many of the last releases there went wrong,
+the digest and `seen`), counted in the summary, in the timeline as `reach.recorded`, and as `reach.csv`.
+An approval given after the picture changed is listed as a gap; an approval given without opening it is
+not a gap, the same rule as looks in the preview window.
+
 ## Limits
 
 - Hosting, secrets, flags and runners are V19's own products. A workspace that deploys elsewhere sees those
   lanes empty with a reason; customers, code and history still come from approvals, environments and GitHub.
 - Merge approvals on V19 Code show everything except the code lane.
+- The row's one line is read without the code compare, so it never mentions code; the full picture does.
 - History covers the last ten V19 Hosting releases of the repository in that environment. Releases made
   outside V19 Hosting are not counted.
 

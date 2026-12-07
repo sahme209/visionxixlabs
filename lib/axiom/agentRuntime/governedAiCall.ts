@@ -30,6 +30,7 @@ import { readWorkspaceByokCredentials } from "@/lib/ai/workspaceByok";
 import { admitByokDirectExtract, consumeByokDirectAdmission } from "@/lib/billing/governedExtractAdmission";
 import { anthropicByokHoldCents, anthropicListCostCents, directAnthropicModel } from "@/lib/ai/anthropicByokPricing";
 import { AnthropicByokCallFailed, sendAnthropicByokMessage } from "@/lib/ai/providers/anthropicByokDirect";
+import { recordByokKeyRejected } from "@/lib/ai/workspaceByokHealth";
 import { parseGatewayStructuredResponse } from "@/lib/ai/providers/VercelGatewayProvider";
 import { firstJsonObjectText } from "@/lib/ai/firstJsonObject";
 import { AccountedDecisionMalformed } from "@/lib/ai/accountedDecisionMalformed";
@@ -255,10 +256,14 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
         const next = streamedDecisionMessage(raw);
         if (next !== draft && next.startsWith(draft)) { draft = next; streaming.onDraft(draft); }
       } } : {}),
-    }).catch((error: unknown) => {
+    }).catch(async (error: unknown) => {
       if (error instanceof Error && error.name === "AbortError") throw error;
       // A rejected or rate-limited customer key is the customer's to fix; it is never retried on V19's keys.
-      if (error instanceof AnthropicByokCallFailed && (error.kind === "auth" || error.kind === "rate_limited")) throw new GovernedAiCallRefusal("workspace_ai_byok_key_failed");
+      // The rejection is noted so the key's card can show it first (best-effort, never the key).
+      if (error instanceof AnthropicByokCallFailed && (error.kind === "auth" || error.kind === "rate_limited")) {
+        await recordByokKeyRejected({ organizationId, userId, correlationId, kind: error.kind });
+        throw new GovernedAiCallRefusal("workspace_ai_byok_key_failed");
+      }
       throw new AgentStreamInterrupted();
     });
     const usage = { promptTokens: result.usage.inputTokens + result.usage.cacheReadTokens + result.usage.cacheWriteTokens, completionTokens: result.usage.outputTokens, totalTokens: result.usage.inputTokens + result.usage.cacheReadTokens + result.usage.cacheWriteTokens + result.usage.outputTokens };

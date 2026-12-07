@@ -30,6 +30,10 @@ Nothing is estimated: the owner's time is the time the owner was last set, and t
 Click a line. It opens to the second: reported (by whom, with the summary), owner set, every update with
 its text, mitigated, resolved, and the step still to come when it is open. See `docs/product/close-up.md`.
 
+In the cockpit, the close-up of an incident that is not closed has "Work on this incident" when that
+incident's row is on the page: it opens the incident's own actions in the list below (assign, update,
+mitigate, close) and scrolls to them. Otherwise the button is "Open its release".
+
 ## Where it lives
 
 - **Cockpit, Tickets** (`/control/tickets`), above the filters. Hidden when there is nothing to draw.

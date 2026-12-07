@@ -50,7 +50,7 @@ import { useAppRecorder } from "../lib/appControlRecorder";
 import { AgentPlaybooksSection, AgentTeachLayer } from "../components/AgentPlaybooks";
 import { AgentApprovalRules, useAgentAskFirst } from "../components/AgentApprovalRules";
 import { AgentRoutinesSection } from "../components/AgentRoutines";
-import { AgentGoalsSection } from "../components/AgentGoals";
+import { AgentGoalNudge, AgentGoalsSection } from "../components/AgentGoals";
 import { AgentMemorySection } from "../components/AgentMemory";
 import { AgentCreditStop } from "../components/AgentCreditStop";
 import { isCreditStop } from "../../../lib/billing/agentCreditStop";
@@ -1887,6 +1887,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             <button data-help-id="agent.workspace.dismiss-incoming-draft" type="button" className="shrink-0 text-zinc-300 hover:text-white" onClick={() => onDraftLoaded?.(requestedDraft)}>Dismiss</button>
           </div>}
           {rewindNotice && <p role="status" className={`agent-rewind-notice agent-rewind-notice-${rewindNotice.tone}`}>{rewindNotice.text}<button data-help-id="agent.workspace.rewind-dismiss" type="button" aria-label="Dismiss" onClick={() => setRewindNotice(null)}><X size={12} aria-hidden="true" /></button></p>}
+          <AgentGoalNudge conversationId={conversationId} revision={turns.length} compact={turns.length === 0} onOpenConversation={id => void openConversation(id)} />
           <div className={`agent-prompt-row agent-composer-box mb-2 ${draggingImage ? "agent-composer-dragging" : ""}${sending ? " agent-composer-live" : ""}`}
             onDragOver={event => { if (Array.from(event.dataTransfer.types).includes("Files")) { event.preventDefault(); setDraggingImage(true); } }}
             onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDraggingImage(false); }}

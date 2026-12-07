@@ -6,6 +6,7 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
 import { isPrivilegeIncrease } from "@/lib/governance/intelligence/enrolledRefusalPolicy";
 import { INVITE_LIFETIME_DAYS, pendingInvites } from "@/lib/members/pendingInvites";
+import { latestActivity, memberActivity } from "@/lib/iam/memberActivity";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest): Promise<Response> {
 
   const memberships = await prisma.orgMembership.findMany({
     where: { organizationId: principal.organizationId, acceptedAt: { not: null } },
-    select: { userId: true, role: true, acceptedAt: true, updatedAt: true, customRoleId: true },
+    select: { userId: true, role: true, acceptedAt: true, updatedAt: true, customRoleId: true, lastActiveAt: true },
     orderBy: [{ role: "asc" }, { createdAt: "asc" }],
   });
   const users = await prisma.user.findMany({
@@ -43,6 +44,10 @@ export async function GET(request: NextRequest): Promise<Response> {
     new Map((await prisma.auditEvent.findMany({ where: { organizationId, kind: { in: ["member.removed", "invite.revoked"] }, createdAt: { gte: since } }, orderBy: { createdAt: "asc" }, take: 200, select: { subjectId: true, createdAt: true } })).map((e) => [e.subjectId, e.createdAt])),
   )).catch(() => null) : [];
 
+  // Last use (web visits and desktop check-ins), shown to owners and admins only, as on the web.
+  const desktopSeen = canManage ? new Map((await Promise.resolve().then(() => prisma.desktopSessionRecord.groupBy({ by: ["userId"], where: { organizationId, userId: { in: memberships.map((m) => m.userId) } }, _max: { lastSeenAt: true } })).catch(() => [])).map((d) => [d.userId, d._max.lastSeenAt] as const)) : null;
+  const now = new Date();
+
   return NextResponse.json({
     ok: true,
     data: {
@@ -57,6 +62,10 @@ export async function GET(request: NextRequest): Promise<Response> {
         acceptedAt: membership.acceptedAt?.toISOString() ?? null,
         updatedAt: membership.updatedAt.toISOString(),
         customRoleId: membership.customRoleId ?? null,
+        ...(desktopSeen ? (() => {
+          const last = latestActivity(membership.lastActiveAt, desktopSeen.get(membership.userId));
+          return { lastActiveAt: last?.toISOString() ?? null, activity: memberActivity({ lastActiveAt: last, acceptedAt: membership.acceptedAt }, now).state };
+        })() : {}),
       })),
       customRoles: customRoles ?? [],
       customRolesAvailable: customRoles !== null,

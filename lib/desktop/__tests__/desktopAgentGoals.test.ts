@@ -6,7 +6,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: class {} }));
 const shellOpen = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/plugin-shell", () => ({ open: shellOpen }));
 import { desktopClient } from "../../../desktop/src/lib/desktopClient";
-import { AgentGoalsSection } from "../../../desktop/src/components/AgentGoals";
+import { AgentGoalNudge, AgentGoalsSection, goalToSurface, goalsNeedingYouFirst } from "../../../desktop/src/components/AgentGoals";
 
 const goal = (over: Record<string, unknown> = {}) => ({
   id: "g1", title: "Fix the tests", goal: "Keep going until the tests pass", repositoryFullName: "acme/app", status: "waiting_person", legs: 3,
@@ -57,6 +57,27 @@ describe("Goals in the Agent's Details panel", () => {
       fireEvent.click(within(card).getByRole("button", { name: "Keep going" }));
       await waitFor(() => expect(patches).toEqual([{ path: "/api/desktop/agent/goals/g1", body: { action: "resume" } }]));
       expect(summary).toHaveBeenCalled();
+    });
+
+    it("offers credit in the line above the composer in the goal's own chat, not an answer box", async () => {
+      list.goals = [waitingForCredit()];
+      vi.spyOn(desktopClient, "usageSummary").mockResolvedValueOnce(usage(0)).mockResolvedValue(usage(1000));
+      vi.spyOn(desktopClient, "creditCheckout").mockResolvedValue({ ok: true, data: { url: "https://checkout.stripe.com/c/pay/fixture" } } as never);
+      shellOpen.mockResolvedValue(undefined);
+      render(createElement(AgentGoalNudge, { conversationId: "c1", revision: 0, onOpenConversation: vi.fn() }));
+      const card = await screen.findByTestId("agent-credit-stop");
+      expect(screen.queryByLabelText("Your answer for Fix the tests")).toBeNull();
+      fireEvent.click(await within(card).findByRole("button", { name: "Add $10 of credit" }));
+      fireEvent.click(await within(card).findByRole("button", { name: "I've paid, check now" }));
+      fireEvent.click(await within(card).findByRole("button", { name: "Keep going" }));
+      await waitFor(() => expect(patches).toEqual([{ path: "/api/desktop/agent/goals/g1", body: { action: "resume" } }]));
+    });
+
+    it("says Open, not Answer, for a goal waiting for credit in another chat", async () => {
+      list.goals = [waitingForCredit()];
+      render(createElement(AgentGoalNudge, { conversationId: "other", revision: 0, onOpenConversation: vi.fn() }));
+      expect((await screen.findByRole("button", { name: "Open the chat of Fix the tests" })).textContent).toBe("Open");
+      expect(screen.queryByTestId("agent-credit-stop")).toBeNull();
     });
 
     it("tells a member who can add credit, and shows no offer on someone else's goal", async () => {
@@ -123,5 +144,58 @@ describe("Goals in the Agent's Details panel", () => {
     render(createElement(AgentGoalsSection, { revision: 0, onOpenConversation: vi.fn() }));
     expect(await screen.findByText("14 model calls · 182k tokens · on claude-haiku-4.5")).toBeTruthy();
     expect(screen.queryByText(/0 model calls/)).toBeNull();
+  });
+
+  it("lists goals that need the person first, then the ones at work", async () => {
+    list.goals = [goal({ id: "a", title: "Old one", status: "done" }), goal({ id: "b", title: "At work", status: "active" }), goal({ id: "c", title: "Asks", status: "waiting_person" })];
+    expect(goalsNeedingYouFirst(list.goals as never).map(item => item.id)).toEqual(["c", "b", "a"]);
+    render(createElement(AgentGoalsSection, { revision: 0, onOpenConversation: vi.fn() }));
+    await screen.findByText("Asks");
+    expect(screen.getAllByRole("listitem").filter(item => item.querySelector("[title]")).map(item => item.querySelector("p")?.textContent)).toEqual(["Asks", "At work", "Old one"]);
+  });
+
+  it("picks only the person's own open goal for the line above the composer", () => {
+    expect(goalToSurface([goal({ status: "waiting_person", mine: false }), goal({ id: "g2", status: "active" })] as never)?.id).toBe("g2");
+    expect(goalToSurface([goal({ id: "g2", status: "active" }), goal({ id: "g3", status: "waiting_person" })] as never)?.id).toBe("g3");
+    expect(goalToSurface([goal({ status: "done" }), goal({ status: "waiting_person", mine: false })] as never)).toBeNull();
+  });
+
+  it("shows a waiting goal above the composer with a way to its chat", async () => {
+    const open = vi.fn();
+    render(createElement(AgentGoalNudge, { conversationId: "other", revision: 0, onOpenConversation: open }));
+    const line = await screen.findByRole("region", { name: "A goal needs you" });
+    expect(line.textContent).toContain("Needs you");
+    expect(line.textContent).toContain("Which database should I use?");
+    expect(screen.queryByLabelText("Your answer for Fix the tests")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open the chat of Fix the tests" }));
+    expect(open).toHaveBeenCalledWith("c1");
+  });
+
+  it("takes the answer right above the composer in the goal's own chat", async () => {
+    render(createElement(AgentGoalNudge, { conversationId: "c1", revision: 0, onOpenConversation: vi.fn() }));
+    fireEvent.change(await screen.findByLabelText("Your answer for Fix the tests"), { target: { value: "Postgres" } });
+    expect(screen.queryByRole("button", { name: "Open the chat of Fix the tests" })).toBeNull();
+    list.goals = [goal({ status: "active" })];
+    fireEvent.click(screen.getByRole("button", { name: "Keep going" }));
+    await waitFor(() => expect(patches).toEqual([{ path: "/api/desktop/agent/goals/g1", body: { action: "resume", note: "Postgres" } }]));
+    // Back at work in its own chat: the chat shows it, so the line goes away.
+    await waitFor(() => expect(screen.queryByRole("region")).toBeNull());
+  });
+
+  it("says a working goal in one line elsewhere, and nothing when there is none or goals are off for the answer", async () => {
+    list.goals = [goal({ status: "active" })];
+    const view = render(createElement(AgentGoalNudge, { conversationId: null, revision: 0, onOpenConversation: vi.fn() }));
+    const line = await screen.findByRole("region", { name: "A goal is working in the background" });
+    expect(line.textContent).toContain("1 of 3 steps");
+    view.unmount();
+    list = { enabled: false, goals: [goal()] };
+    render(createElement(AgentGoalNudge, { conversationId: "c1", revision: 0, onOpenConversation: vi.fn() }));
+    expect(await screen.findByText(/Background goals are switched off/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Keep going" })).toBeNull();
+    cleanup();
+    list = { enabled: true, goals: [goal({ status: "done" })] };
+    const none = render(createElement(AgentGoalNudge, { conversationId: null, revision: 0, onOpenConversation: vi.fn() }));
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(none.container.textContent).toBe("");
   });
 });

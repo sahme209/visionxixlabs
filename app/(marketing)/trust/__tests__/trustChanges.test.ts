@@ -6,7 +6,7 @@ import path from "node:path";
 import { createElement } from "react";
 import { SUBPROCESSOR_CHANGES, TRUST_DOCUMENTS } from "@/lib/trust/documentLibrary";
 import { SECURITY_UPDATES } from "@/lib/trust/securityUpdates";
-import { isReviewDate, isTrustChangeSource, trustChangeCounts, trustChanges, trustChangesCsv, trustChangesFeed, trustChangesOfType, trustChangesSince } from "@/lib/trust/trustChanges";
+import { REVIEW_PERIODS, isReviewDate, isTrustChangeSource, reviewDateDaysAgo, trustChangeCounts, trustChanges, trustChangesCsv, trustChangesFeed, trustChangesOfType, trustChangesSince } from "@/lib/trust/trustChanges";
 import { GET as getChangesFeed } from "../changes.xml/route";
 import { TrustChangesBrowser } from "../changes/TrustChangesBrowser";
 
@@ -42,6 +42,24 @@ describe("trust changes", () => {
     expect(trustChangesOfType("nonsense", all)).toHaveLength(all.length);
     expect(isTrustChangeSource("document")).toBe(true);
     expect(isTrustChangeSource("documents")).toBe(false);
+  });
+
+  it("offers one-tap review periods that set the date and the shareable link", () => {
+    window.history.replaceState(null, "", "/trust/changes");
+    render(createElement(TrustChangesBrowser, { today: "2026-12-07" }));
+    const group = screen.getByRole("group", { name: "Review period" });
+    expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual(REVIEW_PERIODS.map((p) => p.label));
+    fireEvent.click(within(group).getByRole("button", { name: "Last 30 days" }));
+    expect(window.location.search).toContain("since=2026-11-07");
+    expect((screen.getByLabelText("Date of your last review") as HTMLInputElement).value).toBe("2026-11-07");
+    expect(within(group).getByRole("button", { name: "Last 30 days" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("status").textContent).toMatch(/since 2026-11-07|Nothing has changed since 2026-11-07/);
+  });
+
+  it("counts review periods back in UTC across month and year boundaries", () => {
+    expect(reviewDateDaysAgo("2026-12-07", 7)).toBe("2026-11-30");
+    expect(reviewDateDaysAgo("2026-03-01", 1)).toBe("2026-02-28");
+    expect(reviewDateDaysAgo("2026-12-07", 365)).toBe("2025-12-07");
   });
 
   it("opens a shared link on one type and switches back to all", () => {

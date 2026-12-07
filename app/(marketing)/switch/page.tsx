@@ -23,6 +23,14 @@ const STEPS = [
   { title: "Create the environments", body: "One click creates the environments you don't have yet. Then connect GitHub or GitLab and run your first deployment from the desktop app." },
 ];
 
+/** What the importer carries over, row by row. Each line matches lib/import/importPlan.ts. */
+const MOVES = [
+  { before: "Stages and lifecycle phases", examples: "Harness deployment stages, Octopus phases", now: "Environments with a tier", detail: "V19 names each environment, gives it a tier such as staging or production, and creates the ones you don't have yet." },
+  { before: "Approval stages and manual interventions", examples: "Including how many approvers each one asked for", now: "Approval kept on the same environments", detail: "An environment that sat behind an approval still needs one in V19, with the number of approvers it asked for, up to five. Named approver groups are listed for you to recreate." },
+  { before: "Deployment steps", examples: "Kubernetes, Amazon ECS, serverless, scripts", now: "The closest V19 template", detail: "Every step is shown beside the V19 template it maps to, so you see the whole release before anything is created." },
+  { before: "Custom plugins and one-off scripts", examples: "Anything V19 has no template for", now: "A short list to set up by hand", detail: "V19 does not guess. What it could not map is listed plainly, with what to do about it." },
+];
+
 export default function SwitchPage() {
   const offers = [
     { value: `${IMPORT_GRACE_MONTHS} months`, label: "of free production services", body: `Your first import that deploys somewhere waives production service charges for ${IMPORT_GRACE_MONTHS} months, counted from the import or from ${SERVICE_CHARGES_START} when service charges start, whichever is later. That is on top of the ${SERVICE_PRICING.freeServices} services that are always free.` },
@@ -38,8 +46,8 @@ export default function SwitchPage() {
         <div className="mt-8 flex flex-wrap gap-3">
           <Link href={signInTo("/control/import")} className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 hover:bg-white">Start an import</Link>
           <Link href="/docs/usage-billing" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">How billing works</Link>
-          <Link href="/compare/harness" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">V19 and Harness</Link>
-          <Link href="/compare/octopus-deploy" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">V19 and Octopus</Link>
+          <Link href="/compare/harness" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">V19 instead of Harness</Link>
+          <Link href="/compare/octopus-deploy" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">V19 instead of Octopus</Link>
         </div>
         <HeroFigure kind="branches" />
       </section>
@@ -65,6 +73,19 @@ export default function SwitchPage() {
               <span className="text-xs tabular-nums text-zinc-500">{i + 1}</span>
               <h3 className="mt-2 text-base text-zinc-100">{s.title}</h3>
               <p className="mt-2 text-sm leading-6 text-zinc-400">{s.body}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section aria-labelledby="switch-moves" className="craft-replaces mx-auto max-w-[1080px] px-5 pb-14 sm:px-8">
+        <h2 id="switch-moves" className="text-xl font-medium tracking-tight text-zinc-100">What moves over</h2>
+        <ol className="craft-replaces-rows craft-moves-rows">
+          {MOVES.map((m) => (
+            <li key={m.before}>
+              <div className="craft-replaces-before"><p><span className="sr-only">From: </span>{m.before}</p><p>{m.examples}</p></div>
+              <span className="craft-replaces-arrow" aria-hidden="true" />
+              <div className="craft-replaces-now"><h3>{m.now}</h3><p>{m.detail}</p></div>
             </li>
           ))}
         </ol>
