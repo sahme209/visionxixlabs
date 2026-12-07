@@ -103,6 +103,7 @@ export default async function RegulationBriefPage({ params }: Params) {
       <section aria-labelledby="brief-pack" className="mt-8">
         <h2 id="brief-pack" className="text-[15px] font-semibold text-white">The evidence pack</h2>
         <p className="mt-2">Built in the V19 web cockpit (Audit & security → Evidence for auditors, choose {p.short}) for a date range of up to 366 days, as JSON or CSV, or pulled by a GRC tool with an audit:read API key. Each control shows its coverage and names every change that is an exception, and the file carries a SHA-256 digest so it can be checked for edits. A sample pack built from fictional data is at {pageUrl}#sample-pack.</p>
+        <p className="mt-2">To see where your team stands first, the self-check at {pageUrl}#readiness asks one question for each of the seven controls. Answers stay in the browser and can be saved as a CSV made on that device. It is a self-check, not an assessment.</p>
       </section>
 
       <section aria-labelledby="brief-limits" className="mt-8">
