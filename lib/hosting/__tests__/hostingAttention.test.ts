@@ -30,6 +30,11 @@ describe("attentionItems", () => {
     expect(items[0].action).toEqual({ kind: "link", label: "See why", href: "/control/hosting/apps/app1?tab=deployments&rollout=r8" });
   });
 
+  it("puts the plain-words cause of a failed deploy first", () => {
+    const items = attentionItems({ servers: [server()], apps: [app({ environments: [env({ last: { id: "r8", status: "failed", commitSha: "ccccccc3333", at: now, why: "The app listens on port 3000, but V19 sends traffic to 8080" } })] })] }, now);
+    expect(items[0].detail).toBe("The app listens on port 3000, but V19 sends traffic to 8080. Production still serves aaaaaaa, so users see no change.");
+  });
+
   it("lists a hand-moved gradual rollout as waiting on you with the next step, and the last step as send all traffic", () => {
     const step0 = attentionItems({ servers: [server()], apps: [app({ environments: [env({ canary: { rolloutId: "c1", commitSha: "ddddddd4444", percent: 20, steps: [20, 60], step: 0, byHand: true } })] })] }, now);
     expect(step0[0]).toMatchObject({ level: "you", title: "ddddddd is on 20% of web Production, waiting for you", action: { kind: "canary", step: "advance", percent: 60, label: "Next step: 60%" } });
