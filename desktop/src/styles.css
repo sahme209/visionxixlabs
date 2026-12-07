@@ -2659,3 +2659,41 @@ html[data-theme="light"] .home-plan-run:hover:not(:disabled) { background: #000;
 :root[data-theme="light"] .agent-empty-chip-title { color: #18181b; }
 :root[data-theme="light"] .agent-launch .agent-composer-box { box-shadow: 0 18px 48px rgb(0 0 0 / 0.08); }
 :root[data-theme="light"] .agent-steps ol::before { background: rgba(0,0,0,0.1); }
+
+/* Agent "new era", round 2 (December 7, 2026): the capsule figure leads the launch screen with a
+   soft halo and leans in while you type; a quiet ambient light sits behind the launch screen; "It can
+   also" offers the things beyond chat (use the app, schedules, watches, build and ship); every reply
+   is signed by the capsule; live work gets a moving sheen. */
+.agent-launch { position: relative; isolation: isolate; }
+.agent-launch::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(60% 45% at 50% 32%, rgb(120 150 255 / 0.07), transparent 70%), radial-gradient(40% 30% at 50% 78%, rgb(255 255 255 / 0.025), transparent 70%); }
+.agent-hero-figure { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 112px; height: 72px; margin: 0 auto 6px; animation: agent-hero-rise .7s cubic-bezier(.2,0,0,1) both; }
+.agent-hero-figure::before { content: ""; position: absolute; inset: -6px 2px; border-radius: 999px; background: radial-gradient(closest-side, rgb(140 170 255 / 0.16), transparent); filter: blur(6px); animation: agent-hero-halo 5s ease-in-out infinite; }
+.agent-hero-figure .agent-figure { position: relative; }
+.agent-launch .agent-empty-eyebrow { margin-bottom: 6px; animation: agent-hero-rise .7s .08s cubic-bezier(.2,0,0,1) both; }
+.agent-launch .agent-empty-title { animation: agent-hero-rise .7s .14s cubic-bezier(.2,0,0,1) both; }
+.agent-launch .agent-empty-lede { animation: agent-hero-rise .7s .2s cubic-bezier(.2,0,0,1) both; }
+.agent-launch-suggestions { animation: agent-hero-rise .7s .28s cubic-bezier(.2,0,0,1) both; }
+@keyframes agent-hero-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes agent-hero-halo { 0%, 100% { opacity: .55; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.04); } }
+
+.agent-launch-abilities { margin: 18px 0 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.agent-launch-abilities-title { font-size: 12px; letter-spacing: .04em; color: var(--text-muted, #a1a1aa); }
+.agent-launch-abilities-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.agent-launch-abilities-row button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 5px 12px; border-radius: 999px; border: 1px solid rgb(var(--neutral-white) / 0.08); background: transparent; font-size: 12px; color: #d4d4d8; transition: background-color .12s ease, border-color .12s ease; }
+.agent-launch-abilities-row button svg { color: #a1a1aa; }
+.agent-launch-abilities-row button:hover:not(:disabled) { background: rgb(var(--neutral-white) / 0.05); border-color: rgb(var(--neutral-white) / 0.16); }
+.agent-launch-abilities-row button:focus-visible { outline: 2px solid var(--focus-ring, #a1a1aa); outline-offset: 2px; }
+.agent-launch-abilities-row button:disabled { opacity: .4; cursor: not-allowed; }
+
+.studio-agent-message-author .agent-message-figure { flex-shrink: 0; }
+
+.agent-steps { position: relative; overflow: hidden; }
+.agent-steps::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgb(106 168 255 / 0.8), transparent); background-size: 40% 100%; background-repeat: no-repeat; animation: agent-steps-sheen 1.8s linear infinite; }
+@keyframes agent-steps-sheen { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+
+:root[data-theme="light"] .agent-launch::before { background: radial-gradient(60% 45% at 50% 32%, rgb(90 120 220 / 0.07), transparent 70%); }
+:root[data-theme="light"] .agent-launch-abilities-row button { color: #3f3f46; border-color: rgba(0,0,0,0.12); }
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-hero-figure, .agent-hero-figure::before, .agent-launch .agent-empty-eyebrow, .agent-launch .agent-empty-title, .agent-launch .agent-empty-lede, .agent-launch-suggestions, .agent-steps::after { animation: none !important; }
+}
