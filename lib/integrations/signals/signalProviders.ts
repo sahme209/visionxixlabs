@@ -26,6 +26,8 @@ import { BuildkiteReadClient } from "@/lib/integrations/buildkite/buildkiteReadC
 import { AzurePipelinesReadClient } from "@/lib/integrations/azurepipelines/azurePipelinesReadClient";
 import { SonarCloudReadClient } from "@/lib/integrations/sonarcloud/sonarCloudReadClient";
 import { RollbarReadClient } from "@/lib/integrations/rollbar/rollbarReadClient";
+import { StatuspageReadClient } from "@/lib/integrations/statuspage/statuspageReadClient";
+import { TerraformCloudReadClient } from "@/lib/integrations/terraformcloud/terraformCloudReadClient";
 import { AWS_REGION, AWS_ROLE_ARN, GUID, readAzureMonitorAlerts, readCloudWatchAlarms, validAlarmPrefix, validResourceGroup } from "@/lib/integrations/cloudalarms/cloudAlarmsReadClient";
 
 /**
@@ -34,7 +36,7 @@ import { AWS_REGION, AWS_ROLE_ARN, GUID, readAzureMonitorAlerts, readCloudWatchA
  * credential with one bounded read and stores it encrypted; every client is observation only.
  */
 export const SIGNAL_PROVIDERS = ["argo_cd", "flux", "pagerduty", "opsgenie", "sentry", "datadog", "launchdarkly", "unleash", "jenkins", "prometheus", "incidentio", "rootly", "dynatrace", "newrelic", "honeycomb",
-  "splunk_observability", "checkly", "elastic", "aws_cloudwatch", "azure_monitor", "splunk_oncall", "firehydrant", "grafana_oncall", "circleci", "buildkite", "azure_pipelines", "sonarcloud", "rollbar"] as const;
+  "splunk_observability", "checkly", "elastic", "aws_cloudwatch", "azure_monitor", "splunk_oncall", "firehydrant", "grafana_oncall", "circleci", "buildkite", "azure_pipelines", "sonarcloud", "rollbar", "statuspage", "terraform_cloud"] as const;
 export type SignalProvider = (typeof SIGNAL_PROVIDERS)[number];
 export const isSignalProvider = (v: unknown): v is SignalProvider => typeof v === "string" && (SIGNAL_PROVIDERS as readonly string[]).includes(v);
 
@@ -234,10 +236,20 @@ export const SIGNAL_DESCRIPTORS: Readonly<Record<SignalProvider, SignalDescripto
     async parse(i) { return { settings: { environment: need(str(i.environment, 64), "rollbar_environment_invalid") }, secret: { token: need(str(i.token, 64), "credentials_required") } }; },
     async probe(s, k) { return (await new RollbarReadClient(k.token, s.environment).listActiveItems()).length; },
   },
+  statuspage: {
+    label: "Statuspage",
+    async parse(i) { return { settings: { page: need(str(i.page, 63), "statuspage_page_invalid") }, secret: {} }; },
+    async probe(s) { return (await new StatuspageReadClient(s.page).listComponents()).length; },
+  },
+  terraform_cloud: {
+    label: "HCP Terraform",
+    async parse(i) { return { settings: { workspaceId: need(str(i.workspaceId, 40), "terraformcloud_workspace_invalid") }, secret: { token: need(str(i.token, 200), "credentials_required") } }; },
+    async probe(s, k) { await new TerraformCloudReadClient(s.workspaceId, k.token).latestRun(); return 1; },
+  },
 });
 
 const PREFIX: Record<SignalProvider, string> = { argo_cd: "argocd_", flux: "flux_", pagerduty: "pagerduty_", opsgenie: "opsgenie_", sentry: "sentry_", datadog: "datadog_", launchdarkly: "launchdarkly_", unleash: "unleash_", jenkins: "jenkins_", prometheus: "prometheus_", incidentio: "incidentio_", rootly: "rootly_", dynatrace: "dynatrace_", newrelic: "newrelic_", honeycomb: "honeycomb_",
-  splunk_observability: "splunkobs_", checkly: "checkly_", elastic: "elastic_", aws_cloudwatch: "cloudwatch_", azure_monitor: "azuremonitor_", splunk_oncall: "splunkoncall_", firehydrant: "firehydrant_", grafana_oncall: "grafanaoncall_", circleci: "circleci_", buildkite: "buildkite_", azure_pipelines: "azure_pipelines_", sonarcloud: "sonarcloud_", rollbar: "rollbar_" };
+  splunk_observability: "splunkobs_", checkly: "checkly_", elastic: "elastic_", aws_cloudwatch: "cloudwatch_", azure_monitor: "azuremonitor_", splunk_oncall: "splunkoncall_", firehydrant: "firehydrant_", grafana_oncall: "grafanaoncall_", circleci: "circleci_", buildkite: "buildkite_", azure_pipelines: "azure_pipelines_", sonarcloud: "sonarcloud_", rollbar: "rollbar_", statuspage: "statuspage_", terraform_cloud: "terraformcloud_" };
 /** Error codes safe to return; anything else collapses to a generic code so no provider text leaks. */
 export function publicSignalError(provider: SignalProvider, error: unknown): string {
   const code = error instanceof Error ? error.message.split(":")[0] : "";
