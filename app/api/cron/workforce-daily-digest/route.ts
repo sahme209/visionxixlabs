@@ -6,7 +6,7 @@
  * is the surface external consumers (Slack, email, exec dashboard)
  * subscribe to instead of polling individual engineer rows.
  *
- * Auth: CRON_SECRET bearer when set.
+ * Auth: Bearer CRON_SECRET (lib/cron/cronAuth); refused when the secret is unset.
  */
 
 import { NextResponse, type NextRequest } from "next/server";
@@ -14,6 +14,7 @@ import { prisma } from "@/lib/db";
 import { buildDailyDigest, persistDailyDigest, readDailyDigest } from "@/lib/workforce/domains/dailyDigest";
 import { readSlackConfig, postSlackMessage } from "@/lib/workforce/domains/slackNotify";
 import { mayDeliverTenantNotification } from "@/lib/governance/intelligence/enrolledRefusal";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -26,7 +27,7 @@ export async function GET(req: NextRequest) {
   // Sends messages to every workspace's Slack: never run it without the cron secret.
   const expected = process.env.CRON_SECRET;
   const auth = req.headers.get("authorization") ?? "";
-  if (!expected || auth !== `Bearer ${expected}`) {
+  if (!expected || !cronBearerMatches(auth, expected)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 

@@ -10,16 +10,16 @@
  *      into "pending" so the operator sees them again.
  *
  * Auth: Vercel sets CRON_SECRET as an env var; this route checks
- * it via Authorization: Bearer when set. Audits an
+ * it via Authorization: Bearer (503 when unset). Audits an
  * 'engineer.approval_expired' event per expired item.
  */
 
-import { cronAuthorized } from "@/lib/backOffice/backOfficeKernel";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { record as auditRecord } from "@/lib/audit/secureAudit";
 import { id as ids } from "@/lib/domain/ids";
 import type { CorrelationId } from "@/lib/domain/ids";
+import { cronSecretFromEnv, isCronRequestAuthorized } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,8 +28,9 @@ export const maxDuration = 60;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 export async function GET(req: NextRequest) {
-  // Fails closed: no CRON_SECRET configured means no caller is accepted (constant-time compare).
-  if (!cronAuthorized(req.headers.get("authorization"), process.env.CRON_SECRET)) {
+  // Fail closed: with no CRON_SECRET set, nobody may run this job.
+  if (!cronSecretFromEnv()) return NextResponse.json({ error: "cron_not_configured" }, { status: 503 });
+  if (!isCronRequestAuthorized(req)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 

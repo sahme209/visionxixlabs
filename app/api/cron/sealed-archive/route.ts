@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { archiveAwsConfig, awsArchiveStore } from "@/lib/audit/sealedArchiveAws";
 import { runSealedArchive } from "@/lib/audit/sealedArchiveStore";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,7 +14,7 @@ export const maxDuration = 300;
  */
 export async function GET(req: NextRequest) {
   const expected = process.env.CRON_SECRET;
-  if (!expected || req.headers.get("authorization") !== `Bearer ${expected}`) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  if (!expected || !cronBearerMatches(req.headers.get("authorization"), expected)) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   const cfg = archiveAwsConfig();
   try {
     return NextResponse.json({ ok: true, ...(await runSealedArchive(cfg ? awsArchiveStore(cfg) : null)) });

@@ -28,6 +28,7 @@ import { isWebhookEventKind } from "./webhookEventKinds";
 import { mayDeliverTenantWebhook } from "@/lib/governance/intelligence/enrolledRefusal";
 
 const DELIVERY_TIMEOUT_MS = 10_000;
+const GOVERNANCE_HOLD_RECHECK_MS = 5 * 60_000;
 const RESPONSE_BODY_MAX_BYTES = 2_048;
 
 export interface DeliverResult {
@@ -120,12 +121,21 @@ export async function deliverWebhookDelivery(deliveryId: string): Promise<Delive
   // Governance F18: while the workspace is enrolled, only security webhooks
   // leave. Others stay queued untouched (never marked delivered or failed),
   // so they go out once the family is covered or the workspace unenrolls.
+  // Only the next check time moves (5 minutes on): otherwise the oldest held
+  // rows would fill every queue run and starve deliverable ones.
   if (!await mayDeliverTenantWebhook(endpoint.organizationId, envelope.type)) {
+    const heldUntil = new Date(Date.now() + GOVERNANCE_HOLD_RECHECK_MS);
+    try {
+      await prisma.webhookDelivery.updateMany({
+        where: { id: deliveryId, status: "queued" },
+        data: { nextAttemptAt: heldUntil },
+      });
+    } catch { /* best-effort: the row stays queued either way */ }
     return {
       deliveryId,
       outcomeKind: "governance_coverage_unavailable",
       retryable: true,
-      nextAttemptAt: delivery.nextAttemptAt ?? null,
+      nextAttemptAt: heldUntil,
       finalDeadletter: false,
     };
   }

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { runCustomerNotices } from "@/lib/ops/customerNotices.server";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -11,6 +12,6 @@ export const maxDuration = 120;
  */
 export async function GET(req: NextRequest) {
   const expected = process.env.CRON_SECRET;
-  if (!expected || req.headers.get("authorization") !== `Bearer ${expected}`) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  if (!expected || !cronBearerMatches(req.headers.get("authorization"), expected)) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   return NextResponse.json(await runCustomerNotices("cron"));
 }

@@ -15,6 +15,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { loadAppEnv } from "@/lib/config/env";
 import { sweepExpiredApprovals } from "@/lib/workforce/sweepExpiredApprovals";
 import { resolveApprovalTtlMs } from "@/lib/workforce/approvalExpiry";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -37,7 +38,7 @@ async function handle(req: NextRequest) {
     );
   }
   const auth = req.headers.get("authorization") ?? "";
-  if (auth !== `Bearer ${env.cronSecret}`) {
+  if (!cronBearerMatches(auth, env.cronSecret)) {
     return NextResponse.json(
       { ok: false, reason: "cron_unauthorized" },
       { status: 401 },

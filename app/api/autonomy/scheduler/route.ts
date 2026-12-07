@@ -17,6 +17,7 @@ import { runSchedulerTick } from "@/lib/autonomy/autonomyScheduler";
 import { loadAppEnv } from "@/lib/config/env";
 import { resolveCorrelationId, apiOk } from "@/lib/api";
 import type { OrganizationId } from "@/lib/domain/ids";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60; // Vercel pro/hobby maximum
@@ -36,7 +37,7 @@ async function handle(req: NextRequest) {
   // Vercel cron sends Authorization: Bearer <CRON_SECRET>.
   if (env.cronSecret) {
     const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${env.cronSecret}`) {
+    if (!cronBearerMatches(auth, env.cronSecret)) {
       return NextResponse.json(
         { ok: false, error: { code: "cron.unauthorized", userMessage: "Cron secret mismatch." }, meta: { correlationId, generatedAt: new Date().toISOString() } },
         { status: 401 },

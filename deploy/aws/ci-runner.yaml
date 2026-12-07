@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
   V19 test runner that is only on while tests wait. A scheduler (Lambda, once a minute) asks V19 whether jobs
-  wait, starts one spot machine, and counts its hours against a hard monthly cap. Created by
+  wait, starts one machine, and counts its hours against a hard monthly cap. Created by
   deploy/aws/create-ci-runner.sh; delete the stack to remove everything.
 
 Parameters:
@@ -10,7 +10,9 @@ Parameters:
   VpcId: { Type: "AWS::EC2::VPC::Id" }
   # Not a burstable (t4g) type: a test run uses every CPU fully, which on t4g is either throttled or billed extra.
   InstanceType: { Type: String, Default: m6g.xlarge }
-  SpotMaxPrice: { Type: String, Default: "0.068", Description: Highest hourly spot price we accept (USD) }
+  # "on-demand" is for accounts where spot is not allowed (an AWS Free plan account refuses every spot request).
+  Market: { Type: String, Default: spot, AllowedValues: [spot, on-demand] }
+  SpotMaxPrice: { Type: String, Default: "0.068", Description: Highest hourly spot price we accept (USD); spot only }
   DiskGb: { Type: Number, Default: 30 }
   CapHours: { Type: Number, Default: 22, Description: Machine hours per calendar month; nothing starts beyond it }
   BurstHours: { Type: Number, Default: 2, Description: Hours usable ahead of the even daily pace }
@@ -22,6 +24,9 @@ Parameters:
   Ami:
     Type: "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>"
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+
+Conditions:
+  UseSpot: !Equals [!Ref Market, spot]
 
 Resources:
   RunnerSecurityGroup:
@@ -66,9 +71,11 @@ Resources:
         IamInstanceProfile: { Arn: !GetAtt RunnerProfile.Arn }
         SecurityGroupIds: [!GetAtt RunnerSecurityGroup.GroupId]
         InstanceInitiatedShutdownBehavior: terminate
-        InstanceMarketOptions:
-          MarketType: spot
-          SpotOptions: { MaxPrice: !Ref SpotMaxPrice, SpotInstanceType: one-time, InstanceInterruptionBehavior: terminate }
+        InstanceMarketOptions: !If
+          - UseSpot
+          - MarketType: spot
+            SpotOptions: { MaxPrice: !Ref SpotMaxPrice, SpotInstanceType: one-time, InstanceInterruptionBehavior: terminate }
+          - !Ref AWS::NoValue
         # Hop limit 1: containers (one network hop further) cannot read the machine's AWS role.
         MetadataOptions: { HttpTokens: required, HttpEndpoint: enabled, HttpPutResponseHopLimit: 1 }
         BlockDeviceMappings:
@@ -134,7 +141,7 @@ Resources:
             Version: "2012-10-17"
             Statement:
               - { Effect: Allow, Action: ["ec2:DescribeInstances"], Resource: "*" }
-              # Only through our launch template (spot, instance type, disk and maximum price are fixed there).
+              # Only through our launch template (market, instance type and disk are fixed there).
               - Effect: Allow
                 Action: ["ec2:RunInstances"]
                 Resource: "*"

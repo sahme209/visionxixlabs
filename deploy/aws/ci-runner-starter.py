@@ -3,7 +3,7 @@
 Runs as a Lambda function once a minute (deploy/aws/ci-runner.yaml). Each run:
   1. adds the time any runner machine was on since the last run to this month's meter (kept in Parameter Store);
   2. terminates a machine that is older than MAX_AGE_MINUTES, or any machine once the month's cap is used;
-  3. if no machine is on, the cap and the day's pace allow it, and V19 says jobs are waiting, starts one spot machine.
+  3. if no machine is on, the cap and the day's pace allow it, and V19 says jobs are waiting, starts one machine.
 The machine shuts itself down (and so terminates) after a few idle minutes; see the launch template's user data.
 
 The meter is this function's own count, in seconds, because AWS's billing data arrives up to a day late.
@@ -98,8 +98,9 @@ def handler(event, context):  # pragma: no cover - AWS glue, exercised on AWS
                 try:
                     started = ec2.run_instances(LaunchTemplate={"LaunchTemplateId": os.environ["LAUNCH_TEMPLATE"], "Version": "$Latest"}, SubnetId=subnet, MinCount=1, MaxCount=1)["Instances"][0]["InstanceId"]
                     break
-                except Exception as error:  # no spot capacity or price above our maximum in this zone: try the next
-                    reason = "start_failed: %s" % str(error)[:200]
+                except Exception as error:  # no capacity or price above our maximum in this zone: try the next
+                    # 600, not 200: an organization rule's refusal names itself only near the end of the message.
+                    reason = "start_failed: %s" % str(error)[:600]
             if started:
                 reason = "enrolling" if enrolling else "started_for_%d_waiting" % waiting
                 if enrolling:

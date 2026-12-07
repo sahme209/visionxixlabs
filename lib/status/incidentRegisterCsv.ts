@@ -79,10 +79,28 @@ export function incidentRegisterSince(now: Date): Date {
   return new Date(now.getTime() - INCIDENT_REGISTER_DAYS * 24 * 60 * 60 * 1000);
 }
 
-/** Newest incident first; only incidents that started inside the window. */
-export function incidentRegisterCsv(incidents: readonly IncidentRegisterInput[], siteUrl: string, now: Date): string {
+/** A real calendar date written as YYYY-MM-DD (the `?since=` value a reviewer passes). */
+export function isIncidentSinceDate(value: string | null | undefined): value is string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+/**
+ * The earliest start time a download includes: 12 months back, or the start (00:00 UTC) of the
+ * reviewer's `since` date if that is later. A `since` date never reaches further back than 12 months.
+ */
+export function incidentRegisterFrom(now: Date, since?: string | null): Date {
+  const floor = incidentRegisterSince(now);
+  if (!isIncidentSinceDate(since)) return floor;
+  const from = new Date(`${since}T00:00:00Z`);
+  return from.getTime() > floor.getTime() ? from : floor;
+}
+
+/** Newest incident first; only incidents that started inside the window (from `since` when given). */
+export function incidentRegisterCsv(incidents: readonly IncidentRegisterInput[], siteUrl: string, now: Date, sinceDate?: string | null): string {
   const origin = siteUrl.replace(/\/+$/, "");
-  const since = incidentRegisterSince(now).getTime();
+  const since = incidentRegisterFrom(now, sinceDate).getTime();
   const header = ["Incident", "Title", "Impact", "Components", "Opened by", "Started (UTC)", "Resolved (UTC)", "Duration (minutes)", "Current status", "Updates published", "First update (minutes after start)", "Link"];
   const rows = [...incidents]
     .filter((i) => i.startedAt.getTime() >= since && i.startedAt.getTime() <= now.getTime())

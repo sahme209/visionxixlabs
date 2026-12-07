@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin/auth";
 import { processContactJobs } from "@/lib/supportAgent/jobs.server";
 import { runMaintenance } from "@/lib/status/maintenance.server";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -15,7 +16,7 @@ export const maxDuration = 300;
 
 function cronAuthorized(req: NextRequest): boolean {
   const cronSecret = process.env.CRON_SECRET;
-  return Boolean(cronSecret) && req.headers.get("authorization") === `Bearer ${cronSecret}`;
+  return Boolean(cronSecret) && cronBearerMatches(req.headers.get("authorization"), cronSecret);
 }
 
 async function run(req: NextRequest): Promise<NextResponse> {

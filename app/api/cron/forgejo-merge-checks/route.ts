@@ -14,6 +14,7 @@ import { prisma } from "@/lib/db";
 import { runForgejoMergeChecksForOrganization } from "@/lib/integrations/forgejo/forgejoMergeCheckRun";
 import { runGithubMergeChecksForOrganization } from "@/lib/connectors/github/githubMergeCheckRun";
 import { compareFinishedCiJobs, sweepCiJobs } from "@/lib/ci/ciJobs";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -25,7 +26,7 @@ export async function POST(req: NextRequest) { return handle(req); }
 async function handle(req: NextRequest): Promise<NextResponse> {
   const env = loadAppEnv();
   if (!env.cronSecret) return NextResponse.json({ ok: false, reason: "cron_not_configured" }, { status: 503 });
-  if ((req.headers.get("authorization") ?? "") !== `Bearer ${env.cronSecret}`) {
+  if (!cronBearerMatches(req.headers.get("authorization"), env.cronSecret)) {
     return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
   }
   const connections = await prisma.tenantIntegrationConnection.findMany({

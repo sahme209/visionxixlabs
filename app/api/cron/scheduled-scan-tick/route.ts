@@ -12,7 +12,6 @@
  * { swept, ran, succeeded, failed } so cron logs stay readable.
  */
 
-import { cronAuthorized } from "@/lib/backOffice/backOfficeKernel";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { decryptCredential } from "@/lib/security/credentialVault";
@@ -22,6 +21,7 @@ import { record as auditRecord } from "@/lib/audit/secureAudit";
 import { id as ids } from "@/lib/domain/ids";
 import type { CorrelationId } from "@/lib/domain/ids";
 import { deriveWorkspaceIdFromEmail } from "@/lib/auth/workspaceId";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -109,11 +109,14 @@ async function resolveAwsCredsForOrg(organizationId: string, expectedAccountId: 
 }
 
 export async function GET(req: NextRequest) {
-  // Vercel cron auth: expects Bearer CRON_SECRET when set.
-  // Fails closed: no CRON_SECRET configured means no caller is accepted (constant-time compare).
-  if (!process.env.CRON_SECRET) return NextResponse.json({ error: "cron_unavailable" }, { status: 503 });
-  if (!cronAuthorized(req.headers.get("authorization"), process.env.CRON_SECRET)) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  // Vercel cron auth: Bearer CRON_SECRET, refused when the secret is unset.
+  const expected = process.env.CRON_SECRET;
+  if (!expected) return NextResponse.json({ error: "cron_unavailable" }, { status: 503 });
+  if (expected) {
+    const auth = req.headers.get("authorization") ?? "";
+    if (!cronBearerMatches(auth, expected)) {
+      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    }
   }
 
   const now = new Date();

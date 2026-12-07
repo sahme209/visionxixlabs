@@ -878,3 +878,37 @@ body:has(.site-navigation) main .v19-story { padding-inline: var(--public-gutter
 @media (min-width: 640px) and (max-width: 1023.98px) {
   body:has(.site-navigation) .site-footer-cta { padding-inline: var(--public-gutter); }
 }
+
+/* 17. Round 46: pricing page. The estimate bar reads by tone, not by green, blue and amber
+   (colour is kept for status only), and the rate table shows it swipes on phones. */
+body:has(.site-navigation) main :is(.v19-estimator-bar, .v19-estimator-legend) { --v19-green: #e8e5de; --v19-blue: #8f8e8b; --v19-amber: #55534f; }
+body:has(.site-navigation) main .v19-estimator-legend i { background: var(--v19-green); }
+body:has(.site-navigation) main .v19-estimator-legend i[data-tone="blue"] { background: var(--v19-blue); }
+body:has(.site-navigation) main .v19-estimator-legend i[data-tone="amber"] { background: var(--v19-amber); }
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) main [role="region"][aria-label="Per-model AI rates"] {
+    margin-inline: -20px; padding-inline: 20px 48px;
+    -webkit-mask-image: linear-gradient(to right, #000 84%, transparent); mask-image: linear-gradient(to right, #000 84%, transparent);
+  }
+}
+
+/* 18. Round 47: on phones every picture, table and tab row that swipes sideways fades at its
+   right edge, so a cut-off column reads as "more this way". The fade lifts at the end of the swipe. */
+@keyframes craft-swipe-fade {
+  0%, 94% { -webkit-mask-image: linear-gradient(to right, #000 86%, transparent); mask-image: linear-gradient(to right, #000 86%, transparent); }
+  100% { -webkit-mask-image: none; mask-image: none; }
+}
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) main :is(.ow-scroll, .ct-scroll, .bt-scroll, .sb-scroll, .public-comparison-frame, .v19demo-tabs, .v19-ctl-list, [role="region"][aria-label="Estimated cost by AI level"], [role="region"][aria-label="Per-model AI rates"]) {
+    -webkit-mask-image: linear-gradient(to right, #000 86%, transparent); mask-image: linear-gradient(to right, #000 86%, transparent);
+  }
+  @supports (animation-timeline: scroll()) {
+    body:has(.site-navigation) main :is(.ow-scroll, .ct-scroll, .bt-scroll, .sb-scroll, .public-comparison-frame, .v19demo-tabs, .v19-ctl-list, [role="region"][aria-label="Estimated cost by AI level"], [role="region"][aria-label="Per-model AI rates"]) {
+      animation: craft-swipe-fade linear both; animation-timeline: scroll(self inline);
+    }
+  }
+}
+
+/* 19. Round 48: "tested" connectors stand out by weight and a brighter outline, not by blue. */
+body:has(.site-navigation) main .agent-connectors-badge[data-status="tested"] { color: var(--craft-ink); border-color: rgb(232 229 222 / .5); background: rgb(232 229 222 / .08); }
+body:has(.site-navigation) main .agent-connectors-group li[data-status="tested"] { color: var(--craft-ink); border-color: rgb(232 229 222 / .42); background: rgb(232 229 222 / .08); font-weight: 500; }

@@ -90,7 +90,7 @@ export default function TrustSummaryPage() {
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li>Customer notice within {CUSTOMER_NOTICE_HOURS} hours of confirming a security incident affecting your data (DPA section 7): {SITE}/trust/dpa#incidents.</li>
           <li>Written response plan POL-04 with severity levels: {SITE}/trust/policies/pol-04. {planTested ? "It has been tested in a tabletop exercise." : "It has not been tested in a tabletop exercise yet, so we list it as partly in place (ENG-07)."}</li>
-          <li>Every incident from the last {Math.round(INCIDENT_REGISTER_DAYS / 30.4)} months, with who opened it, how long it lasted and how soon the first public update went out: {SITE}{INCIDENT_REGISTER_CSV_PATH}. The median time to the first public update over the last 90 days is on {SITE}/status#status-past.</li>
+          <li>Every incident from the last {Math.round(INCIDENT_REGISTER_DAYS / 30.4)} months, with who opened it, how long it lasted and how soon the first public update went out: {SITE}{INCIDENT_REGISTER_CSV_PATH}. Only the incidents since your last review: add ?since=YYYY-MM-DD. The median time to the first public update over the last 90 days is on {SITE}/status#status-past.</li>
         </ul>
       </section>
 

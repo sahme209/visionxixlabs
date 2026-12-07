@@ -14,6 +14,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { processWebhookRetryQueue } from "@/lib/webhooks/processWebhookRetryQueue";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -23,7 +24,7 @@ function isAuthorizedCron(req: NextRequest): boolean {
   if (!auth) return false;
   const expected = process.env.CRON_SECRET;
   if (!expected) return false;
-  return auth === `Bearer ${expected}`;
+  return cronBearerMatches(auth, expected);
 }
 
 export async function GET(req: NextRequest) {

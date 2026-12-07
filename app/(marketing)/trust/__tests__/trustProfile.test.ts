@@ -121,5 +121,6 @@ describe("trust profile incident response", () => {
     expect(ir.incidentList).toBe("https://visionxixlabs.com/status/incidents.csv");
     expect(ir.firstUpdateMedian).toBe("https://visionxixlabs.com/status#status-past");
     expect(ir.firstUpdateMedianDays).toBe(90);
+    expect(ir.incidentListSince).toBe("https://visionxixlabs.com/status/incidents.csv?since={YYYY-MM-DD}");
   });
 });
