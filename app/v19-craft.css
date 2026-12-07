@@ -1405,3 +1405,30 @@ body:has(.site-navigation) .public-doc-layout :is(p, span).uppercase:is([class*=
   line-height: 1.4;
   font-weight: 500;
 }
+
+/* Round 77: inline links in docs articles looked like plain text, so they get
+   a quiet underline. The Previous and Next labels share one baseline. */
+body:has(.site-navigation) #docs-article :is(p, li, td) > a:not([class]) {
+  color: var(--craft-ink, #f4f2ed);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.28);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+body:has(.site-navigation) #docs-article :is(p, li, td) > a:not([class]):hover {
+  text-decoration-color: rgba(255, 255, 255, 0.7);
+}
+body:has(.site-navigation) #docs-article nav[aria-label="Documentation pagination"] > a > p:first-child {
+  display: flex;
+  width: 100%;
+  margin-bottom: 4px;
+}
+
+/* Round 77: architecture map edge labels get a dark halo so the connecting
+   lines no longer strike through the words. */
+body:has(.site-navigation) svg[aria-label="Architecture map"] text[text-anchor="middle"] {
+  paint-order: stroke;
+  stroke: #131211;
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}

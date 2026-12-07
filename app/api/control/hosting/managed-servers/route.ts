@@ -16,7 +16,7 @@ import type { CorrelationId, OrganizationId, UserId } from "@/lib/domain/ids";
 import { isSelfServiceBillingEnabled } from "@/lib/billing/publicPlanCatalog";
 import { createAddOnCheckoutSession, creditCheckoutMode } from "@/lib/billing/stripeHelper";
 import { managedAwsConfig } from "@/lib/hosting/managedServerAws";
-import { isManagedServerSize, MANAGED_SERVER, MANAGED_SERVER_SIZES, managedServerSize, managedServersLive, validManagedServerName } from "@/lib/hosting/managedServers";
+import { isManagedServerSize, MANAGED_SERVER, MANAGED_SERVER_SIZES, managedServerSize, managedServersLive, managedServersRenewable, managedServersWaitReason, validManagedServerName } from "@/lib/hosting/managedServers";
 import {
   bindManagedServerCheckout, cancelManagedServer, countOwnHostingServers, createManagedServerIntent, createManagedServerRenewal, listManagedServers,
   ManagedServerIntentError, markManagedServerCheckoutNotStarted,
@@ -29,14 +29,17 @@ const fail = (error: string, status: number, extra: Record<string, unknown> = {}
 const origin = (req: NextRequest) => process.env.NEXT_PUBLIC_APP_URL?.trim() || req.nextUrl.origin;
 
 /** Sold only when the add-on is approved, card checkout works and V19's AWS account is set up. */
-const available = () => managedServersLive() && isSelfServiceBillingEnabled() && Boolean(creditCheckoutMode()) && managedAwsConfig() !== null;
+const billingReady = () => isSelfServiceBillingEnabled() && Boolean(creditCheckoutMode()) && managedAwsConfig() !== null;
+const available = () => managedServersLive() && billingReady();
+/** Renewing an existing server is not held by AWS's subprocessor notice period for new customers. */
+const renewable = () => managedServersRenewable() && billingReady();
 
 export async function GET() {
   const c = await currentContext();
   if (!c.isAuthenticated || !c.organizationId || !c.userId || !c.roles.length) return fail("workspace_membership_required", 403);
   try {
     const [servers, ownServers] = await Promise.all([listManagedServers(String(c.organizationId)), countOwnHostingServers(String(c.organizationId))]);
-    return NextResponse.json({ ok: true, live: available(), canEdit: isAdminOrOwner({ email: c.email, roles: c.roles }), periodDays: MANAGED_SERVER.periodDays, graceDays: MANAGED_SERVER.graceDays, holdDays: MANAGED_SERVER.holdDays,
+    return NextResponse.json({ ok: true, live: available(), renewable: renewable(), waitReason: billingReady() ? managedServersWaitReason() : null, canEdit: isAdminOrOwner({ email: c.email, roles: c.roles }), periodDays: MANAGED_SERVER.periodDays, graceDays: MANAGED_SERVER.graceDays, holdDays: MANAGED_SERVER.holdDays,
       sizes: MANAGED_SERVER_SIZES.map(({ size, label, priceCents, vcpus, memoryGb, diskGb }) => ({ size, label, priceCents, vcpus, memoryGb, diskGb })), servers, ownServers }, { headers: noStore });
   } catch {
     return fail("managed_servers_unavailable", 503);
@@ -61,7 +64,10 @@ export async function POST(req: NextRequest) {
 
   if (body?.action !== "create" && body?.action !== "renew") return fail("action_invalid", 400);
   // Off until the owner approves the price: nothing is offered and nothing can be bought.
-  if (!available()) return fail("managed_servers_not_available", 503, { message: "V19-run servers are not available yet." });
+  if (body.action === "renew" ? !renewable() : !available()) {
+    const waitReason = body.action === "create" && billingReady() ? managedServersWaitReason() : null;
+    return fail(waitReason ? "managed_servers_notice_period" : "managed_servers_not_available", 503, { message: waitReason ?? "V19-run servers are not available yet." });
+  }
   if (!c.email) return fail("billing_email_required", 400);
   const key = req.headers.get("idempotency-key")?.trim() ?? "";
   if (!/^[A-Za-z0-9_-]{16,100}$/.test(key)) return fail("idempotency_key_required", 400);

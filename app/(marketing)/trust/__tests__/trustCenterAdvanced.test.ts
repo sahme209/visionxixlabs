@@ -304,4 +304,11 @@ describe("one-page trust summary", () => {
     expect(text).toContain("https://visionxixlabs.com/change-safety/sox#readiness");
     expect(text).toContain("it is a self-check, not an assessment");
   });
+
+  it("gives an announced subprocessor's start date and objection deadline on paper", () => {
+    render(createElement(TrustSummaryPage));
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("Amazon Web Services");
+    expect(text).toContain("Announced 2026-12-07, handles customer data from 2026-12-21; objections by 2026-12-20.");
+  });
 });

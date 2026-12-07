@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db";
 import { isSelfServiceBillingEnabled } from "@/lib/billing/publicPlanCatalog";
 import { createAddOnCheckoutSession, creditCheckoutMode } from "@/lib/billing/stripeHelper";
 import { auditRetention } from "@/lib/audit/retentionServer";
-import { archiveOffer, archiveStatusText, SEALED_ARCHIVE, sealedArchiveLive } from "@/lib/audit/sealedArchive";
+import { archiveOffer, archiveStatusText, SEALED_ARCHIVE, sealedArchiveOpenTo, sealedArchiveWaitReason } from "@/lib/audit/sealedArchive";
 import { archiveAwsConfig, awsArchiveStore } from "@/lib/audit/sealedArchiveAws";
 import {
   archivedObject, bindSealedArchiveCheckout, createSealedArchiveIntent, listArchivedWindows, markSealedArchiveCheckoutNotStarted,
@@ -48,18 +48,19 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const live = sealedArchiveLive();
     const [status, list, retention, enabledStreams] = await Promise.all([
       sealedArchiveStatus(organizationId),
       listArchivedWindows(organizationId),
       auditRetention.view(organizationId).catch(() => null),
       prisma.auditStream.count({ where: { organizationId, enabled: true } }).catch(() => 0),
     ]);
+    const live = sealedArchiveOpenTo(status.state);
+    const waitReason = admin && isSelfServiceBillingEnabled() && creditCheckoutMode() ? sealedArchiveWaitReason(status.state) : null;
     const offer = admin && live && isSelfServiceBillingEnabled() && creditCheckoutMode()
       ? archiveOffer({ live, state: status.state, retentionDays: retention?.policy.retentionDays ?? null, stoppedBy: retention?.next.stoppedBy ?? "", enabledStreams })
       : "none";
     return NextResponse.json({
-      ok: true, live, offer, state: status.state, activeUntil: status.activeUntil?.toISOString() ?? null, statusText: archiveStatusText(status.state, status.activeUntil),
+      ok: true, live, waitReason, offer, state: status.state, activeUntil: status.activeUntil?.toISOString() ?? null, statusText: archiveStatusText(status.state, status.activeUntil),
       priceCents: SEALED_ARCHIVE.priceCents, retainYears: SEALED_ARCHIVE.retainYears, canDownload: admin, ...list,
     }, { headers: noStore });
   } catch {
@@ -74,7 +75,13 @@ export async function POST(req: NextRequest) {
   if (!c.isAuthenticated || !c.organizationId || !c.userId) return NextResponse.json({ ok: false, error: "auth_required" }, { status: 401, headers: noStore });
   if (!isAdminOrOwner({ email: c.email, roles: c.roles })) return NextResponse.json({ ok: false, error: "workspace_owner_required" }, { status: 403, headers: noStore });
   // Off until the owner approves the price: nothing is offered and nothing can be bought.
-  if (!sealedArchiveLive() || !isSelfServiceBillingEnabled() || !creditCheckoutMode()) return NextResponse.json({ ok: false, error: "sealed_archive_not_available", message: "The sealed archive is not available yet." }, { status: 503, headers: noStore });
+  // A workspace that has bought before can renew during AWS's notice period; a new one waits.
+  let archiveState: Awaited<ReturnType<typeof sealedArchiveStatus>>["state"];
+  try { archiveState = (await sealedArchiveStatus(String(c.organizationId))).state; } catch { return NextResponse.json({ ok: false, error: "archive_unavailable" }, { status: 503, headers: noStore }); }
+  if (!sealedArchiveOpenTo(archiveState) || !isSelfServiceBillingEnabled() || !creditCheckoutMode()) {
+    const waitReason = isSelfServiceBillingEnabled() && creditCheckoutMode() ? sealedArchiveWaitReason(archiveState) : null;
+    return NextResponse.json({ ok: false, error: waitReason ? "sealed_archive_notice_period" : "sealed_archive_not_available", message: waitReason ?? "The sealed archive is not available yet." }, { status: 503, headers: noStore });
+  }
   if (!c.email) return NextResponse.json({ ok: false, error: "billing_email_required" }, { status: 400, headers: noStore });
   const idempotencyKey = req.headers.get("idempotency-key")?.trim() ?? "";
   if (!/^[A-Za-z0-9_-]{16,100}$/.test(idempotencyKey)) return NextResponse.json({ ok: false, error: "idempotency_key_required" }, { status: 400, headers: noStore });
