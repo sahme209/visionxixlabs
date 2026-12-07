@@ -11,6 +11,7 @@ export default function SettingsGuide() {
   </DocSection>
   <DocSection id="security" kicker="02" title="Understand the Security tab">
    <p><a href="/control/settings?section=security">Security</a> shows the sign-in email and browser-session status. It is not a password, MFA or role-management form. Use <a href="/docs/members">Members and roles</a> for workspace access. Signing out ends the browser session; paired desktop sessions remain independent.</p>
+   <p id="locks">Owners and admins see <strong>Locks</strong> at the top of the tab: one tile per workspace protection, closed, half closed (for example company sign-in connected but passwords still allowed, or the network allow list watching but not blocking), open, or couldn&apos;t be read. A setting V19 couldn&apos;t read is never counted as closed. <strong>Close next</strong> names up to three to close, alert emails first if someone switched them off, then the ones that protect the most; each tile and step links to the place that closes it. Directory sync appears once company sign-in is connected.</p>
   </DocSection>
   <DocSection id="sessions" kicker="03" title="Review and revoke a paired device">
    <p>Open <a href="/control/settings?section=sessions">Sessions</a>. V19 lists active pairings belonging to your account in the current workspace, with device label, platform, app version when available and last-seen time. It does not show bearer tokens or provider credentials. An unavailable list is not proof that no devices exist.</p>
