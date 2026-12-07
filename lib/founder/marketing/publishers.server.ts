@@ -98,6 +98,8 @@ async function sendInstagram(item: QueueItem, keys: NonNullable<ChannelKeys["ins
 }
 
 async function sendLinkedIn(item: QueueItem, keys: NonNullable<ChannelKeys["linkedin"]>): Promise<SendOutcome> {
+  // Samir, 2026-12-07: post only as the Vision XIX Labs company page, never from or on a personal profile.
+  if (!isCompanyPage(keys.organizationUrn)) return { ok: false, error: "LinkedIn author is not a company page; refused (personal profiles are never used)", unknown: false };
   const headers = { Authorization: `Bearer ${keys.accessToken}`, "LinkedIn-Version": LINKEDIN_VERSION, "X-Restli-Protocol-Version": "2.0.0", "Content-Type": "application/json" };
   let media: { id: string; altText: string } | null = null;
   if (item.imageUrl) {
@@ -125,6 +127,11 @@ async function sendLinkedIn(item: QueueItem, keys: NonNullable<ChannelKeys["link
 }
 
 /** LinkedIn's "little text" format treats these characters as markup unless escaped. */
+/** True only for a LinkedIn organization (company page) URN; a person URN (urn:li:person:…) is refused. */
+export function isCompanyPage(urn: string): boolean {
+  return /^urn:li:organization:\d{1,20}$/.test(urn.trim());
+}
+
 export function escapeLinkedIn(text: string): string {
   return text.replace(/[\\|{}@\[\]()<>*_~]/g, (c) => `\\${c}`);
 }
