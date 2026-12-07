@@ -4,6 +4,7 @@
  * said last, and carries a reply that opens in the founder's own email with that message quoted.
  */
 import type { Conversation } from "./supportOverview";
+import { firstName } from "@/lib/supportAgent/kernel";
 import { waitedFor } from "./waitingOnYou";
 
 const DAY = 86_400_000;
@@ -21,16 +22,19 @@ export interface InboxItem {
   /** Waiting over a day: the most urgent thing on the page. */
   urgent: boolean;
   lastCustomerText: string | null;
+  /** How a reply to them opens: "Hi Dana," or "Hi there,". */
+  greeting: string;
   replyHref: string;
 }
 
 const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
+export const greetingFor = (c: Conversation) => { const first = c.name ? firstName(c.name) : null; return first ? `Hi ${first},` : "Hi there,"; };
+
 /** mailto: with a subject and the customer's last message quoted, so the reply starts in context. */
 export function replyMailto(c: Conversation): string {
   const last = c.messages.filter((m) => m.from === "customer").at(-1);
-  const first = c.name?.trim().split(/\s+/)[0];
-  const lines = [first ? `Hi ${first},` : "Hi,", "", "", ""];
+  const lines = [greetingFor(c), "", "", ""];
   if (last) {
     const day = new Date(last.at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
     lines.push(`On ${day} you wrote:`, ...clip(last.text.trim(), QUOTE_MAX).split("\n").map((l) => `> ${l}`));
@@ -45,7 +49,7 @@ export function inboxItem(c: Conversation, now: Date): InboxItem {
     id: c.id, who: c.name ?? c.email, email: c.email, topic: c.topic ?? "Not classified", reason: c.escalation,
     waited: waitedFor(c.lastAt, now), urgent: now.getTime() - Date.parse(c.lastAt) > DAY,
     lastCustomerText: last ? clip(last.text.trim().replace(/\s+/g, " "), EXCERPT_MAX) : null,
-    replyHref: replyMailto(c),
+    greeting: greetingFor(c), replyHref: replyMailto(c),
   };
 }
 
