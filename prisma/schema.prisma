@@ -2825,6 +2825,9 @@ model WorkspaceAgentIdentity {
   /// background, on its own v19/* branches only, with no desktop session open.
   /// Off by default; merges, deploys and every other gated action still wait for a person.
   backgroundGoals Boolean @default(false)
+  /// Background model: an approved gateway model the admin chose for background goal
+  /// steps, usually a cheaper one. Null means the same model as the Agent.
+  backgroundModel String?
   updatedBy      String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt

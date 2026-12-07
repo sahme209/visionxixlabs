@@ -7,6 +7,9 @@ import { randomUUID } from "node:crypto";
 import { Resend } from "resend";
 import type { Prisma } from "@/lib/prismaClient";
 import { prisma } from "@/lib/db";
+import { getAIProviderManager } from "@/lib/ai/AIProviderManager";
+import { readInstallationAIMode } from "@/lib/ai/customerHostedConfig";
+import { gatewayPolicyModelIds, loadWorkspaceAIProviderPolicyWithState, resolveWorkspaceAIProviderPolicy } from "@/lib/ai/workspaceProviderPolicy";
 import { buildChangePassport } from "@/lib/agentGateway/changePassport";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import type { EnrollmentRepo } from "@/lib/cloud/aws/enrollment/service";
@@ -14,21 +17,44 @@ import { capabilitiesForRole, type DesktopWorkspaceRole } from "@/lib/desktop/de
 import { restrictCapabilities } from "@/lib/desktop/customRoleCapabilities";
 import { createCustomRoleRestrictionReader, type CustomRoleRepo } from "@/lib/desktop/customRoleRestrictionReader";
 import { executeApprovedAction, type ActionExecutionRepo } from "./actionApprovalResponder";
-import { readWorkspaceAgentIdentity } from "./agentIdentityPolicy";
+import { readBackgroundModel, readWorkspaceAgentIdentity } from "./agentIdentityPolicy";
 import { runDecisionLoop } from "./decisionLoop";
 import { agentActionDigest, approvalExpiry } from "./proposalIntegrity";
 import { prepareProposalArgsForReview } from "./proposalReview";
 import { executeReadOnlyTool, isProdEnvironmentTarget, type ProdEnvironmentCheckRepo, type ToolExecutionRepo } from "./toolExecution";
-import { goalMayRunWrite, goalPlan, type AgentGoalRow, type GoalPlanStep } from "./goals";
+import { goalLegModel, goalMayRunWrite, goalPlan, type AgentGoalRow, type GoalPlanStep } from "./goals";
 import { runDueGoals, type GoalLoopOutcome, type GoalRunnerDeps } from "./goalRunner";
 
 const GOAL_AGENT_PROFILE = "coding";
 const ROLES: readonly string[] = ["owner", "admin", "operator", "security_reviewer", "finance_viewer", "read_only"];
 
+/**
+ * The admin's background model for this leg, or undefined for the Agent's own model. Any doubt
+ * (no choice saved, policy unreadable, model no longer approved, not the online gateway) means
+ * undefined; the governed call checks the model again at dispatch.
+ */
+export async function backgroundLegModel(organizationId: string): Promise<string | undefined> {
+  try {
+    const stored = await readBackgroundModel(organizationId);
+    if (!stored || readInstallationAIMode(process.env.AXIOM_OFFLINE_MODE) !== "online") return undefined;
+    const loaded = await loadWorkspaceAIProviderPolicyWithState(organizationId);
+    if (loaded.storageState !== "ready") return undefined;
+    const manager = getAIProviderManager();
+    const policy = resolveWorkspaceAIProviderPolicy({
+      stored: loaded.policy,
+      serviceEnabled: manager.status().filter(p => p.configured && p.provider === "vercel_gateway" && manager.isServiceProviderAvailable(p.provider)).map(p => p.provider),
+    });
+    return goalLegModel(stored, gatewayPolicyModelIds(policy));
+  } catch {
+    return undefined;
+  }
+}
+
 async function runAgent({ goal, prompt, maxDecisionSteps }: Parameters<GoalRunnerDeps["runAgent"]>[0]): Promise<{ outcome: GoalLoopOutcome; plan?: GoalPlanStep[] }> {
   const { organizationId, createdByUserId: userId, conversationId } = goal;
   const correlationId = `goal_${goal.id}_${randomUUID()}`;
   let plan: GoalPlanStep[] | undefined;
+  const legModel = await backgroundLegModel(organizationId);
   const record = (toolName: string, args: Record<string, unknown>, riskLevel: string, result: { ok: true; result: unknown } | { ok: false; error: string }, extra: Record<string, unknown> = {}) =>
     prisma.agentActionProposal.create({
       data: {
@@ -49,6 +75,7 @@ async function runAgent({ goal, prompt, maxDecisionSteps }: Parameters<GoalRunne
     operationMode: "build",
     maxDecisionSteps,
     goalRun: true,
+    ...(legModel ? { preferredProvider: "vercel_gateway", preferredModel: legModel } : {}),
     agentProfile: GOAL_AGENT_PROFILE,
     executeReadOnlyTool: async (toolName, args, research) => {
       const result = await executeReadOnlyTool(prisma as unknown as ToolExecutionRepo, organizationId, toolName, args, {

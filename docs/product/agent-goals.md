@@ -90,9 +90,22 @@ goals switched off the panel says so and who can turn them on; Stop still works,
 (`goals_switched_off`). Routes `GET /api/desktop/agent/goals` and `PATCH /api/desktop/agent/goals/[id]`
 (`stop`, `resume` with an optional note), a desktop session only. "Says it is done" is the Agent's own claim.
 
+## A cheaper model for background work
+
+Background goals take many small steps, so an owner or admin can pick a faster, cheaper model for them: cockpit
+AI agents → "Model for background work", beside the goals switch. The choices are only the gateway models the
+workspace already approved under Models; "Same as the Agent" is the default. The server refuses a model that is
+not on the approved list (`background_model_not_approved`), and the choice never adds a model to that list.
+Before every leg V19 reads the choice again (`backgroundLegModel` in `goalRunnerServer.ts`, rule `goalLegModel`
+in `goals.ts`): if the model is no longer approved, the model policy cannot be read or the installation is
+offline, the leg runs on the Agent's own model instead of failing, and the governed call checks the model once
+more when it is sent. A workspace on its own Anthropic key keeps using that key when the chosen model is an
+Anthropic one. The setting is `WorkspaceAgentIdentity.backgroundModel` (null means same as the Agent), saved
+with the Agent identity and written to the audit log. It applies to background goal legs only: live chats and
+routines keep the Agent's model. V19 does not pick the model per step; one model runs the whole leg.
+
 ## What is not there yet
 
-- Legs use the same model as the workspace's Agent. A cheaper model for mechanical steps is planned.
 - This has only been run in tests. Do not claim a real background goal has completed until one has been seen.
 
 ## Where it lives

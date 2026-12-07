@@ -126,6 +126,15 @@ export function goalLegRefusal(facts: { isMember: boolean; canWrite: boolean; ag
 }
 
 /**
+ * The model a background leg asks for. The admin's background model is used only while it is still
+ * on the workspace's approved gateway list; otherwise the leg runs on the Agent's own model, so a
+ * later change to the approved list never fails a goal. Undefined means "no preference".
+ */
+export function goalLegModel(backgroundModel: string | null, approvedGatewayModels: readonly string[]): string | undefined {
+  return backgroundModel && approvedGatewayModels.includes(backgroundModel) ? backgroundModel : undefined;
+}
+
+/**
  * Background writes are the Agent's own branch work only: a branch, a commit or a pull request on a
  * v19/ branch, outside CI/CD paths (the same rule as Build mode). Shipping tools (merge, deploy) carry
  * a person's approval and a goal has no person present, so they are never run from a goal.
