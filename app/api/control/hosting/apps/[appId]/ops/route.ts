@@ -16,6 +16,7 @@
  *   alerts_test         {}  -> where the test message was delivered          (owners and admins)
  *   run_job             { name }                                             (members who may deploy)
  *   open_release        { releaseId } -> its own address and when it stops    (members who may deploy)
+ *   clear_build_cache   {}  the next build of each environment runs every step (owners and admins)
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
@@ -25,6 +26,7 @@ import { resolveCockpitDeployActor } from "@/lib/hosting/cockpitDeployAuthority"
 import { saveAlertSettings, sendTestAlert } from "@/lib/hosting/hostingAlertsStore";
 import { saveRouting } from "@/lib/hosting/hostingRoutingStore";
 import { openReleaseAddress } from "@/lib/hosting/hostingReleaseAddressStore";
+import { clearBuildCache } from "@/lib/hosting/hostingBuildCacheStore";
 import { saveLogDrain, testLogDrain } from "@/lib/hosting/hostingLogDrainStore";
 import { appOperations, setGradualRollout, createDeployHook, deleteDeployHook, RANGES, requestJobRun, setAutoDeploy, setJobs, setRunJobs, setVariables, updateScale, type Range } from "@/lib/hosting/hostingOpsStore";
 
@@ -83,6 +85,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       case "routing": result = await saveRouting(ctx, appId, body); break;
       case "log_drain": result = await saveLogDrain(ctx, appId, body); break;
       case "log_drain_test": result = await testLogDrain(ctx, appId); break;
+      case "clear_build_cache": result = await clearBuildCache(ctx, appId); break;
       case "run_job": {
         const actor = await resolveCockpitDeployActor(ctx.organizationId, ctx.userId);
         if (!actor.ok) return fail(actor.error, actor.status);

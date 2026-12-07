@@ -44,6 +44,13 @@
 // Backups: pg_dump (custom format) or a Redis RDB snapshot into the backups volume, keeping the newest N; restores
 // replace the current data from one of them. Deleting a database removes its container, data and backups.
 //
+// Build cache: Docker reuses the layers of earlier builds on this server (steps whose inputs did not change). A
+// zero-config Next.js build also starts from the previous build of the same slot: after a build whose image carries
+// the label v19.build-cache, it is tagged v19-cache/<slot>:latest and the next build of that slot gets it as the
+// V19_BUILD_CACHE build argument (never another slot's). V19 sends a cache generation per app; when it changes
+// ("Clear build cache") the next build of each slot runs every step (nocache) and drops that slot's cache image.
+// Each build reports seconds, steps and steps reused, which the cockpit shows on the deployment.
+//
 // Zero dependencies: Node's own http client talks to the Docker Engine API over /var/run/docker.sock.
 import http from "node:http";
 import tls from "node:tls";
@@ -52,7 +59,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.7.2";
+const VERSION = "0.8.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -248,16 +255,41 @@ async function pull(image, rolloutId) {
   if (res.status !== 200 || failure) throw new Error(`pull failed: ${failure?.error ?? `status ${res.status}`}`.slice(0, 280));
 }
 
+// Which cache generation each slot last built with (see "Build cache" above).
+const BUILD_CACHE_FILE = path.join(DATA, "build-cache.json");
+function readBuildCache() { try { const v = JSON.parse(fs.readFileSync(BUILD_CACHE_FILE, "utf8")); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } }
+function saveBuildGeneration(slot, generation) {
+  const all = readBuildCache(); all[slot] = generation;
+  try { fs.writeFileSync(BUILD_CACHE_FILE, JSON.stringify(all), { mode: 0o600 }); } catch { /* best-effort */ }
+}
+const cacheImage = (slot) => `v19-cache/${slot}:latest`;
+
 async function build(rollout) {
   const { tag, dockerfile, sourcePath } = rollout.build;
+  const slot = rollout.slot;
+  const generation = Number.isInteger(rollout.build.cacheGeneration) && rollout.build.cacheGeneration >= 0 ? rollout.build.cacheGeneration : 0;
+  const fresh = (readBuildCache()[slot] ?? 0) !== generation;
+  let cacheFrom = null;
+  if (fresh) await docker("DELETE", `/images/${encodeURIComponent(cacheImage(slot))}?noprune=1`).catch(() => null);
+  else if ((await docker("GET", `/images/${encodeURIComponent(cacheImage(slot))}/json`).catch(() => null))?.status === 200) cacheFrom = cacheImage(slot);
   emit(rollout.rolloutId, "build", rollout.kind === "upload" ? `Downloading the uploaded folder (${rollout.commitSha.slice(0, 12)}) from V19` : `Downloading source of commit ${rollout.commitSha.slice(0, 12)} from V19`);
   const tar = await v19("GET", sourcePath, undefined, CRED, { raw: true, timeoutMs: 120_000 });
   emit(rollout.rolloutId, "build", `Building with ${dockerfile} (${Math.max(1, Math.round(tar.length / 1024))} KB of source)`);
-  let imageId = null; let error = null; let lastOutput = "";
-  const query = `t=${encodeURIComponent(tag)}&dockerfile=${encodeURIComponent(dockerfile)}&rm=1&forcerm=1&labels=${encodeURIComponent(JSON.stringify({ "v19.hosting.commit": rollout.commitSha }))}`;
+  emit(rollout.rolloutId, "build", fresh ? "Build cache cleared: running every step and starting the framework cache from nothing" : cacheFrom ? "Reusing layers from earlier builds and the framework cache of the previous build" : "Reusing layers from earlier builds on this server where nothing changed");
+  let imageId = null; let error = null; let lastOutput = ""; let steps = 0; let cachedSteps = 0;
+  const startedAt = Date.now();
+  const query = `t=${encodeURIComponent(tag)}&dockerfile=${encodeURIComponent(dockerfile)}&rm=1&forcerm=1&labels=${encodeURIComponent(JSON.stringify({ "v19.hosting.commit": rollout.commitSha }))}`
+    + (fresh ? "&nocache=1" : "") + (cacheFrom ? `&buildargs=${encodeURIComponent(JSON.stringify({ V19_BUILD_CACHE: cacheFrom }))}` : "");
   const res = await docker("POST", `/build?${query}`, tar, { timeoutMs: BUILD_TIMEOUT_MS, onLine: (line) => {
     let m = null; try { m = JSON.parse(line); } catch { emit(rollout.rolloutId, "build", line); return; }
-    if (m.stream) { emit(rollout.rolloutId, "build", m.stream); const t = m.stream.replace(/\u001b\[[0-9;]*m/g, "").trim(); if (t && !/^(---> |Step \d+\/\d+ :)/.test(t)) lastOutput = t; }
+    if (m.stream) {
+      emit(rollout.rolloutId, "build", m.stream);
+      const t = m.stream.replace(/\u001b\[[0-9;]*m/g, "").trim();
+      const step = /^Step (\d+)\/(\d+) :/.exec(t);
+      if (step) steps = Math.max(steps, Number(step[2]));
+      if (/^---> Using cache$/.test(t)) cachedSteps += 1;
+      if (t && !/^(---> |Step \d+\/\d+ :)/.test(t)) lastOutput = t;
+    }
     if (m.status) emit(rollout.rolloutId, "build", `${m.status}${m.progress ? ` ${m.progress}` : ""}`);
     if (m.aux?.ID) imageId = m.aux.ID;
     if (m.error) { error = m.error; emit(rollout.rolloutId, "build", `ERROR: ${m.error}`); }
@@ -269,8 +301,18 @@ async function build(rollout) {
   }
   if (!imageId) { const inspect = await docker("GET", `/images/${encodeURIComponent(tag)}/json`); imageId = inspect.json?.Id; }
   if (!IMAGE_ID_RE.test(String(imageId))) throw new Error("build finished without an image");
-  emit(rollout.rolloutId, "build", `Built image ${imageId.slice(0, 19)}`);
-  return imageId;
+  const seconds = Math.round((Date.now() - startedAt) / 1000);
+  // Keep this build's framework cache for the next build of the same slot (only images V19 generated carry the label).
+  const labels = (await docker("GET", `/images/${imageId}/json`).catch(() => null))?.json?.Config?.Labels ?? {};
+  let frameworkCache = null;
+  if (labels["v19.build-cache"]) {
+    await docker("POST", `/images/${imageId}/tag?repo=${encodeURIComponent(`v19-cache/${slot}`)}&tag=latest`).catch(() => null);
+    frameworkCache = cacheFrom ? "used" : "started";
+  }
+  saveBuildGeneration(slot, generation);
+  const stats = { seconds, steps, cachedSteps: Math.min(cachedSteps, steps), frameworkCache, fresh };
+  emit(rollout.rolloutId, "build", `Built image ${imageId.slice(0, 19)} in ${seconds} s${steps ? ` (${stats.cachedSteps} of ${steps} steps reused)` : ""}`);
+  return { imageId, stats };
 }
 
 function slotEnv(slot) {
@@ -487,8 +529,9 @@ async function apply(slot, next) {
   let builtImageId;
   if (next.build) {
     await report([{ rolloutId: id, status: "building" }]);
-    try { builtImageId = await build(next); image = builtImageId; } catch (e) { return fail(e.message); }
-    await report([{ rolloutId: id, status: "pulling", builtImageId }]);
+    let buildStats;
+    try { ({ imageId: builtImageId, stats: buildStats } = await build({ ...next, slot })); image = builtImageId; } catch (e) { return fail(e.message); }
+    await report([{ rolloutId: id, status: "pulling", builtImageId, buildStats }]);
   } else {
     await report([{ rolloutId: id, status: "pulling" }]);
     try { await pull(image, id); } catch (e) { return fail(e.message); }
