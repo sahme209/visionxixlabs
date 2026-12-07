@@ -31,13 +31,13 @@ export function Runway({ data, canRerun = false }: { data: RwData; canRerun?: bo
   const [hours, setHours] = useState(6);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [note, setNote] = useState<{ text: string; failed: boolean } | null>(null);
-  const busy = useRef(false);
+  const [busy, setBusy] = useState(false);
   async function rerun(jobId: string) {
-    if (busy.current) return;
-    busy.current = true;
+    if (busy) return;
+    setBusy(true);
     const res = await fetch("/api/control/runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "rerun", jobId }) }).catch(() => null);
     const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
-    busy.current = false;
+    setBusy(false);
     if (res?.ok && body?.ok) {
       setNote({ text: "Queued again. It waits on top until a runner takes it.", failed: false });
       setSelectedId(null);
