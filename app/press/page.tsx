@@ -25,41 +25,48 @@ export default function PressPage() {
             follow the current download and integration pages.</>}
         />
 
-        <div className="mt-16 divide-y divide-white/8 border-y border-white/8">
-          <section className="grid gap-5 py-8 md:grid-cols-[220px_1fr]">
+        <div className="craft-press-grid mt-16 grid gap-4 md:grid-cols-2">
+          <section className="rounded-2xl border border-white/8 p-7">
             <h2 className="text-lg font-medium">Approved description</h2>
-            <p className="max-w-2xl text-sm leading-7 text-zinc-400">
+            <p className="mt-3 text-sm leading-7 text-zinc-400">
               V19 is a desktop-first deployment-governance workspace that
               turns plain-English requests into risk-checked, approval-gated,
               auditable repository and deployment actions.
             </p>
           </section>
-          <section className="grid gap-5 py-8 md:grid-cols-[220px_1fr]">
-            <h2 className="text-lg font-medium">Canonical links</h2>
-            <div className="space-y-2 text-sm">
-              <p><Link href="/" className="text-zinc-300 underline decoration-white/20 underline-offset-4 hover:text-white">{SITE_URL}</Link></p>
-              <p><Link href="/product" className="text-zinc-300 underline decoration-white/20 underline-offset-4 hover:text-white">{SITE_URL}/product</Link></p>
-              <p><Link href="/download" className="text-zinc-300 underline decoration-white/20 underline-offset-4 hover:text-white">{SITE_URL}/download</Link></p>
-            </div>
-          </section>
-          <section className="grid gap-5 py-8 md:grid-cols-[220px_1fr]">
-            <h2 className="text-lg font-medium">Logo</h2>
-            <div className="flex items-center gap-5">
-              <Image src="/vision-xix-logo.png" alt="Vision XIX Labs" width={72} height={72} className="rounded-2xl" />
-              <p className="text-sm leading-6 text-zinc-400">
-                Keep clear space around the mark. Do not recolor, distort, or
-                imply certification or partnership.
-              </p>
-            </div>
-          </section>
-          <section className="grid gap-5 py-8 md:grid-cols-[220px_1fr]">
+          <section className="rounded-2xl border border-white/8 p-7">
             <h2 className="text-lg font-medium">Product boundary</h2>
-            <p className="max-w-2xl text-sm leading-7 text-zinc-400">
+            <p className="mt-3 text-sm leading-7 text-zinc-400">
               Do not describe V19 as an autonomous multi-cloud operator. The
               released production path is approval-gated GitHub and AWS ECS
               delivery, with additional integrations identified by their actual
               connection status.
             </p>
+          </section>
+          <section className="rounded-2xl border border-white/8 p-7">
+            <h2 className="text-lg font-medium">Logo</h2>
+            <div className="mt-4 flex items-center gap-5">
+              <span className="craft-press-mark">
+                <Image src="/brand/v19-mark.svg" alt="V19 mark" width={70} height={56} />
+              </span>
+              <div>
+                <p className="text-sm leading-6 text-zinc-400">
+                  Keep clear space around the mark. Do not recolor, distort, or
+                  imply certification or partnership.
+                </p>
+                <p className="mt-2 text-sm">
+                  <a href="/brand/v19-mark.svg" download="v19-mark.svg" className="text-zinc-300 underline decoration-white/20 underline-offset-4 hover:text-white">Download the mark (SVG)</a>
+                </p>
+              </div>
+            </div>
+          </section>
+          <section className="rounded-2xl border border-white/8 p-7">
+            <h2 className="text-lg font-medium">Canonical links</h2>
+            <div className="mt-3 space-y-2 text-sm">
+              <p><Link href="/" className="text-zinc-300 underline decoration-white/20 underline-offset-4 hover:text-white">{SITE_URL}</Link></p>
+              <p><Link href="/product" className="text-zinc-300 underline decoration-white/20 underline-offset-4 hover:text-white">{SITE_URL}/product</Link></p>
+              <p><Link href="/download" className="text-zinc-300 underline decoration-white/20 underline-offset-4 hover:text-white">{SITE_URL}/download</Link></p>
+            </div>
           </section>
         </div>
       </main>
