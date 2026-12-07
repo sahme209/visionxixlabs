@@ -34,14 +34,19 @@ const paidTopUps = (usage: DesktopUsageSummary | null) => {
   return allowance?.available ? { addOnCents: allowance.addOnCents } : null;
 };
 
-export function AgentCreditStop({ code, busy, onContinue, onRestoreDraft }: {
+export function AgentCreditStop({ code, busy, onContinue, onRestoreDraft, subject = "request" }: {
   code: CreditStopCode;
   /** True while the Agent is busy; Continue waits. */
   busy: boolean;
-  /** Sends the same request again, once. */
+  /** Sends the same request again, once (or sets a background goal going again). */
   onContinue: () => void;
-  onRestoreDraft: () => void;
+  /** Puts the stopped request back in the composer. Not offered for a background goal. */
+  onRestoreDraft?: () => void;
+  /** A chat request, or a background goal waiting in Agent → Details → Goals. */
+  subject?: "request" | "goal";
 }) {
+  const goal = subject === "goal";
+  const continueLabel = goal ? "Keep going" : "Continue where I stopped";
   const [usage, setUsage] = useState<DesktopUsageSummary | null>(null);
   const [read, setRead] = useState<"loading" | "ready" | "failed">("loading");
   const [pay, setPay] = useState<"idle" | "starting" | "in_browser" | "arrived">("idle");
@@ -73,8 +78,9 @@ export function AgentCreditStop({ code, busy, onContinue, onRestoreDraft }: {
       canManageBilling: Boolean(snapshot?.canManageBilling),
       purchasesOpen: Boolean(usage?.statement?.credit.open),
       now: new Date(),
+      work: subject,
     });
-  }, [code, usage]);
+  }, [code, usage, subject]);
 
   async function check(): Promise<boolean> {
     setChecking(true);
@@ -106,7 +112,7 @@ export function AgentCreditStop({ code, busy, onContinue, onRestoreDraft }: {
     setPay("starting"); setError(null);
     try {
       // One purchase key per card, so a second click never starts a second purchase.
-      purchaseKey.current ??= `desktop-agent-${crypto.randomUUID()}`;
+      purchaseKey.current ??= `desktop-agent${goal ? "-goal" : ""}-${crypto.randomUUID()}`;
       const result = await desktopClient.creditCheckout(sku, purchaseKey.current);
       if (!result.ok) throw new Error(humanError(result.error, "Checkout could not be started. Nothing was charged."));
       const destination = stripeHosted(result.data.url);
@@ -133,12 +139,12 @@ export function AgentCreditStop({ code, busy, onContinue, onRestoreDraft }: {
         {pay === "arrived" ? "Credit added" : offer.title}
       </p>
       {pay === "arrived"
-        ? <p className="mt-2 text-xs leading-5 text-zinc-300" role="status">{arrivedCents && arrivedCents > 0 ? `${usdCents(arrivedCents)} arrived.` : "Your credit arrived."} Your request is ready to run again from the step where I stopped.</p>
+        ? <p className="mt-2 text-xs leading-5 text-zinc-300" role="status">{arrivedCents && arrivedCents > 0 ? `${usdCents(arrivedCents)} arrived.` : "Your credit arrived."} {goal ? "The goal is ready to keep going from its to-do list." : "Your request is ready to run again from the step where I stopped."}</p>
         : <p className="mt-2 text-xs leading-5 text-zinc-300">{offer.lead}</p>}
 
       {pay === "arrived" ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button data-help-id="agent.workspace.credit-continue" type="button" disabled={busy} onClick={onContinue} className="recovery-primary disabled:opacity-40">Continue where I stopped</button>
+          <button data-help-id="agent.workspace.credit-continue" type="button" disabled={busy} onClick={onContinue} className="recovery-primary disabled:opacity-40">{continueLabel}</button>
         </div>
       ) : read === "loading" ? (
         <p role="status" className="mt-3 text-xs text-zinc-500">Reading your balance…</p>
@@ -152,10 +158,10 @@ export function AgentCreditStop({ code, busy, onContinue, onRestoreDraft }: {
               <button type="button" disabled={pay !== "in_browser"} onClick={() => void buy(action.sku)} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-zinc-300">Open Stripe again</button>
             </>}
             {action.kind === "cockpit" && <button data-help-id="agent.workspace.credit-cockpit" type="button" onClick={() => openCockpit(action.href)} className="recovery-primary">{action.label}</button>}
-            {action.kind === "cockpit" && <button data-help-id="agent.workspace.credit-continue-after" type="button" disabled={busy} onClick={onContinue} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-zinc-300 disabled:opacity-40">Continue where I stopped</button>}
-            <button data-help-id="agent.workspace.restore-failed-request" type="button" onClick={onRestoreDraft} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-zinc-300">Edit the request</button>
+            {action.kind === "cockpit" && <button data-help-id="agent.workspace.credit-continue-after" type="button" disabled={busy} onClick={onContinue} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-zinc-300 disabled:opacity-40">{continueLabel}</button>}
+            {onRestoreDraft && <button data-help-id="agent.workspace.restore-failed-request" type="button" onClick={onRestoreDraft} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-zinc-300">Edit the request</button>}
           </div>
-          {action.kind === "buy" && pay === "in_browser" && <p role="status" className="mt-2 text-xs leading-5 text-zinc-400">Finish paying on Stripe&apos;s page in your browser. I&apos;ll notice the credit here on my own, then you can continue.</p>}
+          {action.kind === "buy" && pay === "in_browser" && <p role="status" className="mt-2 text-xs leading-5 text-zinc-400">Finish paying on Stripe&apos;s page in your browser. I&apos;ll notice the credit here on my own, then you can {goal ? "set the goal going again" : "continue"}.</p>}
           {action.kind === "buy" && pay !== "in_browser" && <p className="mt-2 text-xs leading-5 text-zinc-400">{action.why} Opens Stripe&apos;s secure page in your browser; card details never enter this app.</p>}
           {action.kind === "ask" && <p className="mt-2 text-xs leading-5 text-zinc-400">{action.text}</p>}
           {offer.assurance && <p className="mt-2 text-xs leading-5 text-zinc-500">{offer.assurance}</p>}

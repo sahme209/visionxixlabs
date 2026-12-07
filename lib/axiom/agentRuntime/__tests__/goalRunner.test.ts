@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { GOAL_LEASE_MS, runDueGoals, type GoalRunnerDeps } from "../goalRunner";
-import type { AgentGoalRow } from "../goals";
+import { goalWaitingFor, type AgentGoalRow } from "../goals";
 
 const NOW = new Date("2026-12-07T12:00:00Z");
 function row(over: Partial<AgentGoalRow> = {}): AgentGoalRow {
@@ -134,10 +134,23 @@ describe("goal runner", () => {
     expect(await runDueGoals(d)).toMatchObject({ continued: 1 });
     expect(d.save).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ consecutiveFailures: 1 }));
   });
-  it("waits for a person instead of retrying when the workspace is out of AI credits", async () => {
+  it("waits for a person instead of retrying when the workspace doesn't have enough AI credit, and says how to go on", async () => {
     const d = deps([row()], { runAgent: vi.fn(async () => ({ outcome: { kind: "error" as const, error: "workspace_ai_credit_pool_exhausted" } })) });
     expect(await runDueGoals(d)).toMatchObject({ waiting: 1, failed: 0 });
-    expect(d.notify).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ subject: "Goal paused: Green tests", text: expect.stringContaining("out of AI credits") }));
+    const notice = (d.notify as ReturnType<typeof vi.fn>).mock.calls[0][1] as { subject: string; text: string };
+    expect(notice.subject).toBe("Goal waiting for AI credit: Green tests");
+    expect(notice.text).toContain("doesn't have enough AI credit for the next step");
+    expect(notice.text).toContain("Add credit in the V19 desktop app");
+    expect(notice.text).toContain("then press Keep going");
+    expect(notice.text).not.toMatch(/out of AI credits/);
+    // The saved summary ends with the reason, so the desktop can offer credit in place.
+    const saved = (d.save as ReturnType<typeof vi.fn>).mock.calls.at(-1)![1] as { status: string; lastSummary: string };
+    expect(goalWaitingFor({ status: saved.status, lastSummary: saved.lastSummary })).toBe("workspace_ai_credit_pool_exhausted");
+  });
+  it("keeps the plain pause wording for a waiting reason that is not about money", async () => {
+    const d = deps([row()], { runAgent: vi.fn(async () => ({ outcome: { kind: "error" as const, error: "workspace_ai_disabled" } })) });
+    await runDueGoals(d);
+    expect(d.notify).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ subject: "Goal paused: Green tests", text: expect.stringContaining("Nothing more happens until you answer.") }));
   });
   it("runs different people's goals in the same tick", async () => {
     const d = deps([row(), row({ id: "g2", conversationId: "c2", createdByUserId: "u2" })]);

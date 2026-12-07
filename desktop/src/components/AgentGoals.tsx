@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { MessageSquare, Play, Square, Target } from "lucide-react";
 import { desktopClient, type AgentGoalSummary } from "../lib/desktopClient";
 import { plainError } from "../lib/errorMessages";
+import { isCreditStop } from "../../../lib/billing/agentCreditStop";
+import { AgentCreditStop } from "./AgentCreditStop";
 
 const STATUS_TEXT: Record<string, string> = {
   active: "Working",
@@ -98,6 +100,8 @@ export function AgentGoalsSection({ revision, onOpenConversation }: { revision: 
                 const doneSteps = goal.plan.filter(step => DONE_STEP.has(step.status)).length;
                 const left = goal.status === "active" ? timeLeft(goal.deadlineAt, now) : "";
                 const canResume = goal.mine && enabled && goal.status !== "active" && goal.status !== "done";
+                // A goal waiting for money gets the same offer as a stopped chat step: add credit here, then Keep going.
+                const creditStop = canResume && goal.status === "waiting_person" && goal.waitingFor && isCreditStop(goal.waitingFor) ? goal.waitingFor : null;
                 return <li key={goal.id} className="rounded-md bg-white/[0.03] px-2.5 py-2">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -122,9 +126,10 @@ export function AgentGoalsSection({ revision, onOpenConversation }: { revision: 
                       </ol>
                     </details>
                   </>}
-                  {goal.lastSummary && <p className="mt-1 text-xs leading-5 text-zinc-400">{goal.lastSummary}</p>}
+                  {goal.lastSummary && !creditStop && <p className="mt-1 text-xs leading-5 text-zinc-400">{goal.lastSummary}</p>}
+                  {creditStop && <div className="mt-1.5"><AgentCreditStop code={creditStop} subject="goal" busy={busy === goal.id} onContinue={() => void act(goal, "resume")} /></div>}
                   {goalUsageText(goal.usage) && <p className="mt-1 text-xs text-zinc-500" title="Model calls this goal has made and the tokens the model provider reported for them. Credits are settled per call in the cockpit under Usage and billing.">{goalUsageText(goal.usage)}</p>}
-                  {canResume && <form className="mt-1.5 flex gap-1" onSubmit={event => { event.preventDefault(); void act(goal, "resume"); }}>
+                  {canResume && !creditStop && <form className="mt-1.5 flex gap-1" onSubmit={event => { event.preventDefault(); void act(goal, "resume"); }}>
                     <input data-help-id="agent.goals.answer" aria-label={`Your answer for ${goal.title}`} value={answers[goal.id] ?? ""} maxLength={1000} onChange={event => setAnswers(value => ({ ...value, [goal.id]: event.target.value }))} placeholder={goal.status === "waiting_person" ? "Your answer" : "A note for the Agent (optional)"} className="h-7 min-w-0 flex-1 rounded-md border border-white/10 bg-transparent px-2 text-xs text-zinc-100 placeholder:text-zinc-600" />
                     <button data-help-id="agent.goals.resume" type="submit" disabled={busy === goal.id} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-white/10 px-2 text-xs text-zinc-200 hover:bg-white/6 hover:text-white disabled:opacity-50"><Play size={12} aria-hidden />Keep going</button>
                   </form>}

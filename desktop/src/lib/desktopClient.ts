@@ -764,6 +764,8 @@ export interface AgentGoalSummary {
   createdByUserId: string;
   /** Model calls so far and the tokens the provider reported for them (not a price). Absent on older servers. */
   usage?: { modelCalls: number; inputTokens: number; outputTokens: number; model: string | null };
+  /** Why a waiting goal waits (a GOAL_WAITING_ERRORS code, e.g. a credit stop), or null. Absent on older servers. */
+  waitingFor?: string | null;
   /** Started by the signed-in person: only they can answer it and set it going again. */
   mine: boolean;
 }
