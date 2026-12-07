@@ -31,7 +31,7 @@ plist = "1"
 tauri-plugin-updater = "2"
 uuid = { version = "1", features = ["v4"] }
 # Fingerprint of the page a preview-window visit saw (src/preview.rs).
-sha2 = "0.11"
+sha2 = "0.10"
 # keyring 3 has no default native backend: a bare dependency uses its mock store.
 [target.'cfg(target_os = "macos")'.dependencies]
 # A picture of the preview window's page from WKWebView itself (src/preview_capture.rs). Same versions Tauri uses.
@@ -43,17 +43,17 @@ keyring = { version = "3", default-features = false, features = ["apple-native"]
 
 [target.'cfg(target_os = "windows")'.dependencies]
 # Reads Group Policy / Intune ADMX settings from HKLM\SOFTWARE\Policies\VisionXIXLabs\V19.
-windows-registry = "0.101"
+windows-registry = "0.6"
 # A picture of the preview window's page from WebView2 itself (src/preview_capture.rs). Same versions Tauri uses.
 webview2-com = "0.39"
-windows = { version = "0.101", features = ["Win32_System_Com", "Win32_UI_Shell"] }
+windows = { version = "0.62", features = ["Win32_System_Com", "Win32_UI_Shell"] }
 keyring = { version = "3", default-features = false, features = ["windows-native"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # A picture of the preview window's page from WebKitGTK itself (src/preview_capture.rs). Same versions Tauri uses.
 webkit2gtk = "2.0"
-gio = "0.22"
-cairo-rs = { version = "0.22", features = ["png"] }
+gio = "0.18"
+cairo-rs = { version = "0.18", features = ["png"] }
 # Secret Service persists across application restarts. Vendor libdbus so builds
 # do not depend on a separate libdbus development package; never use mock fallback.
 keyring = { version = "3", default-features = false, features = ["sync-secret-service", "crypto-rust", "vendored"] }
