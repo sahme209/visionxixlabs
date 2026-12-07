@@ -1,4 +1,4 @@
-import type { SlotData, TicketList } from "../../../lib/changeTickets/v19/ticketPresentation";
+import type { SlotData, TicketList, TicketPreview } from "../../../lib/changeTickets/v19/ticketPresentation";
 import type { SecretsOverview } from "../../../lib/secrets/secretsViews";
 import type { AppControlPlan, AppControlStep, AppPlaybook, AppRunReport, AppSnapshot } from "../../../lib/axiom/agentRuntime/appControl";
 import type { GatewayLookPhase, PreviewScreenshotView, PreviewTarget, PreviewVisitView } from "../../../lib/preview/previewKernel";
@@ -210,6 +210,9 @@ export interface WorkspaceMember {
   updatedAt: string;
   /** The workspace custom role narrowing this member's built-in role, if any. */
   customRoleId?: string | null;
+  /** Owners and admins only: last web visit or desktop check-in, and what that means. */
+  lastActiveAt?: string | null;
+  activity?: "active" | "inactive" | "unknown";
 }
 
 export type DesktopIntegrationStatus = {
@@ -327,6 +330,15 @@ export interface FanOutStatusDto {
 /** An audit stream as the API lists it; tokens are never returned. */
 export interface GovernedChangeView { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string; appliedAt: string | null; rollout?: string | null; stagePolicy?: { staged: boolean; firstStageMaxPercent: number; bakeMinutes: number } | null }
 export interface ObservedChangeView { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
+/** A V19 Watch service whose live release is failing or degraded (GET /api/desktop/watch). */
+export interface WatchAttention {
+  serviceId: string; service: string; environment: string; repositoryFullName: string;
+  verdict: "failing" | "degraded"; reasons: string[];
+  release: { executionId: string; commitSha: string | null; liveSince: string } | null;
+  previous: { commitSha: string | null } | null;
+  outcome: "notified" | "rollback_started" | "rollback_waiting_approval" | "rollback_refused" | "no_earlier_release" | "actor_unavailable" | null;
+  checkedAt: string;
+}
 export interface ChangeWatchView { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
 /** V19 On-call, as GET /api/desktop/on-call returns it (same shape as the cockpit's On-call page). */
 export type { SecretsOverview, SecretView } from "../../../lib/secrets/secretsViews";
@@ -2326,6 +2338,16 @@ export class DesktopClient {
     return this.post("/api/desktop/on-call", { action: "release_cover", id: overrideId });
   }
 
+  /** V19 Watch services whose live release is failing or degraded (healthy ones are left out). Set up in the cockpit. */
+  getWatchAttention(): Promise<ApiResult<{ services: WatchAttention[] }>> {
+    return this.get("/api/desktop/watch");
+  }
+
+  /** Roll a V19 Watch service back to its previous release now, as you: the governed rollback, once per live release. */
+  rollBackWatchService(serviceId: string): Promise<ApiResult<{ outcome: NonNullable<WatchAttention["outcome"]>; detail: string | null; rollbackExecutionId: string | null }>> {
+    return this.post("/api/desktop/watch", { action: "roll_back", serviceId });
+  }
+
   /** V19 change tickets (V19-<n>): list, with progress and whether you can decide each one. */
   getChangeTickets(): Promise<ApiResult<TicketList>> {
     return this.get("/api/desktop/change-tickets");
@@ -2334,6 +2356,11 @@ export class DesktopClient {
   /** Raise (action "create"), approve, reject or withdraw a V19 change ticket. */
   changeTicketAction(body: Record<string, unknown>): Promise<ApiResult<{ key?: string; risk?: string; riskReasons?: string[]; state?: string }>> {
     return this.post("/api/desktop/change-tickets", body);
+  }
+
+  /** The risk a ticket would get as typed so far; nothing is saved. { incomplete } until the window is valid. */
+  previewChangeTicket(body: Record<string, unknown>): Promise<ApiResult<TicketPreview & { incomplete?: undefined } | { incomplete: string }>> {
+    return this.post("/api/desktop/change-tickets", { ...body, action: "preview" });
   }
 
   /** Free slots of `minutes` on one environment over the next `days`. */
@@ -2482,6 +2509,11 @@ export class DesktopClient {
   /** The approval row's one line (where it lands, how the last times there went), read without the code compare. */
   reachGlance(subject: { approval: string } | { gateway: string }): Promise<ApiResult<{ glance: import("../../../lib/reach/reach").ReachGlance; records: ReachRecordView[] }>> {
     return this.get("approval" in subject ? `/api/desktop/reach?glance=1&approval=${encodeURIComponent(subject.approval)}` : `/api/desktop/reach?glance=1&gateway=${encodeURIComponent(subject.gateway)}`);
+  }
+
+  /** The glance line for up to 20 waiting approvals at once (keyed by approval id; unreadable ones left out). */
+  reachGlances(ids: readonly string[]): Promise<ApiResult<{ glances: Record<string, { glance: import("../../../lib/reach/reach").ReachGlance; records: ReachRecordView[] }> }>> {
+    return this.get(`/api/desktop/reach?glances=${ids.slice(0, 20).map(encodeURIComponent).join(",")}`);
   }
 
   /** The reach recorded on these decided requests, with who decided and what it reached then. */

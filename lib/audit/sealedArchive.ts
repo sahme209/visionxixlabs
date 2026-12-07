@@ -195,6 +195,28 @@ export function archiveRenewEarly(state: ArchiveState, activeUntil: Date | null,
   return state === "active" && activeUntil !== null && activeUntil.getTime() - now.getTime() <= SEALED_ARCHIVE.reminderDays * DAY_MS;
 }
 
+/** "7 years", "400 days": how a retention period reads to a person. */
+export function retentionPeriodText(days: number): string {
+  const years = days / 365;
+  return Number.isInteger(years) ? `${years} ${years === 1 ? "year" : "years"}` : `${days} days`;
+}
+
+/**
+ * The customer's own reason for the archive, in their facts, said first in the full offer so it never
+ * reads as a generic upsell (purchase memo rule 1: the work first). Null when there is no specific gap
+ * to name; the offer then falls back to its general description.
+ */
+export function archiveGap(input: { retentionDays: number | null; stoppedBy: string; cutoff: string | null; enabledStreams: number }): string | null {
+  if (input.retentionDays === null) return null;
+  const period = retentionPeriodText(input.retentionDays);
+  if (input.stoppedBy === "not_streamed" && input.enabledStreams === 0) {
+    const before = input.cutoff ? ` from before ${input.cutoff.slice(0, 10)}` : "";
+    return `Your workspace keeps audit history for ${period}. History${before} is due to be removed, but it stays in V19 until a copy exists outside V19, and no audit stream is sending one.`;
+  }
+  if (input.retentionDays >= 2190) return `Your workspace keeps audit history for ${period}. The archive keeps a locked copy outside your own systems for seven years, which nobody can shorten or delete.`;
+  return null;
+}
+
 /** Owner-facing state line, in plain words. */
 export function archiveStatusText(state: ArchiveState, activeUntil: Date | null): string {
   if (state === "active") return `Archiving new windows until ${activeUntil!.toISOString().slice(0, 10)}. Everything archived stays locked for seven years.`;

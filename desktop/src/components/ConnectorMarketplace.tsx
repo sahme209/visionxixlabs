@@ -4,6 +4,8 @@
  * Allowed, Reads only (default), Ask every time, Blocked. Members can ask an admin to add one.
  * Labels stay honest: Tested (V19 tested it live), Official · preview (run by the vendor, not yet
  * tested by V19), Community (open source that runs on your own computer).
+ * "Needs you" sits on top: broken connections, unfinished sign-ins and team requests, each with its one
+ * button (shared rules in connectorAttention.ts, same as the cockpit).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-shell";
@@ -16,6 +18,7 @@ import "./ConnectorMarketplace.css";
 import {
   CONNECTOR_CATEGORIES, CONNECTOR_MODE_OPTIONS, CONNECTOR_STATE_LABEL, CONNECTOR_STATUS_HELP, CONNECTOR_STATUS_LABEL, connectorErrorText,
 } from "../../../lib/integrations/connectorMarketplace/connectorLabels";
+import { checkedAgo, connectorAttention, type AttentionItem } from "../../../lib/integrations/connectorMarketplace/connectorAttention";
 
 const CATEGORIES = CONNECTOR_CATEGORIES;
 const STATUS_LABEL = CONNECTOR_STATUS_LABEL;
@@ -56,6 +59,8 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
   const [addOpen, setAddOpen] = useState(false);
   const [custom, setCustom] = useState({ url: "", title: "", token: "" });
   const mounted = useRef(true);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(t); }, []);
   const poll = useRef<number | null>(null);
 
   const load = useCallback(async () => {
@@ -152,7 +157,11 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
 
   function modeControl(key: string, mode: ConnectorMode, name: string) {
     return <label className="connector-field"><span>What the Agent may do</span>
-      <select value={mode} disabled={!canManage || busy !== null} aria-describedby={`mode-help-${key}`} onChange={(e) => void act(`mode:${key}`, { action: "set_mode", key, mode: e.target.value as ConnectorMode }, `${name}: ${MODES.find((m) => m.id === e.target.value)?.label}.`)}>
+      <select value={mode} disabled={!canManage || busy !== null} aria-describedby={`mode-help-${key}`} onChange={(e) => {
+        const next = e.target.value as ConnectorMode;
+        setData((d) => d && { ...d, connectors: d.connectors.map((c) => (c.id === key ? { ...c, mode: next } : c)), custom: d.custom.map((c) => (c.key === key ? { ...c, mode: next } : c)) });
+        void act(`mode:${key}`, { action: "set_mode", key, mode: next }, `${name}: ${MODES.find((m) => m.id === next)?.label}.`);
+      }}>
         {MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
       </select>
       <small id={`mode-help-${key}`}>{MODES.find((m) => m.id === mode)?.help}{!canManage && " Only owners and admins change this."}</small>
@@ -205,7 +214,13 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
     </section>;
   }
 
-  const requests = (data?.connectors ?? []).filter((c) => c.request && c.state !== "connected" && c.state !== "blocked");
+  const attention = data ? connectorAttention({ connectors: data.connectors, custom: data.custom, canManage }) : [];
+  function attentionButton(item: AttentionItem) {
+    if (!item.action) return null;
+    const c = item.custom ? null : byId.get(item.id);
+    if (item.action.kind === "open" || !c) return <button type="button" className="btn-secondary btn-sm" onClick={() => select(item.custom ? { kind: "custom", id: item.id } : { kind: "catalog", id: item.id })}>{item.action.label}</button>;
+    return <button type="button" className="btn-primary btn-sm" disabled={busy !== null} onClick={() => { select({ kind: "catalog", id: c.id }); void connect(c); }}>{busy === c.id ? "Connecting…" : item.action.label}</button>;
+  }
 
   return <section className="connector-market" aria-labelledby="connectors-heading">
     <div className="connector-head">
@@ -219,7 +234,14 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
       </div>
     </div>
     {!compact && <p className="connector-key" aria-label="Label key">{(["tested", "official", "community"] as const).map((s) => <span key={s}><span className="connector-badge" data-status={s}>{STATUS_LABEL[s]}</span> {STATUS_HELP[s]}</span>)}</p>}
-    {canManage && requests.length > 0 && !compact && <div className="connector-requests" role="status"><strong>{requests.length} {requests.length === 1 ? "request" : "requests"} from your team:</strong> {requests.map((c, i) => <span key={c.id}>{i > 0 && ", "}<button type="button" className="connector-link" onClick={() => select({ kind: "catalog", id: c.id })}>{c.name}</button>{c.request?.note ? ` (“${c.request.note}”)` : ""}</span>)}</div>}
+    {data && attention.length > 0 && <section className="connector-attention" aria-labelledby="connector-attention-heading">
+      <h3 id="connector-attention-heading">Needs you <span>· {attention.length}</span></h3>
+      <ul>{attention.slice(0, compact ? 3 : attention.length).map((item) => <li key={item.key} data-tone={item.tone}>
+        <span className="connector-attention-dot" aria-hidden />
+        <div><strong>{item.title}</strong><p>{item.reason}</p></div>
+        {attentionButton(item)}
+      </li>)}</ul>
+    </section>}
     {addOpen && canManage && <form className="connector-detail" onSubmit={(e) => { e.preventDefault(); void addCustom(); }} aria-label="Add a server by address">
       <header><div><h3>Add a server by address</h3><p>Any hosted MCP server that uses streamable HTTP over https.</p></div></header>
       <div className="connector-grid-fields">
@@ -246,7 +268,7 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
         <span className="connector-card-summary">{c.summary}</span>
       </button>
       <div className="connector-card-foot">
-        <span className="connector-state"><span className="connector-dot" data-state={stateText(c).state} aria-hidden />{stateText(c).label}</span>
+        <span className="connector-state"><span className="connector-dot" data-state={stateText(c).state} aria-hidden />{stateText(c).label}{c.state === "connected" && checkedAgo(c.lastCheck?.at, now) ? ` · ${checkedAgo(c.lastCheck?.at, now)}` : ""}</span>
         <span className="connector-card-action">{primaryAction(c)}</span>
       </div>
     </li>)}</ul>}

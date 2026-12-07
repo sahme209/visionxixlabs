@@ -117,6 +117,21 @@ the code areas and the secrets as `name@version`. Recording never blocks or chan
 the response, and a records outage loses only the record. The picture then shows "Reach recorded with an
 approval · time · digest".
 
+## The riskiest approval first (December 7)
+
+The approvals list reads every row's glance in one call (`/api/desktop/reach?glances=…` and
+`/api/control/reach?glances=…`, up to 20, without the GitHub compare; the cockpit reads them on the server)
+and orders each group with `sortByUrgency` (`lib/releaseops/approvalQueueKernel.ts`):
+
+1. where something already went wrong (red dot: open incident, or the last release there went wrong),
+2. what expires within two hours, marked "Expires in 40 min" on the row,
+3. where Reach says look closer (amber dot),
+4. everything else, including rows Reach couldn't read.
+
+Ties go to whoever waited longest. Rows never move between groups (emergency bypasses stay first), and a row
+past the first 20 reads its own glance and keeps its place. Ordering only decides what you read first; it
+never approves, refuses or hides anything.
+
 ## At a glance, before anyone clicks (December 7)
 
 Every waiting approval row carries one line from the same data, read without the GitHub compare so a long

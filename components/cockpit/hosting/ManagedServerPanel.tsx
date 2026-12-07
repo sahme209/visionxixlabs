@@ -13,7 +13,7 @@ type Server = {
   id: string; name: string; sizeLabel: string; priceCents: number; phase: string; phaseLabel: string;
   paidUntil: string | null; stopsAt: string | null; deletedAfter: string | null; publicIp: string | null; canRenew: boolean;
 };
-type Listing = { ok: true; live: boolean; renewable?: boolean; waitReason?: string | null; canEdit: boolean; periodDays: number; graceDays: number; holdDays: number; sizes: Size[]; servers: Server[]; ownServers: number } | { ok: false; error: string };
+type Listing = { ok: true; live: boolean; renewable?: boolean; waitReason?: string | null; canEdit: boolean; periodDays: number; graceDays: number; holdDays: number; sizes: Size[]; servers: Server[]; ownServers: number; gap?: string | null } | { ok: false; error: string };
 const ENDPOINT = "/api/control/hosting/managed-servers";
 const input = "mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100 focus-visible:outline-2 focus-visible:outline-zinc-300";
 const ERRORS: Record<string, string> = {
@@ -64,7 +64,7 @@ export function ManagedServerPanel() {
     if (!canEdit) return null;
     return (
       <p id="v19-servers" className="mt-6 max-w-2xl text-sm text-zinc-500">
-        Need another server without opening a cloud account?{" "}
+        {listing.gap ?? "Need another server without opening a cloud account?"}{" "}
         <button type="button" onClick={() => setOpen(true)} className="text-zinc-200 underline underline-offset-4 hover:text-white">Let V19 run one</button>
       </p>
     );
@@ -86,7 +86,7 @@ export function ManagedServerPanel() {
     <section id="v19-servers" aria-labelledby="hosting-v19-servers" className="mt-8">
       <h2 id="hosting-v19-servers" className="text-base font-medium">Let V19 run a server</h2>
       <p className="mt-2 max-w-2xl text-sm text-zinc-400">
-        {servers.length === 0 && ownServers === 0 ? "Your apps need a server to run on. Add any server you rent for free, or, with no cloud account of your own, let V19 start one for you." : "V19 starts a server for you, already connected."} It shows under Servers like any other, and adding your own server always stays free.
+        {servers.length === 0 && listing.gap ? listing.gap : servers.length === 0 && ownServers === 0 ? "Your apps need a server to run on. Add any server you rent for free, or, with no cloud account of your own, let V19 start one for you." : "V19 starts a server for you, already connected."} It shows under Servers like any other, and adding your own server always stays free.
         {live ? ` Each payment covers ${periodDays} days, by card. Nothing renews on its own: we email you 7 days before the end. If you don't renew, it keeps running ${graceDays} more days, then stops; its disk is kept until day ${holdDays} after the end, then deleted. Cancel any time and nothing more is charged.` : ""}
       </p>
       {!live && listing.waitReason ? <p className="mt-2 max-w-2xl text-xs text-zinc-500">{listing.waitReason}</p> : null}
