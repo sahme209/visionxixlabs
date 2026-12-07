@@ -1394,3 +1394,14 @@ body:has(.site-navigation) .craft-companion-links > li > a {
   padding: 10px 0;
   font-size: 14px;
 }
+
+/* Round 76: docs labels follow the site's one label style. Tracked capitals
+   at 9 to 11px in the docs sidebar, callouts and next/previous links become
+   sentence case Inter at 12px. */
+body:has(.site-navigation) .public-doc-layout :is(p, span).uppercase:is([class*="tracking-wide"], [class*="tracking-["]) {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 500;
+}
