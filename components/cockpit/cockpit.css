@@ -596,3 +596,8 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
 @media (min-width: 1024px) { .cockpit-health-grid { grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); } }
 .cockpit-meter[data-tone="degraded"] > i { background: #a1a1aa; }
 .cockpit-meter[data-tone="failing"] > i { background: #f87171; }
+
+/* Round 54: Services catalog with many environments. Compact cells (dot + date, run squares; the rest on hover). */
+.cockpit-content table[data-compact] { table-layout: auto; }
+.cockpit-content table[data-compact] thead th { white-space: normal; line-height: 1.25; }
+.cockpit-content table[data-compact] .cockpit-catalog-cell { display: inline-block; white-space: nowrap; cursor: default; }
